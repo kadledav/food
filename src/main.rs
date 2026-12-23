@@ -1,0 +1,113 @@
+//! `food` runs the server, `food healthcheck` asks a running one, and
+//! `food reset-password NAME` prints a new password for an account.
+
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::process::ExitCode;
+use std::time::Duration;
+
+use food::config::{Config, database_from_env};
+use food::server::{self, Limits};
+use food::{Service, reset_password};
+use tokio::signal::unix::{SignalKind, signal};
+use tokio::sync::watch;
+use tracing_subscriber::filter::{LevelFilter, Targets};
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
+
+fn main() -> ExitCode {
+    // Only the app's own messages: libraries could write what was sent.
+    let own = Targets::new().with_target("food", LevelFilter::INFO);
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::fmt::layer().with_ansi(false))
+        .with(own)
+        .init();
+    let arguments: Vec<_> = std::env::args().skip(1).collect();
+    let arguments: Vec<_> = arguments.iter().map(String::as_str).collect();
+    let result = match arguments[..] {
+        [] => serve(),
+        ["healthcheck"] => healthcheck(),
+        ["reset-password", name] => print_new_password(name),
+        _ => Err("usage: food [healthcheck | reset-password NAME]".into()),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            tracing::error!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+type Outcome = Result<(), Box<dyn std::error::Error>>;
+
+fn serve() -> Outcome {
+    let config = Config::from_env()?;
+    if config.public_host.is_none() {
+        tracing::warn!(
+            "FOOD_PUBLIC_HOST is not set: any host name is accepted and the login \
+             cookie also travels over plain HTTP"
+        );
+    }
+    if config.analysis.is_none() {
+        tracing::warn!("FOOD_ANTHROPIC_API_KEY is not set: meals are not estimated");
+    }
+    let listen = config.listen;
+    let service = Service::new(config)?;
+    if let Some(code) = &service.setup_code {
+        tracing::info!("no account yet; the code to create the administrator: {code}");
+    }
+    // One thread is plenty for a few people and keeps the memory use small.
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(4)
+        .thread_keep_alive(Duration::from_secs(1))
+        .build()?;
+    runtime.block_on(async {
+        let listener = tokio::net::TcpListener::bind(listen).await?;
+        tracing::info!("listening on {}", listener.local_addr()?);
+        let mut terminate = signal(SignalKind::terminate())?;
+        let (stop, stopped) = watch::channel(());
+        let stopped = || {
+            let mut stopped = stopped.clone();
+            // An error means that `stop` was dropped.
+            async move { while stopped.changed().await.is_ok() {} }
+        };
+        tokio::join!(
+            async move {
+                tokio::select! {
+                    _ = terminate.recv() => {}
+                    _ = tokio::signal::ctrl_c() => {}
+                }
+                drop(stop);
+            },
+            server::serve(listener, service.router, Limits::default(), stopped()),
+            service.background.run(stopped()),
+        );
+        Ok(())
+    })
+}
+
+fn healthcheck() -> Outcome {
+    let port = std::env::var("FOOD_LISTEN")
+        .ok()
+        .and_then(|listen| listen.parse::<SocketAddr>().ok())
+        .map_or(8080, |listen| listen.port());
+    let limit = Duration::from_secs(3);
+    let mut stream = TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, port).into(), limit)?;
+    stream.set_read_timeout(Some(limit))?;
+    stream.write_all(b"GET /healthz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")?;
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer)?;
+    if answer.starts_with("HTTP/1.1 200") {
+        Ok(())
+    } else {
+        Err("not healthy".into())
+    }
+}
+
+fn print_new_password(name: &str) -> Outcome {
+    let password = reset_password(&database_from_env(), name)?;
+    writeln!(std::io::stdout(), "Nové heslo: {password}")?;
+    Ok(())
+}

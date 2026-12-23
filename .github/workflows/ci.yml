@@ -28,11 +28,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: No databases, keys or .env files in the repository
+      - name: No databases, keys, .env files or unknown images in the repository
         run: |
           if git ls-files | grep -E '(^|/)\.env$|\.sqlite|\.pem$|\.key$|secrets'; then
             echo "these files must not be public"; exit 1
           fi
+          if git ls-files | grep -iE '\.(sqlite|sqlite3|db)([-.][^/]*)?"?$'; then
+            echo "a database is in the repository"; exit 1
+          fi
+          # Images need a line `path | source | licence` in the list.
+          git -c core.quotePath=false ls-files \
+            | { grep -iE '\.(jpe?g|png|webp|heic|heif|gif|mp4|mov)"?$' || true; } \
+            | while IFS= read -r image; do
+                IMAGE="$image" awk -F ' *[|] *' \
+                  '$1 == ENVIRON["IMAGE"] && $2 != "" && $3 != "" { found = 1 } END { exit !found }' \
+                  tools/allowed-images.txt \
+                  || { echo "$image is not in tools/allowed-images.txt"; exit 1; }
+              done
           if git grep -nE 'sk-ant-[a-z]+[0-9]*-[A-Za-z0-9_-]{20,}'; then
             echo "an API key is in the repository"; exit 1
           fi

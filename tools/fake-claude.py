@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""A stand-in for the Claude Messages API, for development without a key.
+
+    python3 tools/fake-claude.py [--port 8189] [--delay 2] [--fail STATUS]
+
+Answers POST /v1/messages on 127.0.0.1 with invented food in the shape that
+the request asks for: one meal, or the dishes of a menu. Words in the note
+choose special answers: `otazka` asks a question, `obal` returns a product from
+a package, `odmitni` declines, `nesmysl` returns impossible values. It logs
+only sizes. Standard library only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+def item(name: str, grams: float, kcal: float, protein: float, carbs: float, fat: float, fat_high: float) -> dict:
+    return {"name": name, "grams": grams, "kcal": kcal, "protein": protein, "carbs": carbs,
+            "fat": fat, "fat_high": fat_high, "fiber": 2}
+
+
+DISHES = [
+    ("Smažený sýr s hranolky", [item("smažený sýr s hranolky", 400, 1010, 32, 80, 62, 75)],
+     ["fried", "cream"], "Vyber raději jídlo, které není smažené."),
+    ("Kuřecí prsa s rýží", [item("kuřecí prsa", 150, 200, 42, 0, 3, 6), item("rýže", 180, 235, 5, 50, 1, 2)],
+     [], None),
+    ("Hovězí guláš s knedlíkem", [item("guláš", 250, 330, 28, 12, 18, 24), item("knedlík", 150, 330, 10, 66, 2, 4)],
+     ["fatty_meat", "spicy"], "Nech si dát jen trochu omáčky."),
+    ("Zeleninová polévka", [item("polévka", 300, 95, 3, 13, 3, 5)], [], None),
+]
+
+
+def meal(note: str, diet: bool) -> dict:
+    title, items, flags, _ = DISHES[len(note) % len(DISHES)]
+    answer = {"title": title, "items": items, "confidence": "medium", "question": None, "label": None}
+    if diet:
+        answer["flags"] = flags
+    if "otazka" in note:
+        answer["question"] = {"text": "Je v omáčce smetana?", "options": ["ano", "ne", "nevím"]}
+    if "obal" in note:
+        answer["label"] = {"name": "Ovesné sušenky", "per_100": {
+            "kcal": 452, "protein": 7.5, "carbs": 62, "fat": 18, "fiber": 6}}
+    if "nesmysl" in note:
+        answer["items"] = [item("zlato", 100, 99999, -5, 1, 1, 1)]
+    return answer
+
+
+def menu(diet: bool) -> dict:
+    dishes = []
+    for title, items, flags, tip in DISHES:
+        dish = {"title": title, "items": items, "tip": tip, "typical": True}
+        if diet:
+            dish["flags"] = flags
+        dishes.append(dish)
+    return {"dishes": dishes}
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    options: argparse.Namespace
+
+    def do_POST(self) -> None:
+        length = int(self.headers.get("Content-Length", 0))
+        request = json.loads(self.rfile.read(length))
+        time.sleep(self.options.delay)
+        if self.options.fail:
+            self.reply(self.options.fail, {"type": "error", "error": {"type": "api_error", "message": "fake"}})
+            return
+        content = request["messages"][0]["content"]
+        note = json.loads(content[-1]["text"]).get("note", "")
+        schema = request["output_config"]["format"]["schema"]
+        wants_menu = "dishes" in schema["properties"]
+        answer = menu("flags" in json.dumps(schema)) if wants_menu else meal(note, "flags" in schema["properties"])
+        print(f"{request['model']}: {length} bytes, {'menu' if wants_menu else 'meal'}", flush=True)
+        self.reply(200, {
+            "id": "msg_fake", "type": "message", "role": "assistant", "model": request["model"],
+            "content": [{"type": "text", "text": json.dumps(answer, ensure_ascii=False)}],
+            "stop_reason": "refusal" if "odmitni" in note else "end_turn", "stop_sequence": None,
+            "usage": {"input_tokens": 1, "output_tokens": 1},
+        })
+
+    def reply(self, status: int, body: dict) -> None:
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *_: object) -> None:
+        pass
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--port", type=int, default=8189)
+    parser.add_argument("--delay", type=float, default=2, help="seconds before an answer")
+    parser.add_argument("--fail", type=int, default=0, help="answer everything with this HTTP status")
+    Handler.options = parser.parse_args()
+    server = ThreadingHTTPServer(("127.0.0.1", Handler.options.port), Handler)
+    print(f"fake Claude API on http://127.0.0.1:{Handler.options.port}", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,11 @@
+.DS_Store
+.idea/
+/target/
+/dev-data/
+/data/
+/.cache/
+*.sqlite*
+*.db
+*.db-*
+.env
+/.claude/

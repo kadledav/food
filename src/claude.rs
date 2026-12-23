@@ -1,0 +1,171 @@
+//! The client of the Claude API. Every request stands alone: no history and
+//! nothing about the user besides what `Request` says.
+
+mod output;
+mod prompt;
+
+use std::time::Duration;
+
+use anthropic::types::beta::messages::{
+    BetaBase64ImageSourceMediaType, BetaContentBlock, BetaContentBlockParam, BetaEffortLevel,
+    BetaFallbacksParam, BetaImageBlockParam, BetaJsonOutputFormat, BetaMessage, BetaMessageParam,
+    BetaOutputConfig, BetaStopReason, MessageCreateParams,
+};
+use anthropic::{ApiErrorKind, CallError, Client};
+
+use crate::config::Analysis;
+use crate::estimate::{Estimate, Failure, Request, Task};
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// Far more than `max_tokens` can fill.
+const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
+const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
+
+pub struct Claude {
+    client: Client,
+    model: String,
+    precise_model: String,
+}
+
+impl Claude {
+    pub fn new(settings: Analysis) -> Result<Self, String> {
+        let mut client = Client::builder()
+            .api_key(settings.api_key)
+            .timeout(settings.timeout)
+            .connect_timeout(CONNECT_TIMEOUT)
+            .max_response_bytes(MAX_RESPONSE_BYTES)
+            // A repeated request may be paid twice, so only the user repeats.
+            .max_retries(0);
+        if let Some(url) = settings.base_url {
+            client = client.base_url(url);
+        }
+        Ok(Self {
+            client: client.build().map_err(|error| error.to_string())?,
+            model: settings.model,
+            precise_model: settings.precise_model,
+        })
+    }
+
+    pub async fn estimate(&self, request: Request) -> Result<Estimate, Failure> {
+        let task = request.task;
+        let message = self
+            .client
+            .beta()
+            .messages()
+            .create(self.params(request))
+            .await
+            .map_err(|error| failure(&error))?;
+        output::read(task, &answer(&message)?)
+    }
+
+    fn params(&self, request: Request) -> MessageCreateParams {
+        let model = if request.precise {
+            &self.precise_model
+        } else {
+            &self.model
+        };
+        // Room for thinking too, which counts in.
+        let max_tokens = match request.task {
+            Task::Meal => 8_000,
+            Task::Dishes => 16_000,
+        };
+        let system = prompt::system(request.task, request.diet);
+        let schema = prompt::schema(request.task, request.diet);
+        let data = prompt::data(&request);
+        let mut content: Vec<BetaContentBlockParam> = Vec::with_capacity(2);
+        if let Some(photo) = request.photo {
+            let jpeg = BetaBase64ImageSourceMediaType::Jpeg;
+            content.push(BetaImageBlockParam::from_bytes(photo, jpeg).into());
+        }
+        content.push(BetaContentBlockParam::text(data));
+        let params = MessageCreateParams::new(
+            model.as_str(),
+            [BetaMessageParam::user(content)],
+            max_tokens,
+        )
+        .system(system)
+        .output_config(
+            BetaOutputConfig::new()
+                .effort(BetaEffortLevel::Low)
+                .format(BetaJsonOutputFormat::new(schema)),
+        );
+        // Haiku has no fallback for declined requests.
+        if model.contains("haiku") {
+            params
+        } else {
+            params
+                .add_beta(FALLBACK_BETA)
+                .fallbacks(BetaFallbacksParam::Default)
+        }
+    }
+}
+
+/// The text of a finished message.
+fn answer(message: &BetaMessage) -> Result<String, Failure> {
+    let stop = message.stop_reason.as_ref();
+    let failure = match stop {
+        Some(BetaStopReason::EndTurn | BetaStopReason::StopSequence) => None,
+        Some(BetaStopReason::Refusal) => Some(Failure::Refused),
+        Some(BetaStopReason::MaxTokens | BetaStopReason::ModelContextWindowExceeded) => {
+            Some(Failure::TooLong)
+        }
+        // `schema_enforcement_failed` and whatever comes in the future.
+        _ => Some(Failure::Unusable),
+    };
+    if let Some(failure) = failure {
+        let stop = stop.map_or("none", BetaStopReason::as_str);
+        tracing::warn!(stop, "the model did not finish an estimate");
+        return Err(failure);
+    }
+    // What is before a fallback comes from the model that declined.
+    let begin = message
+        .content
+        .iter()
+        .rposition(|block| block.kind() == "fallback")
+        .map_or(0, |fallback| fallback + 1);
+    Ok(message.content[begin..]
+        .iter()
+        .filter_map(|block| match block {
+            BetaContentBlock::Text(block) => Some(block.text.as_str()),
+            _ => None,
+        })
+        .collect())
+}
+
+/// Logs what helps to find the cause, never the content of the request.
+fn failure(error: &CallError) -> Failure {
+    match error {
+        CallError::Api(error) => {
+            tracing::warn!(
+                status = error.status().as_u16(),
+                request_id = error.request_id().unwrap_or("none"),
+                "the API answered with an error"
+            );
+            match error.kind() {
+                ApiErrorKind::Authentication
+                | ApiErrorKind::PaymentRequired
+                | ApiErrorKind::PermissionDenied => Failure::BadKey,
+                ApiErrorKind::RateLimit | ApiErrorKind::Overloaded => Failure::Busy,
+                ApiErrorKind::RequestTimeout | ApiErrorKind::GatewayTimeout => Failure::Timeout,
+                _ if error.status().is_client_error() => Failure::BadRequest,
+                _ => Failure::Unavailable,
+            }
+        }
+        CallError::Timeout(_) => {
+            tracing::warn!("the API did not answer in time");
+            Failure::Timeout
+        }
+        CallError::Connection(_) => {
+            tracing::warn!("no connection to the API");
+            Failure::Unavailable
+        }
+        CallError::Decode(_) => {
+            tracing::warn!("the API sent an unreadable answer");
+            Failure::Unusable
+        }
+        _ => {
+            tracing::warn!("the call of the API failed");
+            Failure::Unavailable
+        }
+    }
+}

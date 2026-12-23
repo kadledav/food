@@ -1,0 +1,76 @@
+//! How values of the app are written in columns.
+
+use rusqlite::Row;
+use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use crate::nutrition::{Item, Values};
+
+/// A value that serializes to a string, stored as that string: words, dates,
+/// times.
+pub struct Word<T>(pub T);
+
+/// Anything else, stored as JSON.
+pub struct Json<T>(pub T);
+
+fn failed(error: serde_json::Error) -> rusqlite::Error {
+    rusqlite::Error::ToSqlConversionFailure(error.into())
+}
+
+impl<T: Serialize> ToSql for Word<T> {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        match serde_json::to_value(&self.0).map_err(failed)? {
+            serde_json::Value::String(word) => Ok(word.into()),
+            other => Err(rusqlite::Error::ToSqlConversionFailure(
+                format!("{other} is not a word").into(),
+            )),
+        }
+    }
+}
+
+impl<T: DeserializeOwned> FromSql for Word<T> {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        let word = value.as_str()?.to_owned();
+        serde_json::from_value(word.into())
+            .map(Self)
+            .map_err(FromSqlError::other)
+    }
+}
+
+impl<T: Serialize> ToSql for Json<T> {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(serde_json::to_string(&self.0).map_err(failed)?.into())
+    }
+}
+
+impl<T: DeserializeOwned> FromSql for Json<T> {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        serde_json::from_str(value.as_str()?)
+            .map(Self)
+            .map_err(FromSqlError::other)
+    }
+}
+
+/// The columns that `read_values` reads.
+pub const VALUES: &str = "kcal, protein, carbs, fat, fat_high, fiber";
+
+pub fn read_values(row: &Row<'_>, first: usize) -> rusqlite::Result<Values> {
+    Ok(Values {
+        kcal: row.get(first)?,
+        protein: row.get(first + 1)?,
+        carbs: row.get(first + 2)?,
+        fat: row.get(first + 3)?,
+        fat_high: row.get(first + 4)?,
+        fiber: row.get(first + 5)?,
+    })
+}
+
+/// Reads `name, grams` and `VALUES`.
+pub fn read_item(row: &Row<'_>) -> rusqlite::Result<Item> {
+    Ok(Item {
+        name: row.get(0)?,
+        grams: row.get(1)?,
+        values: read_values(row, 2)?,
+    })
+}

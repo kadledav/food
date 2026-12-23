@@ -1,0 +1,3 @@
+# Images and videos that may be in this public repository, one on a line:
+# path | source | licence
+# The guard in .github/workflows/ci.yml refuses all others.

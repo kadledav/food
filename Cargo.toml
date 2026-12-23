@@ -1,0 +1,57 @@
+[package]
+name = "food"
+description = "Jídelníček pro několik lidí: jídlo se vyfotí a hodnoty odhadne Claude."
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+# Exact pins; a release must be at least 5 days old before it is used.
+[dependencies]
+anthropic = { version = "=0.3.0", default-features = false, features = ["rustls"] }
+# Salts come from `getrandom` directly.
+argon2 = { version = "=0.6.0", default-features = false, features = ["alloc", "password-hash"] }
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+getrandom = "=0.4.3"
+hex = "=0.4.3"
+# Directly, for the limits on connections that axum::serve does not have.
+hyper = { version = "=1.12.0", features = ["http1", "server"] }
+hyper-util = { version = "=0.1.21", features = ["server-graceful", "service", "tokio"] }
+include_dir = "=0.7.4"
+jiff = { version = "=0.2.39", default-features = false, features = ["std", "serde", "tzdb-bundle-always"] }
+rusqlite = { version = "=0.41.1", features = ["blob", "bundled"] }
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.157"
+sha2 = "=0.11.1"
+subtle = "=2.6.1"
+thiserror = "=2.0.21"
+tokio = { version = "=1.54.1", features = ["macros", "net", "rt", "signal", "sync", "time"] }
+tracing = "=0.1.44"
+tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["fmt", "std"] }
+
+[dev-dependencies]
+http-body-util = "=0.1.5"
+tokio = { version = "=1.54.1", features = ["io-util"] }
+tower = { version = "=0.5.3", default-features = false, features = ["util"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+
+# Password hashing is expensive on purpose; unoptimised it takes seconds,
+# which every test that logs in would pay.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

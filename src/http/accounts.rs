@@ -1,0 +1,209 @@
+//! Logging in and out, passwords and the accounts.
+
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
+use axum::response::{AppendHeaders, IntoResponse, Response};
+use axum::{Extension, Json};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::{Answer, App, Body, Me, Shared, now, session_of};
+use crate::auth::{Login, SESSION_SECONDS};
+use crate::error::AppError;
+use crate::store::{Account, Role};
+
+const SESSION: &str = "food_session";
+/// Proves at the next login that the device is known.
+const DEVICE: &str = "food_device";
+const DEVICE_PATH: &str = "/api/login";
+
+fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|cookies| cookies.split(';'))
+        .find_map(|cookie| cookie.trim().strip_prefix(name)?.strip_prefix('='))
+}
+
+pub fn session_token(headers: &HeaderMap) -> Option<&str> {
+    cookie(headers, SESSION)
+}
+
+fn set_cookie(
+    app: &App,
+    name: &str,
+    token: &str,
+    path: &str,
+    max_age: i64,
+) -> Result<(HeaderName, HeaderValue), AppError> {
+    // Without a public host the app runs on plain HTTP (development).
+    let secure = if app.public_host.is_some() {
+        "; Secure"
+    } else {
+        ""
+    };
+    let value = format!(
+        "{name}={token}; Path={path}; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
+    );
+    let value = value.parse().map_err(AppError::internal)?;
+    Ok((header::SET_COOKIE, value))
+}
+
+fn logged_in(app: &App, login: &Login) -> Result<Response, AppError> {
+    let cookies = AppendHeaders([
+        set_cookie(app, SESSION, &login.session, "/", SESSION_SECONDS)?,
+        set_cookie(app, DEVICE, &login.device, DEVICE_PATH, SESSION_SECONDS)?,
+    ]);
+    Ok((cookies, StatusCode::NO_CONTENT).into_response())
+}
+
+/// The first thing a page asks for: what to show.
+pub async fn session(State(app): Shared, headers: HeaderMap) -> Result<Response, AppError> {
+    let Some(me) = session_of(&app, &headers)? else {
+        let state = if app.auth.setup_code()?.is_some() {
+            "setup"
+        } else {
+            "login"
+        };
+        return Ok(Json(json!({ "state": state })).into_response());
+    };
+    let today = app.today();
+    let spent = app.store.lock()?.analyses_spent(me.account.id, today)?;
+    let answer = Json(json!({
+        "state": "in",
+        "user": me.account,
+        "today": today,
+        "analyses": {
+            "available": app.analyses,
+            "limit": app.daily_analyses,
+            "spent": spent,
+        },
+    }));
+    match session_token(&headers) {
+        Some(token) if app.auth.prolong(&me, now())? => {
+            let cookie = set_cookie(&app, SESSION, token, "/", SESSION_SECONDS)?;
+            Ok((AppendHeaders([cookie]), answer).into_response())
+        }
+        _ => Ok(answer.into_response()),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct Setup {
+    code: String,
+    name: String,
+    password: String,
+}
+
+pub async fn set_up(State(app): Shared, Body(form): Body<Setup>) -> Result<Response, AppError> {
+    let login = app
+        .auth
+        .set_up(&form.code, &form.name, &form.password, now())
+        .await?;
+    logged_in(&app, &login)
+}
+
+#[derive(Deserialize)]
+pub struct Name {
+    name: String,
+    password: String,
+}
+
+pub async fn log_in(
+    State(app): Shared,
+    headers: HeaderMap,
+    Body(form): Body<Name>,
+) -> Result<Response, AppError> {
+    let device = cookie(&headers, DEVICE);
+    let login = app
+        .auth
+        .log_in(&form.name, &form.password, device, now())
+        .await?;
+    logged_in(&app, &login)
+}
+
+pub async fn log_out(State(app): Shared, headers: HeaderMap) -> Result<Response, AppError> {
+    if let Some(token) = session_token(&headers) {
+        app.auth.log_out(token)?;
+    }
+    let cookie = set_cookie(&app, SESSION, "", "/", 0)?;
+    // Photos are kept in the cache of the browser.
+    let forget = (
+        HeaderName::from_static("clear-site-data"),
+        HeaderValue::from_static("\"cache\""),
+    );
+    Ok((AppendHeaders([cookie, forget]), StatusCode::NO_CONTENT).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct PasswordChange {
+    old: String,
+    new: String,
+}
+
+pub async fn change_password(
+    State(app): Shared,
+    Extension(me): Me,
+    Body(form): Body<PasswordChange>,
+) -> Result<StatusCode, AppError> {
+    app.auth
+        .change_password(&me, &form.old, &form.new, now())
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ── for administrators ─────────────────────────────────────────────────────
+
+pub async fn list(State(app): Shared) -> Answer<Vec<Account>> {
+    Ok(Json(app.store.lock()?.accounts()?))
+}
+
+#[derive(Deserialize)]
+pub struct NewAccount {
+    name: String,
+    password: String,
+    role: Role,
+}
+
+pub async fn add(State(app): Shared, Body(new): Body<NewAccount>) -> Answer<Value> {
+    let account = app
+        .auth
+        .add_account(&new.name, new.role, &new.password, now())
+        .await?;
+    Ok(Json(json!(account)))
+}
+
+#[derive(Deserialize)]
+pub struct AccountChange {
+    revision: i64,
+    role: Role,
+    blocked: bool,
+}
+
+pub async fn change(
+    State(app): Shared,
+    Path(id): Path<i64>,
+    Body(change): Body<AccountChange>,
+) -> Answer<Account> {
+    let account = app.store.lock()?.atomically(|store| {
+        store.change_account(id, change.revision, change.role, change.blocked)
+    })?;
+    Ok(Json(account))
+}
+
+#[derive(Deserialize)]
+pub struct NewPassword {
+    password: String,
+}
+
+pub async fn reset_password(
+    State(app): Shared,
+    Extension(me): Me,
+    Path(id): Path<i64>,
+    Body(form): Body<NewPassword>,
+) -> Result<StatusCode, AppError> {
+    let keep = (id == me.account.id).then_some(me.digest.as_str());
+    app.auth.reset_password(id, &form.password, keep).await?;
+    Ok(StatusCode::NO_CONTENT)
+}

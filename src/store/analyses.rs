@@ -1,0 +1,340 @@
+//! Requests to the model: their input, their state and the daily limit. The
+//! same for diary entries and for queries; only the last step, storing the
+//! estimate, differs.
+
+use jiff::civil::Date;
+use rusqlite::{OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+
+use super::Store;
+use super::columns::{Json, Word};
+use crate::error::AppError;
+use crate::estimate::{
+    Answered, Estimate, Failure, MAX_ANSWER_CHARS, MAX_NOTE_CHARS, Question, Request, Task,
+};
+use crate::photo::Photo;
+use crate::text::{fits, tidy};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum State {
+    /// Waits for the worker; nothing was sent yet.
+    Pending,
+    Running,
+    Done,
+    Failed,
+}
+
+/// What the user gives the model to look at.
+#[derive(Debug)]
+pub struct Input {
+    pub note: String,
+    pub photo: Option<Photo>,
+}
+
+/// The daily limit and the day it is counted for.
+#[derive(Debug, Clone, Copy)]
+pub struct Budget {
+    pub day: Date,
+    pub limit: u32,
+}
+
+/// Another go, always asked for by the user.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Restart {
+    #[serde(default)]
+    pub precise: bool,
+    /// To the question of the last estimate.
+    pub answer: Option<String>,
+}
+
+/// One request to be sent.
+#[derive(Debug)]
+pub struct Job {
+    pub id: JobId,
+    pub request: Request,
+}
+
+/// Says which request an answer belongs to.
+#[derive(Debug, Clone, Copy)]
+pub struct JobId {
+    id: i64,
+    attempt: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AnalysisView {
+    pub state: State,
+    pub precise: bool,
+    pub note: String,
+    pub failure: Option<FailureView>,
+    pub question: Option<Question>,
+    /// What the user said to an earlier question.
+    pub answer: Option<String>,
+    pub photo: Option<PhotoView>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FailureView {
+    code: Failure,
+    message: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PhotoView {
+    id: i64,
+    version: String,
+    /// Large photos are deleted after some time.
+    large: bool,
+}
+
+impl Store {
+    /// Counts one more request, unless the limit was reached.
+    fn spend(&self, user: i64, budget: Budget) -> Result<bool, AppError> {
+        let counted = self.db.execute(
+            "INSERT INTO usage (user_id, day, count) SELECT ?1, ?2, 1 WHERE ?3 > 0
+             ON CONFLICT DO UPDATE SET count = count + 1 WHERE count < ?3",
+            params![user, Word(budget.day), budget.limit],
+        )?;
+        Ok(counted > 0)
+    }
+
+    pub fn analyses_spent(&self, user: i64, day: Date) -> Result<u32, AppError> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT count FROM usage WHERE user_id = ?1 AND day = ?2",
+                params![user, Word(day)],
+                |row| row.get(0),
+            )
+            .optional()?
+            .unwrap_or(0))
+    }
+
+    /// Stores the input and queues it. Over the daily limit it is stored too,
+    /// as failed: what somebody ate must not get lost.
+    pub(super) fn add_analysis(
+        &self,
+        user: i64,
+        task: Task,
+        input: &Input,
+        budget: Budget,
+        now: i64,
+    ) -> Result<i64, AppError> {
+        let note = tidy(&input.note);
+        if !fits(&note, MAX_NOTE_CHARS) {
+            return Err(AppError::invalid(format!(
+                "Poznámka může mít nejvýš {MAX_NOTE_CHARS} znaků."
+            )));
+        }
+        if note.is_empty() && input.photo.is_none() {
+            return Err(AppError::invalid("Přidej fotku nebo napiš, co to je."));
+        }
+        let (state, failure) = if self.spend(user, budget)? {
+            (State::Pending, None)
+        } else {
+            (State::Failed, Some(Word(Failure::DailyLimit)))
+        };
+        self.db.execute(
+            "INSERT INTO analysis (user_id, task, state, failure, note, queued)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![user, Word(task), Word(state), failure, note, now],
+        )?;
+        let id = self.db.last_insert_rowid();
+        if let Some(photo) = &input.photo {
+            self.add_photo(id, photo, now)?;
+        }
+        Ok(id)
+    }
+
+    /// Queues the same input again. The caller has checked whose it is.
+    pub(super) fn restart_analysis(
+        &self,
+        user: i64,
+        id: i64,
+        restart: &Restart,
+        budget: Budget,
+        now: i64,
+    ) -> Result<(), AppError> {
+        let view = self.analysis(id)?;
+        if matches!(view.state, State::Pending | State::Running) {
+            return Err(AppError::conflict("Rozbor už běží."));
+        }
+        if view.photo.is_some_and(|photo| !photo.large) {
+            return Err(AppError::invalid(
+                "Původní fotka už je smazaná, hodnoty jde jen opravit ručně.",
+            ));
+        }
+        let answered = match &restart.answer {
+            None => None,
+            Some(answer) => {
+                let answer = tidy(answer);
+                if answer.is_empty() || !fits(&answer, MAX_ANSWER_CHARS) {
+                    return Err(AppError::invalid(format!(
+                        "Odpověď musí mít 1 až {MAX_ANSWER_CHARS} znaků."
+                    )));
+                }
+                let question = view.question.ok_or_else(AppError::stale)?;
+                Some((question.text, answer))
+            }
+        };
+        if !self.spend(user, budget)? {
+            return Err(AppError::invalid(Failure::DailyLimit.message()));
+        }
+        let (asked, answer) = answered.unzip();
+        self.db.execute(
+            "UPDATE analysis SET state = 'pending', attempt = attempt + 1, precise = ?2,
+                failure = NULL, question = NULL, queued = ?3,
+                asked = coalesce(?4, asked), answer = coalesce(?5, answer)
+             WHERE id = ?1",
+            params![id, restart.precise, now, asked, answer],
+        )?;
+        Ok(())
+    }
+
+    /// The user gave the values by hand: an answer on its way is not wanted
+    /// any more, nor is the question.
+    pub(super) fn settle_analysis(&self, id: i64) -> Result<(), AppError> {
+        self.db.execute(
+            "UPDATE analysis SET state = 'done', attempt = attempt + 1, failure = NULL,
+                question = NULL
+             WHERE id = ?1",
+            [id],
+        )?;
+        Ok(())
+    }
+
+    pub(super) fn drop_question(&self, id: i64) -> Result<(), AppError> {
+        self.db
+            .execute("UPDATE analysis SET question = NULL WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// With its photo.
+    pub(super) fn remove_analysis(&self, id: i64) -> Result<(), AppError> {
+        self.db
+            .execute("DELETE FROM analysis WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub(super) fn analysis(&self, id: i64) -> Result<AnalysisView, AppError> {
+        Ok(self
+            .db
+            .prepare_cached(
+                "SELECT state, precise, note, failure, question, answer, version,
+                    large IS NOT NULL
+                 FROM analysis LEFT JOIN photo ON analysis_id = id WHERE id = ?1",
+            )?
+            .query_row([id], |row| {
+                let failure = row.get::<_, Option<Word<Failure>>>(3)?;
+                let version = row.get::<_, Option<String>>(6)?;
+                let large = row.get(7)?;
+                Ok(AnalysisView {
+                    state: row.get::<_, Word<_>>(0)?.0,
+                    precise: row.get(1)?,
+                    note: row.get(2)?,
+                    failure: failure.map(|Word(code)| FailureView {
+                        code,
+                        message: code.message(),
+                    }),
+                    question: row
+                        .get::<_, Option<Json<_>>>(4)?
+                        .map(|Json(question)| question),
+                    answer: row.get(5)?,
+                    photo: version.map(|version| PhotoView { id, version, large }),
+                })
+            })?)
+    }
+
+    // ── for the worker ─────────────────────────────────────────────────────
+
+    /// After a start: requests that were on their way may have been paid for,
+    /// so they are not sent again without asking. Returns how many.
+    pub fn fail_interrupted(&self) -> Result<usize, AppError> {
+        Ok(self.db.execute(
+            "UPDATE analysis SET state = 'failed', failure = ?1 WHERE state = 'running'",
+            [Word(Failure::Interrupted)],
+        )?)
+    }
+
+    /// Takes the request that waits longest and marks it as being sent.
+    pub fn next_job(&self) -> Result<Option<Job>, AppError> {
+        self.atomically(|store| {
+            let claimed = store
+                .db
+                .prepare_cached(
+                    "UPDATE analysis SET state = 'running' WHERE id = (
+                        SELECT id FROM analysis WHERE state = 'pending' ORDER BY queued, id LIMIT 1
+                     ) RETURNING id, attempt, user_id, task, precise, note, asked, answer",
+                )?
+                .query_row([], |row| {
+                    let answered = row.get::<_, Option<String>>(6)?.zip(row.get(7)?);
+                    Ok((
+                        row.get::<_, i64>(2)?,
+                        Job {
+                            id: JobId {
+                                id: row.get(0)?,
+                                attempt: row.get(1)?,
+                            },
+                            request: Request {
+                                task: row.get::<_, Word<_>>(3)?.0,
+                                precise: row.get(4)?,
+                                photo: None,
+                                note: row.get(5)?,
+                                hand_cm: None,
+                                diet: false,
+                                answered: answered
+                                    .map(|(question, answer)| Answered { question, answer }),
+                            },
+                        },
+                    ))
+                })
+                .optional()?;
+            let Some((user, mut job)) = claimed else {
+                return Ok(None);
+            };
+            let (_, profile) = store.profile(user)?;
+            job.request.hand_cm = profile.hand_cm;
+            job.request.diet = profile.diet.enabled;
+            job.request.photo = store.photo_to_send(job.id.id)?;
+            Ok(Some(job))
+        })
+    }
+
+    /// Stores the answer, unless the user deleted or changed the entry
+    /// meanwhile. Returns whether it was stored.
+    pub fn finish_job(
+        &self,
+        id: JobId,
+        outcome: Result<Estimate, Failure>,
+    ) -> Result<bool, AppError> {
+        self.atomically(|store| {
+            let (state, failure) = match &outcome {
+                Ok(_) => (State::Done, None),
+                Err(failure) => (State::Failed, Some(Word(*failure))),
+            };
+            let wanted = store.db.execute(
+                "UPDATE analysis SET state = ?3, failure = ?4
+                 WHERE id = ?1 AND attempt = ?2 AND state = 'running'",
+                params![id.id, id.attempt, Word(state), failure],
+            )?;
+            if wanted == 0 {
+                return Ok(false);
+            }
+            match outcome {
+                Ok(Estimate::Meal(mut meal)) => {
+                    // One question at most.
+                    let question = meal.question.take();
+                    store.db.execute(
+                        "UPDATE analysis SET question = ?2 WHERE id = ?1 AND answer IS NULL",
+                        params![id.id, question.map(Json)],
+                    )?;
+                    store.fill_entry(id.id, &meal)?;
+                }
+                Ok(Estimate::Dishes(dishes)) => store.fill_query(id.id, &dishes)?,
+                Err(_) => {}
+            }
+            Ok(true)
+        })
+    }
+}

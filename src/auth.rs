@@ -1,0 +1,319 @@
+//! Logging in: passwords, sessions, known devices and the first account.
+
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
+use tokio::sync::Semaphore;
+
+use crate::error::AppError;
+use crate::password;
+use crate::store::{Account, Credentials, Role, Session, SharedStore, name_key};
+use crate::text::{fits, tidy};
+use crate::throttle::{Source, Throttle};
+
+/// A device stays logged in this long after it was last used, and is known
+/// for as long after a login.
+pub const SESSION_SECONDS: i64 = 180 * 24 * 3600;
+const MAX_NAME_CHARS: usize = 40;
+/// Requests that may wait for the one hash computed at a time.
+const MAX_WAITING: usize = 16;
+
+pub struct Auth {
+    store: SharedStore,
+    hasher: Hasher,
+    throttle: Mutex<Throttle>,
+    /// While there is no account; whoever reads the log may make the first.
+    setup_code: Mutex<Option<String>>,
+}
+
+/// What a browser gets after logging in.
+pub struct Login {
+    pub session: String,
+    pub device: String,
+}
+
+impl Auth {
+    pub fn new(store: SharedStore) -> Result<Self, AppError> {
+        let setup_code = if store.lock()?.has_accounts()? {
+            None
+        } else {
+            Some(random_hex::<10>()?)
+        };
+        Ok(Self {
+            store,
+            hasher: Hasher::new(),
+            throttle: Mutex::default(),
+            setup_code: Mutex::new(setup_code),
+        })
+    }
+
+    /// The code that makes the first account, while there is none.
+    pub fn setup_code(&self) -> Result<Option<String>, AppError> {
+        Ok(lock(&self.setup_code)?.clone())
+    }
+
+    /// Makes the first account, an administrator, and logs in to it.
+    pub async fn set_up(
+        &self,
+        code: &str,
+        name: &str,
+        password: &str,
+        now: i64,
+    ) -> Result<Login, AppError> {
+        self.attempt(&Source::Setup, now)?;
+        let expected = self
+            .setup_code()?
+            .ok_or_else(|| AppError::conflict("První účet už existuje. Přihlas se."))?;
+        let given = Sha256::digest(code.trim().to_lowercase());
+        if !bool::from(given.ct_eq(&Sha256::digest(expected))) {
+            return Err(AppError::invalid(
+                "Kód nesouhlasí. Najdeš ho v logu aplikace.",
+            ));
+        }
+        let name = checked_name(name)?;
+        let hash = self.new_hash(password).await?;
+        self.store.lock()?.add_first_admin(&name, &hash, now)?;
+        *lock(&self.setup_code)? = None;
+        lock(&self.throttle)?.succeeded(&Source::Setup);
+        let credentials = self
+            .store
+            .lock()?
+            .credentials(&name)?
+            .ok_or(AppError::NotFound)?;
+        self.start_session(&credentials, now)
+    }
+
+    /// `device` is the token of a device that was logged in before.
+    pub async fn log_in(
+        &self,
+        name: &str,
+        password: &str,
+        device: Option<&str>,
+        now: i64,
+    ) -> Result<Login, AppError> {
+        let wrong = || AppError::invalid("Jméno nebo heslo nesouhlasí.");
+        let name = tidy(name);
+        if !fits(&name, MAX_NAME_CHARS) {
+            return Err(wrong());
+        }
+        let source = self.source(&name, device, now)?;
+        self.attempt(&source, now)?;
+        let credentials = self.store.lock()?.credentials(&name)?;
+        // An unknown name takes as long as a wrong password.
+        let hash = credentials
+            .as_ref()
+            .map_or_else(password::unmatchable, |known| known.password.clone());
+        let matches = self.hasher.matches(password, hash).await?;
+        let Some(credentials) = credentials.filter(|_| matches) else {
+            return Err(wrong());
+        };
+        lock(&self.throttle)?.succeeded(&source);
+        if credentials.account.blocked {
+            return Err(AppError::invalid("Tenhle účet je zablokovaný."));
+        }
+        self.start_session(&credentials, now)
+    }
+
+    fn source(&self, name: &str, device: Option<&str>, now: i64) -> Result<Source, AppError> {
+        if let Some(device) = device.map(digest)
+            && self.store.lock()?.knows_device(name, &device, now)?
+        {
+            return Ok(Source::Device(device));
+        }
+        Ok(Source::Account(name_key(name)))
+    }
+
+    fn start_session(&self, credentials: &Credentials, now: i64) -> Result<Login, AppError> {
+        let login = Login {
+            session: random_hex::<32>()?,
+            device: random_hex::<32>()?,
+        };
+        let expires = now + SESSION_SECONDS;
+        self.store.lock()?.atomically(|store| {
+            store.add_session(credentials, &digest(&login.session), expires)?;
+            store.add_device(credentials.account.id, &digest(&login.device), expires)
+        })?;
+        Ok(login)
+    }
+
+    /// The session of a token, if it is valid.
+    pub fn session(&self, token: &str, now: i64) -> Result<Option<Session>, AppError> {
+        self.store.lock()?.session(&digest(token), now)
+    }
+
+    /// Prolongs a session past its half, and says whether it did.
+    pub fn prolong(&self, session: &Session, now: i64) -> Result<bool, AppError> {
+        let old = session.expires - now < SESSION_SECONDS / 2;
+        if old {
+            self.store
+                .lock()?
+                .prolong_session(&session.digest, now + SESSION_SECONDS)?;
+        }
+        Ok(old)
+    }
+
+    pub fn log_out(&self, token: &str) -> Result<(), AppError> {
+        self.store.lock()?.remove_session(&digest(token))
+    }
+
+    /// Changes the own password; other devices are logged out.
+    pub async fn change_password(
+        &self,
+        session: &Session,
+        old: &str,
+        new: &str,
+        now: i64,
+    ) -> Result<(), AppError> {
+        password::check_new(new)?;
+        let source = Source::User(session.account.id);
+        self.attempt(&source, now)?;
+        let stored = self
+            .store
+            .lock()?
+            .credentials(&session.account.name)?
+            .ok_or(AppError::LoggedOut)?;
+        if !self.hasher.matches(old, stored.password).await? {
+            return Err(AppError::invalid("Současné heslo nesouhlasí."));
+        }
+        lock(&self.throttle)?.succeeded(&source);
+        let hash = self.new_hash(new).await?;
+        self.store.lock()?.atomically(|store| {
+            // An administrator may have reset the password or blocked the
+            // account in the meantime.
+            if store.session(&session.digest, now)?.is_none() {
+                return Err(AppError::LoggedOut);
+            }
+            store.set_password(session.account.id, &hash, Some(&session.digest))
+        })
+    }
+
+    // ── for administrators ─────────────────────────────────────────────────
+
+    pub async fn add_account(
+        &self,
+        name: &str,
+        role: Role,
+        password: &str,
+        now: i64,
+    ) -> Result<Account, AppError> {
+        let name = checked_name(name)?;
+        let hash = self.new_hash(password).await?;
+        self.store.lock()?.add_account(&name, role, &hash, now)
+    }
+
+    /// Sets a password of an account and logs it out, except `keep`.
+    pub async fn reset_password(
+        &self,
+        id: i64,
+        password: &str,
+        keep: Option<&str>,
+    ) -> Result<(), AppError> {
+        let hash = self.new_hash(password).await?;
+        self.store
+            .lock()?
+            .atomically(|store| store.set_password(id, &hash, keep))
+    }
+
+    async fn new_hash(&self, password: &str) -> Result<String, AppError> {
+        password::check_new(password)?;
+        self.hasher.hash(password).await
+    }
+
+    fn attempt(&self, source: &Source, now: i64) -> Result<(), AppError> {
+        lock(&self.throttle)?
+            .attempt(source, now)
+            .map_err(AppError::Wait)
+    }
+}
+
+/// Computes one hash at a time, away from the only thread of the server.
+struct Hasher {
+    turn: Arc<Semaphore>,
+    places: Semaphore,
+}
+
+impl Hasher {
+    fn new() -> Self {
+        Self {
+            turn: Arc::new(Semaphore::new(1)),
+            places: Semaphore::new(MAX_WAITING),
+        }
+    }
+
+    async fn hash(&self, password: &str) -> Result<String, AppError> {
+        let password = password.to_owned();
+        self.compute(move || password::hash(&password)).await?
+    }
+
+    async fn matches(&self, password: &str, hash: String) -> Result<bool, AppError> {
+        let password = password.to_owned();
+        self.compute(move || password::matches(&password, &hash))
+            .await
+    }
+
+    async fn compute<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, AppError> {
+        let _place = self.places.try_acquire().map_err(|_| AppError::Wait(5))?;
+        let turn = self.turn.clone().acquire_owned().await;
+        let turn = turn.map_err(AppError::internal)?;
+        // The work goes on when the client leaves, so it keeps its turn.
+        tokio::task::spawn_blocking(move || {
+            let result = work();
+            drop(turn);
+            result
+        })
+        .await
+        .map_err(AppError::internal)
+    }
+}
+
+fn checked_name(name: &str) -> Result<String, AppError> {
+    let name = tidy(name);
+    if name.is_empty() || !fits(&name, MAX_NAME_CHARS) {
+        return Err(AppError::invalid(format!(
+            "Jméno musí mít 1 až {MAX_NAME_CHARS} znaků."
+        )));
+    }
+    Ok(name)
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> Result<MutexGuard<'_, T>, AppError> {
+    mutex
+        .lock()
+        .map_err(|_| AppError::internal("login state is poisoned"))
+}
+
+/// What the database keeps instead of a token.
+fn digest(token: &str) -> String {
+    hex::encode(Sha256::digest(token))
+}
+
+pub fn random_hex<const BYTES: usize>() -> Result<String, AppError> {
+    let mut random = [0; BYTES];
+    getrandom::fill(&mut random).map_err(AppError::internal)?;
+    Ok(hex::encode(random))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use tokio::time::timeout;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn work_of_a_client_that_left_still_blocks_the_next() {
+        let hasher = Hasher::new();
+        let (finish, finished) = std::sync::mpsc::channel::<()>();
+        let left = hasher.compute(move || finished.recv().is_ok());
+        assert!(timeout(Duration::from_millis(20), left).await.is_err());
+        let next = hasher.compute(|| ());
+        assert!(timeout(Duration::from_millis(20), next).await.is_err());
+        finish.send(()).expect("still at work");
+        assert!(hasher.compute(|| ()).await.is_ok());
+    }
+}

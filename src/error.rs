@@ -1,0 +1,75 @@
+//! The one error type of the app and how it looks to the browser.
+
+use axum::Json;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use serde_json::json;
+
+#[derive(Debug, thiserror::Error)]
+pub enum AppError {
+    #[error("nepřihlášeno")]
+    LoggedOut,
+    #[error("jen pro správce")]
+    Forbidden,
+    #[error("nenalezeno")]
+    NotFound,
+    /// The message is shown to the user as it is.
+    #[error("{0}")]
+    Invalid(String),
+    /// The page is out of date: the browser reloads it and shows the message.
+    #[error("{0}")]
+    Conflict(String),
+    /// Too many attempts; seconds until the next one.
+    #[error("další pokus za {0} s")]
+    Wait(i64),
+    #[error("databáze: {0}")]
+    Db(#[from] rusqlite::Error),
+    #[error("vnitřní chyba: {0}")]
+    Internal(String),
+}
+
+impl AppError {
+    pub fn invalid(message: impl Into<String>) -> Self {
+        Self::Invalid(message.into())
+    }
+
+    pub fn conflict(message: impl Into<String>) -> Self {
+        Self::Conflict(message.into())
+    }
+
+    /// Something was changed since the page was loaded.
+    pub fn stale() -> Self {
+        Self::conflict("Mezitím se to změnilo. Načti to znovu.")
+    }
+
+    pub fn internal(error: impl std::fmt::Display) -> Self {
+        Self::Internal(error.to_string())
+    }
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let (status, message) = match &self {
+            Self::LoggedOut => (StatusCode::UNAUTHORIZED, "Nejdřív se přihlas.".to_owned()),
+            Self::Forbidden => (StatusCode::FORBIDDEN, "Tohle může jen správce.".to_owned()),
+            Self::NotFound => (
+                StatusCode::NOT_FOUND,
+                "Tohle už v aplikaci není.".to_owned(),
+            ),
+            Self::Invalid(message) => (StatusCode::UNPROCESSABLE_ENTITY, message.clone()),
+            Self::Conflict(message) => (StatusCode::CONFLICT, message.clone()),
+            Self::Wait(seconds) => (
+                StatusCode::TOO_MANY_REQUESTS,
+                format!("Příliš mnoho pokusů. Zkus to znovu za {seconds} s."),
+            ),
+            Self::Db(_) | Self::Internal(_) => {
+                tracing::error!(error = %self, "request failed");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Na serveru se něco pokazilo. Podrobnosti jsou v logu.".to_owned(),
+                )
+            }
+        };
+        (status, Json(json!({ "message": message }))).into_response()
+    }
+}

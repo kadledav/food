@@ -1,0 +1,131 @@
+//! What the model is asked and what it may answer. The words shared by the
+//! store, the worker and the client of the API.
+
+use serde::{Deserialize, Serialize};
+
+use crate::nutrition::{Flags, Item, Values};
+
+pub const MAX_DISHES: usize = 20;
+pub const MAX_TITLE_CHARS: usize = 100;
+pub const MAX_NOTE_CHARS: usize = 500;
+pub const MAX_ANSWER_CHARS: usize = 100;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Task {
+    /// One meal that somebody eats.
+    Meal,
+    /// Dishes to choose from, perhaps a whole menu.
+    Dishes,
+}
+
+/// Everything that is sent, and nothing else about the user.
+#[derive(Debug)]
+pub struct Request {
+    pub task: Task,
+    /// Use the stronger model.
+    pub precise: bool,
+    pub photo: Option<Vec<u8>>,
+    pub note: String,
+    pub hand_cm: Option<f64>,
+    /// Are the flags for the diet wanted?
+    pub diet: bool,
+    pub answered: Option<Answered>,
+}
+
+/// The question of an earlier estimate and what the user said to it.
+#[derive(Debug, Clone)]
+pub struct Answered {
+    pub question: String,
+    pub answer: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Estimate {
+    Meal(MealEstimate),
+    Dishes(Vec<DishEstimate>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MealEstimate {
+    pub title: String,
+    pub items: Vec<Item>,
+    pub flags: Flags,
+    pub confidence: Confidence,
+    pub question: Option<Question>,
+    pub label: Option<Label>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DishEstimate {
+    pub title: String,
+    pub items: Vec<Item>,
+    pub flags: Flags,
+    /// How to make the dish suit better.
+    pub tip: Option<String>,
+    /// The values are only usual for a dish of this name.
+    pub typical: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Confidence {
+    Low,
+    Medium,
+    High,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Question {
+    pub text: String,
+    pub options: Vec<String>,
+}
+
+/// A product read from its package.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Label {
+    pub name: String,
+    /// In 100 g.
+    pub per_100: Values,
+}
+
+/// Why there is no estimate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Failure {
+    /// The app has no key to the API.
+    Disabled,
+    DailyLimit,
+    /// The server stopped during the call, which may have been paid for.
+    Interrupted,
+    BadKey,
+    Busy,
+    Unavailable,
+    Timeout,
+    BadRequest,
+    Refused,
+    TooLong,
+    Unusable,
+    NoFood,
+}
+
+impl Failure {
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::Disabled => "Rozbor není zapnutý, na serveru chybí klíč k API.",
+            Self::DailyLimit => {
+                "Dnešní počet rozborů je vyčerpaný. Zkus to zítra, nebo hodnoty zapiš ručně."
+            }
+            Self::Interrupted => "Rozbor přerušil restart serveru. Spusť ho znovu.",
+            Self::BadKey => "Klíč k API neplatí nebo na účtu došel kredit. Řekni to správci.",
+            Self::Busy => "Claude je teď přetížený. Zkus to za chvíli.",
+            Self::Unavailable => "Claude teď neodpovídá. Zkus to za chvíli.",
+            Self::Timeout => "Rozbor trval moc dlouho. Zkus to znovu.",
+            Self::BadRequest => "Claude tenhle dotaz nepřijal. Zkus jinou fotku nebo popis.",
+            Self::Refused => "Claude tohle odmítl rozebrat. Zkus jinou fotku nebo popis.",
+            Self::TooLong => "Odpověď byla moc dlouhá. Zkus vyfotit menší část.",
+            Self::Unusable => "Rozbor vrátil nesmyslné hodnoty. Zkus ho znovu.",
+            Self::NoFood => "Žádné jídlo jsem nenašel. Zkus jinou fotku nebo přidej popis.",
+        }
+    }
+}

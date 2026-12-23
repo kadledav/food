@@ -1,0 +1,456 @@
+//! Entries that the model fills in.
+
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use crate::world::{API_KEY, Reply, World, dish, item, jpeg, soup};
+
+#[tokio::test]
+async fn a_photo_becomes_an_entry() {
+    let (world, admin) = World::new().await;
+    let (small, large) = (jpeg("GPS 50.1", 100), jpeg("GPS 50.1", 200_000));
+    let meta = json!({
+        "key": "photo-0001", "note": " dva  talíře ", "date": "2026-03-01", "time": "12:10",
+    });
+    world.fake.close();
+    let answer = admin
+        .upload("/api/entries/analyse", &meta, Some((&small, &large)))
+        .await
+        .ok();
+    // At once, without waiting for the model.
+    assert_eq!(answer["analysis"]["state"], "pending");
+    assert_eq!(answer["analysis"]["note"], "dva talíře");
+    assert_eq!(
+        (&answer["meal"], &answer["time"]),
+        (&json!("lunch"), &json!("12:10"))
+    );
+    world.fake.received(1).await;
+    world.fake.open();
+    let entry = admin.finished("entries", &answer["id"]).await;
+    assert_eq!(entry["title"], "Bramborová polévka");
+    assert_eq!(entry["totals"]["fat_high"], 11.0);
+    assert_eq!(entry["revision"], 2);
+    assert_eq!(entry["verdict"], Value::Null, "the diet is off");
+
+    let photo = &entry["analysis"]["photo"];
+    let path = |size: &str| {
+        let version = photo["version"].as_str().expect("a version");
+        format!("/api/photos/{}/{size}/{version}", photo["id"])
+    };
+    let shown = admin.get(&path("large")).await;
+    assert_eq!(shown.status, 200);
+    assert!(shown.bytes.len() > 200_000 && !shown.text.contains("GPS"));
+    assert!(!admin.get(&path("small")).await.text.contains("GPS"));
+
+    let requests = world.fake.requests();
+    let (headers, request) = &requests[0];
+    assert_eq!(
+        headers["authorization"],
+        format!("Bearer {API_KEY}").as_str()
+    );
+    assert_eq!(request["model"], "claude-haiku-5-5");
+    assert_eq!(request["output_config"]["effort"], "low");
+    assert_eq!(request["output_config"]["format"]["type"], "json_schema");
+    assert_eq!(request.get("fallbacks"), None);
+    assert_eq!(request.get("temperature"), None);
+    let content = &request["messages"][0]["content"];
+    assert_eq!(content[0]["source"]["media_type"], "image/jpeg");
+    assert_eq!(content[1]["text"], r#"{"note":"dva talíře"}"#);
+    // Nothing about who asks.
+    assert!(!request.to_string().contains("sprava"));
+
+    // The day has it, and deleting it deletes the photo.
+    let day = admin.get("/api/days/2026-03-01").await.ok();
+    assert_eq!(day["totals"]["kcal"], 160.0);
+    assert_eq!(
+        admin
+            .delete(&format!("/api/entries/{}", entry["id"]))
+            .await
+            .status,
+        204
+    );
+    assert_eq!(admin.get(&path("small")).await.status, 404);
+}
+
+#[tokio::test]
+async fn a_repeated_upload_is_sent_once() {
+    let (world, admin) = World::new().await;
+    world.fake.close();
+    let uploads = (0..5).map(|_| {
+        let admin = admin.clone();
+        tokio::spawn(async move { admin.eat("same-key-1", "polévka").await["id"].clone() })
+    });
+    for upload in uploads.collect::<Vec<_>>() {
+        assert_eq!(upload.await.expect("an answer"), 1);
+    }
+    world.fake.open();
+    admin.finished("entries", &json!(1)).await;
+    assert_eq!(
+        admin.eat("same-key-1", "polévka").await["analysis"]["state"],
+        "done"
+    );
+    assert_eq!(world.fake.requests().len(), 1);
+    assert_eq!(admin.get("/api/session").await.ok()["analyses"]["spent"], 1);
+
+    // A late repetition does not bring back what was deleted.
+    admin.delete("/api/entries/1").await;
+    let meta = json!({ "key": "same-key-1", "note": "polévka" });
+    let late = admin.upload("/api/entries/analyse", &meta, None).await;
+    assert_eq!(late.status, 409);
+    // The key of somebody else is another key.
+    let eva = world.user(&admin, "eva").await;
+    assert_eq!(eva.eat("same-key-1", "chléb").await["id"], 2);
+}
+
+#[tokio::test]
+async fn broken_uploads_are_refused() {
+    let (world, admin) = World::new().await;
+    let photo = jpeg("", 100);
+    let meta = json!({ "key": "broken-001" });
+    let path = "/api/entries/analyse";
+    let png = b"\x89PNG\r\n\x1a\n".as_slice();
+    let too_large = jpeg("", 620 * 1024);
+    for (meta, photo) in [
+        (&meta, None),
+        (&meta, Some((photo.as_slice(), &photo[..50]))),
+        (&meta, Some((png, &photo))),
+        (&meta, Some((&photo, png))),
+        (&meta, Some((&photo, &too_large))),
+        (&json!({ "note": "bez klíče" }), None),
+        (&json!({ "key": "a b", "note": "chléb" }), None),
+        (
+            &json!({ "key": "long-note", "note": "a".repeat(501) }),
+            None,
+        ),
+        (
+            &json!({ "key": "wrong-time", "note": "chléb", "time": "25:00" }),
+            None,
+        ),
+        (
+            &json!({ "key": "wrong-date", "note": "chléb", "date": "1066-10-14" }),
+            None,
+        ),
+    ] {
+        let answer = admin.upload(path, meta, photo).await;
+        assert_eq!(answer.status, 422, "{meta} {}", answer.text);
+        assert!(!answer.message().is_empty(), "{}", answer.text);
+    }
+    assert!(world.fake.requests().is_empty());
+}
+
+#[tokio::test]
+async fn an_edit_during_the_call_wins() {
+    let (world, admin) = World::new().await;
+    world.fake.close();
+    let entry = admin.eat("edited-001", "polévka").await;
+    world.fake.received(1).await;
+    let mut change = json!({
+        "revision": entry["revision"], "date": "2026-03-01", "time": "19:00", "meal": "dinner",
+        "title": "", "flags": [], "items": [],
+    });
+    // Another time of the meal does not touch what the model works on.
+    let moved = admin.put("/api/entries/1", change.clone()).await.ok();
+    assert_eq!(moved["analysis"]["state"], "running");
+    change["revision"] = moved["revision"].clone();
+    change["items"] = json!([item("chléb", 60.0, 150.0, 1.0)]);
+    let edited = admin.put("/api/entries/1", change).await.ok();
+    assert_eq!(edited["analysis"]["state"], "done");
+    world.fake.open();
+    // When a second one is done, the first is certainly over too.
+    let second = admin.eat("edited-002", "polévka").await;
+    admin.finished("entries", &second["id"]).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let after = admin.get("/api/entries/1").await.ok();
+    assert_eq!(after, edited);
+    assert_eq!(after["title"], "chléb");
+}
+
+#[tokio::test]
+async fn deleting_during_the_call_is_final() {
+    let (world, admin) = World::new().await;
+    world.fake.close();
+    admin.eat("deleted-01", "polévka").await;
+    world.fake.received(1).await;
+    assert_eq!(admin.delete("/api/entries/1").await.status, 204);
+    // The next one must not get the answer for the deleted one.
+    let next = admin.eat("deleted-02", "guláš").await;
+    assert_eq!(next["id"], 2);
+    world.fake.received(2).await;
+    world.fake.open();
+    admin.finished("entries", &next["id"]).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(admin.get("/api/entries/1").await.status, 404);
+    assert_eq!(admin.get("/api/entries/2").await.ok()["revision"], 2);
+    let day = next["date"].as_str().expect("a date");
+    let day = admin.get(&format!("/api/days/{day}")).await.ok();
+    assert_eq!(day["entries"].as_array().map(Vec::len), Some(1));
+}
+
+#[tokio::test]
+async fn a_restart_sends_only_what_was_not_sent() {
+    let (mut world, admin) = World::new().await;
+    world.fake.close();
+    for n in 1..=3 {
+        admin
+            .eat(&format!("restart-{n}"), &format!("jídlo {n}"))
+            .await;
+    }
+    // Two are on their way, the third waits.
+    world.fake.received(2).await;
+    world.restart().await;
+    let admin = world.again(&admin);
+    for id in [1, 2] {
+        let entry = admin.get(&format!("/api/entries/{id}")).await.ok();
+        assert_eq!(entry["analysis"]["state"], "failed");
+        assert_eq!(entry["analysis"]["failure"]["code"], "interrupted");
+    }
+    world.fake.open();
+    let third = admin.finished("entries", &json!(3)).await;
+    assert_eq!(third["analysis"]["state"], "done");
+    assert_eq!(world.fake.requests().len(), 3);
+
+    // Only the user sends it again, and a double tap does it once.
+    let again = json!({ "revision": 1 });
+    admin
+        .post("/api/entries/1/analyse", again.clone())
+        .await
+        .ok();
+    assert_eq!(
+        admin.post("/api/entries/1/analyse", again).await.status,
+        409
+    );
+    let first = admin.finished("entries", &json!(1)).await;
+    assert_eq!(first["title"], "Bramborová polévka");
+    assert_eq!(world.fake.requests().len(), 4);
+}
+
+#[tokio::test]
+async fn the_daily_limit_holds_at_once() {
+    let (world, admin) = World::with(|config| config.daily_analyses = 3).await;
+    let eats = (0..8).map(|n| {
+        let admin = admin.clone();
+        tokio::spawn(async move {
+            let entry = admin.eat(&format!("limit-key-{n}"), "polévka").await;
+            admin.finished("entries", &entry["id"]).await["analysis"].clone()
+        })
+    });
+    let mut done = 0;
+    for eat in eats.collect::<Vec<_>>() {
+        let analysis = eat.await.expect("an answer");
+        if analysis["state"] == "done" {
+            done += 1;
+        } else {
+            // The meal is not lost.
+            assert_eq!(analysis["failure"]["code"], "daily_limit");
+        }
+    }
+    assert_eq!((done, world.fake.requests().len()), (3, 3));
+    let again = admin
+        .post("/api/entries/1/analyse", json!({ "revision": 2 }))
+        .await;
+    assert_eq!(again.status, 422, "{}", again.text);
+    // Queries share the limit; other people have their own.
+    let query = admin.ask("limit-query", "menu").await;
+    assert_eq!(query["analysis"]["failure"]["code"], "daily_limit");
+    let eva = world.user(&admin, "eva").await;
+    let entry = eva.eat("limit-key-0", "polévka").await;
+    assert_eq!(
+        eva.finished("entries", &entry["id"]).await["analysis"]["state"],
+        "done"
+    );
+}
+
+#[tokio::test]
+async fn every_failure_is_explained_and_can_be_repeated() {
+    let (world, admin) = World::with(|config| {
+        config.analysis.as_mut().expect("a key").timeout = Duration::from_millis(400);
+    })
+    .await;
+    admin.eat("failing-01", "polévka").await;
+    admin.finished("entries", &json!(1)).await;
+    let refused =
+        json!({ "title": "x", "items": [], "confidence": "low", "question": null, "label": null });
+    for (reply, code) in [
+        (Reply::Status(400), "bad_request"),
+        (Reply::Status(401), "bad_key"),
+        (Reply::Status(402), "bad_key"),
+        (Reply::Status(403), "bad_key"),
+        (Reply::Status(413), "bad_request"),
+        (Reply::Status(429), "busy"),
+        (Reply::Status(500), "unavailable"),
+        (Reply::Status(503), "unavailable"),
+        (Reply::Status(529), "busy"),
+        (Reply::Garbage, "unusable"),
+        (Reply::Silence, "timeout"),
+        (Reply::Stop("refusal"), "refused"),
+        (Reply::Stop("max_tokens"), "too_long"),
+        (Reply::Stop("schema_enforcement_failed"), "unusable"),
+        (Reply::Stop("tool_use"), "unusable"),
+        (Reply::Json(json!({ "title": 1 })), "unusable"),
+        (Reply::Json(refused), "no_food"),
+    ] {
+        world.fake.set(reply);
+        let revision = admin.get("/api/entries/1").await.ok()["revision"].clone();
+        let sent = world.fake.requests().len();
+        let again = json!({ "revision": revision, "precise": false });
+        admin.post("/api/entries/1/analyse", again).await.ok();
+        let entry = admin.finished("entries", &json!(1)).await;
+        let failure = &entry["analysis"]["failure"];
+        assert_eq!(failure["code"], code);
+        assert!(
+            failure["message"]
+                .as_str()
+                .is_some_and(|text| text.len() > 10)
+        );
+        // Never repeated without asking, and the old values stay.
+        assert_eq!(world.fake.requests().len(), sent + 1, "{code}");
+        assert_eq!(entry["title"], "Bramborová polévka");
+    }
+    world.fake.set(Reply::Json(soup()));
+    let revision = admin.get("/api/entries/1").await.ok()["revision"].clone();
+    admin
+        .post("/api/entries/1/analyse", json!({ "revision": revision }))
+        .await
+        .ok();
+    assert_eq!(
+        admin.finished("entries", &json!(1)).await["analysis"]["state"],
+        "done"
+    );
+}
+
+#[tokio::test]
+async fn malicious_answers_change_nothing() {
+    let (world, admin) = World::new().await;
+    let mut negative = soup();
+    negative["items"][0]["fat"] = json!(-50);
+    let mut heavy = soup();
+    heavy["items"][0]["grams"] = json!(1e12);
+    let mut endless = soup();
+    endless["items"] = json!(vec![soup()["items"][0].clone(); 500]);
+    for (n, reply) in [negative, heavy, endless].into_iter().enumerate() {
+        world.fake.set(Reply::Json(reply));
+        let entry = admin.eat(&format!("malicious-{n}"), "polévka").await;
+        let entry = admin.finished("entries", &entry["id"]).await;
+        assert_eq!(entry["analysis"]["failure"]["code"], "unusable");
+        assert_eq!(entry["items"], json!([]));
+    }
+}
+
+#[tokio::test]
+async fn a_question_is_asked_once() {
+    let (world, admin) = World::new().await;
+    let mut asking = soup();
+    asking["question"] = json!({ "text": "Je v ní smetana?", "options": ["ano", "ne"] });
+    world.fake.set(Reply::Json(asking));
+    admin.eat("question-1", "polévka").await;
+    let entry = admin.finished("entries", &json!(1)).await;
+    // The entry is valid without an answer.
+    assert_eq!(entry["totals"]["kcal"], 160.0);
+    assert_eq!(
+        entry["analysis"]["question"]["options"],
+        json!(["ano", "ne"])
+    );
+    let answer = json!({ "revision": entry["revision"], "answer": "ne" });
+    admin.post("/api/entries/1/analyse", answer).await.ok();
+    let entry = admin.finished("entries", &json!(1)).await;
+    // The model asked again, but the user is not bothered.
+    assert_eq!(entry["analysis"]["question"], Value::Null);
+    assert_eq!(entry["analysis"]["answer"], "ne");
+    let sent = world.fake.requests()[1].1["messages"][0]["content"][0]["text"].clone();
+    let sent: Value = serde_json::from_str(sent.as_str().expect("a text")).expect("JSON");
+    assert_eq!(
+        sent,
+        json!({ "note": "polévka", "question": "Je v ní smetana?", "answer": "ne" })
+    );
+    let answer = json!({ "revision": entry["revision"], "answer": "ano" });
+    assert_eq!(
+        admin.post("/api/entries/1/analyse", answer).await.status,
+        409
+    );
+
+    admin.eat("question-2", "polévka").await;
+    let entry = admin.finished("entries", &json!(2)).await;
+    let skip = json!({ "revision": entry["revision"] });
+    let entry = admin.post("/api/entries/2/skip-question", skip).await.ok();
+    assert_eq!(entry["analysis"]["question"], Value::Null);
+    assert_eq!(world.fake.requests().len(), 3);
+}
+
+#[tokio::test]
+async fn a_precise_estimate_uses_the_stronger_model() {
+    let (world, admin) = World::new().await;
+    let profile = json!({ "hand_cm": 18.5, "diet": { "enabled": true } });
+    admin
+        .put("/api/profile", json!({ "revision": 0, "profile": profile }))
+        .await
+        .ok();
+    admin.eat("precise-01", "polévka").await;
+    let entry = admin.finished("entries", &json!(1)).await;
+    let mut better = soup();
+    better["title"] = json!("Zelňačka");
+    better["flags"] = json!(["bloating"]);
+    world.fake.set(Reply::Fallback(better));
+    let again = json!({ "revision": entry["revision"], "precise": true });
+    admin.post("/api/entries/1/analyse", again).await.ok();
+    let entry = admin.finished("entries", &json!(1)).await;
+    assert_eq!(
+        (&entry["title"], &entry["analysis"]["precise"]),
+        (&json!("Zelňačka"), &json!(true))
+    );
+    assert_eq!(entry["verdict"]["level"], "careful");
+    let (headers, request) = &world.fake.requests()[1];
+    assert_eq!(request["model"], "claude-sonnet-5-6");
+    assert_eq!(request["fallbacks"], "default");
+    assert_eq!(headers["anthropic-beta"], "server-side-fallback-2026-07-01");
+    let text = request["messages"][0]["content"][0]["text"]
+        .as_str()
+        .expect("a text");
+    assert!(text.contains("18.5"), "{text}");
+}
+
+#[tokio::test]
+async fn a_product_from_its_package_can_be_saved() {
+    let (world, admin) = World::new().await;
+    let mut reply = soup();
+    reply["label"] = json!({
+        "name": "Sušenky", "per_100": { "kcal": 480, "protein": 6, "carbs": 65, "fat": 21, "fiber": 3 },
+    });
+    world.fake.set(Reply::Json(reply));
+    admin.eat("label-0001", "balíček").await;
+    let entry = admin.finished("entries", &json!(1)).await;
+    assert_eq!(entry["label"]["name"], "Sušenky");
+    let save = json!({ "revision": entry["revision"], "save": true });
+    let saved = admin.post("/api/entries/1/label", save.clone()).await.ok();
+    assert_eq!(saved["food"]["per_100"]["fat"], 21.0);
+    assert_eq!(saved["entry"]["label"], Value::Null);
+    assert_eq!(admin.post("/api/entries/1/label", save).await.status, 409);
+    assert_eq!(
+        admin.get("/api/foods").await.ok().as_array().map(Vec::len),
+        Some(1)
+    );
+}
+
+#[tokio::test]
+async fn without_a_key_the_rest_works() {
+    let (_world, admin) = World::with(|config| config.analysis = None).await;
+    let session = admin.get("/api/session").await.ok();
+    assert_eq!(session["analyses"]["available"], false);
+    for path in ["/api/entries/analyse", "/api/queries"] {
+        let meta = json!({ "key": "no-key-001", "note": "polévka" });
+        assert_eq!(admin.upload(path, &meta, None).await.status, 422);
+    }
+    let entry = json!({ "key": "no-key-002", "items": [item("chléb", 60.0, 150.0, 1.0)] });
+    admin.post("/api/entries", entry).await.ok();
+}
+
+#[tokio::test]
+async fn an_answer_for_another_task_is_refused() {
+    let (world, admin) = World::new().await;
+    world
+        .fake
+        .set(Reply::Json(json!({ "dishes": [dish("Kaše", 3.0, &[])] })));
+    admin.eat("other-task", "kaše").await;
+    let entry = admin.finished("entries", &json!(1)).await;
+    assert_eq!(entry["analysis"]["failure"]["code"], "unusable");
+}

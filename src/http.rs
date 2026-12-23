@@ -1,0 +1,278 @@
+//! Routes, request checks and what the handlers share.
+
+mod accounts;
+mod diary;
+mod entries;
+mod personal;
+mod photos;
+mod queries;
+mod upload;
+
+use std::sync::Arc;
+
+use axum::body::Body as HttpBody;
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{DefaultBodyLimit, FromRequest, Request, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::middleware::{Next, from_fn, from_fn_with_state};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, post, put};
+use axum::{Extension, Json, Router};
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, Zoned};
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+
+use crate::analyst::Bell;
+use crate::assets;
+use crate::auth::Auth;
+use crate::config::Config;
+use crate::error::AppError;
+use crate::meal::{Clock, Meal};
+use crate::store::{Budget, Role, Session, SharedStore, When};
+use upload::Uploads;
+
+const MAX_BODY_BYTES: usize = 64 * 1024;
+/// The only bodies read from somebody who is not logged in.
+const MAX_LOGIN_BYTES: usize = 4 * 1024;
+
+struct App {
+    store: SharedStore,
+    auth: Auth,
+    analyst: Bell,
+    uploads: Uploads,
+    time_zone: TimeZone,
+    public_host: Option<String>,
+    /// Is there a key to the API?
+    analyses: bool,
+    daily_analyses: u32,
+}
+
+type Shared = State<Arc<App>>;
+/// Who asks; every private handler takes it.
+type Me = Extension<Session>;
+type Answer<T> = Result<Json<T>, AppError>;
+
+impl App {
+    fn now(&self) -> Zoned {
+        Timestamp::now().to_zoned(self.time_zone.clone())
+    }
+
+    fn today(&self) -> Date {
+        self.now().date()
+    }
+
+    fn budget(&self) -> Budget {
+        Budget {
+            day: self.today(),
+            limit: self.daily_analyses,
+        }
+    }
+
+    fn check_analyses(&self) -> Result<(), AppError> {
+        if self.analyses {
+            Ok(())
+        } else {
+            Err(AppError::invalid(
+                crate::estimate::Failure::Disabled.message(),
+            ))
+        }
+    }
+}
+
+/// When something was eaten; what is missing follows from the present.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+struct Moment {
+    date: Option<Date>,
+    time: Option<Clock>,
+    meal: Option<Meal>,
+}
+
+impl Moment {
+    fn when(self, now: &Zoned) -> When {
+        let time = self.time.unwrap_or_else(|| now.time().into());
+        When {
+            date: self.date.unwrap_or_else(|| now.date()),
+            time,
+            meal: self.meal.unwrap_or_else(|| Meal::usual_at(time)),
+        }
+    }
+}
+
+/// The revision of the thing the page showed.
+#[derive(Debug, Deserialize)]
+struct Shown {
+    revision: i64,
+}
+
+/// The first and the last day of a period.
+#[derive(Debug, Deserialize)]
+struct Period {
+    from: Date,
+    to: Date,
+}
+
+/// JSON of a request, with errors in the shape of all others.
+struct Body<T>(T);
+
+impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for Body<T> {
+    type Rejection = AppError;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, AppError> {
+        match Json::from_request(request, state).await {
+            Ok(Json(body)) => Ok(Self(body)),
+            Err(JsonRejection::BytesRejection(_)) => {
+                Err(AppError::invalid("Požadavek je příliš velký."))
+            }
+            Err(_) => Err(AppError::invalid("Požadavek nemá správný tvar.")),
+        }
+    }
+}
+
+pub fn router(config: Config, store: SharedStore, auth: Auth, analyst: Bell) -> Router {
+    let app = Arc::new(App {
+        store,
+        auth,
+        analyst,
+        uploads: Uploads::new(),
+        time_zone: config.time_zone,
+        public_host: config.public_host,
+        analyses: config.analysis.is_some(),
+        daily_analyses: config.daily_analyses,
+    });
+    let public = Router::new()
+        .route("/session", get(accounts::session))
+        .route("/setup", post(accounts::set_up))
+        .route("/login", post(accounts::log_in))
+        .layer(DefaultBodyLimit::max(MAX_LOGIN_BYTES));
+    let admin = Router::new()
+        .route("/users", get(accounts::list).post(accounts::add))
+        .route("/users/{id}", put(accounts::change))
+        .route("/users/{id}/password", put(accounts::reset_password))
+        .route_layer(from_fn(require_admin));
+    let private = Router::new()
+        .route("/logout", post(accounts::log_out))
+        .route("/password", put(accounts::change_password))
+        .route(
+            "/profile",
+            get(personal::profile).put(personal::set_profile),
+        )
+        .route("/weights", get(personal::weights))
+        .route(
+            "/weights/{date}",
+            put(personal::set_weight).delete(personal::remove_weight),
+        )
+        .route("/foods", get(personal::foods).post(personal::add_food))
+        .route(
+            "/foods/{id}",
+            put(personal::change_food).delete(personal::remove_food),
+        )
+        .route("/days/{date}", get(diary::day))
+        .route("/statistics", get(diary::statistics))
+        .route("/recent", get(diary::recent))
+        .route("/export/{format}", get(diary::export))
+        .route("/entries", post(entries::add))
+        .route("/entries/analyse", post(entries::add_to_analyse))
+        .route(
+            "/entries/{id}",
+            get(entries::show)
+                .put(entries::change)
+                .delete(entries::remove),
+        )
+        .route("/entries/{id}/copy", post(entries::copy))
+        .route("/entries/{id}/analyse", post(entries::analyse_again))
+        .route("/entries/{id}/skip-question", post(entries::skip_question))
+        .route("/entries/{id}/label", post(entries::decide_label))
+        .route("/queries", get(queries::list).post(queries::add))
+        .route("/queries/{id}", get(queries::show))
+        .route("/queries/{id}", delete(queries::remove))
+        .route("/queries/{id}/analyse", post(queries::analyse_again))
+        .route("/queries/{id}/dishes/{position}/eat", post(queries::eat))
+        .route("/photos/{id}/{size}/{version}", get(photos::show))
+        .merge(admin)
+        .route_layer(from_fn_with_state(app.clone(), require_login));
+    Router::new()
+        .nest("/api", private.merge(public))
+        .fallback(get(assets::serve))
+        .layer(from_fn_with_state(app.clone(), check_request))
+        // Outside the host check: the container asks for it by address.
+        .route("/healthz", get(|| async { "ok" }))
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .with_state(app)
+}
+
+/// Refuses foreign hosts and cross-site writes; adds the security headers.
+async fn check_request(State(app): Shared, request: Request, next: Next) -> Response {
+    let headers = request.headers();
+    let text = |name| {
+        headers
+            .get(name)
+            .and_then(|value: &HeaderValue| value.to_str().ok())
+    };
+    let host = text(header::HOST).unwrap_or_default().to_lowercase();
+    if app
+        .public_host
+        .as_ref()
+        .is_some_and(|expected| *expected != host)
+    {
+        return StatusCode::MISDIRECTED_REQUEST.into_response();
+    }
+    if !matches!(*request.method(), Method::GET | Method::HEAD)
+        && let Some(origin) = text(header::ORIGIN)
+        && origin.split_once("://").map(|(_, origin)| origin) != Some(host.as_str())
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    for (name, value) in [
+        (
+            header::CONTENT_SECURITY_POLICY,
+            // `blob:` shows a photo before it is sent.
+            "default-src 'none'; script-src 'self'; style-src 'self'; \
+             img-src 'self' blob:; connect-src 'self'; manifest-src 'self'; \
+             form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+        ),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::REFERRER_POLICY, "no-referrer"),
+    ] {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+    headers
+        .entry(header::CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static("no-cache"));
+    response
+}
+
+async fn require_login(
+    State(app): Shared,
+    mut request: Request<HttpBody>,
+    next: Next,
+) -> Result<Response, AppError> {
+    let session = session_of(&app, request.headers())?.ok_or(AppError::LoggedOut)?;
+    request.extensions_mut().insert(session);
+    Ok(next.run(request).await)
+}
+
+async fn require_admin(
+    Extension(me): Me,
+    request: Request,
+    next: Next,
+) -> Result<Response, AppError> {
+    if me.account.role != Role::Admin {
+        return Err(AppError::Forbidden);
+    }
+    Ok(next.run(request).await)
+}
+
+fn session_of(app: &App, headers: &HeaderMap) -> Result<Option<Session>, AppError> {
+    match accounts::session_token(headers) {
+        Some(token) => app.auth.session(token, now()),
+        None => Ok(None),
+    }
+}
+
+fn now() -> i64 {
+    Timestamp::now().as_second()
+}
