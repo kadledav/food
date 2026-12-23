@@ -1,0 +1,101 @@
+// Czech wording of numbers, days and counts.
+
+const NBSP = '\u00a0';
+const decimal = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 1 });
+const whole = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 0 });
+
+export const number = (value) => decimal.format(value);
+export const kcal = (value) => `${whole.format(value)}${NBSP}kcal`;
+
+// What was eaten is an estimate, so it is shown in whole grams. A limit is a
+// chosen number and keeps its decimals. Sums are made of exact values.
+
+/** Whole grams that stay on the side of the limit where the value is. */
+function rounded(value, limit) {
+  const near = Math.round(value);
+  if (limit != null && value > limit && near <= limit) return Math.ceil(value);
+  if (limit != null && value <= limit && near > limit) return Math.floor(value);
+  return near;
+}
+const tiny = (value) => value > 0 && value < 1;
+
+/** "9 g". `limit` is the one that the value is compared with nearby. */
+export const grams = (value, limit) => (tiny(value) ? `do${NBSP}1${NBSP}g` : `${whole.format(rounded(value, limit))}${NBSP}g`);
+/** "41 z 50 g" */
+export const gramsOf = (value, limit) => `${tiny(value) ? grams(value) : whole.format(rounded(value, limit))} z${NBSP}${number(limit)}${NBSP}g`;
+/** What is left: a half goes down, as the eaten half next to it goes up. */
+export const gramsLeft = (value) => grams(value < 1 ? value : Math.ceil(value - 0.5));
+/** "4 až 6 g", or one number when both look the same. */
+export function range(low, high, limit) {
+  const [from, to] = [rounded(low, limit), rounded(high, limit)];
+  if (tiny(high) || from >= to) return grams(high, limit);
+  return low < 1 ? `do${NBSP}${grams(high, limit)}` : `${whole.format(from)} až ${grams(high, limit)}`;
+}
+/** A sentence of the server with its estimates in whole grams, limits as they are. */
+export const roundedReason = (text) => text.replace(
+  /(až|asi|nejvýš) (\d+(?:,\d+)?) g( tuku(?:, limit na jídlo je| z) (\d+(?:,\d+)?) g)?/gi,
+  (_, word, value, rest = '', limit) => {
+    const amount = parsed(value);
+    const shown = tiny(amount) ? 1 : rounded(amount, limit && parsed(limit));
+    return `${word} ${shown} g${rest}`;
+  },
+);
+
+/** A text as shown: a one-letter word does not end a line, "8 g" stays together. */
+export const tied = (text) => text
+  .replace(/(^|[\s(„])([aikosuvz]) +/gi, `$1$2${NBSP}`)
+  .replace(/(\d) (?=g\b)/g, `$1${NBSP}`);
+
+/** Picks the form for 1, for 2 to 4 and for the rest. */
+export function plural(count, one, few, many) {
+  if (count === 1) return `${count}${NBSP}${one}`;
+  return `${count}${NBSP}${count >= 2 && count <= 4 ? few : many}`;
+}
+
+/** What a person typed: "27,5" as well as "27.5". NaN when it is no number. */
+export const parsed = (text) => (text.trim() === '' ? NaN : Number(text.trim().replace(',', '.')));
+
+/** Days travel as "2026-12-23"; UTC keeps them from shifting. */
+const parse = (iso) => new Date(`${iso}T00:00:00Z`);
+const part = (options) => {
+  const format = new Intl.DateTimeFormat('cs-CZ', { ...options, timeZone: 'UTC' });
+  return (iso) => format.format(parse(iso));
+};
+export const shortWeekday = part({ weekday: 'short' });
+export const dayOfMonth = (iso) => String(parse(iso).getUTCDate());
+export const longDay = part({ weekday: 'long', day: 'numeric', month: 'long' });
+
+export function addDays(iso, days) {
+  const date = parse(iso);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+export function dayName(iso, today) {
+  if (iso === today) return 'Dnes';
+  if (iso === addDays(today, -1)) return 'Včera';
+  const text = longDay(iso);
+  return text[0].toUpperCase() + text.slice(1);
+}
+
+const two = (value) => String(value).padStart(2, '0');
+/** The present by the clock of the phone. */
+export function now() {
+  const date = new Date();
+  return {
+    date: `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`,
+    time: `${two(date.getHours())}:${two(date.getMinutes())}`,
+  };
+}
+/** "07:05" as people write it. */
+export const clock = (time) => time.replace(/^0/, '');
+
+export const MEALS = [
+  ['breakfast', 'Snídaně'],
+  ['morning_snack', 'Dopolední svačina'],
+  ['lunch', 'Oběd'],
+  ['afternoon_snack', 'Odpolední svačina'],
+  ['dinner', 'Večeře'],
+  ['late_snack', 'Pozdní svačina'],
+];
+export const mealName = (meal) => MEALS.find(([key]) => key === meal)?.[1] ?? '';
