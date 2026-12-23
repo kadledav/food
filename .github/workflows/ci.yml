@@ -1,0 +1,51 @@
+# Runs on GitHub's standard runners, which are free for a public repository.
+# Every action is pinned by commit SHA with its tag.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push replaces the run of an older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  checks:
+    name: guard, fmt, clippy, test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: No databases, keys or .env files in the repository
+        run: |
+          if git ls-files | grep -E '(^|/)\.env$|\.sqlite|\.pem$|\.key$|secrets'; then
+            echo "these files must not be public"; exit 1
+          fi
+          if git grep -nE 'sk-ant-[a-z]+[0-9]*-[A-Za-z0-9_-]{20,}'; then
+            echo "an API key is in the repository"; exit 1
+          fi
+      # The server is not in the repository yet; the steps start with it.
+      - name: Rust toolchain of rust-toolchain.toml
+        if: hashFiles('Cargo.toml') != ''
+        run: rustup toolchain install
+      - name: cargo fmt
+        if: hashFiles('Cargo.toml') != ''
+        run: cargo fmt --check
+      - name: cargo clippy
+        if: hashFiles('Cargo.toml') != ''
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: cargo test
+        if: hashFiles('Cargo.toml') != ''
+        run: cargo test --locked
