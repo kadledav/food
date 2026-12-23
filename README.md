@@ -14,6 +14,26 @@ Jídelníček pro několik lidí, který běží na vlastním serveru. Ve vývoj
 Zadání je v [docs/requirements.md](docs/requirements.md), popis API v
 [docs/api.md](docs/api.md).
 
+## Stránky
+
+Jsou to webové stránky pro telefon (navržené pro iPhone 16 Pro a 18 Pro),
+fungují i na počítači. Na iPhonu je jde ze Safari přidat na plochu: Sdílet,
+Přidat na plochu. Pak se otevírají na celou obrazovku.
+
+- **Den:** nahoře kolik tuku dnes zbývá, pod tím energie, posledních 28 dní
+  a jídla od nejnovějšího. Bez diety je nahoře energie.
+- **Zápis:** Vyfotit, případně poznámka, Zapsat. Jde i fotka z galerie nebo jen
+  text. Fotka se zmenší už v telefonu.
+- **Bez signálu:** aplikace se otevře a jídlo se zapíše. Zůstane v telefonu,
+  dokud ho server nepotvrdí, a odešle se samo, jakmile to jde a aplikace je
+  otevřená. Dvakrát se nezapíše.
+- **Jídlo:** z čeho se skládá, co udělalo s dneškem, porce ½, 1, 1½ nebo 2,
+  doplňující otázka, důkladnější rozbor, změna času a smazání.
+- **Nastavení:** dieta s limity, délka ruky, heslo, odhlášení.
+
+Otevírání bez signálu potřebuje HTTPS (nebo `localhost`), jinak to prohlížeč
+nedovolí.
+
 ## První spuštění
 
 Dokud neexistuje žádný účet, aplikace při startu vypíše do logu jednorázový kód.
@@ -53,7 +73,9 @@ FOOD_DB=dev-data/food.sqlite FOOD_LISTEN=127.0.0.1:8188 \
   FOOD_ANTHROPIC_API_KEY=vyvoj FOOD_ANTHROPIC_BASE_URL=http://127.0.0.1:8189 cargo run
 ```
 
-Frontend v `web/` je součástí binárky, po jeho změně je potřeba nový build.
+Frontend v `web/` je součástí binárky, po jeho změně je potřeba nový build. Je bez
+frameworku i bez kroku sestavení. Soubory si telefon ukládá (`web/sw.js`), takže
+nová verze se ukáže až při druhém otevření stránky.
 
 ```sh
 cargo fmt --check

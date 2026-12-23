@@ -1,0 +1,184 @@
+// Who is logged in, which screen is shown and what happens when one fails.
+
+import * as api from './api.js';
+import { forgetAll, remember, remembered } from './device.js';
+import * as diary from './diary.js';
+import { h, notice } from './dom.js';
+import { now } from './format.js';
+import { queue, startSending, stopSending } from './queue.js';
+import { firstAccount, login } from './views/account.js';
+import { day } from './views/day.js';
+import { firstChoice } from './views/diet.js';
+import { entry } from './views/entry.js';
+import { settings } from './views/settings.js';
+import './viewport.js';
+
+const ROUTES = [
+  [/^den\/(\d{4}-\d\d-\d\d)$/, ([date], context) => day({ date, ...context })],
+  [/^zaznam\/(\d{4}-\d\d-\d\d)\/(\d+)$/, ([date, id], context) => entry({ date, id: Number(id), ...context })],
+  [/^nastaveni$/, (_, context) => settings({ user: session.user, leave, ...context })],
+  [/^/, (_, context) => day({ date: session.today, ...context })],
+];
+
+const screen = document.getElementById('screen');
+/** The answer of the server about who is logged in, or the last known one. */
+let session = null;
+/** Ends the work of the shown screen. */
+let leaving = new AbortController();
+/** Where each address was scrolled to, for the way back. */
+const scrolled = new Map();
+let shownAddress = null;
+
+const address = () => location.hash.replace(/^#\/?/, '');
+
+/** Shows what `make` returns; it gets a signal that ends with the screen. */
+async function show(make, where = null) {
+  leaving.abort();
+  leaving = new AbortController();
+  const { signal } = leaving;
+  let content;
+  try {
+    content = await make(signal);
+  } catch (problem) {
+    if (signal.aborted) return;
+    if (problem instanceof api.LoginNeeded) {
+      await begin();
+      return;
+    }
+    content = failed(problem);
+  }
+  if (signal.aborted) return;
+  shownAddress = where;
+  // A photo that is not written down yet stays over any screen.
+  for (const dialog of document.querySelectorAll('dialog[open]')) if (!dialog.querySelector('.capture')) dialog.close();
+  screen.replaceChildren(content);
+  if (!document.querySelector('dialog[open]')) screen.focus({ preventScroll: true });
+  scrollTo({ top: scrolled.get(where) ?? 0, behavior: 'instant' });
+}
+
+function failed(problem) {
+  if (!(problem instanceof api.ApiError)) console.error(problem);
+  return h('section', { class: 'account' },
+    h('h1', {}, 'Nejde to načíst'),
+    h('p', {}, problem instanceof api.ApiError ? problem.message : 'V aplikaci nastala chyba.'),
+    h('button', { type: 'button', class: 'primary', onclick: () => (shownAddress === null ? begin() : route()) }, 'Zkusit znovu'),
+    session && address() !== '' && h('p', {}, h('a', { href: '#/' }, 'Na dnešek')));
+}
+
+function route() {
+  if (!session) return Promise.resolve();
+  const where = address();
+  // Only the days are long; an entry always starts at its picture.
+  if (where.startsWith('zaznam')) scrolled.delete(where);
+  const [pattern, view] = ROUTES.find(([one]) => one.test(where));
+  return show((signal) => view(where.match(pattern).slice(1), { session: () => session, signal }), where);
+}
+
+/** Follows what the server says about the login. */
+async function follow(state) {
+  if (state.state !== 'in') {
+    session = null;
+    stopSending();
+    diary.forget();
+    forgetAll();
+    await show(() => (state.state === 'setup' ? firstAccount(begin) : login(begin)));
+    return;
+  }
+  const same = session?.user.id === state.user.id && session.today === state.today
+    && session.analyses.available === state.analyses.available;
+  if (session && session.user.id !== state.user.id) {
+    diary.forget();
+    forgetAll();
+  }
+  session = state;
+  startSending(state.user.id);
+  if (!remembered('chosen') && await chooseDiet()) return;
+  remember('session', state);
+  if (!same) await route();
+}
+
+/** Once for each account: shall the app watch the fat? True while it asks. */
+async function chooseDiet() {
+  const stored = await api.profile();
+  if (stored.revision > 0) {
+    remember('chosen', true);
+    return false;
+  }
+  await show(() => firstChoice(stored, async () => {
+    remember('chosen', true);
+    remember('session', session);
+    await route();
+  }));
+  return true;
+}
+
+/** After a login, a logout and at the first start: nothing is known. */
+function begin() {
+  session = null;
+  shownAddress = null;
+  return check();
+}
+
+/** The next person starts at the day, not in the settings. */
+function leave() {
+  history.replaceState(null, '', '#/');
+  return begin();
+}
+
+/** Asks who is logged in and follows the answer. */
+async function check() {
+  try {
+    await follow(await api.session());
+  } catch (problem) {
+    if (problem instanceof api.LoginNeeded) await begin();
+    // Without a signal the last known state stays; the screen says so.
+    else if (shownAddress === null || !problem.passing) await show(() => { throw problem; });
+  }
+}
+
+function start() {
+  const last = remembered('session');
+  if (!last) {
+    begin();
+    return;
+  }
+  // The camera is ready at once, also where the server cannot be reached.
+  session = { ...last, today: now().date };
+  diary.recall();
+  startSending(last.user.id);
+  route();
+  check();
+}
+
+addEventListener('hashchange', route);
+addEventListener('scroll', () => { if (shownAddress !== null) scrolled.set(shownAddress, scrollY); }, { passive: true });
+history.scrollRestoration = 'manual';
+queue.addEventListener('logout', () => check());
+// Midnight may have come, or another device may have changed the password.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && session) check(); });
+
+// Errors of actions that a screen did not handle itself.
+addEventListener('unhandledrejection', (event) => {
+  const problem = event.reason;
+  if (!(problem instanceof api.ApiError)) return;
+  event.preventDefault();
+  if (problem instanceof api.LoginNeeded) begin();
+  else notice(problem.message);
+});
+
+/** A new version of the app takes over when nothing is being written. */
+async function watchVersions() {
+  if (!('serviceWorker' in navigator)) return;
+  const updated = navigator.serviceWorker.controller !== null;
+  let fresh = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { fresh = updated; });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (fresh && !document.querySelector('dialog[open], input:focus, textarea:focus')) location.reload();
+    } else navigator.serviceWorker.getRegistration().then((found) => found?.update()).catch(() => {});
+  });
+  await navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
+start();
+watchVersions();
