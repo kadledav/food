@@ -1,0 +1,29 @@
+# One-off: creates the package ghcr.io/kadledav/food with an image that holds
+# only the README, so that its visibility can be set before the first release.
+name: Package placeholder
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/package-placeholder.yml]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  placeholder:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and push
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          printf 'FROM scratch\nLABEL org.opencontainers.image.source="https://github.com/kadledav/food"\nCOPY README.md /README.md\n' > Dockerfile
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build --provenance=false -t ghcr.io/kadledav/food:0.0.0-placeholder .
+          docker push ghcr.io/kadledav/food:0.0.0-placeholder
