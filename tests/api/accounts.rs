@@ -252,3 +252,34 @@ async fn foreign_hosts_and_pages_are_refused() {
         .await;
     assert_eq!(origin.status, 403);
 }
+
+#[tokio::test]
+async fn a_device_that_changed_its_password_stays_known() {
+    let (world, admin) = World::new().await;
+    let new = "jine zkusebni heslo";
+    let own = json!({ "old": PASSWORD, "new": new });
+    let changed = admin.put("/api/password", own).await;
+    assert_eq!(changed.status, 204, "{}", changed.text);
+    let device = world.visitor().logged_in(&changed);
+    // The administrator may do the same in the list of accounts.
+    let reset = admin
+        .put("/api/users/1/password", json!({ "password": new }))
+        .await;
+    assert_eq!(reset.status, 204);
+    let newer = world.visitor().logged_in(&reset);
+    assert_eq!(admin.get("/api/session").await.ok()["state"], "in");
+    for _ in 0..6 {
+        world.log_in("sprava", "hadam heslo").await;
+    }
+    assert_eq!(world.log_in("sprava", new).await.status, 429);
+    assert_eq!(newer.log_in("sprava", new).await.status, 204);
+    // Every change makes other devices unknown.
+    assert_eq!(device.log_in("sprava", new).await.status, 429);
+
+    let eva = json!({ "name": "eva", "password": PASSWORD, "role": "user" });
+    admin.post("/api/users", eva).await.ok();
+    let other = admin
+        .put("/api/users/2/password", json!({ "password": new }))
+        .await;
+    assert_eq!(other.headers.get("set-cookie"), None);
+}

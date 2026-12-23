@@ -48,7 +48,14 @@ async fn a_menu_is_sorted_by_how_well_it_suits() {
     );
     let request = &world.fake.requests()[0].1;
     assert_eq!(request["max_tokens"], 16_000);
-    assert_eq!(request["output_config"]["effort"], "low");
+    assert_eq!(request["output_config"]["effort"], "medium");
+
+    let portions: Vec<_> = (0..4)
+        .map(|n| &query["dishes"][n]["verdict"]["portion"])
+        .collect();
+    // A third of 38 g fits into 15 g.
+    assert_eq!(portions[..3], [&Value::Null; 3]);
+    assert_eq!(portions[3], 0.33);
 
     // The verdict follows what was eaten since, with the fat left today.
     let today = admin.get("/api/session").await.ok()["today"].clone();
@@ -59,6 +66,7 @@ async fn a_menu_is_sorted_by_how_well_it_suits() {
     assert_eq!(query["diet"]["left"], 7.0);
     assert_eq!(query["dishes"][1]["title"], "Kuře s rýží");
     assert_eq!(query["dishes"][1]["verdict"]["level"], "careful");
+    assert_eq!(query["dishes"][1]["verdict"]["portion"], 0.75);
     assert_eq!(admin.get("/api/queries").await.ok()[0], query);
 }
 
@@ -172,19 +180,75 @@ async fn a_new_estimate_replaces_the_dishes() {
 }
 
 #[tokio::test]
-async fn oversized_answers_are_refused() {
+async fn oversized_answers_are_cut() {
     let (world, admin) = World::new().await;
     let mut long = dish("Kaše", 3.0, &[]);
     long["tip"] = json!("a".repeat(100_000));
     let many = vec![dish("Kaše", 3.0, &[]); 21];
     let huge = vec![dish("Kaše", 3.0, &[]); 20_000];
-    for (n, dishes) in [many, vec![long], huge].into_iter().enumerate() {
+    for (n, (dishes, kept)) in [(many, 20), (vec![long], 1), (huge, 0)]
+        .into_iter()
+        .enumerate()
+    {
         world.fake.set(Reply::Json(json!({ "dishes": dishes })));
         let query = admin.ask(&format!("oversized-{n}"), "menu").await;
         let query = admin.finished("queries", &query["id"]).await;
-        assert_eq!(query["analysis"]["state"], "failed");
-        assert_eq!(query["dishes"], json!([]));
+        let state = if kept > 0 { "done" } else { "failed" };
+        assert_eq!(query["analysis"]["state"], state);
+        assert_eq!(query["dishes"].as_array().map(Vec::len), Some(kept));
+        if kept == 1 {
+            assert_eq!(query["dishes"][0]["tip"], Value::Null);
+        }
     }
+}
+
+#[tokio::test]
+async fn what_was_eaten_is_not_forgotten_by_a_new_estimate() {
+    let (world, admin) = World::new().await;
+    world.fake.set(Reply::Json(menu()));
+    admin.ask("eaten-0001", "menu").await;
+    let query = admin.finished("queries", &json!(1)).await;
+    let eat = "/api/queries/1/dishes/1/eat";
+    let entry = admin
+        .post(eat, json!({ "revision": query["revision"] }))
+        .await
+        .ok();
+    let again = json!({ "revision": query["revision"], "precise": true });
+    let refused = admin.post("/api/queries/1/analyse", again.clone()).await;
+    assert_eq!(refused.status, 422, "{}", refused.text);
+    let shown = admin.get("/api/queries/1").await.ok();
+    assert_eq!(shown["dishes"][1]["entry_id"], entry["id"]);
+    assert_eq!(shown["revision"], query["revision"]);
+    assert_eq!(world.fake.requests().len(), 1);
+
+    // Once the entry is deleted, it goes on; and nothing old is eaten then.
+    admin.delete(&format!("/api/entries/{}", entry["id"])).await;
+    world.fake.close();
+    let running = admin.post("/api/queries/1/analyse", again).await.ok();
+    let late = json!({ "revision": running["revision"] });
+    assert_eq!(admin.post(eat, late).await.status, 409);
+    world.fake.open();
+    admin.finished("queries", &json!(1)).await;
+}
+
+#[tokio::test]
+async fn dishes_from_before_the_diet_are_not_called_fine() {
+    let (world, admin) = World::new().await;
+    world.fake.set(Reply::Json(menu()));
+    admin.ask("before-001", "menu").await;
+    let query = admin.finished("queries", &json!(1)).await;
+    assert_eq!(query["dishes"][0]["flags"], Value::Null);
+    admin.start_diet().await;
+    let query = admin.get("/api/queries/1").await.ok();
+    assert_eq!(query["dishes"][0]["title"], "Vařená zelenina");
+    assert_eq!(query["dishes"][0]["verdict"]["level"], "careful");
+    let form = json!({ "revision": query["revision"] });
+    let path = "/api/queries/1/dishes/3/eat";
+    let entry = admin.post(path, form).await.ok();
+    assert_eq!(
+        (&entry["flags"], &entry["verdict"]["level"]),
+        (&Value::Null, &json!("careful"))
+    );
 }
 
 #[tokio::test]

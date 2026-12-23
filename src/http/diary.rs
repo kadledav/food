@@ -37,7 +37,8 @@ pub async fn statistics(
 }
 
 pub async fn recent(State(app): Shared, Extension(me): Me) -> Answer<Recent> {
-    Ok(Json(app.store.lock()?.recent(me.account.id)?))
+    let today = app.today();
+    Ok(Json(app.store.lock()?.recent(me.account.id, today)?))
 }
 
 pub async fn export(

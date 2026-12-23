@@ -47,7 +47,8 @@ struct JsonEntry<'a> {
     note: Option<&'a str>,
     items: &'a [Item],
     totals: Values,
-    flags: &'a Flags,
+    /// `null` when nobody knows.
+    flags: Option<&'a Flags>,
 }
 
 impl Export {
@@ -127,7 +128,7 @@ fn to_json(entry: &Entry) -> Result<String, AppError> {
         note: note.filter(|note| !note.is_empty()),
         items: &entry.items,
         totals: total(&entry.items),
-        flags: &entry.flags,
+        flags: entry.flags.as_ref(),
     })
     .map_err(AppError::internal)
 }

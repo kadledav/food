@@ -27,7 +27,7 @@ pub struct Dish {
     pub position: i64,
     pub title: String,
     pub items: Vec<Item>,
-    pub flags: Flags,
+    pub flags: Option<Flags>,
     pub tip: Option<String>,
     pub typical: bool,
     /// The entry it was eaten as.
@@ -133,6 +133,17 @@ impl Store {
         now: i64,
     ) -> Result<(), AppError> {
         let analysis = self.touch_query(user, id, revision)?;
+        // New dishes would forget what was eaten.
+        let eaten = self.db.query_row(
+            "SELECT EXISTS (SELECT 1 FROM dish WHERE query_id = ?1 AND entry_id IS NOT NULL)",
+            [id],
+            |row| row.get(0),
+        )?;
+        if eaten {
+            return Err(AppError::invalid(
+                "Jídlo z tohohle dotazu už je v jídelníčku. Polož nový dotaz.",
+            ));
+        }
         self.restart_analysis(user, analysis, restart, budget, now)
     }
 
@@ -185,7 +196,12 @@ impl Store {
         if let Some(entry) = dish.entry_id {
             return Ok(entry);
         }
-        let entry = self.insert_entry(user, when, &dish.title, &dish.flags, &dish.items)?;
+        if query.analysis.is_under_way() {
+            return Err(AppError::conflict(
+                "Rozbor zrovna běží znovu. Počkej na nová jídla.",
+            ));
+        }
+        let entry = self.insert_entry(user, when, &dish.title, dish.flags.as_ref(), &dish.items)?;
         self.db.execute(
             "UPDATE dish SET entry_id = ?3 WHERE query_id = ?1 AND position = ?2",
             [id, position, entry],

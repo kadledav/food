@@ -42,10 +42,13 @@ pub struct Budget {
 /// Another go, always asked for by the user.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Restart {
-    #[serde(default)]
-    pub precise: bool,
+    /// Use the stronger model? Without it an answer goes to the model that
+    /// asked, and everything else to the usual one.
+    pub precise: Option<bool>,
     /// To the question of the last estimate.
     pub answer: Option<String>,
+    /// Instead of the old one.
+    pub note: Option<String>,
 }
 
 /// One request to be sent.
@@ -74,6 +77,13 @@ pub struct AnalysisView {
     pub photo: Option<PhotoView>,
 }
 
+impl AnalysisView {
+    /// Will there be another estimate?
+    pub fn is_under_way(&self) -> bool {
+        matches!(self.state, State::Pending | State::Running)
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct FailureView {
     code: Failure,
@@ -86,6 +96,20 @@ pub struct PhotoView {
     version: String,
     /// Large photos are deleted after some time.
     large: bool,
+}
+
+/// What the user wrote about the food; without a photo it is needed.
+fn checked_note(note: &str, has_photo: bool) -> Result<String, AppError> {
+    let note = tidy(note);
+    if !fits(&note, MAX_NOTE_CHARS) {
+        return Err(AppError::invalid(format!(
+            "Poznámka může mít nejvýš {MAX_NOTE_CHARS} znaků."
+        )));
+    }
+    if note.is_empty() && !has_photo {
+        return Err(AppError::invalid("Přidej fotku nebo napiš, co to je."));
+    }
+    Ok(note)
 }
 
 impl Store {
@@ -121,15 +145,7 @@ impl Store {
         budget: Budget,
         now: i64,
     ) -> Result<i64, AppError> {
-        let note = tidy(&input.note);
-        if !fits(&note, MAX_NOTE_CHARS) {
-            return Err(AppError::invalid(format!(
-                "Poznámka může mít nejvýš {MAX_NOTE_CHARS} znaků."
-            )));
-        }
-        if note.is_empty() && input.photo.is_none() {
-            return Err(AppError::invalid("Přidej fotku nebo napiš, co to je."));
-        }
+        let note = checked_note(&input.note, input.photo.is_some())?;
         let (state, failure) = if self.spend(user, budget)? {
             (State::Pending, None)
         } else {
@@ -157,14 +173,21 @@ impl Store {
         now: i64,
     ) -> Result<(), AppError> {
         let view = self.analysis(id)?;
-        if matches!(view.state, State::Pending | State::Running) {
+        if view.is_under_way() {
             return Err(AppError::conflict("Rozbor už běží."));
         }
-        if view.photo.is_some_and(|photo| !photo.large) {
+        if view.photo.as_ref().is_some_and(|photo| !photo.large) {
             return Err(AppError::invalid(
                 "Původní fotka už je smazaná, hodnoty jde jen opravit ručně.",
             ));
         }
+        let note = match &restart.note {
+            None => view.note,
+            Some(note) => checked_note(note, view.photo.is_some())?,
+        };
+        let precise = restart
+            .precise
+            .unwrap_or(restart.answer.is_some() && view.precise);
         let answered = match &restart.answer {
             None => None,
             Some(answer) => {
@@ -185,9 +208,9 @@ impl Store {
         self.db.execute(
             "UPDATE analysis SET state = 'pending', attempt = attempt + 1, precise = ?2,
                 failure = NULL, question = NULL, queued = ?3,
-                asked = coalesce(?4, asked), answer = coalesce(?5, answer)
+                asked = coalesce(?4, asked), answer = coalesce(?5, answer), note = ?6
              WHERE id = ?1",
-            params![id, restart.precise, now, asked, answer],
+            params![id, precise, now, asked, answer, note],
         )?;
         Ok(())
     }
@@ -302,14 +325,15 @@ impl Store {
     }
 
     /// Stores the answer, unless the user deleted or changed the entry
-    /// meanwhile. Returns whether it was stored.
+    /// meanwhile. Returns whether it was stored. After an error nothing was,
+    /// and it can be tried again.
     pub fn finish_job(
         &self,
         id: JobId,
-        outcome: Result<Estimate, Failure>,
+        outcome: &Result<Estimate, Failure>,
     ) -> Result<bool, AppError> {
         self.atomically(|store| {
-            let (state, failure) = match &outcome {
+            let (state, failure) = match outcome {
                 Ok(_) => (State::Done, None),
                 Err(failure) => (State::Failed, Some(Word(*failure))),
             };
@@ -322,16 +346,15 @@ impl Store {
                 return Ok(false);
             }
             match outcome {
-                Ok(Estimate::Meal(mut meal)) => {
+                Ok(Estimate::Meal(meal)) => {
                     // One question at most.
-                    let question = meal.question.take();
                     store.db.execute(
                         "UPDATE analysis SET question = ?2 WHERE id = ?1 AND answer IS NULL",
-                        params![id.id, question.map(Json)],
+                        params![id.id, meal.question.as_ref().map(Json)],
                     )?;
-                    store.fill_entry(id.id, &meal)?;
+                    store.fill_entry(id.id, meal)?;
                 }
-                Ok(Estimate::Dishes(dishes)) => store.fill_query(id.id, &dishes)?,
+                Ok(Estimate::Dishes(dishes)) => store.fill_query(id.id, dishes)?,
                 Err(_) => {}
             }
             Ok(true)

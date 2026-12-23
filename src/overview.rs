@@ -8,7 +8,7 @@ use crate::error::AppError;
 use crate::estimate::{Confidence, Label};
 use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flags, Item, Values, tenths, total};
-use crate::store::{AnalysisView, DayValues, Dish, Entry, Query, Store};
+use crate::store::{AnalysisView, DayValues, Dish, Entry, FatSource, Query, Store};
 use crate::target::Target;
 
 /// Longest period of statistics, in days.
@@ -26,7 +26,7 @@ pub struct EntryView {
     title: String,
     items: Vec<Item>,
     totals: Values,
-    flags: Flags,
+    flags: Option<Flags>,
     confidence: Option<Confidence>,
     label: Option<Label>,
     /// Only with the diet, and when there is something to judge.
@@ -39,6 +39,8 @@ pub struct DayView {
     date: Date,
     target: Option<Target>,
     totals: Values,
+    /// Entries that are not in the totals because nobody knows their values.
+    missing: usize,
     diet: Option<FatView>,
     entries: Vec<EntryView>,
 }
@@ -50,6 +52,8 @@ pub struct FatView {
     eaten: f64,
     /// Never below zero.
     left: f64,
+    /// Entries of the day whose fat nobody knows.
+    missing: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -71,7 +75,7 @@ pub struct DishView {
     title: String,
     items: Vec<Item>,
     totals: Values,
-    flags: Flags,
+    flags: Option<Flags>,
     tip: Option<String>,
     typical: bool,
     verdict: Option<Verdict>,
@@ -80,19 +84,23 @@ pub struct DishView {
 
 #[derive(Debug, Serialize)]
 pub struct Statistics {
-    /// Only days with something eaten; the averages are over them.
+    /// Only days with an entry; the averages are over those with values.
     days: Vec<DayValues>,
     average: Option<Values>,
+    /// Entries of the period without values.
+    missing: u32,
+    fat_sources: Vec<FatSource>,
     target: Option<Target>,
     fat_limit: Option<f64>,
 }
 
 impl FatView {
-    fn new(limits: Limits, eaten: f64) -> Self {
+    fn new(limits: Limits, eaten: f64, missing: usize) -> Self {
         Self {
             limits,
             eaten: tenths(eaten),
-            left: tenths((limits.day - eaten).max(0.0)),
+            left: limits.left(eaten),
+            missing,
         }
     }
 }
@@ -101,7 +109,7 @@ pub fn day(store: &Store, user: i64, date: Date) -> Result<DayView, AppError> {
     let (_, profile) = store.profile(user)?;
     let limits = profile.limits();
     let mut eaten = Values::default();
-    let entries = store
+    let entries: Vec<_> = store
         .entries(user, date, date, None, MAX_ENTRIES)?
         .into_iter()
         .map(|entry| {
@@ -110,11 +118,13 @@ pub fn day(store: &Store, user: i64, date: Date) -> Result<DayView, AppError> {
             view
         })
         .collect();
+    let missing = entries.iter().filter(|e| e.items.is_empty()).count();
     Ok(DayView {
         date,
         target: profile.target(store.weight_on(user, date)?, date),
         totals: eaten.rounded(),
-        diet: limits.map(|limits| FatView::new(limits, eaten.fat_high)),
+        missing,
+        diet: limits.map(|limits| FatView::new(limits, eaten.fat_high, missing)),
         entries,
     })
 }
@@ -133,7 +143,7 @@ fn view(entry: Entry, limits: Option<Limits>, eaten: f64) -> EntryView {
     let totals = total(&entry.items);
     let verdict = limits
         .filter(|_| !entry.items.is_empty())
-        .map(|limits| verdict(&limits, totals.fat_high, &entry.flags, eaten));
+        .map(|limits| verdict(&limits, &totals, entry.flags.as_ref(), eaten));
     EntryView {
         id: entry.id,
         revision: entry.revision,
@@ -178,16 +188,18 @@ struct Judge {
     today: Date,
     limits: Option<Limits>,
     eaten: f64,
+    missing: usize,
 }
 
 impl Judge {
     fn new(store: &Store, user: i64, today: Date) -> Result<Self, AppError> {
         let (_, profile) = store.profile(user)?;
-        let days = store.days(user, today, today)?;
+        let day = store.days(user, today, today)?.pop();
         Ok(Self {
             today,
             limits: profile.limits(),
-            eaten: days.first().map_or(0.0, |day| day.values.fat_high),
+            eaten: day.as_ref().map_or(0.0, |day| day.values.fat_high),
+            missing: day.map_or(0, |day| day.missing as usize),
         })
     }
 
@@ -208,7 +220,9 @@ impl Judge {
             id: query.id,
             revision: query.revision,
             created: query.created,
-            diet: self.limits.map(|limits| FatView::new(limits, self.eaten)),
+            diet: self
+                .limits
+                .map(|limits| FatView::new(limits, self.eaten, self.missing)),
             dishes,
             analysis: query.analysis,
         }
@@ -225,7 +239,7 @@ impl Judge {
         let eaten = (self.eaten - counted).max(0.0);
         let verdict = self
             .limits
-            .map(|limits| verdict(&limits, totals.fat_high, &dish.flags, eaten));
+            .map(|limits| verdict(&limits, &totals, dish.flags.as_ref(), eaten));
         DishView {
             position: dish.position,
             title: dish.title,
@@ -247,8 +261,9 @@ pub fn statistics(store: &Store, user: i64, from: Date, to: Date) -> Result<Stat
     }
     let days = store.days(user, from, to)?;
     let sum: Values = days.iter().map(|day| day.values).sum();
-    let count = days.len() as f64;
-    let average = (!days.is_empty()).then(|| Values {
+    let known = days.iter().filter(|day| day.known).count();
+    let count = known as f64;
+    let average = (known > 0).then(|| Values {
         kcal: (sum.kcal / count).round(),
         protein: tenths(sum.protein / count),
         carbs: tenths(sum.carbs / count),
@@ -258,8 +273,10 @@ pub fn statistics(store: &Store, user: i64, from: Date, to: Date) -> Result<Stat
     });
     let (_, profile) = store.profile(user)?;
     Ok(Statistics {
-        days,
         average,
+        missing: days.iter().map(|day| day.missing).sum(),
+        fat_sources: store.fat_sources(user, from, to)?,
+        days,
         target: profile.target(store.weight_on(user, to)?, to),
         fat_limit: profile.limits().map(|limits| limits.day),
     })

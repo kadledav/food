@@ -12,7 +12,7 @@ use tokio::sync::Semaphore;
 
 use crate::error::AppError;
 use crate::photo::{MAX_BYTES, Photo};
-use crate::server::Pace;
+use crate::server::{Pace, Queue};
 use crate::store::Input;
 
 /// Uploads are the largest bodies the app reads; more of them wait.
@@ -23,6 +23,7 @@ const MAX_UPLOAD_BYTES: usize = MAX_META_BYTES + MAX_BYTES;
 pub struct Uploads {
     /// One permit for each being received.
     places: Semaphore,
+    queue: Queue,
 }
 
 #[derive(Deserialize)]
@@ -45,6 +46,7 @@ impl Uploads {
     pub fn new() -> Self {
         Self {
             places: Semaphore::new(AT_ONCE),
+            queue: Queue::default(),
         }
     }
 
@@ -62,11 +64,14 @@ impl Uploads {
         let Query(lengths) = Query::<Lengths>::from_request_parts(&mut parts, &())
             .await
             .map_err(|_| malformed())?;
-        let _place = self.places.acquire().await.map_err(AppError::internal)?;
-        // Only from now on: the wait was not the fault of this phone.
-        if let Ok(Extension(pace)) = Extension::<Pace>::from_request_parts(&mut parts, &()).await {
-            pace.receiving();
-        }
+        let place = self.places.acquire();
+        let pace = Extension::<Pace>::from_request_parts(&mut parts, &()).await;
+        let place = match pace {
+            Ok(Extension(pace)) => pace.wait_for(&self.queue, place).await,
+            // Without the server around it, in tests.
+            Err(_) => place.await,
+        };
+        let _place = place.map_err(AppError::internal)?;
         let body = to_bytes(body, MAX_UPLOAD_BYTES)
             .await
             .map_err(|_| incomplete())?;

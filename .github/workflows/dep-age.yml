@@ -1,0 +1,25 @@
+# Nothing that the app is built from may be younger than 5 days. The check asks
+# registries about every pin and takes minutes, so it does not run on a push.
+name: Age of dependencies
+
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dep-age:
+    name: dep-age
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Everything pinned is at least 5 days old
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/dep-age.py

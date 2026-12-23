@@ -47,7 +47,7 @@ impl Claude {
     }
 
     pub async fn estimate(&self, request: Request) -> Result<Estimate, Failure> {
-        let task = request.task;
+        let (task, diet) = (request.task, request.diet);
         let message = self
             .client
             .beta()
@@ -55,7 +55,7 @@ impl Claude {
             .create(self.params(request))
             .await
             .map_err(|error| failure(&error))?;
-        output::read(task, &answer(&message)?)
+        output::read(task, diet, &answer(&message)?)
     }
 
     fn params(&self, request: Request) -> MessageCreateParams {
@@ -64,7 +64,14 @@ impl Claude {
         } else {
             &self.model
         };
-        // Room for thinking too, which counts in.
+        // The usual model needs more thought to judge portions well.
+        let effort = if request.precise {
+            BetaEffortLevel::Low
+        } else {
+            BetaEffortLevel::Medium
+        };
+        // An answer has a few hundred tokens for a meal and about 3000 for a
+        // whole menu; the rest is for thinking, which counts in.
         let max_tokens = match request.task {
             Task::Meal => 8_000,
             Task::Dishes => 16_000,
@@ -86,7 +93,7 @@ impl Claude {
         .system(system)
         .output_config(
             BetaOutputConfig::new()
-                .effort(BetaEffortLevel::Low)
+                .effort(effort)
                 .format(BetaJsonOutputFormat::new(schema)),
         );
         // Haiku has no fallback for declined requests.
@@ -132,6 +139,19 @@ fn answer(message: &BetaMessage) -> Result<String, Failure> {
         .collect())
 }
 
+/// The API has one status for a photo that it cannot read, for an account
+/// without credit and for wrong parameters; only the text tells them apart.
+fn bad_request(message: &str) -> Failure {
+    let message = message.to_lowercase();
+    if message.contains("credit balance") {
+        Failure::BadKey
+    } else if message.contains("image") {
+        Failure::BadRequest
+    } else {
+        Failure::Misconfigured
+    }
+}
+
 /// Logs what helps to find the cause, never the content of the request.
 fn failure(error: &CallError) -> Failure {
     match error {
@@ -147,7 +167,9 @@ fn failure(error: &CallError) -> Failure {
                 | ApiErrorKind::PermissionDenied => Failure::BadKey,
                 ApiErrorKind::RateLimit | ApiErrorKind::Overloaded => Failure::Busy,
                 ApiErrorKind::RequestTimeout | ApiErrorKind::GatewayTimeout => Failure::Timeout,
-                _ if error.status().is_client_error() => Failure::BadRequest,
+                ApiErrorKind::ContentTooLarge => Failure::BadRequest,
+                ApiErrorKind::BadRequest => bad_request(error.message().unwrap_or_default()),
+                _ if error.status().is_client_error() => Failure::Misconfigured,
                 _ => Failure::Unavailable,
             }
         }

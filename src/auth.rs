@@ -8,7 +8,7 @@ use tokio::sync::Semaphore;
 
 use crate::error::AppError;
 use crate::password;
-use crate::store::{Account, Credentials, Role, Session, SharedStore, name_key};
+use crate::store::{Account, Credentials, Role, Session, SharedStore, Store, name_key};
 use crate::text::{fits, tidy};
 use crate::throttle::{Source, Throttle};
 
@@ -157,14 +157,15 @@ impl Auth {
         self.store.lock()?.remove_session(&digest(token))
     }
 
-    /// Changes the own password; other devices are logged out.
+    /// Changes the own password; other devices are logged out. Returns the
+    /// token by which this device stays known.
     pub async fn change_password(
         &self,
         session: &Session,
         old: &str,
         new: &str,
         now: i64,
-    ) -> Result<(), AppError> {
+    ) -> Result<String, AppError> {
         password::check_new(new)?;
         let source = Source::User(session.account.id);
         self.attempt(&source, now)?;
@@ -184,7 +185,7 @@ impl Auth {
             if store.session(&session.digest, now)?.is_none() {
                 return Err(AppError::LoggedOut);
             }
-            store.set_password(session.account.id, &hash, Some(&session.digest))
+            set_own_password(store, session, &hash, now)
         })
     }
 
@@ -202,17 +203,24 @@ impl Auth {
         self.store.lock()?.add_account(&name, role, &hash, now)
     }
 
-    /// Sets a password of an account and logs it out, except `keep`.
+    /// Sets a password of an account and logs it out. For the own account of
+    /// the administrator it is a change like any other, see
+    /// `change_password`.
     pub async fn reset_password(
         &self,
+        admin: &Session,
         id: i64,
         password: &str,
-        keep: Option<&str>,
-    ) -> Result<(), AppError> {
+        now: i64,
+    ) -> Result<Option<String>, AppError> {
         let hash = self.new_hash(password).await?;
-        self.store
-            .lock()?
-            .atomically(|store| store.set_password(id, &hash, keep))
+        self.store.lock()?.atomically(|store| {
+            if id == admin.account.id {
+                set_own_password(store, admin, &hash, now).map(Some)
+            } else {
+                store.set_password(id, &hash, None).map(|()| None)
+            }
+        })
     }
 
     async fn new_hash(&self, password: &str) -> Result<String, AppError> {
@@ -225,6 +233,21 @@ impl Auth {
             .attempt(source, now)
             .map_err(AppError::Wait)
     }
+}
+
+/// Sets a password from a session that goes on, on a device that gets a new
+/// token to be known by. To be run atomically.
+fn set_own_password(
+    store: &Store,
+    session: &Session,
+    hash: &str,
+    now: i64,
+) -> Result<String, AppError> {
+    let user = session.account.id;
+    let device = random_hex::<32>()?;
+    store.set_password(user, hash, Some(&session.digest))?;
+    store.add_device(user, &digest(&device), now + SESSION_SECONDS)?;
+    Ok(device)
 }
 
 /// Computes one hash at a time, away from the only thread of the server.

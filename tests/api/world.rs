@@ -15,6 +15,7 @@ use food::Service;
 use food::config::{Analysis, Config};
 use http_body_util::BodyExt;
 use jiff::tz::TimeZone;
+use rusqlite::Connection;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
@@ -35,6 +36,8 @@ pub enum Reply {
     /// A message that stopped for another reason, with a partial text.
     Stop(&'static str),
     Status(u16),
+    /// Status 400 with this explanation.
+    BadRequest(&'static str),
     /// Something that is no message at all.
     Garbage,
     /// Never answers.
@@ -86,7 +89,9 @@ impl Fake {
 }
 
 async fn answer(State(fake): State<Arc<Fake>>, headers: HeaderMap, body: String) -> Response {
-    let request = serde_json::from_str(&body).expect("a JSON request");
+    let request: Value = serde_json::from_str(&body).expect("a JSON request");
+    let schema = request["output_config"]["format"]["schema"].to_string();
+    let wants_flags = schema.contains("\"flags\"");
     fake.requests
         .lock()
         .expect("requests")
@@ -102,10 +107,16 @@ async fn answer(State(fake): State<Arc<Fake>>, headers: HeaderMap, body: String)
         .into_response()
     };
     let text = |text: String| json!({ "type": "text", "text": text });
+    let error = |status: u16, message: &str| {
+        let status = StatusCode::from_u16(status).expect("a status");
+        let error = json!({ "type": "api_error", "message": message });
+        let body = json!({ "type": "error", "error": error });
+        (status, axum::Json(body)).into_response()
+    };
     match reply {
         Reply::Json(json) => message(
             "end_turn",
-            json!([{ "type": "thinking", "thinking": "", "signature": "x" }, text(json.to_string())]),
+            json!([{ "type": "thinking", "thinking": "", "signature": "x" }, text(obeying(json, wants_flags).to_string())]),
         ),
         Reply::Stop(reason) => message(reason, json!([text("{\"title\":".to_owned())])),
         Reply::Fallback(json) => message(
@@ -117,17 +128,25 @@ async fn answer(State(fake): State<Arc<Fake>>, headers: HeaderMap, body: String)
                 text(json.to_string()),
             ]),
         ),
-        Reply::Status(status) => (
-            StatusCode::from_u16(status).expect("a status"),
-            axum::Json(json!({
-                "type": "error",
-                "error": { "type": "api_error", "message": "no" },
-            })),
-        )
-            .into_response(),
+        Reply::Status(status) => error(status, "no"),
+        Reply::BadRequest(message) => error(400, message),
         Reply::Garbage => "<html>proxy</html>".into_response(),
         Reply::Silence => std::future::pending().await,
     }
+}
+
+/// The answer as the schema wants it: flags only when it has them.
+fn obeying(mut answer: Value, wants_flags: bool) -> Value {
+    if !wants_flags {
+        if let Some(meal) = answer.as_object_mut() {
+            meal.remove("flags");
+        }
+        let dishes = answer.get_mut("dishes").and_then(Value::as_array_mut);
+        for dish in dishes.into_iter().flatten() {
+            dish.as_object_mut().and_then(|dish| dish.remove("flags"));
+        }
+    }
+    answer
 }
 
 async fn start_fake() -> (Arc<Fake>, String) {
@@ -230,6 +249,27 @@ impl World {
 
     pub fn database(&self) -> &std::path::Path {
         &self.config.database
+    }
+
+    /// Serves the app on a real port.
+    pub async fn listen(&self, limits: food::server::Limits) -> std::net::SocketAddr {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+        let address = listener.local_addr().expect("an address");
+        let router = self.router.clone();
+        tokio::spawn(food::server::serve(
+            listener,
+            router,
+            limits,
+            std::future::pending(),
+        ));
+        address
+    }
+
+    /// Another program that has the database locked for writing.
+    pub fn locked(&self) -> Connection {
+        let other = Connection::open(self.database()).expect("the database");
+        other.execute_batch("BEGIN IMMEDIATE").expect("a lock");
+        other
     }
 
     /// A browser that is not logged in.

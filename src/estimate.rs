@@ -50,7 +50,8 @@ pub enum Estimate {
 pub struct MealEstimate {
     pub title: String,
     pub items: Vec<Item>,
-    pub flags: Flags,
+    /// Asked for only with the diet.
+    pub flags: Option<Flags>,
     pub confidence: Confidence,
     pub question: Option<Question>,
     pub label: Option<Label>,
@@ -60,7 +61,8 @@ pub struct MealEstimate {
 pub struct DishEstimate {
     pub title: String,
     pub items: Vec<Item>,
-    pub flags: Flags,
+    /// Asked for only with the diet.
+    pub flags: Option<Flags>,
     /// How to make the dish suit better.
     pub tip: Option<String>,
     /// The values are only usual for a dish of this name.
@@ -102,6 +104,9 @@ pub enum Failure {
     Busy,
     Unavailable,
     Timeout,
+    /// The app asks wrongly, for example for a model that does not exist.
+    Misconfigured,
+    /// The photo is not acceptable.
     BadRequest,
     Refused,
     TooLong,
@@ -121,7 +126,10 @@ impl Failure {
             Self::Busy => "Claude je teď přetížený. Zkus to za chvíli.",
             Self::Unavailable => "Claude teď neodpovídá. Zkus to za chvíli.",
             Self::Timeout => "Rozbor trval moc dlouho. Zkus to znovu.",
-            Self::BadRequest => "Claude tenhle dotaz nepřijal. Zkus jinou fotku nebo popis.",
+            Self::Misconfigured => {
+                "Rozbor je na serveru špatně nastavený, jiná fotka nepomůže. Řekni to správci."
+            }
+            Self::BadRequest => "Claude tuhle fotku nepřijal. Zkus jinou nebo jídlo popiš.",
             Self::Refused => "Claude tohle odmítl rozebrat. Zkus jinou fotku nebo popis.",
             Self::TooLong => "Odpověď byla moc dlouhá. Zkus vyfotit menší část.",
             Self::Unusable => "Rozbor vrátil nesmyslné hodnoty. Zkus ho znovu.",

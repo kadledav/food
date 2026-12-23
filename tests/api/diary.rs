@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use crate::world::{User, World, item, jpeg};
+use crate::world::{Reply, User, World, item, jpeg};
 
 async fn write(user: &User, key: &str, date: &str, time: &str, items: Value) -> Value {
     let entry = json!({ "key": key, "date": date, "time": time, "items": items });
@@ -134,7 +134,7 @@ async fn a_day_adds_up_in_order_of_time() {
     assert_eq!(shown["totals"]["kcal"], 1000.0);
     assert_eq!(
         shown["diet"],
-        json!({ "limits": { "meal": 15.0, "day": 50.0 }, "eaten": 54.0, "left": 0.0 })
+        json!({ "limits": { "meal": 15.0, "day": 50.0 }, "eaten": 54.0, "left": 0.0, "missing": 0 })
     );
     let statistics = admin
         .get("/api/statistics?from=2026-02-01&to=2026-03-31")
@@ -155,6 +155,190 @@ async fn a_day_adds_up_in_order_of_time() {
             .await
             .status,
         422
+    );
+}
+
+#[tokio::test]
+async fn unknown_flags_are_known_to_be_unknown() {
+    let (_world, admin) = World::new().await;
+    admin.start_diet().await;
+    let beer = json!({
+        "name": "pivo", "grams": 500, "kcal": 210, "protein": 2, "carbs": 17, "fat": 0,
+    });
+    let write = async |key: &str, flags: Value, items: Value| {
+        let entry = json!({ "key": key, "date": "2026-03-01", "time": "12:00", "flags": flags, "items": items });
+        let entry = admin.post("/api/entries", entry).await.ok();
+        let level = entry["verdict"]["level"].clone();
+        (entry, level)
+    };
+    let (_, level) = write("flags-0001", Value::Null, json!([beer])).await;
+    assert_eq!(level, "careful");
+    let (_, level) = write("flags-0002", json!([]), json!([beer])).await;
+    assert_eq!(level, "ok");
+    let (entry, _) = write("flags-0003", json!(["alcohol"]), json!([beer])).await;
+
+    // What is written again from the recent items keeps its flags.
+    let recent = admin.get("/api/recent").await.ok();
+    let again = json!([recent["items"][0]]);
+    assert_eq!(again[0]["flags"], json!(["alcohol"]));
+    let (again, level) = write("flags-0004", Value::Null, again).await;
+    assert_eq!(
+        (&again["flags"], level),
+        (&json!(["alcohol"]), json!("careful"))
+    );
+    let copy = json!({ "key": "flags-0005", "date": "2026-03-01", "time": "13:00" });
+    let copy = admin
+        .post(&format!("/api/entries/{}/copy", entry["id"]), copy)
+        .await
+        .ok();
+    assert_eq!(copy["flags"], json!(["alcohol"]));
+
+    // Own foods are unknown until the user decides.
+    let per_100 = json!({ "kcal": 60, "protein": 12, "carbs": 4, "fat": 0.3 });
+    let mut food = json!({ "name": "Tvaroh", "per_100": per_100 });
+    let made = admin.post("/api/foods", food.clone()).await.ok();
+    assert_eq!(made["flags"], Value::Null);
+    let portion = json!([{ "food_id": made["id"], "grams": 100 }]);
+    let (entry, level) = write("flags-0006", Value::Null, portion.clone()).await;
+    assert_eq!((&entry["flags"], level), (&Value::Null, json!("careful")));
+    food["revision"] = json!(1);
+    food["flags"] = json!([]);
+    admin.put("/api/foods/1", food).await.ok();
+    let (entry, level) = write("flags-0007", Value::Null, portion.clone()).await;
+    assert_eq!((&entry["flags"], level), (&json!([]), json!("ok")));
+
+    // One of several items may be anything.
+    let mixed = json!([portion[0], beer]);
+    let (entry, _) = write("flags-0008", Value::Null, mixed.clone()).await;
+    assert_eq!(entry["flags"], Value::Null);
+    write("flags-0009", json!(["spicy"]), mixed).await;
+    let recent = admin.get("/api/recent").await.ok();
+    assert_eq!(recent["items"][0]["flags"], Value::Null);
+}
+
+#[tokio::test]
+async fn what_is_eaten_often_comes_first() {
+    let (_world, admin) = World::new().await;
+    let today: jiff::civil::Date = admin.get("/api/session").await.ok()["today"]
+        .as_str()
+        .and_then(|date| date.parse().ok())
+        .expect("a date");
+    let days_ago = |days: i64| {
+        let date = today.checked_sub(jiff::ToSpan::days(days));
+        date.expect("a date").to_string()
+    };
+    for (n, (name, days)) in [
+        ("kaše", 100),
+        ("kaše", 90),
+        ("kaše", 80),
+        ("chléb", 50),
+        ("chléb", 40),
+        ("chléb", 2),
+        ("rýže", 1),
+        ("polévka", 0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let items = json!([item(name, 100.0, 100.0, 1.0)]);
+        let key = format!("often-{n:04}");
+        write(&admin, &key, &days_ago(days), "12:00", items).await;
+    }
+    let recent = admin.get("/api/recent").await.ok();
+    for (kind, name) in [("items", "name"), ("meals", "title")] {
+        let shown: Vec<_> = recent[kind]
+            .as_array()
+            .expect("a list")
+            .iter()
+            .map(|one| (one[name].as_str().expect("a name"), &one["count"]))
+            .collect();
+        let expected = [("chléb", 3), ("polévka", 1), ("rýže", 1), ("kaše", 0)];
+        let expected = expected.map(|(name, count)| (name, json!(count)));
+        assert_eq!(shown.len(), 4);
+        for (shown, expected) in shown.iter().zip(&expected) {
+            assert_eq!((shown.0, shown.1), (expected.0, &expected.1), "{kind}");
+        }
+    }
+    assert_eq!(recent["meals"][0]["entry_id"], 6);
+}
+
+#[tokio::test]
+async fn unknown_values_are_not_zero() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let day = "2026-03-01";
+    let bread = json!([item("chléb", 100.0, 250.0, 4.0)]);
+    write(&admin, "known-0001", day, "08:00", bread).await;
+    world.fake.set(Reply::Status(500));
+    for (n, date) in [day, "2026-03-02"].into_iter().enumerate() {
+        let meta = json!({ "key": format!("missing-{n}"), "note": "oběd", "date": date });
+        let entry = admin.upload("/api/entries/analyse", &meta, None).await.ok();
+        admin.finished("entries", &entry["id"]).await;
+    }
+    let shown = admin.get(&format!("/api/days/{day}")).await.ok();
+    assert_eq!(
+        (&shown["missing"], &shown["diet"]["missing"]),
+        (&json!(1), &json!(1))
+    );
+    let statistics = admin
+        .get("/api/statistics?from=2026-03-01&to=2026-03-31")
+        .await
+        .ok();
+    assert_eq!(statistics["missing"], 2);
+    let days = statistics["days"].as_array().expect("days");
+    let missing: Vec<_> = days
+        .iter()
+        .map(|day| (&day["missing"], &day["kcal"]))
+        .collect();
+    assert_eq!(
+        missing,
+        [(&json!(1), &json!(250.0)), (&json!(1), &json!(0.0))]
+    );
+    // A day without any values does not pull the average down.
+    assert_eq!(statistics["average"]["kcal"], 250.0);
+}
+
+#[tokio::test]
+async fn statistics_say_where_the_fat_came_from() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    let mut n = 0;
+    let mut eat = async |user: &User, date: &str, name: &str, fat: f64| {
+        n += 1;
+        let items = json!([
+            item(name, 200.0, 500.0, fat),
+            item("jablko", 100.0, 50.0, 0.0)
+        ]);
+        write(user, &format!("source-{n:03}"), date, "12:00", items).await;
+    };
+    eat(&admin, "2026-03-01", "sýr", 20.0).await;
+    eat(&admin, "2026-03-05", "sýr", 25.5).await;
+    eat(&admin, "2026-03-02", "řízek", 40.0).await;
+    for (name, fat) in [
+        ("a", 5.0),
+        ("b", 4.0),
+        ("c", 3.0),
+        ("d", 2.0),
+        ("okurka", 0.0),
+    ] {
+        eat(&admin, "2026-03-03", name, fat).await;
+    }
+    eat(&admin, "2026-04-01", "bůček", 90.0).await;
+    eat(&eva, "2026-03-03", "husa", 80.0).await;
+    let path = "/api/statistics?from=2026-03-01&to=2026-03-31";
+    let sources = admin.get(path).await.ok()["fat_sources"].clone();
+    assert_eq!(sources.as_array().map(Vec::len), Some(5));
+    assert_eq!(
+        sources[0],
+        json!({ "title": "sýr", "fat": 45.5, "fat_high": 45.5, "count": 2 })
+    );
+    assert_eq!(sources[1]["title"], "řízek");
+    assert_eq!(sources[4]["title"], "c");
+    let empty = "/api/statistics?from=2025-03-01&to=2025-03-31";
+    let empty = admin.get(empty).await.ok();
+    assert_eq!(
+        (&empty["fat_sources"], &empty["average"]),
+        (&json!([]), &Value::Null)
     );
 }
 

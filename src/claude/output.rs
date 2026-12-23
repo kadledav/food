@@ -1,7 +1,11 @@
 //! Reads the answer of the model. A schema guarantees its shape at best, and
 //! a photo may try to talk the model into anything, so nothing is trusted.
+//! The answer was paid for, though: what is wrong is left out, and the
+//! estimate is refused only when nothing usable is left.
 
-use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
+use serde_json::Value;
 
 use crate::estimate::{
     Confidence, DishEstimate, Estimate, Failure, Label, MAX_ANSWER_CHARS, MAX_DISHES,
@@ -17,28 +21,35 @@ const ABSURD_CHARS: usize = 2000;
 
 #[derive(Deserialize)]
 struct RawMeal {
-    title: String,
-    items: Vec<RawItem>,
+    #[serde(default, deserialize_with = "or_nothing")]
+    title: Option<String>,
+    items: Vec<Value>,
     #[serde(default)]
-    flags: Flags,
-    confidence: Confidence,
+    flags: Value,
+    #[serde(default, deserialize_with = "or_nothing")]
+    confidence: Option<Confidence>,
+    #[serde(default, deserialize_with = "or_nothing")]
     question: Option<RawQuestion>,
+    #[serde(default, deserialize_with = "or_nothing")]
     label: Option<RawLabel>,
 }
 
 #[derive(Deserialize)]
 struct RawDishes {
-    dishes: Vec<RawDish>,
+    dishes: Vec<Value>,
 }
 
 #[derive(Deserialize)]
 struct RawDish {
-    title: String,
-    items: Vec<RawItem>,
+    #[serde(default, deserialize_with = "or_nothing")]
+    title: Option<String>,
+    items: Vec<Value>,
     #[serde(default)]
-    flags: Flags,
+    flags: Value,
+    #[serde(default, deserialize_with = "or_nothing")]
     tip: Option<String>,
-    typical: bool,
+    #[serde(default, deserialize_with = "or_nothing")]
+    typical: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -61,141 +72,188 @@ struct RawLabel {
     per_100: RawValues,
 }
 
-pub fn read(task: Task, answer: &str) -> Result<Estimate, Failure> {
-    let estimate = match task {
-        Task::Meal => serde_json::from_str(answer)
-            .map_err(|_| "not the agreed JSON")
-            .and_then(meal)
-            .map(Estimate::Meal),
-        Task::Dishes => serde_json::from_str(answer)
-            .map_err(|_| "not the agreed JSON")
-            .and_then(dishes)
-            .map(Estimate::Dishes),
-    };
-    let estimate = estimate.map_err(|why| {
-        // Only our own words: what the model said is private.
-        tracing::warn!(why, "an estimate was refused");
-        Failure::Unusable
-    })?;
-    let empty = match &estimate {
-        Estimate::Meal(meal) => meal.items.is_empty(),
-        Estimate::Dishes(dishes) => dishes.is_empty(),
-    };
-    if empty {
-        Err(Failure::NoFood)
-    } else {
-        Ok(estimate)
+/// Something of another shape counts as missing.
+fn or_nothing<'de, D: Deserializer<'de>, T: DeserializeOwned>(
+    source: D,
+) -> Result<Option<T>, D::Error> {
+    let value = Value::deserialize(source)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
+/// `diet` says whether the flags were asked for.
+pub fn read(task: Task, diet: bool, answer: &str) -> Result<Estimate, Failure> {
+    match task {
+        Task::Meal => {
+            let raw: RawMeal = serde_json::from_str(answer).map_err(|_| other_shape())?;
+            let given = !raw.items.is_empty();
+            meal(raw, diet)
+                .map(Estimate::Meal)
+                .ok_or_else(|| nothing(given))
+        }
+        Task::Dishes => {
+            let raw: RawDishes = serde_json::from_str(answer).map_err(|_| other_shape())?;
+            let given = !raw.dishes.is_empty();
+            let dishes: Vec<_> = raw
+                .dishes
+                .into_iter()
+                .filter_map(|raw| dish(raw, diet))
+                .take(MAX_DISHES)
+                .collect();
+            if dishes.is_empty() {
+                Err(nothing(given))
+            } else {
+                Ok(Estimate::Dishes(dishes))
+            }
+        }
     }
 }
 
-type Checked<T> = Result<T, &'static str>;
+// The logs have only our own words: what the model said is private.
 
-fn meal(raw: RawMeal) -> Checked<MealEstimate> {
-    let items = items(&raw.items)?;
-    Ok(MealEstimate {
-        title: title(&raw.title, &items)?,
+fn other_shape() -> Failure {
+    tracing::warn!("an estimate was not the agreed JSON");
+    Failure::Unusable
+}
+
+/// Nothing usable is left; `given` when there was something at first.
+fn nothing(given: bool) -> Failure {
+    if given {
+        tracing::warn!("an estimate had only impossible values");
+        Failure::Unusable
+    } else {
+        Failure::NoFood
+    }
+}
+
+fn meal(raw: RawMeal, diet: bool) -> Option<MealEstimate> {
+    let Items { items, whole } = items(raw.items)?;
+    Some(MealEstimate {
+        title: title(raw.title, &items),
+        flags: flags(raw.flags, whole).filter(|_| diet),
+        confidence: raw.confidence.filter(|_| whole).unwrap_or(Confidence::Low),
+        question: raw.question.and_then(question),
+        label: raw.label.and_then(|label| read_label(&label)),
         items,
-        flags: raw.flags,
-        confidence: raw.confidence,
-        question: raw.question.map(question).transpose()?.flatten(),
-        label: raw.label.map(|label| read_label(&label)).transpose()?,
     })
 }
 
-fn dishes(raw: RawDishes) -> Checked<Vec<DishEstimate>> {
-    if raw.dishes.len() > MAX_DISHES {
-        return Err("too many dishes");
-    }
-    let dishes = raw.dishes.into_iter().map(|raw| {
-        let items = items(&raw.items)?;
-        if items.is_empty() {
-            return Err("a dish without items");
+fn dish(raw: Value, diet: bool) -> Option<DishEstimate> {
+    let raw: RawDish = serde_json::from_value(raw).ok()?;
+    // Without a part of it the dish would look better than it is.
+    let items = items(raw.items).filter(|items| items.whole)?.items;
+    Some(DishEstimate {
+        title: title(raw.title, &items),
+        flags: flags(raw.flags, true).filter(|_| diet),
+        tip: raw.tip.and_then(|tip| short(&tip, MAX_TIP_CHARS)),
+        typical: raw.typical.unwrap_or(true),
+        items,
+    })
+}
+
+struct Items {
+    /// At least one.
+    items: Vec<Item>,
+    /// Nothing that weighs anything was left out.
+    whole: bool,
+}
+
+fn items(raw: Vec<Value>) -> Option<Items> {
+    let mut whole = raw.len() <= MAX_ITEMS;
+    let mut items = Vec::new();
+    for raw in raw.into_iter().take(MAX_ITEMS) {
+        let raw = serde_json::from_value::<RawItem>(raw).ok();
+        // A pinch of salt is written as 0 g.
+        if raw.as_ref().is_some_and(|raw| raw.grams == 0.0) {
+            continue;
         }
-        let tip = short(raw.tip.as_deref().unwrap_or_default(), MAX_TIP_CHARS)?;
-        Ok(DishEstimate {
-            title: title(&raw.title, &items)?,
-            items,
-            flags: raw.flags,
-            tip: Some(tip).filter(|tip| !tip.is_empty()),
-            typical: raw.typical,
-        })
-    });
-    dishes.collect()
-}
-
-fn items(raw: &[RawItem]) -> Checked<Vec<Item>> {
-    if raw.len() > MAX_ITEMS {
-        return Err("too many items");
+        match raw.and_then(|raw| item(&raw)) {
+            Some(item) => items.push(item),
+            None => whole = false,
+        }
     }
-    raw.iter()
-        .map(|item| {
-            let name = short(&item.name, MAX_NAME_CHARS)?;
-            // The upper fat may be higher than the weight only by mistake.
-            let values = RawValues {
-                fat_high: item.values.fat_high.map(|fat| fat.min(item.grams)),
-                ..item.values
-            };
-            if !energy_fits(&values, item.grams) {
-                return Err("energy does not fit the nutrients");
-            }
-            Item::checked(&name, item.grams, &values).map_err(|_| "impossible values")
-        })
-        .collect()
+    (!items.is_empty()).then_some(Items { items, whole })
 }
 
-/// Roughly: labels round, fibre counts differently, and alcohol has energy
-/// of its own.
+fn item(raw: &RawItem) -> Option<Item> {
+    let name = short(&raw.name, MAX_NAME_CHARS)?;
+    // The upper fat may be higher than the weight only by mistake.
+    let values = RawValues {
+        fat_high: raw.values.fat_high.map(|fat| fat.min(raw.grams)),
+        ..raw.values
+    };
+    if !energy_fits(&values, raw.grams) {
+        return None;
+    }
+    Item::checked(&name, raw.grams, &values).ok()
+}
+
+/// Flags that are all known. An estimate that lost something can show that a
+/// flag applies, but not that none does.
+fn flags(raw: Value, whole: bool) -> Option<Flags> {
+    let words: Vec<Value> = serde_json::from_value(raw).ok()?;
+    let count = words.len();
+    let known: Vec<_> = words
+        .into_iter()
+        .filter_map(|word| serde_json::from_value(word).ok())
+        .collect();
+    let complete = whole && known.len() == count;
+    let flags = Flags::from_iter(known);
+    (complete || !flags.is_empty()).then_some(flags)
+}
+
+/// Roughly: labels round, fibre counts differently, sweeteners such as
+/// erythritol are carbohydrates without energy, and spirits have up to 3 kcal
+/// in a gram without any nutrients.
 fn energy_fits(values: &RawValues, grams: f64) -> bool {
-    let nutrients = values.protein * 4.0 + values.carbs * 4.0 + values.fat * 9.0;
-    let alcohol = (grams * 3.0).min(600.0);
-    let high = nutrients * 1.4 + 50.0 + alcohol;
-    let low = nutrients * 0.6 - 50.0;
+    let certain = values.protein * 4.0 + values.fat * 9.0;
+    let nutrients = certain + values.carbs * 4.0;
+    let high = nutrients * 1.4 + 50.0 + grams * 3.0;
+    let low = certain * 0.6 - 50.0;
     (low..=high).contains(&values.kcal)
 }
 
 /// At most two or three options make sense; without them it is no question.
-fn question(raw: RawQuestion) -> Checked<Option<Question>> {
+fn question(raw: RawQuestion) -> Option<Question> {
     let text = short(&raw.text, MAX_QUESTION_CHARS)?;
-    let options = raw
+    let options: Vec<_> = raw
         .options
         .iter()
+        .filter_map(|option| short(option, MAX_ANSWER_CHARS))
         .take(3)
-        .map(|option| short(option, MAX_ANSWER_CHARS))
-        .filter(|option| !option.as_ref().is_ok_and(String::is_empty))
-        .collect::<Checked<Vec<_>>>()?;
-    Ok((!text.is_empty() && options.len() >= 2).then_some(Question { text, options }))
+        .collect();
+    (options.len() >= 2).then_some(Question { text, options })
 }
 
-fn read_label(raw: &RawLabel) -> Checked<Label> {
+fn read_label(raw: &RawLabel) -> Option<Label> {
     if !energy_fits(&raw.per_100, 100.0) {
-        return Err("energy does not fit the nutrients of a label");
+        return None;
     }
     let name = short(&raw.name, MAX_NAME_CHARS)?;
-    let item = Item::checked(&name, 100.0, &raw.per_100).map_err(|_| "impossible label")?;
-    Ok(Label {
+    let item = Item::checked(&name, 100.0, &raw.per_100).ok()?;
+    Some(Label {
         name: item.name,
         per_100: item.values,
     })
 }
 
-fn title(title: &str, items: &[Item]) -> Checked<String> {
-    let title = short(title, MAX_TITLE_CHARS)?;
-    Ok(match items.first() {
-        Some(first) if title.is_empty() => first.name.clone(),
-        _ => title,
-    })
+fn title(title: Option<String>, items: &[Item]) -> String {
+    title
+        .and_then(|title| short(&title, MAX_TITLE_CHARS))
+        .or_else(|| Some(items.first()?.name.clone()))
+        .unwrap_or_default()
 }
 
-fn short(text: &str, limit: usize) -> Checked<String> {
-    if text.len() > ABSURD_CHARS {
-        return Err("a text is too long");
-    }
-    Ok(tidy_within(text, limit))
+/// A text cut to `limit`, if it says anything.
+fn short(text: &str, limit: usize) -> Option<String> {
+    let usable = text.len() <= ABSURD_CHARS;
+    usable
+        .then(|| tidy_within(text, limit))
+        .filter(|text| !text.is_empty())
 }
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use super::*;
     use crate::nutrition::Flag;
@@ -207,6 +265,12 @@ mod tests {
         })
     }
 
+    fn soup_with(field: &str, value: Value) -> Value {
+        let mut soup = soup();
+        soup[field] = value;
+        soup
+    }
+
     fn meal_of(items: Value) -> Value {
         json!({
             "title": "Bramborová polévka", "items": items, "flags": ["cream"],
@@ -215,10 +279,22 @@ mod tests {
     }
 
     fn read_meal(answer: &Value) -> Result<MealEstimate, Failure> {
-        match read(Task::Meal, &answer.to_string())? {
+        match read(Task::Meal, true, &answer.to_string())? {
             Estimate::Meal(meal) => Ok(meal),
             Estimate::Dishes(_) => panic!("dishes instead of a meal"),
         }
+    }
+
+    fn read_dishes(dishes: &[Value]) -> Result<Vec<DishEstimate>, Failure> {
+        let answer = json!({ "dishes": dishes }).to_string();
+        match read(Task::Dishes, true, &answer)? {
+            Estimate::Dishes(dishes) => Ok(dishes),
+            Estimate::Meal(_) => panic!("a meal instead of dishes"),
+        }
+    }
+
+    fn dish_of(items: Value) -> Value {
+        json!({ "title": "Svíčková", "items": items, "flags": [], "tip": "", "typical": true })
     }
 
     #[test]
@@ -226,14 +302,14 @@ mod tests {
         let meal = read_meal(&meal_of(json!([soup()]))).expect("a meal");
         assert_eq!(meal.title, "Bramborová polévka");
         assert_eq!(meal.items[0].values.fat_high, 11.0);
-        assert_eq!(meal.flags, Flags::from([Flag::Cream]));
+        assert_eq!(meal.flags, Some(Flags::from([Flag::Cream])));
+        assert_eq!(meal.confidence, Confidence::Medium);
     }
 
     #[test]
-    fn impossible_items_are_refused() {
+    fn impossible_items_are_left_out() {
         for (field, value) in [
             ("grams", json!(-1)),
-            ("grams", json!(0)),
             ("grams", json!(5001)),
             ("grams", json!("300")),
             ("kcal", json!(-5)),
@@ -246,35 +322,90 @@ mod tests {
             ("name", json!("")),
             ("name", json!("x".repeat(5000))),
         ] {
-            let mut item = soup();
-            item[field] = value.clone();
-            let answer = meal_of(json!([item]));
-            assert_eq!(
-                read_meal(&answer),
-                Err(Failure::Unusable),
-                "{field} {value}"
-            );
+            let bad = soup_with(field, value.clone());
+            let alone = read_meal(&meal_of(json!([bad])));
+            assert_eq!(alone, Err(Failure::Unusable), "{field} {value}");
+
+            let mut answer = meal_of(json!([bad, soup()]));
+            answer["flags"] = json!([]);
+            let meal = read_meal(&answer).expect("the rest");
+            assert_eq!(meal.items.len(), 1);
+            // Something is missing, so nobody may rely on it.
+            assert_eq!((meal.confidence, meal.flags), (Confidence::Low, None));
         }
     }
 
     #[test]
+    fn weightless_items_are_left_out_quietly() {
+        let salt = json!({
+            "name": "sůl", "grams": 0, "kcal": 0, "protein": 0, "carbs": 0, "fat": 0,
+            "fat_high": 0, "fiber": 0,
+        });
+        let meal = read_meal(&meal_of(json!([soup(), salt]))).expect("a meal");
+        assert_eq!((meal.items.len(), meal.confidence), (1, Confidence::Medium));
+        let dishes = read_dishes(&[dish_of(json!([soup(), salt]))]).expect("a dish");
+        assert_eq!(dishes[0].items.len(), 1);
+    }
+
+    #[test]
     fn sizes_are_limited() {
-        let answer = meal_of(json!(vec![soup(); 31]));
-        assert_eq!(read_meal(&answer), Err(Failure::Unusable));
+        let answer = meal_of(json!(vec![soup(); 500]));
+        let meal = read_meal(&answer).expect("a meal");
+        assert_eq!(
+            (meal.items.len(), meal.confidence),
+            (MAX_ITEMS, Confidence::Low)
+        );
         let mut answer = meal_of(json!([soup()]));
         answer["title"] = json!(format!("Polévka\n\u{7}{}", "a".repeat(300)));
         let meal = read_meal(&answer).expect("a meal");
         assert_eq!(meal.title.chars().count(), MAX_TITLE_CHARS);
         assert!(!meal.title.contains(char::is_control));
-        answer["flags"] = json!(["poison"]);
-        assert_eq!(read_meal(&answer), Err(Failure::Unusable));
+    }
+
+    #[test]
+    fn wrong_details_do_not_spoil_a_meal() {
+        for (field, wrong) in [
+            ("title", json!(null)),
+            ("title", json!("x".repeat(5000))),
+            ("confidence", json!("certain")),
+            ("question", json!("Smetana?")),
+            ("question", json!({ "text": 1 })),
+            ("label", json!({ "name": "Sýr" })),
+            ("flags", json!(["poison"])),
+            ("flags", json!("fried")),
+        ] {
+            let mut answer = meal_of(json!([soup()]));
+            answer[field] = wrong.clone();
+            let meal = read_meal(&answer).expect("a meal");
+            assert_eq!(meal.items.len(), 1);
+            match field {
+                "title" => assert_eq!(meal.title, "polévka"),
+                "confidence" => assert_eq!(meal.confidence, Confidence::Low),
+                "flags" => assert_eq!(meal.flags, None, "{wrong}"),
+                _ => assert_eq!((meal.question, meal.label), (None, None)),
+            }
+        }
+        let mut answer = meal_of(json!([soup()]));
+        answer["flags"] = json!(["poison", "fried"]);
+        let flags = read_meal(&answer).expect("a meal").flags;
+        assert_eq!(flags, Some(Flags::from([Flag::Fried])));
+        // Nobody asked for them.
+        let answer = answer.to_string();
+        let Ok(Estimate::Meal(meal)) = read(Task::Meal, false, &answer) else {
+            panic!("no meal");
+        };
+        assert_eq!(meal.flags, None);
     }
 
     #[test]
     fn nothing_to_eat_is_not_an_estimate() {
         assert_eq!(read_meal(&meal_of(json!([]))), Err(Failure::NoFood));
-        assert_eq!(read(Task::Meal, ""), Err(Failure::Unusable));
-        assert_eq!(read(Task::Dishes, r#"{"dishes":[]}"#), Err(Failure::NoFood));
+        assert_eq!(read(Task::Meal, true, ""), Err(Failure::Unusable));
+        assert_eq!(
+            read(Task::Meal, true, r#"{"dishes":[]}"#),
+            Err(Failure::Unusable)
+        );
+        assert_eq!(read_dishes(&[]), Err(Failure::NoFood));
     }
 
     #[test]
@@ -286,18 +417,24 @@ mod tests {
             .expect("a meal")
             .question
             .expect("a question");
-        assert_eq!(question.options, ["ano", "ne"]);
+        assert_eq!(question.options, ["ano", "ne", "a"]);
         answer["question"] = json!({ "text": "Je tam smetana?", "options": ["ano"] });
         assert_eq!(read_meal(&answer).expect("a meal").question, None);
     }
 
     #[test]
-    fn alcohol_has_energy_without_nutrients() {
-        let wine = json!({
-            "name": "víno", "grams": 200, "kcal": 165, "protein": 0, "carbs": 5,
-            "fat": 0, "fat_high": 0, "fiber": 0,
-        });
-        assert!(read_meal(&meal_of(json!([wine]))).is_ok());
+    fn energy_may_come_from_alcohol_or_miss_in_sweeteners() {
+        for (name, grams, kcal, carbs) in [
+            ("víno", 200, 165, 5),
+            ("rum", 660, 1540, 0),
+            ("erythritol", 100, 0, 100),
+        ] {
+            let item = json!({
+                "name": name, "grams": grams, "kcal": kcal, "protein": 0, "carbs": carbs,
+                "fat": 0, "fat_high": 0, "fiber": 0,
+            });
+            assert!(read_meal(&meal_of(json!([item]))).is_ok(), "{name}");
+        }
     }
 
     #[test]
@@ -309,21 +446,28 @@ mod tests {
         });
         let label = read_meal(&answer).expect("a meal").label.expect("a label");
         assert_eq!((label.per_100.fat, label.per_100.fat_high), (21.0, 21.0));
-        answer["label"]["per_100"]["fat"] = json!(150);
-        assert_eq!(read_meal(&answer), Err(Failure::Unusable));
+        for (field, wrong) in [("fat", 150), ("kcal", 4800)] {
+            let mut answer = answer.clone();
+            answer["label"]["per_100"][field] = json!(wrong);
+            let meal = read_meal(&answer).expect("the meal is fine");
+            assert_eq!((meal.items.len(), meal.label), (1, None));
+        }
     }
 
     #[test]
     fn a_menu_has_a_limited_number_of_whole_dishes() {
-        let dish = |items: Value| json!({ "title": "Svíčková", "items": items, "tip": "", "typical": true });
-        let menu = |dishes: Vec<Value>| json!({ "dishes": dishes }).to_string();
-        let good = read(Task::Dishes, &menu(vec![dish(json!([soup()])); 20]));
-        let Ok(Estimate::Dishes(dishes)) = good else {
-            panic!("{good:?}");
-        };
+        let good = dish_of(json!([soup()]));
+        let dishes = read_dishes(&vec![good.clone(); 21]).expect("dishes");
         assert_eq!((dishes.len(), dishes[0].tip.as_ref()), (20, None));
-        for bad in [vec![dish(json!([soup()])); 21], vec![dish(json!([]))]] {
-            assert_eq!(read(Task::Dishes, &menu(bad)), Err(Failure::Unusable));
-        }
+
+        let empty = dish_of(json!([]));
+        let half = dish_of(json!([soup(), soup_with("kcal", json!(-1))]));
+        assert_eq!(
+            read_dishes(&[empty.clone(), half.clone()]),
+            Err(Failure::Unusable)
+        );
+        let mut menu = vec![good; 19];
+        menu.extend([empty, half, json!("Svíčková")]);
+        assert_eq!(read_dishes(&menu).expect("dishes").len(), 19);
     }
 }

@@ -9,9 +9,8 @@ use serde_json::{Value, json};
 
 use super::{Answer, App, Body, Me, Period, Shared};
 use crate::error::AppError;
-use crate::nutrition::RawValues;
 use crate::profile::Profile;
-use crate::store::{Food, Weight};
+use crate::store::{Food, NewFood, Weight};
 
 fn show_profile(app: &App, user: i64) -> Answer<Value> {
     let today = app.today();
@@ -90,19 +89,13 @@ pub async fn foods(State(app): Shared, Extension(me): Me) -> Answer<Vec<Food>> {
     Ok(Json(app.store.lock()?.foods(me.account.id)?))
 }
 
-#[derive(Deserialize)]
-pub struct NewFood {
-    name: String,
-    per_100: RawValues,
-}
-
 pub async fn add_food(
     State(app): Shared,
     Extension(me): Me,
     Body(new): Body<NewFood>,
 ) -> Answer<Food> {
     let store = app.store.lock()?;
-    let food = store.atomically(|store| store.add_food(me.account.id, &new.name, &new.per_100))?;
+    let food = store.atomically(|store| store.add_food(me.account.id, &new))?;
     Ok(Json(food))
 }
 
@@ -119,14 +112,12 @@ pub async fn change_food(
     Path(id): Path<i64>,
     Body(change): Body<FoodChange>,
 ) -> Answer<Food> {
-    let NewFood { name, per_100 } = &change.food;
     let store = app.store.lock()?;
     Ok(Json(store.change_food(
         me.account.id,
         id,
         change.revision,
-        name,
-        per_100,
+        &change.food,
     )?))
 }
 

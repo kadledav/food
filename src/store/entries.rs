@@ -1,5 +1,6 @@
 //! The diary: what somebody ate and when.
 
+use jiff::ToSpan;
 use jiff::civil::Date;
 use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
@@ -10,7 +11,7 @@ use super::{AnalysisView, Budget, Food, Input, Restart, Store};
 use crate::error::AppError;
 use crate::estimate::{Confidence, Label, MAX_TITLE_CHARS, MealEstimate, Task};
 use crate::meal::{Clock, Meal};
-use crate::nutrition::{Flags, Item, MAX_ITEMS, RawValues, Values};
+use crate::nutrition::{Flags, Item, MAX_ITEMS, RawValues, Values, flags_of_all, tenths};
 use crate::text::{fits, tidy};
 
 /// When something is eaten.
@@ -32,6 +33,9 @@ pub enum Portion {
         grams: f64,
         #[serde(flatten)]
         values: RawValues,
+        /// As `RecentItem` has them.
+        #[serde(default)]
+        flags: Option<Flags>,
     },
 }
 
@@ -41,9 +45,16 @@ pub struct Content {
     /// Empty: the name of the first item.
     #[serde(default)]
     pub title: String,
-    #[serde(default)]
-    pub flags: Flags,
+    /// What the user says about all of it; otherwise they follow from items.
+    pub flags: Option<Flags>,
     pub items: Vec<Portion>,
+}
+
+/// `Content` after the checks.
+struct Checked {
+    title: String,
+    flags: Option<Flags>,
+    items: Vec<Item>,
 }
 
 #[derive(Debug)]
@@ -52,7 +63,7 @@ pub struct Entry {
     pub revision: i64,
     pub when: When,
     pub title: String,
-    pub flags: Flags,
+    pub flags: Option<Flags>,
     pub items: Vec<Item>,
     pub confidence: Option<Confidence>,
     pub label: Option<Label>,
@@ -66,13 +77,35 @@ pub struct DayValues {
     pub date: Date,
     #[serde(flatten)]
     pub values: Values,
+    /// Entries whose values nobody knows yet.
+    pub missing: u32,
+    /// Is there any entry with values?
+    #[serde(skip)]
+    pub known: bool,
+}
+
+/// Meals of one title and the fat they brought.
+#[derive(Debug, Serialize)]
+pub struct FatSource {
+    pub title: String,
+    pub fat: f64,
+    pub fat_high: f64,
+    pub count: u32,
 }
 
 /// Lately eaten, for writing it again.
 #[derive(Debug, Serialize)]
 pub struct Recent {
-    pub items: Vec<Item>,
+    pub items: Vec<RecentItem>,
     pub meals: Vec<RecentMeal>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RecentItem {
+    #[serde(flatten)]
+    pub item: Item,
+    pub flags: Option<Flags>,
+    pub count: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -81,10 +114,14 @@ pub struct RecentMeal {
     pub date: Date,
     pub title: String,
     pub kcal: f64,
+    pub count: u32,
 }
 
 /// How many of each are lately eaten.
 const RECENT: i64 = 30;
+/// How far back it counts how often something is eaten.
+const HABIT_DAYS: i64 = 60;
+const FAT_SOURCES: i64 = 5;
 
 /// What `read_entry` reads, without items.
 const ENTRY: &str = "id, revision, date, time, meal, title, flags, confidence, label, analysis_id";
@@ -195,11 +232,11 @@ impl Store {
         if let Some(id) = self.entry_made_by(user, key)? {
             return Ok(id);
         }
-        let (title, items) = self.checked_content(user, content)?;
-        if items.is_empty() {
+        let new = self.checked_content(user, content)?;
+        if new.items.is_empty() {
             return Err(AppError::invalid("Přidej aspoň jednu položku."));
         }
-        let id = self.insert_entry(user, when, &title, &content.flags, &items)?;
+        let id = self.insert_entry(user, when, &new.title, new.flags.as_ref(), &new.items)?;
         self.remember_key(user, key, Made::Entry(id), now)?;
         Ok(id)
     }
@@ -218,7 +255,7 @@ impl Store {
             return Ok(id);
         }
         let analysis = self.add_analysis(user, Task::Meal, input, budget, now)?;
-        let id = self.insert_entry(user, when, "", &Flags::new(), &[])?;
+        let id = self.insert_entry(user, when, "", None, &[])?;
         self.db.execute(
             "UPDATE entry SET analysis_id = ?2 WHERE id = ?1",
             [id, analysis],
@@ -243,7 +280,8 @@ impl Store {
         if entry.items.is_empty() {
             return Err(AppError::invalid("Tenhle záznam ještě nemá hodnoty."));
         }
-        let copy = self.insert_entry(user, when, &entry.title, &entry.flags, &entry.items)?;
+        let copy =
+            self.insert_entry(user, when, &entry.title, entry.flags.as_ref(), &entry.items)?;
         self.remember_key(user, key, Made::Entry(copy), now)?;
         Ok(copy)
     }
@@ -261,7 +299,7 @@ impl Store {
         user: i64,
         when: When,
         title: &str,
-        flags: &Flags,
+        flags: Option<&Flags>,
         items: &[Item],
     ) -> Result<i64, AppError> {
         when.check()?;
@@ -307,25 +345,29 @@ impl Store {
         Ok(())
     }
 
-    fn checked_content(
-        &self,
-        user: i64,
-        content: &Content,
-    ) -> Result<(String, Vec<Item>), AppError> {
+    fn checked_content(&self, user: i64, content: &Content) -> Result<Checked, AppError> {
         if content.items.len() > MAX_ITEMS {
             return Err(AppError::invalid(format!(
                 "Záznam může mít nejvýš {MAX_ITEMS} položek."
             )));
         }
-        let items = content.items.iter().map(|portion| match portion {
-            Portion::Food { food_id, grams } => self.food(user, *food_id)?.portion(*grams),
+        let parts = content.items.iter().map(|portion| match portion {
+            Portion::Food { food_id, grams } => {
+                let food = self.food(user, *food_id)?;
+                Ok((food.portion(*grams)?, food.flags))
+            }
             Portion::Item {
                 name,
                 grams,
                 values,
-            } => Item::checked(name, *grams, values).map_err(AppError::Invalid),
+                flags,
+            } => {
+                let item = Item::checked(name, *grams, values).map_err(AppError::Invalid)?;
+                Ok((item, flags.clone()))
+            }
         });
-        let items = items.collect::<Result<Vec<_>, _>>()?;
+        let parts = parts.collect::<Result<Vec<_>, AppError>>()?;
+        let (items, flags): (Vec<_>, Vec<_>) = parts.into_iter().unzip();
         let title = tidy(&content.title);
         if !fits(&title, MAX_TITLE_CHARS) {
             return Err(AppError::invalid(format!(
@@ -336,7 +378,12 @@ impl Store {
             Some(first) if title.is_empty() => first.name.clone(),
             _ => title,
         };
-        Ok((title, items))
+        let flags = content.flags.clone().or_else(|| flags_of_all(&flags));
+        Ok(Checked {
+            title,
+            flags,
+            items,
+        })
     }
 
     /// Marks an entry as changed. Fails when it is not at `revision`, and
@@ -377,18 +424,20 @@ impl Store {
             params![id, Word(when.date), Word(when.time), Word(when.meal)],
         )?;
         let stored = self.entry(user, id)?;
-        let (title, items) = self.checked_content(user, content)?;
-        if title == stored.title && content.flags == stored.flags && items == stored.items {
+        let new = self.checked_content(user, content)?;
+        // Flags say nothing while there is nothing they could be about.
+        let same_flags = new.flags == stored.flags || new.items.is_empty();
+        if new.title == stored.title && same_flags && new.items == stored.items {
             return Ok(());
         }
-        if items.is_empty() {
+        if new.items.is_empty() {
             return Err(AppError::invalid("Přidej aspoň jednu položku."));
         }
         self.db.execute(
             "UPDATE entry SET title = ?2, flags = ?3 WHERE id = ?1",
-            params![id, title, Json(&content.flags)],
+            params![id, new.title, Json(&new.flags)],
         )?;
-        self.set_items(id, &items)?;
+        self.set_items(id, &new.items)?;
         if let Some(analysis) = analysis {
             self.settle_analysis(analysis)?;
         }
@@ -468,53 +517,99 @@ impl Store {
 
     // ── sums ───────────────────────────────────────────────────────────────
 
-    /// Only days with something eaten.
+    /// Only days with an entry.
     pub fn days(&self, user: i64, from: Date, to: Date) -> Result<Vec<DayValues>, AppError> {
+        // An entry without items has one row, with no item in it.
         let days = self
             .db
             .prepare_cached(
-                "SELECT date, sum(kcal), sum(protein), sum(carbs), sum(fat), sum(fat_high),
-                    sum(fiber)
-                 FROM entry JOIN item ON entry_id = id
+                "SELECT date, total(kcal), total(protein), total(carbs), total(fat),
+                    total(fat_high), total(fiber), sum(entry_id IS NULL), count(entry_id) > 0
+                 FROM entry LEFT JOIN item ON entry_id = id
                  WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date ORDER BY date",
             )?
             .query_map(params![user, Word(from), Word(to)], |row| {
                 Ok(DayValues {
                     date: row.get::<_, Word<_>>(0)?.0,
                     values: read_values(row, 1)?.rounded(),
+                    missing: row.get(7)?,
+                    known: row.get(8)?,
                 })
             })?
             .collect::<Result<_, _>>()?;
         Ok(days)
     }
 
-    pub fn recent(&self, user: i64) -> Result<Recent, AppError> {
+    /// The titles that brought the most fat.
+    pub fn fat_sources(&self, user: i64, from: Date, to: Date) -> Result<Vec<FatSource>, AppError> {
+        let sources = self
+            .db
+            .prepare_cached(
+                "SELECT title, sum(fat) AS fat, sum(fat_high), count(DISTINCT id)
+                 FROM entry JOIN item ON entry_id = id
+                 WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3
+                 GROUP BY title HAVING sum(item.fat) > 0 ORDER BY 2 DESC, title LIMIT ?4",
+            )?
+            .query_map(params![user, Word(from), Word(to), FAT_SOURCES], |row| {
+                Ok(FatSource {
+                    title: row.get(0)?,
+                    fat: tenths(row.get(1)?),
+                    fat_high: tenths(row.get(2)?),
+                    count: row.get(3)?,
+                })
+            })?
+            .collect::<Result<_, _>>()?;
+        Ok(sources)
+    }
+
+    /// What was eaten lately, the most frequent first.
+    pub fn recent(&self, user: i64, today: Date) -> Result<Recent, AppError> {
+        let since = today
+            .checked_sub(HABIT_DAYS.days())
+            .map_err(AppError::internal)?;
         // With max() SQLite takes the other columns from the row it is in.
         let items = self
             .db
             .prepare_cached(&format!(
-                "SELECT name, grams, {VALUES}, max(entry_id) AS last
-                 FROM item JOIN entry ON id = entry_id
-                 WHERE user_id = ?1 GROUP BY name ORDER BY last DESC, position LIMIT ?2"
+                "SELECT name, grams, {VALUES}, count, flags,
+                    (SELECT count(*) FROM item WHERE entry_id = last)
+                 FROM (
+                    SELECT item.*, flags, max(entry_id) AS last, position AS place,
+                        count(DISTINCT entry_id) FILTER (WHERE date > ?3) AS count
+                    FROM item JOIN entry ON id = entry_id
+                    WHERE user_id = ?1 GROUP BY name ORDER BY last DESC, position LIMIT ?2
+                 ) ORDER BY count DESC, last DESC, place"
             ))?
-            .query_map([user, RECENT], read_item)?
+            .query_map(params![user, RECENT, Word(since)], |row| {
+                let flags = row.get::<_, Json<Option<Flags>>>(9)?.0;
+                let alone = row.get::<_, i64>(10)? == 1;
+                Ok(RecentItem {
+                    item: read_item(row)?,
+                    // Nobody knows which of several items a flag is about.
+                    flags: flags.filter(|flags| alone || flags.is_empty()),
+                    count: row.get(8)?,
+                })
+            })?
             .collect::<Result<_, _>>()?;
         let meals = self
             .db
             .prepare_cached(
-                "SELECT id, date, title, (SELECT sum(kcal) FROM item WHERE entry_id = id)
-                 FROM entry WHERE id IN (
-                    SELECT max(id) FROM entry
+                "SELECT last, date, title, (SELECT sum(kcal) FROM item WHERE entry_id = last), count
+                 FROM (
+                    SELECT max(id) AS last, date, title,
+                        count(*) FILTER (WHERE date > ?3) AS count
+                    FROM entry
                     WHERE user_id = ?1 AND EXISTS (SELECT 1 FROM item WHERE entry_id = id)
-                    GROUP BY title ORDER BY max(id) DESC LIMIT ?2
-                 ) ORDER BY id DESC",
+                    GROUP BY title ORDER BY last DESC LIMIT ?2
+                 ) ORDER BY count DESC, last DESC",
             )?
-            .query_map([user, RECENT], |row| {
+            .query_map(params![user, RECENT, Word(since)], |row| {
                 Ok(RecentMeal {
                     entry_id: row.get(0)?,
                     date: row.get::<_, Word<_>>(1)?.0,
                     title: row.get(2)?,
                     kcal: row.get(3)?,
+                    count: row.get(4)?,
                 })
             })?
             .collect::<Result<_, _>>()?;

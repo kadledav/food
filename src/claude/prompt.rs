@@ -23,8 +23,14 @@ and `fiber` are in grams for that weight, not per 100 g.
 - `fat` is the most likely amount. `fat_high` is a cautious upper estimate: count the oil used for \
 frying, butter, dressings and sauces that may be hidden. The less you can see, the higher it is. \
 It is never lower than `fat`.
-- Judge the size of portions from plates, cutlery and packages. If a hand is in the photo and \
-`hand_length_cm` is given, use the hand as the scale.
+- Judge the size of portions from plates, cutlery and packages. A dinner plate is 26 to 28 cm \
+wide and a cooked main course on it usually weighs 400 to 700 g altogether, with 150 to 250 g of \
+meat; do not underestimate.
+- If the photo shows food for several people, such as a whole cake or a serving dish, count one \
+usual portion, not all of it.
+- If you cannot tell a lean kind of meat, fish or cheese from a fatty one (chicken from duck, a \
+loin from a neck), `fat_high` counts the fatty one, with its skin and visible fat.
+- If a hand is in the photo and `hand_length_cm` is given, use the hand as the scale.
 - If the note states an amount or an ingredient, trust it more than the photo.
 - If there is no food in the input, return an empty list.";
 
@@ -34,9 +40,12 @@ The input shows one meal that the user eats. Split it into its main parts (meat,
 drink), usually 1 to 6 `items` and never more than 30. `title` names the whole meal.
 
 - `confidence` says how well the values can be known from this input.
-- `question`: ask only when the answer would clearly change the energy or the fat, for example \
-whether a sauce is made with cream. One short question with 2 or 3 short options to choose from. \
-Otherwise null, and always null when the input already has an `answer`.
+- `question` is null for most meals: a question bothers the user. Ask only when the likely \
+answers differ by more than 15 g of fat for the whole meal and neither the photo nor the note \
+settles it, or when the photo shows more than one portion and it is not known how much the user \
+ate. Do not ask about the kind of meat, about spices, or how something was fried or seasoned; \
+`fat_high` covers that. One short question with 2 or 3 short options. Always null when the input \
+already has an `answer`.
 - `label`: when the photo shows the nutrition table of a package, copy the name of the product and \
 its values per 100 g (for drinks per 100 ml) exactly as printed. Then `items` has that one product \
 with the amount the note states, or one usual portion. Otherwise null.";
@@ -50,15 +59,18 @@ never more than 20; from a longer menu take the main dishes first. `title` is th
 - Give a dish 1 to 3 `items`. A dish known only from a menu gets one item for the whole usual \
 portion.
 - `typical` is true when the dish itself cannot be seen and the values are only usual for a dish \
-of that name. Keep `fat_high` generous for these: restaurants often use more fat than expected.
+of that name. Keep `fat_high` generous for these: restaurants often use more fat than expected. \
+When the menu states no weight, take a usual restaurant portion as described above; do not \
+underestimate.
 - `tip`: one short piece of advice how to order or change the dish so that it has less fat, for \
 example to leave out the sauce. null when there is nothing useful to say.";
 
 const FLAGS: &str = "
 
-`flags` lists what applies to the food: `fried` is fried or deep-fried, `fatty_meat` is fatty meat \
-or sausages, `cream` is cream, fatty cheese or a lot of butter, `alcohol`, `spicy` is hot spices, \
-`bloating` is legumes, cabbage, onions and similar. When unsure whether one applies, include it.";
+`flags` lists what clearly applies to a main part of the food, not to a garnish: `fried` is \
+breaded or fried in a lot of fat, not baked or grilled; `fatty_meat` is fatty meat, skin or \
+sausages; `cream` is cream, fatty cheese or a lot of butter; `alcohol`; `spicy` is hot spices; \
+`bloating` is a real portion of legumes, cabbage or onions.";
 
 pub fn system(task: Task, diet: bool) -> String {
     let task = match task {

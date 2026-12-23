@@ -38,7 +38,11 @@ impl Store {
             )?;
             db.execute("DELETE FROM usage WHERE day < ?1", params![Word(today)])?;
             Ok(())
-        })
+        })?;
+        // Deleted data stay in the write-ahead log until it is emptied.
+        self.db
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        Ok(())
     }
 }
 
@@ -46,7 +50,6 @@ impl Store {
 mod tests {
     use super::*;
     use crate::estimate::{DishEstimate, Estimate};
-    use crate::nutrition::Flags;
     use crate::photo::{Photo, Size};
     use crate::store::{Budget, Input, When};
 
@@ -84,12 +87,12 @@ mod tests {
         let dishes = vec![DishEstimate {
             title: "Kaše".to_owned(),
             items: Vec::new(),
-            flags: Flags::new(),
+            flags: None,
             tip: None,
             typical: false,
         }];
         store
-            .finish_job(second.id, Ok(Estimate::Dishes(dishes)))
+            .finish_job(second.id, &Ok(Estimate::Dishes(dishes)))
             .expect("stored");
 
         store.clean_up(NOW + 30 * DAY, day).expect("cleaned");

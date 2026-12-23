@@ -50,7 +50,8 @@ async fn a_photo_becomes_an_entry() {
         format!("Bearer {API_KEY}").as_str()
     );
     assert_eq!(request["model"], "claude-haiku-5-5");
-    assert_eq!(request["output_config"]["effort"], "low");
+    assert_eq!(request["output_config"]["effort"], "medium");
+    assert_eq!(request["max_tokens"], 8000);
     assert_eq!(request["output_config"]["format"]["type"], "json_schema");
     assert_eq!(request.get("fallbacks"), None);
     assert_eq!(request.get("temperature"), None);
@@ -272,11 +273,21 @@ async fn every_failure_is_explained_and_can_be_repeated() {
     let refused =
         json!({ "title": "x", "items": [], "confidence": "low", "question": null, "label": null });
     for (reply, code) in [
-        (Reply::Status(400), "bad_request"),
+        (Reply::Status(400), "misconfigured"),
+        (
+            Reply::BadRequest("messages.0.content.0.image.source.base64: invalid image"),
+            "bad_request",
+        ),
+        (
+            Reply::BadRequest("Your credit balance is too low to access the API."),
+            "bad_key",
+        ),
         (Reply::Status(401), "bad_key"),
         (Reply::Status(402), "bad_key"),
         (Reply::Status(403), "bad_key"),
+        (Reply::Status(404), "misconfigured"),
         (Reply::Status(413), "bad_request"),
+        (Reply::Status(422), "misconfigured"),
         (Reply::Status(429), "busy"),
         (Reply::Status(500), "unavailable"),
         (Reply::Status(503), "unavailable"),
@@ -320,21 +331,140 @@ async fn every_failure_is_explained_and_can_be_repeated() {
 }
 
 #[tokio::test]
-async fn malicious_answers_change_nothing() {
+async fn impossible_answers_do_not_get_in() {
     let (world, admin) = World::new().await;
     let mut negative = soup();
     negative["items"][0]["fat"] = json!(-50);
     let mut heavy = soup();
     heavy["items"][0]["grams"] = json!(1e12);
-    let mut endless = soup();
-    endless["items"] = json!(vec![soup()["items"][0].clone(); 500]);
-    for (n, reply) in [negative, heavy, endless].into_iter().enumerate() {
+    for (n, reply) in [negative, heavy].into_iter().enumerate() {
         world.fake.set(Reply::Json(reply));
         let entry = admin.eat(&format!("malicious-{n}"), "polévka").await;
         let entry = admin.finished("entries", &entry["id"]).await;
         assert_eq!(entry["analysis"]["failure"]["code"], "unusable");
         assert_eq!(entry["items"], json!([]));
     }
+}
+
+#[tokio::test]
+async fn the_rest_of_a_partly_wrong_answer_is_used() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let mut partly = soup();
+    let mut wrong = item("houska", 50.0, 140.0, 1.0);
+    wrong["kcal"] = json!(-1);
+    partly["items"].as_array_mut().expect("items").push(wrong);
+    partly["label"] =
+        json!({ "name": "Sýr", "per_100": { "kcal": 9000, "protein": 1, "carbs": 1, "fat": 1 } });
+    world.fake.set(Reply::Json(partly));
+    admin.eat("partly-001", "polévka").await;
+    let entry = admin.finished("entries", &json!(1)).await;
+    assert_eq!(entry["analysis"]["state"], "done");
+    assert_eq!(entry["items"].as_array().map(Vec::len), Some(1));
+    assert_eq!(
+        (&entry["label"], &entry["confidence"], &entry["flags"]),
+        (&Value::Null, &json!("low"), &Value::Null)
+    );
+}
+
+#[tokio::test]
+async fn a_paid_answer_waits_for_a_locked_database() {
+    let (world, admin) = World::new().await;
+    world.fake.close();
+    admin.eat("locked-001", "polévka").await;
+    world.fake.received(1).await;
+    let lock = world.locked();
+    world.fake.open();
+    // Long enough for at least one attempt, which gives up after a second.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(
+        admin.get("/api/entries/1").await.ok()["analysis"]["state"],
+        "running"
+    );
+    drop(lock);
+    let entry = admin.finished("entries", &json!(1)).await;
+    assert_eq!(entry["title"], "Bramborová polévka");
+    assert_eq!(world.fake.requests().len(), 1, "paid once");
+}
+
+#[tokio::test]
+async fn the_queue_is_read_again_after_an_error() {
+    let (world, admin) = World::new().await;
+    admin.eat("queued-001", "polévka").await;
+    let entry = admin.finished("entries", &json!(1)).await;
+    // It waits, but the only ring comes while the database is locked.
+    let lock = world.locked();
+    lock.execute("UPDATE analysis SET state = 'pending'", [])
+        .expect("waiting");
+    let again = json!({ "revision": entry["revision"] });
+    let refused = admin.post("/api/entries/1/analyse", again).await;
+    assert_eq!(refused.status, 500);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    lock.execute_batch("COMMIT").expect("unlocked");
+    let entry = admin.finished("entries", &json!(1)).await;
+    assert_eq!(entry["analysis"]["state"], "done");
+    assert_eq!(world.fake.requests().len(), 2);
+}
+
+#[tokio::test]
+async fn a_new_note_replaces_the_old_one() {
+    let (world, admin) = World::new().await;
+    admin.eat("noted-0001", "něco").await;
+    let entry = admin.finished("entries", &json!(1)).await;
+    let path = "/api/entries/1/analyse";
+    let revision = &entry["revision"];
+    for (note, status) in [("a".repeat(501), 422), (" ".to_owned(), 422)] {
+        let again = json!({ "revision": revision, "note": note });
+        assert_eq!(admin.post(path, again).await.status, status);
+    }
+    let again = json!({ "revision": revision, "note": " dva  rohlíky " });
+    let entry = admin.post(path, again).await.ok();
+    assert_eq!(entry["analysis"]["note"], "dva rohlíky");
+    let entry = admin.finished("entries", &json!(1)).await;
+    // Without a note the last one stays.
+    let again = json!({ "revision": entry["revision"] });
+    admin.post(path, again).await.ok();
+    admin.finished("entries", &json!(1)).await;
+    let requests = world.fake.requests();
+    assert_eq!(requests.len(), 3);
+    for (_, request) in &requests[1..] {
+        let sent = &request["messages"][0]["content"][0]["text"];
+        assert_eq!(sent, r#"{"note":"dva rohlíky"}"#);
+    }
+
+    admin.ask("noted-0002", "menu").await;
+    let query = admin.finished("queries", &json!(1)).await;
+    let again = json!({ "revision": query["revision"], "note": "jen polévky" });
+    let query = admin.post("/api/queries/1/analyse", again).await.ok();
+    assert_eq!(query["analysis"]["note"], "jen polévky");
+}
+
+#[tokio::test]
+async fn an_answer_goes_to_the_model_that_asked() {
+    let (world, admin) = World::new().await;
+    let mut asking = soup();
+    asking["question"] = json!({ "text": "Je v ní smetana?", "options": ["ano", "ne"] });
+    world.fake.set(Reply::Json(asking));
+    admin.eat("asked-0001", "polévka").await;
+    let mut entry = admin.finished("entries", &json!(1)).await;
+    for change in [
+        json!({ "precise": true }),
+        json!({ "answer": "ne" }),
+        json!({}),
+    ] {
+        let mut again = change;
+        again["revision"] = entry["revision"].clone();
+        admin.post("/api/entries/1/analyse", again).await.ok();
+        entry = admin.finished("entries", &json!(1)).await;
+    }
+    let requests = world.fake.requests();
+    let models: Vec<_> = requests
+        .iter()
+        .map(|(_, request)| (&request["model"], &request["output_config"]["effort"]))
+        .collect();
+    let usual = (&json!("claude-haiku-5-5"), &json!("medium"));
+    let precise = (&json!("claude-sonnet-5-6"), &json!("low"));
+    assert_eq!(models, [usual, precise, precise, usual]);
 }
 
 #[tokio::test]

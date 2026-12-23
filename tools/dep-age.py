@@ -3,11 +3,15 @@
 (default 5) ago, is not pinned, or cannot be dated.
 
 Checked: crates of Cargo.lock (transitive ones included), the Rust release of
-rust-toolchain.toml, `FROM` images, apt packages and the Debian snapshot of the
-Dockerfile, and in .github/workflows every `uses:` (commit SHA with its tag),
-`runs-on:` and `image:tag@digest` reference; `image:` lines of
-deploy/*.yml. It catches accidents, not someone who sets out to hide a
-dependency. Set GITHUB_TOKEN to raise the GitHub API rate limit.
+rust-toolchain.toml, `FROM` and `COPY --from` images, apt packages and the
+Debian snapshot of the Dockerfile, and in .github/workflows every `uses:`
+(commit SHA with its tag), `runs-on:`, `image:` and `container:`; `image:` lines
+of deploy/*.yml. In `run:` steps and the Dockerfile also what commands install:
+cargo, pip and npm packages (exact versions; their own dependencies are not
+followed), images of docker and podman; everything else that installs or
+downloads something is refused, because it cannot be dated. It catches
+accidents, not someone who sets out to hide a dependency. Set GITHUB_TOKEN to
+raise the GitHub API rate limit.
 Standard library only.
 """
 
@@ -76,6 +80,18 @@ def end_of_day(day: str) -> dt.datetime:
 def crate_date(name: str, version: str) -> dt.datetime:
     time.sleep(1)  # crates.io asks for at most one request per second
     return timestamp(json.loads(fetch(f"https://crates.io/api/v1/crates/{name}/{version}"))["version"]["created_at"])
+
+
+def pypi_date(name: str, version: str) -> dt.datetime:
+    files = json.loads(fetch(f"https://pypi.org/pypi/{name}/{version}/json"))["urls"]
+    if not files:
+        raise Unknown("no files in the release")
+    return max(timestamp(f["upload_time_iso_8601"]) for f in files)
+
+
+def npm_date(name: str, version: str) -> dt.datetime:
+    quoted = urllib.parse.quote(name, safe="@")
+    return timestamp(json.loads(fetch(f"https://registry.npmjs.org/{quoted}"))["time"][version])
 
 
 def rust_date(version: str) -> dt.datetime:
@@ -163,6 +179,84 @@ def debian_date(package: str, version: str) -> dt.datetime:
     return max(dates)
 
 
+EXACT = r"\d+\.\d+\.\d+[\w.+-]*"
+CARGO_TOOL = re.compile(rf"(?P<name>[\w-]+)@(?P<version>{EXACT})")
+PIP_TOOL = re.compile(r"(?P<name>[\w.-]+)(?:\[[\w,-]+\])?==(?P<version>\d[\w.+!-]*)")
+NPM_TOOL = re.compile(rf"(?P<name>(?:@[\w.-]+/)?[\w.-]+)@(?P<version>{EXACT})")
+SEPARATOR = re.compile(r"&&|\|\||[;|\n(){}]")
+# Commands that change what is installed, or run something fetched just now.
+UNDATED = re.compile(
+    r"^(?:(?:curl|wget)\s.*https?://|(?:go|gem|brew|snap) install\b"
+    r"|(?:apk|dnf|yum) (?:add|install)\b|(?:uvx|pipx|bunx|deno)\s)"
+)
+
+
+def installed(script: str, where: str, pins: dict[str, object], problems: list[str], image) -> None:
+    """Adds what the commands of a shell script install, apt aside."""
+    for command in SEPARATOR.split(script.replace("\\\n", " ")):
+        words = [w.strip("\"'") for w in command.split()]
+        while words and (words[0] in ("sudo", "RUN", "then", "do", "else", "exec", "time", "if", "!", "-")
+                         or re.match(r"^\w+=", words[0])):
+            words.pop(0)
+        line = " ".join(words)
+        rest: list[str] = []
+        if re.match(r"^cargo (binstall|install)\b", line):
+            pattern, lookup, kind, rest = CARGO_TOOL, crate_date, "cargo tool", words[2:]
+            # `name --version X` says the same as `name@X`.
+            joined = re.sub(r"(?:^| )--(?:version|vers)[ =]=?(\S+)", r" \1", " ".join(rest)).split()
+            if len(names := [w for w in joined if not w.startswith("-")]) == 2 and "@" not in names[0]:
+                rest = [f"{names[0]}@{names[1]}"]
+        elif match := re.match(r"^(?:python3? -m )?pip3? install\b", line):
+            pattern, lookup, kind, rest = PIP_TOOL, pypi_date, "pip package", line[match.end():].split()
+        elif match := re.match(r"^(?:npm (?:install|i|add|exec)|npx)\b", line):
+            pattern, lookup, kind, rest = NPM_TOOL, npm_date, "npm package", line[match.end():].split()
+            if line.startswith(("npx", "npm exec")):  # what follows are arguments of the tool
+                rest = [w for w in rest if not w.startswith("-")][:1]
+        elif re.match(r"^(?:docker|podman) (?:run|pull|create)\b", line):
+            if not IMAGE_REF.search(line):
+                problems.append(f"{where}: `{line[:60]}` has no image pinned by tag and digest")
+            for match in IMAGE_REF.finditer(line):
+                image(match)
+            continue
+        elif match := re.match(r"^rustup (?:toolchain install|default|update)\b", line):
+            # Targets and components belong to the release that is checked.
+            if [w for w in line[match.end():].split() if not w.startswith("-")]:
+                problems.append(f"{where}: `{line[:60]}` must follow rust-toolchain.toml")
+            continue
+        elif UNDATED.match(line):
+            problems.append(f"{where}: `{line[:60]}` installs something that cannot be dated")
+            continue
+        else:
+            continue
+        tools = [w for w in rest if not w.startswith("-")]
+        if not tools:
+            problems.append(f"{where}: `{line[:60]}` does not say what it installs")
+        for tool in tools:
+            if match := pattern.fullmatch(tool):
+                name, version = match["name"], match["version"]
+                pins[f"{kind} {name} {version}"] = lambda f=lookup, n=name, v=version: f(n, v)
+            else:
+                problems.append(f"{where}: {kind} {tool} has no exact version")
+
+
+def run_steps(text: str) -> list[tuple[int, str]]:
+    """The scripts of `run:` in a workflow with their line numbers."""
+    lines = text.splitlines()
+    steps = []
+    for number, line in enumerate(lines, 1):
+        match = re.match(r"^(\s*(?:-\s+)?)run:\s*(.*)$", line)
+        if not match:
+            continue
+        script = [] if match[2][:1] in ("|", ">") else [match[2]]
+        for following in lines[number:]:
+            if following.strip() and len(following) - len(following.lstrip()) <= len(match[1]):
+                break
+            if not following.lstrip().startswith("#"):
+                script.append(following)
+        steps.append((number, "\n".join(script)))
+    return steps
+
+
 def collect(problems: list[str]) -> dict[str, object]:
     """Every pin as {label: lookup of its date}."""
     pins: dict[str, object] = {}
@@ -202,6 +296,16 @@ def collect(problems: list[str]) -> dict[str, object]:
                 problems.append(f"Dockerfile: FROM {source} is not pinned by tag and digest")
             if len(words) >= 3 and words[-2].upper() == "AS":
                 stages.add(words[-1])
+        elif words and words[0].upper() in ("COPY", "ADD", "RUN"):
+            for source in re.findall(r"--(?:from=|mount=\S*?\bfrom=)([^\s,]+)", line):
+                if match := IMAGE_REF.fullmatch(source):
+                    image(match)
+                elif source not in stages and not source.isdigit():
+                    problems.append(f"Dockerfile: --from={source} is not pinned by tag and digest")
+            if words[0].upper() == "ADD" and "://" in line:
+                problems.append(f"Dockerfile: `{line[:60]}` downloads something that cannot be dated")
+            if words[0].upper() == "RUN":
+                installed(line, "Dockerfile", pins, problems, image)
     for arguments in re.findall(r"apt-get install([^&|;)\"]*)", text):
         for word in arguments.split():
             if match := APT_PIN.match(word):
@@ -217,11 +321,20 @@ def collect(problems: list[str]) -> dict[str, object]:
             s, "%Y%m%dT%H%M%SZ").replace(tzinfo=dt.timezone.utc)
 
     for path in sorted((ROOT / ".github" / "workflows").glob("*.y*ml")):
+        for number, script in run_steps(path.read_text()):
+            where = f"{path.name}:{number}"
+            installed(script, where, pins, problems, image)
+            if re.search(r"\b(?:apt|apt-get) (?:-\S+ )*install\b", script):
+                problems.append(f"{where}: apt packages of the runner cannot be pinned")
         for number, line in enumerate(path.read_text().splitlines(), 1):
             where = f"{path.name}:{number}"
             line = "" if line.lstrip().startswith("#") else line
             for match in IMAGE_REF.finditer(line):
                 image(match)
+            if match := re.match(r"\s*(?:-\s+)?(?:image|container):\s+[\"']?([^\s\"'#]+)", line):
+                own = match[1].startswith((OWN_IMAGE, "${{"))
+                if not own and not IMAGE_REF.fullmatch(match[1]):
+                    problems.append(f"{where}: image {match[1]} is not pinned by tag and digest")
             if re.match(r"\s*(-\s+)?uses:", line):
                 match = USES.match(line)
                 if not match:

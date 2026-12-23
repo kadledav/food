@@ -8,8 +8,11 @@ user (messages, reasons) are Czech, everything else is English.
 - **Errors** have a status and `{ "message": "Czech sentence" }` to show as it is:
   `401` logged out, `403` administrators only, `404` not there (also for things of
   others), `409` the page is stale or the thing exists (reload, show the message),
-  `422` refused input, `429` too many attempts, `500` failure. Addresses that do
-  not parse (`/entries/x`, a wrong date) give `400` with plain text.
+  `422` refused input, `429` too many attempts, `500` failure. Without this JSON
+  come: `400` with plain text for addresses that do not parse (`/entries/x`, a
+  wrong date), an empty `404` for a path that is no part of the API. So read the
+  message only when there is one, and have a general sentence for the rest.
+- **JSON bodies** need `Content-Type: application/json`, otherwise `422`.
 - **`revision`** comes with everything that can be edited. Send the one the page
   showed; `409` when it changed meanwhile. The answer has the new state.
 - **`key`** makes creating safe to repeat: a random UUID made once for each thing
@@ -68,6 +71,17 @@ characters; a photo or a note is needed. What is missing of `date`, `time` and
 seconds) until it is `done` or `failed`. Over the daily limit the thing is
 stored too, as `failed` with `daily_limit`.
 
+**Slow networks.** The body may pause for 40 s and take 3 minutes. Two uploads are
+received at once; while another one waits for them, they may pause for 5 s and take
+30 s more. A connection that ran out of time is closed without an answer: send the
+same body with the same `key` again.
+
+**Early refusals.** A refusal may come before the whole body was read (`401`, `422`
+for a body that is too large or without a key on the server), and the browser then
+often reports only a network error. After such an error call `GET /session`: when
+its `state` is `in` and `analyses.available` is `true`, repeat the upload, otherwise
+follow the state.
+
 ### Analysis
 
 ```json
@@ -83,8 +97,9 @@ stored too, as `failed` with `daily_limit`.
 | `failed` | `failure: {code, message}`; earlier values stay; offer another try |
 
 Codes: `disabled`, `daily_limit`, `interrupted` (restart of the server during the
-call), `bad_key`, `busy`, `unavailable`, `timeout`, `bad_request`, `refused`,
-`too_long`, `unusable`, `no_food`. Nothing is ever sent again on its own.
+call), `bad_key` and `misconfigured` (for the administrator, another photo does not
+help), `busy`, `unavailable`, `timeout`, `bad_request` (the photo was not accepted),
+`refused`, `too_long`, `unusable`, `no_food`. Nothing is ever sent again on its own.
 
 `photo` is `null` without one. Pictures: `GET /photos/{id}/small/{version}` and
 `/large/`. When `large` is `false`, the photo was deleted after 30 days, only the
@@ -94,9 +109,17 @@ thumbnail is left and the analysis cannot be repeated.
 with a query). It is optional: the entry is valid without an answer.
 
 `POST /entries/{id}/analyse` and `POST /queries/{id}/analyse` with
-`{revision, precise?, answer?}` run it again, always as one more analysis of the
-daily limit: another try after a failure, `precise: true` for the stronger model,
-`answer` (at most 100 characters) to the question. `409` when it already runs.
+`{revision, precise?, answer?, note?}` run it again, always as one more analysis of
+the daily limit:
+
+- `precise: true` uses the stronger model. Without `precise` it is the usual one, but
+  an `answer` goes to the model that asked.
+- `answer` (at most 100 characters) to the question.
+- `note` replaces the old one, an empty one deletes it. Without it the old one stays.
+
+`409` when it already runs. `422` with a message, and nothing changes, over the daily
+limit, when the large photo is gone, and for a query with a dish that is already in
+the diary (some `entry_id` is set): do not offer it then.
 
 ## Entries
 
@@ -106,15 +129,22 @@ daily limit: another try after a failure, `precise: true` for the stronger model
   "items": [{ "name": "rýže", "grams": 180, "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1 }],
   "totals": { "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1 },
   "flags": ["fried"], "confidence": "medium", "label": null,
-  "verdict": { "level": "careful", "reason": "Smažené." },
+  "verdict": { "level": "careful", "reason": "Smažené.", "portion": null },
   "analysis": null }
 ```
 
 - `meal`: `breakfast`, `morning_snack`, `lunch`, `afternoon_snack`, `dinner`, `late_snack`.
-- `flags`: `fried`, `fatty_meat`, `cream`, `alcohol`, `spicy`, `bloating`.
+- `flags`: a list of `fried`, `fatty_meat`, `cream`, `alcohol`, `spicy`, `bloating`;
+  `[]` when none applies, `null` when nobody knows (by hand without an answer, or
+  analysed with the diet off).
 - `fat_high` is the upper estimate of fat; limits and verdicts count with it.
 - `confidence`: `low`, `medium`, `high`, or `null` for an entry by hand.
-- `verdict` only with the diet on and with items: `ok`, `careful`, `avoid`.
+- `verdict` only with the diet on and with items. `level`: `avoid` when the likely fat
+  is over the limit of a meal; `careful` when the upper estimate is over two thirds of
+  it or over what is left of the day, with any flag, and with unknown flags; else `ok`.
+- `verdict.portion`: how much of it fits by the upper estimate both the limit of a meal
+  and what was left of the day. `null`: all of it. Else one of the numbers `0.75`,
+  `0.67`, `0.5`, `0.33`, `0.25`, or `0` when not even a quarter fits.
 - `analysis` is `null` for an entry by hand or a copy.
 - `label: {name, per_100: Values}`: a product read from its package, waits for a decision.
 
@@ -129,8 +159,13 @@ daily limit: another try after a failure, `precise: true` for the stronger model
 | `POST /entries/{id}/label` | `{revision, save}` | `{food: Food or null, entry}`; saving replaces a food of the same name |
 
 `items` (1 to 30) are either whole, `{name, grams, kcal, protein, carbs, fat,
-fat_high?, fiber?}`, or a portion of an own food, `{food_id, grams}`. Without a
-`title` the entry is called after its first item.
+fat_high?, fiber?, flags?}`, or a portion of an own food, `{food_id, grams}`. Without
+a `title` the entry is called after its first item.
+
+`flags` of the entry are what the user says about all of it. When they are `null` or
+missing, they follow from the items: from own foods and from `flags` of whole items,
+as `/recent` gives them. If any of those is unknown and the others have none, they are
+unknown. So ask "nothing of this applies?" only when `flags` is `null`.
 
 `PUT` replaces everything. Changing the title, flags or items while the analysis
 is `pending` or `running` cancels it: what the user wrote wins. Changing only the
@@ -143,9 +178,9 @@ its photo is deleted after 30 days.
 
 ```json
 { "id": 3, "revision": 2, "created": 1772360000,
-  "diet": { "limits": { "meal": 15, "day": 50 }, "eaten": 31.5, "left": 18.5 },
+  "diet": { "limits": { "meal": 15, "day": 50 }, "eaten": 31.5, "left": 18.5, "missing": 0 },
   "dishes": [{ "position": 1, "title": "Kuře s rýží", "items": [], "totals": {}, "flags": [],
-               "tip": "Bez omáčky.", "typical": true, "verdict": { "level": "ok", "reason": "Nejvýš 8 g tuku." },
+               "tip": "Bez omáčky.", "typical": true, "verdict": { "level": "ok", "reason": "Nejvýš 8 g tuku.", "portion": null },
                "entry_id": null }],
   "analysis": {} }
 ```
@@ -162,20 +197,47 @@ its photo is deleted after 30 days.
 | `GET /queries?before=ID` | | `[Query]`, the latest 20 older than `before` |
 | `GET /queries/{id}` | | `Query` |
 | `DELETE /queries/{id}` | | `204`; entries made from it stay |
-| `POST /queries/{id}/dishes/{position}/eat` | `{revision, date?, time?, meal?}` | the `Entry`; tapped twice, the same one |
+| `POST /queries/{id}/dishes/{position}/eat` | `{revision, date?, time?, meal?}` | the `Entry`; tapped twice, the same one; `409` while the analysis runs again |
 
 ## Days and statistics
 
 | Request | Answer |
 |---|---|
-| `GET /days/{date}` | `{date, target, totals, diet, entries}`, entries in the order of time |
-| `GET /statistics?from=&to=` | `{days: [{date, kcal, …}], average, target, fat_limit}`, at most 366 days |
-| `GET /recent` | `{items: [Item], meals: [{entry_id, date, title, kcal}]}`, 30 latest of each |
+| `GET /days/{date}` | `{date, target, totals, missing, diet, entries}`, entries in the order of time |
+| `GET /statistics?from=&to=` | see below, at most 366 days |
+| `GET /recent` | `{items, meals}`, see below |
 | `GET /export/csv?from=&to=`, `GET /export/json?from=&to=` | a file to download, use a plain link |
 
 `target` = `{kcal, protein, carbs, fat, fiber}` or `null` when the profile is not
-filled in. `diet` is as in a query. `days` has only days with something eaten and
-`average` (`null` without any) is over those days.
+filled in. `diet` is as in a query, `null` with the diet off.
+
+**`missing`** is the number of entries without values (analysis waiting or failed).
+Their fat is not zero but unknown: with `missing` above 0 show the totals, `left` and
+averages as incomplete.
+
+```json
+{ "days": [{ "date": "2026-03-01", "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20, "missing": 1 }],
+  "average": { "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20 },
+  "missing": 1, "target": null, "fat_limit": 50,
+  "fat_sources": [{ "title": "Smažený sýr", "fat": 62, "fat_high": 75, "count": 2 }] }
+```
+
+- `days` has only days with an entry. A day whose entries are all without values has
+  zeros and is not counted in `average` (`null` when no day has values).
+- `fat_sources`: up to five titles that brought the most fat (`fat`) in the period,
+  `count` is how many times. Empty when nothing had any fat.
+
+`/recent` has the 30 latest different items and meals, those eaten most often in the
+last 60 days first:
+
+```json
+{ "items": [{ "name": "rýže", "grams": 180, "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1,
+              "flags": [], "count": 4 }],
+  "meals": [{ "entry_id": 12, "date": "2026-03-01", "title": "Kuře s rýží", "kcal": 435, "count": 3 }] }
+```
+
+An item can be put into `items` of a new entry as it is, with its `flags`. A meal is
+written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
 
 ## Profile, weights, own foods
 
@@ -200,8 +262,10 @@ filled in. `diet` is as in a query. `days` has only days with something eaten an
 | `PUT /weights/{date}` | `{kg}`, one a day, the last one stays | `204` |
 | `DELETE /weights/{date}` | | `204` |
 | `GET /foods` | | `[Food]` by name |
-| `POST /foods` | `{name, per_100: Values}` | `Food`; `409` when the name exists |
-| `PUT /foods/{id}` | `{revision, name, per_100}` | `Food`; entries keep their values |
+| `POST /foods` | `{name, per_100: Values, flags?}` | `Food`; `409` when the name exists |
+| `PUT /foods/{id}` | `{revision, name, per_100, flags?}` | `Food`; entries keep their values |
 | `DELETE /foods/{id}` | | `204` |
 
-`Food` = `{id, revision, name, per_100: {kcal, protein, carbs, fat, fat_high, fiber}}`.
+`Food` = `{id, revision, name, per_100: {kcal, protein, carbs, fat, fat_high, fiber},
+flags}`. `flags` is `null` until the user says which apply (`[]`: none); a food saved
+from its package starts with `null`.

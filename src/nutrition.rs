@@ -61,7 +61,16 @@ pub enum Flag {
     Bloating,
 }
 
+/// Where it is optional, `None` means that nobody knows which apply.
 pub type Flags = BTreeSet<Flag>;
+
+/// Flags of food made of `parts`. When nothing is known about a part, the
+/// whole has either the flags of the others or unknown ones, never none.
+pub fn flags_of_all(parts: &[Option<Flags>]) -> Option<Flags> {
+    let all: Flags = parts.iter().flatten().flatten().copied().collect();
+    let known = !parts.is_empty() && parts.iter().all(Option::is_some);
+    (known || !all.is_empty()).then_some(all)
+}
 
 impl Values {
     /// Checks the values of `grams` of a food and rounds them. The error is
@@ -229,6 +238,17 @@ mod tests {
         }
         assert!(checked_name(" \n ").is_err());
         assert!(checked_name(&"ř".repeat(101)).is_err());
+    }
+
+    #[test]
+    fn unknown_flags_of_a_part_do_not_get_lost() {
+        let none = || Some(Flags::new());
+        let spicy = || Some(Flags::from([Flag::Spicy]));
+        assert_eq!(flags_of_all(&[none(), none()]), none());
+        assert_eq!(flags_of_all(&[none(), None]), None);
+        assert_eq!(flags_of_all(&[spicy(), None]), spicy());
+        assert_eq!(flags_of_all(&[none(), spicy()]), spicy());
+        assert_eq!(flags_of_all(&[]), None);
     }
 
     #[test]

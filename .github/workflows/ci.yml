@@ -48,16 +48,13 @@ jobs:
           if git grep -nE 'sk-ant-[a-z]+[0-9]*-[A-Za-z0-9_-]{20,}'; then
             echo "an API key is in the repository"; exit 1
           fi
-      # The server is not in the repository yet; the steps start with it.
       - name: Rust toolchain of rust-toolchain.toml
-        if: hashFiles('Cargo.toml') != ''
         run: rustup toolchain install
       - name: cargo fmt
-        if: hashFiles('Cargo.toml') != ''
         run: cargo fmt --check
       - name: cargo clippy
-        if: hashFiles('Cargo.toml') != ''
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: cargo test
-        if: hashFiles('Cargo.toml') != ''
         run: cargo test --locked
+      - name: THIRD-PARTY-NOTICES.txt matches Cargo.lock
+        run: python3 tools/licenses.py --check

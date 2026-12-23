@@ -38,8 +38,12 @@ pub struct Limits {
     /// From the first byte of a request until its answer is sent. An answer
     /// sent in parts has this long for each of them.
     pub request: Duration,
-    /// Without any data from a client that holds something others wait for,
-    /// see `Pace`.
+    /// For waiting in a `Queue`, and for a body received after it.
+    pub upload: Duration,
+    /// Without any data of such a body.
+    pub pause: Duration,
+    /// The same while somebody waits in the queue. The whole body then has
+    /// `request` more.
     pub stall: Duration,
     /// Between two requests. Longer than reverse proxies keep an idle
     /// connection (about 90 s), so that they never reuse a closed one.
@@ -54,6 +58,8 @@ impl Default for Limits {
             connections: 64,
             head: Duration::from_secs(10),
             request: Duration::from_secs(30),
+            upload: Duration::from_secs(180),
+            pause: Duration::from_secs(40),
             stall: Duration::from_secs(5),
             idle: Duration::from_secs(120),
             shutdown: Duration::from_secs(3),
@@ -169,25 +175,84 @@ async fn within_limits(
             }
             return Poll::Ready(());
         }
-        // Whatever happens on the connection happens in the poll above.
-        let deadline = activity.state().deadline(&limits);
-        if timer.deadline() != deadline {
-            timer.as_mut().reset(deadline);
+        // Whatever happens on the connection happens in the poll above. Only
+        // a queue may grow without it, so the timer looks at it regularly.
+        loop {
+            let state = activity.state();
+            let deadline = state.deadline(&limits);
+            if deadline <= Instant::now() {
+                return Poll::Ready(());
+            }
+            let look = match state.stage {
+                Stage::Receiving(..) => deadline.min(Instant::now() + limits.stall / 5),
+                _ => deadline,
+            };
+            // A timer set anew at every poll would never fire.
+            if timer.deadline() > look || timer.is_elapsed() {
+                timer.as_mut().reset(look);
+            }
+            ready!(timer.as_mut().poll(cx));
         }
-        timer.as_mut().poll(cx)
     })
     .await;
 }
 
-/// Comes with every request, for a handler that lets others wait for it.
+/// Those who wait until others received their bodies.
+#[derive(Clone, Default)]
+pub struct Queue(Arc<Mutex<Waiting>>);
+
+#[derive(Default)]
+struct Waiting {
+    count: usize,
+    /// Since when there has been anybody.
+    since: Option<Instant>,
+}
+
+/// Somebody waits in the queue as long as this lives.
+struct InQueue<'a>(&'a Queue);
+
+impl Queue {
+    fn lock(&self) -> MutexGuard<'_, Waiting> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn join(&self) -> InQueue<'_> {
+        let mut waiting = self.lock();
+        waiting.count += 1;
+        waiting.since.get_or_insert_with(Instant::now);
+        InQueue(self)
+    }
+
+    fn since(&self) -> Option<Instant> {
+        self.lock().since
+    }
+}
+
+impl Drop for InQueue<'_> {
+    fn drop(&mut self) {
+        let mut waiting = self.0.lock();
+        waiting.count -= 1;
+        if waiting.count == 0 {
+            waiting.since = None;
+        }
+    }
+}
+
+/// Comes with every request, for a handler of large bodies.
 #[derive(Clone)]
 pub struct Pace(Arc<Activity>);
 
 impl Pace {
-    /// The body is wanted only from now on. The time of the request starts
-    /// again, and the connection ends when the body stops coming.
-    pub fn receiving(&self) {
-        self.0.receiving();
+    /// Waits in the queue for `turn`, and gives the time for the body only
+    /// from then on: the wait was not the fault of this client.
+    pub async fn wait_for<T>(&self, queue: &Queue, turn: impl Future<Output = T>) -> T {
+        self.0.enter(Stage::Queued(Instant::now()));
+        let place = queue.join();
+        let turn = turn.await;
+        drop(place);
+        self.0
+            .enter(Stage::Receiving(Instant::now(), queue.clone()));
+        turn
     }
 }
 
@@ -195,7 +260,7 @@ impl Pace {
 /// report it, and by the timer and the cap, which act on it.
 struct Activity(Mutex<State>);
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct State {
     stage: Stage,
     /// A request was answered before.
@@ -206,26 +271,37 @@ struct State {
 
 /// The instants are the first byte of the request, or when its time started
 /// again.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Stage {
     /// For the next request, or for the first one.
     Waiting,
     Head(Instant),
     Handling(Instant),
-    /// Handling, and somebody waits for the end of the body.
-    Receiving(Instant),
+    /// In the queue before the body is received.
+    Queued(Instant),
+    /// The body, for which those in the queue wait.
+    Receiving(Instant, Queue),
     Answering(Instant),
 }
 
 impl State {
     fn deadline(&self, limits: &Limits) -> Instant {
-        match self.stage {
+        match &self.stage {
             Stage::Waiting if self.answered => self.moved + limits.idle,
             Stage::Waiting => self.moved + limits.head,
-            Stage::Head(start) => start + limits.head,
-            Stage::Handling(start) | Stage::Answering(start) => start + limits.request,
-            Stage::Receiving(start) => {
-                (start + limits.request).min(self.moved.max(start) + limits.stall)
+            Stage::Head(start) => *start + limits.head,
+            Stage::Handling(start) | Stage::Answering(start) => *start + limits.request,
+            Stage::Queued(start) => *start + limits.upload,
+            Stage::Receiving(start, queue) => {
+                let moved = self.moved.max(*start);
+                let patient = (*start + limits.upload).min(moved + limits.pause);
+                let Some(since) = queue.since() else {
+                    return patient;
+                };
+                let since = since.max(*start);
+                patient
+                    .min(since + limits.request)
+                    .min(moved.max(since) + limits.stall)
             }
         }
     }
@@ -245,7 +321,7 @@ impl Activity {
     }
 
     fn state(&self) -> State {
-        *self.lock()
+        self.lock().clone()
     }
 
     fn received(&self) {
@@ -265,18 +341,20 @@ impl Activity {
         });
     }
 
-    fn receiving(&self) {
-        let mut state = self.lock();
-        if let Stage::Handling(_) = state.stage {
-            state.stage = Stage::Receiving(Instant::now());
-        }
+    /// A part of handling a request begins.
+    fn enter(&self, stage: Stage) {
+        self.lock().stage = stage;
     }
 
     fn answering(&self) {
         let mut state = self.lock();
-        if let Stage::Handling(start) | Stage::Receiving(start) = state.stage {
-            state.stage = Stage::Answering(start);
-        }
+        let start = match state.stage {
+            Stage::Handling(start) => start,
+            // A new time for the answer: the one for the body may be over.
+            Stage::Queued(_) | Stage::Receiving(..) => Instant::now(),
+            _ => return,
+        };
+        state.stage = Stage::Answering(start);
     }
 
     fn sent(&self) {

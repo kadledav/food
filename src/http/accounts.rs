@@ -58,6 +58,11 @@ fn logged_in(app: &App, login: &Login) -> Result<Response, AppError> {
     Ok((cookies, StatusCode::NO_CONTENT).into_response())
 }
 
+fn known_device(app: &App, device: &str) -> Result<Response, AppError> {
+    let cookie = set_cookie(app, DEVICE, device, DEVICE_PATH, SESSION_SECONDS)?;
+    Ok((AppendHeaders([cookie]), StatusCode::NO_CONTENT).into_response())
+}
+
 /// The first thing a page asks for: what to show.
 pub async fn session(State(app): Shared, headers: HeaderMap) -> Result<Response, AppError> {
     let Some(me) = session_of(&app, &headers)? else {
@@ -146,11 +151,12 @@ pub async fn change_password(
     State(app): Shared,
     Extension(me): Me,
     Body(form): Body<PasswordChange>,
-) -> Result<StatusCode, AppError> {
-    app.auth
+) -> Result<Response, AppError> {
+    let device = app
+        .auth
         .change_password(&me, &form.old, &form.new, now())
         .await?;
-    Ok(StatusCode::NO_CONTENT)
+    known_device(&app, &device)
 }
 
 // ── for administrators ─────────────────────────────────────────────────────
@@ -202,8 +208,10 @@ pub async fn reset_password(
     Extension(me): Me,
     Path(id): Path<i64>,
     Body(form): Body<NewPassword>,
-) -> Result<StatusCode, AppError> {
-    let keep = (id == me.account.id).then_some(me.digest.as_str());
-    app.auth.reset_password(id, &form.password, keep).await?;
-    Ok(StatusCode::NO_CONTENT)
+) -> Result<Response, AppError> {
+    let reset = app.auth.reset_password(&me, id, &form.password, now());
+    match reset.await? {
+        Some(device) => known_device(&app, &device),
+        None => Ok(StatusCode::NO_CONTENT.into_response()),
+    }
 }
