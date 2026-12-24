@@ -6,11 +6,12 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::{Allowance, EnergyView, FatView, Left};
-use crate::diet::{Before, Limits, MealSoFar, Verdict, verdict, verdict_on_fat};
+use crate::diet::{Before, Limits, MealSoFar, Verdict, verdict};
 use crate::error::AppError;
 use crate::estimate::{Confidence, Label};
 use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flags, Item, Values, tenths, total};
+use crate::sitting::{Sittings, so_far};
 use crate::store::{
     AnalysisView, DayValues, Dish, Entry, FatSource, Query, Source, Store, Trouble, When,
 };
@@ -74,7 +75,7 @@ pub struct DayView {
     troubles: Vec<Trouble>,
 }
 
-/// All entries of one kind of meal together.
+/// All entries of one kind of meal of a day.
 #[derive(Debug, Serialize)]
 pub struct MealView {
     meal: Meal,
@@ -146,13 +147,17 @@ pub fn day(store: &Store, user: i64, date: Date) -> Result<DayView, AppError> {
     let allowance = Allowance::new(store, user, date)?;
     let limits = allowance.limits;
     let mut eaten = Values::default();
+    let mut sittings = Sittings::default();
     let mut so_far = BTreeMap::new();
     let mut entries: Vec<_> = store
         .entries(user, date, date, None, MAX_ENTRIES)?
         .into_iter()
         .map(|entry| {
             let kind = entry.when.meal();
-            let meal = so_far.entry(kind).or_insert(MealSoFar::nothing(kind));
+            let sitting = sittings.number(&entry.when);
+            let meal = so_far
+                .entry(sitting)
+                .or_insert_with(|| MealSoFar::nothing(kind));
             let before = Before {
                 day: eaten.fat_high,
                 meal: *meal,
@@ -174,27 +179,31 @@ pub fn day(store: &Store, user: i64, date: Date) -> Result<DayView, AppError> {
         missing,
         diet: allowance.fat(&eaten, missing),
         energy: allowance.energy(&eaten, missing),
-        meals: meals(&entries, limits),
+        meals: meals(so_far.values(), limits),
         entries,
         troubles: store.troubles_without_meal(user, date, date, None, MAX_ENTRIES)?,
     })
 }
 
-fn meals(entries: &[EntryView], limits: Option<Limits>) -> Vec<MealView> {
-    let mut kinds: BTreeMap<Meal, Vec<&EntryView>> = BTreeMap::new();
-    for entry in entries {
-        kinds.entry(entry.meal).or_default().push(entry);
+/// The verdict of a kind is that of the worst meal of it.
+fn meals<'a>(
+    sittings: impl Iterator<Item = &'a MealSoFar>,
+    limits: Option<Limits>,
+) -> Vec<MealView> {
+    let mut kinds: BTreeMap<Meal, Vec<&MealSoFar>> = BTreeMap::new();
+    for sitting in sittings {
+        kinds.entry(sitting.meal).or_default().push(sitting);
     }
-    let sum_up = |(meal, entries): (Meal, Vec<&EntryView>)| {
-        let sum = entries.iter().map(|e| e.totals).sum::<Values>().rounded();
-        let missing = entries.iter().filter(|e| e.items.is_empty()).count();
+    let sum_up = |(meal, sittings): (Meal, Vec<&MealSoFar>)| {
+        let judged = sittings
+            .iter()
+            .filter_map(|sitting| sitting.verdict(&limits?))
+            .max_by_key(|verdict| verdict.level);
         MealView {
             meal,
-            fat_high: sum.fat_high,
-            missing,
-            verdict: limits
-                .filter(|_| missing < entries.len())
-                .map(|limits| verdict_on_fat(&limits, &sum)),
+            fat_high: tenths(sittings.iter().map(|sitting| sitting.fat_high).sum()),
+            missing: sittings.iter().map(|sitting| sitting.missing).sum(),
+            verdict: judged,
         }
     };
     kinds.into_iter().map(sum_up).collect()
@@ -281,8 +290,8 @@ struct Judge<'a> {
     user: i64,
     now: When,
     allowance: Allowance,
-    /// Today's entries: their ids, kinds of meal and values.
-    today: Vec<(i64, Meal, Option<Values>)>,
+    /// Today's entries: their ids, times and values.
+    today: Vec<(i64, When, Option<Values>)>,
     eaten: Values,
 }
 
@@ -294,7 +303,7 @@ impl<'a> Judge<'a> {
             .into_iter()
             .map(|entry| {
                 let values = known(&entry.items, &total(&entry.items)).copied();
-                (entry.id, entry.when.meal(), values)
+                (entry.id, entry.when, values)
             })
             .collect();
         Ok(Self {
@@ -309,18 +318,13 @@ impl<'a> Judge<'a> {
 
     /// What was eaten today without some of the entries.
     fn before(&self, without: &[i64]) -> Before {
-        let mut before = Before {
-            day: 0.0,
-            meal: MealSoFar::nothing(self.now.meal()),
-        };
         let entries = self.today.iter().filter(|(id, ..)| !without.contains(id));
-        for (_, meal, values) in entries {
-            before.day += values.map_or(0.0, |values| values.fat_high);
-            if *meal == self.now.meal() {
-                before.meal.add(values.as_ref());
-            }
+        let entries: Vec<_> = entries.map(|(_, when, values)| (*when, *values)).collect();
+        let known = entries.iter().filter_map(|(_, values)| values.as_ref());
+        Before {
+            day: known.map(|values| values.fat_high).sum(),
+            meal: so_far(&self.now, &entries),
         }
-        before
     }
 
     fn query(&self, query: Query) -> Result<QueryView, AppError> {

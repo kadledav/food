@@ -1,10 +1,10 @@
 //! What repeats before troubles: counts to look at, not causes.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::iter::Sum;
 use std::ops::Add;
 
-use jiff::ToSpan;
 use jiff::civil::Date;
 use serde::Serialize;
 
@@ -12,6 +12,7 @@ use crate::chance::{Chance, Draws, level_of_each};
 use crate::error::AppError;
 use crate::meal::Meal;
 use crate::nutrition::{Flag, tenths};
+use crate::sitting::Sittings;
 use crate::store::{Eaten, Store};
 use crate::text::food_key;
 use crate::trouble::{Troubles, WINDOW_HOURS};
@@ -26,7 +27,11 @@ const CHANCE_OF_FAT: f64 = 0.01;
 const CHANCE_OF_REST: f64 = 0.04;
 /// The same food again after so many days is likely what was left of it, also
 /// when two things are eaten in turn.
-const NEAR_DAYS: usize = 2;
+const NEAR_DAYS: i32 = 2;
+/// But nobody eats leftovers longer than this: what goes on is a new case.
+/// Without an end a food of every other day would be one case for ever. See the
+/// simulation in the tests.
+const CASE_DAYS: i32 = 6;
 const LISTED: usize = 10;
 
 #[derive(Debug, Serialize)]
@@ -38,6 +43,18 @@ pub struct Patterns {
     minimum: usize,
     all: Count,
     fat: Option<Fat>,
+    meals: Vec<Named>,
+    items: Vec<Named>,
+    flags: Vec<Flagged>,
+    always: Always,
+}
+
+/// What was before enough troubles, but is eaten at (nearly) all meals of its
+/// kind, so that there is nothing to compare it with.
+#[derive(Debug, Default, Serialize)]
+struct Always {
+    /// Is it the fat over the limit of a meal?
+    fat: bool,
     meals: Vec<Named>,
     items: Vec<Named>,
     flags: Vec<Flagged>,
@@ -130,33 +147,30 @@ impl Sum for Compared {
     }
 }
 
-/// All that was eaten at one kind of meal of a day, however many entries it
-/// has.
+/// All that was eaten at one meal, however many entries it has.
 struct Sitting {
+    date: Date,
     kind: Meal,
-    before: bool,
+    /// The trouble that came.
+    trouble: Option<i64>,
     fat: f64,
     /// Are the flags of all of it known?
     flags_known: bool,
-    /// Those of the same kind up to `NEAR_DAYS` before and after.
-    before_it: [Option<usize>; NEAR_DAYS],
-    after_it: [Option<usize>; NEAR_DAYS],
-    /// Those of `before_it` with the same food.
-    same: [Option<usize>; NEAR_DAYS],
+    /// The same number means the same food.
+    food: usize,
 }
 
 impl Sitting {
-    fn repeats(&self) -> bool {
-        self.same.iter().any(Option::is_some)
+    fn is_before(&self) -> bool {
+        self.trouble.is_some()
     }
 }
 
-/// All sittings by kind, and those that do not repeat the days before.
+/// All sittings by kind.
 #[derive(Default)]
 struct Totals {
     only_flagged: bool,
     meals: BTreeMap<Meal, Count>,
-    cases: BTreeMap<Meal, Count>,
 }
 
 struct Cases {
@@ -215,28 +229,27 @@ struct Finding {
 /// kind, because a trouble in the evening comes after every dinner.
 #[derive(Default)]
 struct Meals {
+    /// In the order they were eaten.
     sittings: Vec<Sitting>,
-    places: BTreeMap<(Date, Meal), usize>,
+    numbers: Sittings,
     groups: BTreeMap<Thing, Group>,
 }
 
 impl Meals {
     fn add(&mut self, meal: Eaten, trouble: Option<i64>) {
-        let place = (meal.when.date(), meal.when.meal());
-        let at = *self.places.entry(place).or_insert_with(|| {
+        let at = self.numbers.number(&meal.when);
+        if at == self.sittings.len() {
             self.sittings.push(Sitting {
+                date: meal.when.date(),
                 kind: meal.when.meal(),
-                before: false,
+                trouble: None,
                 fat: 0.0,
                 flags_known: true,
-                before_it: [None; NEAR_DAYS],
-                after_it: [None; NEAR_DAYS],
-                same: [None; NEAR_DAYS],
+                food: 0,
             });
-            self.sittings.len() - 1
-        });
+        }
         let sitting = &mut self.sittings[at];
-        sitting.before |= trouble.is_some();
+        sitting.trouble = sitting.trouble.or(trouble);
         sitting.fat += meal.values.fat_high;
         sitting.flags_known &= meal.flags.is_some();
         let items = meal.names.into_iter();
@@ -255,8 +268,8 @@ impl Meals {
         }
     }
 
-    /// Tells which sittings only repeat the days before.
-    fn link_days(&mut self) {
+    /// Tells which sittings had the same food.
+    fn compare_foods(&mut self) {
         let mut foods = vec![Vec::new(); self.sittings.len()];
         let eaten = self.groups.iter().filter(|(thing, _)| !thing.is_flag());
         for (number, (_, group)) in eaten.enumerate() {
@@ -264,16 +277,10 @@ impl Meals {
                 foods[*at].push(number);
             }
         }
-        for ((date, kind), at) in &self.places {
-            for (place, days) in (1..=NEAR_DAYS as i64).enumerate() {
-                let earlier = (date.saturating_sub(days.days()), *kind);
-                if let Some(earlier) = self.places.get(&earlier) {
-                    let is_same = foods[*at] == foods[*earlier];
-                    self.sittings[*at].before_it[place] = Some(*earlier);
-                    self.sittings[*at].same[place] = is_same.then_some(*earlier);
-                    self.sittings[*earlier].after_it[place] = Some(*at);
-                }
-            }
+        let mut known = BTreeMap::new();
+        for (sitting, food) in self.sittings.iter_mut().zip(foods) {
+            let next = known.len();
+            sitting.food = *known.entry(food).or_insert(next);
         }
     }
 
@@ -293,18 +300,19 @@ impl Meals {
                 continue;
             }
             let all = totals.meals.entry(sitting.kind).or_default();
-            all.note(sitting.before);
-            if !sitting.repeats() {
-                let cases = totals.cases.entry(sitting.kind).or_default();
-                cases.note(sitting.before);
-            }
+            all.note(sitting.is_before());
         }
         totals
     }
 
-    /// The meals with it, before a trouble only when it was itself, and those
-    /// of the same kinds without. The totals are without `except` too.
-    fn compared(&self, group: &Group, totals: &Totals, except: Option<&Group>) -> Compared {
+    /// Of each kind of meal those with it, before a trouble only when it was
+    /// itself, and those without. The totals are without `except` too.
+    fn by_kind(
+        &self,
+        group: &Group,
+        totals: &Totals,
+        except: Option<&Group>,
+    ) -> BTreeMap<Meal, Compared> {
         let mut kinds: BTreeMap<_, Compared> = BTreeMap::new();
         for (at, trouble) in &group.at {
             let is_left_out = except.is_some_and(|other| other.at.contains_key(at));
@@ -317,9 +325,13 @@ impl Meals {
                 others: totals.meals[&sitting.kind],
             });
             kind.count.note(trouble.is_some());
-            kind.others.take(sitting.before);
+            kind.others.take(sitting.is_before());
         }
-        kinds.into_values().sum()
+        kinds
+    }
+
+    fn compared(&self, group: &Group, totals: &Totals, except: Option<&Group>) -> Compared {
+        self.by_kind(group, totals, except).into_values().sum()
     }
 
     /// The same for the test, where days near each other with the thing are one
@@ -327,89 +339,121 @@ impl Meals {
     /// three days was chosen once, and troubles come in rows of days too.
     /// The first day speaks for all of them. If any of them did, what is eaten
     /// often would look worse only for its longer rows.
-    fn cases(&self, group: &Group, totals: &Totals) -> Cases {
-        let mut kinds: BTreeMap<_, Compared> = BTreeMap::new();
+    fn cases(&self, group: &Group, only_flagged: bool) -> Cases {
+        /// The last sittings of one kind: when, the food, `None` for the
+        /// thing, and when its case began.
+        type Lately = VecDeque<(Date, Option<usize>, Date)>;
+        let mut kinds: BTreeMap<Meal, (Lately, Compared)> = BTreeMap::new();
+        for at in group.at.keys() {
+            kinds.entry(self.sittings[*at].kind).or_default();
+        }
         let mut troubles: BTreeSet<i64> = BTreeSet::new();
-        let has = |at: &usize| group.at.contains_key(at);
-        for (at, trouble) in &group.at {
-            if !self.is_known(*at, totals.only_flagged) {
+        for (at, sitting) in self.sittings.iter().enumerate() {
+            let Some((lately, kind)) = kinds.get_mut(&sitting.kind) else {
+                continue;
+            };
+            if !self.is_known(at, only_flagged) {
                 continue;
             }
-            let sitting = &self.sittings[*at];
-            let kind = kinds.entry(sitting.kind).or_insert_with(|| Compared {
-                count: Count::default(),
-                others: totals.cases.get(&sitting.kind).copied().unwrap_or_default(),
-            });
-            if !sitting.before_it.iter().flatten().any(has) {
-                kind.count.note(trouble.is_some());
-                troubles.extend(trouble);
+            let days_since = |day: Date| (sitting.date - day).get_days();
+            while lately
+                .front()
+                .is_some_and(|(day, ..)| days_since(*day) > NEAR_DAYS)
+            {
+                lately.pop_front();
             }
-            if !sitting.repeats() {
-                kind.others.take(sitting.before);
+            let with_it = group.at.get(&at);
+            let food = with_it.is_none().then_some(sitting.food);
+            let same = lately.iter().rev().find(|(_, other, _)| *other == food);
+            let begun = same.map(|(.., begun)| *begun);
+            let begun = begun.filter(|begun| days_since(*begun) < CASE_DAYS);
+            lately.push_back((sitting.date, food, begun.unwrap_or(sitting.date)));
+            if begun.is_some() {
+                continue;
             }
-            // The same food can have another flag or more fat another day.
-            for next in sitting.after_it.iter().flatten() {
-                let repeated = &self.sittings[*next];
-                let first = repeated.same.iter().flatten().find(|earlier| has(earlier));
-                if first == Some(at)
-                    && !has(next)
-                    && repeated.same.iter().flatten().all(has)
-                    && self.is_known(*next, totals.only_flagged)
-                {
-                    kind.others.note(repeated.before);
+            match with_it {
+                Some(trouble) => {
+                    kind.count.note(trouble.is_some());
+                    troubles.extend(trouble);
                 }
+                None => kind.others.note(sitting.is_before()),
             }
         }
         Cases {
-            draws: kinds.values().map(Compared::draws).collect(),
+            draws: kinds.values().map(|(_, kind)| kind.draws()).collect(),
             troubles: troubles.len(),
         }
     }
 
+    /// Is it before enough troubles, but always there?
+    fn is_always(&self, group: &Group, totals: &Totals) -> Option<Compared> {
+        let troubles: BTreeSet<_> = group.at.values().flatten().collect();
+        let kinds = self.by_kind(group, totals, None).into_values();
+        let all: Compared = kinds.filter(|kind| kind.count.before > 0).sum();
+        let is_always =
+            troubles.len() >= MIN_TROUBLES && (all.others.times as usize) < MIN_TROUBLES;
+        is_always.then_some(all)
+    }
+
     /// Whatever stands out more than chance would do it, from the most
     /// unlikely, but the fat first.
-    fn findings(mut self, limit: f64) -> (Vec<Finding>, Self) {
+    fn findings(mut self, limit: f64) -> (Vec<Finding>, Vec<Finding>, Self) {
         let mut fat = Group::default();
         for (at, sitting) in self.sittings.iter().enumerate() {
             if sitting.fat > limit {
-                // Which trouble it was does not matter for what is a sitting.
-                fat.add(at, sitting.before.then_some(at as i64));
+                fat.add(at, sitting.trouble);
             }
         }
-        self.link_days();
+        self.compare_foods();
         let chance = Chance::up_to(self.sittings.len() as u32);
         let (all, flagged) = (self.totals(false, None), self.totals(true, None));
         let groups = std::mem::take(&mut self.groups);
         let groups = groups.into_iter().chain([(Thing::Fat, fat)]);
-        let tested: Vec<_> = groups
+        let judged: Vec<_> = groups
+            // Whatever happened after it, it would be too little.
+            .filter(|(_, group)| group.at.len() >= MIN_TROUBLES)
             .map(|(thing, group)| {
                 let totals = if thing.is_flag() { &flagged } else { &all };
-                (self.cases(&group, totals), totals, thing, group)
+                (
+                    self.cases(&group, totals.only_flagged),
+                    totals,
+                    thing,
+                    group,
+                )
             })
-            // Whatever happened after it, it would be too little.
-            .filter(|(cases, ..)| cases.count() as usize >= MIN_TROUBLES)
             .collect();
-        let rest = tested.iter().filter(|(.., thing, _)| *thing != Thing::Fat);
+        let rest = judged.iter().filter(|(cases, _, thing, _)| {
+            *thing != Thing::Fat && cases.count() as usize >= MIN_TROUBLES
+        });
         let rest: Vec<_> = rest.map(|(cases, ..)| chance.least(&cases.draws)).collect();
         let of_rest = level_of_each(CHANCE_OF_REST, &rest);
 
-        let mut findings: Vec<_> = tested
-            .into_iter()
-            .filter(|(cases, ..)| cases.troubles >= MIN_TROUBLES)
-            .filter_map(|(cases, totals, thing, group)| {
-                let compared = self.compared(&group, totals, None);
-                let chance = chance.at_least(cases.troubles as u32, &cases.draws);
-                let is_fat = thing == Thing::Fat;
-                let enough = if is_fat { CHANCE_OF_FAT } else { of_rest };
-                let stands_out = chance <= enough && compared.count.is_more_often(compared.others);
-                stands_out.then_some(Finding {
+        let (mut findings, mut always) = (Vec::new(), Vec::new());
+        for (cases, totals, thing, group) in judged {
+            let compared = self.compared(&group, totals, None);
+            let chance = chance.at_least(cases.troubles as u32, &cases.draws);
+            let enough = if thing == Thing::Fat {
+                CHANCE_OF_FAT
+            } else {
+                of_rest
+            };
+            let stands_out = cases.troubles >= MIN_TROUBLES
+                && chance <= enough
+                && compared.count.is_more_often(compared.others);
+            let (list, compared) = if stands_out {
+                (&mut findings, Some(compared))
+            } else {
+                (&mut always, self.is_always(&group, totals))
+            };
+            if let Some(compared) = compared {
+                list.push(Finding {
                     thing,
                     group,
                     compared,
                     chance,
-                })
-            })
-            .collect();
+                });
+            }
+        }
         findings.sort_by(|a, b| {
             let first = |finding: &Finding| finding.thing != Thing::Fat;
             (first(a).cmp(&first(b)))
@@ -422,7 +466,8 @@ impl Meals {
                 kept.push(finding);
             }
         }
-        (kept, self)
+        always.sort_by_key(|one| Reverse(one.compared.count.before));
+        (kept, always, self)
     }
 
     /// Does it stand out only for being eaten with `other`, like the bread
@@ -438,7 +483,7 @@ impl Meals {
     fn count(&self) -> Count {
         let mut count = Count::default();
         for sitting in &self.sittings {
-            count.note(sitting.before);
+            count.note(sitting.is_before());
         }
         count
     }
@@ -452,9 +497,9 @@ impl Meals {
             } else {
                 &mut within
             };
-            count.note(sitting.before);
+            count.note(sitting.is_before());
             let (before, others) = kinds.entry(sitting.kind).or_default();
-            let average = if sitting.before { before } else { others };
+            let average = if sitting.is_before() { before } else { others };
             average.add(sitting.fat);
         }
         // As many of each kind among the others as before troubles: dinners
@@ -510,7 +555,7 @@ pub fn patterns(store: &Store, user: i64, from: Date, to: Date) -> Result<Patter
 }
 
 fn show(meals: Meals, from: Date, to: Date, troubles: usize, limit: f64) -> Patterns {
-    let (findings, meals) = meals.findings(limit);
+    let (findings, always, meals) = meals.findings(limit);
     let fat = findings.iter().any(|finding| finding.thing == Thing::Fat);
     let mut shown = Patterns {
         from,
@@ -523,21 +568,48 @@ fn show(meals: Meals, from: Date, to: Date, troubles: usize, limit: f64) -> Patt
         meals: Vec::new(),
         items: Vec::new(),
         flags: Vec::new(),
+        always: Always {
+            fat: always.iter().any(|one| one.thing == Thing::Fat),
+            ..Always::default()
+        },
     };
+    let Always {
+        meals,
+        items,
+        flags,
+        ..
+    } = &mut shown.always;
+    sort_out(always, meals, items, flags);
+    sort_out(
+        findings,
+        &mut shown.meals,
+        &mut shown.items,
+        &mut shown.flags,
+    );
+    shown
+}
+
+fn sort_out(
+    findings: Vec<Finding>,
+    meals: &mut Vec<Named>,
+    items: &mut Vec<Named>,
+    flags: &mut Vec<Flagged>,
+) {
     for finding in findings {
         let compared = finding.compared;
         let name = finding.group.name;
         match finding.thing {
             Thing::Fat => {}
-            Thing::Meal(_) => shown.meals.push(Named { name, compared }),
-            Thing::Item(_) => shown.items.push(Named { name, compared }),
-            Thing::Flag(flag) => shown.flags.push(Flagged { flag, compared }),
+            Thing::Meal(_) => meals.push(Named { name, compared }),
+            Thing::Item(_) => items.push(Named { name, compared }),
+            Thing::Flag(flag) => flags.push(Flagged { flag, compared }),
         }
     }
-    shown.meals.truncate(LISTED);
-    shown.items.truncate(LISTED);
-    shown
+    meals.truncate(LISTED);
+    items.truncate(LISTED);
 }
 
+#[cfg(test)]
+mod simulation;
 #[cfg(test)]
 mod tests;

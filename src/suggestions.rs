@@ -13,7 +13,8 @@ use crate::error::AppError;
 use crate::habits::{Habit, habits, key};
 use crate::meal::Meal;
 use crate::nutrition::{Flags, Values};
-use crate::store::{OwnMeal, Store};
+use crate::sitting::so_far;
+use crate::store::{OwnMeal, Store, When};
 use crate::text::food_key;
 
 const SUGGESTIONS: usize = 5;
@@ -102,23 +103,19 @@ impl Candidate {
 pub fn suggestions(
     store: &Store,
     user: i64,
-    today: Date,
+    now: When,
     meal: Meal,
 ) -> Result<Suggestions, AppError> {
+    let today = now.date();
     let allowance = Allowance::new(store, user, today)?;
     let day = store.days(user, today, today)?.pop();
     let missing = day.as_ref().map_or(0, |day| day.missing);
     let eaten = day.map(|day| day.values).unwrap_or_default();
     let left = allowance.left(&eaten);
-    let mut before = Before {
+    let before = Before {
         day: eaten.fat_high,
-        meal: MealSoFar::nothing(meal),
+        meal: at_the_meal(store, user, now, meal)?,
     };
-    store.each_eaten(user, today, today, |entry| {
-        if entry.when.meal() == meal {
-            before.meal.add(Some(&entry.values));
-        }
-    })?;
 
     let mut left_out = LeftOut::default();
     let mut fitting = Vec::new();
@@ -184,6 +181,20 @@ pub fn suggestions(
         suggestions: suggestions.collect(),
         left_out,
     })
+}
+
+/// What was eaten today at the meal that the suggestions are for. One that is
+/// written for later today is that meal, whatever the time is now.
+fn at_the_meal(store: &Store, user: i64, now: When, meal: Meal) -> Result<MealSoFar, AppError> {
+    let today = now.date();
+    let mut eaten = Vec::new();
+    store.each_eaten(user, today, today, |entry| {
+        eaten.push((entry.when, Some(entry.values)));
+    })?;
+    let written = eaten.iter().map(|(when, _)| *when);
+    let mut planned = written.filter(|when| when.meal() == meal && when.at() > now.at());
+    let at = planned.next_back().map_or(now.time(), |when| when.time());
+    Ok(so_far(&When::new(today, at, meal, today)?, &eaten))
 }
 
 /// Own meals and habits that suit this kind of meal, each title once.

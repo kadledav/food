@@ -212,8 +212,10 @@ fn propose(
     let need = evidence.need();
     let wanted = body.energy(need);
     let change = wanted.kcal - present;
-    if change.abs() < MIN_CHANGE.max(evidence.error * ERRORS) {
-        return Err(Code::Fits);
+    let clear = MIN_CHANGE.max(evidence.error * ERRORS);
+    if change.abs() < clear {
+        let is_less = change - wanted.ignored <= -clear;
+        return Err(if is_less { Code::NotLess } else { Code::Fits });
     }
     if change < 0.0 && !evidence.allows_less(&body, low_energy) {
         return Err(Code::NotLess);

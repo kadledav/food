@@ -402,15 +402,13 @@ async fn soup_counts_before_the_main_course() {
     // Soup at this meal, something else at another one, and a mystery.
     let write = async |key: &str, meal: &Value, fat: f64| {
         let items = json!([item("jídlo", 300.0, 300.0, fat)]);
-        let entry =
-            json!({ "key": key, "date": day, "time": "00:00", "meal": meal, "items": items });
+        let entry = json!({ "key": key, "date": day, "meal": meal, "items": items });
         admin.post("/api/entries", entry).await.ok()
     };
     write("course-002", &meal, 14.0).await;
     write("course-003", &json!(another_meal(&query)), 9.0).await;
     world.fake.set(Reply::Status(500));
-    let mystery = json!({ "key": "course-004", "note": "něco", "date": day, "time": "00:00",
-                          "meal": meal });
+    let mystery = json!({ "key": "course-004", "note": "něco", "date": day, "meal": meal });
     admin
         .upload("/api/entries/analyse", &mystery, None)
         .await

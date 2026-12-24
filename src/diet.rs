@@ -65,11 +65,11 @@ pub struct Verdict {
 /// main course.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct MealSoFar {
-    meal: Meal,
+    pub meal: Meal,
     fat: f64,
-    fat_high: f64,
+    pub fat_high: f64,
     /// Entries whose fat nobody knows.
-    missing: usize,
+    pub missing: usize,
     #[serde(skip)]
     entries: usize,
 }
@@ -95,6 +95,14 @@ impl MealSoFar {
             }
             None => self.missing += 1,
         }
+    }
+
+    /// Judges all of it only by the limit of a meal, unless nobody knows any
+    /// of its fat.
+    pub fn verdict(&self, limits: &Limits) -> Option<Verdict> {
+        let all = self.with(&Values::default());
+        let judged = Findings::of_fat(limits, &all, None).verdict(&all, hundredths(limits.meal));
+        (self.missing < self.entries).then_some(judged)
     }
 
     fn with(&self, meal: &Values) -> Values {
@@ -280,11 +288,6 @@ pub fn verdict(limits: &Limits, meal: &Values, flags: Option<&Flags>, before: &B
     }
 }
 
-/// Judges all that was eaten at one meal only by the limit of a meal.
-pub fn verdict_on_fat(limits: &Limits, meal: &Values) -> Verdict {
-    Findings::of_fat(limits, meal, None).verdict(meal, hundredths(limits.meal))
-}
-
 fn portion(fat: i64, room: i64) -> Option<f64> {
     if fat <= room {
         return None;
@@ -350,6 +353,13 @@ mod tests {
         let day = meal.fat_high;
         let flags = Some(&Flags::default());
         verdict(&LIMITS, &values(fat), flags, &Before { day, meal })
+    }
+
+    /// Of all that was eaten at a meal.
+    fn verdict_on_fat(limits: &Limits, eaten: &Values) -> Verdict {
+        let mut meal = MealSoFar::nothing(Meal::Lunch);
+        meal.add(Some(eaten));
+        meal.verdict(limits).expect("a verdict")
     }
 
     #[test]

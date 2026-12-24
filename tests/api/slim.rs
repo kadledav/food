@@ -668,3 +668,25 @@ async fn of_two_weights_at_once_one_wins() {
         known = stored;
     }
 }
+
+#[tokio::test]
+async fn snacks_of_two_nights_are_two_meals() {
+    let (_world, admin) = World::new().await;
+    set_target(&admin, true).await;
+    let day = today(&admin).await - 1_i32.day();
+    eat(&admin, day, "00:20", 100.0, 9.0).await;
+    let evening = eat(&admin, day, "22:00", 100.0, 8.0).await;
+    assert_eq!(evening["meal"], "late_snack");
+    assert_eq!(evening["verdict"]["meal_so_far"], Value::Null);
+    let shown = async || admin.get(&format!("/api/days/{day}")).await.ok()["meals"].clone();
+    // The sum of the day, but the verdict of the worst one: 9 g, not 17 g.
+    let meals = shown().await;
+    assert_eq!(meals.as_array().map(Vec::len), Some(1));
+    assert_eq!(meals[0]["fat_high"], 17.0);
+    assert_eq!(meals[0]["verdict"]["level"], "ok", "{meals}");
+    let night = eat(&admin, day, "23:50", 100.0, 8.0).await;
+    assert_eq!(night["verdict"]["meal_so_far"]["fat"], 8.0);
+    let meals = shown().await;
+    assert_eq!(meals[0]["fat_high"], 25.0);
+    assert_eq!(meals[0]["verdict"]["level"], "avoid", "{meals}");
+}
