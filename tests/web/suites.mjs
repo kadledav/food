@@ -31,7 +31,7 @@ export const SUITES = {
   'portions-with-lost-answers': { subjects: ['repeating'], seconds: 13 },
   'product-amounts': { subjects: ['barcodes'], seconds: 42 },
   'product-photos': { subjects: ['barcodes', 'meals'], seconds: 33 },
-  'product-photos-undone': { subjects: ['barcodes', 'meals'], seconds: 30 },
+  'product-photos-undone': { subjects: ['barcodes', 'meals'], seconds: 20 },
   'products': { subjects: ['barcodes'], seconds: 15 },
   'products-changed-meanwhile': { subjects: ['barcodes'], seconds: 11 },
   'products-in-doubt': { subjects: ['barcodes'], seconds: 13 },
