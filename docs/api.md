@@ -173,8 +173,9 @@ arrive and no id is known.
   at one meal, so the fat counts together with that of the entries before it in the same
   `meal` of the day. `level`: `avoid` when the likely fat is over the limit of a meal;
   `careful` when the upper estimate is over two thirds of it or over what is left of the day,
-  with any flag, and with unknown flags; else `ok`. Food without any fat never gets worse by
-  what was eaten before.
+  with any flag, and with unknown flags; else `ok`. Food with at most 1 g of
+  fat by the upper estimate (an apple) is judged only on its own: the meal and the day never
+  make it worse, though it counts in their sums.
 - `verdict.meal_so_far` = `{meal, fat, fat_high, missing}`: what those entries before it
   brought, `null` when there are none. `missing`: how many of them have no values: then say
   that the meal may already have more fat than the app knows.

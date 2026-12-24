@@ -47,7 +47,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 ## Šetřící (nízkotučná) dieta (D)
 
 - D1 Volitelná pro každého zvlášť. Limit tuku na jídlo a na den, předvyplněný orientační hodnotou s výzvou upravit ho podle lékaře.
-- D2 U každého jídla stupeň v pohodě / opatrně / radši ne a krátký důvod. Stupeň počítá aplikace z tuku a z příznaků, které vrátí rozbor (smažené, tučné maso, smetana, alkohol, ostré, nadýmavé). Limit na jídlo platí pro celé jídlo: k tuku se přičte i to, co už ten den bylo u stejného jídla (polévka před hlavním chodem).
+- D2 U každého jídla stupeň v pohodě / opatrně / radši ne a krátký důvod. Stupeň počítá aplikace z tuku a z příznaků, které vrátí rozbor (smažené, tučné maso, smetana, alkohol, ostré, nadýmavé). Limit na jídlo platí pro celé jídlo: k tuku se přičte i to, co už ten den bylo u stejného jídla (polévka před hlavním chodem). Jídlo s nejvýš 1 g tuku (jablko, čaj) se posuzuje jen samo, součet jídla ani dne mu stupeň nezhorší.
 - D3 „Radši ne“ už podle pravděpodobného tuku nad limitem, „opatrně“ podle horního odhadu nebo příznaku. Neznámé příznaky nesmí vyjít jako „v pohodě“.
 - D4 Zbývající tuk na dnešek je vidět na hlavní obrazovce.
 - D6 U jídla nad limit aplikace řekne, jaká část porce se vejde („do limitu asi půlka“), podle limitu na jídlo a zbytku dne.

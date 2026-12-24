@@ -114,6 +114,11 @@ pub struct Before {
     pub meal: MealSoFar,
 }
 
+/// Food with at most so much fat, by the upper estimate, is not worse for what
+/// was eaten before it: "rather not" for an apple after a rich lunch helps
+/// nobody and teaches to ignore verdicts. It still counts in all sums.
+const TRIFLE: f64 = 1.0;
+
 /// Parts of a portion that people can put on a plate: numerator, denominator
 /// and the number that is shown.
 const PARTS: [(i64, i64, f64); 5] = [
@@ -194,7 +199,7 @@ struct Findings {
 
 impl Findings {
     /// Too much fat for a meal is what is likely, the upper estimate warns.
-    /// What was eaten at that meal before counts too, once there is some fat.
+    /// What was eaten at that meal before counts too.
     fn of_fat(limits: &Limits, meal: &Values, so_far: Option<&MealSoFar>) -> Self {
         let mut findings = Self {
             level: Level::Ok,
@@ -202,7 +207,6 @@ impl Findings {
             reasons: Vec::new(),
         };
         let alone = Fat::of(limits, meal);
-        let so_far = so_far.filter(|_| hundredths(meal.fat_high) > 0);
         let together = so_far.map(|so_far| {
             let all = so_far.with(meal);
             (Fat::of(limits, &all), all, so_far.meal)
@@ -244,7 +248,8 @@ impl Findings {
 /// day and by flags, `None` when nobody looked for them.
 pub fn verdict(limits: &Limits, meal: &Values, flags: Option<&Flags>, before: &Before) -> Verdict {
     let so_far = Some(before.meal).filter(|so_far| so_far.entries > 0);
-    let mut findings = Findings::of_fat(limits, meal, so_far.as_ref());
+    let trifle = hundredths(meal.fat_high) <= hundredths(TRIFLE);
+    let mut findings = Findings::of_fat(limits, meal, so_far.as_ref().filter(|_| !trifle));
     match flags {
         None => findings.add(
             Level::Careful,
@@ -258,15 +263,20 @@ pub fn verdict(limits: &Limits, meal: &Values, flags: Option<&Flags>, before: &B
         Some(_) => {}
     }
     let left = hundredths(limits.day - before.day).max(0);
-    if hundredths(meal.fat_high) > left {
+    if !trifle && hundredths(meal.fat_high) > left {
         let day = decimal(limits.day);
         let reason = format!("překročí denní limit {day} g tuku");
         findings.add(Level::Careful, Cause::Day, reason);
     }
-    let rest = hundredths(limits.meal - before.meal.fat_high).max(0);
+    let room = if trifle {
+        hundredths(limits.meal)
+    } else {
+        let rest = hundredths(limits.meal - before.meal.fat_high).max(0);
+        rest.min(left)
+    };
     Verdict {
         meal_so_far: so_far,
-        ..findings.verdict(meal, rest.min(left))
+        ..findings.verdict(meal, room)
     }
 }
 
@@ -364,22 +374,32 @@ mod tests {
         // Too much by itself.
         let main = course((16.0, 20.0), &[Some((8.0, 10.0))]);
         assert_eq!(main.causes, [Cause::Meal]);
-        // Fruit after too much.
-        let fruit = course((0.0, 0.0), &[Some((20.0, 20.0))]);
-        assert_eq!((fruit.level, fruit.portion), (Level::Ok, None));
+        // An apple after too much, also of the day.
+        let apple = course((0.3, 1.0), &[Some((60.0, 60.0))]);
+        assert_eq!((apple.level, apple.portion), (Level::Ok, None));
+        assert_eq!(apple.meal_so_far.map(|so_far| so_far.fat), Some(60.0));
+        let more = course((0.3, 1.1), &[Some((60.0, 60.0))]);
+        assert_eq!((more.level, more.portion), (Level::Avoid, Some(0.0)));
+        // Trifles count for what comes after them.
+        let main = course((4.0, 5.0), &[Some((1.0, 1.0)); 12]);
+        assert_eq!(main.causes, [Cause::MealSoFar]);
         let after_unknown = course((1.0, 2.0), &[None]).meal_so_far;
         assert_eq!(after_unknown.map(|so_far| so_far.missing), Some(1));
         assert_eq!(course((1.0, 2.0), &[]).meal_so_far, None);
     }
 
-    /// The meal is as bad as the worst of its courses, whatever they are.
+    /// The meal is as bad as the worst of its courses. Only a trifle can make
+    /// it worse without being told so.
     #[test]
     fn a_meal_and_its_courses_agree() {
-        let fats = [0.0, 0.1, 2.0, 4.9, 5.1, 7.5, 10.0, 15.0, 15.1];
+        let fats = [0.0, 1.0, 1.1, 4.9, 5.1, 7.5, 10.0, 15.0, 15.1];
         let courses = fats.map(|fat: f64| (tenths(fat * 0.8), fat));
         for one in courses {
             for two in courses {
                 for three in courses {
+                    let trifle = [one, two, three]
+                        .iter()
+                        .any(|(_, high)| (0.1..=TRIFLE).contains(high));
                     let levels = [
                         course(one, &[]),
                         course(two, &[Some(one)]),
@@ -392,11 +412,9 @@ mod tests {
                         ..Values::default()
                     };
                     let whole = verdict_on_fat(&LIMITS, &sum.rounded()).level;
-                    assert_eq!(
-                        levels.into_iter().max(),
-                        Some(whole),
-                        "{one:?} {two:?} {three:?}"
-                    );
+                    let worst = levels.into_iter().max().expect("three");
+                    let agree = worst == whole || trifle && worst < whole;
+                    assert!(agree, "{one:?} {two:?} {three:?}");
                 }
             }
         }
@@ -454,9 +472,10 @@ mod tests {
             (10.0, 50.0, Some(0.0)),
             (10.0, 70.0, Some(0.0)),
             (0.0, 70.0, None),
-            // 0.3 g and 0.1 g, which have no exact sums in binary.
+            // Sums that are not exact in binary.
             (0.3, 49.7, None),
-            (0.3, 49.9, Some(0.33)),
+            (1.3, 48.7, None),
+            (1.5, 49.5, Some(0.33)),
         ] {
             let verdict = judge(1.0, fat_high, Some(&[]), eaten);
             assert_eq!(verdict.portion, expected, "{fat_high} after {eaten}");
