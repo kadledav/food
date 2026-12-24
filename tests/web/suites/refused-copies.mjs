@@ -153,14 +153,15 @@ await test('a refused copy of a deleted meal keeps all that is known', async () 
       assert.equal(v.carbs, '');
       assert.equal(v.fiber, '');
       await button('Uložit').click();
+      await page.getByText(/gramy zadej/).waitFor();
+      await page.locator('[id^=item-grams-]').fill('300');
+      await button('Uložit').click();
       await page.getByText(/bílkoviny zadej/).waitFor();
       assert.equal((await entries()).length, 0);
       for (const n of ['protein', 'carbs', 'fiber']) await page.locator(`[id^=value-${n}-]`).fill('7');
     }
-    {
-      const g = page.locator('[id^=item-grams-]');
-      if ((await g.inputValue()) === '') await g.fill('300');
-    }
+    const grams = page.locator('[id^=item-grams-]');
+    if ((await grams.inputValue()) === '') await grams.fill('300');
     await button('Uložit').click();
     const e = await until(async () => {
       const l = await entries();

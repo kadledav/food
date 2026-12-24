@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { codePhoto } from '../lib/barcode-pictures.mjs';
 import { day, sleep, until } from '../lib/time.mjs';
-import { start, item, YOGURT, BISCUITS } from '../lib/world.mjs';
+import { BISCUITS, item, start, YOGURT } from '../lib/world.mjs';
 
 const {
   browser,
@@ -58,7 +58,7 @@ await test('a meal waiting here: the next product says no verdict, then it does'
   network.down = true;
   const A = await typeCode(BISCUITS);
   await settled();
-  const Y = await typeCode(YOGURT);
+  const product = await typeCode(YOGURT);
   await settled();
   await go('/');
   network.down = false;
@@ -71,7 +71,7 @@ await test('a meal waiting here: the next product says no verdict, then it does'
   await button('Zapsat', { exact: true }).click();
   await settled();
   assert.match(await text('.left'), /0 g|přes/);
-  await go(Y);
+  await go(product);
   await page.locator('#product-amount').waitFor();
   await settled();
   const x = await text();
@@ -107,7 +107,7 @@ await test('a write that ends while the product is open: asked again', async () 
 
 await test('one deleted here without a signal: no verdict either', async () => {
   await wipe();
-  const Y = await typeCode(YOGURT);
+  await typeCode(YOGURT);
   await page.locator('.advice').waitFor();
   await settled();
   assert.match(await text(), /Tuk se vejde/);
@@ -251,7 +251,6 @@ await test('the clock goes back by an hour: judged again within the usual time, 
     await q.clock.setSystemTime(Date.now() - 3600_000);
     await q.clock.resume().catch(() => {});
     await until(async () => assert.match(await T1(), /Počítám/), 3000);
-    const s = Date.now();
     await until(async () => assert.match(await T1(), /Tuk se vejde/), 40000);
     await sleep(3000);
     assert.match(await T1(), /Tuk se vejde/);

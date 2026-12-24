@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { addLongDiary } from '../lib/diary.mjs';
 import { day, sleep, until } from '../lib/time.mjs';
-import { start, item, newKey, PASSWORD } from '../lib/world.mjs';
+import { item, newKey, PASSWORD, start } from '../lib/world.mjs';
 
 const { browser, page, network, test, end, api, addPhotoEntry, analysed, changeProfile, settled, go, button, text, typeCode } =
   await start();
@@ -24,14 +24,12 @@ await test('week: what went well first, one thing to try', async () => {
   await go('/prehled');
   await page.getByRole('heading', { name: /inulým týdnem|Minulý týden/ }).waitFor();
   const w = await text('.week');
-  const s = await api('GET', '/summary');
   assert.ok(w.indexOf('Povedlo se') < w.indexOf('Zkus příště') || !w.includes('Zkus'));
   assert.ok(!/super|skvěl|bravo|hurá/i.test(w));
 });
 
 await test('patterns: counted, may be a chance, no diagnosis', async () => {
   const x = await text('.overview');
-  const i = x.indexOf('Co se opakuje');
   assert.match(x, /Může to být náhoda/);
   assert.match(x, /Smažený sýr/);
   assert.ok(!DIAGNOSIS.test(x));
@@ -60,7 +58,6 @@ await test('overview: the period first, the last week after its charts, the way 
 });
 
 await test('energy: what, why, both numbers; the profile changed elsewhere meanwhile', async () => {
-  const w = await text('.proposal');
   const e = await api('GET', '/energy');
   assert.ok(e.proposal);
   const o = await api('GET', '/profile');
@@ -100,7 +97,6 @@ await test('without a signal: the last known, no error', async () => {
 });
 
 await test('a question mark is not on the line', async () => {
-  const e = item('x', 300, 900, 20, 60, 40, 49);
   for (const [d, f] of [
     [-1, 42],
     [-2, 45],
@@ -115,9 +111,7 @@ await test('a question mark is not on the line', async () => {
       items: [item('x', 300, 300, 20, 60, f - 23, f - 23)],
       flags: [],
     });
-    const r = await addPhotoEntry({ note: 'nesmysl', date: day(d), time: '16:00', meal: 'afternoon_snack' }).catch((e) =>
-      console.log(e.message),
-    );
+    await addPhotoEntry({ note: 'nesmysl', date: day(d), time: '16:00', meal: 'afternoon_snack' });
   }
   await sleep(1500);
   await go('/prehled');

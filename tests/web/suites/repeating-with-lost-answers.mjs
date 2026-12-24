@@ -3,15 +3,25 @@
 import assert from 'node:assert/strict';
 
 import { sleep, untilTrue } from '../lib/time.mjs';
-import { start, newKey } from '../lib/world.mjs';
+import { item, newKey, start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, entries, settled, fresh, button, text } = await start({ serviceWorkers: 'allow' });
+const { page, network, test, end, api, entries, addEntry, settled, fresh, button, dialogButton, text } = await start({
+  serviceWorkers: 'allow',
+  beforeEach: () => clearToday(),
+});
+
+/** Own meals and yesterday stay. */
+async function clearToday() {
+  for (const { id } of await entries()) await api('DELETE', `/entries/${id}`);
+  await fresh();
+}
+
+await addEntry(-1, '12:00', 'lunch', 'Kuře s rýží', [item('jídlo', 300, 400, 20, 30, 8)]);
 
 const EAT = /^\/api\/meals\/\d+\/eat$/;
 
 const ENTRY = /^\/api\/entries\/\d+/;
 const COPY = /^\/api\/entries\/\d+\/copy$/;
-const ENTRIES = /^\/api\/entries$/;
 
 const jinak = async () => {
   await button('Jinak').click();
@@ -26,7 +36,7 @@ const again = async () => {
 
 const half = async () => {
   await page.locator('.just-written').getByRole('button', { name: /porce/i }).click();
-  await page.locator('dialog').getByRole('button', { name: 'půlka porce' }).click();
+  await dialogButton('půlka porce').click();
 };
 
 for (const own of [false, true]) {
@@ -38,7 +48,7 @@ for (const own of [false, true]) {
     await fresh();
     await settled();
   }
-  await test('A1 lost answers: one entry' + n, async () => {
+  await test('lost answers: one entry' + n, async () => {
     network.rule('POST', R, 'lose', 2);
     await again();
     await untilTrue(async () => network.seen.filter((x) => /POST/.test(x) && /(copy|eat)$/.test(x)).length === 3, 20000);
@@ -46,7 +56,7 @@ for (const own of [false, true]) {
     assert.equal((await entries()).length, 1);
     assert.equal(await page.locator('.meal').count(), 1);
   });
-  await test('A2 undo after a lost answer: nothing' + n, async () => {
+  await test('undo after a lost answer: nothing' + n, async () => {
     network.rule('POST', R, 'lose', 1);
     network.rule('GET', /session/, 'cut', 2);
     network.rule('POST', R, 'cut', 99);
@@ -59,7 +69,7 @@ for (const own of [false, true]) {
     assert.equal((await entries()).length, 0);
     assert.equal(await page.locator('.meal').count(), 0);
   });
-  await test('A3 undo while it is on its way' + n, async () => {
+  await test('undo while it is on its way' + n, async () => {
     network.rule('POST', R, 'late', 1, 2000);
     await again();
     await button('Vrátit').click();
@@ -67,7 +77,7 @@ for (const own of [false, true]) {
     assert.equal((await entries()).length, 0);
     assert.equal(await page.locator('.meal').count(), 0);
   });
-  await test('A4 another portion after a lost answer' + n, async () => {
+  await test('another portion after a lost answer' + n, async () => {
     network.rule('POST', R, 'lose', 1);
     network.rule('POST', R, 'cut', 2);
     network.rule('GET', /session/, 'cut', 4);
@@ -79,7 +89,7 @@ for (const own of [false, true]) {
     assert.equal((await entries()).length, 1);
     assert.equal((await entries())[0].totals.fat_high, 4);
   });
-  await test('A5 undo of a confirmed one with a lost answer' + n, async () => {
+  await test('undo of a confirmed one with a lost answer' + n, async () => {
     await again();
     await untilTrue(async () => (await entries()).length === 1);
     await settled();
@@ -90,7 +100,7 @@ for (const own of [false, true]) {
     assert.equal((await entries()).length, 0);
     assert.equal(await page.locator('.meal').count(), 0);
   });
-  await test('A6 offline: counted, and after a reload written once' + n, async () => {
+  await test('offline: counted, and after a reload written once' + n, async () => {
     network.down = true;
     await again();
     await settled();

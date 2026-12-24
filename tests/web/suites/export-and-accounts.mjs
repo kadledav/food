@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 import { day, sleep } from '../lib/time.mjs';
-import { start, item } from '../lib/world.mjs';
+import { item, start } from '../lib/world.mjs';
 
-const { browser, page, network, test, end, api, addEntry, settled, go, button, link, text } = await start({
+const { browser, page, network, test, end, api, addEntry, settled, go, button, link, dialogButton, text } = await start({
   phone: { acceptDownloads: true },
 });
 
@@ -62,7 +62,7 @@ await test('accounts: add, new password, block, unblock', async () => {
     await button('Přidat účet').first().click();
     await page.locator('#account-name').fill(n);
     await page.locator('#account-password').fill(pw);
-    await page.getByRole('dialog').getByRole('button', { name: 'Přidat účet' }).click();
+    await dialogButton('Přidat účet').click();
   };
   await add('Petr', 'heslo-pro-petra');
   await page.locator('.accounts li', { hasText: 'Petr' }).waitFor();
@@ -84,7 +84,7 @@ await test('accounts: add, new password, block, unblock', async () => {
   assert.notEqual(await login('heslo-pro-petra'), 204);
   assert.equal(await login('jine-heslo-1'), 204);
   await row.getByRole('button', { name: 'Zablokovat' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Zablokovat' }).click();
+  await dialogButton('Zablokovat').click();
   await row.getByText('zablokovaný').waitFor();
   assert.notEqual(await login('jine-heslo-1'), 204);
   await row.getByRole('button', { name: 'Odblokovat' }).click();

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { addLongDiary } from '../lib/diary.mjs';
 import { day, sleep } from '../lib/time.mjs';
-import { start, item, newKey } from '../lib/world.mjs';
+import { item, newKey, start } from '../lib/world.mjs';
 
 const { page, network, test, end, api, addPhotoEntry, analysed, changeProfile, settled, go, text } = await start();
 
@@ -22,7 +22,6 @@ let meal = '';
 await test('today offers the next meal, quietly, the link opens that meal', async () => {
   await go('/x');
   await go('/');
-  const s = await api('GET', '/suggestions');
   await page.locator('.quiet-link').waitFor();
   const x = await text('.quiet-link');
   assert.match(x, /^Co si dát k/);
@@ -50,7 +49,6 @@ await test('fits, only careful: one thought', async () => {
     await go('/co-si-dat/' + m);
     await page.locator('.again-list').waitFor();
     const x = await text('main');
-    if (m === 'dinner');
     assert.ok(!/Opatrně/.test(x));
     if (/jen pozor/.test(x)) assert.match(x, /Vejde se, jen pozor: /);
   }

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 
 import { day, sleep, untilTrue } from '../lib/time.mjs';
-import { start, newKey } from '../lib/world.mjs';
+import { newKey, start } from '../lib/world.mjs';
 
 const { page, network, test, end, api, entries, questions, settled, fresh, button, reads, ask, eat, backToDay } = await start({
   serviceWorkers: 'allow',
@@ -13,8 +13,6 @@ const { page, network, test, end, api, entries, questions, settled, fresh, butto
 
 const EAT = /\/eat$/;
 const ENTRY = /^\/api\/entries\/\d+/;
-const COPY = /^\/api\/entries\/\d+\/copy$/;
-const ENTRIES = /^\/api\/entries$/;
 const KEYS = /^\/api\/keys\//;
 
 await test('half a dish is one request, also when the answers are lost', async () => {

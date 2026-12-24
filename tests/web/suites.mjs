@@ -7,7 +7,6 @@
  */
 export const SUITES = {
   'above-the-keyboard': { subjects: ['layout', 'meals'], seconds: 30 },
-  'averages': { subjects: ['overview'], seconds: 30 },
   'capturing-meals': { subjects: ['meals'], seconds: 30 },
   'change-of-person': { subjects: ['people', 'questions'], seconds: 30 },
   'copies-to-other-days': { subjects: ['repeating'], seconds: 30 },
@@ -52,7 +51,7 @@ export const SUITES = {
   'scanner': { subjects: ['barcodes'], seconds: 30 },
   'suggestions': { subjects: ['suggestions'], seconds: 30 },
   'suggestions-on-today': { subjects: ['suggestions'], seconds: 30 },
-  'sums-of-a-day': { subjects: ['days'], seconds: 30 },
+  'sums-of-a-day': { subjects: ['days', 'overview'], seconds: 30 },
   'troubles': { subjects: ['troubles'], seconds: 30 },
   'troubles-patterns': { subjects: ['troubles', 'overview'], seconds: 30 },
   'typing-over-numbers': { subjects: ['meals', 'goal', 'weight', 'barcodes'], seconds: 30 },
@@ -60,6 +59,7 @@ export const SUITES = {
   'verdicts-of-products': { subjects: ['barcodes'], seconds: 30 },
   'weight': { subjects: ['weight'], seconds: 30 },
   'weight-after-a-long-delay': { subjects: ['weight'], seconds: 30 },
+  'weight-without-a-signal': { subjects: ['weight'], seconds: 30 },
   'weight-questions': { subjects: ['weight'], seconds: 30 },
 };
 

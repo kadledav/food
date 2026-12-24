@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { sleep, untilTrue } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
-const { context, page, network, test, end, entries, questions, settled, button, reads, takePhoto, ask } = await start({
+const { page, network, test, end, entries, questions, settled, button, reads, takePhoto, ask } = await start({
   serviceWorkers: 'allow',
   analysisDelay: 0.2,
   beforeEach: 'startOver',
@@ -19,9 +19,9 @@ await test('a question does not wait for a photo of a meal', async () => {
   await takePhoto('Vyfotit');
   await button('Zapsat', { exact: true }).click();
   await page.locator('.left').waitFor();
-  const s = Date.now();
+  const from = Date.now();
   await ask('abc');
-  assert(Date.now() - s < 5000);
+  assert(Date.now() - from < 5000);
   assert.equal((await entries()).length, 0);
   network.clear();
   await sleep(3000);
@@ -30,7 +30,6 @@ await test('a question does not wait for a photo of a meal', async () => {
 });
 
 await test('a refused meal does not stop a question nor other meals', async () => {
-  const bad = await context.newCDPSession?.(page).catch(() => null);
   network.rule('POST', MEAL, 'cut', 1);
   await button('Jinak').click();
   await page.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Napsat' }).click();
@@ -55,7 +54,6 @@ await test('a stalled question goes again when the signal is back', async () => 
   network.rule('POST', ASK, 'hold', 1);
   await ask('abc', { isAwaited: false });
   await sleep(3500);
-  const s = Date.now();
   await page.evaluate(() => dispatchEvent(new Event('online')));
   await page.locator('.advice').waitFor({ timeout: 6000 });
   assert.equal((await questions()).length, 1);

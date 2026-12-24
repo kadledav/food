@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 
 import { day, sleep, until } from '../lib/time.mjs';
-import { start, item, newKey } from '../lib/world.mjs';
+import { item, newKey, start } from '../lib/world.mjs';
 
 const { page, network, test, end, api, troubles, addEntry, settled, go, button, dialogButton, isGone } = await start();
 
@@ -95,7 +95,7 @@ await test('trouble without a meal: from Jinak, on the day, back, change, delete
   await button('Jinak').click();
   await button('Potíže', { exact: true }).click();
   await settled();
-  await page.getByRole('dialog').getByRole('button', { name: 'trochu' }).click();
+  await dialogButton('trochu').click();
   const r = network.rule('POST', /\/troubles$/, 'lose', 1);
   await button('Zapsat', { exact: true }).click();
   await page.locator('.just-written').getByText('Potíže').waitFor();
@@ -115,12 +115,12 @@ await test('trouble without a meal: from Jinak, on the day, back, change, delete
   await button('Potíže', { exact: true }).click();
   await button('Zapsat', { exact: true }).click();
   await page.locator('button.meal').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'hodně' }).click();
+  await dialogButton('hodně').click();
   await page.getByLabel('Poznámka (nepovinná)').fill('v noci');
-  await page.getByRole('dialog').getByRole('button', { name: 'Uložit' }).click();
+  await dialogButton('Uložit').click();
   await until(async () => assert.equal((await D())[0].strength, 3));
   await page.locator('button.meal', { hasText: 'hodně, v noci' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Smazat' }).click();
+  await dialogButton('Smazat').click();
   await until(async () => assert.equal((await D()).length, 0));
   assert.equal(await page.locator('button.meal').count(), 0);
 });
@@ -150,8 +150,8 @@ await test('a trouble changed, the answer lost: the next try is done, once', asy
   await open();
   const r = network.rule('PUT', /\/troubles\/\d+$/, 'lose', 1);
   await page.locator('#feeling-note').fill('druhá');
-  await page.getByRole('dialog').getByRole('button', { name: 'dost' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Uložit' }).click();
+  await dialogButton('dost').click();
+  await dialogButton('Uložit').click();
   await settleSave();
   assert.equal(r.hits, 1);
   const l = await troubles();
@@ -165,7 +165,7 @@ await test('moved to another day, the answer lost: done too', async () => {
   await open();
   network.rule('PUT', /\/troubles\/\d+$/, 'lose', 1);
   await page.locator('#trouble-date').fill(day(-3));
-  await page.getByRole('dialog').getByRole('button', { name: 'Uložit' }).click();
+  await dialogButton('Uložit').click();
   await settleSave();
   assert.equal((await troubles()).length, 0);
   assert.equal((await api('GET', '/days/' + day(-3))).troubles.length, 1);
@@ -177,7 +177,7 @@ await test('changed elsewhere: said, the second Uložit saves over; deleted else
   await open();
   await api('PUT', '/troubles/' + m.id, { revision: m.revision, strength: 3, hours: null, note: 'jinde' });
   await page.locator('#feeling-note').fill('moje');
-  const save = page.getByRole('dialog').getByRole('button', { name: 'Uložit' });
+  const save = dialogButton('Uložit');
   await save.click();
   await page.getByText('Mezitím se to změnilo jinde').waitFor();
   await save.click();
@@ -185,7 +185,7 @@ await test('changed elsewhere: said, the second Uložit saves over; deleted else
   assert.equal((await troubles())[0].note, 'moje');
   await open();
   await api('DELETE', '/troubles/' + m.id);
-  await page.getByRole('dialog').getByRole('button', { name: 'Uložit' }).click();
+  await dialogButton('Uložit').click();
   await until(async () => assert.match(await page.locator('dialog .error').innerText(), /./));
   await page.keyboard.press('Escape');
 });

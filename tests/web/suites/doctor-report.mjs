@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { addLongDiary } from '../lib/diary.mjs';
 import { day, now, until } from '../lib/time.mjs';
-import { start, engine, item, newKey, YOGURT, OUTPUT } from '../lib/world.mjs';
+import { item, newKey, start, YOGURT } from '../lib/world.mjs';
 
 const { page, network, test, end, api, addPhotoEntry, analysed, changeProfile, wipe, settled, go, fresh, button, link, text } =
   await start();
@@ -92,8 +92,6 @@ await test('the paper: diary first, incomplete days marked, troubles with meals'
   assert.match(x, /Může to být náhoda/);
   assert.ok(x.indexOf('Zápisy') < x.indexOf('Tuk'));
   assert.match(await page.title(), /^Jídelníček \d+\. \d+\. \d{4} až/);
-  await page.evaluate(() => scrollTo(0, 0));
-  await page.screenshot({ path: `${OUTPUT}/c-d-page-${engine}.png`, fullPage: true });
   await button('Vytisknout nebo uložit PDF').click();
   assert.equal(await page.evaluate(() => window.printed), 1);
 });
@@ -133,8 +131,6 @@ await test('printed: white, only the paper, also from the dark', async () => {
     col.every((x) => x === 'rgb(255, 255, 255)rgb(0, 0, 0)'),
     col.join(),
   );
-  if (engine === 'chromium') await page.pdf({ path: OUTPUT + '/c-d-report.pdf', format: 'A4', preferCSSPageSize: false });
-  else await page.screenshot({ path: OUTPUT + '/c-d-print-webkit.png', fullPage: true });
   await page.emulateMedia({ media: null, colorScheme: 'dark' });
   await page.evaluate(() => scrollTo(0, 0));
 });

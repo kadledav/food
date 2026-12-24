@@ -52,7 +52,9 @@ await testVersion('an open sheet with a text stays, also when the app is left', 
 
 await testVersion('an editor with changes stays when the app is left', async ({ page, loads }) => {
   await versions.publish(page);
-  await page.evaluate(() => { location.hash = '#/cil'; });
+  await page.evaluate(() => {
+    location.hash = '#/cil';
+  });
   await page.getByText('Přibrat').click();
   await sleep(3500);
   await page.evaluate(() => document.activeElement.blur());
@@ -92,7 +94,18 @@ await testVersion('a meal that waits survives the loading and is written once', 
     const { storeJob } = await import('/js/device.js');
     const now = new Date();
     const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
-    await storeJob({ key: crypto.randomUUID(), user: user.id, kind: 'meal', state: 'waiting', created: Date.now(), note: 'chléb', moment: { date, time: '08:00' }, problem: null, small: null, large: null });
+    await storeJob({
+      key: crypto.randomUUID(),
+      user: user.id,
+      kind: 'meal',
+      state: 'waiting',
+      created: Date.now(),
+      note: 'chléb',
+      moment: { date, time: '08:00' },
+      problem: null,
+      small: null,
+      large: null,
+    });
   });
   versions.number++;
   await page.reload();

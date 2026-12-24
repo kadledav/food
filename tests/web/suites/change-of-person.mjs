@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 
 import { day, sleep, until, untilTrue } from '../lib/time.mjs';
-import { start, item, PASSWORD } from '../lib/world.mjs';
+import { BISCUITS, item, PASSWORD, start } from '../lib/world.mjs';
 
 const {
   context,
@@ -130,11 +130,9 @@ await test('two tabs: the other one logs in somebody else', async () => {
   network.clear();
   await untilTrue(async () => !/abc|Svíčk|Kuřecí|Dám si/.test(await text()), 12000);
   await sleep(4500);
-  const day = await api('GET', '/days/' + day());
-  assert.equal(day.entries.length, 0, 'jan has it');
+  assert.equal((await entries()).length, 0, 'jan has it');
   assert.doesNotMatch(await page.evaluate(() => JSON.stringify(localStorage)), /abc|"eva"/);
-  await api('POST', '/logout');
-  await api('POST', '/login', { name: 'eva', password: PASSWORD });
+  await logOver('eva');
   await fresh();
   await untilTrue(async () => (await entries()).length === 1, 15000);
   await settled();
@@ -146,14 +144,12 @@ await startOver();
 await test('login changed behind the back: nothing goes to the other one', async () => {
   const u = await api('POST', '/users', { name: 'petr' + Date.now(), password: PASSWORD, role: 'user' });
   await ask('abc');
-  await api('POST', '/logout');
-  await api('POST', '/login', { name: u.name, password: PASSWORD });
+  await logOver(u.name);
   await eat('celá porce');
   await untilTrue(async () => /Hlídat tuk/.test(await page.locator('body').innerText()), 12000);
   assert.equal((await entries()).length, 0);
   assert.equal((await questions()).length, 0);
-  await api('POST', '/logout');
-  await api('POST', '/login', { name: 'eva', password: PASSWORD });
+  await logOver('eva');
   await fresh();
   await untilTrue(async () => (await entries()).length === 1, 15000);
 });
@@ -210,8 +206,7 @@ await test('questions: another person sees nothing of them', async () => {
     await page.getByText('Nejde to načíst').waitFor();
     await page.goto(network.url + '/#/dotazy');
     await page.getByText('Zatím žádný').waitFor();
-    await api('POST', '/logout');
-    await api('POST', '/login', { name: 'eva', password: PASSWORD });
+    await logOver('eva');
     await page.goto(network.url + '/#/');
     await page.reload();
     await untilTrue(async () => (await questions()).some((q) => q.analysis.note === 'tajny dotaz'), 20000);
@@ -238,7 +233,7 @@ await test('a job never goes out for somebody else', async () => {
     'OtherUser',
   );
   assert.ok(!network.seen.slice(seen).some((s) => /POST.*entries/.test(s)));
-  await openProduct();
+  await openProduct(BISCUITS);
   await page.evaluate(() => {
     const s = IDBObjectStore.prototype,
       g = s.get,

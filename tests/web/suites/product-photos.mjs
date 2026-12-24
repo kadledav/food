@@ -2,10 +2,10 @@
 
 import assert from 'node:assert/strict';
 
-import { codePhoto, twoCodesPhoto, moduleOf } from '../lib/barcode-pictures.mjs';
+import { codePhoto, twoCodesPhoto } from '../lib/barcode-pictures.mjs';
 import { takenAt } from '../lib/photos.mjs';
 import { day, sleep, until } from '../lib/time.mjs';
-import { start, YOGURT, BISCUITS } from '../lib/world.mjs';
+import { BISCUITS, start, YOGURT } from '../lib/world.mjs';
 
 const {
   page,
@@ -21,25 +21,17 @@ const {
   startOver,
   button,
   link,
-  dialogButton,
   text,
-  noDialog,
   choosePhoto,
+  formButton,
+  throwAway,
 } = await start({ beforeEach: 'startOver' });
 
 const count = async () => (await entries()).length;
-const formButton = (name) => page.locator('.capture').getByRole('button', { name });
-/** Throws the filled form of a meal away. */
-const throwAway = async () => {
-  await formButton('Zahodit').click();
-  await dialogButton('Zahodit').click();
-  await noDialog();
-};
-const share = (part, options = {}) => codePhoto(BISCUITS, { module: moduleOf(part), angle: 3, ...options });
 
-await test('a photo with a code: the product instead of the form, the photo is kept', async () => {
+await test('a photo with a code: the product instead of the form; back to the photo: the usual form, sent as a meal once', async () => {
   await go('/');
-  await choosePhoto('Vyfotit', codePhoto('8590000000022'));
+  await choosePhoto(codePhoto(BISCUITS));
   await page.locator('.advice').waitFor();
   assert.ok(!network.seen.some((s) => /analyse/.test(s)));
   const a = await button('Rozebrat fotku').boundingBox(),
@@ -49,22 +41,19 @@ await test('a photo with a code: the product instead of the form, the photo is k
   await page.getByText('Načtené kódy').waitFor();
   assert.match(await text('.meals'), /Máslové sušenky/);
   assert.equal(await page.locator('.meals img.thumbnail').count(), 1);
-});
 
-await test('back to the photo: the usual form, sent as a meal once', async () => {
   await page.locator('.meals .meal').first().click();
   await button('Rozebrat fotku').click();
   await page.locator('.capture img').waitFor();
   await page.getByText('Na fotce je čárový kód').waitFor();
   const n = await count();
-  await page.locator('.capture').getByRole('button', { name: 'Zapsat' }).click();
+  await formButton('Zapsat').click();
   await until(async () => assert.equal(await count(), n + 1));
   assert.ok(!/Načtené kódy/.test(await text('.meals')));
 });
 
 await test('who has begun to write is not disturbed', async () => {
   await go('/');
-  network.startOver();
   const [ch] = await Promise.all([page.waitForEvent('filechooser'), button('Můžu tohle?').click()]);
   await page.evaluate(() => {
     const o = new MutationObserver(() => {
@@ -75,7 +64,7 @@ await test('who has begun to write is not disturbed', async () => {
     });
     o.observe(document.body, { childList: true, subtree: true });
   });
-  await ch.setFiles(codePhoto('8590000000022', { sigma: 2.4 }));
+  await ch.setFiles(codePhoto(BISCUITS, { sigma: 2.4 }));
   await page.locator('#note').pressSequentially('s čajem');
   await page.getByText('Na fotce je čárový kód').waitFor();
   assert.equal(await page.locator('#note').inputValue(), 's čajem');
@@ -85,21 +74,19 @@ await test('who has begun to write is not disturbed', async () => {
   await page.locator('.capture img').waitFor();
   assert.equal(await page.locator('#note').inputValue(), 's čajem');
   assert.match(await text('dialog h2'), /Můžu tohle/);
-  await page.locator('.capture').getByRole('button', { name: 'Zahodit' }).click();
-  await page.locator('dialog').last().getByRole('button', { name: 'Zahodit' }).click();
+  await throwAway();
   await settled();
   assert.equal(await page.locator('dialog').count(), 0);
 });
 
 await test('a photo without a code stays a photo', async () => {
   await go('/');
-  await choosePhoto('Vyfotit', codePhoto(null));
+  await choosePhoto(codePhoto(null));
   await page.locator('.capture img').waitFor();
   await sleep(1500);
   assert.equal(await page.locator('.capture').count(), 1);
   assert.ok(!/čárový/.test(await text('dialog')));
-  await page.locator('.capture').getByRole('button', { name: 'Zahodit' }).click();
-  await page.locator('dialog').last().getByRole('button', { name: 'Zahodit' }).click();
+  await throwAway();
 });
 
 await test('two codes in a photo of a meal: a line, then a choice', async () => {
@@ -194,8 +181,7 @@ await test('a product from a photo thrown away comes back with the photo', async
   await page.locator('.meals .meal').first().click();
   await button('Rozebrat fotku').click();
   await page.locator('.capture img').waitFor();
-  await page.locator('.capture').getByRole('button', { name: 'Zahodit' }).click();
-  await page.locator('dialog').last().getByRole('button', { name: 'Zahodit' }).click();
+  await throwAway();
   await settled();
   await fresh();
   await choosePhoto(codePhoto(BISCUITS));

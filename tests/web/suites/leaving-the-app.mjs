@@ -3,10 +3,27 @@
 import assert from 'node:assert/strict';
 
 import { sleep, until } from '../lib/time.mjs';
-import { start, BISCUITS } from '../lib/world.mjs';
+import { BISCUITS, start } from '../lib/world.mjs';
 
-const { page, network, test, end, entries, wipe, settled, go, fresh, startOver, button, link, text, online, typeCode } =
-  await start({ beforeEach: 'startOver' });
+const {
+  page,
+  network,
+  test,
+  end,
+  entries,
+  wipe,
+  settled,
+  go,
+  fresh,
+  startOver,
+  button,
+  link,
+  dialogButton,
+  text,
+  online,
+  typeCode,
+  formButton,
+} = await start({ beforeEach: 'startOver' });
 
 // The database that does not answer any more, as Safari does it.
 await page.addInitScript(() => {
@@ -60,8 +77,8 @@ await test('what is typed right before the app goes away stays', async () => {
     await fresh();
     await page.locator('#note').waitFor();
     assert.equal(await page.locator('#note').inputValue(), 'rohlík ' + how);
-    await page.locator('.capture').getByRole('button', { name: 'Zrušit' }).click();
-    await page.locator('dialog').last().getByRole('button', { name: 'Zahodit' }).click();
+    await formButton('Zrušit').click();
+    await dialogButton('Zahodit').click();
     await settled();
   }
 });
@@ -82,8 +99,8 @@ await test('what was kept while leaving never comes back once it is stored, sent
   assert.match((await rec()) ?? 'stored', /duch jede|stored/);
   await until(async () => assert.equal(await rec(), null));
   await away(false);
-  await page.locator('.capture').getByRole('button', { name: 'Zrušit' }).click();
-  await page.locator('dialog').last().getByRole('button', { name: 'Zahodit' }).click();
+  await formButton('Zrušit').click();
+  await dialogButton('Zahodit').click();
   await settled();
   await fresh();
   await settled();
@@ -130,7 +147,7 @@ await test('the store hangs while leaving, the page lives on, the meal is confir
   await fire('pageshow');
   await set(false);
   network.down = true;
-  await page.locator('.capture').getByRole('button', { name: 'Zapsat' }).click();
+  await formButton('Zapsat').click();
   await until(async () => assert.match(await text('.day'), /večeře a čaj/));
   assert.equal(await rec(), null);
   await page.reload();
@@ -177,7 +194,7 @@ await test('whatever happens later forgets the copy at once, also with a dead da
       out[n] = [had, rec()];
       await done;
       window.__stall = false;
-      for (const k of ['waiting', 'draft']) await q.discard(d.key);
+      await q.discard(d.key);
       await q.dropDraft(d);
     }
     return out;

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 
 import { day, now, untilTrue } from '../lib/time.mjs';
-import { start, newKey } from '../lib/world.mjs';
+import { newKey, start } from '../lib/world.mjs';
 
 const {
   context,
@@ -16,10 +16,12 @@ const {
   questions,
   addMeal,
   addPhotoEntry,
+  addQuestion,
   settled,
   fresh,
   button,
   link,
+  dialogButton,
   text,
   reads,
   ask,
@@ -86,13 +88,12 @@ await test('missing fat and dishes on the phone: menu, detail and home say the s
   await api('POST', '/entries', { key: newKey(), date: day(), time: '00:02', meal: 'dinner', title: '', items: [] }).catch(
     () => {},
   );
-  await addPhotoEntry({ pic: null, note: 'odmitni', date: day(), time: '00:03', meal: 'dinner' });
+  await addPhotoEntry({ note: 'odmitni', date: day(), time: '00:03', meal: 'dinner' });
   await settled();
   await fresh();
   const h = await text('.left');
   await ask('listek');
   await reads(/Nejvýš|nejvýš/);
-  const top = await text('.answer-top, .answer-body');
   await page.locator('.dish-row').first().click();
   const det = await text('.dish-detail:not([hidden]) .impact');
   assert.match(h, /nejvýš/i);
@@ -100,11 +101,9 @@ await test('missing fat and dishes on the phone: menu, detail and home say the s
   network.down = true;
   await eat('celá porce');
   await reads(/až bude signál/);
-  const after = await text('.dish-detail:not([hidden]) .impact');
   await backToDay();
   await reads(/až bude signál|Čeká/);
   const h2 = await text('.left');
-  const num = (s) => /(\d+(?:,\d)?)\s*g?/.exec(s.replace(/^.*?(zbývá|přes|nejvýš|Nejvýš)/, ''))?.[1];
   assert.notEqual(h2, h);
   network.clear();
   const n = (await entries()).length;
@@ -113,7 +112,6 @@ await test('missing fat and dishes on the phone: menu, detail and home say the s
 });
 
 await test('what the same meal already has', async () => {
-  const m = (await api('GET', '/queries').catch(() => []), null);
   await ask('abc');
   const q = (await questions())[0];
   const meal = q.diet.meal_so_far.meal;
@@ -164,7 +162,6 @@ await test('a part shows what was written; the advised part is offered', async (
   assert(names.includes(map[d.verdict.portion]), `${d.verdict.portion} ${names}`);
   await page.locator('dialog .portions button', { hasText: map[d.verdict.portion] }).click();
   await page.getByText('Zapsáno dnes').waitFor();
-  const e = (await entries())[0];
   const s = await text();
   assert.doesNotMatch(s, /Lehčí varianta/);
   await link('Upravit').click();
@@ -174,12 +171,7 @@ await test('a part shows what was written; the advised part is offered', async (
 
 await test('history keeps its length and place', async () => {
   for (let i = 0; i < 30; i++) {
-    const m = Buffer.from(JSON.stringify({ key: newKey(), note: 'dotaz ' + 'x'.repeat(i % 16) }));
-    const r = await context.request.post(`http://127.0.0.1:8186/api/queries?meta=${m.length}&thumb=0`, {
-      data: m,
-      headers: { 'content-type': 'application/octet-stream' },
-    });
-    assert(r.ok(), await r.text());
+    await addQuestion('dotaz ' + 'x'.repeat(i % 16));
   }
   await page.goto(network.url + '/#/dotazy');
   await button('Starší dotazy').click();
@@ -217,7 +209,7 @@ await test('later it is a deletion that asks', async () => {
   assert.equal(await button('Vrátit').count(), 0);
   await page.locator('.written').getByRole('button', { name: 'Smazat' }).click();
   await page.locator('dialog').getByText('Smazat z jídelníčku?').waitFor();
-  await page.locator('dialog').getByRole('button', { name: 'Smazat' }).click();
+  await dialogButton('Smazat').click();
   await button('Dám si tohle').waitFor();
   assert.equal((await entries()).length, 0);
 });

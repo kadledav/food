@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict';
 
 import { day, sleep, until } from '../lib/time.mjs';
-import { start, item } from '../lib/world.mjs';
+import { item, start } from '../lib/world.mjs';
 
-const { context, page, network, test, end, api, addEntry, addPhotoEntry, analysed, settled, go, button, text } = await start({
+const { page, network, test, end, api, addEntry, addPhotoEntry, analysed, settled, go, button, text } = await start({
   analysisDelay: 0.6,
 });
 
@@ -104,20 +104,16 @@ await test('the meal changed meanwhile, so the sentence is asked again', async (
   network.down = true;
   await write('jen půl');
   await button('Zrušit opravu').waitFor();
-  const D = 'http://127.0.0.1:8186/api/entries/' + one.id;
-  const e = await (await context.request.get(D)).json();
-  const r = await context.request.put(D, {
-    data: {
-      revision: e.revision,
-      date: e.date,
-      time: e.time,
-      meal: e.meal,
-      title: 'Kuře s bramborem',
-      flags: e.flags,
-      items: e.items,
-    },
+  const e = await entry(one.id);
+  await api('PUT', `/entries/${e.id}`, {
+    revision: e.revision,
+    date: e.date,
+    time: e.time,
+    meal: e.meal,
+    title: 'Kuře s bramborem',
+    flags: e.flags,
+    items: e.items,
   });
-  assert.ok(r.ok(), await r.text());
   network.down = false;
   await page.getByText('Jídlo se mezitím změnilo').waitFor({ timeout: 40000 });
   assert.equal(await page.getByLabel('Napiš, co je jinak').inputValue(), 'jen půl');

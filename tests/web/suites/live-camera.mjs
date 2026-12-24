@@ -15,21 +15,24 @@ const film = path.join(folder, 'camera.y4m');
 await writeFilm(film, YOGURT);
 
 const { button, end, go, page, setHidden, test, text } = await start({
-  launch: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${film}`] },
+  launch: {
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${film}`],
+  },
   phone: { permissions: ['camera'] },
-  prepare: (context) => context.addInitScript(() => {
-    window.tracks = [];
-    const { mediaDevices } = navigator;
-    // An empty page has none.
-    if (!mediaDevices) return;
-    const open = mediaDevices.getUserMedia.bind(mediaDevices);
-    mediaDevices.getUserMedia = async (wanted) => {
-      const stream = await open(wanted);
-      window.tracks.push(...stream.getTracks());
-      return stream;
-    };
-    if (sessionStorage.withoutDetector) delete window.BarcodeDetector;
-  }),
+  prepare: (context) =>
+    context.addInitScript(() => {
+      window.tracks = [];
+      const { mediaDevices } = navigator;
+      // An empty page has none.
+      if (!mediaDevices) return;
+      const open = mediaDevices.getUserMedia.bind(mediaDevices);
+      mediaDevices.getUserMedia = async (wanted) => {
+        const stream = await open(wanted);
+        window.tracks.push(...stream.getTracks());
+        return stream;
+      };
+      if (sessionStorage.withoutDetector) delete window.BarcodeDetector;
+    }),
 });
 const openScanner = async () => {
   await go('/');
@@ -44,7 +47,10 @@ await test('nothing asks for the camera before the sheet', async () => {
 
 for (const isOwn of [false, true]) {
   await test(`the camera reads the code by itself and is off then, with the ${isOwn ? 'own decoder' : 'decoder of the browser, if it has one'}`, async () => {
-    if (isOwn) await page.evaluate(() => { sessionStorage.withoutDetector = '1'; });
+    if (isOwn)
+      await page.evaluate(() => {
+        sessionStorage.withoutDetector = '1';
+      });
     await go('/');
     await page.reload();
     await page.locator('.left').waitFor();
@@ -60,7 +66,8 @@ for (const isOwn of [false, true]) {
 await test('closed: the camera is off; hidden: off, shown: on again', async () => {
   // A decoder that finds nothing, so that the scanner stays.
   await page.route('**/js/barcode-worker.js', (route) =>
-    route.fulfill({ contentType: 'text/javascript', body: 'onmessage = ({ data: { id } }) => postMessage({ id, found: [] })' }));
+    route.fulfill({ contentType: 'text/javascript', body: 'onmessage = ({ data: { id } }) => postMessage({ id, found: [] })' }),
+  );
   await page.reload();
   await page.locator('#screen > *').first().waitFor();
   await openScanner();

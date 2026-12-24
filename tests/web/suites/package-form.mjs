@@ -19,14 +19,16 @@ const {
   fresh,
   button,
   link,
+  dialogButton,
   text,
   online,
   choosePhoto,
   typeCode,
   openProduct,
+  formButton,
 } = await start({ beforeEach: 'startOver' });
 
-await test('a doubted value has to be filled in', async () => {
+await test('a doubted value has to be filled in; Upravit of an own food returns to the scan', async () => {
   await typeCode('8590000000121');
   await page.locator('.advice').waitFor();
   await link('Opravit podle obalu').first().click();
@@ -42,9 +44,7 @@ await test('a doubted value has to be filled in', async () => {
   await page.locator('.advice').waitFor();
   const f = await api('GET', '/foods');
   assert.equal(f[0].per_100.fat, 3);
-});
 
-await test('Upravit of an own food returns to the scan', async () => {
   assert.match(await text('.product'), /vlastních potravin/);
   await link('Upravit').click();
   await page.getByLabel('Tuky (g)').fill('4');
@@ -69,7 +69,7 @@ await test('the package form keeps what is typed', async () => {
   await page.getByLabel('Název').waitFor();
   assert.equal(await page.getByLabel('Tuky (g)').inputValue(), '4');
   await link('Zpět').click();
-  await page.locator('dialog').getByRole('button', { name: 'Odejít' }).click();
+  await dialogButton('Odejít').click();
   await link('Doplnit podle obalu').click();
   await page.getByLabel('Název').waitFor();
   assert.equal(await page.getByLabel('Tuky (g)').inputValue(), '');
@@ -89,8 +89,8 @@ await test('after the photo of a table the day says what is left to do', async (
   await choosePhoto(f, 'Vyfotit tabulku');
   await page.locator('.capture img').waitFor();
   await page.getByLabel('Poznámka').fill('obal, 50 g');
-  await page.locator('.capture').getByRole('button', { name: 'Zapsat' }).click();
-  const e = await until(async () => {
+  await formButton('Zapsat').click();
+  await until(async () => {
     const l = await entries();
     assert.ok(l[0]?.label, JSON.stringify(l[0]?.analysis?.state));
     return l[0];

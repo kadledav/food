@@ -6,9 +6,10 @@ import { addUsualMeals } from '../lib/diary.mjs';
 import { day, sleep, until, untilTrue } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, entries, addPhotoEntry, settled, go, fresh, startOver, button, link, text } = await start({
-  serviceWorkers: 'allow',
-});
+const { page, network, test, end, api, entries, addPhotoEntry, settled, go, fresh, startOver, button, link, dialogButton, text } =
+  await start({
+    serviceWorkers: 'allow',
+  });
 
 await addUsualMeals({ api, addPhotoEntry });
 await fresh();
@@ -128,10 +129,10 @@ await test('a half-written meal: said, and can be started over', async () => {
   if (await page.locator('dialog[open]').count()) await page.keyboard.press('Escape');
   assert.equal(await page.locator('#meal-title').inputValue(), 'Palačinky');
   await button('Začít znovu').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Nechat' }).click();
+  await dialogButton('Nechat').click();
   assert.equal(await page.locator('#meal-title').inputValue(), 'Palačinky');
   await button('Začít znovu').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Začít znovu' }).click();
+  await dialogButton('Začít znovu').click();
   await until(async () => assert.equal(await page.locator('#meal-title').inputValue(), ''));
   assert.equal(await page.locator('.resumed').count(), 0);
   await settled();
@@ -154,7 +155,7 @@ const err = (pattern) =>
 await test('by hand: kept over a reload and from the day, then once', async () => {
   await page.goto(network.url + `/#/novy/${day()}`);
   await page.locator('dialog').getByRole('searchbox').fill('Kaše');
-  await page.locator('dialog').getByRole('button', { name: 'Nová položka' }).click();
+  await dialogButton('Nová položka').click();
   await page.getByLabel('Energie (kcal)').fill('250');
   await page.getByLabel('Tuky (g)').fill('4,5');
   await page.getByLabel('Gramy').fill('200');
@@ -194,11 +195,11 @@ await startOver();
 await test('by hand: left for good is forgotten', async () => {
   await page.goto(network.url + `/#/novy/${day()}`);
   await page.locator('dialog').getByRole('searchbox').fill('Rohlík');
-  await page.locator('dialog').getByRole('button', { name: 'Nová položka' }).click();
+  await dialogButton('Nová položka').click();
   await page.getByLabel('Energie (kcal)').fill('1');
   await sleep(500);
   await link('Zpět').click();
-  await page.locator('dialog').getByRole('button', { name: 'Odejít' }).click();
+  await dialogButton('Odejít').click();
   await page.locator('.left').waitFor();
   await settled();
   await fresh();

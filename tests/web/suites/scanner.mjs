@@ -4,7 +4,38 @@ import assert from 'node:assert/strict';
 
 import { codePhoto, twoCodesPhoto } from '../lib/barcode-pictures.mjs';
 import { sleep, until } from '../lib/time.mjs';
-import { start, YOGURT, BISCUITS } from '../lib/world.mjs';
+import { BISCUITS, start, YOGURT } from '../lib/world.mjs';
+
+/** A camera of the page that shows `window.__cam.img`; it is there only after localStorage.cam was set. */
+function madeUpCamera() {
+  const camera = { mode: 'ok', calls: 0, tracks: [], img: null };
+  window.__cam = camera;
+  const getUserMedia = async () => {
+    camera.calls++;
+    if (camera.mode === 'refused') throw new DOMException('no', 'NotAllowedError');
+    const canvas = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
+    const pen = canvas.getContext('2d');
+    let count = 0;
+    // Something has to change, or there are no new pictures.
+    const drawing = setInterval(() => {
+      pen.fillStyle = count++ % 2 ? '#777' : '#787878';
+      pen.fillRect(0, 0, 1280, 720);
+      if (camera.img) pen.drawImage(camera.img, 160, 0, 960, 720);
+    }, 60);
+    const stream = canvas.captureStream(15);
+    for (const track of stream.getTracks()) {
+      const stop = track.stop.bind(track);
+      track.stop = () => {
+        clearInterval(drawing);
+        stop();
+      };
+      camera.tracks.push(track);
+    }
+    return stream;
+  };
+  const value = localStorage.cam ? { getUserMedia, enumerateDevices: async () => [] } : undefined;
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value });
+}
 
 const { page, test, end, settled, go, fresh, button, link, text, setHidden, choosePhoto } = await start({
   prepare: (context) => context.addInitScript(madeUpCamera),
@@ -59,7 +90,6 @@ const showTo = (f) =>
 await test('a hard photo while the camera runs is read', async () => {
   await openCamera();
   await page.locator('.scanner video').waitFor();
-  const s = Date.now();
   await choosePhoto(codePhoto(BISCUITS, { sigma: 1, module: 4, noise: 38 }), 'Vyfotit kód');
   await page.getByText('Hledám kód').waitFor();
   await until(async () => assert.match(await text('.product h1'), /Máslové/), 9000);

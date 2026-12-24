@@ -87,6 +87,16 @@ await test('written without a signal, arrives with the amount and the flags', as
   assert.deepEqual(e.flags, []);
 });
 
+await test('the next time the flags are as the last time', async () => {
+  await typeCode('8590000000015');
+  await page.locator('.advice').waitFor();
+  const x = await text('.product');
+  assert.match(x, /Jako minule/);
+  assert.match(x, /jako minule/);
+  assert.ok(!/Neví se/.test(x));
+  assert.equal(await button('nic z toho').getAttribute('aria-pressed'), 'true');
+});
+
 await startOver();
 
 await test('the same product twice in a minute offline: both wait and both count', async () => {

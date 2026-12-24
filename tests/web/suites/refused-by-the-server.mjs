@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 
 import { codePhoto } from '../lib/barcode-pictures.mjs';
 import { day, sleep, until } from '../lib/time.mjs';
-import { start, item, newKey } from '../lib/world.mjs';
+import { item, newKey, start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, entries, addEntry, wipe, go, button, link, text } = await start({
+const { page, network, test, end, api, entries, addEntry, wipe, go, button, link, dialogButton, text, formButton } = await start({
   beforeEach: 'startOver',
 });
 
@@ -50,7 +50,7 @@ await test('a refused meal seen by the model: back to the form with the photo', 
   await ch.setFiles(codePhoto('8590000000022', { module: 2.4 }));
   await page.locator('.capture img').waitFor();
   await page.getByLabel('Poznámka').fill('talíř');
-  await page.locator('.capture').getByRole('button', { name: 'Zapsat' }).click();
+  await formButton('Zapsat').click();
   await until(async () => assert.match(await text('.day'), /Nezapsalo se/));
   const x = await text('.day');
   assert.ok(!/Zkusit znovu|bez hodnot|neznám/i.test(x));
@@ -61,7 +61,7 @@ await test('a refused meal seen by the model: back to the form with the photo', 
   await page.locator('.capture img').waitFor();
   assert.equal(await page.getByLabel('Poznámka').inputValue(), 'talíř');
   assert.ok(!/Nezapsalo/.test(await text('.day')));
-  await page.locator('.capture').getByRole('button', { name: 'Zapsat' }).click();
+  await formButton('Zapsat').click();
   await until(async () => assert.equal((await entries()).length, 1));
   await wipe();
 });
@@ -78,7 +78,7 @@ await test('a refused copy of a meal: the editor with its values, leaving keeps 
   network.rule('POST', /copy|entries$/, 'refuse', 9);
   await button('Na jiné dny').click();
   await page.locator('.calendar .today').click();
-  await page.locator('dialog').getByRole('button', { name: 'Zapsat' }).click();
+  await dialogButton('Zapsat').click();
   await until(async () => assert.match(await text('.entry'), /Nezapsalo se/));
   assert.ok(!/Zkusit/.test(await text('.written.copied')));
   await link('Ukázat').click();
@@ -115,7 +115,7 @@ await test('a refused copy of a meal: the editor with its values, leaving keeps 
 });
 
 await test('a refused meal whose origin is gone, and Smazat', async () => {
-  const id = await page.evaluate(async () => {
+  await page.evaluate(async () => {
     const q = await import('/js/queue.js');
     const n = new Date();
     const time = `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
@@ -155,26 +155,26 @@ await test('a refused meal whose origin is gone, and Smazat', async () => {
   await go('/');
   await button('Jinak').click();
   await button('Potíže').click();
-  await page.locator('dialog').getByRole('button', { name: 'dost' }).click();
+  await dialogButton('dost').click();
   await page.getByLabel('Poznámka (nepovinná)').fill('břicho');
-  await page.locator('dialog').getByRole('button', { name: 'Zapsat' }).click();
+  await dialogButton('Zapsat').click();
   await until(async () => assert.match(await text('.day'), /Nezapsalo se/));
   await button('Upravit').click();
   await page.locator('#trouble-date').waitFor();
   assert.equal(await page.getByLabel('Poznámka (nepovinná)').inputValue(), 'břicho');
-  assert.equal(await page.locator('dialog').getByRole('button', { name: 'dost' }).getAttribute('aria-pressed'), 'true');
+  assert.equal(await dialogButton('dost').getAttribute('aria-pressed'), 'true');
   network.rules = [];
-  await page.locator('dialog').getByRole('button', { name: 'Zapsat' }).click();
+  await dialogButton('Zapsat').click();
   await until(async () => assert.equal((await api('GET', '/days/' + day())).troubles.length, 1));
   await until(async () => assert.ok(!/Nezapsalo/.test(await text('.day'))));
   network.rule('POST', /entries.analyse/, 'refuse', 9);
   await button('Jinak').click();
   await button('Napsat').first().click();
   await page.locator('#note').fill('rohlík');
-  await page.locator('.capture').getByRole('button', { name: 'Zapsat' }).click();
+  await formButton('Zapsat').click();
   await until(async () => assert.match(await text('.day'), /Nezapsalo se/));
   await button('Smazat').click();
-  await page.locator('dialog').getByRole('button', { name: 'Smazat' }).click();
+  await dialogButton('Smazat').click();
   await until(async () => assert.ok(!/Nezapsalo/.test(await text('.day'))));
 });
 
@@ -184,15 +184,15 @@ await test('a refused question goes back to its form', async () => {
   await button('Jinak').click();
   await button('Napsat').last().click();
   await page.locator('#note').fill('smažený sýr?');
-  await page.locator('.capture').getByRole('button', { name: 'Zjistit' }).click();
+  await formButton('Zjistit').click();
   await until(async () => assert.match(await text('.answer'), /nevezme/));
   assert.ok(!/Zkusit znovu/.test(await text('.answer')));
   network.rules = [];
   await button('Upravit').click();
   await page.locator('#note').waitFor();
   assert.equal(await page.locator('#note').inputValue(), 'smažený sýr?');
-  await page.locator('.capture').getByRole('button', { name: 'Zrušit' }).click();
-  await page.locator('dialog').last().getByRole('button', { name: 'Zahodit' }).click();
+  await formButton('Zrušit').click();
+  await dialogButton('Zahodit').click();
   await until(async () => assert.deepEqual(await jobs(), []));
 });
 
@@ -202,8 +202,7 @@ await test('a copy whose original was deleted: only Smazat', async () => {
   network.down = true;
   await button('Na jiné dny').click();
   await page.locator('.calendar button:not([disabled])').first().click();
-  const day = await page.locator('.calendar button[aria-pressed="true"]').getAttribute('aria-label');
-  await page.getByRole('dialog').getByRole('button', { name: 'Zapsat', exact: true }).click();
+  await dialogButton('Zapsat').click();
   await page.getByText('Zapíše se').waitFor();
   await api('DELETE', '/entries/' + m.id);
   network.down = false;
@@ -217,7 +216,7 @@ await test('a copy whose original was deleted: only Smazat', async () => {
   assert.equal(await page.locator('.queued').getByRole('button').count(), 2);
   await page.locator('.queued').scrollIntoViewIfNeeded();
   await page.locator('.queued').getByRole('button', { name: 'Smazat' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Smazat' }).click();
+  await dialogButton('Smazat').click();
   await until(async () => assert.equal(await page.locator('.queued').count(), 0));
 });
 

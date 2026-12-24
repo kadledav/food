@@ -94,7 +94,7 @@ let change = (answer) => answer;
 await page.route('**/api/barcodes/**', async (r) => {
   const x = await r.fetch();
   const j = await x.json();
-  r.fulfill({ response: x, json: x.ok() ? change(j) : j });
+  r.fulfill({ response: x, json: j.product ? change(j) : j });
 });
 
 await test('a doubted fat: both numbers, never green, no limit made up', async () => {

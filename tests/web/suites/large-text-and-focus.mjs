@@ -4,30 +4,11 @@ import assert from 'node:assert/strict';
 
 import { MEALS } from '../lib/diary.mjs';
 import { day } from '../lib/time.mjs';
-import { start, engine, NAME } from '../lib/world.mjs';
+import { engine, start } from '../lib/world.mjs';
 
-const { page, network, newPhone, test, end, addPhotoEntry, settled, fresh, button, choosePhoto, openWords, logIn } = await start({
+const { page, network, test, end, addPhotoEntry, settled, fresh, button, openWords, onAnotherPhone } = await start({
   beforeEach: 'startOver',
 });
-
-const write = (where = page) => button('Zapsat', { exact: true }, where).click();
-const gallery = async (file, where = page) => {
-  await button('Jinak', {}, where).click();
-  await choosePhoto(file, where.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Galerie' }), where);
-};
-/** Another phone of the same person, with a clock or a size of its own. */
-const phone = async (options, body) => {
-  const other = await newPhone(options);
-  try {
-    await body(await other.newPage());
-  } finally {
-    await other.close();
-  }
-};
-const logInHere = async (where) => {
-  await logIn(NAME, where);
-  await where.locator('.left').waitFor();
-};
 
 await test('focus never under the bar', async () => {
   for (let i = 0; i < 9; i++) await addPhotoEntry({ date: day(0), ...MEALS[1], time: `1${i}:05` });
@@ -49,7 +30,7 @@ await test('focus never under the bar', async () => {
 });
 
 await test('settings at 320 px and 210 %', async () => {
-  await phone({ viewport: { width: 320, height: 568 }, serviceWorkers: 'block' }, async (q) => {
+  await onAnotherPhone({ viewport: { width: 320, height: 568 }, serviceWorkers: 'block' }, async (q) => {
     await q.route('**/css/app.css', async (r) => {
       const x = await r.fetch();
       r.fulfill({
@@ -57,8 +38,6 @@ await test('settings at 320 px and 210 %', async () => {
         body: (await x.text()).replace('font-size: 106.25%', 'font-size: 210%').replace('font: -apple-system-body;', ''),
       });
     });
-    await q.goto(network.url);
-    await logInHere(q);
     for (const [n, go] of [
       ['nastaveni', null],
       ['', null],

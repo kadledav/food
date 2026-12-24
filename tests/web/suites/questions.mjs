@@ -3,12 +3,29 @@
 import assert from 'node:assert/strict';
 
 import { day, sleep, untilTrue } from '../lib/time.mjs';
-import { start, newKey } from '../lib/world.mjs';
+import { newKey, start } from '../lib/world.mjs';
 
-const { context, page, network, test, end, api, entries, questions, settled, fresh, button, link, takePhoto, ask, eat } =
-  await start({ serviceWorkers: 'allow', beforeEach: 'startOver' });
+const {
+  context,
+  page,
+  network,
+  test,
+  end,
+  api,
+  entries,
+  questions,
+  photo,
+  settled,
+  fresh,
+  button,
+  link,
+  dialogButton,
+  takePhoto,
+  ask,
+  eat,
+  formButton,
+} = await start({ serviceWorkers: 'allow', beforeEach: 'startOver' });
 
-const answerRow = '.meal-question, .meal-best, .meals .verdict';
 const takeQuestionPhoto = () => takePhoto('Můžu tohle?');
 const send = () => button('Zjistit').click();
 const askWithoutWaiting = (note) => ask(note, { isAwaited: false });
@@ -31,7 +48,7 @@ await test('photo, answer, nothing written; half a portion, undo, whole again', 
   assert.equal(await button('půlka porce').getAttribute('aria-pressed'), 'true');
   await page.goBack();
   await page.locator('.written').getByRole('button', { name: 'Smazat' }).click();
-  await page.locator('dialog').getByRole('button', { name: 'Smazat' }).click();
+  await dialogButton('Smazat').click();
   await button('Dám si tohle').waitFor();
   assert.equal((await entries()).length, 0);
   await eat('celá porce');
@@ -127,7 +144,7 @@ await test('draft of a question survives a reload; discarding', async () => {
   await button('Zjistit').waitFor();
   await button('Zahodit').click();
   await page.getByText('Dotaz se neodešle').waitFor();
-  await page.locator('dialog').last().getByRole('button', { name: 'Zahodit' }).click();
+  await dialogButton('Zahodit').click();
   await settled();
   await page.reload();
   await page.locator('.left').waitFor();
@@ -142,7 +159,7 @@ await test('gallery and text for a meal behind Jinak', async () => {
     page.waitForEvent('filechooser'),
     page.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Galerie' }).click(),
   ]);
-  await ch.setFiles('photos/small.jpg');
+  await ch.setFiles(await photo({ width: 240, height: 320 }));
   await button('Zapsat', { exact: true }).click();
   await untilTrue(async () => (await entries()).length === 1);
   await button('Jinak').click();
@@ -150,14 +167,13 @@ await test('gallery and text for a meal behind Jinak', async () => {
     page.waitForEvent('filechooser'),
     page.getByRole('group', { name: 'Můžu tohle?' }).getByRole('button', { name: 'Galerie' }).click(),
   ]);
-  await c2.setFiles('photos/small.jpg');
+  await c2.setFiles(await photo({ width: 240, height: 320 }));
   await send();
   await page.locator('.advice').waitFor();
   assert.equal((await entries()).length, 1);
 });
 
 await test('diet off: values without verdicts', async () => {
-  const pr = await api('GET', '/profile');
   const set = async (on, x) => {
     const n = await api('GET', '/profile');
     await api('PUT', '/profile', { revision: n.revision, profile: { ...n.profile, diet: { ...n.profile.diet, enabled: on } } });
@@ -203,7 +219,7 @@ await test('a draft of 0.1.0 is written at the first tap', async () => {
   await page.reload();
   await page.locator('.capture').waitFor();
   await settled();
-  await page.locator('.capture').getByRole('button', { name: 'Zapsat' }).click();
+  await formButton('Zapsat').click();
   await page.locator('.capture').waitFor({ state: 'detached' });
   await sleep(2500);
   assert.equal((await api('GET', '/days/' + day())).entries.length, n + 1);

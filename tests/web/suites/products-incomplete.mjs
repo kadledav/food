@@ -6,7 +6,9 @@ import { codePhoto } from '../lib/barcode-pictures.mjs';
 import { until } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
-const { page, test, end, api, entries, settled, button, link, text, typeCode } = await start();
+const { page, test, end, api, entries, settled, button, link, text, typeCode, formButton } = await start({
+  beforeEach: 'startOver',
+});
 
 const count = async () => (await entries()).length;
 const last = async () => (await entries()).at(-1);
@@ -43,12 +45,11 @@ await test('not known: a way on, and the code goes with the photo of the table',
   await settled();
   assert.match(await text('dialog h2'), /Tabulka z obalu/);
   await page.locator('#note').fill('obal');
-  await page.locator('.capture').getByRole('button', { name: 'Zapsat' }).click();
+  await formButton('Zapsat').click();
   await page.locator('.left').waitFor();
-  const kept = await until(async () => {
-    const k = await page.evaluate(() => Object.entries(localStorage).find(([n]) => n.endsWith('.labelled'))?.[1]);
-    assert.match(k ?? '', /8590000000992/);
-    return k;
+  await until(async () => {
+    const kept = await page.evaluate(() => Object.entries(localStorage).find(([name]) => name.endsWith('.labelled'))?.[1]);
+    assert.match(kept ?? '', /8590000000992/);
   });
   assert.ok(!/Načtené kódy/.test(await text('.meals')));
 });
@@ -68,21 +69,12 @@ await test('unclear energy of the server: by the package, no verdict, the missin
   assert.notEqual(await page.getByLabel('Bílkoviny (g)').inputValue(), '');
 });
 
-for (const [code, name] of [
-  ['8590000000121', 'zero'],
-  ['8590000000138', 'prepared'],
-  ['8590000000145', 'saturated'],
-])
-  await test(name, async () => {
-    await typeCode(code);
-    await (name === 'saturated' ? link('Doplnit podle obalu') : page.locator('.product .doubts')).waitFor();
-    await settled();
-    const j = await api('GET', '/barcodes/' + code);
-    if (name === 'saturated') {
-      assert.equal(await button('Zapsat').count(), 0);
-      assert.equal(j.verdict, null);
-    } else assert.ok(j.verdict?.level !== 'ok' && !/V pohodě/.test(await text('.product')));
-  });
+await test('more saturated fat than fat: no verdict, only the way by the package', async () => {
+  await typeCode('8590000000145');
+  await link('Doplnit podle obalu').waitFor();
+  assert.equal(await button('Zapsat').count(), 0);
+  assert.equal((await api('GET', '/barcodes/8590000000145')).verdict, null);
+});
 
 await test('the source does not answer: a sentence, another try, the row stays', async () => {
   await typeCode('8590000000091');
@@ -103,7 +95,7 @@ await test('a code of a shop: a photo of the meal instead', async () => {
   const n = await count();
   await ch.setFiles(codePhoto(null));
   await page.locator('.capture img').waitFor();
-  await page.locator('.capture').getByRole('button', { name: 'Zapsat' }).click();
+  await formButton('Zapsat').click();
   await page.locator('.left').waitFor();
   await until(async () => assert.equal(await count(), n + 1));
   assert.ok(!/Načtené kódy/.test(await text('.meals')));

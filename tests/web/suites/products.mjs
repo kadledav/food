@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { day, sleep, until } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, entries, settled, go, button, link, text, typeCode } = await start();
+const { page, network, test, end, api, entries, settled, go, startOver, button, link, text, typeCode } = await start();
 
 const last = async () => (await entries()).at(-1);
 const count = async () => (await entries()).length;
@@ -158,15 +158,7 @@ await test('millilitres', async () => {
   await page.locator('.entry').waitFor();
 });
 
-await test('the next time the flags are as the last time', async () => {
-  await typeCode('8590000000015');
-  await page.locator('.advice').waitFor();
-  const x = await text('.product');
-  assert.match(x, /Jako minule/);
-  assert.match(x, /jako minule/);
-  assert.ok(!/Neví se/.test(x));
-  assert.equal(await button('nic z toho').getAttribute('aria-pressed'), 'true');
-});
+await startOver();
 
 await test('two taps on Zapsat write it once', async () => {
   await typeCode('8590000000015');

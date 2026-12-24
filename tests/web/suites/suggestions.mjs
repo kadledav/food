@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 
 import { day, sleep, until } from '../lib/time.mjs';
-import { start, item, newKey } from '../lib/world.mjs';
+import { item, newKey, start } from '../lib/world.mjs';
 
 const { page, network, test, end, api, entries, addEntry, addPhotoEntry, wipe, settled, go, fresh, button, link, text } =
   await start();

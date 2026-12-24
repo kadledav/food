@@ -4,17 +4,10 @@ import assert from 'node:assert/strict';
 
 import { codePhoto, moduleOf } from '../lib/barcode-pictures.mjs';
 import { sleep, until } from '../lib/time.mjs';
-import { start, BISCUITS } from '../lib/world.mjs';
+import { BISCUITS, start } from '../lib/world.mjs';
 
-const { page, test, end, entries, wipe, settled, go, startOver, button, dialogButton, noDialog, choosePhoto } = await start();
+const { page, test, end, entries, wipe, settled, go, startOver, button, choosePhoto, formButton, throwAway } = await start();
 
-const formButton = (name) => page.locator('.capture').getByRole('button', { name });
-/** Throws the filled form of a meal away. */
-const throwAway = async () => {
-  await formButton('Zahodit').click();
-  await dialogButton('Zahodit').click();
-  await noDialog();
-};
 const share = (part, options = {}) => codePhoto(BISCUITS, { module: moduleOf(part), angle: 3, ...options });
 const photograph = async (file, opener = 'Vyfotit') => {
   await go('/');

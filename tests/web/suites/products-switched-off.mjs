@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { start, YOGURT } from '../lib/world.mjs';
 
-const { button, end, link, test, typeCode } = await start({ productsAreOn: false });
+const { test, end, button, link, typeCode } = await start({ productsAreOn: false });
 
 await test('a sentence and the way by the package', async () => {
   await typeCode(YOGURT);

@@ -3,14 +3,20 @@
 import assert from 'node:assert/strict';
 
 import { day, sleep } from '../lib/time.mjs';
-import { start, item, newKey } from '../lib/world.mjs';
+import { item, start } from '../lib/world.mjs';
 
-const { context, page, network, test, end, api, addEntry, settled, go, button, link, text } = await start();
+const { page, network, test, end, api, addEntry, addQuestion, answered, settled, go, button, link, dialogButton, text } =
+  await start();
 
 /** A number as the app shows it. */
 const nb = (number) => number.toLocaleString('cs-CZ').replace(/\u00a0/g, ' ');
 const profileState = () => api('GET', '/profile');
 const today = () => api('GET', `/days/${day()}`);
+/** How many days from that one on are over and have something written. */
+const finishedDays = async (offset) => {
+  const { days } = await api('GET', `/statistics?from=${day(offset)}&to=${day()}`);
+  return days.filter(({ finished, kcal, missing }) => finished && (kcal > 0 || missing === 0)).length;
+};
 const save = () => button('Uložit', { exact: true }).click();
 
 for (let d = 1; d <= 12; d++) {
@@ -81,7 +87,7 @@ await test('goal: refusals stand at their field', async () => {
 await test('goal: unsaved changes ask', async () => {
   await page.getByText('Přibrat').click();
   await link('Zpět').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Zůstat' }).click();
+  await dialogButton('Zůstat').click();
   await page.getByText('Zhubnout', { exact: true }).click();
   await link('Zpět').click();
   await page.getByText('Zhubnout 0,25 kg týdně').waitFor();
@@ -135,20 +141,13 @@ await test('entry and answer: the effect on energy', async () => {
   await go(`/zaznam/${day()}/${d.entries[0].id}`);
   let x = await text('.energy-effect');
   assert.match(x, new RegExp(`Energie 500 kcal, pak dnes zbývá ${nb(d.energy.left)} kcal`));
-  const m = Buffer.from(JSON.stringify({ key: newKey(), note: 'abc' }));
-  const q = await (
-    await context.request.post(`${network.url}/api/queries?meta=${m.length}&thumb=0`, {
-      data: m,
-      headers: { 'content-type': 'application/octet-stream' },
-    })
-  ).json();
-  await settled();
-  const a = (await api('GET', '/queries/' + q.id)).dishes[0];
+  const q = await answered((await addQuestion('abc')).id);
+  const [a] = q.dishes;
   await go('/dotaz/' + q.id);
   x = await text('.energy-effect');
   assert.match(x, new RegExp(`Energie ${nb(a.totals.kcal)} kcal, pak dnes zbude ${nb(a.after.kcal)} kcal`));
   await button('Dám si tohle').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'celá porce' }).click();
+  await dialogButton('celá porce').click();
   await page.locator('.written').first().waitFor();
   await settled();
   const d2 = await today();
@@ -185,13 +184,13 @@ await test('weight: two taps, unusual one asks', async () => {
   await button('Zapsat váhu').click();
   assert.equal(await page.evaluate(() => document.activeElement.id), 'weight');
   await page.keyboard.type('180');
-  await page.getByRole('dialog').getByRole('button', { name: 'Uložit' }).click();
+  await dialogButton('Uložit').click();
   await page.getByText('Opravdu 180 kg?').first().waitFor();
   await button('Opravit').click();
   await settled();
   assert.equal((await profileState()).weight_kg, 70.5);
   await page.locator('#weight').fill('70,1');
-  await page.getByRole('dialog').getByRole('button', { name: 'Uložit' }).click();
+  await dialogButton('Uložit').click();
   await sleep(500);
   assert.equal((await profileState()).weight_kg, 70.1);
   assert.equal(await page.locator('dialog').count(), 0);
@@ -201,14 +200,14 @@ await test('weight: an unusual one when sure', async () => {
   await go('/prehled');
   await button('Zapsat váhu').click();
   await page.locator('#weight').fill('80');
-  await page.getByRole('dialog').getByRole('button', { name: 'Uložit' }).click();
+  await dialogButton('Uložit').click();
   await button('Ano, uložit').click();
   await settled();
   assert.equal((await profileState()).weight_kg, 80);
   await page.getByText('Všechna vážení').click();
   await page.locator('details').last().locator('.again').first().click();
   await page.locator('#weight').fill('70,1');
-  await page.getByRole('dialog').getByRole('button', { name: 'Uložit' }).click();
+  await dialogButton('Uložit').click();
   if (await button('Ano, uložit').count()) await button('Ano, uložit').click();
   await settled();
   assert.equal((await profileState()).weight_kg, 70.1);
@@ -216,18 +215,12 @@ await test('weight: an unusual one when sure', async () => {
 
 await test('overview: numbers of the server, trend and an estimate in months', async () => {
   await go('/prehled');
-  const st = await api('GET', `/statistics?from=${day(-6)}&to=${day()}`),
-    wk = await api('GET', '/weeks/' + day()),
-    w = await api('GET', `/weights/trend?from=${day(-60)}&to=${day()}`);
+  const wk = await api('GET', '/weeks/' + day());
+  const w = await api('GET', `/weights/trend?from=${day(-60)}&to=${day()}`);
   const x = await text('.overview');
   assert.ok(!x.includes('Průměr'), 'one summary only');
   assert.ok(x.includes(`Tuk ${Math.round(wk.fat.eaten)} g`), x.slice(0, 400));
-  {
-    const n = (await api('GET', `/statistics?from=${day(-6)}&to=${day()}`)).days.filter(
-      (d) => d.finished && (d.kcal > 0 || d.missing === 0),
-    ).length;
-    assert.ok(x.includes(`Přes limit byl 1 den z ${n}. Dnešek se počítá, až skončí.`));
-  }
+  assert.ok(x.includes(`Přes limit byl 1 den z ${await finishedDays(-6)}. Dnešek se počítá, až skončí.`));
   assert.ok(x.includes(nb(wk.energy.eaten) + ' kcal'));
   assert.ok(w.goal.estimate);
   assert.match(x, /Na 63,5 kg to při stejném tempu vychází asi na/);
@@ -267,12 +260,7 @@ await test('overview: month, earlier and later', async () => {
   await settled();
   const mo = await api('GET', `/statistics?from=${day(-29)}&to=${day(-1)}`);
   const mx = await text('.overview');
-  {
-    const n = (await api('GET', `/statistics?from=${day(-29)}&to=${day()}`)).days.filter(
-      (d) => d.finished && (d.kcal > 0 || d.missing === 0),
-    ).length;
-    assert.ok(mx.includes(`Přes limit byl 1 den z ${n}.`));
-  }
+  assert.ok(mx.includes(`Přes limit byl 1 den z ${await finishedDays(-29)}.`));
   assert.ok(
     mx.includes(`Průměr všech zapsaných dní bez dneška je ${Math.round(mo.average.fat_high)} g, limit 50 g.`),
     mx.slice(0, 300),
@@ -335,7 +323,7 @@ await test('overview without a signal: the last known state', async () => {
   await page.getByText('Tohle období telefon nezná').waitFor();
   await button('Zapsat váhu').click();
   await page.locator('#weight').fill('70');
-  await page.getByRole('dialog').getByRole('button', { name: 'Uložit' }).click();
+  await dialogButton('Uložit').click();
   await page.getByText('Váha čeká v telefonu').waitFor();
   network.down = false;
 });

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { codePhoto } from '../lib/barcode-pictures.mjs';
 import { sleep, until } from '../lib/time.mjs';
-import { start, BISCUITS } from '../lib/world.mjs';
+import { BISCUITS, start } from '../lib/world.mjs';
 
 const { page, test, end, entries, wipe, settled, go, fresh, button, link, choosePhoto, typeCode } = await start();
 

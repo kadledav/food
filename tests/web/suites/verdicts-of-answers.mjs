@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 
 import { day, sleep, until } from '../lib/time.mjs';
-import { start, item, newKey } from '../lib/world.mjs';
+import { item, newKey, start } from '../lib/world.mjs';
 
 const {
   context,
@@ -79,26 +79,13 @@ await test('Můžu tohle: a meal waiting here, one dish', async () => {
   let x = await text();
   assert.match(x, NONE);
   network.down = true;
-  await page.evaluate(async (date) => {
-    const q = await import('/js/queue.js');
-    await q.send({
-      kind: 'again',
-      source: { entry: 1 },
-      title: 'x',
-      totals: { kcal: 1, fat: 40, fat_high: 44 },
-      factor: null,
-      moment: { date, time: '08:00' },
-    });
-  }, day());
+  await queueMeal();
   await until(async () => assert.ok(!NONE.test(await text())), 3000);
   x = await text();
   assert.match(x, /g tuku/);
   await go('/');
   x = await text('.day');
-  await page.evaluate(async () => {
-    const q = await import('/js/queue.js');
-    for (const j of q.unsent('again')) await q.discard(j.key);
-  });
+  await dropQueued();
   network.down = false;
   await online();
   await go(a);

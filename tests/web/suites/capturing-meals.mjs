@@ -3,61 +3,46 @@
 import assert from 'node:assert/strict';
 
 import { MEALS } from '../lib/diary.mjs';
+import { damaged, emptyPhoto, notPhoto } from '../lib/photos.mjs';
 import { day, sleep, untilTrue } from '../lib/time.mjs';
-import { start, item, newKey, NAME } from '../lib/world.mjs';
+import { item, newKey, start } from '../lib/world.mjs';
 
 const {
   context,
   page,
   network,
-  newPhone,
   test,
   end,
   api,
   entries,
   addPhotoEntry,
+  photo,
   settled,
   fresh,
   button,
   link,
   noDialog,
   choosePhoto,
+  takePhoto,
+  pickPhoto,
   openWords,
   logIn,
 } = await start({ serviceWorkers: 'allow', beforeEach: 'startOver' });
 
-const camera = (file) => choosePhoto(file);
 const write = () => button('Zapsat', { exact: true }).click();
 const top = () => page.locator('dialog').last();
 /** What the phone still keeps. */
 const drafts = () =>
   page.evaluate(async () => (await (await import('/js/device.js')).storedJobs()).map(({ state, note }) => ({ state, note })));
-const gallery = async (file, where = page) => {
-  await button('Jinak', {}, where).click();
-  await choosePhoto(file, where.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Galerie' }), where);
-};
-/** Another phone of the same person, with a clock or a size of its own. */
-const phone = async (options, body) => {
-  const other = await newPhone(options);
-  try {
-    await body(await other.newPage());
-  } finally {
-    await other.close();
-  }
-};
-const logInHere = async (where) => {
-  await logIn(NAME, where);
-  await where.locator('.left').waitFor();
-};
 
 await test('photo that cannot be opened: message stays, another one, text alone', async () => {
-  for (const bad of ['empty.jpg', 'damaged.jpg', 'notphoto.jpg']) {
-    await gallery(bad);
+  for (const bad of [emptyPhoto, damaged(await photo()), notPhoto]) {
+    await pickPhoto(bad);
     await page.getByText('nedá otevřít').waitFor();
     await write();
     await page.getByText('Bez fotky napiš').waitFor();
     assert(await page.getByText('nedá otevřít').isVisible());
-    if (bad === 'notphoto.jpg') break;
+    if (bad === notPhoto) break;
     await button('Zahodit').click();
     await noDialog();
   }
@@ -67,19 +52,16 @@ await test('photo that cannot be opened: message stays, another one, text alone'
   const e = await untilTrue(async () => (await entries())[0]);
   assert.equal(e.analysis.note, 'dva rohlíky');
   assert.equal(e.analysis.photo, null);
-  await camera('notphoto.jpg');
+  await choosePhoto(notPhoto);
   await page.getByLabel('Poznámka').fill('s fotkou');
-  const [ch] = await Promise.all([page.waitForEvent('filechooser'), button('Vybrat jinou fotku').click()]);
-  await ch.setFiles('photos/portrait.jpg');
-  await page.locator('.capture-photo img').waitFor();
+  await takePhoto('Vybrat jinou fotku');
   await write();
   const w = await untilTrue(async () => (await entries()).find((e) => e.analysis.photo));
   assert.equal(w.analysis.note, 's fotkou');
 });
 
 await test('draft keeps the note and a text; removed after saving, discarding, logout', async () => {
-  await camera('portrait.jpg');
-  await page.locator('.capture-photo img').waitFor();
+  await takePhoto();
   await page.getByLabel('Poznámka').fill('bez omáčky');
   await sleep(700);
   await page.reload();
@@ -112,7 +94,6 @@ await test('draft keeps the note and a text; removed after saving, discarding, l
   assert.deepEqual(await drafts(), []);
   await openWords('Nové jídlo', 'tajný text');
   await settled();
-  await phone({ storageState: undefined }, async () => {});
   await page.goto(network.url + '/#/nastaveni');
   await page.reload();
   await button('Odhlásit').click();
@@ -121,7 +102,8 @@ await test('draft keeps the note and a text; removed after saving, discarding, l
   await page.getByLabel('Jméno').waitFor();
   assert.deepEqual(await drafts(), []);
   assert.equal(await page.getByText('Přihlášení vypršelo').count(), 0);
-  await logInHere(page);
+  await logIn();
+  await page.locator('.left').waitFor();
   assert.equal(await page.locator('dialog').count(), 0);
 });
 
@@ -181,7 +163,8 @@ await test('login page says why, not what waits', async () => {
   await page.getByText('Přihlášení vypršelo').waitFor();
   const x = await page.locator('body').innerText();
   assert(!/1 jídlo|svačin|čeká/.test(x), x);
-  await logInHere(page);
+  await logIn();
+  await page.locator('.left').waitFor();
   await untilTrue(async () => (await entries()).length === 1);
 });
 
@@ -191,7 +174,7 @@ await test('at least so much over the limit; the bar and no advice', async () =>
     time: '12:00',
     meal: 'lunch',
     title: 'Smažený sýr',
-    pic: 4,
+    hue: 50,
     items: [item('sýr', 300, 900, 20, 60, 60, 64)],
   });
   await settled();

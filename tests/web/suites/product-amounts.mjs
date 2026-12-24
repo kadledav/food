@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 
 import { day, sleep, until } from '../lib/time.mjs';
-import { start, item, newKey, YOGURT, BISCUITS } from '../lib/world.mjs';
+import { BISCUITS, item, newKey, start, YOGURT } from '../lib/world.mjs';
 
 const { page, network, test, end, api, entries, wipe, settled, fresh, button, link, text, typeCode, openProduct } = await start({
   beforeEach: 'startOver',

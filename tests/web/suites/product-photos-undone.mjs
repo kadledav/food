@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { codePhoto, moduleOf } from '../lib/barcode-pictures.mjs';
 import { sleep, until } from '../lib/time.mjs';
-import { start, YOGURT, BISCUITS } from '../lib/world.mjs';
+import { BISCUITS, start, YOGURT } from '../lib/world.mjs';
 
 const {
   page,
@@ -17,20 +17,13 @@ const {
   go,
   button,
   link,
-  dialogButton,
   text,
-  noDialog,
   choosePhoto,
   openProduct,
+  formButton,
+  throwAway,
 } = await start({ beforeEach: 'startOver' });
 
-const formButton = (name) => page.locator('.capture').getByRole('button', { name });
-/** Throws the filled form of a meal away. */
-const throwAway = async () => {
-  await formButton('Zahodit').click();
-  await dialogButton('Zahodit').click();
-  await noDialog();
-};
 const share = (part, options = {}) => codePhoto(BISCUITS, { module: moduleOf(part), angle: 3, ...options });
 const photograph = async (file, opener = 'Vyfotit') => {
   await go('/');
@@ -141,7 +134,7 @@ await test('a newer meal replaces the way back of the older one', async () => {
   await button('Jinak').click();
   await button('Napsat').first().click();
   await page.locator('#note').fill('rohlík');
-  await page.locator('.capture').getByRole('button', { name: 'Zapsat' }).click();
+  await formButton('Zapsat').click();
   await until(async () => assert.equal(await page.locator('.just-written .written').count(), 0));
   await until(async () => assert.equal((await entries()).length, 2));
   await openProduct(YOGURT);

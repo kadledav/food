@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict';
 
 import { day, now, until } from '../lib/time.mjs';
-import { start, item, newKey, BISCUITS } from '../lib/world.mjs';
+import { BISCUITS, item, newKey, start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, addEntry, wipe, settled, go, startOver, button, text, openProduct } = await start();
+const { page, network, test, end, api, addEntry, addMeal, wipe, settled, go, startOver, button, text, openProduct } =
+  await start();
 
 const part = (name, fat, high) => item(name, 200, 300, 10, 30, fat, high);
 const heading = (meal) => page.locator('.meals h2', { hasText: meal });
@@ -112,6 +113,20 @@ await test('one measure for what was eaten and for the sum', async () => {
   await openProduct(BISCUITS);
   assert.match(await text('.product'), /už máš 12 g tuku/);
   await wipe();
+});
+
+await startOver();
+
+await test('overview: averages without today', async () => {
+  for (let d = 3; d <= 9; d++) await addMeal('Oběd', 20, 'lunch', { date: day(-d) });
+  await addMeal('Snídaně', 1);
+  await page.goto(network.url + '/#/prehled');
+  await button('Měsíc').click();
+  await settled();
+  const s = await api('GET', `/statistics?from=${day(-29)}&to=${day(-1)}`);
+  const x = await text('.overview');
+  assert.match(x, /Průměr všech zapsaných dní bez dneška je/);
+  assert.ok(x.includes(`bez dneška je ${Math.round(s.average.fat_high)} g`));
 });
 
 await end();

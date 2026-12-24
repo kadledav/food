@@ -2,38 +2,19 @@
 
 import assert from 'node:assert/strict';
 
-import { day, untilTrue } from '../lib/time.mjs';
-import { start, item, newKey } from '../lib/world.mjs';
+import { openLunch } from '../lib/diary.mjs';
+import { untilTrue } from '../lib/time.mjs';
+import { start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, entries, settled, button, reads } = await start({
+const { page, network, test, end, api, entries, addEntry, settled, button, reads, openEntry } = await start({
   serviceWorkers: 'allow',
   beforeEach: 'startOver',
 });
 
-const EAT = /\/eat$/;
 const ENTRY = /^\/api\/entries\/\d+/;
 const COPY = /^\/api\/entries\/\d+\/copy$/;
-const ENTRIES = /^\/api\/entries$/;
 
-const openEntry = async (id) => {
-  await page.goto(network.url + '/#/x');
-  await page.goto(network.url + `/#/zaznam/${day()}/${id}`);
-  await page.getByRole('heading', { name: 'Příště bez focení' }).waitFor();
-};
-
-const mk = async () => {
-  const e = await api('POST', '/entries', {
-    key: newKey(),
-    date: day(),
-    time: '12:10',
-    meal: 'lunch',
-    title: 'Kuře s rýží',
-    flags: ['fried'],
-    items: [item('kuře', 150, 200, 40, 0, 3.3, 6.1), item('rýže', 180, 235, 5, 50, 1, 2)],
-  });
-  await openEntry(e.id);
-  return e;
-};
+const mk = () => openLunch({ addEntry, openEntry });
 
 const counts = async () => (await Promise.all([-2, -1, 1].map(async (d) => (await entries(d)).length))).join();
 

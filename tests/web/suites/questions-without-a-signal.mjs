@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 
-import { sleep, untilTrue } from '../lib/time.mjs';
+import { sleep, until, untilTrue } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
 const {
@@ -24,7 +24,6 @@ const {
   eat,
 } = await start({ serviceWorkers: 'allow', beforeEach: 'startOver' });
 
-const answerRow = '.meal-question, .meal-best, .meals .verdict';
 const takeQuestionPhoto = () => takePhoto('Můžu tohle?');
 const send = () => button('Zjistit').click();
 const askWithoutWaiting = (note) => ask(note, { isAwaited: false });
@@ -41,7 +40,7 @@ await test('question asked offline, reload, sent later with the time of asking',
   await page.getByText('Čeká na signál').waitFor();
   await context.setOffline(false);
   await page.locator('.meal-question,.meal-best,.meals .verdict').waitFor({ timeout: 40000 });
-  assert.equal((await questions()).length, 1);
+  await until(async () => assert.equal((await questions()).length, 1));
   await page.locator('.meal-question,.meal-best,.meals .verdict').click();
   await page.locator('.dishes').waitFor();
   await link('Zpět na dnešek').click();

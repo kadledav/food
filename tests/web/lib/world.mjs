@@ -201,6 +201,11 @@ export async function start({
     await choosePhoto(file ?? await photo(), opener, where);
     await where.locator('.capture-photo img').waitFor();
   };
+  /** Picks a file for a new meal from the gallery. */
+  const pickPhoto = async (file) => {
+    await button('Jinak').click();
+    await choosePhoto(file, page.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Galerie' }));
+  };
   /** Types the digits of a barcode, from today. Returns the address of the product. */
   const typeCode = async (code, where = page) => {
     await go('/', where);
@@ -242,9 +247,36 @@ export async function start({
     await button('Dám si tohle', {}, where).first().click();
     await dialogButton(portion, where).click();
   };
+  /** The buttons of the form of a new meal or question. */
+  const formButton = (name) => page.locator('.capture').getByRole('button', { name });
+  /** Throws the filled form away. */
+  const throwAway = async () => {
+    await formButton('Zahodit').click();
+    await dialogButton('Zahodit').click();
+    await noDialog();
+  };
+  /** Opens a meal of today, until also its last part is there. */
+  const openEntry = async (id) => {
+    await go(`/zaznam/${day()}/${id}`);
+    await page.getByRole('heading', { name: 'Příště bez focení' }).waitFor();
+  };
   const backToDay = async (where = page) => {
     await link(/^Zpět/, where).click();
     await where.locator('.left').waitFor();
+  };
+  /** Another phone, on which the same person logs in; `prepare` gets its page before it opens the app. */
+  const onAnotherPhone = async (options, body, prepare) => {
+    const phone = await newPhone(options);
+    try {
+      const other = await phone.newPage();
+      await prepare?.(other);
+      await other.goto(network.url);
+      await logIn(NAME, other);
+      await other.locator('.left').waitFor();
+      await body(other);
+    } finally {
+      await phone.close();
+    }
   };
   const logIn = async (name = NAME, where = page) => {
     await where.getByLabel('Jméno').fill(name);
@@ -310,6 +342,7 @@ export async function start({
     browser, context, page, network, newPhone, test, end,
     api, entries, troubles, questions, addEntry, addMeal, addPhotoEntry, analysed, addQuestion, answered, changeProfile, wipe, photo, asJpeg,
     settled, go, fresh, startOver, button, link, dialogButton, text, reads, isGone, noDialog, online, setHidden,
-    choosePhoto, takePhoto, typeCode, openProduct, openWords, ask, eat, backToDay, logIn, logInFirstTime, logOut,
+    choosePhoto, takePhoto, pickPhoto, typeCode, openProduct, openWords, ask, eat,
+    formButton, throwAway, openEntry, backToDay, onAnotherPhone, logIn, logInFirstTime, logOut,
   };
 }

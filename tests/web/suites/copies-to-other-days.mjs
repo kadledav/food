@@ -2,38 +2,18 @@
 
 import assert from 'node:assert/strict';
 
+import { openLunch } from '../lib/diary.mjs';
 import { day, sleep, untilTrue } from '../lib/time.mjs';
-import { start, item, newKey } from '../lib/world.mjs';
+import { start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, entries, settled, fresh, button, text, reads } = await start({
+const { page, network, test, end, api, entries, addEntry, settled, fresh, button, dialogButton, reads, openEntry } = await start({
   serviceWorkers: 'allow',
   beforeEach: 'startOver',
 });
 
-const EAT = /\/eat$/;
-const ENTRY = /^\/api\/entries\/\d+/;
 const COPY = /^\/api\/entries\/\d+\/copy$/;
-const ENTRIES = /^\/api\/entries$/;
 
-const openEntry = async (id) => {
-  await page.goto(network.url + '/#/x');
-  await page.goto(network.url + `/#/zaznam/${day()}/${id}`);
-  await page.getByRole('heading', { name: 'Příště bez focení' }).waitFor();
-};
-
-const mk = async () => {
-  const e = await api('POST', '/entries', {
-    key: newKey(),
-    date: day(),
-    time: '12:10',
-    meal: 'lunch',
-    title: 'Kuře s rýží',
-    flags: ['fried'],
-    items: [item('kuře', 150, 200, 40, 0, 3.3, 6.1), item('rýže', 180, 235, 5, 50, 1, 2)],
-  });
-  await openEntry(e.id);
-  return e;
-};
+const mk = () => openLunch({ addEntry, openEntry });
 
 const pickDays = async (...ds) => {
   await button('Na jiné dny').click();
@@ -45,13 +25,11 @@ const pickDays = async (...ds) => {
       .last();
     await b.click();
   }
-  await page.locator('dialog').getByRole('button', { name: 'Zapsat', exact: true }).click();
+  await dialogButton('Zapsat').click();
   await page.locator('dialog').waitFor({ state: 'detached' });
 };
 
 const counts = async () => (await Promise.all([-2, -1, 1].map(async (d) => (await entries(d)).length))).join();
-
-const copied = () => text('.copied');
 
 await test('copies: three days, once each, said and undone', async () => {
   await mk();
@@ -118,7 +96,7 @@ await test('copies: undo while it is on its way', async () => {
 });
 
 await test('copies: offline, reload, then once', async () => {
-  const e = await mk();
+  await mk();
   network.down = true;
   await pickDays(-2, -1);
   await reads(/Zapíše se na 2 dny/, '.copied');

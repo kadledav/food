@@ -46,3 +46,18 @@ export async function addLongDiary({ api, addPhotoEntry, analysed, changeProfile
     await addTrouble(failed.id, { key: newKey() });
   }
 }
+
+/** `MEALS` on each of the nine days before today, and the first three of them today with photos. */
+export async function addUsualMeals({ api, addPhotoEntry }) {
+  for (let ago = 1; ago <= 9; ago++) {
+    for (const { time, meal, title, flags = [], items } of MEALS) await api('POST', '/entries', { key: newKey(), date: day(-ago), time, meal, title, flags, items });
+  }
+  for (const each of MEALS.slice(0, 3)) await addPhotoEntry(each);
+}
+
+/** A lunch of today with two items, shown on the screen. */
+export async function openLunch({ addEntry, openEntry }) {
+  const lunch = await addEntry(0, '12:10', 'lunch', 'Kuře s rýží', [item('kuře', 150, 200, 40, 0, 3.3, 6.1), item('rýže', 180, 235, 5, 50, 1, 2)], ['fried']);
+  await openEntry(lunch.id);
+  return lunch;
+}

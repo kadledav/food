@@ -55,11 +55,11 @@ await test('deleted while a correction is late: stays deleted', async () => {
   const late = network.rule('PUT', PUT, 'late', 1, 2500);
   await button('Opravit', { exact: true }).click();
   await page.locator('#weight').fill('77');
-  await page.getByRole('dialog').getByRole('button', { name: 'Uložit' }).click();
+  await dialogButton('Uložit').click();
   await until(async () => assert.equal(late.hits, 1));
   await page.keyboard.press('Escape');
   await button('Opravit', { exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Smazat' }).click();
+  await dialogButton('Smazat').click();
   await page.getByRole('dialog').waitFor({ state: 'detached' });
   await none();
   await sleep(3000);
@@ -80,7 +80,7 @@ await test('the own late one is replaced without a question, a deleted one is as
   await api('DELETE', '/weights/' + day(-1));
   await button('Opravit', { exact: true }).click();
   await page.locator('#weight').fill('76,4');
-  await page.getByRole('dialog').getByRole('button', { name: 'Uložit' }).click();
+  await dialogButton('Uložit').click();
   await page.getByText('Uložit 76,4 kg?').waitFor();
   await button('Ano, uložit').click();
   await until(async () => assert.equal(await kgs(-1), '76.4'));
@@ -93,7 +93,7 @@ await test('a weight tried and thrown away makes no takeback; the words count we
   network.rule('PUT', /\/weights\//, 'lose', 9);
   await button('Zapsat váhu').click();
   await page.locator('#weight').fill('70,2');
-  await page.getByRole('dialog').getByRole('button', { name: 'Uložit' }).click();
+  await dialogButton('Uložit').click();
   await page.getByText('Váha čeká v telefonu').waitFor();
   network.down = true;
   await go('/');

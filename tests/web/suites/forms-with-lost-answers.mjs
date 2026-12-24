@@ -2,21 +2,20 @@
 
 import assert from 'node:assert/strict';
 
+import { openLunch } from '../lib/diary.mjs';
 import { day, untilTrue } from '../lib/time.mjs';
-import { start, item, newKey } from '../lib/world.mjs';
+import { start } from '../lib/world.mjs';
 
-const { browser, page, network, test, end, api, entries, settled, fresh, button } = await start({
-  serviceWorkers: 'allow',
-  beforeEach: 'startOver',
-});
+const { browser, page, network, test, end, api, entries, addEntry, settled, fresh, button, dialogButton, openEntry } =
+  await start({
+    serviceWorkers: 'allow',
+    beforeEach: 'startOver',
+  });
 
-const EAT = /\/eat$/;
 const ENTRY = /^\/api\/entries\/\d+/;
-const COPY = /^\/api\/entries\/\d+\/copy$/;
-const ENTRIES = /^\/api\/entries$/;
 const PROFILE = /^\/api\/profile$/;
 const FOODS = /^\/api\/foods/;
-const MEALS_ = /^\/api\/meals/;
+const OWN_MEALS = /^\/api\/meals/;
 const USERS = /^\/api\/users/;
 const saveBtn = () => button('Uložit', { exact: true });
 /** Until an error like that stands somewhere on the page. */
@@ -25,25 +24,7 @@ const err = (pattern) =>
     (await page.locator('.error').allInnerTexts()).some((said) => pattern.test(said.replace(/\u00a0/g, ' '))),
   );
 
-const openEntry = async (id) => {
-  await page.goto(network.url + '/#/x');
-  await page.goto(network.url + `/#/zaznam/${day()}/${id}`);
-  await page.getByRole('heading', { name: 'Příště bez focení' }).waitFor();
-};
-
-const mk = async () => {
-  const e = await api('POST', '/entries', {
-    key: newKey(),
-    date: day(),
-    time: '12:10',
-    meal: 'lunch',
-    title: 'Kuře s rýží',
-    flags: ['fried'],
-    items: [item('kuře', 150, 200, 40, 0, 3.3, 6.1), item('rýže', 180, 235, 5, 50, 1, 2)],
-  });
-  await openEntry(e.id);
-  return e;
-};
+const mk = () => openLunch({ addEntry, openEntry });
 
 await test('entry editor: lost, then saved', async () => {
   const e = await mk();
@@ -193,7 +174,7 @@ await test('food: new, lost, another name and value: still one', async () => {
   assert.equal(x[0].per_100.fat, 16);
 });
 
-await test('food: new, lost, reload, the same again', async () => {
+await test('food: new, lost, reload, the same again; a name that is taken; a change lost; changed elsewhere', async () => {
   await newFood('Jogurt', '3');
   network.rule('POST', FOODS, 'lose', 9);
   await saveBtn().click();
@@ -204,16 +185,12 @@ await test('food: new, lost, reload, the same again', async () => {
   await saveBtn().click();
   await page.waitForURL(/potraviny$/);
   assert.equal((await foods('Jogurt')).length, 1);
-});
 
-await test('food: a name that is taken is still said', async () => {
   await newFood('Jogurt', '9');
   await saveBtn().click();
   await err(/už máš/);
   await page.reload();
-});
 
-await test('food: change, lost, then saved; changed elsewhere', async () => {
   const [f] = await foods('Jogurt');
   await page.goto(network.url + '/#/potraviny/' + f.id);
   await page.getByLabel('Bílkoviny (g)').fill('4,4');
@@ -240,17 +217,16 @@ await test('food: change, lost, then saved; changed elsewhere', async () => {
   await saveBtn().click();
   await page.waitForURL(/potraviny$/);
   assert.equal((await foods('Jogurt'))[0].per_100.protein, 5);
-  await saveBtn().count();
 });
 
-await test('own meal: lost, sheet closed, another name: one meal', async () => {
+await test('own meal: lost, sheet closed, another name: one meal; its change lost', async () => {
   await mk();
   const keep = async (n) => {
     await button('Mezi moje jídla').click();
     await page.locator('#own-title').fill(n);
-    await page.locator('dialog').getByRole('button', { name: 'Uložit' }).click();
+    await dialogButton('Uložit').click();
   };
-  network.rule('POST', MEALS_, 'lose', 9);
+  network.rule('POST', OWN_MEALS, 'lose', 9);
   await keep('Oběd A');
   await err(/neodpovídá/);
   network.clear();
@@ -263,7 +239,7 @@ await test('own meal: lost, sheet closed, another name: one meal', async () => {
     ['Oběd B'],
   );
   await settled();
-  network.rule('POST', MEALS_, 'lose', 9);
+  network.rule('POST', OWN_MEALS, 'lose', 9);
   await keep('Oběd C');
   await err(/neodpovídá/);
   network.clear();
@@ -275,23 +251,21 @@ await test('own meal: lost, sheet closed, another name: one meal', async () => {
     m.map((x) => x.title),
     ['Oběd B', 'Oběd C'],
   );
-});
 
-await test('own meal: change, lost, then saved; changed elsewhere', async () => {
-  const [m] = await api('GET', '/meals');
+  const [first] = await api('GET', '/meals');
   await fresh();
   await page.goto(network.url + '/#/znovu');
   await settled();
-  await page.goto(network.url + '/#/moje/' + m.id);
+  await page.goto(network.url + '/#/moje/' + first.id);
   await settled();
   await page.getByLabel('Název jídla').fill('Oběd D');
-  network.rule('PUT', MEALS_, 'lose', 9);
+  network.rule('PUT', OWN_MEALS, 'lose', 9);
   await saveBtn().click();
   await err(/neodpovídá/);
   network.clear();
   await saveBtn().click();
   await page.waitForURL(/znovu$/);
-  assert.equal((await api('GET', '/meals')).find((x) => x.id === m.id).title, 'Oběd D');
+  assert.equal((await api('GET', '/meals')).find((x) => x.id === first.id).title, 'Oběd D');
 });
 
 await test('account: lost, then there once and with the new password', async () => {
@@ -300,7 +274,7 @@ await test('account: lost, then there once and with the new password', async () 
   await page.locator('#account-name').fill('petra');
   await page.locator('#account-password').fill('zkusebni-heslo-7');
   network.rule('POST', USERS, 'lose', 9);
-  const add = () => page.locator('dialog').getByRole('button', { name: 'Přidat účet' }).click();
+  const add = () => dialogButton('Přidat účet').click();
   await add();
   await err(/neodpovídá/);
   network.clear();
@@ -309,18 +283,18 @@ await test('account: lost, then there once and with the new password', async () 
   await page.getByText('Účet petra je založený.').waitFor();
   assert.equal((await api('GET', '/users')).length, 2);
   const o = await browser.newContext();
-  const r = await o.request.post('http://127.0.0.1:8186/api/login', { data: { name: 'petra', password: 'zkusebni-heslo-8' } });
+  const r = await o.request.post(`${network.url}/api/login`, { data: { name: 'petra', password: 'zkusebni-heslo-8' } });
   assert.equal(r.status(), 204);
   network.rule('PUT', USERS, 'lose', 9);
   await button('Zablokovat').click();
-  await page.locator('dialog').getByRole('button', { name: 'Zablokovat' }).click();
+  await dialogButton('Zablokovat').click();
   await page
     .getByText(/Server neodpovídá/)
     .first()
     .waitFor();
   network.clear();
   await button('Zablokovat').click();
-  await page.locator('dialog').getByRole('button', { name: 'Zablokovat' }).click();
+  await dialogButton('Zablokovat').click();
   await page.getByText('Účet petra je zablokovaný.').waitFor();
   await o.close();
 });

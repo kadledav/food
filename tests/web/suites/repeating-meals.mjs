@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { addUsualMeals } from '../lib/diary.mjs';
 import { day, sleep } from '../lib/time.mjs';
-import { start, item } from '../lib/world.mjs';
+import { item, start } from '../lib/world.mjs';
 
 const {
   context,
@@ -22,6 +22,7 @@ const {
   startOver,
   button,
   link,
+  dialogButton,
   text,
 } = await start({ serviceWorkers: 'allow' });
 
@@ -67,7 +68,7 @@ await test('entry: keep as own, rename, delete', async () => {
   await button('Mezi moje jídla').click();
   await settled();
   await page.locator('#own-title').fill('Ranní kaše');
-  await page.getByRole('dialog').getByRole('button', { name: 'Uložit' }).click();
+  await dialogButton('Uložit').click();
   await settled();
   assert.equal((await api('GET', '/meals'))[0].title, 'Ranní kaše');
   await go('/znovu');
@@ -93,7 +94,7 @@ await test('entry: leftovers for tomorrow, more days, undo', async () => {
   await settled();
   await button('Zbylo na zítra').click();
   await settled();
-  await page.locator('dialog').getByRole('button', { name: 'půlka porce' }).click();
+  await dialogButton('půlka porce').click();
   await page.getByText('Zapsáno na zítřek').waitFor();
   await settled();
   let z = await api('GET', '/days/' + day(1));
@@ -114,7 +115,7 @@ await test('entry: leftovers for tomorrow, more days, undo', async () => {
   const k = await days.count();
   await days.nth(k - 3).click();
   await days.nth(k - 5).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Zapsat', exact: true }).click();
+  await dialogButton('Zapsat').click();
   await page.getByText(/Zapsáno na 3/).waitFor();
   await button('Vrátit').click();
   await page.getByText('Vráceno.').waitFor();

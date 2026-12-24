@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict';
 
 import { day, sleep, until } from '../lib/time.mjs';
-import { start, engine, item, newKey } from '../lib/world.mjs';
+import { engine, item, newKey, start } from '../lib/world.mjs';
 
-const { page, test, end, api, entries, wipe, settled, go, button, link, text } = await start();
+const { page, test, end, api, entries, wipe, settled, go, button, link, dialogButton, text } = await start();
 
 const blur = () => page.evaluate(() => document.activeElement.blur());
 
@@ -170,7 +170,7 @@ await test('a field that the page has entered itself: the first tap rewrites', a
   {
     await button('Zapsat váhu').click();
     await page.locator('#weight').fill('65,4');
-    await page.locator('dialog').getByRole('button', { name: 'Uložit' }).click();
+    await dialogButton('Uložit').click();
     await until(async () => assert.equal(await page.locator('dialog').count(), 0));
   }
   await page.getByText('Všechna vážení').click();
