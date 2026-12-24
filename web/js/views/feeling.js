@@ -11,6 +11,7 @@ import { tryAgain } from '../queue.js';
 import { Changed } from '../saved.js';
 import { markMeal, removeTrouble, rewriteTrouble, strengthName, STRENGTHS, TROUBLE, troubleOf, troubleOnWay, unmarkMeal } from '../troubles.js';
 import { writeTrouble } from '../written.js';
+import { sayWhenToCall, whenToCall } from './calling.js';
 
 const NOTE_CHARS = 200;
 const HOURS = [0, 1, 2, 3, 4, 6, 12, 24];
@@ -58,7 +59,8 @@ export function feeling() {
         // A refused one is put right by what is under it.
         way.state !== 'refused' && h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => tryAgain(way.key) }, 'Zkusit znovu')),
       ],
-      chips('Jak moc', 'strength', STRENGTHS, strength, (value) => say({ strength: value })),
+      chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { sayWhenToCall(value); return say({ strength: value }); }),
+      whenToCall(strength),
       chips('Za jak dlouho po jídle', 'hours', possible.map((one) => [one, hoursName(one)]), hours, (value) => say({ hours: value })),
       note && h('p', { class: 'feeling-note' }, note),
       h('p', {}, h('button', { type: 'button', class: 'link', 'data-focus': 'feeling-note', onclick: () => askNote(note, (text) => say({ note: text })) }, note ? 'Upravit poznámku' : 'Přidat poznámku')),
@@ -96,8 +98,8 @@ export async function askTrouble(date, stored = null, refused = null) {
   const day = h('input', { type: 'date', id: 'trouble-date', value: start.date, required: true, min: '2000-01-01', max: today });
   const time = h('input', { type: 'time', id: 'trouble-time', value: start.time, required: true });
   const note = noteField(before?.note ?? '');
-  const levels = h('div', {});
-  const draw = () => fill(levels, chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { strength = value; draw(); }));
+  const levels = h('div', { class: 'part' });
+  const draw = () => fill(levels, chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { strength = value; sayWhenToCall(value); draw(); }), whenToCall(strength));
   draw();
   await sheet(before ? 'Upravit potíže' : 'Není mi po jídle dobře', (close) => {
     const save = async () => {
@@ -126,6 +128,9 @@ export async function askTrouble(date, stored = null, refused = null) {
   return changed;
 }
 
+/** Is it less than a day ago? What to do then is no help for the past. */
+const isRecent = (trouble) => Date.now() - momentMs(trouble) < 24 * 3_600_000;
+
 /** A trouble without a meal in the list of its day; `changed` is called when it was edited. */
 export const troubleRow = (trouble, changed) => h('li', {}, h('button', {
   type: 'button', class: 'meal', 'data-focus': `trouble-${trouble.id}`,
@@ -133,4 +138,4 @@ export const troubleRow = (trouble, changed) => h('li', {}, h('button', {
 },
 h('span', { class: 'thumbnail' }, icon('feeling')),
 h('span', { class: 'meal-text' }, h('strong', { class: 'meal-title' }, TROUBLE), troubleWords(trouble) && h('span', {}, troubleWords(trouble))),
-h('span', { class: 'meal-side' }, h('time', {}, clock(trouble.time)))));
+h('span', { class: 'meal-side' }, h('time', {}, clock(trouble.time)))), isRecent(trouble) && whenToCall(trouble.strength));
