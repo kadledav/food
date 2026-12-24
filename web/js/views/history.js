@@ -1,39 +1,23 @@
 // Questions of the last 30 days.
 
-import * as api from '../api.js';
+import { ApiError } from '../api.js';
 import { confirmed, fill, h, icon, notice } from '../dom.js';
 import { momentOf, said } from '../format.js';
 import { questionTitle, status, thumbnail } from '../parts.js';
 import * as questions from '../questions.js';
+import { refreshing } from '../refresh.js';
 
-/** The server gives this many at once. */
-const PAGE = 20;
-
-export async function history({ session }) {
+export async function history({ session, signal }) {
   const { today } = session();
-  let shown;
-  let more = false;
   let offline = false;
-  try {
-    shown = await api.questions();
-    more = shown.length === PAGE;
-  } catch (problem) {
-    if (!(problem instanceof api.ApiError) || !problem.passing) throw problem;
-    shown = questions.allKnown();
-    offline = true;
-  }
-
   const list = h('div', { class: 'history-list' });
-  const load = async () => {
-    const older = await api.questions(shown.at(-1)?.id);
-    shown = [...shown, ...older];
-    more = older.length === PAGE;
+  const older = async () => {
+    await questions.loadOlder();
     draw();
   };
   const remove = async (question) => {
     if (!await confirmed('Smazat dotaz?', `${questionTitle(question)} zmizí${question.analysis.photo ? ' i s fotkou' : ''}. Co je zapsané v jídelníčku, zůstane.`, 'Smazat', 'Nechat')) return;
-    await questions.remove(question.id).catch((problem) => { if (problem.status !== 404) throw problem; });
-    shown = shown.filter(({ id }) => id !== question.id);
+    await questions.remove(question.id);
     draw();
     notice('Dotaz je smazaný.');
   };
@@ -54,11 +38,32 @@ export async function history({ session }) {
       h('button', { type: 'button', class: 'past-remove', 'aria-label': `Smazat dotaz ${questionTitle(question)}`, onclick: () => remove(question) }, icon('remove')));
   };
 
-  const draw = () => fill(list,
-    offline && status('missing', 'Bez signálu. Tohle jsou jen poslední odpovědi.'),
-    shown.length > 0 ? h('ul', {}, shown.map(row)) : h('p', { class: 'empty' }, 'Zatím žádný dotaz.'),
-    more && h('button', { type: 'button', onclick: load }, 'Starší dotazy'));
+  let drawn = '';
+  const draw = () => {
+    const past = questions.knownPast();
+    const shape = JSON.stringify([past, offline]);
+    if (shape === drawn) return;
+    drawn = shape;
+    fill(list,
+      offline && status('missing', 'Bez signálu. Tohle je, co telefon zná z minula.'),
+      past.list.length > 0 ? h('ul', {}, past.list.map(row)) : h('p', { class: 'empty' }, 'Zatím žádný dotaz.'),
+      past.more && !offline && h('button', { type: 'button', onclick: older }, 'Starší dotazy'));
+  };
+  const load = async () => {
+    try {
+      await questions.loadPast();
+      offline = false;
+    } catch (problem) {
+      if (!(problem instanceof ApiError) || !problem.passing) throw problem;
+      offline = true;
+    }
+    if (!signal.aborted) draw();
+    return offline ? 'offline' : 'settled';
+  };
+  // What is known already is shown at once, so the way back leads to the same place.
+  if (questions.knownPast().list.length === 0) await load();
   draw();
+  refreshing(load, signal)();
   return h('section', { class: 'history' },
     h('h1', {}, 'Minulé dotazy'),
     h('p', { class: 'hint' }, 'Po 30 dnech se smažou samy.'),

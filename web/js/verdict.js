@@ -2,7 +2,7 @@
 // only the words around them are chosen here.
 
 import { h, icon } from './dom.js';
-import { roundedReason, tied } from './format.js';
+import { grams, plural, roundedReason, tied } from './format.js';
 
 /** Before eating: "Můžu tohle?" */
 const ADVICE = { ok: 'V\u00a0pohodě', careful: 'Opatrně', avoid: 'Radši ne' };
@@ -23,7 +23,7 @@ const FLAGS = {
 };
 
 function diaryWord({ verdict: { level, causes } }) {
-  const byFat = causes.includes('meal') || causes.includes('day');
+  const byFat = ['meal', 'meal_so_far', 'day'].some((cause) => causes.includes(cause));
   if (level !== 'careful' || byFat) return DIARY[level];
   return causes.includes('flags') ? UNGENTLE : UNSURE;
 }
@@ -36,9 +36,15 @@ const short = (level, word, rest) => h('span', { class: `verdict short ${level}`
 /** One line for the day: the grams stand next to it. */
 export const shortVerdict = (entry) => short(entry.verdict.level, diaryWord(entry), flagNames(entry.flags));
 
+/** In a few words, when neither the part that fits nor the flags say it. */
+const CAUSES = { meal: 'dost\u00a0tuku', meal_so_far: 'dost\u00a0tuku s\u00a0tím, co\u00a0už\u00a0bylo', day: 'na\u00a0dnešek moc\u00a0tuku', unknown_flags: 'neví\u00a0se, jestli je šetrné' };
+const why = ({ level, causes, portion }, flags) => shortFitting(portion) || flagNames(flags)
+  || (level !== 'ok' && causes.map((cause) => CAUSES[cause]).filter(Boolean).slice(0, 1).map((text) => `, ${text}`).join('')) || '';
+
 /** One line for a menu: how much of it would fit, or what else is wrong. */
-export const shortAdvice = ({ verdict: { level, portion }, flags }) => (
-  short(level, ADVICE[level], shortFitting(portion) || flagNames(flags)));
+export const shortAdvice = ({ verdict, flags }) => short(verdict.level, ADVICE[verdict.level], why(verdict, flags));
+/** The answer in one sentence, for a screen reader. */
+export const saidAdvice = ({ verdict }) => `${ADVICE[verdict.level]}. ${whole(verdict.reason)}`;
 
 const whole = (reason) => tied(roundedReason(reason));
 /** Why not, null when nothing speaks against it: then it says only the grams. */
@@ -50,10 +56,34 @@ const reasoned = (verdict, word) => h('p', { class: `verdict ${verdict.level}` }
 /** The word and the whole reason. */
 export const fullVerdict = (entry) => reasoned(entry.verdict, diaryWord(entry));
 
-/** The answer to "Můžu tohle?", readable at arm's length. */
-export const advice = ({ verdict }) => h('div', { class: `advice ${verdict.level}` },
-  h('p', { class: 'advice-word' }, icon(verdict.level), h('strong', {}, ADVICE[verdict.level])),
+const inLarge = ({ verdict }, word) => h('div', { class: `advice ${verdict.level}` },
+  h('p', { class: 'advice-word' }, icon(verdict.level), h('strong', {}, word)),
   reasonOf(verdict) && h('p', {}, reasonOf(verdict)));
+
+/** The answer to "Můžu tohle?", readable at arm's length. */
+export const advice = (dish) => inLarge(dish, ADVICE[dish.verdict.level]);
+/** The same place once the dish was eaten. */
+export const eatenAdvice = (dish) => inLarge(dish, diaryWord(dish));
+
+const TO_MEAL = {
+  breakfast: 'ke\u00a0snídani', morning_snack: 'k\u00a0dopolední svačině', lunch: 'k\u00a0obědu',
+  afternoon_snack: 'k\u00a0odpolední svačině', dinner: 'k\u00a0večeři', late_snack: 'k\u00a0pozdní svačině',
+};
+const withoutValues = (count) => (count === 1 ? 'je zapsané i\u00a0jídlo' : `${count < 5 ? 'jsou zapsaná' : 'je zapsáno'} i\u00a0${plural(count, '', 'jídla', 'jídel')}`);
+/**
+ * What was eaten at the same meal before, null when nothing. Only the number:
+ * what it means for the dish says the verdict.
+ */
+export function mealSoFar({ meal_so_far: before }, past = false) {
+  if (!before) return null;
+  const { meal, fat_high: fat, missing } = before;
+  const to = TO_MEAL[meal];
+  const start = `${to[0].toUpperCase()}${to.slice(1)}`;
+  return [
+    fat > 0 && `${start} ${past ? 'už bylo' : 'už máš'} ${grams(fat)} tuku.`,
+    missing > 0 && `${start} ${withoutValues(missing)} bez hodnot, tuku může být víc.`,
+  ].filter(Boolean).join(' ') || null;
+}
 
 const PARTS = [
   [1.4, 'vejde', 'porce a\u00a0půl', 'asi porce a\u00a0půl'],

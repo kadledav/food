@@ -5,25 +5,19 @@ import { rememberPortion, scaled } from './portion.js';
 
 /**
  * `question` is {id, revision}, `dish` the chosen one as it was shown, `factor`
- * the part of its portion. Resolves to the entry.
+ * the part of its portion. Resolves to the entry. Its portion may be another
+ * one: the dish was already written from another phone.
  */
-export async function eat({ key, question, dish, factor, moment }) {
-  const { title, flags } = dish;
-  const food = { title, flags, portion: factor, items: scaled(dish.items, factor) };
-  let entry;
-  try {
-    entry = await api.eatDish(question.id, dish.position, { revision: question.revision, ...moment });
-    // A later revision: an earlier try has done the rest, only its answer was lost.
-    if (factor === 1 || entry.revision > 1) return entry;
-  } catch (problem) {
-    if (problem.status !== 404 && !(problem instanceof api.Conflict)) throw problem;
-    // The question was deleted or analysed again meanwhile. What was chosen
-    // from the older answer is still what was eaten.
-  }
-  if (entry) {
-    const { id, revision, date, time, meal } = entry;
-    entry = await api.changeEntry(id, { revision, date, time, meal, ...food });
-  } else entry = await api.addEntry({ key, ...moment, ...food });
+export async function eat({ key, question, dish, factor, moment }, cancel) {
+  const { title, flags, position, items } = dish;
+  const entry = await api.eatDish(question.id, position, { key, revision: question.revision, portion: factor, ...moment }, cancel)
+    .catch((problem) => {
+      if (problem.status !== 404 && !(problem instanceof api.Conflict)) throw problem;
+      // The question was deleted or analysed again meanwhile. What was chosen
+      // from the older answer is still what was eaten. The key is the same, so
+      // the server gives back what an earlier try has written.
+      return api.addEntry({ key, title, flags, portion: factor, items: scaled(items, factor), ...moment }, cancel);
+    });
   rememberPortion(entry, dish);
   return entry;
 }

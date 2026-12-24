@@ -1,9 +1,10 @@
 // Who is logged in, which screen is shown and what happens when one fails.
 
 import * as api from './api.js';
-import { forgetAll, remember, remembered } from './device.js';
+import { forgetOthers, remember, rememberFor, remembered } from './device.js';
 import * as diary from './diary.js';
 import { closeSheets, h, notice } from './dom.js';
+import { portionName, isSame } from './portion.js';
 import { now } from './format.js';
 import * as questions from './questions.js';
 import { queue, startSending, stopSending } from './queue.js';
@@ -14,7 +15,7 @@ import { entry } from './views/entry.js';
 import { history as pastQuestions } from './views/history.js';
 import { question } from './views/question.js';
 import { settings } from './views/settings.js';
-import './viewport.js';
+import { watchBar } from './viewport.js';
 
 const ROUTES = [
   [/^den\/(\d{4}-\d\d-\d\d)$/, ([date], context) => day({ date, ...context })],
@@ -53,6 +54,11 @@ async function show(make, where = null) {
     content = await make(signal);
   } catch (problem) {
     if (signal.aborted) return;
+    if (problem instanceof api.OtherUser) {
+      await check();
+      if (!signal.aborted) await route();
+      return;
+    }
     if (problem instanceof api.LoginNeeded) {
       await lost();
       return;
@@ -64,6 +70,7 @@ async function show(make, where = null) {
   // A photo that is not written down yet stays over any screen.
   closeSheets('.capture');
   screen.replaceChildren(content);
+  watchBar(screen.querySelector('.bar'));
   if (!document.querySelector('dialog[open]')) screen.focus({ preventScroll: true });
   scrollTo({ top: scrolled.get(where) ?? 0, behavior: 'instant' });
 }
@@ -79,6 +86,8 @@ function failed(problem) {
 
 function route() {
   if (!session) return Promise.resolve();
+  // The way back may come sooner than the next look at the clock.
+  turnDay();
   const where = address();
   // Only lists are long; an entry and an answer always start at the top.
   if (/^(zaznam|dotaz)\//.test(where)) scrolled.delete(where);
@@ -104,25 +113,37 @@ async function moved() {
 function forgetPerson() {
   diary.forget();
   questions.forget();
-  forgetAll();
+  forgetOthers();
+}
+
+/** Whose things the page still knows; outlives the session. */
+let known = null;
+/** From now on the page is for this person, or for nobody until the server says for whom. */
+function use(next) {
+  const user = next?.user.id ?? null;
+  session = next;
+  api.actFor(user);
+  rememberFor(user);
+  if (user === null) return;
+  if (known !== null && known !== user) forgetPerson();
+  known = user;
 }
 
 /** Follows what the server says about the login. */
 async function follow(state) {
   if (state.state !== 'in') {
     expired ||= session !== null;
-    session = null;
+    use(null);
     stopSending();
     forgetPerson();
     await show(() => (state.state === 'setup' ? firstAccount(begin) : login(begin, { expired })));
     return;
   }
   const same = session?.user.id === state.user.id && session.analyses.available === state.analyses.available;
-  if (session && session.user.id !== state.user.id) forgetPerson();
   expired = false;
   // The day of the phone is the one the person lives in; its zone may be
   // ahead of the server's.
-  session = { ...state, today: session?.today ?? now().date };
+  use({ ...state, today: session?.today ?? now().date });
   startSending(state.user.id);
   if (!remembered('chosen') && await chooseDiet()) return;
   remember('session', session);
@@ -146,7 +167,7 @@ async function chooseDiet() {
 
 /** After a login, a logout and at the first start: nothing is known. */
 function begin() {
-  session = null;
+  use(null);
   shownAddress = null;
   return check();
 }
@@ -164,11 +185,17 @@ function leave() {
   return begin();
 }
 
+let checks = 0;
 /** Asks who is logged in and follows the answer. */
 async function check() {
+  checks += 1;
+  const turn = checks;
   try {
-    await follow(await api.session());
+    const state = await api.session();
+    // An answer that was overtaken may be about the login before.
+    if (turn === checks) await follow(state);
   } catch (problem) {
+    if (turn !== checks) return;
     if (problem instanceof api.LoginNeeded) await lost();
     // Without a signal the last known state stays; the screen says so.
     else if (shownAddress === null || !problem.passing) await show(() => { throw problem; });
@@ -182,7 +209,7 @@ function start() {
     return;
   }
   // The camera is ready at once, also where the server cannot be reached.
-  session = { ...last, today: now().date };
+  use({ ...last, today: now().date });
   diary.recall();
   questions.recall();
   startSending(last.user.id);
@@ -190,12 +217,17 @@ function start() {
   route().then(check);
 }
 
-/** Midnight comes also while the app is open. */
-function checkDay() {
+/** Midnight comes also while the app is open. True when it is another day than the last time. */
+function turnDay() {
   const { date } = now();
-  if (!session || session.today === date) return;
+  if (session.today === date) return false;
   session.today = date;
   document.dispatchEvent(new Event('newday'));
+  return true;
+}
+
+function checkDay() {
+  if (!session || !turnDay()) return;
   // Other screens may have something half written, and do not need it.
   if (shownAddress !== null && /^(den\/.*)?$/.test(shownAddress)) route();
 }
@@ -205,6 +237,11 @@ setInterval(checkDay, DAY_CHECK_MS);
 addEventListener('scroll', () => { if (shownAddress !== null) scrolled.set(shownAddress, scrollY); }, { passive: true });
 history.scrollRestoration = 'manual';
 queue.addEventListener('logout', () => check());
+// Another tab has logged somebody in or out: they share the login.
+addEventListener('storage', () => { if (session && remembered('session')?.user.id !== session.user.id) check(); });
+queue.addEventListener('sent', ({ detail: { job, result } }) => {
+  if (job.kind === 'dish' && !isSame(result.portion, job.factor)) notice(`Už to bylo zapsané z jiného telefonu: ${portionName(result.portion)}. Zůstalo to tak.`);
+});
 // Another device may have changed the password.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !session) return;
@@ -217,7 +254,9 @@ addEventListener('unhandledrejection', (event) => {
   const problem = event.reason;
   if (!(problem instanceof api.ApiError)) return;
   event.preventDefault();
-  if (problem instanceof api.LoginNeeded) lost();
+  // The one who is logged in now is let in, not asked for a password.
+  if (problem instanceof api.OtherUser) check();
+  else if (problem instanceof api.LoginNeeded) lost();
   else notice(problem.message);
 });
 

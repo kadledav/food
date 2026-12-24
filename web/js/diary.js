@@ -1,15 +1,20 @@
 // Days as the server knows them, with the latest state kept so that a screen
-// has something to show before the answer comes, or without a signal.
+// has something to show before the answer comes, or without a signal. What the
+// server has just confirmed is counted in at once.
 
 import * as api from './api.js';
 import { remember, remembered } from './device.js';
 import { addDays } from './format.js';
+import { queue } from './queue.js';
+import { withEntry, withoutEntry } from './reckoning.js';
 
 /** How many days back the strip goes. */
 const STRIP_DAYS = 28;
 
 const days = new Map();
 let strip = null;
+/** The day that the phone remembers. */
+let kept = null;
 /** Grows with every change made here. */
 let changes = 0;
 
@@ -17,13 +22,24 @@ let changes = 0;
 export function recall() {
   const last = remembered('day');
   // One kept by an older version of the app may lack something.
-  if (last?.meals) days.set(last.date, last);
+  if (last?.meals) keepDay(last);
   strip = remembered('strip');
 }
 
 export function forget() {
   days.clear();
   strip = null;
+  kept = null;
+}
+
+function keepDay(day) {
+  kept = day.date;
+  days.set(day.date, day);
+}
+
+function know(day) {
+  days.set(day.date, day);
+  if (day.date === kept) remember('day', day);
 }
 
 export const knownDay = (date) => days.get(date) ?? null;
@@ -33,8 +49,8 @@ export async function loadDay(date, today) {
   const day = await api.day(date);
   // Read before a change that ended meanwhile, so it may miss it.
   if (before !== changes) return loadDay(date, today);
-  days.set(date, day);
-  if (date === today) remember('day', day);
+  if (date === today) kept = today;
+  know(day);
   if (strip && day.diet) {
     const fresh = { date, fat_high: day.diet.eaten, missing: day.missing };
     strip.days = [...strip.days.filter((one) => one.date !== date), ...(day.entries.length ? [fresh] : [])];
@@ -55,13 +71,26 @@ export async function change(work) {
 }
 
 /** Puts an entry that the server has just confirmed among the known ones. */
-export function add(entry) {
+function add(entry) {
   changes += 1;
   const day = days.get(entry.date);
-  if (!day || day.entries.some(({ id }) => id === entry.id)) return;
-  day.entries = [...day.entries, entry].sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
-  if (entry.items.length === 0) day.missing += 1;
+  if (day && !day.entries.some(({ id }) => id === entry.id)) know(withEntry(day, entry));
 }
+
+function remove(id) {
+  changes += 1;
+  for (const day of days.values()) {
+    const entry = day.entries.find((one) => one.id === id);
+    if (entry) know(withoutEntry(day, entry));
+  }
+}
+
+queue.addEventListener('sent', ({ detail: { job, result } }) => { if (job.kind !== 'question') add(result); });
+queue.addEventListener('gone', ({ detail: { job } }) => {
+  if (job.entry) remove(job.entry.id);
+  // Nobody knows which one it was, so what is being read now may still have it.
+  else changes += 1;
+});
 
 /** The last days up to `today`: [{date, eaten, limit, missing}], `eaten` null without a record. */
 export function lastDays(today) {

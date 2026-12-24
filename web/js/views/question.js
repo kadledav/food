@@ -2,20 +2,22 @@
 
 import * as api from '../api.js';
 import * as diary from '../diary.js';
-import { confirmed, fill, h, icon, notice, sheet } from '../dom.js';
-import { brief, clock, grams, kcal, momentOf, now, said, tied } from '../format.js';
-import { balance, contents, fatRange, impact, questionTitle, status, thumbnail } from '../parts.js';
-import { PORTIONS, portionOf } from '../portion.js';
+import { announce, confirmed as asks, fill, h, icon, notice, sheet } from '../dom.js';
+import { brief, gramsLeft, kcal, momentOf, now, said, tied } from '../format.js';
+import { balance, contents, fatRange, impact, mostFat, questionTitle, status, thumbnail } from '../parts.js';
+import { isSame, portionChoices, portionName, scaled } from '../portion.js';
 import * as questions from '../questions.js';
-import { discard, queue, ready, send, tryAgain, unsent } from '../queue.js';
+import { discard, queue, ready, send, takeBack, tryAgain, unsent } from '../queue.js';
+import { withFood, withJobs } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
 import { unsentThumbnail } from '../unsent.js';
-import { advice, fitting, reasonOf, shortAdvice } from '../verdict.js';
+import { advice, eatenAdvice, fitting, mealSoFar, reasonOf, saidAdvice, shortAdvice, shortVerdict } from '../verdict.js';
 
 /** After this long the answer is reminded to be an old one. */
 const OLD_MS = 2 * 3_600_000;
-const PORTION_NAMES = { 0.5: 'půlka porce', 1: 'celá porce', 1.5: 'porce a\u00a0půl', 2: 'dvě porce' };
+/** A quick answer needs no word about the waiting. */
+const PATIENCE_MS = 1000;
 
 /** `name` is the number of the question, or its key until the server gives it one. */
 export async function question({ name, session, signal }) {
@@ -29,118 +31,175 @@ export async function question({ name, session, signal }) {
   if (id !== null && String(id) !== name) settleAddress();
   let shown = id === null ? null : questions.known(id) ?? await questions.load(id);
   let offline = false;
-  /** Entries made of the dishes, by their numbers; null for one that is gone. */
-  const eaten = new Map();
+  /** Is the shown answer about the present day? A remembered one may be older than the last meal. */
+  let confirmed = false;
+  let late = false;
+  /** Entries of other days made of the dishes, by their numbers. */
+  const elsewhere = new Map();
   /** Positions of the dishes with an open detail. */
   const open = new Set();
+  /** Positions of the dishes written while this screen is shown: these can be taken back without a question. */
+  const recent = new Set();
   /** The order of the first look, so that dishes do not jump under the finger. */
   let order = { revision: null, positions: [] };
 
   const top = h('header', { class: 'answer-top' });
   const answer = h('div', { class: 'answer-body' });
   const again = repeating(async (request) => {
-    changed(await questions.again(id, { revision: shown.revision, ...request }).catch(async (problem) => {
+    await questions.again(id, { revision: shown.revision, ...request }).catch(async (problem) => {
       if (!(problem instanceof api.Conflict)) throw problem;
       await refresh();
       throw new api.ApiError('Dotaz se mezitím změnil. Teď je tu nový stav, zkus to znovu.', problem.status);
-    }));
+    });
+    changed();
     scrollTo({ top: 0, behavior: 'instant' });
   });
   const end = h('p', { class: 'entry-remove' });
   const bar = h('nav', { class: 'bar answer-bar', 'aria-label': 'Co dál' });
   const element = h('article', { class: 'answer' }, top, answer, again.element, end, bar);
 
-  const isEaten = (dish) => dish.entry_id !== null && eaten.get(dish.entry_id) !== null;
-  const eating = (dish) => unsent('dish').find((one) => one.question.id === id && one.dish.position === dish.position);
+  // What this phone is just doing with a dish.
+  const about = (dish) => ({ kind, question: asked, dish: one }) => kind === 'dish' && asked.id === id && one.position === dish.position;
+  const eating = (dish) => unsent('dish').find(about(dish));
+  const returning = (dish) => unsent('takeback').find(({ what }) => about(dish)(what));
+  const isEaten = (dish) => dish.entry_id !== null && !returning(dish);
 
-  const eat = (dish) => sheet('Kolik si dáš?', (close) => {
-    const hint = dish.verdict && fitting(dish.verdict);
-    const choose = async (factor) => {
-      close();
-      if (isEaten(dish) || eating(dish)) return;
-      const { safe } = await send({
-        kind: 'dish', factor, moment: now(),
-        question: { id, revision: shown.revision },
-        dish: { position: dish.position, title: dish.title, flags: dish.flags, items: dish.items },
-      });
-      if (!safe) notice('Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se jídlo zapíše.');
-    };
-    return [
+  /** Today with all that waits in this phone, null when it is not known for sure. */
+  const present = () => {
+    const day = diary.knownDay(session().today);
+    return confirmed && day ? withJobs(day, unsent('meal', 'dish', 'takeback')).day : null;
+  };
+  const entryOf = ({ entry_id: entry }) => diary.knownDay(session().today)?.entries.find((one) => one.id === entry) ?? elsewhere.get(entry);
+
+  /** The dish as it was written, also when that is only on its way; else null. */
+  const written = (dish) => {
+    const waiting = eating(dish);
+    if (waiting) {
+      const items = scaled(dish.items, waiting.factor);
+      const [totals] = scaled([dish.totals], waiting.factor);
+      return { ...dish, items, totals, portion: waiting.factor, date: waiting.moment.date };
+    }
+    if (!isEaten(dish)) return null;
+    const entry = entryOf(dish);
+    return { ...dish, ...dish.written, ...(entry && { items: entry.items, date: entry.date }) };
+  };
+
+  const eat = async (dish) => {
+    let factor = null;
+    await sheet('Kolik si dáš?', (close) => [
       h('p', {}, h('strong', {}, tied(dish.title))),
-      hint && h('p', {}, hint),
+      dish.verdict && fitting(dish.verdict) && h('p', {}, fitting(dish.verdict)),
       h('div', { class: 'choices portions', role: 'group', 'aria-label': 'Porce' },
-        PORTIONS.map(([size, label]) => h('button', { type: 'button', 'aria-label': PORTION_NAMES[size], onclick: () => choose(size) }, label))),
+        portionChoices(dish.verdict?.portion).map(({ size, label, name: said }) => h('button', { type: 'button', 'aria-label': said, onclick: () => { factor = size; close(); } }, label))),
       h('button', { type: 'button', class: 'link', onclick: close }, 'Zrušit'),
-    ].filter(Boolean);
-  });
+    ].filter(Boolean));
+    if (factor === null || isEaten(dish) || eating(dish)) return;
+    recent.add(dish.position);
+    const { position, title, flags, items, totals, verdict } = dish;
+    const { safe } = await send({
+      kind: 'dish', factor, moment: now(), question: { id, revision: shown.revision }, dish: { position, title, flags, items, totals, verdict },
+    });
+    if (!safe) notice('Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se jídlo zapíše.');
+  };
 
   const undo = async (dish) => {
     const waiting = eating(dish);
     if (waiting) {
-      if (!await discard(waiting.key)) notice('Zrovna se to zapisuje, zkus to za chvilku.');
+      await discard(waiting.key);
       return;
     }
-    const entry = dish.entry_id;
-    await diary.change(() => api.removeEntry(entry)).catch((problem) => { if (problem.status !== 404) throw problem; });
-    eaten.set(entry, null);
-    changed(filled(dish.position, null));
+    if (!recent.has(dish.position)
+      && !await asks('Smazat z jídelníčku?', `${dish.title} zmizí ze zapsaných jídel. Dotaz zůstane.`, 'Smazat', 'Nechat')) return;
+    if (!isEaten(dish)) return;
+    await takeBack({ id: dish.entry_id }, { kind: 'dish', question: { id }, dish: { position: dish.position, title: dish.title, verdict: dish.whole ?? null } });
   };
+
+  /** What this phone or the server has done with the dish. */
+  const outcome = (mark, text, more, ...buttons) => h('div', { class: 'written' },
+    h('p', { role: 'status' }, icon(mark), h('span', {}, h('strong', {}, text), more && `, ${more}`)),
+    h('span', { class: 'written-actions' }, buttons));
+  const retry = ({ key, state, slow, problem }) => (state === 'refused' || slow || problem)
+    && h('button', { type: 'button', class: 'link', onclick: () => tryAgain(key) }, 'Zkusit znovu');
 
   /** The button that writes the dish down, or what became of it. */
   const choice = (dish) => {
     const waiting = eating(dish);
-    if (!waiting && !isEaten(dish)) {
-      if (questions.isWaiting(shown)) return null;
-      return h('button', { type: 'button', class: 'primary', 'data-focus': `eat-${dish.position}`, onclick: () => eat(dish) }, 'Dám si tohle');
+    const back = returning(dish);
+    const undoing = h('button', { type: 'button', class: 'link', 'data-focus': `undo-${dish.position}`, onclick: () => undo(dish) },
+      waiting || recent.has(dish.position) ? 'Vrátit' : 'Smazat');
+    if (waiting) {
+      const { state, problem, slow, factor } = waiting;
+      const text = state === 'refused' ? problem : problem || slow ? 'Zapíše se, až bude signál' : 'Zapisuje se';
+      return outcome('sending', text, portionName(factor), retry(waiting), undoing);
     }
-    const entry = eaten.get(dish.entry_id);
-    const portion = PORTION_NAMES[waiting ? waiting.factor : entry && portionOf(entry).factor];
-    const when = entry && !waiting ? said(entry, session().today) : null;
-    const text = waiting
-      ? { sending: 'Zapisuje se', waiting: waiting.problem ? 'Zapíše se, až bude signál' : 'Zapisuje se', refused: waiting.problem }[waiting.state]
-      : ['Zapsáno', when].filter(Boolean).join(' ');
-    return h('div', { class: 'written' },
-      h('p', { role: 'status' }, icon(waiting ? 'sending' : 'ok'), h('span', {}, h('strong', {}, text), portion && `, ${portion}`)),
-      h('span', { class: 'written-actions' },
-        waiting?.state === 'refused' && h('button', { type: 'button', class: 'link', onclick: () => tryAgain(waiting.key) }, 'Zkusit znovu'),
-        entry && !waiting && h('a', { class: 'button link', href: `#/zaznam/${entry.date}/${entry.id}` }, 'Upravit'),
-        h('button', { type: 'button', class: 'link', 'data-focus': `undo-${dish.position}`, onclick: () => undo(dish) }, 'Vrátit')));
+    if (back) {
+      const { state, problem, slow, entry } = back;
+      if (state === 'refused') return outcome('avoid', problem, null, retry(back));
+      if (!problem && !slow) return outcome('sending', 'Vrací se', null);
+      return outcome('sending', 'Vrátí se, až bude signál', !entry && 'jestli to server už má, se zatím neví', retry(back));
+    }
+    if (isEaten(dish)) {
+      const entry = entryOf(dish);
+      return outcome('ok', ['Zapsáno', entry && said(entry, session().today)].filter(Boolean).join(' '), portionName(dish.written.portion),
+        entry && h('a', { class: 'button link', href: `#/zaznam/${entry.date}/${entry.id}` }, 'Upravit'), undoing);
+    }
+    if (questions.isWaiting(shown)) return null;
+    return h('button', { type: 'button', class: 'primary', 'data-focus': `eat-${dish.position}`, onclick: () => eat(dish) }, 'Dám si tohle');
   };
 
   /** What the dish would do to the day; one that is written has done it. */
   const effect = (dish) => {
-    const { diet } = shown;
-    const done = isEaten(dish);
-    // What was written may be only a part of the dish.
-    const totals = (done && eaten.get(dish.entry_id)?.totals) || dish.totals;
-    const fat = totals.fat_high;
-    const after = done ? diet : { ...diet, eaten: diet.eaten + fat, left: Math.max(0, diet.limits.day - diet.eaten - fat) };
-    const { over, text, bound } = balance(after);
+    const done = written(dish);
+    const { totals } = done ?? dish;
+    const day = present();
+    const { limits } = shown.diet;
+    const fat = h('strong', {}, `${fatRange(totals, limits)} tuku`);
+    const part = !done && fitting(dish.verdict);
+    if (!day?.diet) {
+      return [
+        impact({ limits, eaten: limits.day, left: 0 }, 0, fat, offline ? 'Kolik dnes zbývá, teď zjistit nejde.' : 'Kolik dnes zbývá, se zjišťuje.'),
+        part && h('p', { class: 'fitting' }, part),
+      ];
+    }
+    if (done?.date && done.date !== day.date) {
+      const left = dish.after?.fat;
+      return h('div', { class: 'impact' }, h('p', {}, fat, left > 0 ? `ten den pak zbývalo ${gramsLeft(left)}.` : 'ten den pak už nezbývalo nic.'));
+    }
+    const { diet } = done ? day : withFood(day, dish);
+    const { over, text, bound } = balance(diet);
     const rest = done
       ? (over ? `dnes jsi ${bound}${text} přes limit` : `dnes zbývá ${bound}${text}`)
       : (over ? `pak budeš dnes ${bound}${text} přes limit` : `pak dnes zbude ${bound}${text}`);
-    const part = !done && fitting(dish.verdict);
     return [
-      impact(after, fat, h('strong', {}, `${fatRange(totals, diet.limits)} tuku`), `${rest}.`),
+      impact(diet, totals.fat_high, fat, `${rest}.`),
       part && h('p', { class: 'fitting' }, part),
     ];
   };
 
-  const tip = (dish) => dish.tip && h('p', { class: 'tip' }, h('strong', {}, 'Lehčí varianta: '), tied(dish.tip));
-  const consists = (dish) => contents(dish, shown.diet?.limits, dish.typical
-    ? 'Obvyklé hodnoty takového jídla, tahle porce může být jiná.'
-    : 'Hodnoty jsou odhad.');
-  const energy = (dish) => h('p', { class: 'answer-energy' }, h('strong', {}, kcal(dish.totals.kcal)), ` ${fatRange(dish.totals)} tuku`);
+  const tip = (dish) => !written(dish) && dish.tip && h('p', { class: 'tip' }, h('strong', {}, 'Lehčí varianta: '), tied(dish.tip));
+  const consists = (dish) => contents(written(dish) ?? dish, shown.diet?.limits, 'Hodnoty jsou odhad.');
+  const energy = ({ totals }) => h('p', { class: 'answer-energy' }, h('strong', {}, kcal(totals.kcal)), ` ${fatRange(totals)} tuku`);
+  const before = (verdict, past) => {
+    const text = verdict && confirmed && mealSoFar(verdict, past);
+    return text && h('p', { class: 'fitting' }, text);
+  };
 
-  const single = (dish) => [
-    dish.verdict ? advice(dish) : energy(dish),
-    dish.verdict && effect(dish),
-    tip(dish),
-    consists(dish),
-  ];
+  const single = (dish) => {
+    const done = written(dish);
+    return [
+      !dish.verdict ? energy(done ?? dish) : isEaten(dish) ? eatenAdvice(dish) : advice(dish),
+      dish.typical && !done && h('p', { class: 'hint' }, 'Obvyklé hodnoty takového jídla, tahle porce může být jiná.'),
+      before(dish.verdict, done !== null),
+      dish.verdict && effect(dish),
+      tip(dish),
+      consists(dish),
+    ];
+  };
 
   const row = (dish) => {
-    const { position, totals, verdict } = dish;
+    const { position, verdict } = dish;
+    const done = written(dish);
+    const { totals } = done ?? dish;
     const detail = h('div', { class: 'dish-detail', id: `dish-${position}`, hidden: !open.has(position) },
       verdict && [reasonOf(verdict) && h('p', {}, reasonOf(verdict)), effect(dish)],
       tip(dish),
@@ -157,11 +216,10 @@ export async function question({ name, session, signal }) {
     },
     h('span', { class: 'dish-text' },
       h('strong', { class: 'dish-title' }, tied(dish.title)),
-      verdict ? shortAdvice(dish) : h('span', { class: 'dish-fat' }, `${fatRange(totals)} tuku`),
-      (isEaten(dish) || eating(dish)) && h('span', { class: 'dish-written' }, isEaten(dish) ? 'Zapsáno' : 'Zapisuje se')),
+      !verdict ? h('span', { class: 'dish-fat' }, `${fatRange(totals)} tuku`) : isEaten(dish) ? shortVerdict(dish) : shortAdvice(dish),
+      done && h('span', { class: 'dish-written' }, isEaten(dish) ? 'Zapsáno' : 'Zapisuje se')),
     h('span', { class: 'dish-side' },
-      h('strong', {}, verdict ? grams(totals.fat_high, shown.diet.limits.meal) : kcal(totals.kcal), verdict && h('span', { class: 'visually-hidden' }, ' tuku')),
-      dish.typical && h('span', {}, 'obvykle')),
+      h('strong', {}, verdict ? mostFat(totals, shown.diet.limits.meal) : kcal(totals.kcal), verdict && h('span', { class: 'visually-hidden' }, ' tuku'))),
     icon('open'));
     return h('li', {}, button, detail);
   };
@@ -170,7 +228,8 @@ export async function question({ name, session, signal }) {
     const waiting = job();
     const at = momentOf(shown ? questions.askedAt(shown) : waiting.created);
     const many = shown?.dishes.length > 1;
-    const left = many && shown.diet && balance(shown.diet);
+    const day = many && present();
+    const left = day?.diet && balance(day.diet);
     fill(top,
       waiting ? unsentThumbnail(waiting) : thumbnail(shown),
       h('div', {},
@@ -183,34 +242,35 @@ export async function question({ name, session, signal }) {
   const remarks = () => {
     const { analysis, dishes } = shown;
     const known = dishes.length > 0;
-    const at = questions.askedAt(shown);
     return [
-      offline && status('missing', 'Bez signálu. Tohle je poslední známý stav.'),
+      offline && status('missing', confirmed ? 'Bez signálu. Tohle je poslední známý stav.' : 'Bez signálu. Tohle je starší odpověď, od té doby se den mohl změnit.'),
+      !offline && !confirmed && late && status('waiting', 'Ověřuje se, jestli odpověď ještě platí.'),
       questions.isWaiting(shown) && status('waiting', known ? 'Zjišťuje se znovu, zatím platí původní odpověď.' : 'Zjišťuje se. Můžeš to zavřít, odpověď najdeš na dnešku.'),
       analysis.state === 'failed' && status('missing', `${known ? 'Nový rozbor se nepovedl, platí původní odpověď.' : 'Bez odpovědi.'} ${analysis.failure.message}`),
-      known && shown.diet && Date.now() - at > OLD_MS
-        && status('waiting', `Dotaz je z ${clock(momentOf(at).time)}, zbývající tuk se počítá teď.`),
+      known && shown.diet && confirmed && !offline && Date.now() - questions.askedAt(shown) > OLD_MS
+        && status('waiting', 'Zbývající tuk se počítá k tomuhle okamžiku, ne k době dotazu.'),
     ];
   };
 
   /** Not sent yet: nothing is known but why. */
-  const drawUnsent = ({ key, state, problem }) => {
+  const drawUnsent = ({ key, state, problem, slow }) => {
     fill(answer,
-      status(state === 'refused' ? 'avoid' : 'sending', state === 'sending' ? 'Odesílá se' : (problem ?? 'Čeká na odeslání')),
+      status(state === 'refused' ? 'avoid' : 'sending', state !== 'sending' ? (problem ?? 'Čeká na odeslání') : slow ? 'Odesílá se dlouho, asi je slabý signál' : 'Odesílá se'),
       state !== 'refused' && h('p', { class: 'hint' }, 'Můžeš to zavřít, odpověď najdeš na dnešku.'),
-      state !== 'sending' && h('div', { class: 'actions' },
-        h('button', { type: 'button', onclick: () => tryAgain(key) }, state === 'refused' ? 'Zkusit znovu' : 'Odeslat teď'),
+      h('div', { class: 'actions' },
+        (state !== 'sending' || slow) && h('button', { type: 'button', onclick: () => tryAgain(key) }, state === 'waiting' ? 'Odeslat teď' : 'Zkusit znovu'),
         h('button', { type: 'button', class: 'danger', onclick: () => forget(key) }, 'Smazat')));
     fill(bar, back());
   };
 
   const forget = async (key) => {
-    if (!await confirmed('Smazat dotaz?', 'Ještě není na serveru, takže se nedá vrátit.', 'Smazat', 'Nechat')) return;
-    if (await discard(key)) location.replace('#/');
+    if (!await asks('Smazat dotaz?', job()?.tried ? 'Možná už na server dorazil, pak se smaže i tam.' : 'Ještě není na serveru, takže se nedá vrátit.', 'Smazat', 'Nechat')) return;
+    await discard(key);
+    location.replace('#/');
   };
 
   const remove = async () => {
-    if (!await confirmed('Smazat dotaz?', `Zmizí${shown.analysis.photo ? ' i s fotkou' : ''}. Co je zapsané v jídelníčku, zůstane.`, 'Smazat', 'Nechat')) return;
+    if (!await asks('Smazat dotaz?', `Zmizí${shown.analysis.photo ? ' i s fotkou' : ''}. Co je zapsané v jídelníčku, zůstane.`, 'Smazat', 'Nechat')) return;
     await questions.remove(id);
     location.replace('#/');
     notice('Dotaz je smazaný.');
@@ -230,8 +290,8 @@ export async function question({ name, session, signal }) {
   const draw = () => {
     const waiting = job();
     if (!waiting && !shown) return;
-    const states = [...unsent('question', 'dish')].map(({ key, state, problem }) => [key, state, problem]);
-    const shape = JSON.stringify([shown, offline, states, [...eaten]]);
+    const states = unsent('question', 'meal', 'dish', 'takeback').map(({ key, kind, state, problem, slow }) => [key, kind, state, problem, slow]);
+    const shape = JSON.stringify([shown, offline, confirmed, late, states, diary.knownDay(session().today), [...elsewhere], [...recent]]);
     if (shape === drawn) return;
     drawn = shape;
     drawTop();
@@ -243,9 +303,11 @@ export async function question({ name, session, signal }) {
     const [only] = list.length === 1 ? list : [];
     fill(answer, remarks(),
       only && single(only),
+      list.length > 1 && before(shown.diet, false),
+      list.length > 1 && list.some(({ typical }) => typical) && h('p', { class: 'hint' }, 'Obvyklé hodnoty takových jídel, skutečná porce může být jiná.'),
       list.length > 1 && h('ul', { class: 'dishes' }, list.map(row)));
     const repeatable = analyses.available && !questions.isWaiting(shown) && shown.analysis.photo?.large !== false
-      && !shown.dishes.some((dish) => isEaten(dish) || eating(dish));
+      && !shown.dishes.some((dish) => dish.entry_id !== null || eating(dish) || returning(dish));
     again.update(repeatable ? shown.analysis : null);
     fill(end,
       h('a', { class: 'button link', href: '#/dotazy' }, 'Minulé dotazy'),
@@ -255,23 +317,21 @@ export async function question({ name, session, signal }) {
     if (!questions.isWaiting(shown)) questions.see(id);
   };
 
-  /** Grows with every change made here; what was read before it is not used. */
-  let changes = 0;
   const refresh = refreshing(async () => {
     if (id === null) return 'settled';
-    const before = changes;
+    const { today } = session();
     try {
-      const fresh = await questions.load(id);
-      for (const { entry_id: entry } of fresh.dishes) {
-        if (entry === null || eaten.has(entry)) continue;
-        eaten.set(entry, await api.entry(entry).catch((problem) => {
-          if (problem.status !== 404) throw problem;
-          return null;
-        }));
+      const before = shown && questions.isWaiting(shown);
+      await Promise.all([questions.load(id), diary.loadDay(today, today)]);
+      const fresh = questions.known(id);
+      for (const dish of fresh.dishes) {
+        if (dish.entry_id === null || entryOf(dish)) continue;
+        await api.entry(dish.entry_id).then((entry) => elsewhere.set(entry.id, entry), (problem) => { if (problem.status !== 404) throw problem; });
       }
-      if (before !== changes) return 'settled';
       shown = fresh;
       offline = false;
+      confirmed = true;
+      if (before && !questions.isWaiting(fresh) && !signal.aborted) tellAnswer();
     } catch (problem) {
       if (signal.aborted) return 'settled';
       if (problem.status === 404) {
@@ -288,28 +348,43 @@ export async function question({ name, session, signal }) {
     return questions.isWaiting(shown) ? 'waiting' : 'settled';
   }, signal);
 
-  /** Shows a state that the server has just confirmed. */
-  const changed = (next) => {
-    changes += 1;
-    shown = next;
+  const tellAnswer = () => {
+    const { dishes: [first], analysis } = shown;
+    if (!first) announce(`Bez odpovědi. ${analysis.failure?.message ?? ''}`);
+    else announce(shown.dishes.length === 1 && first.verdict ? `${first.title}: ${saidAdvice(first)}` : questionTitle(shown));
+  };
+
+  /** Shows what the server has just confirmed, then asks it for the rest. */
+  const changed = () => {
+    shown = questions.known(id) ?? shown;
     draw();
     refresh();
   };
-  const filled = (position, entry) => ({
-    ...shown, dishes: shown.dishes.map((dish) => (dish.position === position ? { ...dish, entry_id: entry } : dish)),
-  });
 
   queue.addEventListener('change', draw, { signal });
   queue.addEventListener('sent', ({ detail: { job: sent, result } }) => {
     if (sent.kind === 'question' && sent.key === name) {
       id = result.id;
       settleAddress();
-      changed(result);
+      changed();
     } else if (sent.kind === 'dish' && sent.question.id === id) {
-      eaten.set(result.id, result);
-      changed(filled(sent.dish.position, result.id));
+      // Written by another phone before, so it is not to be taken back by one tap here.
+      if (!isSame(result.portion, sent.factor)) recent.delete(sent.dish.position);
+      changed();
     }
   }, { signal });
+  queue.addEventListener('gone', ({ detail: { job: { what } } }) => {
+    if (what.kind !== 'dish' || what.question.id !== id) return;
+    recent.delete(what.dish.position);
+    // Only the server knows what it says about the whole dish.
+    if (!what.dish.verdict) confirmed = false;
+    changed();
+  }, { signal });
+  const patience = setTimeout(() => {
+    late = true;
+    draw();
+  }, PATIENCE_MS);
+  signal.addEventListener('abort', () => clearTimeout(patience));
 
   draw();
   refresh();

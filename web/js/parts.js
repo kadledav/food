@@ -73,6 +73,12 @@ export function balance({ limits, eaten, left, missing }) {
 /** The likely and the upper estimate of fat; `limits` are null without the diet. */
 export const fatRange = ({ fat, fat_high: high }, limits) => range(fat, high, limits?.meal);
 
+/** One number for a list: "až 21 g", or "8 g" when it is known exactly. */
+export const mostFat = ({ fat, fat_high: high }, limit) => {
+  const text = grams(high, limit);
+  return high > fat && /^\d/.test(text) ? `až\u00a0${text}` : text;
+};
+
 /** What a meal does to the day: a sentence, or its parts, over the butter. */
 export const impact = (diet, fat, ...said) => h('div', { class: 'impact' }, h('p', {}, said), butter(diet, fat));
 

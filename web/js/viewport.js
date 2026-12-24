@@ -32,6 +32,20 @@ function settle() {
   scrollBy(0, 1);
 }
 
+/**
+ * How much of the page the bar at the bottom covers, so that the end of the
+ * page can be scrolled above it whatever its content and the size of the text.
+ */
+const tellBar = (bar) => document.documentElement.style.setProperty('--bar', `${bar?.offsetHeight ?? 0}px`);
+const covering = new ResizeObserver(([{ target }]) => { if (target.isConnected) tellBar(target); });
+/** `bar` is the one of the shown screen, null without any. */
+export function watchBar(bar) {
+  covering.disconnect();
+  if (bar) covering.observe(bar);
+  // The observer comes only after the page was scrolled to its place.
+  tellBar(bar);
+}
+
 if (view) {
   view.addEventListener('resize', settle);
   view.addEventListener('resize', measure);
