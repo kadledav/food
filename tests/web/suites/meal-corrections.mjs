@@ -29,7 +29,7 @@ await test('values change and one tap takes it back', async () => {
   await until(async () => assert.equal((await entry(one.id)).items.length, 3));
   assert.match(await text('.items'), /máslo/);
   const x = await text('.written');
-  assert.match(x, /Předtím 4 až 8 g tuku, 435 kcal/);
+  assert.match(x, /Předtím až 8 g tuku, 435 kcal/);
   await page.locator('.written').getByRole('button', { name: 'Vrátit' }).click();
   await until(async () => assert.equal(await page.locator('.items li').count(), 2));
   assert.equal((await entry(one.id)).items.length, 2);

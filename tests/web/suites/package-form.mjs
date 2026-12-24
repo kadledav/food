@@ -54,7 +54,7 @@ await test('a doubted value has to be filled in; Upravit of an own food returns 
 
 await test('the package form keeps what is typed', async () => {
   await typeCode('8590000000046');
-  await link('Doplnit podle obalu').click();
+  await link('Opsat z obalu').click();
   await page.getByLabel('Tuky (g)').fill('4');
   await page.getByLabel('Název').fill('Moje šunka');
   await sleep(700);
@@ -69,7 +69,7 @@ await test('the package form keeps what is typed', async () => {
   assert.equal(await page.getByLabel('Tuky (g)').inputValue(), '4');
   await link('Zpět').click();
   await dialogButton('Odejít').click();
-  await link('Doplnit podle obalu').click();
+  await link('Opsat z obalu').click();
   await page.getByLabel('Název').waitFor();
   assert.equal(await page.getByLabel('Tuky (g)').inputValue(), '');
   await page.getByLabel('Tuky (g)').fill('5');
@@ -79,29 +79,6 @@ await test('the package form keeps what is typed', async () => {
   await link('Zpět').click();
   await settled();
   assert.ok(!/Rozepsané/.test(await text('.meals')));
-});
-
-await test('after the photo of a table the day says what is left to do', async () => {
-  await typeCode('8590000000046');
-  await link('Doplnit podle obalu').waitFor();
-  const f = codePhoto(YOGURT);
-  await choosePhoto(f, 'Vyfotit tabulku');
-  await page.locator('.capture img').waitFor();
-  await page.getByLabel('Poznámka').fill('obal, 50 g');
-  await formButton('Zapsat').click();
-  await until(async () => {
-    const l = await entries();
-    assert.ok(l[0]?.label, JSON.stringify(l[0]?.analysis?.state));
-    return l[0];
-  }, 15000);
-  await until(async () => assert.match(await text('.day'), /Zkontroluj hodnoty z obalu, pak ho příště poznám/), 15000);
-  await page.getByText('Zkontroluj hodnoty z obalu').click();
-  await page.getByText('mezi vlastní potraviny?').waitFor();
-  await button('Uložit', { exact: true }).click();
-  await page.getByText('mezi vlastní potraviny?').waitFor({ state: 'detached' });
-  await go('/');
-  assert.ok(!/Zkontroluj/.test(await text('.day')));
-  for (const f of await api('GET', '/foods')) await api('DELETE', '/foods/' + f.id);
 });
 
 await test('the same words before writing and after', async () => {

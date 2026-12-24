@@ -27,7 +27,7 @@ import { isWaiting as isNewVersion, loadNew } from '../version.js';
 import { forMeal, onMeal, saidAdvice, shortAdvice, shortVerdict } from '../verdict.js';
 import { doubtfulWeights } from '../weight.js';
 import { kindAt } from '../when.js';
-import { forgetCaptured, forgetWritten, isJustCaptured, lastWritten, setPortion, takeBack } from '../written.js';
+import { forgetCaptured, forgetWritten, isJustCaptured, isNotedSince, lastWritten, setPortion, takeBack } from '../written.js';
 import { capturing, continueDraft } from './capturing.js';
 import { askNote, noteOnWay, undoEntry, undoJob } from './noting.js';
 import { correctionOnWay, correctionState } from './correcting.js';
@@ -83,14 +83,14 @@ export function day({ date, session, signal }) {
     const waiting = [...left.filter((job) => (job.kind === 'takeback' ? !READ_ONLY.includes(job.what.kind) && !isHeld(job) && (job.problem || job.slow) : job.moment.date === date)), ...elsewhere, ...troubles, ...foods];
     // What each row says about its entry, also when it is only on its way.
     const entries = [...present?.entries ?? []].reverse().map((entry) => ({
-      entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), note: wordsOnWay(entry), isJust: isJustCaptured(entry.id),
+      entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), note: wordsOnWay(entry), isJust: isJustCaptured(entry.id), isNoted: isNotedSince(entry.id),
     }));
     /** Nothing was ever eaten here, nor said what to watch. */
     const isFirst = () => date === today && person()?.profile.goal === null && present?.entries.length === 0 && diary.lastDays(today).every(({ eaten, missing }) => eaten === null && missing === 0);
     const isPlaced = (job) => Boolean(present) && job.kind === 'meal' && job.state !== 'refused' && job.moment.date === date;
     const placed = waiting.filter(isPlaced).map(({ key, note, moment, problem: why, slow }) => ({ key, note, moment, problem: why, slow }));
     const deleted = left.filter((job) => job.kind === 'takeback' && isHeld(job) && job.what.moment?.date === date).map(({ key, what: { title: name, moment } }) => ({ key, name, moment }));
-    const shape = JSON.stringify([shown, isRoomKnown(), placed, deleted, entries.map(({ upset, unmarked, correction, note, isJust }) => [upset, unmarked, correction, note, isJust]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null]), date === today && recipesShape(), isFirst()]);
+    const shape = JSON.stringify([shown, isRoomKnown(), placed, deleted, entries.map(({ upset, unmarked, correction, note, isJust, isNoted }) => [upset, unmarked, correction, note, isJust, isNoted]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null]), date === today && recipesShape(), isFirst()]);
     if (shape === drawn) return;
     drawn = shape;
     fill(top,
@@ -316,7 +316,7 @@ const countingWords = (count) => (count === 0 ? '' : count === 1 ? 'jedno jídlo
 function fatLeft(diet, when, counting) {
   const { over, amount, text, bound } = balance(diet);
   const label = over
-    ? `${when.today ? 'Dnes přes limit' : 'Přes limit'} ${bound}${amount >= 1 ? 'o' : ''}`
+    ? `${when.today ? 'Dnes přes limit' : 'Přes limit'} ${bound}${amount >= 1 || bound ? 'o' : ''}`
     : `${when.past ? 'Zbývalo' : 'Zbývá'} ${bound}`;
   return h('div', { class: `left ${over ? 'over' : ''}` },
     h('div', { class: 'left-head' },
@@ -430,7 +430,7 @@ function countingRow({ about, name, note, picture, time, href, trouble, retry, u
       h('span', { class: 'meal-actions' },
         retry && h('button', { type: 'button', class: 'link', onclick: retry }, 'Odeslat teď'),
         h('button', { type: 'button', class: 'link', 'data-focus': `note-${about.key ?? about.id}`, onclick: () => askNote({ ...about, note: note || name }) }, note || name ? 'Změnit poznámku' : 'Přidat poznámku'),
-        h('button', { type: 'button', class: 'link', 'data-focus': `undo-${about.key ?? about.id}`, onclick: undo }, 'Vrátit'))),
+        undo && h('button', { type: 'button', class: 'link', 'data-focus': `undo-${about.key ?? about.id}`, onclick: undo }, 'Vrátit'))),
     h('span', { class: 'meal-side' }, h('time', {}, clock(time))));
 }
 
@@ -447,21 +447,25 @@ function countedRow({ key, note, moment, problem, slow }) {
   const trouble = problem ?? (slow ? 'Odesílá se dlouho, asi je slabý signál' : null);
   return countingRow({
     about: { key }, name: job.small ? '' : brief(note), note: job.small ? note : '', picture: unsentThumbnail(job), time: moment.time, trouble,
-    retry: trouble && (() => tryAgain(key)), undo: () => undoJob(key, { title: brief(note) || 'Jídlo z\u00a0fotky', date: moment.date }),
+    retry: trouble && (() => tryAgain(key)), // One that never left the phone comes back whole, also with a note.
+    undo: (!job.isNoted || !job.tried) && (() => undoJob(key, { title: brief(note) || 'Jídlo z\u00a0fotky', date: moment.date })),
   });
 }
 
+/** The revision of a meal that nobody has changed and the model has not finished. */
+const UNTOUCHED = 1;
 /** The number at the side is what the day is about: fat, or energy without the diet. */
-function entryRow({ entry, limits, upset, unmarked, correction, note, isJust }) {
+function entryRow({ entry, limits, upset, unmarked, correction, note, isJust, isNoted }) {
   const { analysis } = entry;
   const waiting = diary.isWaiting(entry);
   const known = entry.items.length > 0;
-  const undo = () => undoEntry(entry, title(entry));
+  // With a note added since it is no slip any more: deleting is on its screen, with a way back.
+  const undo = !note && !isNoted && (() => undoEntry(entry, title(entry)));
   if (waiting && !known) {
     const words = note?.text ?? analysis.note;
     return countingRow({
       about: { id: entry.id }, name: analysis.photo ? '' : brief(words), note: analysis.photo ? words : '', picture: thumbnail(entry), time: entry.time,
-      href: `#/zaznam/${entry.date}/${entry.id}`, undo,
+      href: `#/zaznam/${entry.date}/${entry.id}`, undo: entry.revision === UNTOUCHED && undo,
     });
   }
   return h('li', {}, h('a', { class: 'meal', href: `#/zaznam/${entry.date}/${entry.id}`, 'data-focus': `entry-${entry.id}` },
@@ -483,7 +487,7 @@ function entryRow({ entry, limits, upset, unmarked, correction, note, isJust }) 
   // It has just come, so what could be done with it a moment ago still can be.
   isJust && h('p', { class: 'meal-actions' },
     h('button', { type: 'button', class: 'link', 'data-focus': `note-${entry.id}`, onclick: () => askNote({ id: entry.id, note: note?.text }) }, note ? 'Změnit poznámku' : 'Přidat poznámku'),
-    h('button', { type: 'button', class: 'link', 'data-focus': `undo-${entry.id}`, onclick: undo }, 'Vrátit')));
+    undo && h('button', { type: 'button', class: 'link', 'data-focus': `undo-${entry.id}`, onclick: undo }, 'Vrátit')));
 }
 
 /** Does a scan or one of the `jobs` say that this product waits? */

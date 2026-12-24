@@ -11,7 +11,7 @@ const { versions, testVersion } = await startVersions(world);
 const file = await world.photo();
 
 for (const [opener, confirm] of [
-  ['Vyfotit', 'Zapsat'],
+  ['Vyfotit', null],
   ['Můžu tohle?', 'Zjistit'],
   ['Galerie', 'Zapsat'],
 ]) {
@@ -25,9 +25,10 @@ for (const [opener, confirm] of [
           await line(page);
         }
         if (opener === 'Galerie') await page.getByRole('button', { name: 'Jinak' }).click();
+        const place = opener === 'Galerie' ? page.getByRole('group', { name: 'Nové jídlo' }) : page;
         const [chooser] = await Promise.all([
           page.waitForEvent('filechooser'),
-          page.getByRole('button', { name: opener }).first().click(),
+          place.getByRole('button', { name: opener }).click(),
         ]);
         // iOS hides the page and shows it again while the picker opens.
         await hide(page);
@@ -45,10 +46,13 @@ for (const [opener, confirm] of [
           assert.equal(loads(), 1);
         }
         await chooser.setFiles(file);
-        await page.locator('.capture-photo img').waitFor();
-        await sleep(500);
-        assert.equal(loads(), 1);
-        await page.getByRole('button', { name: confirm, exact: true }).click();
+        // A meal from the camera is written at once, the others have a form.
+        if (confirm) {
+          await page.locator('.capture-photo img').waitFor();
+          await sleep(500);
+          assert.equal(loads(), 1);
+          await page.getByRole('button', { name: confirm, exact: true }).click();
+        } else await page.getByText('Zapsáno, počítá se').waitFor();
         await sleep(500);
         assert.equal(loads(), 1);
       },

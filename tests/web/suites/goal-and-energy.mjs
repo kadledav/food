@@ -140,12 +140,12 @@ await test('entry and answer: the effect on energy', async () => {
   const d = await today();
   await go(`/zaznam/${day()}/${d.entries[0].id}`);
   let x = await text('.energy-effect');
-  assert.match(x, new RegExp(`Energie 500 kcal, pak dnes zbývá ${nb(d.energy.left)} kcal`));
+  assert.match(x, new RegExp(`500 kcal, dnes zbývá ${nb(d.energy.left)} kcal`));
   const q = await answered((await addQuestion('abc')).id);
   const [a] = q.dishes;
   await go('/dotaz/' + q.id);
   x = await text('.energy-effect');
-  assert.match(x, new RegExp(`Energie ${nb(a.totals.kcal)} kcal, pak dnes zbude ${nb(a.after.kcal)} kcal`));
+  assert.match(x, new RegExp(`${nb(a.totals.kcal)} kcal, pak dnes zbude ${nb(a.after.kcal)} kcal`));
   await button('Dám si tohle').click();
   await dialogButton('celá porce').click();
   await page.locator('.written').first().waitFor();

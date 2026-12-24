@@ -40,7 +40,7 @@ await testVersion('touched: a quiet line, and Načíst loads it', async ({ page,
 await testVersion('an open sheet with a text stays, also when the app is left', async ({ page, loads }) => {
   await versions.publish(page);
   await page.getByRole('button', { name: 'Jinak' }).click();
-  await page.getByRole('button', { name: 'Napsat' }).first().click();
+  await page.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Napsat' }).click();
   await page.locator('#note').fill('kaše a banán');
   await sleep(3500);
   assert.equal(loads(), 1);

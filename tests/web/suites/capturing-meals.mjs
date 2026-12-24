@@ -107,7 +107,7 @@ await test('draft keeps the note and a text; removed after saving, discarding, l
   assert.equal(await page.locator('dialog').count(), 0);
 });
 
-await test('every waiting meal says why and can be deleted', async () => {
+await test('every waiting meal says why and can be taken back', async () => {
   await context.setOffline(true);
   for (const x of ['jedna', 'dva', 'tři']) {
     await openWords('Nové jídlo', x);
@@ -115,15 +115,35 @@ await test('every waiting meal says why and can be deleted', async () => {
     await noDialog();
   }
   await settled();
-  assert.equal(await page.locator('.queued').count(), 3);
+  assert.equal(await page.locator('.counting').count(), 3);
   await untilTrue(async () => (await page.getByText('Čeká na signál').count()) === 3);
-  assert.equal(await page.locator('.queued').getByRole('button', { name: 'Smazat' }).count(), 3);
-  await page.locator('.queued').filter({ hasText: 'dva' }).getByRole('button', { name: 'Smazat' }).click();
-  await top().getByRole('button', { name: 'Smazat' }).click();
-  await untilTrue(async () => (await page.locator('.queued').count()) === 2);
+  assert.equal(await page.locator('.counting').getByRole('button', { name: 'Vrátit' }).count(), 3);
+  // No question: it can be brought back.
+  await page.locator('.counting').filter({ hasText: 'dva' }).getByRole('button', { name: 'Vrátit' }).click();
+  await untilTrue(async () => (await page.locator('.counting').count()) === 2);
+  await page.locator('.just-written').getByText('Zahozeno dva').waitFor();
   await context.setOffline(false);
   await untilTrue(async () => (await entries()).length === 2);
   assert(!(await entries()).some((e) => e.analysis.note === 'dva'));
+});
+
+await test('a note added to a fresh meal is not lost by one tap', async () => {
+  await choosePhoto(await photo(), 'Vyfotit');
+  const row = page.locator('.counting');
+  await row.getByRole('button', { name: 'Vrátit' }).waitFor();
+  await untilTrue(async () => (await entries()).length === 1);
+  await button('Přidat poznámku').click();
+  await page.locator('#later-note').fill('jen půlka');
+  await button('Uložit', { exact: true }).click();
+  await button('Změnit poznámku').waitFor();
+  await settled();
+  assert.equal(await button('Vrátit').count(), 0);
+  // Deleting is on its screen, with a way back.
+  await page.locator('.meals a[href*="zaznam"]').click();
+  await button('Smazat záznam').click();
+  await button('Vrátit').click();
+  await settled();
+  assert.equal((await entries()).length, 1);
 });
 
 await test('Escape asks', async () => {
@@ -200,9 +220,8 @@ await test('back after deleting; deleted elsewhere; offline said', async () => {
   await page.reload();
   await page.locator('a.meal').click();
   await button('Smazat záznam').click();
-  await settled();
-  assert(!(await top().innerText()).includes('fotk'));
-  await top().getByRole('button', { name: 'Smazat' }).click();
+  // No question, for a while there is a way back where it stood.
+  await button('Vrátit').waitFor();
   await page.getByText('Dnes ještě nic').waitFor();
   await page.goBack().catch(() => {});
   await settled();

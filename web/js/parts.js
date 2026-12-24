@@ -74,9 +74,10 @@ export function questionTitle({ analysis, dishes }) {
 export function balance({ limits, eaten, left, missing }) {
   const over = eaten > limits.day;
   const amount = over ? eaten - limits.day : left;
-  const text = over ? grams(amount) : gramsLeft(amount);
-  // "do 1 g" is a bound already.
-  const bound = missing > 0 && amount >= 1 ? (over ? 'nejméně ' : 'nejvýš ') : '';
+  // "do 1 g" is the most it can be: right for what is left, wrong for what more may come to.
+  const isLeast = over && missing > 0;
+  const text = isLeast && amount < 1 ? `${number(Math.max(amount, 0.1))}\u00a0g` : over ? grams(amount) : gramsLeft(amount);
+  const bound = isLeast ? 'nejméně ' : missing > 0 && amount >= 1 ? 'nejvýš ' : '';
   return { over, amount, text, bound };
 }
 
@@ -92,8 +93,8 @@ export const mostFat = ({ fat, fat_high: high }, limit) => {
   return high > fat && /^\d/.test(text) ? `až\u00a0${text}` : text;
 };
 
-/** The same in a sentence about food with something `unknown` in it: then no number is the most. */
-export const eatenFat = (totals, unknown, limit) => `${unknown.length > 0 ? `nejméně ${range(totals.fat, totals.fat_high, limit)}` : mostFat(totals, limit)} tuku`;
+/** The same of food with something in it that is in no sum: when it is `incomplete`, no number is the most. */
+export const eatenFat = (totals, incomplete, limit) => (incomplete ? `nejméně ${range(totals.fat, totals.fat_high, limit)}` : mostFat(totals, limit));
 
 /** What a meal does to the day: a sentence, or its parts, over the butter. */
 export const impact = (diet, fat, ...said) => h('div', { class: 'impact' }, h('p', {}, said), butter(diet, fat));

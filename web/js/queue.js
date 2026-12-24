@@ -352,7 +352,7 @@ export async function amend(key, changes) {
 export async function noteMeal(key, note) {
   const job = jobs.get(key);
   if (job?.kind !== 'meal' || job.state === 'refused') return false;
-  job.note = note;
+  Object.assign(job, { note, isNoted: true });
   await keep(job);
   tell('change');
   return true;

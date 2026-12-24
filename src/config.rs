@@ -12,9 +12,9 @@ pub struct Config {
     pub listen: SocketAddr,
     pub database: PathBuf,
     pub time_zone: TimeZone,
-    /// Host name the app is served under. When set, requests for any other
-    /// host are refused, which stops DNS rebinding from a foreign page.
-    pub public_host: Option<String>,
+    /// Host names the app is served under. When there are any, requests for
+    /// other hosts are refused, which stops DNS rebinding from a foreign page.
+    pub public_hosts: Vec<String>,
     /// Without it everything works except estimates by the model.
     pub analysis: Option<Analysis>,
     /// Most estimates a user may start in a day.
@@ -71,9 +71,10 @@ impl Config {
             database: database_from_env(),
             time_zone: TimeZone::get(&zone)
                 .map_err(|error| format!("FOOD_TIMEZONE={zone}: {error}"))?,
-            public_host: var("FOOD_PUBLIC_HOST")
-                .map(|host| as_sent(&host))
-                .transpose()?,
+            public_hosts: var("FOOD_PUBLIC_HOST")
+                .map(|hosts| all_as_sent(&hosts))
+                .transpose()?
+                .unwrap_or_default(),
             analysis: Analysis::from_env()?,
             daily_analyses: limit
                 .parse()
@@ -124,6 +125,11 @@ impl Products {
     }
 }
 
+/// One name, or several divided by commas.
+fn all_as_sent(hosts: &str) -> Result<Vec<String>, String> {
+    hosts.split(',').map(|host| as_sent(host.trim())).collect()
+}
+
 /// The host as browsers send it, which leave out the port 443. Anything else
 /// would never match, and every page would be refused.
 fn as_sent(host: &str) -> Result<String, String> {
@@ -142,9 +148,9 @@ fn as_sent(host: &str) -> Result<String, String> {
         Ok(host.to_lowercase())
     } else {
         Err(format!(
-            "FOOD_PUBLIC_HOST={host}: must be only the host name, such as food.example.com, \
+            "FOOD_PUBLIC_HOST: \"{host}\" must be only the host name, such as food.example.com, \
              without https://, a path or spaces; a port only when it is not 443, such as \
-             food.example.com:8443"
+             food.example.com:8443; several names are divided by commas"
         ))
     }
 }
@@ -188,6 +194,46 @@ mod tests {
         ] {
             let error = as_sent(bad).expect_err(bad);
             assert!(error.contains("FOOD_PUBLIC_HOST"), "{error}");
+        }
+    }
+
+    #[test]
+    fn there_may_be_several_public_hosts() {
+        for (given, sent) in [
+            ("Food.example.com", vec!["food.example.com"]),
+            (
+                "food.example.com,Food.example.com:8444",
+                vec!["food.example.com", "food.example.com:8444"],
+            ),
+            (
+                " food.example.com , other.example.com ",
+                vec!["food.example.com", "other.example.com"],
+            ),
+        ] {
+            let sent = sent.into_iter().map(str::to_owned).collect();
+            assert_eq!(all_as_sent(given), Ok(sent), "{given}");
+        }
+        for (given, wrong) in [
+            (
+                "food.example.com,other.example.com:443",
+                "other.example.com:443",
+            ),
+            (
+                "https://food.example.com, other.example.com",
+                "https://food.example.com",
+            ),
+            (
+                "food.example.com other.example.com",
+                "food.example.com other.example.com",
+            ),
+            ("food.example.com,", ""),
+            (",food.example.com", ""),
+            ("food.example.com, ,other.example.com", ""),
+            (" ", ""),
+        ] {
+            let error = all_as_sent(given).expect_err(given);
+            let named = format!("FOOD_PUBLIC_HOST: \"{wrong}\" must");
+            assert!(error.starts_with(&named), "{error}");
         }
     }
 

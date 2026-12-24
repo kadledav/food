@@ -32,7 +32,7 @@ fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 
 /// Without a public host the app runs on plain HTTP (development).
 fn is_secure(app: &App) -> bool {
-    app.public_host.is_some()
+    !app.public_hosts.is_empty()
 }
 
 fn session_name(app: &App) -> &'static str {

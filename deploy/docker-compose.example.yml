@@ -12,7 +12,8 @@
 # The app speaks plain HTTP: put a reverse proxy with TLS in front of it. With
 # FOOD_PUBLIC_HOST set, the login cookie works over HTTPS only and requests for
 # any other host name are refused. A port other than 443 belongs in it, such as
-# food.example.com:8443; https:// or a path do not.
+# food.example.com:8443; https:// or a path do not. Several addresses are
+# divided by commas: food.example.com,food.example.com:8444.
 name: food
 
 services:

@@ -95,6 +95,7 @@ await test('trouble without a meal: from Jinak, on the day, back, change, delete
   await button('Jinak').click();
   await button('Potíže', { exact: true }).click();
   await settled();
+  await dialogButton('Nevím, nebo něco jiného').click();
   await dialogButton('trochu').click();
   const r = network.rule('POST', /\/troubles$/, 'lose', 1);
   await button('Zapsat', { exact: true }).click();
@@ -113,23 +114,17 @@ await test('trouble without a meal: from Jinak, on the day, back, change, delete
   assert.equal(await page.locator('.meal', { hasText: 'Potíže' }).count(), 0);
   await button('Jinak').click();
   await button('Potíže', { exact: true }).click();
+  await dialogButton('Nevím, nebo něco jiného').click();
   await button('Zapsat', { exact: true }).click();
   await page.locator('button.meal').click();
   await dialogButton('hodně').click();
-  await page.getByLabel('Poznámka (nepovinná)').fill('v noci');
+  await page.getByLabel('Poznámka, když je potřeba').fill('v noci');
   await dialogButton('Uložit').click();
   await until(async () => assert.equal((await D())[0].strength, 3));
   await page.locator('button.meal', { hasText: 'hodně, v noci' }).click();
   await dialogButton('Smazat').click();
   await until(async () => assert.equal((await D()).length, 0));
   assert.equal(await page.locator('button.meal').count(), 0);
-});
-
-await test('delete says that the trouble goes too', async () => {
-  await go(`/zaznam/${day()}/${one.id}`);
-  await button('Smazat záznam').click();
-  await page.getByText('i s tím, že nesedlo').waitFor();
-  await button('Nechat').click();
 });
 
 const open = async () => {

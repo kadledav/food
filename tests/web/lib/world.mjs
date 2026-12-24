@@ -147,8 +147,13 @@ export async function start({
   };
   /** Opens an address of the app anew, also when it is the present one. */
   const go = async (hash, where = page) => {
-    await where.goto(`${network.url}/#/x`);
-    await where.goto(`${network.url}/#${hash}`);
+    const address = `${network.url}/#${hash}`;
+    if (where.url() === address) {
+      await where.goto(`${network.url}/#/x`);
+      // A form goes one step back in the history to be left. It must not meet the next step.
+      await settled(where);
+    }
+    await where.goto(address);
     await settled(where);
   };
   /** The screen as after a start: only a new page forgets what was typed. */
@@ -217,15 +222,16 @@ export async function start({
     ]);
     await chooser.setFiles(file);
   };
-  /** The same with the photo of a meal, until its form shows it. */
-  const takePhoto = async (opener = 'Vyfotit', file = undefined, where = page) => {
-    await choosePhoto(file ?? await photo(), opener, where);
-    await where.locator('.capture-photo img').waitFor();
-  };
   /** Picks a file for a new meal from the gallery. */
-  const pickPhoto = async (file) => {
-    await button('Jinak').click();
-    await choosePhoto(file, page.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Galerie' }));
+  const pickPhoto = async (file, where = page) => {
+    await button('Jinak', {}, where).click();
+    await choosePhoto(file, where.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Galerie' }), where);
+  };
+  /** A photo, until its form shows it: from the gallery, as a meal from the camera has no form, or by another `opener`. */
+  const takePhoto = async (opener = null, file = undefined, where = page) => {
+    const chosen = file ?? await photo();
+    await (opener ? choosePhoto(chosen, opener, where) : pickPhoto(chosen, where));
+    await where.locator('.capture-photo img').waitFor();
   };
   /** Types the digits of a barcode, from today. Returns the address of the product. */
   const typeCode = async (code, where = page) => {
@@ -341,6 +347,7 @@ export async function start({
       await page.screenshot({ path: file, timeout: 5000 }).catch(() => {});
       console.log(`FAIL  ${name} (${Date.now() - from} ms)`);
       console.log(String(error.stack ?? error).split('\n').slice(0, 14).join('\n').replace(/^/gm, '      '));
+      if (network.unanswered.length) console.log(`      not answered by the app: ${network.unanswered.slice(-5).join(', ')}`);
       console.log(`      requests: ${network.seen.slice(-12).join(', ')}\n      screenshot: ${file}`);
     }
     network.clear();
@@ -349,7 +356,7 @@ export async function start({
   const end = async () => {
     if (errors.length) {
       failed++;
-      console.log(`FAIL  errors of the page\n${[...new Set(errors)].slice(0, 10).join('\n').replace(/^/gm, '      ')}`);
+      console.log(`FAIL  errors of the page\n${[...new Set(errors)].slice(0, 10).map((error) => error.slice(0, 600)).join('\n').replace(/^/gm, '      ')}`);
     }
     if (failed) console.log(`      log of the app:\n${servers.log().split('\n').slice(-20).join('\n').replace(/^/gm, '      ')}`);
     await browser.close();

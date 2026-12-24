@@ -6,11 +6,12 @@ import { codePhoto, slantedPhoto } from '../lib/barcode-pictures.mjs';
 import { sleep, until } from '../lib/time.mjs';
 import { BISCUITS, start } from '../lib/world.mjs';
 
-const { page, test, end, entries, wipe, settled, go, startOver, button, choosePhoto, formButton, throwAway } = await start();
+const { page, test, end, entries, wipe, settled, go, startOver, button, pickPhoto, formButton, throwAway } = await start();
 
-const photograph = async (file, opener = 'Vyfotit') => {
+/** From the gallery: a meal from the camera has no form. */
+const photograph = async (file) => {
   await go('/');
-  await choosePhoto(file, opener);
+  await pickPhoto(file);
 };
 let place;
 
@@ -30,6 +31,24 @@ await test('a large code: the product, and the whole old place belongs to Rozebr
     w = await button('Zapsat výrobek').boundingBox();
   assert.ok(w.y + w.height <= place.y - 6 && o.y <= place.y + 0.5, 'write over the old place');
   assert.ok(o.x <= place.x + 10 && o.x + o.width >= place.x + place.width - 10);
+  await startOver();
+});
+
+await test('today is never uncovered between the form and the product', async () => {
+  await go('/');
+  await page.evaluate(() => {
+    window.uncovered = 0;
+    let hasForm = false;
+    new MutationObserver(() => {
+      const isThere = Boolean(document.querySelector('.capture'));
+      hasForm ||= isThere;
+      if (hasForm && !isThere && !document.querySelector('.product')) window.uncovered++;
+    }).observe(document.body, { childList: true, subtree: true, attributes: true });
+  });
+  await pickPhoto(slantedPhoto(BISCUITS, 0.45));
+  await page.locator('.advice').waitFor();
+  assert.equal(await page.locator('dialog').count(), 0);
+  assert.equal(await page.evaluate(() => window.uncovered), 0);
   await startOver();
 });
 
