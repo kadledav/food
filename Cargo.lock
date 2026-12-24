@@ -473,6 +473,7 @@ dependencies = [
  "anthropic",
  "argon2",
  "axum",
+ "base64",
  "getrandom 0.4.3",
  "hex",
  "hmac",

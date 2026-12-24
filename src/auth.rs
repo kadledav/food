@@ -1,5 +1,6 @@
 //! Logging in: passwords, sessions, known devices and the first account.
 
+mod google;
 mod proof;
 mod second_step;
 
@@ -16,6 +17,7 @@ use crate::store::{Account, Credentials, Role, Session, SharedStore, Store, name
 use crate::text::{fits, tidy};
 use crate::throttle::{Source, Throttle};
 
+pub use google::{checked_email, replace as replace_google};
 pub use proof::Proof;
 pub use second_step::State as SecondStepState;
 
@@ -32,6 +34,9 @@ pub struct Auth {
     throttle: Mutex<Throttle>,
     /// While there is no account; whoever reads the log may make the first.
     setup_code: Mutex<Option<String>>,
+    /// No passwords, see `google`.
+    only_google: bool,
+    proved_by_google: google::Proved,
 }
 
 /// How an account is to be, over the state with `revision`.
@@ -49,7 +54,7 @@ pub struct Login {
 }
 
 impl Auth {
-    pub fn new(store: SharedStore) -> Result<Self, AppError> {
+    pub fn new(store: SharedStore, only_google: bool) -> Result<Self, AppError> {
         let setup_code = if store.lock()?.has_accounts()? {
             None
         } else {
@@ -60,6 +65,8 @@ impl Auth {
             hasher: Hasher::new(),
             throttle: Mutex::default(),
             setup_code: Mutex::new(setup_code),
+            only_google,
+            proved_by_google: google::Proved::default(),
         })
     }
 
@@ -76,16 +83,8 @@ impl Auth {
         password: &str,
         now: i64,
     ) -> Result<Login, AppError> {
-        self.attempt(&Source::Setup, now)?;
-        let expected = self
-            .setup_code()?
-            .ok_or_else(|| AppError::conflict("První účet už existuje. Přihlas se."))?;
-        let given = Sha256::digest(code.trim().to_lowercase());
-        if !bool::from(given.ct_eq(&Sha256::digest(expected))) {
-            return Err(AppError::invalid(
-                "Kód nesouhlasí. Najdeš ho v logu aplikace.",
-            ));
-        }
+        self.check_passwords()?;
+        self.check_setup_code(code, now)?;
         let name = checked_name(name)?;
         let hash = self.new_hash(password).await?;
         self.store.lock()?.add_first_admin(&name, &hash, now)?;
@@ -99,6 +98,21 @@ impl Auth {
         self.start_session(&credentials, None, now)
     }
 
+    /// An attempt that has failed until `Source::Setup` is told otherwise.
+    fn check_setup_code(&self, code: &str, now: i64) -> Result<(), AppError> {
+        self.attempt(&Source::Setup, now)?;
+        let expected = self
+            .setup_code()?
+            .ok_or_else(|| AppError::conflict("První účet už existuje. Přihlas se."))?;
+        let given = Sha256::digest(code.trim().to_lowercase());
+        if !bool::from(given.ct_eq(&Sha256::digest(expected))) {
+            return Err(AppError::invalid(
+                "Kód nesouhlasí. Najdeš ho v logu aplikace.",
+            ));
+        }
+        Ok(())
+    }
+
     /// `code` is of the second step, `None` when nobody was asked for one yet.
     /// `device` is the token of a device that was logged in before.
     pub async fn log_in(
@@ -109,6 +123,7 @@ impl Auth {
         device: Option<&str>,
         now: i64,
     ) -> Result<Login, AppError> {
+        self.check_passwords()?;
         let wrong = || AppError::invalid("Jméno nebo heslo nesouhlasí.");
         let name = tidy(name);
         if !fits(&name, MAX_NAME_CHARS) {
@@ -151,17 +166,10 @@ impl Auth {
         code: Option<&str>,
         now: i64,
     ) -> Result<Login, AppError> {
-        let login = Login {
-            session: random_hex::<32>()?,
-            device: random_hex::<32>()?,
-        };
-        let expires = now + SESSION_SECONDS;
         self.store.lock()?.atomically(|store| {
             second_step::pass(store, credentials.account.id, code, now)?;
-            store.add_session(credentials, &digest(&login.session), expires)?;
-            store.add_device(credentials.account.id, &digest(&login.device), expires)
-        })?;
-        Ok(login)
+            open_session(store, credentials, now)
+        })
     }
 
     /// The session of a token, if it is valid.
@@ -193,6 +201,7 @@ impl Auth {
         new: &str,
         now: i64,
     ) -> Result<String, AppError> {
+        self.check_passwords()?;
         password::check_new(new)?;
         let source = Source::User(session.account.id);
         self.attempt(&source, now)?;
@@ -224,6 +233,7 @@ impl Auth {
         proof: Option<&Proof>,
         now: i64,
     ) -> Result<Account, AppError> {
+        self.check_passwords()?;
         let name = checked_name(name)?;
         let hash = self.new_hash(password).await?;
         let add = |store: &Store| store.add_account(&name, role, &hash, now);
@@ -247,7 +257,9 @@ impl Auth {
         let rules = |account: &Account| account.role == Role::Admin && !account.blocked;
         let work = |store: &Store| {
             let before = store.account(id)?;
-            let after = store.change_account(id, change.revision, change.role, change.blocked)?;
+            let after = self.keeping_an_admin(store, |store| {
+                store.change_account(id, change.revision, change.role, change.blocked)
+            })?;
             Ok((!rules(&before) && rules(&after), after))
         };
         if let Some(proof) = proof {
@@ -272,6 +284,7 @@ impl Auth {
         proof: Option<&Proof>,
         now: i64,
     ) -> Result<(), AppError> {
+        self.check_passwords()?;
         if id == admin.account.id {
             return Err(AppError::invalid(
                 "Svoje heslo změň v Nastavení, je k tomu potřeba to současné.",
@@ -296,6 +309,19 @@ impl Auth {
             .attempt(source, now)
             .map_err(AppError::Wait)
     }
+}
+
+/// Logs in to an account whose owner has just proved it. To be run atomically
+/// with the proof.
+fn open_session(store: &Store, credentials: &Credentials, now: i64) -> Result<Login, AppError> {
+    let login = Login {
+        session: random_hex::<32>()?,
+        device: random_hex::<32>()?,
+    };
+    let expires = now + SESSION_SECONDS;
+    store.add_session(credentials, &digest(&login.session), expires)?;
+    store.add_device(credentials.account.id, &digest(&login.device), expires)?;
+    Ok(login)
 }
 
 /// An error when the session ended since the request came: an administrator may

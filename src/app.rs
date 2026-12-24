@@ -14,11 +14,12 @@ use crate::claude::Claude;
 use crate::cleaning::{self, Cleaning};
 use crate::config::Config;
 use crate::error::AppError;
+use crate::google::{self, Google};
 use crate::http;
 use crate::lookup::Lookup;
 use crate::open_food_facts::OpenFoodFacts;
 use crate::password;
-use crate::store::{SharedStore, Store};
+use crate::store::{Account, Role, SharedStore, Store};
 
 /// A ready app. Nothing runs until its parts are used.
 pub struct Service {
@@ -44,7 +45,12 @@ impl Service {
             tracing::warn!(interrupted, "estimates were interrupted by the last stop");
         }
         let store = SharedStore::new(store);
-        let auth = Auth::new(store.clone())?;
+        let only_google = config.google.as_ref().is_some_and(|google| google.only);
+        let auth = Auth::new(store.clone(), only_google)?;
+        if config.google.is_some() {
+            tell_about_google(&config.public_hosts, &auth)?;
+        }
+        let google = config.google.clone().map(Google::new).transpose()?;
         let setup_code = auth.setup_code()?;
         let claude = config.analysis.clone().map(Claude::new).transpose();
         let analyst = Analyst::new(store.clone(), claude.map_err(AppError::Internal)?);
@@ -58,11 +64,28 @@ impl Service {
             time_zone: config.time_zone.clone(),
         };
         Ok(Self {
-            router: http::router(config, store, auth, bell, lookup),
+            router: http::router(config, store, auth, google, bell, lookup),
             setup_code,
             background,
         })
     }
+}
+
+/// What whoever runs the app has to know about it.
+fn tell_about_google(public_hosts: &[String], auth: &Auth) -> Result<(), AppError> {
+    let addresses: Vec<_> = public_hosts
+        .iter()
+        .filter_map(|host| google::back_to(host))
+        .collect();
+    let (addresses, only) = (addresses.join(" "), auth.is_only_google());
+    tracing::info!(only, "login by Google; its redirect addresses: {addresses}");
+    if auth.is_stuck()? {
+        tracing::warn!(
+            "NO ADMINISTRATOR CAN LOG IN: FOOD_LOGIN=google, but none has a Google account. \
+             Let one in with: /food google NAME E-MAIL"
+        );
+    }
+    Ok(())
 }
 
 impl Background {
@@ -95,19 +118,74 @@ impl Background {
 /// everywhere; the second step of logging in is off then. For an administrator
 /// who forgot theirs.
 pub fn reset_password(database: &Path, name: &str) -> Result<String, AppError> {
+    let (store, account) = known(database, name)?;
+    let password = auth::random_hex::<8>()?;
+    let hash = password::hash(&password)?;
+    store.atomically(|store| {
+        store.set_password(account.id, &hash, None)?;
+        store.remove_second_step(account.id)
+    })?;
+    Ok(password)
+}
+
+/// The database and the account of this name in it.
+fn known(database: &Path, name: &str) -> Result<(Store, Account), AppError> {
+    let store = existing(database)?;
+    let known = store
+        .credentials(name.trim())?
+        .ok_or_else(|| AppError::invalid("Účet s tímhle jménem neexistuje."))?;
+    Ok((store, known.account))
+}
+
+fn existing(database: &Path) -> Result<Store, AppError> {
     // Opening would make an empty database.
     if !database.exists() {
         return Err(AppError::invalid("Databáze neexistuje."));
     }
-    let store = Store::open(database)?;
-    let known = store
-        .credentials(name.trim())?
-        .ok_or_else(|| AppError::invalid("Účet s tímhle jménem neexistuje."))?;
-    let password = auth::random_hex::<8>()?;
-    let hash = password::hash(&password)?;
+    Store::open(database)
+}
+
+/// Lets the Google account with this address open the account of this name,
+/// instead of whatever it had. The second step is off then, as whoever does
+/// this may have lost everything. Returns the address as it was understood.
+pub fn invite_by_google(database: &Path, name: &str, email: &str) -> Result<String, AppError> {
+    let email = auth::checked_email(email)?;
+    let (store, account) = known(database, name)?;
+    let now = Timestamp::now().as_second();
     store.atomically(|store| {
-        store.set_password(known.account.id, &hash, None)?;
-        store.remove_second_step(known.account.id)
+        auth::replace_google(store, account.id, Some(&email), now)?;
+        store.remove_second_step(account.id)
     })?;
-    Ok(password)
+    Ok(email)
+}
+
+/// Who may log in by Google, a line for each account.
+pub fn google_accounts(database: &Path) -> Result<String, AppError> {
+    let store = existing(database)?;
+    let lines = store.accounts_with_google()?;
+    let lines = lines.into_iter().map(|(account, google)| {
+        let role = match account.role {
+            Role::Admin => ", správce",
+            Role::User => "",
+        };
+        let blocked = if account.blocked {
+            ", zablokovaný"
+        } else {
+            ""
+        };
+        let google = match google {
+            Some(google) if google.used => google.email,
+            Some(google) => format!("{} (ještě se nepřihlásil)", google.email),
+            None => "bez Googlu".to_owned(),
+        };
+        format!("{}{role}{blocked}: {google}\n", account.name)
+    });
+    let mut text: String = lines.collect();
+    if !store.has_google_admin()? {
+        text.push_str(
+            "Přes Google se nemůže přihlásit žádný správce. Přidáš ho takhle: \
+             /food google JMÉNO E-MAIL\n",
+        );
+    }
+    Ok(text)
 }

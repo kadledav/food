@@ -63,9 +63,8 @@ async fn change(State(fake): State<Arc<FakeGoogle>>, body: String) -> Response {
         Mood::Silence => std::future::pending().await,
     }
     let form = query(&format!("http://form/?{body}"));
-    let refuse = |status, error: &str| {
-        (status, axum::Json(json!({ "error": error }))).into_response()
-    };
+    let refuse =
+        |status, error: &str| (status, axum::Json(json!({ "error": error }))).into_response();
     if (form["client_id"].as_str(), form["client_secret"].as_str()) != (CLIENT_ID, CLIENT_SECRET) {
         return refuse(StatusCode::UNAUTHORIZED, "invalid_client");
     }
@@ -155,9 +154,12 @@ fn keeps(user: &User, answer: &Answer) -> User {
             all.push((name.to_owned(), value.to_owned()));
         }
     }
-    let all: Vec<_> = all.iter().map(|(name, value)| format!("{name}={value}"));
+    let all: Vec<_> = all
+        .iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect();
     let mut user = user.clone();
-    user.cookies = all.collect::<Vec<_>>().join("; ");
+    user.cookies = all.join("; ");
     user
 }
 
@@ -291,7 +293,9 @@ async fn an_address_opens_an_account_once_and_then_only_the_same_google() {
     let other = place.log_in_as("8", "eva@example.com", json!({})).await;
     assert_eq!(other.text, refused.text);
     // Nor do addresses that only look alike.
-    let similar = place.log_in_as("8", "eva@example.c\u{43e}m", json!({})).await;
+    let similar = place
+        .log_in_as("8", "eva@example.c\u{43e}m", json!({}))
+        .await;
     assert_eq!(similar.text, refused.text);
 
     // Taken away: nobody gets in and who is in is out.
@@ -378,7 +382,11 @@ async fn an_answer_works_once_and_only_in_the_browser_that_asked() {
     // or with its own.
     let (victim, own) = departs(&visitor, start, json!({})).await;
     assert_ne!(own["state"], state);
-    for (browser, state) in [(&visitor, &state), (&victim, &state), (&thief, &own["state"])] {
+    for (browser, state) in [
+        (&visitor, &state),
+        (&victim, &state),
+        (&thief, &own["state"]),
+    ] {
         let answer = returns(browser, state, &code()).await;
         assert_eq!(
             (answer.status, &answer.json()["code"]),
@@ -408,8 +416,7 @@ async fn an_answer_works_once_and_only_in_the_browser_that_asked() {
 async fn a_code_that_google_does_not_take_is_refused() {
     let place = Place::new().await;
     place.link(&place.admin, "1", "sprava@example.com").await;
-    let (user, departure) =
-        departs(&place.world.visitor(), "/api/login/google", json!({})).await;
+    let (user, departure) = departs(&place.world.visitor(), "/api/login/google", json!({})).await;
     let made_up = returns(&user, &departure["state"], "made up").await;
     assert_eq!(made_up.status, 422);
     // A code that was given to another attempt fails at its PKCE.
@@ -417,8 +424,7 @@ async fn a_code_that_google_does_not_take_is_refused() {
     let stolen = place
         .google
         .chosen(&other, "1", "sprava@example.com", json!({}));
-    let (user, departure) =
-        departs(&place.world.visitor(), "/api/login/google", json!({})).await;
+    let (user, departure) = departs(&place.world.visitor(), "/api/login/google", json!({})).await;
     let answer = returns(&user, &departure["state"], &stolen).await;
     assert_eq!(answer.status, 422, "{}", answer.text);
     assert!(!place.is_in(&answer).await);
@@ -479,7 +485,10 @@ async fn adding_and_taking_away_needs_the_person() {
     let foreign = returns(&eva, &departure["state"], &mine("7")).await;
     assert_eq!(foreign.json()["code"], "lost_attempt");
     let mut other = phone.clone();
-    let attempt = phone.cookies.split("; ").find(|c| c.starts_with("food_google"));
+    let attempt = phone
+        .cookies
+        .split("; ")
+        .find(|c| c.starts_with("food_google"));
     other.cookies = format!("{}; {}", place.admin.cookies, attempt.expect("one"));
     let hijacked = returns(&other, &departure["state"], &mine("7")).await;
     assert_eq!(hijacked.json()["code"], "lost_attempt", "{}", hijacked.text);
@@ -535,7 +544,13 @@ async fn an_administrator_writes_addresses_only_with_a_proof() {
     assert_eq!(place.google_of(2).await, Value::Null);
     let proof = json!({ "email": "a@example.com", "proof": { "password": PASSWORD } });
     assert_eq!(eva.put(path, proof).await.status, 403);
-    for wrong in ["", "eva", "eva@example", "eva @example.com", "\u{435}va@example.com"] {
+    for wrong in [
+        "",
+        "eva",
+        "eva@example",
+        "eva @example.com",
+        "\u{435}va@example.com",
+    ] {
         assert_eq!(place.invite(2, json!(wrong)).await.status, 422, "{wrong}");
     }
     // The own one goes through the settings, a foreign address is refused.
@@ -679,7 +694,11 @@ async fn the_last_administrator_that_google_lets_in_stays() {
     // The first one is the last now.
     let demote = json!({ "revision": 1, "role": "user", "blocked": false });
     let refused = place.admin.put("/api/users/1", demote).await;
-    assert!(refused.message().contains("poslední správce"), "{}", refused.text);
+    assert!(
+        refused.message().contains("poslední správce"),
+        "{}",
+        refused.text
+    );
 }
 
 #[tokio::test]
@@ -783,7 +802,13 @@ async fn it_comes_back_to_the_host_that_was_asked() {
         assert!(!address.contains(CLIENT_SECRET));
         let cookie = answer.headers["set-cookie"].to_str().expect("a text");
         assert!(cookie.starts_with("__Host-food_google="), "{cookie}");
-        for part in ["Path=/", "HttpOnly", "SameSite=Lax", "Secure", "Max-Age=900"] {
+        for part in [
+            "Path=/",
+            "HttpOnly",
+            "SameSite=Lax",
+            "Secure",
+            "Max-Age=900",
+        ] {
             assert!(cookie.contains(&format!("; {part}")), "{cookie}");
         }
     }
@@ -804,8 +829,9 @@ async fn it_comes_back_to_the_host_that_was_asked() {
     assert_eq!(answer.headers["referrer-policy"], "no-referrer");
     assert_eq!(answer.cookies(), "");
     let worker = Request::get("/sw.js").header(header::HOST, hosts[0]);
-    let worker = world.visitor().send(worker.body(Body::empty()).expect("one"));
-    assert!(!worker.await.text.contains("\"/google\""));
+    let worker = worker.body(Body::empty()).expect("a request");
+    let worker = world.visitor().send(worker).await;
+    assert!(!worker.text.contains("\"/google\""));
 }
 
 #[tokio::test]
@@ -828,7 +854,9 @@ async fn without_the_settings_nothing_changes() {
 #[tokio::test]
 async fn an_export_says_nothing_of_it() {
     let place = Place::new().await;
-    place.link(&place.admin, "10769", "sprava@example.com").await;
+    place
+        .link(&place.admin, "10769", "sprava@example.com")
+        .await;
     let export = "/api/export/json?from=2026-03-01&to=2026-03-02";
     let export = place.admin.get(export).await;
     assert_eq!(export.status, 200, "{}", export.text);

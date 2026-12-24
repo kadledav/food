@@ -124,9 +124,7 @@ pub async fn finish(
             .ok_or(AppError::LostAttempt)
     };
     let mut response = match purpose {
-        Purpose::LogIn => {
-            accounts::logged_in(&app, &app.auth.log_in_by_google(&identity, now())?)?
-        }
+        Purpose::LogIn => accounts::logged_in(&app, &app.auth.log_in_by_google(&identity, now())?)?,
         Purpose::SetUp { name } => {
             let login = app.auth.set_up_by_google(&name, &identity, now())?;
             accounts::logged_in(&app, &login)?

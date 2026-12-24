@@ -1,14 +1,15 @@
-//! `food` runs the server, `food healthcheck` asks a running one, and
-//! `food reset-password NAME` prints a new password for an account.
+//! `food` runs the server, `food healthcheck` asks a running one,
+//! `food reset-password NAME` prints a new password for an account, and
+//! `food google [NAME E-MAIL]` says who may log in by Google or lets somebody.
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use food::config::{Config, database_from_env};
+use food::config::{Config, database_from_env, is_only_google};
 use food::server::{self, Limits};
-use food::{Claim, Service, reset_password};
+use food::{Claim, Service, google_accounts, invite_by_google, reset_password};
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
 use tracing_subscriber::filter::{LevelFilter, Targets};
@@ -28,7 +29,9 @@ fn main() -> ExitCode {
         [] => serve(),
         ["healthcheck"] => healthcheck(),
         ["reset-password", name] => print_new_password(name),
-        _ => Err("usage: food [healthcheck | reset-password NAME]".into()),
+        ["google"] => print_google_accounts(),
+        ["google", name, email] => invite(name, email),
+        _ => Err("usage: food [healthcheck | reset-password NAME | google [NAME E-MAIL]]".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -109,10 +112,36 @@ fn healthcheck() -> Outcome {
 }
 
 fn print_new_password(name: &str) -> Outcome {
+    if is_only_google()? {
+        return Err(
+            "Hesla se tu nepoužívají (FOOD_LOGIN=google). Pusť ho dovnitř přes Google: \
+             /food google JMÉNO E-MAIL"
+                .into(),
+        );
+    }
     let password = reset_password(&database_from_env(), name)?;
     writeln!(
         std::io::stdout(),
         "Nové heslo: {password}\nDruhý krok přihlášení je u tohoto účtu vypnutý."
+    )?;
+    Ok(())
+}
+
+fn print_google_accounts() -> Outcome {
+    write!(
+        std::io::stdout(),
+        "{}",
+        google_accounts(&database_from_env())?
+    )?;
+    Ok(())
+}
+
+fn invite(name: &str, email: &str) -> Outcome {
+    let email = invite_by_google(&database_from_env(), name, email)?;
+    writeln!(
+        std::io::stdout(),
+        "Účet {name} teď otevře Google s e-mailem {email}. Kdo se do něj přes Google \
+         přihlásil dřív, je odhlášený, a druhý krok přihlášení je vypnutý."
     )?;
     Ok(())
 }

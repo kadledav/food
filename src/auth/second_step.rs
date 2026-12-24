@@ -47,6 +47,7 @@ impl Auth {
         proof: &Proof,
         now: i64,
     ) -> Result<String, AppError> {
+        self.check_passwords()?;
         // Before the proof, which would want a code.
         check_is_on(&*self.store.lock()?, session, false)?;
         let secret = Secret::random()?;
@@ -66,6 +67,7 @@ impl Auth {
         code: &str,
         now: i64,
     ) -> Result<Vec<String>, AppError> {
+        self.check_passwords()?;
         let user = session.account.id;
         self.attempt(&Source::Proof(user), now)?;
         let codes = self.store.lock()?.atomically(|store| {
@@ -91,6 +93,7 @@ impl Auth {
         proof: &Proof,
         now: i64,
     ) -> Result<Vec<String>, AppError> {
+        self.check_passwords()?;
         self.proved(session, proof, now, |store| {
             check_is_on(store, session, true)?;
             new_recovery_codes(store, session.account.id)
@@ -104,6 +107,7 @@ impl Auth {
         proof: &Proof,
         now: i64,
     ) -> Result<(), AppError> {
+        self.check_passwords()?;
         self.proved(session, proof, now, |store| {
             check_is_on(store, session, true)?;
             store.remove_second_step(session.account.id)

@@ -174,12 +174,7 @@ impl Auth {
 
     /// Only the password opens the account again. Other devices are logged out:
     /// the Google account may be the reason.
-    pub async fn unlink(
-        &self,
-        session: &Session,
-        proof: &Proof,
-        now: i64,
-    ) -> Result<(), AppError> {
+    pub async fn unlink(&self, session: &Session, proof: &Proof, now: i64) -> Result<(), AppError> {
         self.check_passwords()?;
         let user = session.account.id;
         self.proved(session, proof, now, |store| {

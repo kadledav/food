@@ -12,7 +12,8 @@ use crate::throttle::Source;
 /// a log.
 #[derive(Deserialize)]
 pub struct Proof {
-    password: String,
+    /// Where only Google lets people in, they come back from there instead.
+    password: Option<String>,
     /// Of the second step, when that is on.
     code: Option<String>,
 }
@@ -29,18 +30,15 @@ impl Auth {
     ) -> Result<T, AppError> {
         let user = session.account.id;
         let source = Source::Proof(user);
-        self.attempt(&source, now)?;
-        let stored = self
-            .store
-            .lock()?
-            .credentials(&session.account.name)?
-            .ok_or(AppError::LoggedOut)?;
-        if !self
-            .hasher
-            .matches(&proof.password, stored.password)
-            .await?
-        {
-            return Err(AppError::invalid("Tvoje heslo nesouhlasí."));
+        if self.is_only_google() {
+            if self.proof_left(session, now) == 0 {
+                return Err(AppError::ProofNeeded);
+            }
+            self.attempt(&source, now)?;
+        } else {
+            let password = proof.password.as_deref().ok_or(AppError::ProofNeeded)?;
+            self.attempt(&source, now)?;
+            self.check_password(session, password).await?;
         }
         let mut is_proved = false;
         let done = self.store.lock()?.atomically(|store| {
@@ -54,5 +52,17 @@ impl Auth {
             lock(&self.throttle)?.succeeded(&source);
         }
         done
+    }
+    async fn check_password(&self, session: &Session, password: &str) -> Result<(), AppError> {
+        let stored = self
+            .store
+            .lock()?
+            .credentials(&session.account.name)?
+            .ok_or(AppError::LoggedOut)?;
+        if self.hasher.matches(password, stored.password).await? {
+            Ok(())
+        } else {
+            Err(AppError::invalid("Tvoje heslo nesouhlasí."))
+        }
     }
 }

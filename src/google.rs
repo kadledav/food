@@ -176,9 +176,9 @@ impl Google {
         arrival: Arrival<'_>,
         now: i64,
     ) -> Result<(Purpose, Identity), AppError> {
-        let attempt =
-            self.attempts
-                .use_up(arrival.cookie, arrival.state, arrival.is_known, now)?;
+        let attempt = self
+            .attempts
+            .use_up(arrival.cookie, arrival.state, arrival.is_known, now)?;
         let token = self.exchange(&attempt, arrival.code).await?;
         let identity = identity(&token, &self.client_id, &attempt.nonce(), now);
         let identity = identity.map_err(|why| {
@@ -291,12 +291,7 @@ fn claims<T: DeserializeOwned>(token: &str) -> Option<T> {
 }
 
 /// Whom the token is about, or what is wrong with it.
-fn identity(
-    token: &str,
-    client_id: &str,
-    nonce: &str,
-    now: i64,
-) -> Result<Identity, &'static str> {
+fn identity(token: &str, client_id: &str, nonce: &str, now: i64) -> Result<Identity, &'static str> {
     let claims: Claims = claims(token).ok_or("it cannot be read")?;
     let is_for_us = claims.aud == client_id && claims.azp.is_none_or(|azp| azp == client_id);
     let answers = claims.nonce.unwrap_or_default();
@@ -345,7 +340,9 @@ mod tests {
     #[test]
     fn a_token_must_be_for_this_app_this_attempt_and_now() {
         let read = |claims: &Value| identity(&token(claims), CLIENT, "n", NOW);
-        let eva = read(&good()).ok().expect("a good one");
+        let Ok(eva) = read(&good()) else {
+            panic!("a good one is refused");
+        };
         assert_eq!(eva.email.as_deref(), Some("eva@example.com"));
         assert_eq!(eva.authenticated, None);
         for (name, value) in [
@@ -386,15 +383,14 @@ mod tests {
     #[test]
     fn it_comes_back_only_to_a_public_name_over_https() {
         let google = |base: Option<&str>| {
-            Google::new(config::Google {
+            let made = Google::new(config::Google {
                 client_id: CLIENT.to_owned(),
                 client_secret: "secret".to_owned(),
                 base_url: base.map(str::to_owned),
                 timeout: Duration::from_secs(1),
                 only: false,
-            })
-            .ok()
-            .expect("a client")
+            });
+            made.unwrap_or_else(|_| panic!("a client"))
         };
         let hosts = ["food.example.com:8444", "192.0.2.10"].map(str::to_owned);
         let real = google(None);

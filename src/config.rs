@@ -184,7 +184,9 @@ impl Google {
             && !(is_safe(url) && url.starts_with("http://"))
         {
             // Whoever answers there may log in as anybody.
-            return Err("FOOD_GOOGLE_URL is only for tests and must be http://127.0.0.1".to_owned());
+            return Err(
+                "FOOD_GOOGLE_URL is only for tests and must be http://127.0.0.1".to_owned(),
+            );
         }
         let is_reachable = public_hosts
             .iter()

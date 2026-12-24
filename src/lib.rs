@@ -50,5 +50,5 @@ mod trouble;
 mod unknown;
 mod week;
 
-pub use app::{Background, Service, reset_password};
+pub use app::{Background, Service, google_accounts, invite_by_google, reset_password};
 pub use store::Claim;
