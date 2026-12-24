@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { day, until } from '../lib/time.mjs';
-import { item, start } from '../lib/world.mjs';
+import { item, newKey, start } from '../lib/world.mjs';
 
 const w = await start({ beforeEach: 'startOver', analysisDelay: 0 });
 const { page, network, test, end, api, entries, addEntry, go, fresh, button, reads, text } = w;
@@ -99,6 +99,51 @@ await test('in pain: only how much; the meal can be added later', async () => {
     assert.ok(trouble.hours !== null && trouble.time <= time);
     assert.deepEqual((await dayOf()).troubles, [], 'moved, not doubled');
   });
+});
+
+const giveTo = async (title) => {
+  await page.locator('.meal', { hasText: 'Potíže' }).click();
+  await reads(/Upravit potíže/, 'dialog');
+  await page.locator('.from button', { hasText: title }).click();
+  await button('Uložit', { exact: true }).click();
+  await noDialog();
+};
+const alone = (about) => api('POST', '/troubles', { key: newKey(), date: day(), time: '12:58', ...about });
+
+await test('given to a meal that has a stronger one: that one stays, with both notes', async () => {
+  await fill();
+  const treska = (await entries()).find((x) => /treska/.test(x.title));
+  await api('POST', `/entries/${treska.id}/trouble`, { key: newKey(), strength: 3, hours: 0.5, note: 'křeče' });
+  await alone({ strength: 1, note: 'tlak' });
+  await fresh();
+  const lost = network.rule('PUT', /\/troubles\//, 'lose', 1);
+  await giveTo('Pečená treska');
+  await until(async () => {
+    const { trouble } = (await entries()).find((x) => /treska/.test(x.title));
+    assert.deepEqual([trouble.strength, trouble.hours, trouble.note], [3, 0.5, 'křeče; tlak']);
+    assert.deepEqual((await dayOf()).troubles, []);
+  }, 40_000);
+  assert.equal(lost.hits, 1);
+  await page.locator('.day .calling').waitFor();
+});
+
+await test('given to a meal that was deleted meanwhile: the trouble stays', async () => {
+  await fill();
+  await alone({ strength: 2, note: 'tlak' });
+  await fresh();
+  await reads(/Pečená treska/, '.meals');
+  const treska = (await entries()).find((x) => /treska/.test(x.title));
+  const asked = network.rule('POST', /\/entries\/\d+\/trouble$/, 'late', 1, 10);
+  await page.locator('.meal', { hasText: 'Potíže' }).click();
+  await page.locator('.from button', { hasText: 'Pečená treska' }).click();
+  await api('DELETE', `/entries/${treska.id}`);
+  await button('Uložit', { exact: true }).click();
+  await noDialog();
+  await until(async () => assert.equal(asked.hits, 1));
+  // Nothing is on its way any more.
+  await until(async () => assert.equal(await page.evaluate(async () => (await import('/js/queue.js')).unsent('mark', 'takeback').length), 0), 40_000);
+  await page.locator('.meal', { hasText: 'Potíže' }).waitFor();
+  assert.deepEqual((await dayOf()).troubles.map(({ strength, note }) => [strength, note]), [[2, 'tlak']]);
 });
 
 await test('without a signal, and on another day', async () => {

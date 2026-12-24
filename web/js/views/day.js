@@ -107,7 +107,8 @@ export function day({ date, session, signal }) {
     const isPlaced = (job) => Boolean(present) && job.kind === 'meal' && job.state !== 'refused' && job.moment.date === date;
     const placed = waiting.filter(isPlaced).map(({ key, note, moment, problem: why, slow }) => ({ key, note, moment, problem: why, slow, product: productIn({ key }) }));
     const deleted = left.filter((job) => job.kind === 'takeback' && isHeld(job) && job.what.moment?.date === date).map(({ key, what: { title: name, moment } }) => ({ key, name, moment }));
-    const shape = JSON.stringify([shown, calling, isCallOpen, isRoomKnown(), placed, deleted, entries.map(({ entry, upset, unmarked, correction, fat, note, isJust, isNoted, product }) => [entry.added_fat, upset, unmarked, correction, fat, note, isJust, isNoted, product]), troubles.map(({ key, state, problem: why, slow, about }) => [key, state, why, slow, about]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null]), date === today && recipesShape(), isFirst()]);
+    const alone = present ? troublesOf(present) : [];
+    const shape = JSON.stringify([shown, alone.map(({ id }) => id), calling, isCallOpen, isRoomKnown(), placed, deleted, entries.map(({ entry, upset, unmarked, correction, fat, note, isJust, isNoted, product }) => [entry.added_fat, upset, unmarked, correction, fat, note, isJust, isNoted, product]), troubles.map(({ key, state, problem: why, slow, about }) => [key, state, why, slow, about]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null]), date === today && recipesShape(), isFirst()]);
     if (shape === drawn) return;
     drawn = shape;
     fill(top,
@@ -136,7 +137,7 @@ export function day({ date, session, signal }) {
       refused.length > 0 && h('section', {}, h('h2', {}, 'Nezapsalo se'), h('ul', {}, refused)),
       going.length > 0 && h('section', {}, h('h2', {}, 'Čeká na odeslání'), h('ul', {}, going)),
       present && groups(present, entryRows(entries), countedRows(placed).map((row, index) => ({ ...placed[index].moment, row })), deletedRows(deleted).map((row, index) => ({ ...deleted[index].moment, row }))),
-      present && troublesOf(present).length > 0 && h('section', {}, h('h2', {}, TROUBLE), h('ul', {}, troublesOf(present).map((trouble) => troubleRow(trouble, changed)))),
+      alone.length > 0 && h('section', {}, h('h2', {}, TROUBLE), h('ul', {}, alone.map((trouble) => troubleRow(trouble, changed)))),
       present && present.entries.length === 0 && rows.length + placed.length + deleted.length === 0 && h('p', { class: 'empty' }, date === today ? 'Dnes ještě nic zapsaného.' : 'Ten den není nic zapsané.'),
       isFirst() && h('a', { class: 'button', href: '#/cil' }, 'Nastavit cíl'));
   };

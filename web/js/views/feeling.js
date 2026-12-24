@@ -1,6 +1,7 @@
 // "Nesedlo mi to" on the screen: at a meal one tap marks it and the rest is
 // optional, without a meal there is a short sheet.
 
+import { together } from '../amending.js';
 import * as api from '../api.js';
 import * as diary from '../diary.js';
 import { cancel, fill, h, icon, notice, sheet } from '../dom.js';
@@ -9,7 +10,7 @@ import { addDays, clock, named, now } from '../format.js';
 import { mostFat, status, title as titleOf } from '../parts.js';
 import { tryAgain } from '../queue.js';
 import { Changed } from '../saved.js';
-import { isGoing, JUST_NOW, markMeal, removeTrouble, rewriteTrouble, strengthName, STRENGTHS, strongOf, TROUBLE, troubleOf, troubleOnWay, troublesOf, unmarkMeal, waitingTroubles } from '../troubles.js';
+import { isGoing, JUST_NOW, markMeal, moveToMeal, removeTrouble, rewriteTrouble, strengthName, STRENGTHS, strongOf, TROUBLE, troubleOf, troubleOnWay, troublesOf, unmarkMeal, waitingTroubles } from '../troubles.js';
 import { writeTrouble } from '../written.js';
 import { callingState, sayWhenToCall, showWhenToCall, whenToCall } from './calling.js';
 
@@ -244,10 +245,10 @@ export async function askTrouble(stored, refused = null) {
       const about = { strength, note: note.value.trim() };
       const meal = from.agreed();
       if (stored && meal) {
-        // First to the meal, so that nothing can lose it in between.
-        const isSafe = await markMeal(meal, { hours: hoursAfter(meal, at), ...(strength !== null && { strength }), ...(about.note && { note: about.note }) });
-        if (!isSafe) throw new api.ApiError(NOT_SAFE, 507);
-        await removeTrouble(stored);
+        const its = { ...about, hours: hoursAfter(meal, at) };
+        const known = troubleOf(meal);
+        if (known && together(known, its).note.length > NOTE_CHARS) throw new api.ApiError('U\u00a0jídla už jedna poznámka je a\u00a0obě dohromady jsou moc dlouhé. Zkrať tuhle.', 422);
+        if (!await moveToMeal(meal, stored, its)) throw new api.ApiError(NOT_SAFE, 507);
         notice(`Zapsáno k\u00a0jídlu ${named(titleOf(meal))}.`);
       } else if (stored) {
         try {

@@ -1,6 +1,7 @@
 // "Nesedlo mi to": the trouble of a meal, or one that only has a time. What
 // waits in this phone counts at once.
 
+import { together } from './amending.js';
 import * as api from './api.js';
 import { newKey } from './key.js';
 import * as queued from './queue.js';
@@ -25,7 +26,9 @@ const jobOf = ({ id }) => queued.unsent('mark').find(({ entry }) => entry.id ===
 export function troubleOf(entry) {
   const job = jobOf(entry);
   if (!job) return entry.trouble ?? null;
-  return job.changes && { ...NOTHING_SAID, ...entry.trouble, ...job.changes, ...WAITING };
+  if (!job.changes) return null;
+  const known = { ...NOTHING_SAID, ...entry.trouble };
+  return { ...known, ...(job.moved?.length > 0 ? together(known, job.changes) : job.changes), ...WAITING };
 }
 
 /** What the person should know about its way to the server: {key, state, problem}, or null. */
@@ -43,18 +46,32 @@ export async function markMeal(entry, changes) {
   return queued.revise(job.key, { changes: { ...job.changes, ...changes } });
 }
 
+/**
+ * Gives the trouble `stored`, which stood alone, to a meal, with `about` it as the
+ * person left it. It is one job, so neither of them can get lost: until the meal
+ * has it, or when the meal is not there any more, the trouble stays where it is.
+ */
+export async function moveToMeal(entry, stored, about) {
+  const job = jobOf(entry);
+  if (!job) return (await queued.send({ kind: 'mark', entry: { id: entry.id, date: entry.date, time: entry.time }, changes: about, marking: newKey(), undone: [], moved: [stored.id] })).safe;
+  const moved = [...job.moved ?? [], stored.id];
+  if (!job.changes) return queued.revise(job.key, { changes: { ...NOTHING_SAID, ...about }, marking: newKey(), moved });
+  return queued.revise(job.key, { changes: together({ ...NOTHING_SAID, ...entry.trouble, ...job.changes }, about), moved });
+}
+
 export async function unmarkMeal(entry) {
   const job = jobOf(entry);
   if (!job) await queued.send({ kind: 'mark', entry: { id: entry.id }, changes: null, marking: null, undone: [] });
   // What has never left the phone needs no taking back.
   else if (!entry.trouble && !job.tried) await queued.discard(job.key);
-  else await queued.revise(job.key, { changes: null, marking: null, undone: [...job.undone, job.marking].filter(Boolean) });
+  else await queued.revise(job.key, { changes: null, marking: null, undone: [...job.undone, job.marking].filter(Boolean), moved: [] });
 }
 
-/** Those of a day without a meal, but for the ones being taken back. */
+/** Those of a day without a meal, but for the ones being taken back or given to a meal. */
 export const troublesOf = (day) => withoutGoing(day.troubles);
 function withoutGoing(troubles = []) {
-  const going = queued.unsent('takeback').map(({ what }) => what.trouble);
+  const going = queued.unsent('takeback').map(({ what }) => what.trouble)
+    .concat(queued.unsent('mark').filter(({ state }) => state !== 'refused').flatMap(({ moved = [] }) => moved));
   return troubles.filter(({ id, entry_id: entry }) => !going.includes(id) && !isGoing(entry));
 }
 /** Is the entry with this number being deleted? */
