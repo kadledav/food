@@ -463,6 +463,18 @@ async fn what_is_unknown_never_looks_complete() {
         (&sums["missing"], &sums["days"][0]["missing"]),
         (&json!(1), &json!(1))
     );
+    // Eaten once more with all of it known, and that has more fat.
+    let whole = json!({ "key": "whole-0001", "date": "2026-03-04", "time": "12:00",
+        "title": "Rizoto", "flags": [], "items": [part("olej", 20.0, 180.0, 20.0, 21.0)] });
+    let whole = admin.post("/api/entries", whole).await.ok();
+    let sums = admin.get(&format!("/api/statistics?{period}")).await.ok();
+    let source = &sums["fat_sources"][0];
+    assert_eq!(
+        (&source["count"], &source["incomplete"]),
+        (&json!(2), &json!(true))
+    );
+    assert_eq!(source["entry"]["id"], whole["id"], "the fattest one");
+    admin.delete(&format!("/api/entries/{}", whole["id"])).await;
     let report = admin.get(&format!("/api/report?{period}")).await.ok();
     assert_eq!(
         (&report["diary"]["missing"], &report["diary"]["complete"]),

@@ -824,7 +824,7 @@ averages as incomplete.
 { "days": [{ "date": "2026-03-01", "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20, "missing": 1, "finished": true }],
   "average": { "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20 },
   "missing": 1, "target": null, "fat_limit": 50,
-  "fat_sources": [{ "title": "Smažený sýr", "fat": 62, "fat_high": 75, "count": 2,
+  "fat_sources": [{ "title": "Smažený sýr", "fat": 62, "fat_high": 75, "count": 2, "incomplete": false,
                     "entry": { "id": 31, "date": "2026-03-01" } }] }
 ```
 
@@ -839,7 +839,8 @@ averages as incomplete.
   period with today.
 - `fat_sources`: up to five titles that brought the most fat in the period, with the `entry` that had
   the most of it, `count` is how many times. They are in the order of `fat`, or of a third of `fat_high`
-  when that is more: so doubtful food is there too, and its `fat` may be 0. Show the range then.
+  when that is more: so doubtful food is there too, and its `fat` may be 0. Show the range then. `incomplete` as in `/recent`: some of
+  them has something `unknown`, so say "nejméně" with the fat.
   Empty when nothing had any fat.
 
 ### The last 7 days
@@ -917,7 +918,7 @@ averages as incomplete.
   "fat": { "limit": 50, "days": 4, "average": 47.5 },
   "energy": { "target": 1800, "days": 5, "average": 1790 },
   "weight": { "trend": 64.9, "per_week": -0.3 },
-  "fat_sources": [{ "title": "Smažený sýr", "fat": 31, "fat_high": 38, "count": 1,
+  "fat_sources": [{ "title": "Smažený sýr", "fat": 31, "fat_high": 38, "count": 1, "incomplete": false,
                     "entry": { "id": 31, "date": "2026-02-26" } }],
   "change": { "fat": -4.5, "energy": -60 },
   "swap": { "meal": "dinner", "from": { "entry_id": 31, "title": "Smažený sýr", "fat": 38, "kcal": 780 },

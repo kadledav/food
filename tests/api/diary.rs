@@ -478,7 +478,7 @@ async fn statistics_say_where_the_fat_came_from() {
     assert_eq!(sources.as_array().map(Vec::len), Some(5));
     assert_eq!(
         sources[0],
-        json!({ "title": "sýr", "fat": 45.5, "fat_high": 45.5, "count": 2,
+        json!({ "title": "sýr", "fat": 45.5, "fat_high": 45.5, "count": 2, "incomplete": false,
                 "entry": { "id": fattest, "date": "2026-03-05" } })
     );
     assert_eq!(sources[1]["title"], "řízek");

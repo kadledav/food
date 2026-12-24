@@ -219,6 +219,9 @@ pub struct FatSource {
     pub fat: f64,
     pub fat_high: f64,
     pub count: u32,
+    /// Is there more in any of them, with unknown values? Then it is at least
+    /// so much fat.
+    pub incomplete: bool,
     /// The one with the most of it.
     pub entry: Fattest,
 }
@@ -1026,9 +1029,11 @@ impl Store {
         let sources = self
             .db
             .prepare_cached(
-                "SELECT title, sum(fat), sum(fat_high), count(*), id, date, max(fat_high)
+                "SELECT title, sum(fat), sum(fat_high), count(*), id, date, max(fat_high),
+                    total(incomplete) > 0
                  FROM (
-                    SELECT id, date, title, sum(fat) AS fat, sum(fat_high) AS fat_high
+                    SELECT id, date, title, sum(fat) AS fat, sum(fat_high) AS fat_high,
+                        unknown <> '[]' AS incomplete
                     FROM entry JOIN item ON entry_id = id
                     WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY id
                  )
@@ -1041,6 +1046,7 @@ impl Store {
                     fat: tenths(row.get(1)?),
                     fat_high: tenths(row.get(2)?),
                     count: row.get(3)?,
+                    incomplete: row.get(7)?,
                     entry: Fattest {
                         id: row.get(4)?,
                         date: row.get::<_, Word<_>>(5)?.0,
