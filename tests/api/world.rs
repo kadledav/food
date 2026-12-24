@@ -215,7 +215,7 @@ impl World {
             listen: ([127, 0, 0, 1], 0).into(),
             database: directory.join("food.sqlite"),
             time_zone: TimeZone::UTC,
-            public_host: None,
+            public_hosts: Vec::new(),
             analysis: Some(Analysis {
                 api_key: API_KEY.to_owned(),
                 model: "claude-haiku-5-5".to_owned(),

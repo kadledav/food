@@ -209,7 +209,7 @@ async fn a_forgotten_password_is_reset_on_the_server() {
 #[tokio::test]
 async fn foreign_hosts_and_pages_are_refused() {
     let world = World::empty(|config| {
-        config.public_host = Some("food.example.com".to_owned());
+        config.public_hosts = vec!["food.example.com".to_owned()];
     })
     .await;
     let request = |method: &str, host: &str, origin: &str| {
@@ -256,7 +256,7 @@ async fn foreign_hosts_and_pages_are_refused() {
 #[tokio::test]
 async fn only_this_host_can_set_the_cookie_of_a_session() {
     let host = "food.example.com";
-    let world = World::empty(|config| config.public_host = Some(host.to_owned())).await;
+    let world = World::empty(|config| config.public_hosts = vec![host.to_owned()]).await;
     let request = |method: &str, path: &str, cookies: &str, body: String| {
         Request::builder()
             .method(method)
@@ -304,6 +304,48 @@ async fn only_this_host_can_set_the_cookie_of_a_session() {
     let gone = left.headers["set-cookie"].to_str().expect("a cookie");
     assert!(gone.starts_with("__Host-food_session=;"), "{gone}");
     assert_eq!(state(pair.to_owned()).await, "login");
+}
+
+#[tokio::test]
+async fn one_app_is_served_under_several_hosts() {
+    const HOSTS: [&str; 2] = ["food.example.com", "food.example.com:8444"];
+    let world = World::empty(|config| {
+        config.public_hosts = HOSTS.map(str::to_owned).to_vec();
+    })
+    .await;
+    let visitor = world.visitor();
+    let send = async |method: &str, host: &str, origin: &str| {
+        let request = Request::builder()
+            .method(method)
+            .uri(if method == "GET" {
+                "/api/session"
+            } else {
+                "/api/login"
+            })
+            .header("host", host)
+            .header("origin", origin)
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"name":"nikdo","password":"nejake heslo"}"#))
+            .expect("a request");
+        visitor.send(request).await.status
+    };
+    for host in HOSTS {
+        let own = format!("https://{host}");
+        assert_eq!(send("GET", host, &own).await, 200, "{host}");
+        // Past the checks: only the name and the password are wrong.
+        assert_eq!(send("POST", host, &own).await, 422, "{host}");
+    }
+    for host in ["evil.example.com", "food.example.com:8443", ""] {
+        let own = format!("https://{host}");
+        assert_eq!(send("GET", host, &own).await, 421, "{host}");
+        assert_eq!(send("POST", host, &own).await, 421, "{host}");
+    }
+    // Known to the app, but not where the request goes.
+    let [first, second] = HOSTS;
+    for (host, other) in [(first, second), (second, first)] {
+        let origin = format!("https://{other}");
+        assert_eq!(send("POST", host, &origin).await, 403, "{host}");
+    }
 }
 
 #[tokio::test]

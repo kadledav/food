@@ -184,7 +184,7 @@ Vše se nastavuje proměnnými prostředí.
 | Proměnná | Výchozí | Význam |
 |---|---|---|
 | `FOOD_ANTHROPIC_API_KEY` | (prázdné) | Klíč ke Claude API. Bez něj funguje vše kromě rozboru. |
-| `FOOD_PUBLIC_HOST` | (prázdné) | Jméno, pod kterým je aplikace dostupná, např. `food.example.com`. Bez `https://` a cesty; jiný port než 443 sem patří také, např. `food.example.com:8443`. Jiné jméno odmítne a cookie posílá jen přes HTTPS. |
+| `FOOD_PUBLIC_HOST` | (prázdné) | Jméno, pod kterým je aplikace dostupná, např. `food.example.com`. Bez `https://` a cesty; jiný port než 443 sem patří také, např. `food.example.com:8443`. Víc adres se odděluje čárkou, např. `food.example.com,food.example.com:8444` pro domácí síť a pro VPN na jiném portu. Jiné jméno odmítne a cookie posílá jen přes HTTPS. |
 | `FOOD_DAILY_ANALYSES` | `30` | Nejvíc rozborů na uživatele a den. |
 | `FOOD_MODEL` | `claude-haiku-5-5` | Model pro běžný rozbor. |
 | `FOOD_MODEL_PRECISE` | `claude-sonnet-5-6` | Model pro „Zkusit přesněji“. |
