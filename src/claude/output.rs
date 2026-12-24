@@ -8,11 +8,11 @@ use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use crate::estimate::{
-    Confidence, DishEstimate, Estimate, Failure, Label, MAX_ANSWER_CHARS, MAX_DISHES,
+    Amendment, Confidence, DishEstimate, Estimate, Failure, Label, MAX_ANSWER_CHARS, MAX_DISHES,
     MAX_TITLE_CHARS, MealEstimate, Question, Task,
 };
 use crate::nutrition::{Flags, Item, MAX_ITEMS, MAX_NAME_CHARS, RawValues};
-use crate::text::tidy_within;
+use crate::text::{tidy, tidy_within};
 
 const MAX_QUESTION_CHARS: usize = 160;
 const MAX_TIP_CHARS: usize = 160;
@@ -108,6 +108,49 @@ pub fn read(task: Task, diet: bool, answer: &str) -> Result<Estimate, Failure> {
     }
 }
 
+/// Reads the meal as the model corrected it. Nothing may get lost on the way:
+/// when an item is unusable, the whole correction is.
+pub fn read_corrected(
+    amendment: &Amendment,
+    diet: bool,
+    answer: &str,
+) -> Result<Estimate, Failure> {
+    let raw: RawMeal = serde_json::from_str(answer).map_err(|_| other_shape())?;
+    let items = items(raw.items, &amendment.items).filter(|items| items.whole);
+    let Items { items, weighed, .. } = items.ok_or_else(|| nothing(true))?;
+    if grows_absurdly(amendment, &items) {
+        tracing::warn!("a correction made a meal absurdly big");
+        return Err(Failure::Unusable);
+    }
+    let title = raw.title.and_then(|title| short(&title, MAX_TITLE_CHARS));
+    Ok(Estimate::Meal(MealEstimate {
+        title: title.unwrap_or_else(|| amendment.title.clone()),
+        flags: flags(raw.flags, true).filter(|_| diet),
+        confidence: raw
+            .confidence
+            .filter(|_| weighed)
+            .unwrap_or(Confidence::Low),
+        question: None,
+        label: None,
+        items,
+    }))
+}
+
+/// A whole pizza instead of a piece is eight times as much, and a dinner may
+/// be added to a cup of tea. Much more needs a number in the sentence.
+fn grows_absurdly(amendment: &Amendment, items: &[Item]) -> bool {
+    const TIMES: f64 = 10.0;
+    const KCAL: f64 = 1500.0;
+    const GRAMS: f64 = 2000.0;
+    let sum = |items: &[Item], value: fn(&Item) -> f64| items.iter().map(value).sum::<f64>();
+    let grows = |value, more: f64| {
+        let (old, new) = (sum(&amendment.items, value), sum(items, value));
+        new > old * TIMES && new > old + more
+    };
+    let numbered = amendment.sentence.contains(|c: char| c.is_ascii_digit());
+    !numbered && (grows(|item| item.values.kcal, KCAL) || grows(|item| item.grams, GRAMS))
+}
+
 // The logs have only our own words: what the model said is private.
 
 fn other_shape() -> Failure {
@@ -130,7 +173,7 @@ fn meal(raw: RawMeal, diet: bool) -> Option<MealEstimate> {
         items,
         whole,
         weighed,
-    } = items(raw.items)?;
+    } = items(raw.items, &[])?;
     let certain = whole && weighed;
     Some(MealEstimate {
         title: title(raw.title, &items),
@@ -148,7 +191,7 @@ fn meal(raw: RawMeal, diet: bool) -> Option<MealEstimate> {
 fn dish(raw: Value, diet: bool) -> Option<DishEstimate> {
     let raw: RawDish = serde_json::from_value(raw).ok()?;
     // Without a part of it the dish would look better than it is.
-    let items = items(raw.items).filter(|items| items.whole)?.items;
+    let items = items(raw.items, &[]).filter(|items| items.whole)?.items;
     Some(DishEstimate {
         title: title(raw.title, &items),
         flags: flags(raw.flags, true).filter(|_| diet),
@@ -167,7 +210,8 @@ struct Items {
     weighed: bool,
 }
 
-fn items(raw: Vec<Value>) -> Option<Items> {
+/// `present` are items that were accepted once, see `kept`.
+fn items(raw: Vec<Value>, present: &[Item]) -> Option<Items> {
     let mut whole = raw.len() <= MAX_ITEMS;
     let mut weighed = true;
     let mut items = Vec::new();
@@ -182,7 +226,8 @@ fn items(raw: Vec<Value>) -> Option<Items> {
             raw.grams = least_grams(&raw.values);
             weighed = false;
         }
-        match raw.and_then(|raw| item(&raw)) {
+        let read = |raw: RawItem| kept(&raw, present).or_else(|| item(&raw));
+        match raw.and_then(read) {
             Some(item) => items.push(item),
             None => whole = false,
         }
@@ -207,6 +252,15 @@ fn is_nothing(values: &RawValues) -> bool {
 /// The least that food with these values can weigh.
 fn least_grams(values: &RawValues) -> f64 {
     nutrients(values).max(values.kcal / 9.0)
+}
+
+/// An item that is there already, or another amount of it. The user may have
+/// given it energy that does not fit its nutrients.
+fn kept(raw: &RawItem, present: &[Item]) -> Option<Item> {
+    let name = tidy(&raw.name);
+    let read = Item::checked(&name, raw.grams, &raw.values).ok()?;
+    let is_there = |item: &Item| item.name == name && read.is_same_food_as(item);
+    present.iter().any(is_there).then_some(read)
 }
 
 fn item(raw: &RawItem) -> Option<Item> {
@@ -430,6 +484,76 @@ mod tests {
             panic!("no meal");
         };
         assert_eq!(meal.flags, None);
+    }
+
+    fn correct(sentence: &str, items: Value) -> Result<MealEstimate, Failure> {
+        let item = |name: &str, grams, kcal, fat| {
+            let values = RawValues {
+                kcal,
+                protein: 0.0,
+                carbs: 0.0,
+                fat,
+                fat_high: None,
+                fiber: 0.0,
+            };
+            Item::checked(name, grams, &values).expect("an item")
+        };
+        let amendment = Amendment {
+            sentence: sentence.to_owned(),
+            title: "Svačina".to_owned(),
+            // Written by hand: energy without nutrients and the other way.
+            items: vec![
+                item("čokoláda", 50.0, 270.0, 0.0),
+                item("máslo", 20.0, 0.0, 16.0),
+            ],
+            flags: None,
+        };
+        let answer = json!({ "title": null, "items": items, "confidence": "high" });
+        match read_corrected(&amendment, false, &answer.to_string())? {
+            Estimate::Meal(meal) => Ok(meal),
+            Estimate::Dishes(_) => panic!("dishes instead of a meal"),
+        }
+    }
+
+    fn part(name: &str, grams: f64, kcal: f64, fat: f64) -> Value {
+        json!({ "name": name, "grams": grams, "kcal": kcal, "protein": 0, "carbs": 0,
+                "fat": fat, "fat_high": fat, "fiber": 0 })
+    }
+
+    #[test]
+    fn a_correction_loses_nothing_on_the_way() {
+        let (chocolate, butter) = (
+            part("čokoláda", 50.0, 270.0, 0.0),
+            part("máslo", 20.0, 0.0, 16.0),
+        );
+        let same = correct("nic", json!([chocolate, butter])).expect("as it was");
+        assert_eq!((same.items.len(), same.title.as_str()), (2, "Svačina"));
+        let half = part("čokoláda", 25.0, 135.0, 0.0);
+        let half = correct("půl", json!([half, butter])).expect("half of it");
+        assert_eq!(half.items[0].values.kcal, 135.0);
+        // Energy that does not fit is not taken for anything else.
+        for wrong in [
+            part("chipsy", 50.0, 400.0, 0.0),
+            part("čokoláda", 50.0, 400.0, 0.0),
+            part("chléb", 50.0, 9999.0, 1.0),
+            json!("chléb"),
+        ] {
+            let read = correct("a k tomu", json!([chocolate, butter, wrong]));
+            assert_eq!(read, Err(Failure::Unusable), "{wrong}");
+        }
+        assert_eq!(correct("nic", json!([])), Err(Failure::Unusable));
+        assert!(correct("bez másla", json!([chocolate])).is_ok());
+    }
+
+    #[test]
+    fn a_correction_grows_beyond_reason_only_with_a_number() {
+        let fries = |kcal: f64| json!([part("hranolky", kcal / 3.0, kcal, kcal / 18.0)]);
+        assert!(correct("a hranolky", fries(1700.0)).is_ok());
+        let much = correct("a hranolky", fries(2800.0));
+        assert_eq!(much, Err(Failure::Unusable));
+        assert!(correct("12 porcí hranolek", fries(2800.0)).is_ok());
+        let water = json!([part("voda", 2500.0, 0.0, 0.0)]);
+        assert_eq!(correct("a voda", water), Err(Failure::Unusable));
     }
 
     #[test]

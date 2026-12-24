@@ -83,6 +83,24 @@ async fn a_meal_is_marked_and_unmarked() {
 }
 
 #[tokio::test]
+async fn no_trouble_is_yet_to_come() {
+    let (_world, admin) = World::new().await;
+    let now = json!({ "key": "meal-now-1", "items": [item("sýr", 100.0, 300.0, 25.0)] });
+    let meal = admin.post("/api/entries", now).await.ok();
+    let path = format!("/api/entries/{}/trouble", meal["id"]);
+    let early = admin.post(&path, json!({ "hours": 47 })).await;
+    assert_eq!(early.status, 422, "{}", early.text);
+    // Rounded up to half an hour.
+    let marked = mark(&admin, &meal, json!({ "hours": 0.4 })).await;
+    assert_eq!(marked["hours"], 0.0);
+    let path = format!("/api/troubles/{}", marked["id"]);
+    let early = json!({ "revision": 1, "hours": 3 });
+    assert_eq!(admin.put(&path, early).await.status, 422);
+    let noted = json!({ "revision": 1, "hours": 0, "strength": 2, "note": "křeč" });
+    assert_eq!(admin.put(&path, noted).await.ok()["note"], "křeč");
+}
+
+#[tokio::test]
 async fn a_trouble_without_a_meal_is_in_its_day() {
     let (world, admin) = World::new().await;
     let eva = world.user(&admin, "eva").await;
@@ -170,6 +188,10 @@ async fn what_repeats_before_troubles_is_counted() {
             mark(&admin, &meal, json!({ "hours": 2 })).await;
         }
     }
+    // Only dinners are compared with dinners.
+    for day in (2..=8).step_by(2).chain(10..=24) {
+        eat(&admin, day, "18:00", "Rizoto", 8.0, json!([])).await;
+    }
     let trouble = async |day: u8, time: &str| {
         let new = json!({ "key": format!("came-{day}-{}", time.replace(':', "-")), "date": format!("2026-03-{day:02}"),
                           "time": time });
@@ -196,22 +218,35 @@ async fn what_repeats_before_troubles_is_counted() {
         ),
         (&json!(4), &json!(6), &json!(3))
     );
-    assert_eq!(found["all"], json!({ "times": 15, "before": 3 }));
+    assert_eq!(found["all"], json!({ "times": 34, "before": 3 }));
     let expected = json!({ "name": "Řízek", "times": 5, "before": 3,
-                           "others": { "times": 10, "before": 0 } });
+                           "others": { "times": 19, "before": 0 } });
     assert_eq!(found["meals"], json!([expected]), "{found}");
     assert_eq!(found["items"], json!([expected]));
     assert_eq!(
         found["flags"],
-        json!([{ "flag": "fried", "times": 5, "before": 3, "others": { "times": 10, "before": 0 } }])
+        json!([{ "flag": "fried", "times": 5, "before": 3, "others": { "times": 19, "before": 0 } }])
     );
     assert_eq!(
         found["fat"],
         json!({ "limit": 15.0, "over": { "times": 5, "before": 3 },
-                "within": { "times": 10, "before": 0 },
-                "average_before": 25.0, "average_others": 8.3 })
+                "within": { "times": 29, "before": 0 },
+                "average_before": 25.0, "average_others": 9.6, "stands_out": true })
     );
     assert_eq!(read(&eva).await["all"], json!({ "times": 0, "before": 0 }));
+
+    // The one after the last midnight is of the next day everywhere.
+    let period = "?from=2026-03-05&to=2026-03-05";
+    let day = admin
+        .get(&format!("/api/troubles/patterns{period}"))
+        .await
+        .ok();
+    assert_eq!(
+        (&day["troubles"], &day["all"]["before"]),
+        (&json!(0), &json!(0))
+    );
+    let listed = admin.get(&format!("/api/troubles{period}")).await.ok();
+    assert_eq!(listed, json!([]));
 }
 
 #[tokio::test]
@@ -227,6 +262,14 @@ async fn troubles_are_in_the_export() {
                           "time": "20:00", "note": format!("č. {n}") });
         admin.post("/api/troubles", new).await.ok();
     }
+    for (day, kg) in [
+        ("2026-02-28", 80.0),
+        ("2026-03-02", 79.5),
+        ("2026-03-04", 79.0),
+    ] {
+        let path = format!("/api/weights/{day}");
+        assert_eq!(admin.put(&path, json!({ "kg": kg })).await.status, 204);
+    }
     let period = "?from=2026-03-01&to=2026-03-31";
     let json = admin.get(&format!("/api/export/json{period}")).await.ok();
     assert_eq!(
@@ -234,6 +277,10 @@ async fn troubles_are_in_the_export() {
         json!({ "strength": 2, "hours": 1.5, "note": "=1+1;\"x\"" })
     );
     assert_eq!(json["entries"][1]["trouble"], Value::Null);
+    assert_eq!(
+        json["weights"],
+        json!([{ "date": "2026-03-02", "kg": 79.5 }, { "date": "2026-03-04", "kg": 79.0 }])
+    );
     let troubles = json["troubles"].as_array().expect("troubles");
     let notes: Vec<_> = troubles.iter().map(|one| one["note"].clone()).collect();
     let expected: Vec<_> = (0..130).map(|n| json!(format!("č. {n}"))).collect();

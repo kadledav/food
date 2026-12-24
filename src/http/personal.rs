@@ -48,7 +48,11 @@ pub async fn set_profile(
         let (_, old) = store.profile(user)?;
         let weight = trend::weight_on(store, user, today)?;
         change.profile.check_change(&old, weight, today)?;
-        store.set_profile(user, change.revision, &change.profile)
+        store.set_profile(user, change.revision, &change.profile)?;
+        if old.activity.is_some() && change.profile.activity != old.activity {
+            need::activity_changed(store, user, today)?;
+        }
+        Ok(())
     })?;
     show_profile(&app, user)
 }

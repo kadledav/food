@@ -18,8 +18,10 @@ pub async fn mark(
     Path(entry): Path<i64>,
     Body(about): Body<About>,
 ) -> Answer<Trouble> {
+    let present = app.now().datetime();
     let store = app.store.lock()?;
-    let trouble = store.atomically(|store| store.mark_entry(me.account.id, entry, &about))?;
+    let trouble =
+        store.atomically(|store| store.mark_entry(me.account.id, entry, &about, present))?;
     Ok(Json(trouble))
 }
 
@@ -81,15 +83,17 @@ pub async fn change(
     let store = app.store.lock()?;
     let trouble = store.atomically(|store| {
         let stored = store.trouble(user, id)?;
-        // The time of a trouble after a meal follows from the meal.
-        let date = change.date.filter(|_| stored.entry_id.is_none());
+        // Nothing to check in a time that stays.
+        let moves = (change.date, change.time) != (None, None);
         let when = Moment {
-            date: Some(date.unwrap_or(stored.date)),
+            date: Some(change.date.unwrap_or(stored.date)),
             time: Some(change.time.unwrap_or(stored.time)),
             meal: None,
         };
-        let when = when.when(&present)?;
-        store.change_trouble(user, id, change.revision, when, &change.about)
+        let moves = moves && stored.entry_id.is_none();
+        let when = moves.then(|| when.when(&present)).transpose()?;
+        let now = present.datetime();
+        store.change_trouble(user, id, change.revision, when, &change.about, now)
     })?;
     Ok(Json(trouble))
 }

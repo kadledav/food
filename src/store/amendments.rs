@@ -1,0 +1,85 @@
+//! Corrections of an entry by a sentence, and the way back from the last one.
+
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+
+use super::Store;
+use super::columns::{Json, Word};
+use super::corrections::{Proposal, still_valid};
+use crate::error::AppError;
+use crate::estimate::{Amendment, Confidence, MealEstimate};
+use crate::nutrition::{Flags, Item};
+
+/// What a correction replaced.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct BeforeCorrection {
+    pub title: String,
+    pub items: Vec<Item>,
+    flags: Option<Flags>,
+    confidence: Option<Confidence>,
+    portion: f64,
+    proposals: Vec<Proposal>,
+}
+
+impl Store {
+    /// The entry of a request to the model, for a correction of it.
+    pub(super) fn amendment(&self, analysis: i64, sentence: String) -> Result<Amendment, AppError> {
+        let entry = self.entry_of_analysis(analysis)?;
+        Ok(Amendment {
+            sentence,
+            title: entry.title,
+            items: entry.items,
+            flags: entry.flags,
+        })
+    }
+
+    /// Stores the entry as the model corrected it. What it was not asked
+    /// about stays.
+    pub(super) fn amend_entry(&self, analysis: i64, meal: &MealEstimate) -> Result<(), AppError> {
+        let old = self.entry_of_analysis(analysis)?;
+        let flags = meal.flags.as_ref().or(old.flags.as_ref());
+        self.set_estimate(old.id, meal, flags, old.label.as_ref())?;
+        let proposals = still_valid(old.proposals.clone(), &old.items, &meal.items);
+        self.set_proposals(old.id, &proposals)?;
+        let before = BeforeCorrection {
+            title: old.title,
+            items: old.items,
+            flags: old.flags,
+            confidence: old.confidence,
+            portion: old.portion,
+            proposals: old.proposals,
+        };
+        self.db.execute(
+            "UPDATE entry SET before_correction = ?2 WHERE id = ?1",
+            params![old.id, Json(&before)],
+        )?;
+        Ok(())
+    }
+
+    /// Takes the last correction back. To be run atomically.
+    pub fn undo_correction(&self, user: i64, id: i64, revision: i64) -> Result<(), AppError> {
+        self.touch_entry(user, id, revision)?;
+        let entry = self.entry(user, id)?;
+        let (Some(analysis), Some(before)) = (entry.analysis, entry.before_correction) else {
+            return Err(AppError::stale());
+        };
+        if analysis.is_under_way() {
+            return Err(AppError::conflict("Rozbor ještě běží. Počkej, až skončí."));
+        }
+        let analysis = self.db.query_row(
+            "UPDATE entry SET title = ?2, flags = ?3, confidence = ?4, before_correction = NULL
+             WHERE id = ?1 RETURNING analysis_id",
+            params![
+                id,
+                before.title,
+                Json(&before.flags),
+                before.confidence.map(Word)
+            ],
+            |row| row.get(0),
+        )?;
+        self.set_items(id, &before.items)?;
+        self.set_portion(id, before.portion)?;
+        self.set_proposals(id, &before.proposals)?;
+        self.forget_correction(analysis)
+    }
+}

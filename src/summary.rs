@@ -5,8 +5,9 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::Allowance;
+use crate::diet::{Before, Level, Limits, MealSoFar, verdict};
 use crate::error::AppError;
-use crate::habits::{habits, key};
+use crate::habits::{Habit, habits, key};
 use crate::meal::Meal;
 use crate::nutrition::{Values, tenths};
 use crate::store::{DayValues, Eaten, FatSource, Store};
@@ -158,8 +159,8 @@ pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summ
     })
 }
 
-/// The meals of the week that brought the most fat together, and something
-/// leaner of the same kind that the user eats.
+/// The meals of the week that brought the most fat together of those that the
+/// user eats something leaner of the same kind instead of.
 fn swap(
     store: &Store,
     user: i64,
@@ -182,46 +183,63 @@ fn swap(
             None => meals.push((key, eaten, fat, kcal, 1.0)),
         }
     })?;
-    let fattest = meals.into_iter().max_by(|a, b| a.2.total_cmp(&b.2));
-    let Some((key, last, all_fat, all_kcal, count)) = fattest else {
-        return Ok(None);
-    };
-    let (fat, kcal) = (tenths(all_fat / count), (all_kcal / count).round());
-    let meal = last.when.meal();
-    let leaner = habits(store, user, today)?
-        .into_values()
-        .filter(|habit| {
-            let its = allowance.fat_of(&habit.values);
-            habit.key != key
-                && habit.suits(meal)
-                && habit.troubles == 0
-                && its <= fat * SWAP_FAT
-                && fat - its >= SWAP_SAVES
-                && SWAP_KCAL.contains(&(habit.values.kcal / kcal))
-        })
-        .min_by(|a, b| {
-            let fat = |values| allowance.fat_of(values);
-            (b.count.cmp(&a.count))
-                .then(fat(&a.values).total_cmp(&fat(&b.values)))
-                .then_with(|| a.title.cmp(&b.title))
+    // Of the same fat the one eaten first.
+    meals.sort_by(|a, b| b.2.total_cmp(&a.2));
+    let habits = habits(store, user, today)?;
+    let swaps = meals
+        .into_iter()
+        .find_map(|(key, last, all_fat, all_kcal, count)| {
+            let (fat, kcal) = (tenths(all_fat / count), (all_kcal / count).round());
+            let meal = last.when.meal();
+            let leaner = habits
+                .values()
+                .filter(|habit| {
+                    let its = allowance.fat_of(&habit.values);
+                    habit.key != key
+                        && habit.suits(meal)
+                        && habit.troubles == 0
+                        && suits_diet(habit, meal, allowance.limits)
+                        && its <= fat * SWAP_FAT
+                        && fat - its >= SWAP_SAVES
+                        && SWAP_KCAL.contains(&(habit.values.kcal / kcal))
+                })
+                .min_by(|a, b| {
+                    let fat = |values| allowance.fat_of(values);
+                    (b.count.cmp(&a.count))
+                        .then(fat(&a.values).total_cmp(&fat(&b.values)))
+                        .then_with(|| a.title.cmp(&b.title))
+                });
+            leaner.map(|habit| {
+                let to = allowance.fat_of(&habit.values);
+                Swap {
+                    meal,
+                    from: Food {
+                        entry_id: last.id,
+                        title: last.title,
+                        fat,
+                        kcal,
+                    },
+                    to: Food {
+                        entry_id: habit.entry,
+                        title: habit.title.clone(),
+                        fat: to,
+                        kcal: habit.values.kcal,
+                    },
+                    saves: tenths(fat - to),
+                }
+            })
         });
-    Ok(leaner.map(|habit| {
-        let to = allowance.fat_of(&habit.values);
-        Swap {
-            meal,
-            from: Food {
-                entry_id: last.id,
-                title: last.title,
-                fat,
-                kcal,
-            },
-            to: Food {
-                entry_id: habit.entry,
-                title: habit.title,
-                fat: to,
-                kcal: habit.values.kcal,
-            },
-            saves: tenths(fat - to),
-        }
-    }))
+    Ok(swaps)
+}
+
+/// All of it, as the first thing at the meal of a day without fat.
+fn suits_diet(habit: &Habit, meal: Meal, limits: Option<Limits>) -> bool {
+    let before = Before {
+        day: 0.0,
+        meal: MealSoFar::nothing(meal),
+    };
+    limits.is_none_or(|limits| {
+        let verdict = verdict(&limits, &habit.values, habit.flags.as_ref(), &before);
+        verdict.level != Level::Avoid && verdict.portion.is_none()
+    })
 }

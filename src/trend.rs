@@ -80,8 +80,7 @@ pub struct Course {
     /// In kg, and how much of it may well be wrong.
     pub per_day: f64,
     pub error: f64,
-    /// How many weights it follows from, and from the first to the last.
-    pub weights: usize,
+    /// From the first weight to the last one.
     pub days: i32,
 }
 
@@ -151,7 +150,6 @@ struct Line {
     error: f64,
     /// Is it enough to tell `per_day`?
     enough: bool,
-    weights: usize,
     span_days: f64,
 }
 
@@ -186,7 +184,6 @@ fn line(weights: &[Weight], date: Date, reach: &Reach) -> Line {
         per_day,
         error: jumps * (count / tens.len() as f64).sqrt() / spread.sqrt(),
         enough: window.len() >= reach.min_weights && span >= reach.min_span_days,
-        weights: window.len(),
         span_days: span,
     }
 }
@@ -266,28 +263,20 @@ pub fn now(store: &Store, user: i64, day: Date) -> Result<Option<(Date, Now)>, A
     Ok(last.map(|last| (last, line(&weights, last, &LATELY).now())))
 }
 
-/// `None` without a weight in the last weeks.
-pub fn course(
-    store: &Store,
-    user: i64,
-    day: Date,
-    window_days: i32,
-) -> Result<Option<Course>, AppError> {
+/// Of all these weights, which are in the order of days; `None` without one.
+pub fn course(weights: &[Weight]) -> Option<Course> {
+    let (first, last) = weights.first().zip(weights.last())?;
     let reach = Reach {
-        window_days,
+        window_days: (last.date - first.date).get_days() + 1,
         min_weights: 0,
         min_span_days: 0.0,
     };
-    let weights = store.weights(user, since(day, &reach).saturating_add(1.day()), day)?;
-    Ok(weights.last().map(|last| {
-        let line = line(&weights, last.date, &reach);
-        Course {
-            per_day: line.per_day,
-            error: line.error,
-            weights: line.weights,
-            days: line.span_days as i32,
-        }
-    }))
+    let line = line(weights, last.date, &reach);
+    Some(Course {
+        per_day: line.per_day,
+        error: line.error,
+        days: line.span_days as i32,
+    })
 }
 
 /// The weights of a period with their trend.

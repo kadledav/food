@@ -48,6 +48,7 @@ impl Claude {
 
     pub async fn estimate(&self, request: Request) -> Result<Estimate, Failure> {
         let (task, diet) = (request.task, request.diet);
+        let amendment = request.amendment.clone();
         let message = self
             .client
             .beta()
@@ -55,7 +56,11 @@ impl Claude {
             .create(self.params(request))
             .await
             .map_err(|error| failure(&error))?;
-        output::read(task, diet, &answer(&message)?)
+        let answer = answer(&message)?;
+        match amendment {
+            Some(amendment) => output::read_corrected(&amendment, diet, &answer),
+            None => output::read(task, diet, &answer),
+        }
     }
 
     fn params(&self, request: Request) -> MessageCreateParams {

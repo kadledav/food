@@ -51,7 +51,8 @@ pub struct Allowance {
     /// Of the diet.
     pub limits: Option<Limits>,
     pub target: Option<Target>,
-    /// Energy that keeps the weight.
+    /// Energy that keeps the weight by the formula. The one from the diary may
+    /// be too low, and little food must not look fine because of little food.
     need: Option<f64>,
 }
 
@@ -62,7 +63,7 @@ impl Allowance {
         Ok(Self {
             limits: profile.limits(),
             target: profile.target(weight, day),
-            need: profile.need(weight, day),
+            need: profile.usual_need(weight, day),
         })
     }
 

@@ -14,13 +14,18 @@ pub const WINDOW_HOURS: i64 = 6;
 pub struct Troubles(Vec<(DateTime, i64)>);
 
 impl Troubles {
+    /// Times with ids, in their order.
+    pub fn new(came: Vec<(DateTime, i64)>) -> Self {
+        Self(came)
+    }
+
     /// For meals eaten in these days.
     pub fn after_meals(store: &Store, user: i64, from: Date, to: Date) -> Result<Self, AppError> {
         // The window may reach over midnight.
         let to = to.saturating_add(1.day());
         let troubles = store.troubles_without_meal(user, from, to, None, u32::MAX)?;
         let times = troubles.iter().map(|trouble| (trouble.at(), trouble.id));
-        Ok(Self(times.collect()))
+        Ok(Self::new(times.collect()))
     }
 
     /// The trouble that the meal was marked with, or else the first one that

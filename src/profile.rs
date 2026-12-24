@@ -6,8 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::diet::Limits;
 use crate::error::AppError;
 use crate::target::{
-    self, Activity, Body, Energy, Goal, Manual, Pace, Sex, Target, lowest_energy,
-    lowest_healthy_weight,
+    self, Activity, Body, Goal, Manual, Pace, Sex, Target, lowest_energy, lowest_healthy_weight,
 };
 use crate::text::decimal;
 
@@ -156,22 +155,16 @@ impl Profile {
         )
     }
 
-    /// Energy that keeps the weight.
-    pub fn need(&self, weight_kg: Option<f64>, day: Date) -> Option<f64> {
-        self.body(weight_kg, day).map(|body| body.need())
+    /// Energy that keeps the weight of most people like this one, whatever
+    /// was learned from the diary.
+    pub fn usual_need(&self, weight_kg: Option<f64>, day: Date) -> Option<f64> {
+        self.body(weight_kg, day).map(|body| body.usual_need())
     }
 
     /// Without the whole profile only what holds for everybody.
     fn least_by_hand(&self, weight_kg: Option<f64>, day: Date) -> f64 {
         let body = self.body(weight_kg, day);
         body.map_or_else(|| lowest_energy(self.sex), |body| body.least_by_hand())
-    }
-
-    /// Tells the energy for the goal from a real need. `None` when something
-    /// is not filled in.
-    pub fn energy(&self, weight_kg: Option<f64>, day: Date) -> Option<impl Fn(f64) -> Energy> {
-        let body = self.body(weight_kg, day)?;
-        Some(move |need| body.energy(need))
     }
 
     /// Makes `kcal` the target. One that is set by hand stays set by hand.
@@ -199,7 +192,8 @@ impl Profile {
         }
     }
 
-    fn body(&self, weight_kg: Option<f64>, day: Date) -> Option<Body> {
+    /// `None` when something is not filled in.
+    pub fn body(&self, weight_kg: Option<f64>, day: Date) -> Option<Body> {
         Some(Body {
             sex: self.sex?,
             age: f64::from(day.year() - self.birth_year?).max(0.0),

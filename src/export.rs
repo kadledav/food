@@ -110,7 +110,9 @@ impl Export {
             Some(last) if full => Progress::After(Box::new(last)),
             _ => {
                 if self.format == Format::Json {
-                    part.push_str("\n],\"troubles\":[");
+                    part.push_str("\n],\"weights\":[");
+                    part.push_str(&self.weights()?);
+                    part.push_str("],\"troubles\":[");
                 }
                 Progress::Troubles(None)
             }
@@ -155,6 +157,14 @@ impl Export {
             }
         };
         Ok(part)
+    }
+
+    /// One a day at most, so all of them fit in memory.
+    fn weights(&self) -> Result<String, AppError> {
+        let store = self.store.lock()?;
+        let weights = store.weights(self.user, self.from, self.to)?;
+        let weights: Result<Vec<_>, _> = weights.iter().map(serde_json::to_string).collect();
+        Ok(weights.map_err(AppError::internal)?.join(","))
     }
 
     fn beginning(&self) -> String {

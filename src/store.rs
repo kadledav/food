@@ -1,6 +1,7 @@
 //! Everything the app remembers, in one SQLite file. The only module with
 //! SQL. Whatever belongs to a user is found only with the id of that user.
 
+mod amendments;
 mod analyses;
 mod cleanup;
 mod columns;

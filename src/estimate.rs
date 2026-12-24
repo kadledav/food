@@ -148,4 +148,16 @@ impl Failure {
             Self::NoFood => "Žádné jídlo jsem nenašel. Zkus jinou fotku nebo přidej popis.",
         }
     }
+
+    /// For a correction by a sentence, which has no photo and loses nothing.
+    pub fn message_of_correction(self) -> &'static str {
+        match self {
+            Self::BadRequest | Self::Refused | Self::TooLong | Self::Unusable | Self::NoFood => {
+                "Podle téhle věty to opravit nešlo, hodnoty zůstaly, jak byly. Napiš ji jinak."
+            }
+            Self::Interrupted => "Opravu přerušil restart serveru. Pošli ji znovu.",
+            Self::Timeout => "Oprava trvala moc dlouho, hodnoty zůstaly, jak byly. Zkus to znovu.",
+            other => other.message(),
+        }
+    }
 }

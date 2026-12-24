@@ -248,6 +248,33 @@ async fn a_leaner_meal_of_the_same_kind_is_offered() {
 }
 
 #[tokio::test]
+async fn a_swap_suits_the_diet_and_really_saves() {
+    let (_world, admin) = World::new().await;
+    admin.start_diet().await;
+    let today = today(&admin).await;
+    let monday = i32::from(today.weekday().to_monday_zero_offset());
+    for n in 0..3 {
+        let day = before(today, monday + 1 + n);
+        // Nothing eaten for lunch is leaner than the fattest one by enough
+        // and within its limit.
+        eat(&admin, day, "12:00", "Pečená kachna", 900.0, 45.0).await;
+        eat(&admin, day, "12:30", "Bůček", 850.0, 17.0).await;
+        eat(&admin, day, "18:00", "Vajíčková pomazánka", 400.0, 25.0).await;
+        eat(&admin, day, "18:30", "Tvaroh s chlebem", 380.0, 4.0).await;
+    }
+    let swap = admin.get("/api/summary").await.ok()["swap"].clone();
+    assert_eq!(
+        (&swap["from"]["title"], &swap["to"]["title"], &swap["saves"]),
+        (
+            &json!("Vajíčková pomazánka"),
+            &json!("Tvaroh s chlebem"),
+            &json!(21.0)
+        ),
+        "{swap}"
+    );
+}
+
+#[tokio::test]
 async fn the_energy_follows_what_really_happens() {
     let (world, admin) = World::new().await;
     let eva = world.user(&admin, "eva").await;
@@ -264,7 +291,7 @@ async fn the_energy_follows_what_really_happens() {
     assert_eq!(code(&admin).await, "few_data");
 
     // Eats 1900 kcal and the weight stands still: needs less than computed.
-    for n in 1..=28 {
+    for n in 1..=56 {
         let day = before(today, n);
         eat(&admin, day, "12:00", "Oběd", 1100.0, 20.0).await;
         eat(&admin, day, "18:00", "Večeře", 800.0, 20.0).await;
@@ -287,7 +314,7 @@ async fn the_energy_follows_what_really_happens() {
     );
     assert_eq!(
         (&shown["data"]["days"], &shown["data"]["complete"]),
-        (&json!(28), &json!(28))
+        (&json!(55), &json!(56))
     );
 
     // Nothing changed yet. A wrong number or an old profile is not accepted.
@@ -306,9 +333,11 @@ async fn the_energy_follows_what_really_happens() {
     assert_eq!(waiting["proposal"], Value::Null);
     assert_eq!(
         (&waiting["reason"]["code"], &waiting["reason"]["until"]),
-        (&json!("waiting"), &json!(before(today, -14)))
+        (&json!("waiting"), &json!(before(today, -21)))
     );
     assert_eq!(accept(2, wanted).await.status, 409);
+    // The days that led to it do not count again.
+    assert_eq!(waiting["data"]["complete"], 0);
 
     // What was learned with another activity does not hold.
     profile = accepted["profile"].clone();

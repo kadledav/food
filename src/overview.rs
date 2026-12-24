@@ -40,6 +40,14 @@ pub struct EntryView {
     analysis: Option<AnalysisView>,
     trouble: Option<Trouble>,
     proposals: Vec<ProposalView>,
+    before_correction: Option<OldMeal>,
+}
+
+/// What the last correction by a sentence can be taken back to.
+#[derive(Debug, Serialize)]
+struct OldMeal {
+    title: String,
+    totals: Values,
 }
 
 /// Better values for the item at `position`.
@@ -222,6 +230,10 @@ fn view(entry: Entry, limits: Option<Limits>, before: &Before) -> EntryView {
     });
     EntryView {
         proposals: proposals.collect(),
+        before_correction: entry.before_correction.map(|before| OldMeal {
+            totals: total(&before.items),
+            title: before.title,
+        }),
         id: entry.id,
         revision: entry.revision,
         date: entry.when.date(),

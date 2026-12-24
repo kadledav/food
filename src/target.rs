@@ -26,6 +26,8 @@ const BMI_HIGH: f64 = 25.0;
 /// So close to the weight where losing or gaining ends less is taken off or
 /// added, bit by bit: a tenth of a kilogram must not change the target much.
 pub const FADE_KG: f64 = 1.0;
+/// The weight is known by the trend only, and it follows energy for weeks.
+const NEAR_LOW_KG: f64 = 2.0;
 /// Only the year of birth is known, so the whole year of the 18th birthday
 /// counts as before it.
 const ADULT_YEARS: f64 = 19.0;
@@ -194,12 +196,12 @@ impl Body {
     }
 
     /// Energy that keeps the weight.
-    pub fn need(&self) -> f64 {
+    fn need(&self) -> f64 {
         self.usual_need() + self.adjustment
     }
 
-    /// The same for most people like this one.
-    fn usual_need(&self) -> f64 {
+    /// Energy that keeps the weight of most people like this one.
+    pub fn usual_need(&self) -> f64 {
         let factor = match self.activity {
             Activity::Sedentary => 1.2,
             Activity::Light => 1.375,
@@ -229,7 +231,7 @@ impl Body {
     pub fn least_by_hand(&self) -> f64 {
         let (least, _) = self.least();
         if self.is_losing() && self.is_minor() {
-            least.max((self.need() / 10.0).floor() * 10.0)
+            least.max((self.usual_need().max(self.need()) / 10.0).floor() * 10.0)
         } else {
             least
         }
@@ -255,6 +257,18 @@ impl Body {
     /// The adjustment that makes the target `kcal`.
     pub fn adjustment_for(&self, kcal: f64) -> f64 {
         kcal - self.usual_need() - self.change().0
+    }
+
+    /// Not the young, nor anybody under or near the lowest healthy weight.
+    pub fn may_eat_less(&self) -> bool {
+        let low = weight_at(BMI_LOW, self.height_cm);
+        !self.is_minor() && self.weight_kg > low + NEAR_LOW_KG
+    }
+
+    /// Energy that the goal wants to put in the body a day, negative when it
+    /// is to be taken from it.
+    pub fn wanted_change(&self) -> f64 {
+        self.change().0
     }
 
     /// What the goal adds to the need, and what made it less.

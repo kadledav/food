@@ -220,6 +220,10 @@ pub fn router(config: Config, store: SharedStore, auth: Auth, analyst: Bell) -> 
         .route("/queries/{id}/analyse", post(queries::analyse_again))
         .route("/queries/{id}/dishes/{position}/eat", post(queries::eat))
         .route("/entries/{id}/trouble", post(troubles::mark))
+        .route(
+            "/entries/{id}/undo-correction",
+            post(entries::undo_correction),
+        )
         .route("/entries/{id}/proposal", post(entries::decide_proposal))
         .route("/troubles", get(troubles::list).post(troubles::add))
         .route("/troubles/patterns", get(troubles::patterns))

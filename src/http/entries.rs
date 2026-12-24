@@ -232,6 +232,19 @@ pub async fn decide_proposal(
     })
 }
 
+pub async fn undo_correction(
+    State(app): Shared,
+    Extension(me): Me,
+    Path(id): Path<i64>,
+    Body(shown): Body<Shown>,
+) -> Answer<EntryView> {
+    let user = me.account.id;
+    changed(&app, user, |store| {
+        store.undo_correction(user, id, shown.revision)?;
+        Ok(id)
+    })
+}
+
 /// Undoes a request whose answer did not arrive.
 pub async fn take_back(
     State(app): Shared,

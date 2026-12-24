@@ -1,0 +1,284 @@
+use super::*;
+use crate::dice::Dice;
+use crate::meal::Clock;
+use crate::nutrition::{Flags, Values};
+use crate::store::When;
+use crate::trouble::Troubles;
+use jiff::ToSpan;
+
+const START: Date = Date::constant(2026, 1, 1);
+const LIMIT: f64 = 15.0;
+const LUNCHES: [&str; 10] = [
+    "kuře",
+    "těstoviny",
+    "guláš",
+    "ryba",
+    "čočka",
+    "rizoto",
+    "polévka",
+    "salát",
+    "řízek",
+    "svíčková",
+];
+const SIDES: [&str; 5] = ["rýže", "knedlík", "brambory", "chléb", "zelenina"];
+const DINNERS: [&str; 6] = ["tvaroh", "šunka", "vejce", "sýr", "omeleta", "jogurt"];
+const CHEESE: &str = "smažený sýr";
+
+fn eaten(id: i64, day: i32, hour: i8, title: &str, items: &[&str], fat: f64) -> Eaten {
+    let date = START.saturating_add(day.days());
+    let time = Clock::from(jiff::civil::time(hour, 0, 0, 0));
+    let when = When::new(date, time, Meal::usual_at(time), date).expect("a moment");
+    Eaten {
+        id,
+        when,
+        title: title.to_owned(),
+        flags: Some(Flags::default()),
+        values: Values {
+            fat,
+            fat_high: fat,
+            ..Values::default()
+        },
+        names: items.iter().map(|name| (*name).to_owned()).collect(),
+        trouble: None,
+    }
+}
+
+/// Four meals a day: some always the same, some by chance, and once in a
+/// while the cheese.
+fn diary(dice: &mut Dice, days: i32, cheese: f64) -> Vec<Eaten> {
+    let mut meals: Vec<Eaten> = Vec::new();
+    for day in 0..days {
+        let bread = ["rohlík", "ovesná kaše"][dice.below(2)];
+        let fruit = ["jablko", "banán"][dice.below(2)];
+        let (lunch, side) = (LUNCHES[dice.below(10)], SIDES[dice.below(5)]);
+        let is_cheese = dice.share() < cheese;
+        let dinner = if is_cheese {
+            CHEESE
+        } else {
+            DINNERS[dice.below(6)]
+        };
+        let fat = if is_cheese {
+            40.0
+        } else {
+            4.0 + 8.0 * dice.share()
+        };
+        for (hour, title, items, fat) in [
+            (7, "Snídaně", &["káva", bread][..], 4.0),
+            (12, lunch, &[lunch, side], 5.0 + 15.0 * dice.share()),
+            (15, "Svačina", &[fruit], 0.3),
+            (18, dinner, &[dinner, "chléb", "máslo"], fat),
+        ] {
+            meals.push(eaten(meals.len() as i64, day, hour, title, items, fat));
+        }
+    }
+    meals
+}
+
+/// `came` are hours since the start.
+fn find(meals: Vec<Eaten>, came: impl IntoIterator<Item = usize>) -> Patterns {
+    let start = START.at(0, 0, 0, 0);
+    let hours: BTreeSet<_> = came.into_iter().collect();
+    let came = hours.iter().map(|hour| start + (*hour as i64).hours());
+    let troubles = Troubles::new(came.zip(1..).collect());
+    let mut all = Meals::default();
+    let mut last = START;
+    let mut count: BTreeSet<_> = (1..=hours.len() as i64).collect();
+    for meal in meals {
+        let trouble = troubles.of(&meal);
+        count.extend(meal.trouble);
+        last = meal.when.date();
+        all.add(meal, trouble);
+    }
+    show(all, START, last, count.len(), LIMIT)
+}
+
+fn listed(patterns: &Patterns) -> Vec<&str> {
+    let all = patterns.meals.iter().chain(&patterns.items);
+    let mut names: Vec<_> = all.map(|named| named.name.as_str()).collect();
+    names.extend(patterns.flags.iter().map(|_| "a flag"));
+    names.extend(
+        patterns
+            .fat
+            .iter()
+            .filter(|fat| fat.stands_out)
+            .map(|_| "fat"),
+    );
+    names
+}
+
+#[test]
+fn chance_accuses_nothing() {
+    for count in [3, 5, 8, 12, 20] {
+        for at_a_meal in [false, true] {
+            let blamed = (1..=100).filter(|seed| {
+                let mut dice = Dice::new(seed * 31 + count);
+                let mut meals = diary(&mut dice, 90, 0.1);
+                let mut came = Vec::new();
+                for id in 0..count {
+                    if at_a_meal {
+                        let meal = dice.below(meals.len());
+                        meals[meal].trouble = Some(-1 - id as i64);
+                    } else {
+                        came.push(dice.below(90) * 24 + 9 + dice.below(14));
+                    }
+                }
+                !listed(&find(meals, came)).is_empty()
+            });
+            let blamed = blamed.count();
+            assert!(
+                blamed <= 5,
+                "{count} troubles, at a meal {at_a_meal}: {blamed} %"
+            );
+        }
+    }
+}
+
+/// How many times a trouble has to follow the cheese until it is named in
+/// nine diaries of ten. `sure` is how often one follows it, and `other` on how
+/// many days one comes for no reason.
+fn needed(sure: f64, other: f64) -> usize {
+    let of_diary = |seed| {
+        let mut dice = Dice::new(seed);
+        let meals = || diary(&mut Dice::new(seed), 360, 0.1);
+        let (mut came, mut after_cheese) = (Vec::new(), 0);
+        for (day, dinner) in meals().iter().skip(3).step_by(4).enumerate() {
+            if dice.share() < other {
+                came.push(day * 24 + 9 + dice.below(14));
+            }
+            if dinner.title != CHEESE || dice.share() >= sure {
+                continue;
+            }
+            came.push(day * 24 + 21);
+            after_cheese += 1;
+            let until = (day + 1) * 4;
+            let found = find(meals().into_iter().take(until).collect(), came.clone());
+            let names = listed(&found);
+            let blames_bread = names.contains(&"chléb") || names.contains(&"máslo");
+            assert!(!blames_bread, "{names:?}");
+            if names.contains(&CHEESE) {
+                return after_cheese;
+            }
+        }
+        usize::MAX
+    };
+    let mut counts: Vec<usize> = (1..=30).map(of_diary).collect();
+    counts.sort_unstable();
+    counts[counts.len() * 9 / 10 - 1]
+}
+
+#[test]
+fn the_cheese_is_found_soon_and_never_the_bread() {
+    assert_eq!(needed(1.0, 0.0), 3);
+    assert!(needed(0.6, 0.03) <= 4);
+    assert!(needed(0.6, 0.1) <= 6);
+}
+
+#[test]
+fn what_is_eaten_only_with_the_cheese_goes_with_it() {
+    // Tartar sauce with every cheese, chips with it and three times alone.
+    let mut meals = Vec::new();
+    let mut came = Vec::new();
+    for day in 0..60 {
+        let (title, items): (_, &[_]) = match day % 20 {
+            0 | 7 | 14 => (CHEESE, &[CHEESE, "tatarka", "hranolky"]),
+            3 | 9 => ("Hranolky", &["hranolky"]),
+            _ => (DINNERS[day as usize % 6], &["chléb"]),
+        };
+        if title == CHEESE {
+            came.push(day as usize * 24 + 20);
+        }
+        meals.push(eaten(day.into(), day, 18, title, items, 5.0));
+    }
+    let found = find(meals, came);
+    assert_eq!(listed(&found), [CHEESE, CHEESE, "tatarka"]);
+    let expected = Compared {
+        count: Count {
+            times: 9,
+            before: 9,
+        },
+        others: Count {
+            times: 51,
+            before: 0,
+        },
+    };
+    assert_eq!(found.meals[0].compared, expected);
+}
+
+#[test]
+fn fat_is_the_first_to_think_of() {
+    // Another rich dinner every time: nothing but the fat repeats.
+    let mut meals = Vec::new();
+    let mut came = Vec::new();
+    for day in 0..40 {
+        let rich = day % 8 == 0;
+        let title = format!(
+            "{} {}",
+            LUNCHES[day as usize % 10],
+            ["a", "b", "c", "d"][day as usize / 10]
+        );
+        let fat = if rich { 35.0 } else { 6.0 };
+        // In two entries, neither of which is over the limit.
+        meals.push(eaten(i64::from(day) * 2, day, 18, &title, &[], fat / 2.5));
+        meals.push(eaten(
+            i64::from(day) * 2 + 1,
+            day,
+            19,
+            "Příloha",
+            &[],
+            fat * 0.6,
+        ));
+        if rich {
+            came.push(day as usize * 24 + 22);
+        }
+    }
+    let found = find(meals, came);
+    let fat = found.fat.as_ref().expect("the fat");
+    assert!(fat.stands_out);
+    assert_eq!(
+        (fat.over, fat.within),
+        (
+            Count {
+                times: 5,
+                before: 5
+            },
+            Count {
+                times: 35,
+                before: 0
+            },
+        )
+    );
+    assert_eq!(
+        (fat.average_before, fat.average_others),
+        (Some(35.0), Some(6.0))
+    );
+    assert_eq!(listed(&found), ["fat"]);
+}
+
+#[test]
+fn two_troubles_are_too_few() {
+    let meals = diary(&mut Dice::new(1), 90, 0.1);
+    let cheese = meals.iter().filter(|meal| meal.title == CHEESE);
+    let came = cheese.map(|meal| (meal.when.date() - START).get_days() as usize * 24 + 21);
+    let came: Vec<_> = came.take(2).collect();
+    let found = find(meals, came);
+    assert!(listed(&found).is_empty() && found.fat.is_none());
+}
+
+#[test]
+fn what_was_not_marked_is_not_blamed() {
+    // Soup before every second lunch, but it is the roast that was marked.
+    let mut meals = Vec::new();
+    for day in 0..40 {
+        let id = i64::from(day) * 2;
+        if day % 2 == 0 {
+            meals.push(eaten(id, day, 12, "Vývar", &["vývar"], 2.0));
+        }
+        let roast = day % 8 == 0;
+        let title = if roast { "Pečeně" } else { "Rýže" };
+        let mut main = eaten(id + 1, day, 13, title, &[title], 5.0);
+        main.trouble = roast.then_some(id + 1);
+        meals.push(main);
+    }
+    let found = find(meals, []);
+    assert_eq!(listed(&found), ["Pečeně", "Pečeně"]);
+}

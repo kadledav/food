@@ -26,24 +26,92 @@ pub fn decimal(tenths: f64) -> String {
 }
 
 /// The same for nearly the same names of a food: without regard to case,
-/// accents, marks, numbers, order of words and the vowels at their ends, which
-/// is where Czech words change most.
+/// accents, marks, an amount in front, order of words and the vowels at their
+/// ends, which is where Czech words change most. Other numbers count: a yogurt
+/// with 0 % of fat is not one with 10 %. Empty for a name without a word.
 pub fn food_key(name: &str) -> String {
-    let plain: String = name.to_lowercase().chars().map(without_accent).collect();
-    let mut words: Vec<_> = plain
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| word.chars().any(char::is_alphabetic))
-        .map(|word| {
-            let stem = word.trim_end_matches(['a', 'e', 'i', 'o', 'u', 'y']);
-            if stem.chars().count() >= MIN_STEM {
-                stem
-            } else {
-                word
-            }
-        })
-        .collect();
+    let plain: Vec<char> = name.to_lowercase().chars().map(without_accent).collect();
+    let mut words = without_amount(&words(&plain));
+    if !words.iter().any(|word| word.contains(char::is_alphabetic)) {
+        return String::new();
+    }
+    for word in &mut words {
+        let stem = word.trim_end_matches(['a', 'e', 'i', 'o', 'u', 'y']);
+        if stem.chars().count() >= MIN_STEM {
+            word.truncate(stem.len());
+        }
+    }
     words.sort_unstable();
     words.join(" ")
+}
+
+const PERCENT: &str = "%";
+
+/// Words, numbers and percent signs of a name in small letters.
+fn words(name: &[char]) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut at = 0;
+    while let Some(first) = name.get(at) {
+        let digit = |at: usize| name.get(at).is_some_and(char::is_ascii_digit);
+        let start = at;
+        if first.is_ascii_digit() {
+            // One decimal mark, and only between digits.
+            let mut marked = false;
+            while digit(at) || (!marked && matches!(name[at..], ['.' | ',', ..]) && digit(at + 1)) {
+                marked |= !digit(at);
+                at += 1;
+            }
+            words.push(number(&name[start..at]));
+        } else if first.is_alphanumeric() {
+            while name.get(at).is_some_and(|c| c.is_alphanumeric()) {
+                at += 1;
+            }
+            words.push(name[start..at].iter().collect());
+        } else {
+            at += 1;
+            if *first == '%' {
+                words.push(PERCENT.to_owned());
+            }
+        }
+    }
+    words
+}
+
+/// The same for 1,5 and 1.50.
+fn number(digits: &[char]) -> String {
+    let text: String = digits.iter().collect();
+    let text = text.replace(',', ".");
+    let text = match text.split_once('.') {
+        Some((whole, part)) => format!("{whole}.{}", part.trim_end_matches('0')),
+        None => text,
+    };
+    let text = text.trim_end_matches('.').trim_start_matches('0');
+    if text.is_empty() || text.starts_with('.') {
+        format!("0{text}")
+    } else {
+        text.to_owned()
+    }
+}
+
+const UNITS: [&str; 11] = [
+    "g", "dkg", "dag", "kg", "ml", "cl", "dl", "l", "ks", "x", "krat",
+];
+
+/// Without "2", "2 ks" or "150 g" in front or "2 ks" at the end, and without
+/// percent signs: the number says enough.
+fn without_amount(words: &[String]) -> Vec<String> {
+    let is_number = |word: &String| word.starts_with(|c: char| c.is_ascii_digit());
+    let is_unit = |word: &String| UNITS.contains(&word.as_str());
+    let rest = match words {
+        [amount, unit, rest @ ..] if is_number(amount) && is_unit(unit) => rest,
+        [amount, rest @ ..] if is_number(amount) && !rest.starts_with(&[PERCENT.to_owned()]) => {
+            rest
+        }
+        [rest @ .., amount, unit] if is_number(amount) && is_unit(unit) => rest,
+        rest => rest,
+    };
+    let rest = rest.iter().filter(|word| *word != PERCENT);
+    rest.cloned().collect()
 }
 
 /// Shorter words have too little left without their ends.
@@ -92,6 +160,12 @@ mod tests {
             ("vařená rýže", "Rýže vařená"),
             ("Bramborová polévka", "bramborova polevka"),
             ("jogurt (bílý)", "bílý jogurt"),
+            ("Mléko 1,5 %", "mléko 1.50%"),
+            ("Eidam 030", "eidam 30"),
+            ("150 g rýže", "Rýže"),
+            ("2x rohlík", "3 ks rohlíku"),
+            ("Vejce", "Vejce 2 ks"),
+            ("0,5 l mléka", "Mléko"),
         ] {
             assert_eq!(food_key(a), food_key(b), "{a}, {b}");
         }
@@ -101,10 +175,18 @@ mod tests {
             ("mléko", "mák"),
             ("káva s mlékem", "káva"),
             ("kaše", "kaš"),
+            ("Jogurt 0 %", "Jogurt 10 %"),
+            ("0 % jogurt", "10% jogurt"),
+            ("Mléko 1,5 %", "Mléko 15 %"),
+            ("Sýr 30 %", "Sýr"),
+            ("Kola", "Kola 0"),
         ] {
             assert_ne!(food_key(a), food_key(b), "{a}, {b}");
         }
-        assert_eq!(food_key("100 %"), "");
+        for nothing in ["100 %", "2", "", "%,.", "1,2,3"] {
+            assert_eq!(food_key(nothing), "", "{nothing}");
+        }
+        assert_eq!(food_key("1,"), food_key("1."));
     }
 
     #[test]

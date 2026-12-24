@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Store;
 use super::columns::Json;
+use super::name_key;
 use crate::error::AppError;
 use crate::nutrition::{Item, Values};
 use crate::text::food_key;
@@ -128,9 +129,9 @@ impl Store {
     ) -> Result<(), AppError> {
         // Always a new id: the smallest one is the oldest.
         self.db.execute(
-            "INSERT OR REPLACE INTO correction (user_id, name, name_key, per_100)
-             VALUES (?1, ?2, ?3, ?4)",
-            params![user, name, key, Json(per_100)],
+            "INSERT OR REPLACE INTO correction (user_id, name, name_key, food_key, per_100)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![user, name, name_key(name), key, Json(per_100)],
         )?;
         Ok(())
     }
@@ -149,11 +150,15 @@ impl Store {
             if key.is_empty() {
                 continue;
             }
-            let food = foods.iter().find(|food| food_key(&food.name) == key);
+            // The very name says more than a similar one.
+            let exact = name_key(&item.name);
+            let same = foods.iter().find(|food| name_key(&food.name) == exact);
+            let near = || foods.iter().find(|food| food_key(&food.name) == key);
+            let food = same.or_else(near);
             let known = match food {
                 Some(food) => Some((Source::Food, food.name.clone(), food.per_100)),
                 None => self
-                    .corrected(user, &key)?
+                    .corrected(user, &exact, &key)?
                     .map(|per_100| (Source::Correction, item.name.clone(), per_100)),
             };
             let Some((source, name, per_100)) = known else {
@@ -173,11 +178,17 @@ impl Store {
         Ok(proposals)
     }
 
-    fn corrected(&self, user: i64, key: &str) -> Result<Option<Values>, AppError> {
+    /// The one of this very name, or else the latest of a similar one.
+    fn corrected(&self, user: i64, exact: &str, key: &str) -> Result<Option<Values>, AppError> {
         Ok(self
             .db
-            .prepare_cached("SELECT per_100 FROM correction WHERE user_id = ?1 AND name_key = ?2")?
-            .query_row(params![user, key], |row| Ok(row.get::<_, Json<_>>(0)?.0))
+            .prepare_cached(
+                "SELECT per_100 FROM correction WHERE user_id = ?1 AND food_key = ?2
+                 ORDER BY name_key = ?3 DESC, id DESC LIMIT 1",
+            )?
+            .query_row(params![user, key, exact], |row| {
+                Ok(row.get::<_, Json<_>>(0)?.0)
+            })
             .optional()?)
     }
 }

@@ -71,7 +71,30 @@ impl About {
             note,
         })
     }
+
+    /// Nobody knows of a trouble that is yet to come after a meal `eaten`.
+    fn not_after(mut self, eaten: DateTime, now: DateTime) -> Result<Self, AppError> {
+        let Some(hours) = self.hours.filter(|hours| *hours > 0.0) else {
+            return Ok(self);
+        };
+        let passed = (now.duration_since(eaten).as_mins()).max(0);
+        let after = (hours * 60.0).round() as i64;
+        if after > passed + ROUNDED_MINUTES {
+            return Err(AppError::invalid(
+                "Tolik hodin od jídla ještě neuběhlo. Zkontroluj čas jídla nebo hodiny.",
+            ));
+        }
+        if after > passed {
+            // Down, not to be over again.
+            self.hours = Some((passed as f64 / 6.0).floor() / 10.0);
+        }
+        Ok(self)
+    }
 }
+
+/// So little over the present is only rounding: "two hours ago" after a lunch
+/// that was written five minutes late.
+const ROUNDED_MINUTES: i64 = 30;
 
 /// What `read_trouble` reads; the day and the time are those of the meal when
 /// there is one.
@@ -170,17 +193,22 @@ impl Store {
 
     /// Marks an entry, once: one that is marked already stays as it is. To be
     /// run atomically, like all that follow.
-    pub fn mark_entry(&self, user: i64, entry: i64, about: &About) -> Result<Trouble, AppError> {
-        // Whose it is.
-        self.entry(user, entry)?;
-        if let Some(trouble) = self.trouble_of_entry(entry)? {
+    pub fn mark_entry(
+        &self,
+        user: i64,
+        entry: i64,
+        about: &About,
+        now: DateTime,
+    ) -> Result<Trouble, AppError> {
+        let entry = self.entry(user, entry)?;
+        if let Some(trouble) = entry.trouble {
             return Ok(trouble);
         }
-        let about = about.checked(true)?;
+        let about = about.checked(true)?.not_after(entry.when.at(), now)?;
         self.db.execute(
             "INSERT INTO trouble (user_id, entry_id, strength, hours, note)
              VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![user, entry, about.strength, about.hours, about.note],
+            params![user, entry.id, about.strength, about.hours, about.note],
         )?;
         self.trouble(user, self.db.last_insert_rowid())
     }
@@ -231,27 +259,33 @@ impl Store {
         Ok(())
     }
 
-    /// `when` counts only for a trouble without a meal.
+    /// `when` moves a trouble without a meal; that of a meal moves with it.
     pub fn change_trouble(
         &self,
         user: i64,
         id: i64,
         revision: i64,
-        when: When,
+        when: Option<When>,
         about: &About,
+        now: DateTime,
     ) -> Result<Trouble, AppError> {
         let stored = self.trouble(user, id)?;
         if stored.revision != revision {
             return Err(AppError::stale());
         }
-        let with_meal = stored.entry_id.is_some();
-        let about = about.checked(with_meal)?;
+        let mut about = about.checked(stored.entry_id.is_some())?;
+        if let Some(entry) = stored
+            .entry_id
+            .filter(|_| about.hours != stored.about.hours)
+        {
+            about = about.not_after(self.entry(user, entry)?.when.at(), now)?;
+        }
         self.db.execute(
             "UPDATE trouble SET revision = revision + 1, strength = ?2, hours = ?3, note = ?4
              WHERE id = ?1",
             params![id, about.strength, about.hours, about.note],
         )?;
-        if !with_meal {
+        if let Some(when) = when.filter(|_| stored.entry_id.is_none()) {
             if when.date() != stored.date {
                 self.check_room(user, when.date())?;
             }

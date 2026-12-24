@@ -5,8 +5,11 @@ mod analyst;
 mod app;
 mod assets;
 mod auth;
+mod chance;
 mod claude;
 pub mod config;
+#[cfg(test)]
+mod dice;
 mod diet;
 mod error;
 mod estimate;

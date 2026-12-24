@@ -6,12 +6,13 @@ use jiff::civil::{Date, DateTime};
 use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
+use super::amendments::BeforeCorrection;
 use super::columns::{Json, VALUES, Word, read_item, read_values};
 use super::corrections::{Proposal, still_valid};
 use super::keys::{Made, key_taken};
 use super::{AnalysisView, Budget, Food, Input, PhotoView, Restart, Store, Trouble};
 use crate::error::AppError;
-use crate::estimate::{Amendment, Confidence, Label, MAX_TITLE_CHARS, MealEstimate, Task};
+use crate::estimate::{Confidence, Label, MAX_TITLE_CHARS, MealEstimate, Task};
 use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flags, Item, MAX_ITEMS, RawValues, Values, flags_of_all, tenths};
 use crate::text::{fits, tidy};
@@ -88,6 +89,8 @@ pub struct Entry {
     pub analysis: Option<AnalysisView>,
     pub trouble: Option<Trouble>,
     pub proposals: Vec<Proposal>,
+    /// Until it is changed in another way.
+    pub before_correction: Option<BeforeCorrection>,
 }
 
 /// An entry with values, as short as sums and comparisons need it.
@@ -155,7 +158,7 @@ const MAX_COPIES: usize = 14;
 /// What `read_entry` reads, without items.
 const ENTRY: &str =
     "id, revision, date, time, meal, title, flags, confidence, label, portion, analysis_id,
-        proposals";
+        proposals, before_correction";
 
 /// What the columns of an entry hold; the rest is in other tables.
 struct EntryRow {
@@ -185,6 +188,7 @@ fn read_entry(row: &Row<'_>) -> rusqlite::Result<EntryRow> {
                 .get::<_, Option<Json<_>>>(11)?
                 .map(|Json(proposals)| proposals)
                 .unwrap_or_default(),
+            before_correction: row.get::<_, Option<Json<_>>>(12)?.map(|Json(old)| old),
         },
         analysis: row.get(10)?,
     })
@@ -464,7 +468,7 @@ impl Store {
         Ok(id)
     }
 
-    fn set_portion(&self, entry: i64, portion: f64) -> Result<(), AppError> {
+    pub(super) fn set_portion(&self, entry: i64, portion: f64) -> Result<(), AppError> {
         self.db.execute(
             "UPDATE entry SET portion = ?2 WHERE id = ?1",
             params![entry, portion],
@@ -472,7 +476,7 @@ impl Store {
         Ok(())
     }
 
-    fn set_items(&self, entry: i64, items: &[Item]) -> Result<(), AppError> {
+    pub(super) fn set_items(&self, entry: i64, items: &[Item]) -> Result<(), AppError> {
         self.db
             .execute("DELETE FROM item WHERE entry_id = ?1", [entry])?;
         let mut insert = self.db.prepare_cached(&format!(
@@ -534,7 +538,12 @@ impl Store {
 
     /// Marks an entry as changed. Fails when it is not at `revision`, and
     /// tells which request to the model filled it.
-    fn touch_entry(&self, user: i64, id: i64, revision: i64) -> Result<Option<i64>, AppError> {
+    pub(super) fn touch_entry(
+        &self,
+        user: i64,
+        id: i64,
+        revision: i64,
+    ) -> Result<Option<i64>, AppError> {
         let (stored, analysis) = self
             .db
             .prepare_cached(
@@ -581,7 +590,7 @@ impl Store {
             return Err(AppError::invalid("Přidej aspoň jednu položku."));
         }
         self.db.execute(
-            "UPDATE entry SET title = ?2, flags = ?3 WHERE id = ?1",
+            "UPDATE entry SET title = ?2, flags = ?3, before_correction = NULL WHERE id = ?1",
             params![id, new.title, Json(&new.flags)],
         )?;
         self.set_items(id, &new.items)?;
@@ -659,7 +668,7 @@ impl Store {
         save.then(|| self.save_label(user, &label)).transpose()
     }
 
-    fn set_proposals(&self, entry: i64, proposals: &[Proposal]) -> Result<(), AppError> {
+    pub(super) fn set_proposals(&self, entry: i64, proposals: &[Proposal]) -> Result<(), AppError> {
         let proposals = (!proposals.is_empty()).then_some(Json(proposals));
         self.db.execute(
             "UPDATE entry SET proposals = ?2 WHERE id = ?1",
@@ -682,8 +691,13 @@ impl Store {
         let Entry {
             mut items,
             mut proposals,
+            analysis,
             ..
         } = self.entry(user, id)?;
+        // Its answer would overwrite the values.
+        if analysis.is_some_and(|analysis| analysis.is_under_way()) {
+            return Err(AppError::conflict("Rozbor ještě běží. Počkej, až skončí."));
+        }
         let place = proposals
             .iter()
             .position(|proposal| proposal.position == position)
@@ -692,22 +706,15 @@ impl Store {
         if let Some((stored, better)) = items.get_mut(position).zip(item.filter(|_| apply)) {
             *stored = better;
             self.set_items(id, &items)?;
+            self.db.execute(
+                "UPDATE entry SET before_correction = NULL WHERE id = ?1",
+                [id],
+            )?;
         }
         self.set_proposals(id, &proposals)
     }
 
-    /// The entry of a request to the model, for a correction of it.
-    pub(super) fn amendment(&self, analysis: i64, sentence: String) -> Result<Amendment, AppError> {
-        let entry = self.entry_of_analysis(analysis)?;
-        Ok(Amendment {
-            sentence,
-            title: entry.title,
-            items: entry.items,
-            flags: entry.flags,
-        })
-    }
-
-    fn entry_of_analysis(&self, analysis: i64) -> Result<Entry, AppError> {
+    pub(super) fn entry_of_analysis(&self, analysis: i64) -> Result<Entry, AppError> {
         let (user, id) = self.db.query_row(
             "SELECT user_id, id FROM entry WHERE analysis_id = ?1",
             [analysis],
@@ -728,16 +735,8 @@ impl Store {
         self.set_proposals(id, &self.proposals_for(user, &meal.items)?)
     }
 
-    /// Stores the entry as the model corrected it. What it was not asked
-    /// about stays.
-    pub(super) fn amend_entry(&self, analysis: i64, meal: &MealEstimate) -> Result<(), AppError> {
-        let old = self.entry_of_analysis(analysis)?;
-        let flags = meal.flags.as_ref().or(old.flags.as_ref());
-        self.set_estimate(old.id, meal, flags, old.label.as_ref())?;
-        self.set_proposals(old.id, &still_valid(old.proposals, &old.items, &meal.items))
-    }
-
-    fn set_estimate(
+    /// The entry is another one then, so there is nothing to go back to.
+    pub(super) fn set_estimate(
         &self,
         id: i64,
         meal: &MealEstimate,
@@ -746,7 +745,7 @@ impl Store {
     ) -> Result<(), AppError> {
         self.db.execute(
             "UPDATE entry SET revision = revision + 1, title = ?2, flags = ?3, confidence = ?4,
-                label = ?5, portion = 1
+                label = ?5, portion = 1, before_correction = NULL
              WHERE id = ?1",
             params![
                 id,

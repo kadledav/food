@@ -243,8 +243,8 @@ impl Store {
         let (asked, answer) = answered.unzip();
         self.db.execute(
             "UPDATE analysis SET state = 'pending', attempt = attempt + 1, precise = ?2,
-                failure = NULL, question = NULL, queued = ?3,
-                asked = coalesce(?4, asked), answer = coalesce(?5, answer), note = ?6,
+                failure = NULL, question = CASE WHEN ?7 IS NULL THEN NULL ELSE question END,
+                queued = ?3, asked = coalesce(?4, asked), answer = coalesce(?5, answer), note = ?6,
                 correction = ?7
              WHERE id = ?1",
             params![id, precise, now, asked, answer, note, correction],
@@ -274,6 +274,14 @@ impl Store {
         Ok(())
     }
 
+    /// The correction was taken back.
+    pub(super) fn forget_correction(&self, id: i64) -> Result<(), AppError> {
+        self.settle_analysis(id)?;
+        self.db
+            .execute("UPDATE analysis SET correction = NULL WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
     pub(super) fn drop_question(&self, id: i64) -> Result<(), AppError> {
         self.db
             .execute("UPDATE analysis SET question = NULL WHERE id = ?1", [id])?;
@@ -296,22 +304,29 @@ impl Store {
                  FROM analysis LEFT JOIN photo ON analysis_id = id WHERE id = ?1",
             )?
             .query_row([id], |row| {
+                let state = row.get::<_, Word<State>>(0)?.0;
+                let correction: Option<String> = row.get(8)?;
                 let failure = row.get::<_, Option<Word<Failure>>>(3)?;
                 let version = row.get::<_, Option<String>>(6)?;
                 let large = row.get(7)?;
                 Ok(AnalysisView {
-                    state: row.get::<_, Word<_>>(0)?.0,
+                    state,
                     precise: row.get(1)?,
                     note: row.get(2)?,
                     failure: failure.map(|Word(code)| FailureView {
                         code,
-                        message: code.message(),
+                        message: match correction {
+                            Some(_) => code.message_of_correction(),
+                            None => code.message(),
+                        },
                     }),
                     question: row
                         .get::<_, Option<Json<_>>>(4)?
-                        .map(|Json(question)| question),
+                        .map(|Json(question)| question)
+                        // It waits for the end of a correction.
+                        .filter(|_| matches!(state, State::Done | State::Failed)),
                     answer: row.get(5)?,
-                    correction: row.get(8)?,
+                    correction,
                     photo: version.map(|version| PhotoView { id, version, large }),
                 })
             })?)
@@ -407,7 +422,10 @@ impl Store {
                 return Ok(false);
             };
             match outcome {
-                Ok(Estimate::Meal(meal)) if is_correction => store.amend_entry(id.id, meal)?,
+                Ok(Estimate::Meal(meal)) if is_correction => {
+                    store.drop_question(id.id)?;
+                    store.amend_entry(id.id, meal)?;
+                }
                 Ok(Estimate::Meal(meal)) => {
                     // One question at most.
                     store.db.execute(

@@ -16,6 +16,14 @@ pub struct Weight {
     pub kg: f64,
 }
 
+/// What was decided about proposals of energy.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct EnergyChoice {
+    pub quiet_until: Option<Date>,
+    /// Older days were judged already.
+    pub counts_from: Option<Date>,
+}
+
 impl Store {
     /// With its revision, 0 when nothing was saved yet.
     pub fn profile(&self, user: i64) -> Result<(i64, Profile), AppError> {
@@ -43,22 +51,41 @@ impl Store {
         Ok(())
     }
 
-    /// Until when no other energy is proposed.
-    pub fn energy_pause(&self, user: i64) -> Result<Option<Date>, AppError> {
+    pub fn energy_choice(&self, user: i64) -> Result<EnergyChoice, AppError> {
         Ok(self
             .db
             .query_row(
-                "SELECT until FROM energy_pause WHERE user_id = ?1",
+                "SELECT quiet_until, counts_from FROM energy_choice WHERE user_id = ?1",
                 [user],
-                |row| Ok(row.get::<_, Word<_>>(0)?.0),
+                |row| {
+                    let day = |column| {
+                        let day: Option<Word<Date>> = row.get(column)?;
+                        Ok::<_, rusqlite::Error>(day.map(|Word(day)| day))
+                    };
+                    Ok(EnergyChoice {
+                        quiet_until: day(0)?,
+                        counts_from: day(1)?,
+                    })
+                },
             )
-            .optional()?)
+            .optional()?
+            .unwrap_or_default())
     }
 
     pub fn pause_energy(&self, user: i64, until: Date) -> Result<(), AppError> {
         self.db.execute(
-            "INSERT OR REPLACE INTO energy_pause (user_id, until) VALUES (?1, ?2)",
+            "INSERT INTO energy_choice (user_id, quiet_until) VALUES (?1, ?2)
+             ON CONFLICT DO UPDATE SET quiet_until = excluded.quiet_until",
             params![user, Word(until)],
+        )?;
+        Ok(())
+    }
+
+    pub fn count_energy_from(&self, user: i64, day: Date) -> Result<(), AppError> {
+        self.db.execute(
+            "INSERT INTO energy_choice (user_id, counts_from) VALUES (?1, ?2)
+             ON CONFLICT DO UPDATE SET counts_from = excluded.counts_from",
+            params![user, Word(day)],
         )?;
         Ok(())
     }
