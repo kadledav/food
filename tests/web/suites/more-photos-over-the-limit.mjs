@@ -38,6 +38,8 @@ await test('photos without a time are counted one by one before anybody says whe
   await reads(/\(2 na den\)\. Jídlo se zapíše bez hodnot/, '.photos');
   await link('Zahodit').click();
   await dialogButton('Zahodit').click();
+  // The next address is not to meet this one on its way.
+  await page.locator('.left').waitFor();
 });
 
 await test('its values can be found out later, as it was said', async () => {
