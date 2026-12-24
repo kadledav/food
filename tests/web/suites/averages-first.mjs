@@ -7,6 +7,8 @@ import { addLongDiary } from '../lib/diary.mjs';
 
 const w = await start({ analysisDelay: 0 });
 const { page, test, end, go, fresh, button, reads, text } = w;
+/** Those of the fat; the ones of the fiber are among its details. */
+const sources = page.locator('section:not(.nourishment) > .sources');
 await addLongDiary(w);
 await fresh();
 
@@ -19,9 +21,9 @@ await test('averages first', async () => {
   assert.doesNotMatch(all, /akorát/);
   const heads = await page.locator('.overview h2').allInnerTexts();
   assert.ok(heads.indexOf('Váha') === heads.indexOf('Tuk') + 1);
-  assert.equal(await page.locator('.sources > li').count(), 3);
+  assert.equal(await sources.locator('> li').count(), 3);
   await button('Víc jídel s tukem').click();
-  assert.ok(await page.locator('.sources > li').count() > 3);
+  assert.ok(await sources.locator('> li').count() > 3);
   assert.equal(await page.evaluate(() => document.activeElement.closest('li') !== null), true);
   await button(/Smažený sýr: /).click();
   await until(async () => assert.match(await page.evaluate(() => document.activeElement.textContent), /Co se opakuje/));

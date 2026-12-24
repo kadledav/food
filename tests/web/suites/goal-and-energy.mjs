@@ -269,7 +269,7 @@ await test('overview: month, earlier and later', async () => {
   await button('Dřívější období').click();
   await page.getByText('V tomhle období není nic zapsané.').waitFor();
   await button('Pozdější období').click();
-  await page.locator('.sources').waitFor();
+  await page.locator('section:not(.nourishment) > .sources').waitFor();
 });
 
 await test('overview without the diet: a target is not a limit', async () => {
