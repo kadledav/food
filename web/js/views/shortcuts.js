@@ -10,7 +10,7 @@ import { momentOf, named, now, said } from '../format.js';
 import { shortcutGuide } from './shortcut-guide.js';
 
 const when = (seconds) => said(momentOf(seconds * 1000), now().date);
-const usedWords = ({ created, used }) => (used === null ? `Zatím nepoužitý, vytvořený ${when(created)}` : `Naposledy použitý ${when(used)}`);
+const usedWords = ({ created, used }) => (used === null ? `Nepoužitý, vytvořený ${when(created)}` : `Naposledy použitý ${when(used)}`);
 
 /** "Telefon", or the first "Telefon 2" that is free. */
 function freeName(keys) {
@@ -34,6 +34,16 @@ export async function shortcuts({ signal, guard }) {
     if (JSON.stringify(next) === JSON.stringify(keys)) return;
     keys = next;
     drawList();
+  };
+
+  /** For what the person did not ask for: without it the list only stays as it was. */
+  const quietly = async (work) => {
+    try {
+      await work;
+    } catch (problem) {
+      // Who is logged in is asked elsewhere.
+      if (!(problem instanceof api.ApiError)) throw problem;
+    }
   };
 
   // ── the new key ─────────────────────────────────────────────────────────
@@ -69,32 +79,43 @@ export async function shortcuts({ signal, guard }) {
     panel.focus();
   };
 
-  /** The name of a try without an answer: its key may be there, but nobody has seen it. */
-  let unsure = null;
-  const make = async (name) => {
-    if (unsure !== null) {
-      const known = new Set(keys.map(({ id }) => id));
-      const unseen = (await api.shortcutKeys()).filter((key) => !known.has(key.id) && key.name === unsure && key.used === null);
-      for (const { id } of unseen) await api.removeShortcutKey(id);
-      unsure = null;
+  /**
+   * The last try, {name, known}: its answer may have got lost, or the browser
+   * may have sent it twice. Nobody has ever seen a key made so.
+   */
+  let tried = null;
+  /** Revokes such keys and reads the list. `known` are the ids from just before the try. */
+  const sweep = async ({ name, known }) => {
+    for (const key of await api.shortcutKeys()) {
+      if (!known.has(key.id) && key.name === name && key.used === null) await api.removeShortcutKey(key.id);
     }
+    tried = null;
+    await load();
+  };
+  const make = async (name) => {
+    if (tried) await sweep(tried);
+    const known = new Set((await api.shortcutKeys()).map(({ id }) => id));
+    tried = { name, known };
     try {
-      return await api.addShortcutKey(name);
+      const made = await api.addShortcutKey(name);
+      known.add(made.id);
+      return made;
     } catch (problem) {
-      if (problem.unreachable) unsure = name;
+      if (!problem.unreachable) tried = null;
       throw problem;
     }
   };
   const newKey = () => {
     const name = h('input', { id: 'key-name', required: true, maxlength: 40, autocomplete: 'off', value: freeName(keys) });
     return form({ button: 'Vytvořit klíč', quiet: keys.length > 0, onsubmit: async () => {
-      const { secret, ...key } = await make(name.value.trim());
+      const { secret, ...key } = await make(name.value.trim().replace(/\s+/g, ' '));
       if (signal.aborted) return;
       // What cannot be shown again needs no other answer first.
       show({ ...key, secret });
       keys = [...keys, key];
       drawList();
       drawMaking();
+      await quietly(sweep(tried));
     } }, field('Název klíče', name, 'Podle zařízení, ve kterém bude.'));
   };
 
@@ -130,15 +151,7 @@ export async function shortcuts({ signal, guard }) {
   drawMaking();
 
   // The person comes back from the app Shortcuts: was the key used there?
-  document.addEventListener('visibilitychange', async () => {
-    if (document.hidden) return;
-    try {
-      await load();
-    } catch (problem) {
-      // The list only stays as it was; who is logged in is asked elsewhere.
-      if (!(problem instanceof api.ApiError)) throw problem;
-    }
-  }, { signal });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) quietly(load()); }, { signal });
 
   return h('section', { class: 'plain-page shortcuts' },
     h('h1', {}, 'Rychlý zápis z\u00a0iPhonu'),
