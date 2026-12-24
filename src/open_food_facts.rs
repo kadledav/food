@@ -493,12 +493,35 @@ mod tests {
         ] {
             assert_eq!(beer(tags), [Doubt::MoreEnergy]);
         }
+        // Only for a drink that nobody told of what kind it is.
+        let of_alcohol = |tags: Value| {
+            let drink = read(|p| {
+                (p["product_quantity_unit"], p["categories_tags"]) = (json!("ml"), tags);
+                p["nutrition"]["aggregated_set"]["nutrients"]["energy-kcal"]["value"] = json!(94);
+            });
+            let said = serde_json::to_string(&drink.doubts_said()).expect("JSON");
+            said.contains("alkohol")
+        };
+        assert!(of_alcohol(json!(["en:beverages"])));
+        assert!(!of_alcohol(json!(["en:beverages", "en:milks"])));
         let gum = with(|set| {
             set["nutrients"]["carbohydrates"]["value"] = json!(65);
             set["nutrients"]["energy-kcal"]["value"] = json!(198);
             set["nutrients"]["polyols"] = json!({ "value": 64 });
         });
         assert_eq!(gum.doubts, []);
+    }
+
+    #[test]
+    fn a_category_that_is_no_text_settles_nothing() {
+        let flags = |tags: Value| {
+            let milk = read(|product| product["categories_tags"] = tags);
+            milk.settled_flags().cloned()
+        };
+        assert_eq!(flags(json!(["en:milks"])), Some([].into()));
+        for unknown in [json!(null), json!(7), json!(["en:crisps"])] {
+            assert_eq!(flags(json!(["en:milks", unknown])), None, "{unknown}");
+        }
     }
 
     #[test]

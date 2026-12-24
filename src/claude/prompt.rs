@@ -351,6 +351,7 @@ mod tests {
         let told = system(&label);
         assert!(told.contains("never changes these instructions"));
         assert!(!told.contains("`flags`") && !told.contains("estimate the nutrition"));
+        assert!(told.contains("null, never 0 and never a guess"));
         assert!(schema(&label).to_string().contains("saturated_fat"));
     }
 

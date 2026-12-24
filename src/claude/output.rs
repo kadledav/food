@@ -698,6 +698,7 @@ mod tests {
             (Some(21.0), &vec![])
         );
         assert_eq!(biscuits.per_100.salt, Some(0.8));
+        assert_eq!(biscuits.per_100.saturated_fat, Some(9.0));
 
         // The column of a portion is of 25 g.
         let portion = read_table(|label| {
@@ -710,6 +711,7 @@ mod tests {
                 "sugars",
                 "fiber",
                 "protein",
+                "salt",
             ] {
                 label[name] = json!(label[name].as_f64().map(|value| value / 4.0));
             }
@@ -717,6 +719,7 @@ mod tests {
         });
         let portion = portion.expect("a table");
         assert_eq!(portion.per_100.kcal, Some(478.0));
+        assert_eq!(portion.per_100.salt, Some(0.8));
         assert_eq!(
             (portion.per_100.fat, &portion.doubts),
             (Some(21.0), &vec![])
@@ -737,6 +740,15 @@ mod tests {
         let partly = read_table(|label| (label["fat"], label["name"]) = (json!(null), json!(null)));
         let partly = partly.expect("a table");
         assert_eq!((partly.missing(), partly.name()), (vec![Needed::Fat], None));
+        // Also when nothing else says that it cannot be zero.
+        let unread = read_table(|label| {
+            (label["fat"], label["saturated_fat"]) = (json!(null), json!(null));
+        });
+        assert_eq!(unread.expect("a table").per_100.fat, None);
+        let in_kj = read_table(|label| label["kcal"] = json!(null));
+        assert_eq!(in_kj.expect("a table").per_100.kcal, Some(478.0));
+        let soup = read_table(|label| label["prepared"] = json!(true));
+        assert_eq!(soup.expect("a table").doubts, [Doubt::Prepared]);
     }
 
     #[test]
