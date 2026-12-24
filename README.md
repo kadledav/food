@@ -149,6 +149,13 @@ kopie nepovede, takže si přečtěte, jestli příkaz nevypsal chybu:
 docker compose stop && sudo sh -c 'umask 077; to=/zaloha/food-$(date +%F-%H%M); mkdir $to && cp /srv/food/food.sqlite* $to/'; docker compose start
 ```
 
+Každou zálohu hned zkontrolujte, poškozenou poznáte jinak až při obnovení. Správná vypíše
+jen `ok` (u kopie složky je soubor `food.sqlite` v ní):
+
+```sh
+sudo sqlite3 /zaloha/food-DATUM.sqlite "PRAGMA integrity_check"
+```
+
 Obnovení: zastavte aplikaci, smažte `food.sqlite*`, vraťte soubory ze zálohy (jeden
 soubor ze `sqlite3` pod jménem `food.sqlite`), nastavte jim vlastníka `3103:3103` a
 aplikaci spusťte. V záloze jsou fotky, údaje a otisky hesel všech uživatelů. Číst ji
