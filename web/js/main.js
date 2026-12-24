@@ -5,17 +5,22 @@ import { forgetAll, remember, remembered } from './device.js';
 import * as diary from './diary.js';
 import { h, notice } from './dom.js';
 import { now } from './format.js';
+import * as questions from './questions.js';
 import { queue, startSending, stopSending } from './queue.js';
 import { firstAccount, login } from './views/account.js';
 import { day } from './views/day.js';
 import { firstChoice } from './views/diet.js';
 import { entry } from './views/entry.js';
+import { history as pastQuestions } from './views/history.js';
+import { question } from './views/question.js';
 import { settings } from './views/settings.js';
 import './viewport.js';
 
 const ROUTES = [
   [/^den\/(\d{4}-\d\d-\d\d)$/, ([date], context) => day({ date, ...context })],
   [/^zaznam\/(\d{4}-\d\d-\d\d)\/(\d+)$/, ([date, id], context) => entry({ date, id: Number(id), ...context })],
+  [/^dotaz\/([\w-]+)$/, ([name], context) => question({ name, ...context })],
+  [/^dotazy$/, (_, context) => pastQuestions(context)],
   [/^nastaveni$/, (_, context) => settings({ user: session.user, leave, ...context })],
   [/^/, (_, context) => day({ date: session.today, ...context })],
 ];
@@ -68,10 +73,17 @@ function failed(problem) {
 function route() {
   if (!session) return Promise.resolve();
   const where = address();
-  // Only the days are long; an entry always starts at its picture.
-  if (where.startsWith('zaznam')) scrolled.delete(where);
+  // Only lists are long; an entry and an answer always start at the top.
+  if (/^(zaznam|dotaz)\//.test(where)) scrolled.delete(where);
   const [pattern, view] = ROUTES.find(([one]) => one.test(where));
   return show((signal) => view(where.match(pattern).slice(1), { session: () => session, signal }), where);
+}
+
+/** Nothing of one person may be shown to the next one. */
+function forgetPerson() {
+  diary.forget();
+  questions.forget();
+  forgetAll();
 }
 
 /** Follows what the server says about the login. */
@@ -79,17 +91,13 @@ async function follow(state) {
   if (state.state !== 'in') {
     session = null;
     stopSending();
-    diary.forget();
-    forgetAll();
+    forgetPerson();
     await show(() => (state.state === 'setup' ? firstAccount(begin) : login(begin)));
     return;
   }
   const same = session?.user.id === state.user.id && session.today === state.today
     && session.analyses.available === state.analyses.available;
-  if (session && session.user.id !== state.user.id) {
-    diary.forget();
-    forgetAll();
-  }
+  if (session && session.user.id !== state.user.id) forgetPerson();
   session = state;
   startSending(state.user.id);
   if (!remembered('chosen') && await chooseDiet()) return;
@@ -145,9 +153,10 @@ function start() {
   // The camera is ready at once, also where the server cannot be reached.
   session = { ...last, today: now().date };
   diary.recall();
+  questions.recall();
   startSending(last.user.id);
-  route();
-  check();
+  // First the screen, so that a failed check finds something already shown.
+  route().then(check);
 }
 
 addEventListener('hashchange', route);

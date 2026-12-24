@@ -3,8 +3,8 @@
 import { logIn, setUp } from '../api.js';
 import { h } from '../dom.js';
 import { field, form } from '../form.js';
-import { plural } from '../format.js';
-import { waitingInPhone } from '../queue.js';
+import { unsentWords } from '../format.js';
+import { countUnsent } from '../queue.js';
 
 const text = (id, attrs) => h('input', { id, name: id, required: true, ...attrs });
 const nameField = () => text('username', { autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: 40 });
@@ -12,11 +12,10 @@ const nameField = () => text('username', { autocomplete: 'username', autocapital
 export async function login(done) {
   const name = nameField();
   const password = text('password', { type: 'password', autocomplete: 'current-password' });
-  const waiting = await waitingInPhone();
+  const waiting = unsentWords(await countUnsent({ anybody: true }));
   return h('section', { class: 'account' },
     h('h1', {}, 'Jídelníček'),
-    waiting > 0 && h('p', { class: 'message' },
-      `${plural(waiting, 'jídlo čeká', 'jídla čekají', 'jídel čeká')} v telefonu. Po přihlášení se ${waiting === 1 ? 'odešle samo' : 'odešlou sama'}.`),
+    waiting && h('p', { class: 'message' }, `V telefonu čeká na odeslání: ${waiting}. Odešle se po přihlášení.`),
     form({ button: 'Přihlásit', busy: 'Přihlašuju…', onsubmit: async () => { await logIn(name.value, password.value); await done(); } },
       field('Jméno', name),
       field('Heslo', password)));

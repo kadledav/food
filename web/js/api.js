@@ -67,14 +67,28 @@ export const day = (date) => call('GET', `/days/${date}`);
 export const statistics = (from, to) => call('GET', `/statistics?from=${from}&to=${to}`);
 
 /** `meta` with its `key` makes a repetition safe; both pictures or none. */
-export function sendMeal(meta, small, large) {
+function upload(path, meta, small, large) {
   const head = new TextEncoder().encode(JSON.stringify(meta));
   const body = new Blob(small ? [head, small, large] : [head]);
-  return call('POST', `/entries/analyse?meta=${head.length}&thumb=${small?.size ?? 0}`, body, UPLOAD_PATIENCE_MS);
+  return call('POST', `${path}?meta=${head.length}&thumb=${small?.size ?? 0}`, body, UPLOAD_PATIENCE_MS);
 }
+export const sendMeal = (meta, small, large) => upload('/entries/analyse', meta, small, large);
+export const entry = (id) => call('GET', `/entries/${id}`);
+/** `content` has a `key`, which makes a repetition safe. */
+export const addEntry = (content) => call('POST', '/entries', content);
 export const changeEntry = (id, content) => call('PUT', `/entries/${id}`, content);
 export const removeEntry = (id) => call('DELETE', `/entries/${id}`);
 export const analyseAgain = (id, request) => call('POST', `/entries/${id}/analyse`, request);
 export const skipQuestion = (id, revision) => call('POST', `/entries/${id}/skip-question`, { revision });
+
+/** "May I eat this?" */
+export const sendQuestion = (meta, small, large) => upload('/queries', meta, small, large);
+export const question = (id) => call('GET', `/queries/${id}`);
+/** Twenty of them, older than the one with the id `before`. */
+export const questions = (before) => call('GET', `/queries${before ? `?before=${before}` : ''}`);
+export const removeQuestion = (id) => call('DELETE', `/queries/${id}`);
+export const askAgain = (id, request) => call('POST', `/queries/${id}/analyse`, request);
+/** Writes a dish into the diary; safe to repeat. */
+export const eatDish = (id, position, request) => call('POST', `/queries/${id}/dishes/${position}/eat`, request);
 
 export const photoAddress = ({ id, version }, size) => `/api/photos/${id}/${size}/${version}`;

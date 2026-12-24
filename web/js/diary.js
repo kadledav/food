@@ -16,7 +16,8 @@ let changes = 0;
 /** What the phone remembers from the last time. */
 export function recall() {
   const last = remembered('day');
-  if (last) days.set(last.date, last);
+  // One kept by an older version of the app may lack something.
+  if (last?.meals) days.set(last.date, last);
   strip = remembered('strip');
 }
 
@@ -35,14 +36,11 @@ export async function loadDay(date, today) {
   days.set(date, day);
   if (date === today) remember('day', day);
   if (strip && day.diet) {
-    const fresh = { date, fat_high: day.diet.eaten, missing: missing(day) };
+    const fresh = { date, fat_high: day.diet.eaten, missing: day.missing };
     strip.days = [...strip.days.filter((one) => one.date !== date), ...(day.entries.length ? [fresh] : [])];
   }
   return day;
 }
-
-/** Entries without values; an older server does not count them. */
-export const missing = (day) => day.missing ?? day.entries.filter((entry) => entry.items.length === 0).length;
 
 /** Is the model still working on something? */
 export const isWaiting = (entry) => ['pending', 'running'].includes(entry.analysis?.state);
@@ -62,7 +60,7 @@ export function add(entry) {
   const day = days.get(entry.date);
   if (!day || day.entries.some(({ id }) => id === entry.id)) return;
   day.entries = [...day.entries, entry].sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
-  if (day.missing != null) day.missing += 1;
+  if (entry.items.length === 0) day.missing += 1;
 }
 
 /** The last days up to `today`: [{date, eaten, limit, missing}], `eaten` null without a record. */

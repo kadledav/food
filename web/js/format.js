@@ -52,6 +52,12 @@ export function plural(count, one, few, many) {
   return `${count}${NBSP}${count >= 2 && count <= 4 ? few : many}`;
 }
 
+/** "2 jídla a 1 dotaz", empty when there is nothing. */
+export const unsentWords = ({ meals, questions }) => [
+  meals > 0 && plural(meals, 'jídlo', 'jídla', 'jídel'),
+  questions > 0 && plural(questions, 'dotaz', 'dotazy', 'dotazů'),
+].filter(Boolean).join(' a ');
+
 /** What a person typed: "27,5" as well as "27.5". NaN when it is no number. */
 export const parsed = (text) => (text.trim() === '' ? NaN : Number(text.trim().replace(',', '.')));
 
@@ -79,16 +85,19 @@ export function dayName(iso, today) {
 }
 
 const two = (value) => String(value).padStart(2, '0');
-/** The present by the clock of the phone. */
-export function now() {
-  const date = new Date();
+/** The day and the time by the clock of the phone. */
+export function momentOf(milliseconds) {
+  const date = new Date(milliseconds);
   return {
     date: `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`,
     time: `${two(date.getHours())}:${two(date.getMinutes())}`,
   };
 }
+export const now = () => momentOf(Date.now());
 /** "07:05" as people write it. */
 export const clock = (time) => time.replace(/^0/, '');
+/** "dnes 12:40" */
+export const said = ({ date, time }, today) => `${dayName(date, today).toLowerCase()} ${clock(time)}`;
 
 export const MEALS = [
   ['breakfast', 'Snídaně'],

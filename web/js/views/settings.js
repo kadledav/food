@@ -1,8 +1,8 @@
 import * as api from '../api.js';
 import { confirmed, h, notice } from '../dom.js';
 import { field, form } from '../form.js';
-import { number, parsed, plural } from '../format.js';
-import { unsent } from '../queue.js';
+import { number, parsed, unsentWords } from '../format.js';
+import { countUnsent } from '../queue.js';
 import { dietForm } from './diet.js';
 
 export async function settings({ user, leave }) {
@@ -58,9 +58,9 @@ export async function settings({ user, leave }) {
   };
 
   const logOut = async () => {
-    const waiting = unsent().length;
-    if (waiting > 0) {
-      const text = `${plural(waiting, 'jídlo ještě není odeslané', 'jídla ještě nejsou odeslaná', 'jídel ještě není odeslaných')}. Zůstanou v tomhle telefonu a odešlou se, až se zase přihlásíš.`;
+    const waiting = unsentWords(await countUnsent());
+    if (waiting) {
+      const text = `Ještě není odesláno: ${waiting}. Zůstane to v tomhle telefonu a odešle se, až se zase přihlásíš.`;
       if (!await confirmed('Odhlásit?', text, 'Odhlásit', 'Zůstat')) return;
     }
     await api.logOut();

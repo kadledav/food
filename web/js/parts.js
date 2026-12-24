@@ -1,8 +1,8 @@
-// Pieces that more screens show: the butter, a state, a picture.
+// Pieces that more screens show: the butter, a state, a picture, the contents.
 
 import { photoAddress } from './api.js';
 import { h, icon } from './dom.js';
-import { grams, gramsLeft, number, tied } from './format.js';
+import { grams, gramsLeft, kcal, number, plural, range, tied } from './format.js';
 
 /** A round step that cuts the limit into three to six parts. */
 const step = (limit) => [1, 2, 5, 10, 20, 25, 50, 100].find((size) => limit / size <= 6) ?? 100;
@@ -48,6 +48,12 @@ export function thumbnail(entry) {
 /** What to call an entry before the model names it. */
 export const title = ({ title: name, analysis }) => tied(name || analysis?.note || (analysis?.photo ? 'Jídlo z fotky' : 'Jídlo'));
 
+/** What to call a question: its dish, how many there are to choose from, or what was asked. */
+export function questionTitle({ analysis, dishes }) {
+  if (dishes.length > 1) return `${plural(dishes.length, 'jídlo', 'jídla', 'jídel')} na výběr`;
+  return tied(dishes[0]?.title || analysis.note || 'Dotaz z fotky');
+}
+
 /** What is left of the day, or how much over it is, also as shown. */
 export function balance({ limits, eaten, left }) {
   const over = eaten > limits.day;
@@ -55,3 +61,26 @@ export function balance({ limits, eaten, left }) {
   return { over, amount, text: over ? grams(amount) : gramsLeft(amount) };
 }
 
+
+/** The likely and the upper estimate of fat; `limits` are null without the diet. */
+export const fatRange = ({ fat, fat_high: high }, limits) => range(fat, high, limits?.meal);
+
+/** What a meal does to the day: a sentence, or its parts, over the butter. */
+export const impact = (diet, fat, ...said) => h('div', { class: 'impact' }, h('p', {}, said), butter(diet, fat));
+
+/** What a meal consists of and its values. */
+export function contents({ items, totals }, limits, hint) {
+  const value = (label, text) => h('div', {}, h('dt', {}, label), h('dd', {}, text));
+  return h('section', {},
+    h('h2', {}, 'Z čeho se to skládá'),
+    h('ul', { class: 'items' }, items.map((item) => h('li', {},
+      h('span', {}, h('strong', {}, item.name), h('small', {}, `${grams(item.grams)}, ${kcal(item.kcal)}`)),
+      h('span', { class: 'items-fat' }, fatRange(item, limits), h('small', {}, 'tuku'))))),
+    h('dl', { class: 'values' },
+      value('Energie', kcal(totals.kcal)),
+      value('Tuky', fatRange(totals, limits)),
+      value('Bílkoviny', grams(totals.protein)),
+      value('Sacharidy', grams(totals.carbs)),
+      value('Vláknina', grams(totals.fiber))),
+    h('p', { class: 'hint' }, hint));
+}

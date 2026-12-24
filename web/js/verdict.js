@@ -5,7 +5,7 @@ import { h, icon } from './dom.js';
 import { roundedReason, tied } from './format.js';
 
 /** Before eating: "Můžu tohle?" */
-export const ADVICE = { ok: 'V\u00a0pohodě', careful: 'Opatrně', avoid: 'Radši ne' };
+const ADVICE = { ok: 'V\u00a0pohodě', careful: 'Opatrně', avoid: 'Radši ne' };
 
 /** After eating nothing can be advised, only said what the meal was like. */
 const DIARY = { ok: 'V\u00a0pohodě', careful: 'Na\u00a0hraně', avoid: 'Moc\u00a0tuku' };
@@ -22,45 +22,65 @@ const FLAGS = {
   bloating: 'nadýmavé',
 };
 
-/** `flags` are null when nobody looked for them. */
-function diaryWord({ verdict: { level, reason }, flags }) {
-  const byFat = /\d\s?g tuku/.test(reason);
+function diaryWord({ verdict: { level, causes } }) {
+  const byFat = causes.includes('meal') || causes.includes('day');
   if (level !== 'careful' || byFat) return DIARY[level];
-  return flags ? UNGENTLE : UNSURE;
+  return causes.includes('flags') ? UNGENTLE : UNSURE;
 }
 
-/** One line for a list: the grams stand next to it. */
-export function shortVerdict(entry) {
-  const names = (entry.flags ?? []).map((flag) => FLAGS[flag]).filter(Boolean);
-  const { level } = entry.verdict;
-  return h('p', { class: `verdict short ${level}` }, icon(level),
-    h('span', {}, h('strong', {}, diaryWord(entry)), names.map((name) => `, ${name}`).join('')));
-}
+const flagNames = (flags) => (flags ?? []).map((flag) => FLAGS[flag]).filter(Boolean).map((name) => `, ${name}`).join('');
+
+const short = (level, word, rest) => h('span', { class: `verdict short ${level}` }, icon(level),
+  h('span', {}, h('strong', {}, word), rest));
+
+/** One line for the day: the grams stand next to it. */
+export const shortVerdict = (entry) => short(entry.verdict.level, diaryWord(entry), flagNames(entry.flags));
+
+/** One line for a menu: how much of it would fit, or what else is wrong. */
+export const shortAdvice = ({ verdict: { level, portion }, flags }) => (
+  short(level, ADVICE[level], shortFitting(portion) || flagNames(flags)));
+
+const whole = (reason) => tied(roundedReason(reason));
+/** Why not, null when nothing speaks against it: then it says only the grams. */
+export const reasonOf = ({ level, reason }) => (level === 'ok' ? null : whole(reason));
+
+const reasoned = (verdict, word) => h('p', { class: `verdict ${verdict.level}` }, icon(verdict.level),
+  h('span', {}, h('strong', {}, `${word}.`), ` ${whole(verdict.reason)}`));
 
 /** The word and the whole reason. */
-export function fullVerdict(entry) {
-  const { level, reason } = entry.verdict;
-  return h('p', { class: `verdict ${level}` }, icon(level),
-    h('span', {}, h('strong', {}, `${diaryWord(entry)}.`), ` ${tied(roundedReason(reason))}`));
-}
+export const fullVerdict = (entry) => reasoned(entry.verdict, diaryWord(entry));
+
+/** The answer to "Můžu tohle?", readable at arm's length. */
+export const advice = ({ verdict }) => h('div', { class: `advice ${verdict.level}` },
+  h('p', { class: 'advice-word' }, icon(verdict.level), h('strong', {}, ADVICE[verdict.level])),
+  reasonOf(verdict) && h('p', {}, reasonOf(verdict)));
 
 const PARTS = [
-  [1.4, 'asi porce a\u00a0půl'],
-  [0.9, 'asi jedna porce'],
-  [0.7, 'asi tři čtvrtiny porce'],
-  [0.6, 'asi dvě třetiny porce'],
-  [0.42, 'asi půlka porce'],
-  [0.3, 'asi třetina porce'],
-  [0.2, 'asi čtvrtka porce'],
+  [1.4, 'vejde', 'porce a\u00a0půl', 'asi porce a\u00a0půl'],
+  [0.9, 'vejde', 'jedna porce', 'asi jedna porce'],
+  [0.7, 'vejdou', 'tři čtvrtiny', 'asi tři čtvrtiny porce'],
+  [0.6, 'vejdou', 'dvě třetiny', 'asi dvě třetiny porce'],
+  [0.42, 'vejde', 'půlka', 'asi půlka porce'],
+  [0.3, 'vejde', 'třetina', 'asi třetina porce'],
+  [0.2, 'vejde', 'čtvrtka', 'asi čtvrtka porce'],
+  [0, 'nevejde', 'ani čtvrtka', 'ani čtvrtka porce'],
 ];
+const partOf = (portion) => PARTS.find(([least]) => portion >= least);
+
+/** For a list: "vejde se půlka", empty when all of it fits. */
+function shortFitting(portion) {
+  if (portion == null) return '';
+  const [, verb, part] = partOf(portion);
+  return `, ${verb}\u00a0se ${part}`;
+}
 
 /**
  * How much of a meal over the limit would fit; null when all of it. The server
  * means a part of what is written, `factor` turns it into a part of the whole
  * portion, which is what the buttons offer.
  */
-export function fitting({ portion }, factor) {
+export function fitting({ portion }, factor = 1) {
   if (portion == null) return null;
-  const part = PARTS.find(([least]) => portion * factor >= least);
-  return part ? `Do limitu se vejde ${part[1]}.` : 'Do limitu se nevejde ani čtvrtka porce.';
+  const [, verb, , part] = partOf(portion * factor);
+  return `Do limitu se ${verb} ${part}.`;
 }

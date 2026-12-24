@@ -1,14 +1,16 @@
 // The home screen: what is left of the day, the last days, the meals.
 
 import { ApiError } from '../api.js';
-import { finishDraft, pickPhoto, writePhoto, writeText } from '../capture.js';
 import * as diary from '../diary.js';
 import { confirmed, fill, h, icon, keeper } from '../dom.js';
-import { addDays, clock, dayName, dayOfMonth, grams, gramsOf, kcal, longDay, mealName, plural, shortWeekday } from '../format.js';
-import { balance, butter, status, thumbnail, title } from '../parts.js';
+import { addDays, clock, dayName, dayOfMonth, grams, gramsOf, kcal, longDay, mealName, momentOf, plural, shortWeekday } from '../format.js';
+import { balance, butter, questionTitle, status, thumbnail, title } from '../parts.js';
+import * as questions from '../questions.js';
 import { discard, queue, tryAgain, unsent } from '../queue.js';
 import { refreshing } from '../refresh.js';
+import { unsentThumbnail } from '../unsent.js';
 import { shortVerdict } from '../verdict.js';
+import { capturing, continueDraft } from './capturing.js';
 
 /** `session` returns the present one; `signal` ends when the screen goes away. */
 export function day({ date, session, signal }) {
@@ -22,7 +24,9 @@ export function day({ date, session, signal }) {
   const list = h('div', { class: 'meals' });
   const element = h('div', { class: 'day' }, top, strip, list, analyses.available ? capturing(date, today) : h('p', { class: 'empty' }, 'Rozbor není na serveru zapnutý, nové jídlo teď zapsat nejde.'));
 
-  const queued = () => unsent().filter((meal) => meal.moment.date === date || date === today);
+  const queued = () => unsent('meal', 'dish').filter((job) => job.moment.date === date || date === today);
+  /** Questions without an answer and with one that was not looked at yet. */
+  const asked = () => (date === today ? [...unsent('question'), ...questions.unseen()] : []);
   const queuedRows = keeper((meal) => meal.key, (meal) => queuedRow(meal, today));
   const entryRows = keeper(({ entry }) => entry.id, entryRow);
 
@@ -30,7 +34,7 @@ export function day({ date, session, signal }) {
   /** Leaves the screen alone when nothing changed: a tap may be just happening. */
   const draw = () => {
     const waiting = queued();
-    const shape = JSON.stringify([shown, problem, diary.lastDays(today), waiting.map(({ key, state, problem: why }) => [key, state, why])]);
+    const shape = JSON.stringify([shown, problem, diary.lastDays(today), [...waiting, ...asked()].map(({ key, state, problem: why, id, analysis }) => [key, state, why, id, analysis])]);
     if (shape === drawn) return;
     drawn = shape;
     fill(top,
@@ -39,10 +43,12 @@ export function day({ date, session, signal }) {
         date !== today && h('a', { class: 'button', href: '#/' }, 'Dnes'),
         h('a', { class: 'icon-button', href: '#/nastaveni', 'aria-label': 'Nastavení' }, icon('settings'))),
       problem && h('p', { class: 'stale', role: 'status' }, icon('missing'), h('span', {}, shown ? `${problem} Tohle je poslední známý stav.` : problem)),
-      shown && summary(shown, waiting.filter((meal) => meal.moment.date === date).length, date === today));
+      shown && summary(shown, waiting.filter((job) => job.moment.date === date).length, date === today));
     drawStrip();
-    const rows = queuedRows(waiting.map(({ key, state, note, problem: why, moment, small }) => ({ key, state, note, problem: why, moment, photo: small !== null })).reverse());
+    const rows = queuedRows(waiting.map(({ key, state, note, dish, problem: why, moment }) => ({ key, state, name: dish?.title ?? note, problem: why, moment })).reverse());
+    const open = asked().map(askedRow);
     fill(list,
+      open.length > 0 && h('section', {}, h('h2', {}, 'Můžu tohle?'), h('ul', {}, open)),
       rows.length > 0 && h('section', {}, h('h2', {}, 'Čeká na odeslání'), h('ul', {}, rows)),
       shown && groups(shown, entryRows([...shown.entries].reverse().map((entry) => ({ entry, limits: shown.diet?.limits ?? null })))),
       shown && shown.entries.length === 0 && rows.length === 0 && h('p', { class: 'empty' }, date === today ? 'Dnes ještě nic zapsaného.' : 'Ten den není nic zapsané.'));
@@ -62,7 +68,7 @@ export function day({ date, session, signal }) {
 
   const load = async () => {
     try {
-      [shown] = await Promise.all([diary.loadDay(date, today), diary.loadLastDays(today)]);
+      [shown] = await Promise.all([diary.loadDay(date, today), diary.loadLastDays(today), date === today && questions.loadUnseen()]);
       problem = null;
     } catch (error) {
       if (!(error instanceof ApiError) || !error.passing) throw error;
@@ -70,13 +76,13 @@ export function day({ date, session, signal }) {
     }
     if (!signal.aborted) draw();
     if (problem) return 'offline';
-    return shown.entries.some(diary.isWaiting) ? 'waiting' : 'settled';
+    return shown.entries.some(diary.isWaiting) || (date === today && questions.unseen().some(questions.isWaiting)) ? 'waiting' : 'settled';
   };
   const refresh = refreshing(load, signal);
 
   queue.addEventListener('change', draw, { signal });
-  queue.addEventListener('sent', ({ detail: entry }) => {
-    diary.add(entry);
+  queue.addEventListener('sent', ({ detail: { job, result } }) => {
+    if (job.kind !== 'question') diary.add(result);
     shown = diary.knownDay(date);
     draw();
     refresh();
@@ -84,12 +90,12 @@ export function day({ date, session, signal }) {
 
   draw();
   refresh();
-  if (analyses.available) finishDraft(today);
+  if (analyses.available) continueDraft(today);
   return element;
 }
 
 function summary(day, unsentHere, isToday) {
-  const unknown = diary.missing(day) + unsentHere;
+  const unknown = day.missing + unsentHere;
   const incomplete = unknown > 0 && h('p', { class: 'incomplete' }, icon('missing'), h('span', {}, unknown === 1
     ? 'V součtu chybí jedno jídlo, ještě nemá hodnoty.'
     : `V součtu chybí ${plural(unknown, '', 'jídla', 'jídel')}, ještě nemají hodnoty.`));
@@ -157,14 +163,13 @@ function groups(day, rows) {
   const order = [...new Set(entries.map((entry) => entry.meal))];
   return order.map((meal) => {
     const inside = entries.filter((entry) => entry.meal === meal);
-    const known = inside.filter((entry) => entry.items.length > 0);
-    // In tenths as the server counts, so that a sum of 15 is not a bit over 15.
-    const fat = Math.round(known.reduce((sum, entry) => sum + entry.totals.fat_high, 0) * 10) / 10;
-    const over = day.diet && fat > day.diet.limits.meal;
+    // Not there yet for a meal that was added a moment ago.
+    const sum = day.meals.find((one) => one.meal === meal);
+    const over = day.diet && sum && sum.fat_high > day.diet.limits.meal;
     return h('section', {},
       h('h2', {}, mealName(meal),
-        known.length > 0 && day.diet && h('small', { class: over ? 'over' : '' },
-          `${known.length < inside.length ? 'zatím ' : ''}${gramsOf(fat, day.diet.limits.meal)} tuku`)),
+        sum && sum.missing < inside.length && day.diet && h('small', { class: over ? 'over' : '' },
+          `${sum.missing > 0 ? 'zatím ' : ''}${gramsOf(sum.fat_high, day.diet.limits.meal)} tuku`)),
       h('ul', {}, entries.map((entry, index) => entry.meal === meal && rows[index])));
   });
 }
@@ -188,30 +193,15 @@ function entryRow({ entry, limits }) {
       h('time', {}, clock(entry.time)))));
 }
 
-const pictures = new Map();
-/** Addresses of pictures that only this phone has yet. */
-function pictureOf(key) {
-  const meal = unsent().find((one) => one.key === key);
-  if (!pictures.has(key)) pictures.set(key, URL.createObjectURL(new Blob([meal.small], { type: 'image/jpeg' })));
-  return pictures.get(key);
-}
-queue.addEventListener('change', () => {
-  const kept = new Set(unsent().map(({ key }) => key));
-  for (const [key, address] of pictures) {
-    if (kept.has(key)) continue;
-    URL.revokeObjectURL(address);
-    pictures.delete(key);
-  }
-});
-
-function queuedRow({ key, state, note, problem, moment, photo }, today) {
+/** A meal that the server does not have yet. */
+function queuedRow({ key, state, name, problem, moment }, today) {
   const remove = async () => {
     if (await confirmed('Smazat jídlo?', 'Ještě není na serveru, takže se nedá vrátit.', 'Smazat', 'Nechat')) await discard(key);
   };
   return h('li', { class: 'meal queued' },
-    photo ? h('img', { class: 'thumbnail', src: pictureOf(key), alt: '', width: 72, height: 72 }) : h('span', { class: 'thumbnail' }, icon('write')),
+    unsentThumbnail(unsent('meal', 'dish').find((job) => job.key === key)),
     h('span', { class: 'meal-text' },
-      h('strong', { class: 'meal-title' }, note || 'Jídlo z fotky'),
+      h('strong', { class: 'meal-title' }, name || 'Jídlo z fotky'),
       state === 'refused' ? status('avoid', problem) : status('sending', state === 'sending' ? 'Odesílá se' : (problem ?? 'Čeká na odeslání')),
       state !== 'sending' && (problem || state === 'refused') && h('span', { class: 'actions' },
         h('button', { type: 'button', onclick: () => tryAgain(key) }, state === 'refused' ? 'Zkusit znovu' : 'Odeslat teď'),
@@ -221,17 +211,17 @@ function queuedRow({ key, state, note, problem, moment, photo }, today) {
       moment.date !== today && h('span', {}, `${dayOfMonth(moment.date)}.`)));
 }
 
-/** One tap to the camera; the other ways are smaller. */
-function capturing(date, today) {
-  // A new meal is the first one of the list.
-  const showNew = (written) => { if (written) scrollTo({ top: 0, behavior: 'instant' }); };
-  const photo = (camera) => async () => {
-    // The picker may never answer, so the button must not wait for it.
-    pickPhoto({ camera }).then((file) => writePhoto(file, { date, today })).then(showNew);
-  };
-  return h('div', { class: 'bar capture-bar', role: 'group', 'aria-label': 'Zapsat jídlo' },
-    h('button', { type: 'button', class: 'side', onclick: photo(false) }, icon('gallery'), 'Galerie'),
-    h('button', { type: 'button', class: 'primary', onclick: photo(true) }, icon('camera'), 'Vyfotit'),
-    h('button', { type: 'button', class: 'side', onclick: () => writeText({ date, today }).then(showNew) }, icon('write'), 'Napsat'));
+/** A question of this phone: a job of the queue, or what the server knows about it. */
+function askedRow({ id, key, state, problem, note, small, analysis, dishes, created }) {
+  const sent = id !== undefined;
+  const { time } = momentOf(sent ? questions.askedAt({ id, created }) : created);
+  return h('li', {}, h('a', { class: 'meal', href: `#/dotaz/${id ?? key}`, 'data-focus': `question-${id ?? key}` },
+    sent ? thumbnail({ analysis }) : unsentThumbnail({ key, small }),
+    h('span', { class: 'meal-text' },
+      h('strong', { class: 'meal-title' }, sent ? questionTitle({ analysis, dishes }) : note || 'Dotaz z fotky'),
+      !sent && status(state === 'refused' ? 'avoid' : 'sending', state === 'sending' ? 'Odesílá se' : (problem ?? 'Čeká na odeslání')),
+      sent && questions.isWaiting({ analysis }) && status('waiting', 'Zjišťuje se'),
+      sent && analysis.state === 'failed' && status('missing', 'Nepovedlo se'),
+      sent && analysis.state === 'done' && h('span', { class: 'meal-question' }, 'Odpověď je tady')),
+    h('span', { class: 'meal-side' }, h('time', {}, clock(time)))));
 }
-

@@ -1,6 +1,7 @@
-// What the phone itself keeps: unsent meals in IndexedDB, small things in
-// localStorage. Either may be missing (private browsing, a full phone).
+// What the phone itself keeps: what was not sent yet in IndexedDB, small things
+// in localStorage. Either may be missing (private browsing, a full phone).
 
+// The name is from the time when only meals were sent.
 const STORE = 'meals';
 const PATIENCE_MS = 3000;
 
@@ -37,9 +38,9 @@ function transaction(mode, work) {
   ]);
 }
 
-export const storedMeals = () => transaction('readonly', (store) => store.getAll());
-export const storeMeal = (meal) => transaction('readwrite', (store) => store.put(meal));
-export const forgetMeal = (key) => transaction('readwrite', (store) => store.delete(key));
+export const storedJobs = () => transaction('readonly', (store) => store.getAll());
+export const storeJob = (job) => transaction('readwrite', (store) => store.put(job));
+export const forgetJob = (key) => transaction('readwrite', (store) => store.delete(key));
 
 /** `name` is what it is, the value anything that JSON can hold. */
 export function remember(name, value) {
@@ -58,7 +59,7 @@ export function remembered(name) {
   }
 }
 
-/** Everything but the unsent meals. */
+/** Everything but what was not sent yet. */
 export function forgetAll() {
   try {
     localStorage.clear();

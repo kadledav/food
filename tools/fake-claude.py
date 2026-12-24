@@ -6,8 +6,9 @@
 Answers POST /v1/messages on 127.0.0.1 with invented food in the shape that
 the request asks for: one meal, or the dishes of a menu. Words in the note
 choose special answers: `otazka` asks a question, `obal` returns a product from
-a package, `odmitni` declines, `nesmysl` returns impossible values. It logs
-only sizes. Standard library only.
+a package, `odmitni` declines, `nesmysl` returns impossible values. A question
+"Můžu tohle?" gets one dish, `listek` a menu of eight, `dlouhy listek` one of
+twenty with some long names. It logs only sizes. Standard library only.
 """
 
 from __future__ import annotations
@@ -49,10 +50,43 @@ def meal(note: str, diet: bool) -> dict:
     return answer
 
 
-def menu(diet: bool) -> dict:
+def one(title: str, grams: float, kcal: float, fat: float, fat_high: float, flags: list[str], tip: str | None) -> tuple:
+    protein = round(grams * 0.07)
+    carbs = max(0, round((kcal - 9 * fat - 4 * protein) / 4))
+    return title, [item(title.lower(), grams, kcal, protein, carbs, fat, fat_high)], flags, tip
+
+
+MENU = [
+    *DISHES,
+    one("Svíčková na smetaně se šesti knedlíky", 550, 890, 34, 46, ["cream"], "Nech si dát omáčku zvlášť."),
+    one("Pečený losos s bramborovou kaší", 420, 610, 25, 33, [], "Kaši vyměň za vařené brambory."),
+    one("Těstoviny s rajčatovou omáčkou", 400, 520, 9, 14, [], "Bez sypaného sýra."),
+    one("Rizoto s houbami", 400, 560, 13, 21, ["cream"], None),
+    one("Vepřový řízek s bramborovým salátem", 480, 920, 48, 60, ["fried", "fatty_meat"], "Řízek přírodní místo smaženého."),
+    one("Grilovaná krůtí prsa na bylinkách s pečenou kořenovou zeleninou a lehkým jogurtovým přelivem", 430, 420, 7, 11,
+        [], "Přeliv zvlášť."),
+    one("Čočka na kyselo s vejcem a okurkou", 400, 480, 11, 15, ["bloating"], None),
+    one("Hovězí vývar s játrovými knedlíčky a nudlemi", 330, 160, 5, 8, [], None),
+    one("Pstruh pečený na másle", 350, 480, 22, 31, [], "Popros o pstruha bez másla."),
+    one("Pomalu pečené trhané vepřové maso v domácí housce s barbecue omáčkou, cibulovými kroužky a steakovými hranolky",
+        620, 1240, 61, 78, ["fried", "fatty_meat", "spicy"], "Hranolky vyměň za salát."),
+    one("Kuřecí vývar", 300, 90, 2, 4, [], None),
+    one("Pečené brambory s tvarohem", 400, 430, 8, 12, [], None),
+    one("Tatarák s topinkami", 300, 760, 45, 56, ["fatty_meat", "fried"], None),
+    one("Zeleninový salát s balkánským sýrem", 350, 330, 20, 27, [], "Zálivku zvlášť."),
+    one("Špagety carbonara", 420, 870, 42, 54, ["cream", "fatty_meat"], None),
+    one("Ovocný salát", 250, 150, 1, 1, [], None),
+]
+
+
+def menu(note: str, diet: bool, photo: bool) -> dict:
+    if "listek" in note:
+        chosen = MENU[:20 if "dlouhy" in note else 8]
+    else:
+        chosen = [MENU[len(note) % len(MENU)]]
     dishes = []
-    for title, items, flags, tip in DISHES:
-        dish = {"title": title, "items": items, "tip": tip, "typical": True}
+    for title, items, flags, tip in chosen:
+        dish = {"title": title, "items": items, "tip": tip, "typical": len(chosen) > 1 or not photo}
         if diet:
             dish["flags"] = flags
         dishes.append(dish)
@@ -74,7 +108,10 @@ class Handler(BaseHTTPRequestHandler):
         note = json.loads(content[-1]["text"]).get("note", "")
         schema = request["output_config"]["format"]["schema"]
         wants_menu = "dishes" in schema["properties"]
-        answer = menu("flags" in json.dumps(schema)) if wants_menu else meal(note, "flags" in schema["properties"])
+        if wants_menu:
+            answer = menu(note, "flags" in json.dumps(schema), len(content) > 1)
+        else:
+            answer = meal(note, "flags" in schema["properties"])
         print(f"{request['model']}: {length} bytes, {'menu' if wants_menu else 'meal'}", flush=True)
         self.reply(200, {
             "id": "msg_fake", "type": "message", "role": "assistant", "model": request["model"],
