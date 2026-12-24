@@ -33,6 +33,9 @@ pub enum Source {
     User(i64),
     /// Setup of the first account.
     Setup,
+    /// Anybody with a wrong key for shortcuts. A right one is never counted, so
+    /// nobody's guessing stops its owner.
+    ShortcutKey,
 }
 
 #[derive(Default)]
@@ -81,7 +84,12 @@ impl Throttle {
         if wait > 0 {
             return Err(wait);
         }
-        if !matches!(source, Source::Device(_) | Source::User(_)) {
+        // The budget is for logging in: an old key in a shortcut that runs by
+        // itself must not use it up.
+        if !matches!(
+            source,
+            Source::Device(_) | Source::User(_) | Source::ShortcutKey
+        ) {
             self.spend(now)?;
         }
         if self.sources.len() >= MAX_SOURCES && !self.sources.contains_key(source) {
@@ -183,6 +191,19 @@ mod tests {
         assert_eq!(tried(&mut throttle, START + 1000), 30);
         // The clock was set back by a day.
         assert_eq!(tried(&mut throttle, START - 86_400), 30);
+    }
+
+    #[test]
+    fn wrong_keys_of_shortcuts_leave_the_budget_to_accounts() {
+        let mut throttle = Throttle::default();
+        for _ in 0..FREE_FAILURES {
+            assert_eq!(throttle.attempt(&Source::ShortcutKey, START), Ok(()));
+        }
+        let names = (0..BUDGET).map(|n| account(&n.to_string()));
+        for name in names {
+            assert_eq!(throttle.attempt(&name, START), Ok(()));
+        }
+        assert!(throttle.attempt(&account("one more"), START).is_err());
     }
 
     #[test]

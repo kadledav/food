@@ -49,6 +49,48 @@ pub struct EntryView {
     added_fat: Option<AddedFatView>,
 }
 
+/// Food as short as a sentence about it needs it.
+#[derive(Debug, Clone, Copy)]
+pub struct Brief<'a> {
+    pub title: &'a str,
+    pub values: &'a Values,
+    pub verdict: Option<&'a Verdict>,
+    /// Of the day with it.
+    pub after: Option<Left>,
+}
+
+impl EntryView {
+    pub fn id(&self) -> i64 {
+        self.id
+    }
+
+    pub fn revision(&self) -> i64 {
+        self.revision
+    }
+
+    pub fn date(&self) -> Date {
+        self.date
+    }
+
+    pub fn meal(&self) -> Meal {
+        self.meal
+    }
+
+    pub fn analysis(&self) -> Option<&AnalysisView> {
+        self.analysis.as_ref()
+    }
+
+    /// `None` when nobody knows its values.
+    pub fn brief(&self) -> Option<Brief<'_>> {
+        (!self.items.is_empty()).then_some(Brief {
+            title: &self.title,
+            values: &self.totals,
+            verdict: self.verdict.as_ref(),
+            after: self.after,
+        })
+    }
+}
+
 /// What the last correction by a sentence can be taken back to.
 #[derive(Debug, Serialize)]
 struct OldMeal {
@@ -73,6 +115,36 @@ pub struct DayView {
     entries: Vec<EntryView>,
     /// Those without a meal.
     troubles: Vec<Trouble>,
+}
+
+impl DayView {
+    pub fn left(&self) -> Left {
+        Left {
+            fat: self.diet.as_ref().map(FatView::left),
+            kcal: self.energy.as_ref().map(EnergyView::left),
+        }
+    }
+
+    pub fn eaten(&self) -> &Values {
+        &self.totals
+    }
+
+    /// Of the diet.
+    pub fn meal_limit(&self) -> Option<f64> {
+        self.diet.as_ref().map(|diet| diet.limits().meal)
+    }
+
+    pub fn missing(&self) -> usize {
+        self.missing
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn has(&self, meal: Meal) -> bool {
+        self.entries.iter().any(|entry| entry.meal == meal)
+    }
 }
 
 /// All entries of one kind of meal of a day.
@@ -123,6 +195,33 @@ impl From<Product> for LabelView {
             missing: product.missing(),
             doubts: product.doubts_said(),
         }
+    }
+}
+
+impl QueryView {
+    pub fn id(&self) -> i64 {
+        self.id
+    }
+
+    pub fn revision(&self) -> i64 {
+        self.revision
+    }
+
+    pub fn analysis(&self) -> &AnalysisView {
+        &self.analysis
+    }
+
+    /// The first dish, which is the most suitable one with the diet, and how
+    /// many others there are.
+    pub fn first(&self) -> Option<(Brief<'_>, usize)> {
+        let (dish, others) = self.dishes.split_first()?;
+        let brief = Brief {
+            title: &dish.title,
+            values: &dish.totals,
+            verdict: dish.verdict.as_ref(),
+            after: dish.after,
+        };
+        Some((brief, others.len()))
     }
 }
 

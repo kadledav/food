@@ -28,6 +28,7 @@ import { question } from './views/question.js';
 import { newRecipe, readingRecipe } from './views/recipe.js';
 import { doctorReport } from './views/report.js';
 import { settings } from './views/settings.js';
+import { shortcuts } from './views/shortcuts.js';
 import { suggesting } from './views/suggesting.js';
 import { watchVersions } from './version.js';
 import { watchBar } from './viewport.js';
@@ -56,6 +57,7 @@ const ROUTES = [
   [/^pro-lekare$/, (_, context) => doctorReport(context)],
   [/^cil$/, (_, context) => goal(context)],
   [/^ucty$/, (_, context) => accounts(context)],
+  [/^zkratky$/, (_, context) => shortcuts(context)],
   [/^nastaveni$/, (_, context) => settings({ user: session.user, leave, ...context })],
   [/^/, (_, context) => day({ date: session.today, ...context })],
 ];

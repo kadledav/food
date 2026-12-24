@@ -370,7 +370,7 @@ export async function start({
   if (isLoggedIn) await fresh();
 
   return {
-    browser, context, page, network, newPhone, test, end,
+    browser, context, page, network, newPhone, test, end, log: servers.log,
     api, entries, troubles, questions, addEntry, addMeal, addPhotoEntry, analysed, addQuestion, answered, askedAbout, changeProfile, wipe, photo, asJpeg,
     settled, go, goAnew, fresh, startOver, button, link, dialogButton, text, reads, isGone, noDialog, online, setHidden,
     choosePhoto, takePhoto, pickPhoto, typeCode, openProduct, openWords, ask, eat,

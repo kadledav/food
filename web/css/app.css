@@ -643,6 +643,36 @@ summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem);
 .accounts > li { display: grid; gap: .7rem; padding: 1rem 1.1rem; border-radius: 1.25rem; background: var(--panel); overflow-wrap: anywhere; }
 .accounts small { display: block; color: var(--muted); }
 
+/* ── shortcuts of an iPhone ───────────────────────────────────────────── */
+
+code { font-family: ui-monospace, monospace; font-size: .95em; overflow-wrap: anywhere; }
+.shortcuts > section { container-type: inline-size; padding: min(1.1rem, 5vw); border-radius: 1.25rem; background: var(--panel); }
+.shortcuts > section > div:empty { display: none; }
+.shortcut-keys > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .8rem; padding: .7rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.shortcut-keys > li > p { flex: 1 1 9rem; min-width: 0; }
+.shortcut-keys small { display: block; color: var(--muted); }
+.folds > .hint { padding-bottom: .8rem; }
+.shortcuts details { border-top: 1px solid var(--line); }
+.shortcuts details > form { padding: .3rem 0 .6rem; }
+.shortcuts .new-key { padding: 1rem; border: 2px solid var(--action); border-radius: 1.25rem; }
+.new-key:focus { outline: none; }
+/* One hold of a finger selects it whole. */
+.secret { padding: .7rem .8rem; border-radius: .8rem; background: var(--page); -webkit-user-select: all; user-select: all; }
+.guide { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; padding-bottom: 1.2rem; }
+.guide h3 { margin-top: .6rem; }
+.guide :is(ol, .points) { display: grid; grid-template-columns: minmax(0, 1fr); gap: .55rem; margin: 0; padding-inline-start: 1.9rem; }
+.guide .points { padding-inline-start: 1.2rem; list-style: disc; }
+.guide li > .points { margin-top: .4rem; gap: .3rem; }
+.guide li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
+.to-copy { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; padding: .4rem 0; }
+/* With large text words need the whole width. */
+.shortcuts button { padding-inline: min(1.1rem, 4vw); font-size: min(1rem, 6.5vw); }
+@container (max-width: 12rem) {
+  .shortcuts .new-key { padding: 0; border: 0; }
+  .secret { padding: .4rem; font-size: .55em; }
+  .guide :is(ol, .points) { padding-inline-start: 0; list-style-position: inside; }
+}
+
 /* ── a sheet ──────────────────────────────────────────────────────────── */
 
 /* The dialog itself fills what the keyboard leaves visible. */

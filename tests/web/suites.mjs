@@ -52,6 +52,7 @@ export const SUITES = {
   'repeating-meals': { subjects: ['repeating'], seconds: 19 },
   'repeating-with-lost-answers': { subjects: ['repeating'], seconds: 96 },
   'scanner': { subjects: ['barcodes'], seconds: 14 },
+  'shortcut-keys': { subjects: ['shortcuts', 'people'], seconds: 15 },
   'suggestions': { subjects: ['suggestions'], seconds: 19 },
   'suggestions-on-today': { subjects: ['suggestions'], seconds: 6 },
   'sums-of-a-day': { subjects: ['days', 'overview'], seconds: 9 },
@@ -78,7 +79,7 @@ const CHANGES = [
   // Nothing that a browser could see.
   [/\.md$|^LICENSE$|^THIRD-PARTY-NOTICES\.txt$|^\.gitignore$|\.DS_Store$/, []],
   [/^(deploy|docs|tests\/api)\/|^tests\/server\.rs$|^src\/(.*\/)?tests\.rs$/, []],
-  [/^tools\/(allowed-images\.txt|release\.py|dep-age\.py|licenses\.py|image-smoke\.py)$/, []],
+  [/^tools\/(allowed-images\.txt|release\.py|dep-age\.py|licenses\.py|image-smoke\.py|try-shortcut\.py)$/, []],
   // The pages.
   [/^web\/js\/(barcode|barcode-worker|scanning|scans|looking|packages|tables|keeping)\.js$|^web\/js\/views\/(scanner|product|package|checking)\.js$/, ['barcodes']],
   [/^web\/js\/views\/foods\.js$/, ['barcodes', 'meals', 'corrections']],
@@ -94,6 +95,7 @@ const CHANGES = [
   [/^web\/js\/(recipes|pot|unknowns)\.js$|^web\/js\/views\/(recipe|helping)\.js$/, ['recipes', 'meals', 'repeating']],
   [/^web\/js\/views\/editor\.js$|^web\/js\/(items|mending)\.js$/, ['meals', 'barcodes', 'repeating', 'recipes']],
   [/^web\/js\/views\/(account|accounts|settings|export)\.js$/, ['people', 'layout', 'meals', 'goal']],
+  [/^web\/js\/clipboard\.js$|^web\/js\/views\/(shortcuts|shortcut-guide)\.js$/, ['shortcuts']],
   [/^web\/js\/version\.js$|^web\/sw\.js$/, ['version', 'repeating', 'questions']],
   [/^web\/js\/viewport\.js$/, ['layout']],
   // The server.
@@ -106,6 +108,7 @@ const CHANGES = [
   [/^src\/(http\/queries|store\/queries)\.rs$/, ['questions']],
   [/^src\/recipe\.rs$|^src\/(http|store)\/(drafts|meals)\.rs$/, ['recipes', 'repeating']],
   [/^src\/store\/corrections\.rs$/, ['corrections']],
+  [/^src\/(notice|whole_grams)\.rs$|^src\/http\/(quick|shortcuts|crowd)\.rs$|^src\/store\/shortcut_keys\.rs$/, ['shortcuts']],
   // The tests: a changed suite needs itself, see below; the rest of the folder everything.
 ];
 

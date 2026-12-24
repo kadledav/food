@@ -11,7 +11,7 @@ use crate::auth::check_session;
 use crate::error::AppError;
 use crate::estimate::Task;
 use crate::overview::{self, EntryView, QueryView};
-use crate::store::{Question, Store};
+use crate::store::{Input, Question, Restart, Store};
 
 /// Queries on one page of the history.
 const PAGE: u32 = 20;
@@ -86,16 +86,33 @@ pub async fn add(State(app): Shared, Extension(me): Me, request: Request) -> Ans
     app.check_analyses()?;
     let user = me.account.id;
     let (new, input) = app.uploads.receive::<NewQuery>(user, request).await?;
-    let budget = app.budget();
-    let now = now();
     let question = Question {
         reads: new.reads.into(),
         input,
-        asked: new.asked.unwrap_or(now).clamp(now - LONGEST_WAIT, now),
+        asked: new.asked.unwrap_or_else(now),
     };
-    let answer = changed(&app, user, |store| {
-        check_session(store, &me, now)?;
-        store.add_query(user, &new.key, &question, budget, now)
+    ask(&app, user, question, |store, _| {
+        check_session(store, &me, now())?;
+        Ok(new.key)
+    })
+}
+
+/// Asks, unless a request with the same key did. `key` gives it, or refuses the
+/// request.
+pub(super) fn ask(
+    app: &App,
+    user: i64,
+    question: Question,
+    key: impl FnOnce(&Store, &Input) -> Result<String, AppError>,
+) -> Answer<QueryView> {
+    let budget = app.budget();
+    let now = now();
+    let question = Question {
+        asked: question.asked.clamp(now - LONGEST_WAIT, now),
+        ..question
+    };
+    let answer = changed(app, user, |store| {
+        store.add_query(user, &key(store, &question.input)?, &question, budget, now)
     });
     app.analyst.ring();
     answer
@@ -124,11 +141,20 @@ pub async fn analyse_again(
     Path(id): Path<i64>,
     Body(again): Body<Again>,
 ) -> Answer<QueryView> {
+    restart(&app, me.account.id, id, again.revision, &again.restart)
+}
+
+pub(super) fn restart(
+    app: &App,
+    user: i64,
+    id: i64,
+    revision: i64,
+    restart: &Restart,
+) -> Answer<QueryView> {
     app.check_analyses()?;
-    let user = me.account.id;
     let budget = app.budget();
-    let answer = changed(&app, user, |store| {
-        store.analyse_query_again(user, id, again.revision, &again.restart, budget, now())?;
+    let answer = changed(app, user, |store| {
+        store.analyse_query_again(user, id, revision, restart, budget, now())?;
         Ok(id)
     });
     app.analyst.ring();

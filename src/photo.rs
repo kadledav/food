@@ -40,10 +40,19 @@ impl Photo {
         let (small, large) = upload
             .split_at_checked(small)
             .ok_or_else(|| AppError::invalid("Fotka nedorazila celá. Zkus to znovu."))?;
+        Self::from_parts(small, large)
+    }
+
+    pub fn from_parts(small: &[u8], large: &[u8]) -> Result<Self, AppError> {
         Ok(Self {
             small: SMALL.checked(small)?,
             large: LARGE.checked(large)?,
         })
+    }
+
+    /// Equal for the same photo, whatever its thumbnail and metadata were.
+    pub fn fingerprint(&self) -> String {
+        hex::encode(&Sha256::digest(&self.large)[..16])
     }
 
     /// Different for different photos, equal for equal ones.
