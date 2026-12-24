@@ -14,6 +14,7 @@ mod meals;
 mod products;
 mod queries;
 mod recipes;
+mod second_step;
 mod slim;
 mod troubles;
 mod upgrade;

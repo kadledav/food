@@ -136,6 +136,8 @@ pub async fn set_up(State(app): Shared, Body(form): Body<Setup>) -> Result<Respo
 pub struct Name {
     name: String,
     password: String,
+    /// Of the second step, once the answer asked for it.
+    code: Option<String>,
 }
 
 pub async fn log_in(
@@ -146,7 +148,13 @@ pub async fn log_in(
     let device = cookie(&headers, DEVICE);
     let login = app
         .auth
-        .log_in(&form.name, &form.password, device, now())
+        .log_in(
+            &form.name,
+            &form.password,
+            form.code.as_deref(),
+            device,
+            now(),
+        )
         .await?;
     logged_in(&app, &login)
 }

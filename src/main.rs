@@ -110,6 +110,9 @@ fn healthcheck() -> Outcome {
 
 fn print_new_password(name: &str) -> Outcome {
     let password = reset_password(&database_from_env(), name)?;
-    writeln!(std::io::stdout(), "Nové heslo: {password}")?;
+    writeln!(
+        std::io::stdout(),
+        "Nové heslo: {password}\nDruhý krok přihlášení je u tohoto účtu vypnutý."
+    )?;
     Ok(())
 }

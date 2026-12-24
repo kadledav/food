@@ -1,5 +1,7 @@
 //! Logging in: passwords, sessions, known devices and the first account.
 
+mod second_step;
+
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use sha2::{Digest, Sha256};
@@ -11,6 +13,8 @@ use crate::password;
 use crate::store::{Account, Credentials, Role, Session, SharedStore, Store, name_key};
 use crate::text::{fits, tidy};
 use crate::throttle::{Source, Throttle};
+
+pub use second_step::State as SecondStepState;
 
 /// A device stays logged in this long after it was last used, and is known
 /// for as long after a login.
@@ -81,14 +85,16 @@ impl Auth {
             .lock()?
             .credentials(&name)?
             .ok_or(AppError::NotFound)?;
-        self.start_session(&credentials, now)
+        self.start_session(&credentials, None, now)
     }
 
+    /// `code` is of the second step, `None` when nobody was asked for one yet.
     /// `device` is the token of a device that was logged in before.
     pub async fn log_in(
         &self,
         name: &str,
         password: &str,
+        code: Option<&str>,
         device: Option<&str>,
         now: i64,
     ) -> Result<Login, AppError> {
@@ -108,11 +114,14 @@ impl Auth {
         let Some(credentials) = credentials.filter(|_| matches) else {
             return Err(wrong());
         };
-        lock(&self.throttle)?.succeeded(&source);
         if credentials.account.blocked {
+            lock(&self.throttle)?.succeeded(&source);
             return Err(AppError::invalid("Tenhle účet je zablokovaný."));
         }
-        self.start_session(&credentials, now)
+        let login = self.start_session(&credentials, code, now)?;
+        // Not sooner: a right password alone must not bring new guesses of codes.
+        lock(&self.throttle)?.succeeded(&source);
+        Ok(login)
     }
 
     fn source(&self, name: &str, device: Option<&str>, now: i64) -> Result<Source, AppError> {
@@ -124,13 +133,20 @@ impl Auth {
         Ok(Source::Account(name_key(name)))
     }
 
-    fn start_session(&self, credentials: &Credentials, now: i64) -> Result<Login, AppError> {
+    /// For who proved the password; the second step is checked here.
+    fn start_session(
+        &self,
+        credentials: &Credentials,
+        code: Option<&str>,
+        now: i64,
+    ) -> Result<Login, AppError> {
         let login = Login {
             session: random_hex::<32>()?,
             device: random_hex::<32>()?,
         };
         let expires = now + SESSION_SECONDS;
         self.store.lock()?.atomically(|store| {
+            second_step::pass(store, credentials.account.id, code, now)?;
             store.add_session(credentials, &digest(&login.session), expires)?;
             store.add_device(credentials.account.id, &digest(&login.device), expires)
         })?;
@@ -199,8 +215,9 @@ impl Auth {
         self.store.lock()?.add_account(&name, role, &hash, now)
     }
 
-    /// Sets a password of an account and logs it out. For the own account of
-    /// the administrator it is a change like any other, see
+    /// Sets a password of an account, logs it out and turns its second step
+    /// off, as whoever lost everything has to get in again. For the own account
+    /// of the administrator it is a change like any other, see
     /// `change_password`.
     pub async fn reset_password(
         &self,
@@ -214,7 +231,9 @@ impl Auth {
             if id == admin.account.id {
                 set_own_password(store, admin, &hash, now).map(Some)
             } else {
-                store.set_password(id, &hash, None).map(|()| None)
+                store.set_password(id, &hash, None)?;
+                store.remove_second_step(id)?;
+                Ok(None)
             }
         })
     }

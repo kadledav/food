@@ -1,0 +1,258 @@
+//! The second step of logging in: a code of an authenticator app or, when that
+//! is lost, one of the recovery codes. The rule is `pass`; whoever logs in goes
+//! through it in the same transaction that makes the session.
+
+use super::{Auth, check_session, digest, lock};
+use crate::error::AppError;
+use crate::store::{Session, Store};
+use crate::throttle::Source;
+use crate::totp::{Code, Secret, base32};
+
+const RECOVERY_CODES: usize = 8;
+/// So that nobody finds one from its digest.
+const RECOVERY_BYTES: usize = 10;
+/// Characters written together in a recovery code.
+const GROUP: usize = 4;
+
+/// How it stands with an account.
+pub enum State {
+    Off,
+    /// The secret was given out, no code has proved it yet.
+    Started,
+    On {
+        recovery_left: u32,
+    },
+}
+
+impl Auth {
+    pub fn second_step(&self, session: &Session) -> Result<State, AppError> {
+        let known = self.store.lock()?.second_step(session.account.id)?;
+        Ok(match known {
+            None => State::Off,
+            Some(step) if !step.active => State::Started,
+            Some(step) => State::On {
+                recovery_left: step.recovery_left,
+            },
+        })
+    }
+
+    /// Makes the secret to put into an authenticator app, as text. Logging in
+    /// does not change until `confirm_second_step`.
+    pub async fn start_second_step(
+        &self,
+        session: &Session,
+        password: &str,
+        now: i64,
+    ) -> Result<String, AppError> {
+        self.prove_password(session, &Source::User(session.account.id), password, now)
+            .await?;
+        lock(&self.throttle)?.succeeded(&Source::User(session.account.id));
+        let secret = Secret::random()?;
+        self.store.lock()?.atomically(|store| {
+            check_session(store, session, now)?;
+            check_is_on(store, session, false)?;
+            store.start_second_step(session.account.id, &secret)
+        })?;
+        Ok(secret.text())
+    }
+
+    /// The first right code turns the second step on. Returns the recovery
+    /// codes, which nobody will ever see again.
+    pub fn confirm_second_step(
+        &self,
+        session: &Session,
+        code: &str,
+        now: i64,
+    ) -> Result<Vec<String>, AppError> {
+        let user = session.account.id;
+        self.attempt(&Source::SecondStep(user), now)?;
+        let codes = self.store.lock()?.atomically(|store| {
+            check_session(store, session, now)?;
+            check_is_on(store, session, false)?;
+            if store.second_step(user)?.is_none() {
+                return Err(AppError::conflict(
+                    "Zapnutí druhého kroku mezitím přestalo platit. Začni znovu.",
+                ));
+            }
+            use_code(store, user, code, now)?;
+            store.activate_second_step(user)?;
+            new_recovery_codes(store, user)
+        })?;
+        lock(&self.throttle)?.succeeded(&Source::SecondStep(user));
+        Ok(codes)
+    }
+
+    /// New recovery codes; the old ones end.
+    pub async fn renew_recovery_codes(
+        &self,
+        session: &Session,
+        password: &str,
+        code: &str,
+        now: i64,
+    ) -> Result<Vec<String>, AppError> {
+        self.with_both(session, password, code, now, new_recovery_codes)
+            .await
+    }
+
+    pub async fn turn_off_second_step(
+        &self,
+        session: &Session,
+        password: &str,
+        code: &str,
+        now: i64,
+    ) -> Result<(), AppError> {
+        self.with_both(session, password, code, now, Store::remove_second_step)
+            .await
+    }
+
+    /// Does `work` for somebody logged in who proves the password and a code
+    /// again.
+    async fn with_both<T>(
+        &self,
+        session: &Session,
+        password: &str,
+        code: &str,
+        now: i64,
+        work: impl FnOnce(&Store, i64) -> Result<T, AppError>,
+    ) -> Result<T, AppError> {
+        let user = session.account.id;
+        let source = Source::SecondStep(user);
+        self.prove_password(session, &source, password, now).await?;
+        let done = self.store.lock()?.atomically(|store| {
+            check_session(store, session, now)?;
+            check_is_on(store, session, true)?;
+            use_code(store, user, code, now)?;
+            work(store, user)
+        })?;
+        // Not sooner: a right password alone must not bring new guesses.
+        lock(&self.throttle)?.succeeded(&source);
+        Ok(done)
+    }
+
+    /// Counts as a failure of `source` until that is told otherwise.
+    async fn prove_password(
+        &self,
+        session: &Session,
+        source: &Source,
+        password: &str,
+        now: i64,
+    ) -> Result<(), AppError> {
+        self.attempt(source, now)?;
+        let stored = self
+            .store
+            .lock()?
+            .credentials(&session.account.name)?
+            .ok_or(AppError::LoggedOut)?;
+        if self.hasher.matches(password, stored.password).await? {
+            Ok(())
+        } else {
+            Err(AppError::invalid("Heslo nesouhlasí."))
+        }
+    }
+}
+
+/// Lets through who proved the password of the account: with the second step on
+/// only with a good code, which is used up by that. To be run atomically with
+/// what it opens.
+pub fn pass(store: &Store, user: i64, code: Option<&str>, now: i64) -> Result<(), AppError> {
+    if !is_on(store, user)? {
+        return Ok(());
+    }
+    let code = code.ok_or(AppError::CodeNeeded)?;
+    use_code(store, user, code, now).inspect_err(|error| {
+        // Somebody may know the password. At most as often as they may guess.
+        if matches!(error, AppError::WrongCode { .. }) {
+            tracing::warn!(user, "a right password with a wrong code");
+        }
+    })
+}
+
+/// Uses up a code of the app or a recovery code.
+fn use_code(store: &Store, user: i64, code: &str, now: i64) -> Result<(), AppError> {
+    let step = store.second_step(user)?.ok_or(AppError::NotFound)?;
+    let is_good = match Code::read(code) {
+        Some(code) => match step.secret.step_of(&code, step.used, now)? {
+            Some(step) => store.use_step(user, step)?,
+            None => false,
+        },
+        None => store.use_recovery_code(user, &recovery_digest(code))?,
+    };
+    if is_good {
+        Ok(())
+    } else {
+        Err(AppError::WrongCode { now })
+    }
+}
+
+fn is_on(store: &Store, user: i64) -> Result<bool, AppError> {
+    Ok(store.second_step(user)?.is_some_and(|step| step.active))
+}
+
+fn check_is_on(store: &Store, session: &Session, expected: bool) -> Result<(), AppError> {
+    if is_on(store, session.account.id)? == expected {
+        return Ok(());
+    }
+    Err(AppError::conflict(if expected {
+        "Druhý krok přihlášení je mezitím vypnutý."
+    } else {
+        "Druhý krok přihlášení už je zapnutý."
+    }))
+}
+
+fn new_recovery_codes(store: &Store, user: i64) -> Result<Vec<String>, AppError> {
+    let codes = (0..RECOVERY_CODES)
+        .map(|_| {
+            let mut random = [0; RECOVERY_BYTES];
+            getrandom::fill(&mut random).map_err(AppError::internal)?;
+            Ok(grouped(&base32(&random)))
+        })
+        .collect::<Result<Vec<_>, AppError>>()?;
+    let digests: Vec<_> = codes.iter().map(|code| recovery_digest(code)).collect();
+    store.set_recovery_codes(user, &digests)?;
+    Ok(codes)
+}
+
+/// `ABCD-EFGH-IJKL-MNOP`
+fn grouped(code: &str) -> String {
+    let characters: Vec<_> = code.chars().collect();
+    let groups = characters.chunks(GROUP).map(String::from_iter);
+    groups.collect::<Vec<_>>().join("-")
+}
+
+/// Case, spaces and dashes do not matter, and digits that no code has stand for
+/// the letters they look like.
+fn recovery_digest(code: &str) -> String {
+    let plain: String = code
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|character| match character.to_ascii_uppercase() {
+            '0' => 'O',
+            '1' => 'I',
+            '8' => 'B',
+            other => other,
+        })
+        .collect();
+    digest(&plain)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_recovery_code_may_be_typed_loosely() {
+        let code = grouped("ABCDOIBZ234567AA");
+        assert_eq!(code, "ABCD-OIBZ-2345-67AA");
+        for typed in [
+            " abcd oibz 2345 67aa",
+            "ABCDOIBZ234567AA",
+            "abcd-018z-2345-67aa",
+        ] {
+            assert_eq!(recovery_digest(typed), recovery_digest(&code), "{typed}");
+        }
+        assert_ne!(
+            recovery_digest("ABCD-OIBZ-2345-67AB"),
+            recovery_digest(&code)
+        );
+    }
+}

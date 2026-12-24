@@ -31,6 +31,9 @@ pub enum Source {
     Device(String),
     /// Somebody logged in who proves the password again.
     User(i64),
+    /// Somebody logged in who proves a code of the second step. Apart from
+    /// `User`, where a right password alone ends the pauses.
+    SecondStep(i64),
     /// Setup of the first account.
     Setup,
 }
@@ -81,7 +84,10 @@ impl Throttle {
         if wait > 0 {
             return Err(wait);
         }
-        if !matches!(source, Source::Device(_) | Source::User(_)) {
+        if !matches!(
+            source,
+            Source::Device(_) | Source::User(_) | Source::SecondStep(_)
+        ) {
             self.spend(now)?;
         }
         if self.sources.len() >= MAX_SOURCES && !self.sources.contains_key(source) {
