@@ -24,7 +24,7 @@ the app with FOOD_OPEN_FOOD_FACTS_URL=http://127.0.0.1:8191. The codes:
     8590000000176  fruit puree with kJ typed in as kcal and no proof of it: the energy and the fat are missing
     8590000000183  milk with the same number as kJ and kcal: it is converted
     8590000000190  yogurt whose categories settle that it is plain: nothing to ask
-    8590000000206  crisps: fried and maybe spicy too, so the flags are asked for
+    8590000000206  crisps: evidently fried, so nothing is asked
     8590000000213  yogurt with a wrong category of crisps: the flags stay unknown
     8590000000220  milk with 0 g of fat and too much energy: known to be no alcohol
     8590000000145  spread with more saturated fat than fat: the fat is missing
