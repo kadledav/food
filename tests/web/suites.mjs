@@ -102,7 +102,7 @@ const CHANGES = [
   [/^src\/(password|throttle|auth|export|http\/accounts|store\/users)\.rs$/, ['people']],
   [/^src\/(http\/queries|store\/queries)\.rs$/, ['questions']],
   [/^src\/store\/corrections\.rs$/, ['corrections']],
-  [/^src\/(notice|whole_grams)\.rs$|^src\/http\/(quick|shortcuts|crowd)\.rs$|^src\/store\/shortcut_keys\.rs$/, ['shortcuts']],
+  [/^src\/(notice|whole_grams)\.rs$|^src\/http\/(quick|shortcuts|crowd|doubts)\.rs$|^src\/store\/shortcut_keys\.rs$/, ['shortcuts']],
   // The tests: a changed suite needs itself, see below; the rest of the folder everything.
 ];
 
