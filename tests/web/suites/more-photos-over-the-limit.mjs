@@ -16,7 +16,7 @@ const choose = async () => {
 
 await test('two are left for three photos: which one gets no values is said before', async () => {
   await choose();
-  await reads(/Dnes už zbývá jen 2 rozbory, fotek je 3\. Poslední fotka se zapíše bez hodnot/, '.photos');
+  await reads(/Dnes už zbývají jen 2 rozbory a k zapsání jsou 3 fotky\. Poslední fotka se zapíše bez hodnot\. Zítra u ní/, '.photos');
   await button('Vynechat').first().click();
   await reads(/Rozbor vezme 2 z 2, které dnes zbývají/, '.photos');
   await button('Vrátit').click();

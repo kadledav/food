@@ -646,11 +646,18 @@ summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem);
 
 /* More photos at once. */
 .photo-meal ul { display: grid; gap: .5rem; padding: 0; list-style: none; }
-.photo-meal li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .3rem .8rem; }
+.photo-meal li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; }
+.photo-about { flex: 1 1 min-content; display: grid; }
+/* A time is never broken; then the buttons go under it. */
+.photo-about, .photo-about * { overflow-wrap: break-word; }
+.photo-actions { display: grid; justify-items: end; margin-inline-start: auto; }
+.photos > .bar { flex-wrap: wrap; }
+.photos > .bar > * { flex: 1 1 auto; }
+.photos > .bar > .primary { flex-grow: 3; }
 .photo-meal h2 small { display: block; color: var(--muted); font-family: system-ui, sans-serif; font-size: 1rem; font-weight: 400; }
 .photo-meal .link { padding-inline: 0; }
 .photo-meal .out > .thumbnail { opacity: .4; }
-.photo-meal .out > span { color: var(--muted); }
+.photo-meal .out > .photo-about { color: var(--muted); }
 
 /* The dialog itself fills what the keyboard leaves visible. */
 .sheet {

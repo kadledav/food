@@ -36,8 +36,13 @@ function allowanceWords(allowance, count, daily) {
   const { left, limit } = allowance;
   if (count <= left) return h('p', { class: 'hint' }, `Rozbor vezme ${count} z\u00a0${left}, které dnes zbývají.`);
   const over = count - left;
-  const rest = `${left === 0 ? 'Všechny' : over === 1 ? 'Poslední fotka' : `Poslední ${photosOf(over)}`} se ${left > 0 && (over === 1 || over > 4) ? 'zapíše' : 'zapíšou'} bez hodnot. Zítra u\u00a0nich klepni na Zkusit znovu, nebo je teď vynech.`;
-  return status('missing', `${left === 0 ? `Dnešní rozbory jsou vyčerpané (${limit} na den).` : `Dnes už zbývá jen ${plural(left, 'rozbor', 'rozbory', 'rozborů')}, fotek je ${count}.`} ${rest}`);
+  const isOne = over === 1;
+  const which = left === 0 ? (isOne ? 'Fotka' : 'Všechny') : isOne ? 'Poslední fotka' : `Poslední ${photosOf(over)}`;
+  const isSingular = isOne || (left > 0 && over > 4);
+  const rest = `${which} se ${isSingular ? 'zapíše' : 'zapíšou'} bez hodnot. Zítra u\u00a0${isOne ? 'ní' : 'nich'} klepni na Zkusit znovu, nebo ${isOne ? 'ji' : 'je'} teď vynech.`;
+  const spent = left === 0 ? `Dnešní rozbory jsou vyčerpané (${limit} na den).`
+    : `Dnes už ${left > 1 && left < 5 ? 'zbývají' : 'zbývá'} jen ${plural(left, 'rozbor', 'rozbory', 'rozborů')} a\u00a0k\u00a0zapsání ${count < 5 ? 'jsou' : 'je'} ${photosOf(count)}.`;
+  return status('missing', `${spent} ${rest}`);
 }
 
 /** `session` returns the present one, `guard` takes what asks before the screen is left. */
@@ -91,10 +96,11 @@ export async function photos({ session, guard, signal }) {
     return isAnswered;
   };
 
-  const row = (photo, { isAlone }) => h('li', { class: photo.out ? 'out' : '' },
+  /** `about` stands next to the picture, `actions` before the way out. */
+  const row = (photo, about, actions = null) => h('li', { class: photo.out ? 'out' : '' },
     picture(photo, photo.taken ? `Fotka z\u00a0${clock(photo.taken.time)}` : 'Fotka bez času'),
-    h('span', {}, photo.out ? 'Nezapíše se' : !isAlone && photo.taken ? clock(photo.taken.time) : ''),
-    h('button', { type: 'button', class: 'link', 'data-focus': `out-${photo.key}`, onclick: async () => { await change([photo], { out: !photo.out }); await read(); } }, photo.out ? 'Vrátit' : 'Vynechat'));
+    h('span', { class: 'photo-about' }, about, photo.out && h('span', {}, 'Nezapíše se')),
+    h('span', { class: 'photo-actions' }, actions, h('button', { type: 'button', class: 'link', 'data-focus': `out-${photo.key}`, onclick: async () => { await change([photo], { out: !photo.out }); await read(); } }, photo.out ? 'Vrátit' : 'Vynechat')));
 
   const meal = (one, index) => {
     const { photos: some, moment, isTimeless, isDivided } = one;
@@ -103,12 +109,14 @@ export async function photos({ session, guard, signal }) {
     const text = said(moment, now().date);
     const before = shown[index - 1];
     const follows = isDivided && before?.isDivided && before.isTimeless === isTimeless && !isAsking;
+    const heading = h('h2', {}, isAsking ? 'Kdy to bylo?' : [mealName(moment.meal), h('small', {}, text)]);
+    const when = h('button', { type: 'button', class: isAsking ? '' : 'link', 'data-focus': `when-${some[0].key}`, onclick: () => ask(one) }, isAsking ? 'Vybrat den' : 'Změnit');
+    // One photo with its time needs only one row.
+    const isRow = some.length === 1 && !isAsking;
     return h('section', { class: 'photo-meal' },
-      h('div', { class: 'heading' },
-        h('h2', {}, isAsking ? 'Kdy to bylo?' : [mealName(moment.meal), h('small', {}, text)]),
-        h('button', { type: 'button', class: isAsking ? '' : 'link', 'data-focus': `when-${some[0].key}`, onclick: () => ask(one) }, isAsking ? 'Vybrat den' : 'Změnit')),
+      !isRow && h('div', { class: 'heading' }, heading, when),
       isAsking && h('p', { class: 'hint' }, some.length === 1 ? 'Fotka neříká, kdy vznikla.' : `${photosOf(some.length)} ${some.length < 5 ? 'neříkají' : 'neříká'}, kdy ${some.length < 5 ? 'vznikly' : 'vzniklo'}.`),
-      h('ul', {}, some.map((photo) => row(photo, { isAlone: some.length === 1 }))),
+      h('ul', {}, isRow ? row(some[0], heading, when) : some.map((photo) => row(photo, photo.taken && h('span', {}, clock(photo.taken.time))))),
       left > 1 && !isAsking && h('p', { class: 'hint' }, `Jedno jídlo, ${photosOf(left)}. Každá se počítá zvlášť, stejný talíř podruhé vynech.`),
       some.length > 1 && !isAsking && h('p', {}, h('button', { type: 'button', class: 'link', 'data-focus': `apart-${some[0].key}`, onclick: async () => { await change(some, { apart: true }); await read(); } }, 'Rozdělit na víc jídel')),
       follows && h('p', {}, h('button', { type: 'button', class: 'link', 'data-focus': `join-${some[0].key}`, onclick: async () => { await join(some[0]); await read(); } }, 'Spojit s\u00a0předchozím')));
