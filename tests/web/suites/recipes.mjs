@@ -61,7 +61,9 @@ await test('with an ingredient that nobody knows nothing looks complete', async 
   await button('Uložit').click();
   await isSaved();
   await reads(/Nezapočítané: chilli pasty/);
-  await reads(/nejméně/);
+  await reads(/nejméně [^|]*g tuku/);
+  // The energy is not sure either.
+  await reads(/nejméně [\d ]+ kcal/);
   await link('Teď ne').click();
   // One tap would write something that has to be looked at first.
   await go('/znovu');
@@ -74,6 +76,12 @@ await test('with an ingredient that nobody knows nothing looks complete', async 
   await page.locator(`[data-focus=entry-${entry.id}]`).click();
   await reads(/Nezapočítané: chilli pasty/);
   await reads(/neví se, kolik má tuku a energie/);
+});
+
+await test('over the limit by a trifle, with something in no sum: at least so much', async () => {
+  await api('POST', '/entries', { key: newKey(), title: 'Řízek', flags: [], items: [item('řízek', 300, 900, 30, 60, 50.4)], unknown: ['omáčka'] });
+  await go('/');
+  await reads(/Dnes přes limit nejméně o 0,4 g tuku/);
 });
 
 await test('a weighed pot is eaten by grams, and never more is offered than there is', async () => {

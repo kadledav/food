@@ -46,13 +46,26 @@ await testTable('it is right: one tap saves the food and writes it', async () =>
   await photographTable();
   await reads(/Čte se tabulka/);
   await reads(/Sedí to s obalem/);
+  await page.getByLabel('Jiné množství').fill('25');
+  await reads(/Tuk se vejde/);
   await confirm();
   const { items: [item] } = await theEntry();
   const [food] = await foods();
   assert.deepEqual([food.name, food.codes, food.per_100.fat], ['Ovesné sušenky, Mlýnek', [code], 18]);
-  assert.deepEqual([item.fat, item.code, item.source], [18, code, 'own_food']);
+  assert.deepEqual([item.fat, item.code, item.source], [4.5, code, 'own_food']);
   await until(() => assert.equal(forgotten(), 1));
   await until(async () => assert.doesNotMatch(await text(), /Načtené kódy/));
+});
+
+await testTable('too much fat for the meal is said before it is written', async () => {
+  await photographTable();
+  await reads(/Posoudí se, až hodnoty potvrdíš/);
+  assert.equal(await button('Sedí, zapsat').count(), 0);
+  await button('Sedí, posoudit').click();
+  await reads(/Radši ne/);
+  assert.equal((await entries()).length, 0);
+  await button('Zapsat', { exact: true }).click();
+  await theEntry();
 });
 
 await testTable('a name that was not on the photo is asked for, and not forgotten', async () => {
@@ -60,6 +73,7 @@ await testTable('a name that was not on the photo is asked for, and not forgotte
   await photographTable();
   await reads(/Jak se to jmenuje/);
   await reads(/Zkontroluj tuky/);
+  await page.getByLabel('Jiné množství').fill('20');
   await confirm();
   await until(async () => assert.ok(await page.getByLabel('Jak se to jmenuje?').evaluate((input) => input === document.activeElement)));
   assert.equal((await entries()).length, 0);
@@ -126,6 +140,7 @@ await testTable('without a signal the photo waits, and the day says when it is r
   await online();
   await reads(/Tabulka je přečtená, zkontroluj ji/);
   await page.locator('[data-focus^=scan-]').click();
+  await page.getByLabel('Jiné množství').fill('25');
   await confirm();
   await theEntry();
 });

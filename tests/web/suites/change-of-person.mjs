@@ -53,7 +53,8 @@ await test('a mark, a correction and a trouble wait for their owner', async () =
   await go('/');
   await button('Jinak').click();
   await button('Potíže', { exact: true }).click();
-  await page.getByLabel('Poznámka (nepovinná)').fill('jen moje');
+  await button('Nevím, nebo něco jiného').click();
+  await page.getByLabel('Poznámka, když je potřeba').fill('jen moje');
   await button('Zapsat', { exact: true }).click();
   await page.locator('.just-written').waitFor();
   await settled();

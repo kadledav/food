@@ -34,9 +34,13 @@ export const noteThrown = ({ title, date, restore }) => {
   last = { key: null, title, date, isMeal: false, factor: null, entry: null, restore, thrown: true };
 };
 
-/** {key, id} of the last meal given to the model: `id` of its entry once the server has it. */
+/** {key, id, isNoted} of the last meal given to the model: `id` of its entry once the server has it. */
 let captured = null;
 export const isJustCaptured = (id) => captured !== null && captured.id === id;
+/** Has the person added a note to it since? */
+export const isNotedSince = (id) => isJustCaptured(id) && captured.isNoted;
+/** `about` is {key, id} of a meal with a new note. */
+export const noteAdded = ({ key, id }) => { if (captured && (captured.key === key || (id !== null && captured.id === id))) captured.isNoted = true; };
 export const forgetCaptured = () => { captured = null; };
 
 /**
@@ -62,7 +66,7 @@ export async function writeTrouble(about, moment, job = null) {
 }
 
 queued.queue.addEventListener('handed', ({ detail: { job } }) => {
-  if (queued.MEAL_JOBS.includes(job.kind)) captured = job.kind === 'meal' ? { key: job.key, id: null } : null;
+  if (queued.MEAL_JOBS.includes(job.kind)) captured = job.kind === 'meal' ? { key: job.key, id: null, isNoted: false } : null;
   if ([...queued.MEAL_JOBS, 'trouble'].includes(job.kind)) forgetWritten();
 });
 queued.queue.addEventListener('sent', ({ detail: { job, result } }) => {

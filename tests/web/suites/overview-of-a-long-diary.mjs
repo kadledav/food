@@ -185,7 +185,7 @@ for (const without of [false, true])
       const x = await text('.sources');
       assert.match(
         x,
-        /^Pochybný jogurt \| 0 g, možná až 30 g tuku \| Smažený sýr \| 20 až 25 g tuku, 2krát \| Rohlík \| 3 g tuku$/,
+        /^Pochybný jogurt \| až 30 g tuku \| Smažený sýr \| až 25 g tuku, 2krát \| Rohlík \| 3 g tuku$/,
       );
       assert.deepEqual((await bars()).map(parseFloat).map(Math.round), [100, 83, 10]);
       assert.match(await text('.week'), /mohlo být v jídle Pochybný jogurt, možná až 30 g/);
@@ -217,7 +217,7 @@ await test('a doubtful product among the sources of the fat', async () => {
   await until(async () => assert.equal((await api('GET', '/days/' + day())).entries.length, n + 1));
   const all = (await api('GET', `/statistics?from=${day(-6)}&to=${day()}`)).fat_sources;
   await go('/prehled');
-  await until(async () => assert.match(await text('.sources'), /Jogurt bez viny[^|]* \| 0 g, možná až \d+ g tuku/));
+  await until(async () => assert.match(await text('.sources'), /Jogurt bez viny[^|]* \| až \d+ g tuku/));
   const shown = (await page.locator('.sources strong').allInnerTexts()).map((x) => x.replace(/\u00a0/g, ' '));
   assert.deepEqual(
     shown,

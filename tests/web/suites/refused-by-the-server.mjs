@@ -6,7 +6,7 @@ import { codePhoto } from '../lib/barcode-pictures.mjs';
 import { day, sleep, until } from '../lib/time.mjs';
 import { item, newKey, start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, entries, addEntry, wipe, go, button, link, dialogButton, text, formButton } = await start({
+const { page, network, test, end, api, entries, addEntry, wipe, go, pickPhoto, button, link, dialogButton, text, formButton } = await start({
   beforeEach: 'startOver',
 });
 
@@ -44,8 +44,7 @@ await test('a refused product: not counted, said, put right', async () => {
 await test('a refused meal seen by the model: back to the form with the photo', async () => {
   await go('/');
   network.rule('POST', /entries.analyse/, 'refuse', 9);
-  const [ch] = await Promise.all([page.waitForEvent('filechooser'), button('Vyfotit').click()]);
-  await ch.setFiles(codePhoto('8590000000022', { module: 2.4 }));
+  await pickPhoto(codePhoto('8590000000022', { module: 2.4 }));
   await page.locator('.capture img').waitFor();
   await page.getByLabel('Poznámka').fill('talíř');
   await formButton('Zapsat').click();
@@ -151,13 +150,14 @@ await test('a refused meal whose origin is gone, and Smazat', async () => {
   await go('/');
   await button('Jinak').click();
   await button('Potíže').click();
+  await dialogButton('Nevím, nebo něco jiného').click();
   await dialogButton('dost').click();
-  await page.getByLabel('Poznámka (nepovinná)').fill('břicho');
+  await page.getByLabel('Poznámka, když je potřeba').fill('břicho');
   await dialogButton('Zapsat').click();
   await until(async () => assert.match(await text('.day'), /Nezapsalo se/));
   await button('Upravit').click();
   await page.locator('#trouble-date').waitFor();
-  assert.equal(await page.getByLabel('Poznámka (nepovinná)').inputValue(), 'břicho');
+  assert.equal(await page.getByLabel('Poznámka, když je potřeba').inputValue(), 'břicho');
   assert.equal(await button('dost').getAttribute('aria-pressed'), 'true');
   network.rules = [];
   await dialogButton('Zapsat').click();

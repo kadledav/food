@@ -36,24 +36,6 @@ await test('missing fat: no verdict, no writing, filled in by the package and fo
   await until(async () => assert.equal((await last()).items[0].source, 'own_food'));
 });
 
-await test('not known: a way on, and the code goes with the photo of the table', async () => {
-  await typeCode('8590000000992');
-  await link('Opsat z obalu').waitFor();
-  const [ch] = await Promise.all([page.waitForEvent('filechooser'), button('Vyfotit tabulku').click()]);
-  await ch.setFiles(codePhoto('8590000000992'));
-  await page.locator('.capture img').waitFor();
-  await settled();
-  assert.match(await text('dialog h2'), /Tabulka z obalu/);
-  await page.locator('#note').fill('obal');
-  await formButton('Zapsat').click();
-  await page.locator('.left').waitFor();
-  await until(async () => {
-    const kept = await page.evaluate(() => Object.entries(localStorage).find(([name]) => name.endsWith('.labelled'))?.[1]);
-    assert.match(kept ?? '', /8590000000992/);
-  });
-  assert.ok(!/Načtené kódy/.test(await text('.meals')));
-});
-
 await test('unclear energy of the server: by the package, no verdict, the missing fields are empty', async () => {
   await typeCode('8590000000176');
   await link('Opsat z obalu').waitFor();
@@ -94,8 +76,7 @@ await test('a code of a shop: a photo of the meal instead', async () => {
   const [ch] = await Promise.all([page.waitForEvent('filechooser'), button('Vyfotit jídlo').click()]);
   const n = await count();
   await ch.setFiles(codePhoto(null));
-  await page.locator('.capture img').waitFor();
-  await formButton('Zapsat').click();
+  // Written at once, as any meal from the camera.
   await page.locator('.left').waitFor();
   await until(async () => assert.equal(await count(), n + 1));
   assert.ok(!/Načtené kódy/.test(await text('.meals')));

@@ -21,7 +21,7 @@ await test('always eaten: said instead of nothing stands out', async () => {
   await go('/prehled');
   await page.getByText('Co se opakuje před potížemi').waitFor();
   const x = await text('.overview');
-  assert.match(x, /Chléb je skoro u každého jídla v tu část dne, takže nejde poznat, jestli na tom záleží\./);
+  assert.match(x, /„chléb“ je skoro u každého jídla v tu část dne, takže nejde poznat, jestli na tom záleží\./);
   assert.ok(!/nic nevyčnívá/.test(x));
   await page.getByText('Co se opakuje před potížemi').scrollIntoViewIfNeeded();
 });
@@ -31,8 +31,7 @@ await test('the same in the report', async () => {
   await page.locator('.paper').waitFor();
   await page.evaluate(() => 0);
   const x = await text('.paper');
-  if (!/Chléb je skoro/.test(x));
-  assert.match(x, /Chléb je skoro u každého jídla/);
+  assert.match(x, /„chléb“ je skoro u každého jídla/i);
   assert.ok(!/nic nevyčnívá/.test(x));
 });
 
@@ -59,9 +58,9 @@ await test('the words for all shapes of the answer', async () => {
       flags: [{ flag: 'fried', times: 9, before: 3, others: { times: 0, before: 0 } }],
     },
   });
-  assert.match(x, /^Chléb, máslo a smažené jsou skoro u každého jídla/);
+  assert.match(x, /^„Chléb“, „máslo“ a smažené jsou skoro u každého jídla/);
   x = await say({ ...base, always: { fat: false, meals: [], items: n('chléb', 'máslo', 'čaj', 'sůl', 'med'), flags: [] } });
-  assert.match(x, /^Chléb, máslo, čaj a další jsou/);
+  assert.match(x, /^„Chléb“, „máslo“, „čaj“ a další jsou/);
   x = await say({
     ...base,
     items: [{ name: 'majonéza', times: 6, before: 4, others: { times: 34, before: 0 } }],
@@ -69,7 +68,7 @@ await test('the words for all shapes of the answer', async () => {
   });
   assert.match(x, /^Může to být náhoda/);
   assert.match(x, /majonéza/);
-  assert.match(x, /Chléb je skoro u každého jídla/);
+  assert.match(x, /„chléb“ je skoro u každého jídla/i);
 });
 
 await end();

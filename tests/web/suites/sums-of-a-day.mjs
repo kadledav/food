@@ -100,7 +100,9 @@ await test('one measure for what was eaten and for the sum', async () => {
   await api('POST', '/entries', { key: newKey(), date: day(), time: now(), title: 'Polévka', flags: [], items: [it] });
   await openProduct(BISCUITS);
   const x = await text('.product');
-  assert.match(x, /už máš asi 12 g, nejvýš 14 g tuku/);
+  // The verdict has the sum, under it is what is left.
+  assert.match(x, /asi 18 g tuku, limit na jídlo je 15 g/);
+  assert.match(x, /zbývá 1 g\./);
   await wipe();
   await api('POST', '/entries', {
     key: newKey(),

@@ -119,20 +119,24 @@ export async function helping({ id, from, session, signal }) {
   // ── is it all right ───────────────────────────────────────────────────
 
   const drawEffect = (totals, answer) => {
-    const after = answer && withFood({ totals: {}, meals: [], diet: answer.diet, energy: answer.energy }, { totals });
+    // What is in no sum makes both what it has and what is left only a bound.
+    const isPartly = meal.unknown.length > 0;
+    const known = (part) => part && { ...part, missing: part.missing + meal.unknown.length };
+    const after = answer && withFood({ totals: {}, meals: [], diet: known(answer.diet), energy: known(answer.energy) }, { totals });
     const spent = after && watched(after);
-    const least = meal.unknown.length > 0 ? 'nejméně ' : '';
-    const fat = h('strong', {}, `${eatenFat(totals, meal.unknown.length > 0, fatLimits()?.meal)} tuku`);
+    const fat = h('strong', {}, `${eatenFat(totals, isPartly, fatLimits()?.meal)} tuku`);
+    const energy = spent && energyEffect(totals, spent, { isPartly });
     if (!answer?.diet) {
+      const least = isPartly ? 'nejméně ' : '';
       fill(effect,
-        h('p', { class: 'answer-energy' }, onDiet() ? [fat, ` ${kcal(totals.kcal)}`] : [h('strong', {}, `${least}${kcal(totals.kcal)}`), ` ${eatenFat(totals, meal.unknown.length > 0)} tuku`]),
-        spent && energyEffect(totals, spent));
+        h('p', { class: 'answer-energy' }, onDiet() ? [fat, ` ${least}${kcal(totals.kcal)}`] : [h('strong', {}, `${least}${kcal(totals.kcal)}`), ` ${eatenFat(totals, isPartly)} tuku`]),
+        energy);
       return;
     }
-    const { over, text, bound } = balance({ ...after.diet, missing: after.diet.missing + meal.unknown.length });
+    const { over, text, bound } = balance(after.diet);
     fill(effect,
       impact(after.diet, totals.fat_high, fat, over ? `pak budeš dnes ${bound}${text} přes limit.` : `pak dnes zbude ${bound}${text}.`),
-      spent && energyEffect(totals, spent));
+      energy);
   };
 
   const drawLighter = (answer) => {

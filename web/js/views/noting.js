@@ -4,7 +4,7 @@
 import { confirmed, h, notice, sheet } from '../dom.js';
 import { form } from '../form.js';
 import { bringBack, discard, MEAL_JOBS, noteMeal, queue, send, takeBack, unsent } from '../queue.js';
-import { forgetCaptured, noteThrown } from '../written.js';
+import { forgetCaptured, noteAdded, noteThrown } from '../written.js';
 
 /** It may become a correction, and those are not longer. */
 const NOTE_CHARS = 200;
@@ -15,6 +15,7 @@ export const noteOnWay = ({ id }) => noteOf(id) ?? null;
 
 /** `key` is of the job when the server does not have the meal yet, `id` of the entry when it does. */
 async function save({ key, id }, note) {
+  noteAdded({ key, id });
   if (id === null) return noteMeal(key, note);
   const old = noteOf(id);
   await send({ kind: 'note', entry: { id }, note, problem: null, code: null, tried: false }, old && { key: old.key });

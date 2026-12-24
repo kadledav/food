@@ -81,29 +81,6 @@ await test('the package form keeps what is typed', async () => {
   assert.ok(!/Rozepsané/.test(await text('.meals')));
 });
 
-await test('after the photo of a table the day says what is left to do', async () => {
-  await typeCode('8590000000046');
-  await link('Opsat z obalu').waitFor();
-  const f = codePhoto(YOGURT);
-  await choosePhoto(f, 'Vyfotit tabulku');
-  await page.locator('.capture img').waitFor();
-  await page.getByLabel('Poznámka').fill('obal, 50 g');
-  await formButton('Zapsat').click();
-  await until(async () => {
-    const l = await entries();
-    assert.ok(l[0]?.label, JSON.stringify(l[0]?.analysis?.state));
-    return l[0];
-  }, 15000);
-  await until(async () => assert.match(await text('.day'), /Zkontroluj hodnoty z obalu, pak ho příště poznám/), 15000);
-  await page.getByText('Zkontroluj hodnoty z obalu').click();
-  await page.getByText('mezi vlastní potraviny?').waitFor();
-  await button('Uložit', { exact: true }).click();
-  await page.getByText('mezi vlastní potraviny?').waitFor({ state: 'detached' });
-  await go('/');
-  assert.ok(!/Zkontroluj/.test(await text('.day')));
-  for (const f of await api('GET', '/foods')) await api('DELETE', '/foods/' + f.id);
-});
-
 await test('the same words before writing and after', async () => {
   await openProduct(YOGURT);
   assert.match(await text('.advice'), /^Tuk se vejde/);

@@ -127,6 +127,25 @@ await test('every waiting meal says why and can be taken back', async () => {
   assert(!(await entries()).some((e) => e.analysis.note === 'dva'));
 });
 
+await test('a note added to a fresh meal is not lost by one tap', async () => {
+  await takePhoto('Vyfotit');
+  const row = page.locator('.counting');
+  await row.getByRole('button', { name: 'Vrátit' }).waitFor();
+  await untilTrue(async () => (await entries()).length === 1);
+  await button('Přidat poznámku').click();
+  await page.locator('#later-note').fill('jen půlka');
+  await button('Uložit', { exact: true }).click();
+  await button('Změnit poznámku').waitFor();
+  await settled();
+  assert.equal(await button('Vrátit').count(), 0);
+  // Deleting is on its screen, with a way back.
+  await page.locator('.meals a[href*="zaznam"]').click();
+  await button('Smazat záznam').click();
+  await button('Vrátit').click();
+  await settled();
+  assert.equal((await entries()).length, 1);
+});
+
 await test('Escape asks', async () => {
   await openWords('Nové jídlo', 'něco');
   for (let i = 0; i < 3; i++) {

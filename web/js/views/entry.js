@@ -154,7 +154,7 @@ export async function entry({ date, id, session, signal }) {
   };
   const energyOnDay = () => {
     const energy = watched(day);
-    return energy && energyEffect(shown.totals, energy, { eaten: true, today: isToday() });
+    return energy && energyEffect(shown.totals, energy, { eaten: true, today: isToday(), isPartly: shown.unknown?.length > 0 });
   };
 
   let unit = 'g';
