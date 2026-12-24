@@ -223,7 +223,7 @@ async fn what_repeats_before_troubles_is_counted() {
     let expected = json!({ "name": "Řízek", "times": 5, "before": 3,
                            "others": { "times": 19, "before": 0 } });
     assert_eq!(found["meals"], json!([expected]), "{found}");
-    assert_eq!(found["items"], json!([expected]));
+    assert_eq!(found["items"], json!([]), "the dish says it all");
     assert_eq!(
         found["flags"],
         json!([{ "flag": "fried", "times": 5, "before": 3, "others": { "times": 19, "before": 0 } }])

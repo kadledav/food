@@ -467,7 +467,7 @@ impl Meals {
             }
         }
         always.sort_by_key(|one| Reverse(one.compared.count.before));
-        (kept, always, self)
+        (without_ingredients(kept), without_ingredients(always), self)
     }
 
     /// Does it stand out only for being eaten with `other`, like the bread
@@ -488,7 +488,9 @@ impl Meals {
         count
     }
 
-    fn fat(&self, limit: f64, stands_out: bool) -> Fat {
+    /// `None` when there is nothing to compare: no meal is over the limit, or
+    /// all of them are.
+    fn fat(&self, limit: f64, stands_out: bool) -> Option<Fat> {
         let mut kinds: BTreeMap<_, (Average, Average)> = BTreeMap::new();
         let (mut over, mut within) = (Count::default(), Count::default());
         for sitting in &self.sittings {
@@ -502,6 +504,9 @@ impl Meals {
             let average = if sitting.is_before() { before } else { others };
             average.add(sitting.fat);
         }
+        if over.times == 0 || within.times == 0 {
+            return None;
+        }
         // As many of each kind among the others as before troubles: dinners
         // have more fat than snacks anyway.
         let (mut sum_before, mut sum_others, mut count) = (0.0, 0.0, 0.0);
@@ -513,14 +518,14 @@ impl Meals {
             }
         }
         let average = |sum: f64| (count > 0.0).then(|| tenths(sum / count));
-        Fat {
+        Some(Fat {
             limit,
             over,
             within,
             average_before: average(sum_before),
             average_others: average(sum_others),
             stands_out,
-        }
+        })
     }
 }
 
@@ -564,7 +569,7 @@ fn show(meals: Meals, from: Date, to: Date, troubles: usize, limit: f64) -> Patt
         window_hours: WINDOW_HOURS,
         minimum: MIN_TROUBLES,
         all: meals.count(),
-        fat: (troubles >= MIN_TROUBLES).then(|| meals.fat(limit, fat)),
+        fat: meals.fat(limit, fat).filter(|_| troubles >= MIN_TROUBLES),
         meals: Vec::new(),
         items: Vec::new(),
         flags: Vec::new(),
@@ -587,6 +592,21 @@ fn show(meals: Meals, from: Date, to: Date, troubles: usize, limit: f64) -> Patt
         &mut shown.flags,
     );
     shown
+}
+
+/// Of a dish and its ingredients that were eaten only in it the dish is enough:
+/// they would say the same once more.
+fn without_ingredients(findings: Vec<Finding>) -> Vec<Finding> {
+    let is_dish = |one: &&Finding| matches!(one.thing, Thing::Meal(_));
+    let dishes: Vec<_> = findings.iter().filter(is_dish).collect();
+    let is_told = |one: &Finding| {
+        let is_same = |dish: &&Finding| dish.group.at == one.group.at;
+        matches!(one.thing, Thing::Item(_)) && dishes.iter().any(is_same)
+    };
+    let told: Vec<_> = findings.iter().map(is_told).collect();
+    let findings = findings.into_iter().zip(told);
+    let kept = findings.filter(|(_, is_told)| !is_told);
+    kept.map(|(finding, _)| finding).collect()
 }
 
 fn sort_out(

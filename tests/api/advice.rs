@@ -32,6 +32,14 @@ async fn set_target(user: &User) {
     user.put("/api/profile", change).await.ok();
 }
 
+/// Of a list of meals.
+fn titles_of(meals: &Value) -> Vec<&str> {
+    let meals = meals.as_array().expect("meals").iter();
+    meals
+        .map(|meal| meal["title"].as_str().expect("a title"))
+        .collect()
+}
+
 fn titles(answer: &Value) -> Vec<&str> {
     let suggestions = answer["suggestions"].as_array().expect("suggestions");
     let titles = suggestions.iter().map(|one| one["title"].as_str());
@@ -195,7 +203,7 @@ async fn the_last_week_is_summed_up() {
     );
     assert_eq!(
         shown["energy"],
-        json!({ "target": 1800.0, "days": 2, "low": 0, "average": 1825.0 }),
+        json!({ "target": 1800.0, "days": 2, "low": 0, "too_little": false, "average": 1825.0 }),
         "1900 and 2000 are over by more than 5 %"
     );
     assert_eq!(shown["change"], json!({ "fat": 0.0, "energy": 125.0 }));
@@ -398,6 +406,39 @@ async fn less_energy_is_never_proposed_next_to_too_little_food() {
 }
 
 #[tokio::test]
+async fn less_energy_is_never_proposed_next_to_a_summary_that_says_to_eat_more() {
+    let (world, admin) = World::new().await;
+    let sunday = i32::from(today(&admin).await.weekday().to_monday_zero_offset()) + 1;
+    let monday = sunday + 6;
+    // Small days of the last week, how many days ago: too few of them, every
+    // other day, and a row that began before the week and ended in it.
+    for (name, small, low, too_little) in [
+        ("eva", vec![monday - 1], 1, false),
+        ("ota", vec![monday - 1, monday - 3], 2, false),
+        ("iva", vec![monday - 1, monday - 3, monday - 5], 3, true),
+        ("jan", vec![monday, monday + 1, monday + 2], 1, true),
+        ("jin", vec![monday + 1, monday + 2, monday + 3], 0, true),
+    ] {
+        let user = world.user(&admin, name).await;
+        let kcal = |n| if small.contains(&n) { 1300.0 } else { 1650.0 };
+        steady(&user, 56, kcal).await;
+        let energy = user.get("/api/summary").await.ok()["energy"].clone();
+        // The row that ended before the week is only in the days before.
+        let is_told = too_little && name != "jin";
+        assert_eq!(
+            (&energy["low"], &energy["too_little"]),
+            (&json!(low), &json!(is_told)),
+            "{name}: {energy}"
+        );
+        let energy = user.get("/api/energy").await.ok();
+        assert_eq!(energy["proposal"].is_null(), too_little, "{name}: {energy}");
+        if too_little {
+            assert_eq!(energy["reason"]["code"], "not_less");
+        }
+    }
+}
+
+#[tokio::test]
 async fn a_target_is_not_said_to_fit_before_it_is_known() {
     let (_world, admin) = World::new().await;
     steady(&admin, 42, |_| 2200.0).await;
@@ -502,4 +543,63 @@ async fn a_report_has_all_for_a_doctor() {
         ),
         (&json!(0), &json!([]), &json!([]))
     );
+}
+
+#[tokio::test]
+async fn a_report_of_a_thin_diary_says_what_it_is() {
+    let (_world, admin) = World::new().await;
+    set_target(&admin).await;
+    let day = |n: i8| Date::constant(2026, 3, n);
+    // A breakfast and snacks, two main meals with next to nothing, a usual day.
+    for (n, time, title, kcal, fat) in [
+        (1, "07:00", "Kaše", 300.0, 4.0),
+        (1, "10:00", "Jablko", 52.0, 0.0),
+        (1, "15:00", "Jogurt", 100.0, 4.0),
+        (2, "07:00", "Kaše", 300.0, 4.0),
+        (2, "18:00", "Polévka", 200.0, 5.0),
+        (3, "12:00", "Rizoto", 900.0, 8.0),
+        (3, "18:00", "Ryba", 900.0, 14.0),
+    ] {
+        eat(&admin, day(n), time, title, kcal, fat).await;
+    }
+    for n in 1..=3 {
+        let key = format!("trouble-0{n}");
+        let trouble = json!({ "key": key, "date": day(n), "time": "20:00" });
+        admin.post("/api/troubles", trouble).await.ok();
+    }
+    let path = "/api/report?from=2026-03-01&to=2026-03-31";
+    let report = admin.get(path).await.ok();
+    let diary = &report["diary"];
+    assert_eq!(
+        (&diary["written"], &diary["complete"]),
+        (&json!(3), &json!(2))
+    );
+    let days = report["fat"]["days"].as_array().expect("days").iter();
+    let marks: Vec<_> = days
+        .map(|day| (day["complete"].clone(), day["low"].clone()))
+        .collect();
+    let [yes, no] = [true, false].map(Value::from);
+    assert_eq!(
+        marks,
+        [
+            (no.clone(), no.clone()),
+            (yes.clone(), yes.clone()),
+            (yes, no)
+        ]
+    );
+    assert_eq!(report["fat"]["average"], 15.5, "the low day is in it");
+    // Nothing is over the limit of a meal, 15 g.
+    assert_eq!(report["patterns"]["troubles"], 3);
+    assert_eq!(report["patterns"]["fat"], Value::Null);
+    assert_eq!(titles_of(&report["fattiest"]), ["Ryba", "Rizoto"]);
+
+    // Without the diet its limit says nothing.
+    let shown = admin.get("/api/profile").await.ok();
+    let mut profile = shown["profile"].clone();
+    profile["diet"]["enabled"] = json!(false);
+    let change = json!({ "revision": shown["revision"], "profile": profile });
+    admin.put("/api/profile", change).await.ok();
+    eat(&admin, day(4), "12:00", "Kachna", 900.0, 15.1).await;
+    let report = admin.get(path).await.ok();
+    assert_eq!(titles_of(&report["fattiest"]), ["Kachna"]);
 }

@@ -354,7 +354,8 @@ say so before. A copy of an entry has none.
 - Listed is only what was before at least `minimum` different troubles, at least twice as often as
   the others and more often than chance explains, with regard to how many things were compared
   (Fisher's exact test, Bonferroni and Tarone). What stands out only because it is eaten with
-  something listed is left out. At most 10 of each, the least likely by chance first.
+  something listed is left out. An ingredient that was eaten only in a listed dish is left out too,
+  here and in `always`: the dish says the same. One that is in other meals as well stays. At most 10 of each, the least likely by chance first.
 - For that test the same thing within 2 days, like leftovers, is one case of at most 6 days, and only
   its first day counts; `times` and `before` are still all meals. So something can say "3 z 5" and
   not be listed. What goes on longer is the next case, so food of every other day is seen too.
@@ -369,7 +370,8 @@ say so before. A copy of an entry has none.
   the diet off, then its usual value). It is what to think of first: with `stands_out` show it
   above the lists, without it only as numbers, not as a finding. The averages are in grams a meal,
   over the same kinds of meals, `null` when there is nothing to compare. `null` as a whole with
-  fewer than `minimum` troubles.
+  fewer than `minimum` troubles, and when no meal is over the limit or all are: there is nothing to
+  compare, so say nothing about fat (when nearly all are, `always.fat` does).
 - **Nothing listed and `stands_out` false is the usual answer**: "Zatím nic nevyčnívá." With fewer
   `troubles` than `minimum` say that more records are needed. Accuse nothing.
 - It is a count, not a cause: other food of the same time gets into it as well. Say so.
@@ -529,8 +531,9 @@ averages as incomplete.
 
 - `to` is the asked day, at the latest yesterday: today is not over, so it would look like
   too little.
-- Only complete days count, `days` says how many: all their entries have values and they
-  are of at least two kinds of meal. `target` is that of a day times `days`, so all 7 days
+- Only **complete** days count, `days` says how many: they are over, all their entries have values
+  and at least two of the three main meals (`breakfast`, `lunch`, `dinner`) are written. Snacks do
+  not make up for one. `complete` means the same everywhere below. `target` is that of a day times `days`, so all 7 days
   give 7 times the target. Say "za 5 zapsaných dní".
 - `fat` with the diet on is the upper estimate against the limit of a day, without it the
   likely fat against the target.
@@ -583,7 +586,7 @@ averages as incomplete.
 ```json
 { "from": "2026-02-23", "to": "2026-03-01", "written": 7, "complete": 6, "enough": true,
   "fat": { "limit": 50, "days": 4, "average": 47.5 },
-  "energy": { "target": 1800, "days": 5, "low": 0, "average": 1790 },
+  "energy": { "target": 1800, "days": 5, "low": 0, "too_little": false, "average": 1790 },
   "weight": { "trend": 64.9, "per_week": -0.3 },
   "fat_sources": [{ "title": "Smažený sýr", "fat": 31, "fat_high": 38, "count": 1,
                     "entry": { "id": 31, "date": "2026-02-26" } }],
@@ -598,6 +601,14 @@ averages as incomplete.
 - `fat` is the upper estimate against the limit of a day with the diet, else the likely fat
   against the target. `average` is of the complete days. Both parts are `null` without a complete
   day or without anything to compare with.
+- `energy.too_little`: whether to tell the user to eat more. `true` with `low` of 3 or more, in a row
+  or not, and when the notice about too little food (`low_days` of the last 7 days) held on a day of
+  the week. That one also counts days that are not complete or are before the week, so `low` may be
+  0 to 2 then: do not say the number under 3. `GET /energy` never proposes less while it is `true`.
+  - `true`: "V týdnu je zapsaného hodně málo jídla. Možná se jen něco nezapsalo. Jestli ne, klidně si
+    dopřej víc, jídla má být dost."
+  - `false` and `low` 1 or 2: no advice, only "2 dny mají zapsaného hodně málo jídla, možná se něco
+    nezapsalo."
 - `enough`: at least 3 complete days. Without them say that there is little to tell; `change`
   and `swap` are `null` then.
 - `weight`: the trend on the last weighing of the week, `null` without one; `per_week` as in the
@@ -618,7 +629,7 @@ averages as incomplete.
   "diary": { "days": 60, "written": 52, "complete": 47, "missing": 2 },
   "limits": { "meal": 15, "day": 50 }, "target": {},
   "fat": { "limit": 50, "over": 9, "average": 44.5,
-           "days": [{ "date": "2026-01-01", "fat": 38, "fat_high": 47, "kcal": 1750, "finished": true, "complete": true }] },
+           "days": [{ "date": "2026-01-01", "fat": 38, "fat_high": 47, "kcal": 1750, "finished": true, "complete": true, "low": false }] },
   "weight": { "points": [{ "date": "2026-01-01", "kg": 65.4, "trend": 64.91 }], "change": -1.8 },
   "troubles": [{ "id": 4, "entry_id": null, "date": "2026-02-03", "time": "21:00", "strength": 2, "hours": null, "note": "",
                  "meals": [{ "entry_id": 31, "date": "2026-02-03", "time": "18:30", "title": "Smažený sýr", "fat": 31, "fat_high": 38, "flags": ["fried"] }] }],
@@ -631,13 +642,17 @@ averages as incomplete.
 - `limits` are `null` with the diet off; `fat.limit`, `over` and `average` are then about the fat
   of the target and the likely fat. `over` and `average` count complete days only (as in
   the last 7 days, so never today). Today is among `fat.days` and in `diary.written`, with
-  `finished` and `complete` = `false`. `average` is
+  `finished` and `complete` = `false`. `low`: a complete day under `low_under` of the profile at the
+  end of the period. It is in the averages, but something is likely missing, so mark it as well:
+  "Velmi málo energie, možná není zapsané všechno." `average` is
   `null` without one, `fat.limit` and `over` when there is nothing to compare with.
 - `weight.change`: from the first trend of the period to the last one, `null` with fewer than two
   weights.
 - `troubles` from the earliest, at most 200 (`patterns.troubles` is the number of all), with the
   marked meal or, without one, the meals of the 6 hours before (at most 10).
-- `patterns` as above for the same period. `fattiest`: 10 entries with the most fat.
+- `patterns` as above for the same period. `fattiest`: at most 10 entries with
+  the most fat, and only fatty ones: over a half of the limit of a meal by the upper estimate, with
+  the diet off over 15 g of the likely fat. When it is `[]`, leave the heading out as well.
 
 `/recent` has up to 30 different items and meals of the last 90 days up to the last entry, those
 eaten most often first:
@@ -813,6 +828,8 @@ After some weeks the diary and the weight tell how much the user really needs. `
     Cíl by proto měl být asi 1 470 kcal, najednou se ale mění nejvýš o 150."
   - `floor`, `resting`: less is not safe, losing is slower than the pace. `target_weight`,
     `underweight`, `under_healthy`, `minor`: as in `target.bounds`.
+  - `too_little`: less would be too near to `low_under`. `wanted` is never under it either: "Níž cíl
+    nejde, bylo by to málo."
   Never call `kcal` what keeps the weight; that is only `need`. Without `step` `wanted` = `kcal`.
 - It comes only on a clear signal, so for most people never or a few times a year.
 - Less than now is never proposed
@@ -824,7 +841,10 @@ After some weeks the diary and the weight tell how much the user really needs. `
     a small need. Less must come out also without them, and then the numbers are without them,
   - when the `need` would be under `floor` or `resting`: nobody lives on so little, something is
     not written,
-  - under `low_under`.
+  - when `energy.too_little` of the summary of the last finished week is `true`,
+  - near `low_under`: under 1.15 times as much, in whole tens. Food differs from day to day, so who
+    kept to a target just above it would soon read that they eat too little. The step is smaller
+    then, or there is none.
 - More may be proposed any time. Small days count there: who really eats little on some days would
   otherwise seem to need more than they do.
 - The warning of too little food follows the computed need whatever was accepted.
@@ -856,7 +876,7 @@ jistě."
 
 `over` = `{eaten, target}` comes with `not_sure`, `unclear` and `fits` when the average of the counted
 days is more than 5 % over the present target; missing otherwise, and when the notice about too little
-food held in that time. It is only what is written, no fault: "Podle zápisů jíš v průměru 2 200 kcal
+food held in that time or `energy.too_little` of the last summary is `true`. It is only what is written, no fault: "Podle zápisů jíš v průměru 2 200 kcal
 na den, cíl je 1 610."
 
 | Request | Body | Answer |

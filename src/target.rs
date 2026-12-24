@@ -185,6 +185,8 @@ pub enum Bound {
     Minimum,
     /// A proposal goes there only by steps.
     Step,
+    /// Nothing so near to what is far too little for a day is proposed.
+    TooLittle,
     /// The limit of the diet for a day.
     Diet,
 }

@@ -11,6 +11,7 @@ use crate::error::AppError;
 use crate::nutrition::Values;
 use crate::profile::Profile;
 use crate::store::{DayValues, Store, Weight};
+use crate::summary;
 use crate::target::{Body, Bound, Energy, KCAL_PER_KG, is_over_target};
 use crate::trend;
 use crate::week::was_low;
@@ -44,6 +45,11 @@ const CLOSE: f64 = 250.0;
 const WORTH_WAITING: i32 = 7;
 /// At once, so that a wrong estimate does no harm.
 const MAX_STEP: f64 = 150.0;
+/// A lower target is at least so many times what is far too little for a day.
+/// Nobody eats the same every day: who keeps to 1.15 times as much gets the
+/// notice about too little food within two weeks in at most 5 of 100 cases,
+/// with 1.1 it is up to 16 and with 1.03 up to 48.
+const ABOVE_LOW: f64 = 1.15;
 /// Days without another proposal. Weight follows energy slowly.
 const PAUSE: i32 = 21;
 
@@ -141,6 +147,27 @@ impl Code {
             }
             Self::Waiting => "Další návrh přijde, až bude vidět, co udělal ten minulý.",
         }
+    }
+}
+
+/// What the user is told about too little food.
+#[derive(Debug, Clone, Copy)]
+struct Little {
+    /// Less is far too little for a day.
+    under: f64,
+    /// Does the summary of the last week say to eat more?
+    in_summary: bool,
+}
+
+impl Little {
+    /// Is it said now, or was it on any of `days` from `since` on?
+    fn is_told(&self, days: &[DayValues], since: Date) -> bool {
+        self.in_summary || was_low(days, since, self.under)
+    }
+
+    /// The least that a lower target may be, in whole tens.
+    fn least_target(&self) -> f64 {
+        (self.under * ABOVE_LOW / 10.0).ceil() * 10.0
     }
 }
 
@@ -243,18 +270,19 @@ impl Evidence {
 /// they count where that is careful: always when more is proposed, as without
 /// them who really eats little on some days would seem to need more. Less is
 /// proposed only when it follows from the other days too, and never when the
-/// notice about too little food held in that time: nobody is to read both.
+/// user is told about too little food, or was in that time: nobody is to read
+/// both.
 fn decide(
     days: &[DayValues],
     weights: &[Weight],
     profile: &Profile,
     weight_kg: Option<f64>,
-    low_energy: f64,
+    little: Little,
     today: Date,
 ) -> (Evidence, Result<Proposal, Code>) {
     let of = |least| {
         let evidence = Evidence::new(days, weights, today, least);
-        let proposal = propose(&evidence, profile, weight_kg, low_energy, today);
+        let proposal = propose(&evidence, profile, weight_kg, little, today);
         (evidence, proposal)
     };
     let is_less = |proposal: &Result<Proposal, Code>| {
@@ -266,8 +294,8 @@ fn decide(
         return (all, proposal);
     }
     let since = all.since.unwrap_or(today);
-    let (enough, less) = of(low_energy);
-    if is_less(&less) && !was_low(days, since, low_energy) {
+    let (enough, less) = of(little.under);
+    if is_less(&less) && !little.is_told(days, since) {
         (enough, less)
     } else {
         (all, Err(Code::NotLess))
@@ -314,12 +342,11 @@ impl Compared {
     }
 }
 
-/// `low_energy` is what far too little for a day begins under.
 fn propose(
     evidence: &Evidence,
     profile: &Profile,
     weight_kg: Option<f64>,
-    low_energy: f64,
+    little: Little,
     today: Date,
 ) -> Result<Proposal, Code> {
     let compared = Compared::new(evidence, profile, weight_kg, today).ok_or(Code::NoProfile)?;
@@ -343,13 +370,24 @@ fn propose(
     let Compared {
         body,
         present,
-        wanted,
+        mut wanted,
         change,
     } = compared;
-    if change < 0.0 && !evidence.allows_less(&body, wanted.least, low_energy) {
-        return Err(Code::NotLess);
+    if change < 0.0 {
+        if !evidence.allows_less(&body, wanted.least, little.under) {
+            return Err(Code::NotLess);
+        }
+        // Who keeps to it must not be told that it is too little.
+        let least = little.least_target();
+        if wanted.kcal < least {
+            wanted.kcal = least;
+            wanted.bound = Some(Bound::TooLittle);
+        }
+        if present - wanted.kcal < MIN_CHANGE {
+            return Err(Code::NotLess);
+        }
     }
-    let step = present + change.clamp(-MAX_STEP, MAX_STEP);
+    let step = present + (wanted.kcal - present).clamp(-MAX_STEP, MAX_STEP);
     let step = ((step / 10.0).round() * 10.0).max(wanted.least);
     // What accepting will really give.
     let mut next = profile.clone();
@@ -357,10 +395,6 @@ fn propose(
     let target = next.target(weight_kg, today);
     let kcal = target.map_or(present, |target| target.kcal);
     if (kcal - present).abs() < MIN_CHANGE {
-        return Err(Code::NotLess);
-    }
-    // Who keeps to it must not be told that it is too little.
-    if kcal < present && kcal < low_energy {
         return Err(Code::NotLess);
     }
     Ok(Proposal {
@@ -388,9 +422,12 @@ pub fn need(store: &Store, user: i64, today: Date) -> Result<Need, AppError> {
     let (_, profile) = store.profile(user)?;
     let weight = trend::weight_on(store, user, today)?;
     // As in the last 7 days, which end yesterday.
-    let low_energy = Allowance::new(store, user, yesterday)?.low_energy();
+    let little = Little {
+        under: Allowance::new(store, user, yesterday)?.low_energy(),
+        in_summary: summary::says_too_little(store, user, today)?,
+    };
     let until = choice.quiet_until.filter(|until| *until > today);
-    let (evidence, proposal) = decide(&days, &weights, &profile, weight, low_energy, today);
+    let (evidence, proposal) = decide(&days, &weights, &profile, weight, little, today);
     let proposal = match proposal {
         Err(Code::NoProfile) => Err(Code::NoProfile),
         _ if until.is_some() => Err(Code::Waiting),
@@ -406,7 +443,7 @@ pub fn need(store: &Store, user: i64, today: Date) -> Result<Need, AppError> {
         over: compared
             .filter(|_| matches!(code, Code::NotSure | Code::Unclear | Code::Fits))
             .filter(|compared| is_over_target(evidence.eaten, compared.present))
-            .filter(|_| !was_low(&days, evidence.since.unwrap_or(today), low_energy))
+            .filter(|_| !little.is_told(&days, evidence.since.unwrap_or(today)))
             .map(|compared| Over {
                 eaten: evidence.eaten,
                 target: compared.present,

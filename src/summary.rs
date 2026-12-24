@@ -14,6 +14,7 @@ use crate::nutrition::{Values, tenths};
 use crate::store::{DayValues, Eaten, FatSource, Store};
 use crate::target::is_over_target;
 use crate::trend::{self, Now};
+use crate::week::{are_many, was_low};
 
 /// With fewer complete days a week says little.
 const MIN_DAYS: usize = 3;
@@ -52,6 +53,8 @@ struct EnergyDays {
     days: usize,
     /// With far too little.
     low: usize,
+    /// Enough of them to say that the user should eat more.
+    too_little: bool,
     average: f64,
 }
 
@@ -95,22 +98,69 @@ impl Averages {
     }
 }
 
-/// The last week that was over on `date`.
-pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summary, AppError> {
-    let date = date.min(today);
-    let since_monday = i32::from(date.weekday().to_monday_zero_offset());
-    let to = date.saturating_sub((since_monday + 1).days());
-    let from = to.saturating_sub(6.days());
-    let allowance = Allowance::new(store, user, to)?;
+/// The last week that was over on a day.
+struct LastWeek {
+    from: Date,
+    to: Date,
+    allowance: Allowance,
+    /// Those with something written, also of the week before.
+    both: Vec<DayValues>,
+}
 
-    let days = store.days(user, from, to)?;
-    let whole = complete(&days, today);
-    let averages = Averages::new(&whole, &allowance);
+impl LastWeek {
+    fn new(store: &Store, user: i64, date: Date) -> Result<Self, AppError> {
+        let since_monday = i32::from(date.weekday().to_monday_zero_offset());
+        let to = date.saturating_sub((since_monday + 1).days());
+        let from = to.saturating_sub(6.days());
+        Ok(Self {
+            from,
+            to,
+            allowance: Allowance::new(store, user, to)?,
+            both: store.days(user, from.saturating_sub(7.days()), to)?,
+        })
+    }
+
+    /// The week before and this one.
+    fn weeks(&self) -> (&[DayValues], &[DayValues]) {
+        let first = self.both.partition_point(|day| day.date < self.from);
+        self.both.split_at(first)
+    }
+
+    /// How many complete days had far too little energy.
+    fn low_days(&self, today: Date) -> usize {
+        let little = self.allowance.low_energy();
+        let whole = complete(self.weeks().1, today);
+        let low = whole.iter().filter(|day| day.values.kcal < little);
+        low.count()
+    }
+
+    /// Is the user to eat more? With many low days, or when the notice about
+    /// too little food held on a day of the week.
+    fn is_too_little(&self, today: Date) -> bool {
+        are_many(self.low_days(today))
+            || was_low(&self.both, self.from, self.allowance.low_energy())
+    }
+}
+
+/// Does the summary that is shown `today` say to eat more?
+pub fn says_too_little(store: &Store, user: i64, today: Date) -> Result<bool, AppError> {
+    Ok(LastWeek::new(store, user, today)?.is_too_little(today))
+}
+
+pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summary, AppError> {
+    let week = LastWeek::new(store, user, date.min(today))?;
+    let (earlier, days) = week.weeks();
+    let LastWeek {
+        from,
+        to,
+        ref allowance,
+        ..
+    } = week;
+    let whole = complete(days, today);
+    let averages = Averages::new(&whole, allowance);
     let enough = whole.len() >= MIN_DAYS;
-    let end = from.saturating_sub(1.day());
-    let earlier = store.days(user, end.saturating_sub(6.days()), end)?;
-    let earlier = Some(complete(&earlier, today)).filter(|days| enough && days.len() >= MIN_DAYS);
-    let earlier = earlier.and_then(|days| Averages::new(&days, &allowance));
+    let earlier = Some(complete(earlier, today)).filter(|days| enough && days.len() >= MIN_DAYS);
+    let earlier = earlier.and_then(|days| Averages::new(&days, allowance));
 
     let count =
         |good: &dyn Fn(&Values) -> bool| whole.iter().filter(|day| good(&day.values)).count();
@@ -124,11 +174,11 @@ pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summ
         });
     let energy = averages.zip(allowance.target).map(|(averages, target)| {
         let (target, little) = (target.kcal, allowance.low_energy());
-        let low = |values: &Values| values.kcal < little;
         EnergyDays {
             target,
-            days: count(&|values| !is_over_target(values.kcal, target) && !low(values)),
-            low: count(&low),
+            days: count(&|values| !is_over_target(values.kcal, target) && values.kcal >= little),
+            low: week.low_days(today),
+            too_little: week.is_too_little(today),
             average: averages.kcal,
         }
     });
@@ -137,7 +187,7 @@ pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summ
         energy: now.kcal - before.kcal,
     });
     let swap = if enough {
-        swap(store, user, (from, to), today, &allowance)?
+        swap(store, user, (from, to), today, allowance)?
     } else {
         None
     };
