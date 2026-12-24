@@ -149,7 +149,12 @@ await test('five taken together: no meal has so many, until one is left out', as
   await reads(/nejvýš 4 fotky\. Takhle se každá počítá zvlášť/, '.photos');
   await isChosen('Každá zvlášť');
   assert.equal(await choice('Jedno jídlo').isDisabled(), true);
+  await page.locator('.one-or-each').getByText(/nejvýš 4 fotky/).waitFor();
+  const looks = (name) => choice(name).evaluate((element) => getComputedStyle(element).borderTopStyle);
+  assert.notEqual(await looks('Jedno jídlo'), await looks('Každá zvlášť'), 'it looks as what cannot be chosen');
+  await page.locator('.one-or-each').getByText('5 fotek', { exact: true }).waitFor();
   await button('Vynechat').last().click();
+  await page.locator('.one-or-each').getByText('4 fotky', { exact: true }).waitFor();
   await isChosen('Jedno jídlo');
   await writeAll();
   assert.deepEqual(await written(1), ['12:00 lunch x4']);
