@@ -107,12 +107,12 @@ Hrnec se uvaří jednou a jí se několikrát. Každý talíř z něj nemá být
 Web na iPhonu neumí přijmout fotku ze Sdílet ani přečíst Zdraví, Zkratky ano.
 
 - K1 V nastavení si každý vytvoří osobní klíč pro Zkratky v iPhonu. Ukáže se jednou, uložený je jen otisk. Klíčů je nejvýš 5, u každého je název a kdy byl naposledy použitý, zrušit jde jedním klepnutím.
-- K2 Klíč umí jen zapsat jídlo, položit dotaz, zapsat váhu a přečíst jednu větu o dnešku. Nic jiného s ním nejde přečíst, změnit ani smazat.
+- K2 Klíč umí jen zapsat jídlo, položit dotaz, zapsat váhu a přečíst jednu větu o dnešku. Nic jiného s ním nejde přečíst, změnit ani smazat. Ani odmítnutí neřekne nic, co už v deníku je: uloženou váhu ani jídla jiných dnů.
 - K3 Změna i reset hesla a zablokování účtu klíče zruší.
 - K4 Fotka nebo text ze Zkratky projde stejnou cestou, limity a rozborem jako z aplikace (Z4, Z8, N4) a v deníku se nijak neliší.
-- K5 Odpověď je jedna česká věta do oznámení. Když je rozbor hotový do 20 sekund, je v ní výsledek, stupeň a zbytek dne. Jinak řekne, že je zapsáno a hodnoty se počítají. Gramy tuku a energie jsou v ní celé, zaokrouhlené stejně jako na stránkách, desetiny má jen váha. Stejně přijde i odmítnutí, telefon ho nepozná jako chybu spojení.
+- K5 Odpověď je jedna česká věta do oznámení. Když je rozbor hotový do 20 sekund, je v ní výsledek, stupeň a zbytek dne, u jídla z jiného dne jen výsledek. Jinak řekne, že je zapsáno a hodnoty se počítají. Gramy tuku a energie jsou v ní celé, zaokrouhlené stejně jako na stránkách, desetiny má jen váha. Stejně přijde i odmítnutí, telefon ho nepozná jako chybu spojení.
 - K6 Stejná fotka poslaná dvakrát je jedno jídlo.
-- K7 Váha ze Zdraví nikdy nepřepíše váhu, která už ten den je, a neobvyklou neuloží.
+- K7 Váha ze Zdraví nikdy nepřepíše váhu, která už ten den je, a neobvyklou ani starší než týden neuloží.
 - K8 Návod v aplikaci vede krok za krokem. Bez Zkratek funguje všechno dál.
 
 Nechceme: odznaky a série, skóre člověka, půst, fotky a odhady postavy, chat s modelem nad historií, reklamy.

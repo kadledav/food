@@ -137,6 +137,7 @@ zapsaný, hodnoty se ještě počítají.“ a výsledek najdeš v deníku.
 
 - **Sdílet:** ve Fotkách vyber fotku, klepni na Sdílet a v seznamu dole na Jídlo. Když
   fotku posíláš později, zapíše se na čas, kdy vznikla. Starší než týden zkratkou nejde.
+  U jídla z jiného dne přijde jen odhad, bez hodnocení a zbytku dne.
 - **Akční tlačítko** (iPhony, které ho mají): Nastavení, „Akční tlačítko“, přejeď na
   „Zkratka“, klepni na nabídku pod ní a vyber Jídlo. Pak stačí tlačítko podržet.
 - **Plocha:** ⓘ, „Přidat na plochu“.
@@ -180,8 +181,9 @@ Pak přidej odpověď, stejnou jako kroky 20 až 22 u Jídla. Při prvním spuš
 Zdraví.
 
 Váha v deníku se nikdy nepřepíše: když už ten den nějaká je, přijde „Pro dnešek už je
-zapsaná váha 81,5 kg.“ Váhu, která je o dost jiná než obvykle, zkratka nezapíše, tu zadej
-v aplikaci. Desetiny s čárkou i s tečkou jsou v pořádku, libry ne.
+váha zapsaná.“ Kolik to je, uvidíš jen v aplikaci. Váhu, která je o dost jiná než obvykle nebo
+starší než týden, zkratka nezapíše, tu zadej v aplikaci.
+Desetiny s čárkou i s tečkou jsou v pořádku, libry ne.
 
 ### Ať běží sama
 
@@ -215,7 +217,7 @@ Zkratka se k serveru nedostala nebo má špatný klíč.
 | „Fotka není v pořádku…“, „Fotka ze zkratky nedorazila celá…“ | Zkontroluj, že kroky 12 a 16 převádějí do JPEG a kroky 13 a 17 mají „Kódování“, ne „Dekódování“. |
 | „Fotka je příliš velká…“ | Sniž v kroku 12 „Kvalitu“, u náhledu v kroku 16. Zkontroluj 1280 a 320. |
 | „Datu ze zkratky nerozumím…“ | Krok 10: „ISO 8601“ a zapnutý čas. |
-| „Fotka je starší než týden…“ | Zapiš ji v aplikaci. |
+| „Fotka je starší než týden…“, „Váha je starší než týden…“ | Zapiš ji v aplikaci. U váhy zkontroluj i krok 5, jestli bere tu nejnovější. |
 | „Váze ze zkratky nerozumím…“ | Pole `kg` je prázdné nebo v librách. V aplikaci Zdraví přepni jednotku na kg a povol Zkratkám čtení váhy. |
 | „Rozbor není zapnutý…“ | To musí spravit správce serveru. |
 | Hláška telefonu, že se nejde připojit | Není signál, nebo je deník jen v domácí síti či přes VPN. Fotka je ve Fotkách, pošli ji později ze Sdílet. U domácí sítě povol Zkratkám v Nastavení, Soukromí a zabezpečení, Místní síť\*. |
