@@ -6,7 +6,7 @@ import { item, start } from '../lib/world.mjs';
 
 const w = await start({ beforeEach: 'startOver', analysisDelay: 2 });
 const { page, network, test, end, api, entries, addEntry, settled, go, fresh, button, dialogButton, text, reads, choosePhoto, photo, online } = w;
-const snack = () => addEntry(0, '13:00', 'lunch', 'Skyr s malinami', [item('skyr', 300, 200, 10, 30, 3, 3)]);
+const snack = () => addEntry(0, '12:20', 'lunch', 'Skyr s malinami', [item('skyr', 300, 200, 10, 30, 3, 3)]);
 const top = () => page.locator('.day-top').evaluate((e) => e.getBoundingClientRect().height);
 const shoot = async () => choosePhoto(await photo({ hue: 90 }), 'Vyfotit');
 const analysed = () => until(async () => { const e = (await entries()).at(-1); assert.equal(e?.analysis?.state, 'done'); return e; }, 20000);

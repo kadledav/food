@@ -249,7 +249,7 @@ await test('at least so much over the limit; the bar and no advice', async () =>
   });
   await settled();
   await api('POST', '/entries', { key: newKey(), date: day(0), time: '12:10', title: 'nic', items: [item('x', 1, 1, 0, 0, 0)] });
-  const r = await addPhotoEntry({ date: day(0), time: '13:00', note: 'odmitni to' });
+  const r = await addPhotoEntry({ date: day(0), time: '12:20', note: 'odmitni to' });
   await untilTrue(async () => (await entries()).find((e) => e.id === r.id).analysis.state === 'failed');
   await page.reload();
   await page.getByText('Dnes přes limit nejméně o').waitFor();

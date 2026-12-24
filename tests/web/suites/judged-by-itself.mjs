@@ -11,12 +11,12 @@ const row = (title) => page.locator('a.meal', { hasText: title });
 const rowText = async (title) => (await row(title).innerText()).replace(/\u00a0/g, ' ').replace(/\s*\n\s*/g, ' | ');
 
 await test('a harmless food after a meal over the limit', async () => {
-  const fried = await addEntry(0, '12:40', 'afternoon_snack', 'Smažený sýr s hranolky', [part('sýr', 62, 75, 1400)], ['fried']);
-  await addEntry(0, '12:41', 'afternoon_snack', 'Jogurt', [part('jogurt', 5, 6)]);
-  const soup = await addEntry(0, '12:49', 'afternoon_snack', 'Zeleninová polévka', [part('polévka', 3, 5)]);
-  await addEntry(0, '12:50', 'afternoon_snack', 'Ručně psané', [part('něco', 3, 5)], null);
-  await addEntry(0, '12:51', 'afternoon_snack', 'Smažená cibulka', [part('cibulka', 3, 5)], ['fried']);
-  await addEntry(0, '12:52', 'afternoon_snack', 'Uzenina', [part('uzenina', 9, 13)]);
+  const fried = await addEntry(0, '12:10', 'afternoon_snack', 'Smažený sýr s hranolky', [part('sýr', 62, 75, 1400)], ['fried']);
+  await addEntry(0, '12:11', 'afternoon_snack', 'Jogurt', [part('jogurt', 5, 6)]);
+  const soup = await addEntry(0, '12:19', 'afternoon_snack', 'Zeleninová polévka', [part('polévka', 3, 5)]);
+  await addEntry(0, '12:20', 'afternoon_snack', 'Ručně psané', [part('něco', 3, 5)], null);
+  await addEntry(0, '12:21', 'afternoon_snack', 'Smažená cibulka', [part('cibulka', 3, 5)], ['fried']);
+  await addEntry(0, '12:22', 'afternoon_snack', 'Uzenina', [part('uzenina', 9, 13)]);
   await fresh();
   assert.match(await rowText('Zeleninová'), /Samo v pohodě/);
   assert.match(await rowText('Smažený sýr'), /Moc tuku/);

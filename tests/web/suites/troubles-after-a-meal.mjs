@@ -13,7 +13,7 @@ const fill = async () => {
   await addEntry(0, '08:05', 'breakfast', 'Ovesná kaše', [item('kaše', 300, 300, 10, 40, 5, 6)]);
   await addEntry(0, '10:05', 'morning_snack', 'Jablko', [item('jablko', 150, 80, 0, 20, 0, 0)]);
   await addEntry(0, '12:05', 'lunch', 'Pečená treska s bramborem', [item('treska', 300, 400, 30, 40, 9, 11)]);
-  await addEntry(0, '12:43', 'afternoon_snack', 'Skyr s malinami', [item('skyr', 300, 200, 10, 30, 3, 3)]);
+  await addEntry(0, '12:23', 'afternoon_snack', 'Skyr s malinami', [item('skyr', 300, 200, 10, 30, 3, 3)]);
 };
 
 await test('after which meal', async () => {
@@ -66,7 +66,7 @@ await test('the chosen meal stays while the time is being changed', async () => 
   await page.locator('.from button', { hasText: 'Skyr' }).click();
   await button('Změnit čas').click();
   // The wheel of the hours goes before the one of the minutes.
-  for (const time of ['12:05', '12:55']) {
+  for (const time of ['12:05', '12:28']) {
     await page.locator('#trouble-time').fill(time);
     await page.locator('#trouble-time').dispatchEvent('change');
     assert.equal(await page.locator('.from [aria-pressed="true"]').count(), time === '12:05' ? 0 : 1);
@@ -108,7 +108,7 @@ const giveTo = async (title) => {
   await button('Uložit', { exact: true }).click();
   await noDialog();
 };
-const alone = (about) => api('POST', '/troubles', { key: newKey(), date: day(), time: '12:58', ...about });
+const alone = (about) => api('POST', '/troubles', { key: newKey(), date: day(), time: '12:28', ...about });
 
 await test('given to a meal that has a stronger one: that one stays, with both notes', async () => {
   await fill();

@@ -2,7 +2,10 @@
 // early afternoon: what the app offers and counts depends on the time of day,
 // and the tests must not. FOOD_WEB_HOUR chooses another hour.
 
-const hour = Number(process.env.FOOD_WEB_HOUR ?? 13);
+// At 14:00 lunch ends, so no suite may run over that: one that starts in the
+// second half of an hour has it an hour less.
+const lunchHour = new Date().getUTCMinutes() < 30 ? 13 : 12;
+const hour = Number(process.env.FOOD_WEB_HOUR ?? lunchHour);
 const ahead = ((hour - new Date().getUTCHours() + 36) % 24) - 12;
 
 /** Of the server, the browser and this process. The signs of these names are reversed. */
