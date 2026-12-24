@@ -160,4 +160,4 @@ Nechceme: odznaky a série, skóre člověka, půst, fotky a odhady postavy, cha
 - 0.2: štíhlá linie L6 až L9, méně práce M1 až M5, hledání v Open Food Facts (data držet odděleně kvůli ODbL), čárové kódy.
 - 0.3: připomínka a nasycené tuky, cukry a sůl (M6, M8), podrobnější statistiky. Pitný režim a aktivity jen když se ukáže, že chybí; s hlídáním tuku nesouvisí.
 - 0.6: recepty (R).
-- 0.7: tuk navíc (D7 až D9), Zkratky v iPhonu (K), udržet váhu a pas (V).
+- 0.7: tuk navíc (D7 až D9), Zkratky v iPhonu (K), udržet váhu a pas (V), vláknina a pravidelnost (L10 až L13), kdy nečekat a volat (L14).
