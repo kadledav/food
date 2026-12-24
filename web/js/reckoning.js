@@ -55,7 +55,7 @@ function valuesOf({ kind, dish, source, totals, factor }) {
 
 /** Did the server get this job although its answer was lost? Then its entry is on the day. */
 const arrived = (job, entries) => (job.tried
-  ? entries.find(({ time, title, portion, analysis }) => time === job.moment.time && (job.kind === 'meal'
+  ? entries.find(({ id, time, title, portion, analysis }) => !job.others?.includes(id) && time === job.moment.time && (job.kind === 'meal'
     ? analysis !== null && (analysis.note ?? '') === job.note
     : title === (job.dish ?? job).title && (job.factor === null || isSame(portion, job.factor))))
   : undefined);

@@ -3,7 +3,7 @@
 import { ApiError } from './api.js';
 import { confirmed, fill, h, sheet } from './dom.js';
 import { field, form } from './form.js';
-import { MEALS, now, said } from './format.js';
+import { addDays, clock, MEALS, now, said, shortDay } from './format.js';
 
 /**
  * [from when it is the usual one, kind, its common time]. The first column is
@@ -98,6 +98,14 @@ export function whenChoice(start) {
     /** After midnight "today" is another day. */
     renew: () => { if (!fields) line(); },
   };
+}
+
+/** When the photo was taken, `at` {date, time}, with a button that makes it the time of the meal; null when it is that already. */
+export function takenOffer(at, { date, time }, use) {
+  if (!at || (at.date === date && at.time === time)) return null;
+  return h('p', { class: 'capture-when' },
+    h('span', {}, `Vyfoceno ${at.date < addDays(now().date, -1) ? `${shortDay(at.date)} ${clock(at.time)}` : said(at, now().date)}`),
+    h('button', { type: 'button', class: 'link', 'data-focus': 'taken', onclick: () => use(at) }, 'Použít ten čas'));
 }
 
 /** A sheet that changes the moment of a meal; `save` gets the new one. */

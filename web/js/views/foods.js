@@ -65,24 +65,34 @@ export async function food({ id, guard }) {
 
 /**
  * The form of an own food: `stored` is changed, or a new one is made from
- * `start` {name, per_100, unit, flags} and found by `code`. `saved` gets
- * `leave(address, text)`. Returns {element, leave}.
+ * `start` {name, per_100, unit, flags} and found by `code`; `doubted` as in
+ * `valueFields`. `saved` gets `leave(address, text)`. `typed` is what `keep` got
+ * the last time, when the form was left without an end: then it goes on from
+ * there. `keep` gets null when the person throws it away. Returns {element, leave}.
  */
-export function foodForm({ heading, intro = null, stored = null, start = stored, code = null, guard, back, saved }) {
-  const name = h('input', { id: 'food-name', maxlength: 100, required: true, autocomplete: 'off', value: start?.name ?? '' });
+export function foodForm({ heading, intro = null, stored = null, start = stored, doubted = {}, code = null, guard, back, saved, typed = null, keep = () => {} }) {
+  const name = h('input', { id: 'food-name', maxlength: 100, required: true, autocomplete: 'off', value: typed?.name ?? start?.name ?? '' });
   /** Over which state it is saved, null while there is none. */
   let latest = stored;
-  let touched = false;
+  let touched = typed !== null;
   /** Who rewrites the fat, knows it; otherwise the upper estimate stays. */
-  let exactFat = false;
-  const values = valueFields(start?.per_100 ?? {}, (which) => { touched = true; if (which === 'fat') exactFat = true; });
-  const flags = onDiet() || start?.flags?.length ? flagsField(start?.flags ?? null) : null;
-  const unit = choice('food-unit', 'Hodnoty jsou', [['g', inHundred('g')], ['ml', inHundred('ml')]], start?.unit ?? 'g');
+  let exactFat = typed?.exactFat ?? false;
+  const values = valueFields(start?.per_100 ?? {}, (which) => { touched = true; if (which === 'fat') exactFat = true; changed(); }, doubted);
+  if (typed) values.retype(typed.values);
+  const known = typed ? typed.flags : start?.flags ?? null;
+  const flags = onDiet() || known?.length ? flagsField(known, { changed: () => changed() }) : null;
+  const unit = choice('food-unit', 'Hodnoty jsou', [['g', inHundred('g')], ['ml', inHundred('ml')]], typed?.unit ?? start?.unit ?? 'g', () => changed());
   const state = () => JSON.stringify([flags?.read(), unit.read()]);
   const before = state();
-  name.addEventListener('input', () => { touched = true; });
-  guard(async () => (!touched && state() === before)
-    || confirmed('Odejít bez uložení?', 'Změny ještě nejsou uložené.', 'Odejít', 'Zůstat'));
+  const isUntouched = () => !touched && state() === before;
+  const changed = () => keep(isUntouched() ? null : { name: name.value, values: values.typed(), unit: unit.read(), flags: flags ? flags.read() : known, exactFat });
+  name.addEventListener('input', () => { touched = true; changed(); });
+  guard(async () => {
+    if (isUntouched()) return true;
+    const leaves = await confirmed('Odejít bez uložení?', 'Změny ještě nejsou uložené.', 'Odejít', 'Zůstat');
+    if (leaves) keep(null);
+    return leaves;
+  });
   const leave = (address, text) => {
     guard(null);
     location.replace(address);

@@ -38,12 +38,15 @@ let owner = null;
 export const actFor = (user) => { owner = user; };
 
 /**
- * `cancel` is a signal that gives the request up, `anybody` is for those that
- * do not belong to a user, `asFile` gives the answer as a File.
+ * `cancel` is a signal that gives the request up, `user` the one it is for when
+ * that is not simply who is here now: for somebody else nothing is sent.
+ * `anybody` is for those that do not belong to a user, `asFile` gives the answer
+ * as a File. In the calls below `sending` is {cancel, user}.
  */
-async function call(method, path, body, { patience = PATIENCE_MS, cancel = null, anybody = false, asFile = false } = {}) {
+async function call(method, path, body, { patience = PATIENCE_MS, cancel = null, user = owner, anybody = false, asFile = false } = {}) {
   const json = body !== undefined && !(body instanceof Blob);
-  const whose = owner;
+  const whose = user;
+  if (owner !== whose) throw new OtherUser('Mezitím se přihlásil někdo jiný.', 401);
   // One controller held right here: Safari may lose signals made by
   // AbortSignal.any and AbortSignal.timeout, and the request then never ends.
   const ending = new AbortController();
@@ -110,8 +113,8 @@ export const week = (date) => call('GET', `/weeks/${date}`);
 export const weights = (from, to) => call('GET', `/weights/trend?from=${from}&to=${to}`);
 /** Refused with the code "unusual_weight" until it is `sure`. */
 /** `content` is {kg, sure, known}; refused when another one than `known` is stored. */
-export const saveWeight = (date, content, cancel) => call('PUT', `/weights/${date}`, content, { cancel });
-export const removeWeight = (date, known, cancel) => call('DELETE', `/weights/${date}`, { known }, { cancel });
+export const saveWeight = (date, content, sending) => call('PUT', `/weights/${date}`, content, sending);
+export const removeWeight = (date, known, sending) => call('DELETE', `/weights/${date}`, { known }, sending);
 
 /** The last finished week, from Monday to Sunday. */
 export const summary = () => call('GET', '/summary');
@@ -125,26 +128,26 @@ export const acceptEnergy = (revision, kcal) => call('POST', '/energy/accept', {
 export const refuseEnergy = () => call('POST', '/energy/refuse', {});
 
 /** `meta` with its `key` makes a repetition safe; both pictures or none. */
-function upload(path, meta, small, large, cancel) {
+function upload(path, meta, small, large, sending) {
   const head = new TextEncoder().encode(JSON.stringify(meta));
   const body = new Blob(small ? [head, small, large] : [head]);
-  return call('POST', `${path}?meta=${head.length}&thumb=${small?.size ?? 0}`, body, { patience: small ? UPLOAD_PATIENCE_MS : PATIENCE_MS, cancel });
+  return call('POST', `${path}?meta=${head.length}&thumb=${small?.size ?? 0}`, body, { patience: small ? UPLOAD_PATIENCE_MS : PATIENCE_MS, ...sending });
 }
-export const sendMeal = (meta, { small, large, cancel }) => upload('/entries/analyse', meta, small, large, cancel);
-export const entry = (id, cancel) => call('GET', `/entries/${id}`, undefined, { cancel });
+export const sendMeal = (meta, { small, large }, sending) => upload('/entries/analyse', meta, small, large, sending);
+export const entry = (id, sending) => call('GET', `/entries/${id}`, undefined, sending);
 /** `content` has a `key`, which makes a repetition safe. */
-export const addEntry = (content, cancel) => call('POST', '/entries', content, { cancel });
-export const changeEntry = (id, content) => call('PUT', `/entries/${id}`, content);
-export const removeEntry = (id, cancel) => call('DELETE', `/entries/${id}`, undefined, { cancel });
+export const addEntry = (content, sending) => call('POST', '/entries', content, sending);
+export const changeEntry = (id, content, sending) => call('PUT', `/entries/${id}`, content, sending);
+export const removeEntry = (id, sending) => call('DELETE', `/entries/${id}`, undefined, sending);
 /** Takes back whatever the request with this key made, or would still make. */
-export const removeMade = (key, cancel) => call('DELETE', `/keys/${key}`, undefined, { cancel });
-export const analyseAgain = (id, request, cancel) => call('POST', `/entries/${id}/analyse`, request, { cancel });
+export const removeMade = (key, sending) => call('DELETE', `/keys/${key}`, undefined, sending);
+export const analyseAgain = (id, request, sending) => call('POST', `/entries/${id}/analyse`, request, sending);
 /** Everything as it was before the last correction by a sentence. */
 export const undoCorrection = (id, revision) => call('POST', `/entries/${id}/undo-correction`, { revision });
 /** `request` is {revision, position, apply}: a remembered value is used, or refused. */
 export const settleProposal = (id, request) => call('POST', `/entries/${id}/proposal`, request);
 /** The same food at another time; a `key` makes a repetition safe. */
-export const copyEntry = (id, request, cancel) => call('POST', `/entries/${id}/copy`, request, { cancel });
+export const copyEntry = (id, request, sending) => call('POST', `/entries/${id}/copy`, request, sending);
 /** What was read from a package: `save` keeps it as an own food. */
 export const settleLabel = (id, request) => call('POST', `/entries/${id}/label`, request);
 export const skipQuestion = (id, revision) => call('POST', `/entries/${id}/skip-question`, { revision });
@@ -154,33 +157,33 @@ export const corrections = () => call('GET', '/corrections');
 export const removeCorrection = (id) => call('DELETE', `/corrections/${id}`);
 
 /** Marks a meal that did not agree; one that is marked already stays as it is. A `key` makes a repetition safe. */
-export const markEntry = (id, about, cancel) => call('POST', `/entries/${id}/trouble`, about, { cancel });
+export const markEntry = (id, about, sending) => call('POST', `/entries/${id}/trouble`, about, sending);
 /** A trouble without a meal; a `key` makes a repetition safe. */
-export const addTrouble = (content, cancel) => call('POST', '/troubles', content, { cancel });
+export const addTrouble = (content, sending) => call('POST', '/troubles', content, sending);
 /** Those of both kinds, at most 366 days. */
 export const troubles = (from, to) => call('GET', `/troubles?from=${from}&to=${to}`);
-export const changeTrouble = (id, content, cancel) => call('PUT', `/troubles/${id}`, content, { cancel });
-export const removeTrouble = (id, cancel) => call('DELETE', `/troubles/${id}`, undefined, { cancel });
+export const changeTrouble = (id, content, sending) => call('PUT', `/troubles/${id}`, content, sending);
+export const removeTrouble = (id, sending) => call('DELETE', `/troubles/${id}`, undefined, sending);
 
 /** "May I eat this?" */
-export const sendQuestion = (meta, { small, large, cancel }) => upload('/queries', meta, small, large, cancel);
+export const sendQuestion = (meta, { small, large }, sending) => upload('/queries', meta, small, large, sending);
 export const question = (id) => call('GET', `/queries/${id}`);
 /** Twenty of them, older than the one with the id `before`. */
 export const questions = (before) => call('GET', `/queries${before ? `?before=${before}` : ''}`);
 export const removeQuestion = (id) => call('DELETE', `/queries/${id}`);
 export const askAgain = (id, request) => call('POST', `/queries/${id}/analyse`, request);
 /** Writes a dish into the diary; a `key` makes a repetition safe. */
-export const eatDish = (id, position, request, cancel) => call('POST', `/queries/${id}/dishes/${position}/eat`, request, { cancel });
+export const eatDish = (id, position, request, sending) => call('POST', `/queries/${id}/dishes/${position}/eat`, request, sending);
 
 /**
  * What a barcode stands for and whether it suits. `about` may have the moment
  * {date, time, meal} and what to judge: `amount`, and `flags` as a list.
  */
-export function product(code, { flags, ...about } = {}, cancel) {
+export function product(code, { flags, ...about } = {}, sending) {
   const asked = Object.entries(about).filter(([, value]) => value !== undefined && value !== '');
   // Empty is an answer: none of them.
   if (flags) asked.push(['flags', flags.join(',')]);
-  return call('GET', `/barcodes/${code}${asked.length > 0 ? `?${new URLSearchParams(asked)}` : ''}`, undefined, { cancel });
+  return call('GET', `/barcodes/${code}${asked.length > 0 ? `?${new URLSearchParams(asked)}` : ''}`, undefined, sending);
 }
 
 /** What is eaten again and again. */
@@ -192,7 +195,7 @@ export const meals = () => call('GET', '/meals');
 export const saveMeal = (content) => call('POST', '/meals', content);
 export const changeMeal = (id, content) => call('PUT', `/meals/${id}`, content);
 export const removeMeal = (id) => call('DELETE', `/meals/${id}`);
-export const eatMeal = (id, request, cancel) => call('POST', `/meals/${id}/eat`, request, { cancel });
+export const eatMeal = (id, request, sending) => call('POST', `/meals/${id}/eat`, request, sending);
 export const foods = () => call('GET', '/foods');
 export const addFood = (content) => call('POST', '/foods', content);
 export const changeFood = (id, content) => call('PUT', `/foods/${id}`, content);

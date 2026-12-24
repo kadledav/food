@@ -10,9 +10,9 @@ const sameMoment = (one, other) => ['date', 'time', 'meal'].every((part) => (one
  * The answer of the server with `asked` {moment, amount, flags, at}: `amount`
  * and `flags` are undefined when the server was to suggest them.
  */
-export async function lookUp({ barcode, moment, amount, flags }, cancel) {
+export async function lookUp({ barcode, moment, amount, flags }, sending) {
   const at = Date.now();
-  const answer = await product(barcode, { ...moment, amount, flags }, cancel);
+  const answer = await product(barcode, { ...moment, amount, flags }, sending);
   return { ...answer, asked: { moment, amount, flags, at } };
 }
 

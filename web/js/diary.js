@@ -42,6 +42,8 @@ function know(day) {
   if (day.date === kept) remember('day', day);
 }
 
+/** The entries of the day that the phone knows, by their numbers. */
+export const knownEntries = (date) => (days.get(date)?.entries ?? []).map(({ id }) => id);
 export const knownDay = (date) => days.get(date) ?? null;
 
 export async function loadDay(date, today) {

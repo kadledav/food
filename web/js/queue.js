@@ -5,15 +5,17 @@
 //
 // A job: {kind, key, user, state, created, problem, tried, slow} and what its
 // kind needs: `meal` {note, moment, small, large}, `question` {note, small,
-// large}, `scan` {barcode, from, moment, note, small, large, answer, waited},
+// large}, `scan` {barcode, from, moment, note, small, large, answer, waited,
+// wish, typed},
 // `dish` {question, dish, factor, moment}, `again` {source, title,
-// totals, factor, food, flags, moment}, `trouble` {title, about, moment}, `mark`
+// totals, factor, food, flags, moment, others}, `trouble` {title, about, moment}, `mark`
 // {entry, changes, marking, undone}, `correct` {entry, sentence}, `weight`
 // {date, kg, sure, known, own}, `takeback` {what, entry}: the job that is taken
 // back, and its entry when it is known. `state` is `draft` (not confirmed by the
 // person yet, so something may still be missing), `waiting`, `sending`,
 // `refused` (the server will not take it as it is) or `answered` (a scan, which
 // stays until the person decides what to do with it). `problem` says why it waits,
+// `others` are entries that look like it but came from something else,
 // `code` names a refusal (`gone`: what it needs was deleted, so another try is
 // of no use), `instead` what the server has then, `tried` that the server may
 // already have it, `slow` that it is being sent for too long, `kept` that the
@@ -41,17 +43,18 @@ const OLDEST_ASKED_MS = 6.9 * 86_400_000;
 const askedAt = ({ created }) => (Date.now() - created < OLDEST_ASKED_MS ? { asked: Math.floor(created / 1000) } : {});
 
 const pictures = ({ small, large }) => (small ? { small: new Blob([small]), large: new Blob([large]) } : {});
+/** How each kind is sent; `sending` {cancel, user} as in `api`. */
 const DELIVERIES = {
-  meal: (job, cancel) => sendMeal({ key: job.key, note: job.note, ...job.moment }, { ...pictures(job), cancel }),
-  question: (job, cancel) => sendQuestion({ key: job.key, note: job.note, ...askedAt(job) }, { ...pictures(job), cancel }),
-  scan: ({ barcode, moment }, cancel) => lookUp({ barcode, moment }, cancel),
+  meal: (job, sending) => sendMeal({ key: job.key, note: job.note, ...job.moment }, pictures(job), sending),
+  question: (job, sending) => sendQuestion({ key: job.key, note: job.note, ...askedAt(job) }, pictures(job), sending),
+  scan: ({ barcode, moment }, sending) => lookUp({ barcode, moment }, sending),
   dish: eat,
   again: eatAgain,
-  trouble: ({ key, about, moment }, cancel) => addTrouble({ key, ...moment, ...about }, cancel),
+  trouble: ({ key, about, moment }, sending) => addTrouble({ key, ...moment, ...about }, sending),
   mark,
   correct,
   weight: weigh,
-  takeback: ({ key, what, entry }, cancel) => (entry ? removeEntry(entry.id, cancel) : what.trouble ? removeTrouble(what.trouble, cancel) : removeMade(key, cancel))
+  takeback: ({ key, what, entry }, sending) => (entry ? removeEntry(entry.id, sending) : what.trouble ? removeTrouble(what.trouble, sending) : removeMade(key, sending))
     .catch((problem) => { if (problem.status !== 404) throw problem; }),
 };
 /** The kinds that will be entries of the diary. */
@@ -134,6 +137,7 @@ const stored = ({ slow, kept, ...job }) => ({ ...job, state: job.state === 'send
 
 /** Resolves to false when the phone could not store it: then it lives only in this page. */
 async function keep(job) {
+  job.kept = false;
   jobs.set(job.key, job);
   try {
     await storeJob(stored(job));
@@ -302,6 +306,13 @@ async function pass(lane, asked = false) {
   }
 }
 
+/** The entry `id` is of a job that is done, so none of the others has made it. */
+async function disown(id) {
+  const others = unsent(...MEAL_JOBS);
+  for (const job of others) job.others = [...job.others ?? [], id];
+  await Promise.all(others.filter(({ kept }) => kept).map((job) => storeJob(stored(job)).catch(() => {})));
+}
+
 const NO_SIGNAL = 'Čeká na signál, odešle se samo.';
 function unreachable(job) {
   job.problem = NO_SIGNAL;
@@ -323,6 +334,8 @@ async function deliver(job) {
   const known = job.kept ? await latest(job) : job;
   const isReplaced = () => jobs.get(job.key) !== job;
   if (isReplaced()) return 'done';
+  // Somebody else has logged in meanwhile.
+  if (job.user !== user) return 'done';
   if (!known || known.kind !== job.kind) {
     if (known) jobs.set(job.key, { ...known, state: 'waiting' });
     else jobs.delete(job.key);
@@ -349,7 +362,7 @@ async function deliver(job) {
   try {
     await storeJob(stored(job)).catch(() => {});
     if (stopped) throw new ApiError('Odesílání se přerušilo.');
-    const result = await DELIVERIES[job.kind](job, canceller.signal);
+    const result = await DELIVERIES[job.kind](job, { cancel: canceller.signal, user: job.user });
     // It was taken back meanwhile, so what was made is going to be deleted.
     if (isReplaced()) return 'done';
     if (ANSWERED.includes(job.kind)) {
@@ -357,7 +370,10 @@ async function deliver(job) {
       await keep(job);
     } else await drop(job.key);
     if (job.kind === 'takeback') tell('gone', { job });
-    else tell('sent', { job, result });
+    else {
+      if (MEAL_JOBS.includes(job.kind)) await disown(result.id);
+      tell('sent', { job, result });
+    }
     tell('change');
     return 'done';
   } catch (problem) {
@@ -382,6 +398,7 @@ async function deliver(job) {
     if (isReplaced()) return 'done';
     if (cause instanceof LoginNeeded) {
       settle('waiting', null);
+      if (job.user !== user) return 'done';
       tell('logout');
       return 'held';
     }
@@ -403,10 +420,10 @@ async function deliver(job) {
  * A refusal that comes before the whole picture was read looks like a lost
  * connection. The session tells what really happened; null: the connection.
  */
-async function refusal({ kind }) {
+async function refusal({ kind, user: whose }) {
   const state = await session().catch((problem) => (problem instanceof OtherUser ? problem : null));
   if (!state || state instanceof OtherUser) return state;
-  if (state.state !== 'in' || state.user.id !== user) return new LoginNeeded('Přihlášení vypršelo.', 401);
+  if (state.state !== 'in' || state.user.id !== whose) return new LoginNeeded('Přihlášení vypršelo.', 401);
   if (!state.analyses.available && ['meal', 'question'].includes(kind)) return new ApiError('Rozbor není na serveru zapnutý.', 422);
   return null;
 }

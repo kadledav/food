@@ -11,24 +11,24 @@ import { saveOver } from './saved.js';
  * it was shown, `factor` the part of its portion. Resolves to the entry. Its portion may be another
  * one: the dish was already written from another phone.
  */
-export async function eat({ key, question, dish, factor, moment }, cancel) {
+export async function eat({ key, question, dish, factor, moment }, sending) {
   const { title, flags, position, items } = dish;
-  const entry = await api.eatDish(question.id, position, { key, revision: question.revision, portion: factor, ...moment }, cancel)
+  const entry = await api.eatDish(question.id, position, { key, revision: question.revision, portion: factor, ...moment }, sending)
     .catch((problem) => {
       if (problem.status !== 404 && !(problem instanceof api.Conflict)) throw problem;
       // The question was deleted or analysed again meanwhile. What was chosen
       // from the older answer is still what was eaten. The key is the same, so
       // the server gives back what an earlier try has written.
-      return api.addEntry({ key, title, flags, portion: factor, items: scaled(items, factor), ...moment }, cancel);
+      return api.addEntry({ key, title, flags, portion: factor, items: scaled(items, factor), ...moment }, sending);
     });
   rememberPortion(entry, dish);
   return entry;
 }
 
 /** A product by its barcode; the server takes its own values, or `item` when it does not know the code any more. */
-const eatProduct = ({ key, item, flags, moment }, cancel) => {
+const eatProduct = ({ key, item, flags, moment }, sending) => {
   const { code, grams, source } = item;
-  const write = (what) => api.addEntry({ key, ...moment, ...(flags && { flags }), items: [what] }, cancel);
+  const write = (what) => api.addEntry({ key, ...moment, ...(flags && { flags }), items: [what] }, sending);
   return write({ code, grams, source }).catch((problem) => {
     if (problem.status !== 422) throw problem;
     return write(item);
@@ -42,18 +42,18 @@ const eatProduct = ({ key, item, flags, moment }, cancel) => {
  * {title, flags, items} is the whole portion when the part is known already:
  * then it is written at once, never as the whole first.
  */
-export async function eatAgain({ key, source, factor, food = null, flags, moment }, cancel) {
+export async function eatAgain({ key, source, factor, food = null, flags, moment }, sending) {
   if (food && factor !== null) {
     const { title, flags, items } = food;
-    const part = await api.addEntry({ key, title, flags, portion: factor, items: scaled(items, factor), ...moment }, cancel);
+    const part = await api.addEntry({ key, title, flags, portion: factor, items: scaled(items, factor), ...moment }, sending);
     rememberPortion(part, food);
     return part;
   }
-  const entry = source.item ? await eatProduct({ key, item: source.item, flags, moment }, cancel) : source.meal
-    ? await api.eatMeal(source.meal, { key, ...moment, portion: factor ?? 1 }, cancel)
-    : await api.copyEntry(source.entry, { key, ...moment }, cancel);
+  const entry = source.item ? await eatProduct({ key, item: source.item, flags, moment }, sending) : source.meal
+    ? await api.eatMeal(source.meal, { key, ...moment, portion: factor ?? 1 }, sending)
+    : await api.copyEntry(source.entry, { key, ...moment }, sending);
   // An earlier try may have written it with the portion chosen before.
-  return factor === null || isSame(factor, entry.portion) ? entry : resize(entry, factor);
+  return factor === null || isSame(factor, entry.portion) ? entry : resize(entry, factor, sending);
 }
 
 /**
@@ -71,18 +71,18 @@ export const asStored = ({ items, ...content }) => ({
  * Saves an entry over the one with `revision`, `content` is all of it. Throws
  * `Changed` when somebody else changed it meanwhile. Resolves to its new state.
  */
-export const rewrite = (id, revision, content) => saveOver({
+export const rewrite = (id, revision, content, sending) => saveOver({
   revision,
   sent: asStored(content),
-  save: () => api.changeEntry(id, { revision, ...content }),
-  load: () => api.entry(id),
+  save: () => api.changeEntry(id, { revision, ...content }, sending),
+  load: () => api.entry(id, sending),
 });
 
 /** Changes the portion of an entry. Resolves to its new state. */
-export async function resize(entry, factor) {
+export async function resize(entry, factor, sending) {
   const { items } = portionOf(entry);
   const { id, revision, date, time, meal, title, flags } = entry;
-  const fresh = await rewrite(id, revision, { date, time, meal, title, flags, portion: factor, items: scaled(items, factor) });
+  const fresh = await rewrite(id, revision, { date, time, meal, title, flags, portion: factor, items: scaled(items, factor) }, sending);
   rememberPortion(fresh, { items });
   return fresh;
 }

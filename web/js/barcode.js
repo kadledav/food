@@ -75,7 +75,7 @@ const KINDS = [
 /** So much worse has to be the second best digit. */
 const LEAST_CLEAR = 0.25;
 
-/** One kind of code that begins with the bar `at`, and how many points it takes, or null. */
+/** One kind of code that begins with the bar `at`: {code, kind, points}, how many it takes; or null. */
 function decoded(widths, at, kind) {
   const { stripes, modules, digits: places, middle, end, left, quiet, sizes, off, finish } = kind;
   if (at < 1 || at + stripes >= widths.length) return null;
@@ -132,14 +132,23 @@ function decoded(widths, at, kind) {
   return code && { code, kind, points: total };
 }
 
-/** What stands on a line, given by its widths that begin with a light one; read from both ends. */
+/**
+ * What stands on a line, given by its widths that begin with a light one; read
+ * from both ends. `found` gets it with its `middle`, from the start of the line.
+ */
 function codesOn(widths, found) {
   if (widths.length < 35) return;
   for (const line of [widths, widths.length % 2 === 1 ? [...widths].reverse() : [...widths.slice(0, -1)].reverse()]) {
+    const isTurned = line !== widths;
+    const whole = isTurned ? line.reduce((sum, width) => sum + width, 0) : 0;
+    let start = 0;
     for (let at = 1; at + 33 < line.length; at += 2) {
+      start += line[at - 1] + (at > 1 ? line[at - 2] : 0);
       for (const kind of KINDS) {
         const one = decoded(line, at, kind);
-        if (one) found(one);
+        if (!one) continue;
+        const middle = start + one.points / 2;
+        found({ ...one, middle: isTurned ? whole - middle : middle });
       }
     }
   }
@@ -279,8 +288,8 @@ function alike(values, length, from, module, look, part) {
 const part = new Float32Array(16 * FINE);
 /**
  * An EAN-13 between the points `from` and `to` of a line: `fits` is for each of
- * its 12 places how well every digit fits, `points` how many it takes. Null
- * when there is none.
+ * its 12 places how well every digit fits, `points` how many it takes, `middle`
+ * where it has its middle. Null when there is none.
  */
 function compared(values, length, from, to) {
   LOOKS ??= BLURS.map(looks);
@@ -331,7 +340,7 @@ function compared(values, length, from, to) {
   }
   if (sum / 12 < LEAST_ALIKE || worst < LEAST_DIGIT || Math.abs(drifts[0] - drifts[1]) > MOST_APART) return null;
   const middle = first + (45 + (drifts[0] + drifts[1]) / 2) * module;
-  return alike(values, length, middle, module, look.middle, part) < LEAST_GUARDS ? null : { fits: places, points: 95 * module };
+  return alike(values, length, middle, module, look.middle, part) < LEAST_GUARDS ? null : { fits: places, points: 95 * module, middle: first + 47.5 * module };
 }
 
 /** What more lines say together, `sums` of `lines` of them; null when it is not clear. */
@@ -378,9 +387,11 @@ function busyParts(values, length, least, isNoisy, found) {
       if (module < 0.9 || widths[start] < 5 * module || widths[end] < 5 * module) continue;
       tries += 1;
       if (tries > 6) return;
-      found('there', compared(values, length, from, to));
+      const there = compared(values, length, from, to);
+      if (there) found('there', there);
       turned ??= values.slice(0, length).reverse();
-      found('back', compared(turned, length, length - 1 - to, length - 1 - from));
+      const back = compared(turned, length, length - 1 - to, length - 1 - from);
+      if (back) found('back', { ...back, middle: length - 1 - back.middle });
     }
   }
 }
@@ -429,37 +440,67 @@ function entering({ width, height }, x, y, dx, dy) {
   return to - from > 60 ? [x + dx * (from + 0.001), y + dy * (from + 0.001)] : null;
 }
 
+/** Lines of one code may be this far from each other, of its length: along it, and across its bars. */
+const ALONG = 0.3;
+const ACROSS = 0.8;
+/** Codes with their middles this near, of the length of the longer one, are one that was read in two ways. */
+const SAME_PLACE = 0.35;
+/** When there is one, others are looked for so many milliseconds more. */
+const OTHERS_MS = 250;
+
+/** Counts `one` {points, x, y} of another line to `sum` of those before. */
+const counted = ({ lines, points, x, y }, one) => ({ lines: lines + 1, points: points + one.points, x: x + one.x, y: y + one.y });
+const NOTHING = { lines: 0, points: 0, x: 0, y: 0 };
+const isSamePlace = (one, other) => Math.hypot(one.x / one.lines - other.x / other.lines, one.y / one.lines - other.y / other.lines)
+  < SAME_PLACE * Math.max(one.points / one.lines, other.points / other.lines);
+
 /**
- * {code, share} of what is in `picture` {data, width, height}, a byte of
- * brightness for each point, or null. `share` is how long the code is, from its
- * first bar to the last one, of the width of the picture. Ends after `patience`
- * milliseconds.
+ * All codes in `picture` {data, width, height}, a byte of brightness for each
+ * point: [{code, share}], the longest first. `share` is how long the code is,
+ * from its first bar to the last one, of the width of the picture. Ends after
+ * `patience` milliseconds.
  */
-export function readBarcode(picture, patience = 600) {
+export function readBarcodes(picture, patience = 600) {
   const { width, height } = picture;
-  const end = Date.now() + patience;
+  let end = Date.now() + patience;
   const values = new Float32Array(Math.ceil(Math.hypot(width, height)) + 2);
-  /** Lays `count` lines in each direction, until `read` finds something. */
-  const search = (count, wide, start, read) => {
+  /**
+   * Lays `count` lines in each direction. `reader` makes for each direction
+   * {read, codes}: `read(length, place)` gets a line, `place(middle)` says where
+   * in the picture a point of it is, and `codes()` what they say together.
+   */
+  const search = (count, wide, reader) => {
+    let found = [];
     for (const degrees of DIRECTIONS) {
       const [dx, dy] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
       // Lines go beside each other from the middle, where the code usually is.
       const reach = Math.abs(width * dy) + Math.abs(height * dx);
-      const state = start();
-      for (let line = 0; line < count; line += 1) {
-        if (Date.now() > end) return null;
+      const { read, codes } = reader(dx, dy);
+      for (let line = 0; line < count && Date.now() <= end; line += 1) {
         const aside = ((line % 2 === 0 ? 1 : -1) * Math.ceil(line / 2) * reach) / count;
         const from = entering(picture, width / 2 - dy * aside, height / 2 + dx * aside, dx, dy);
         const length = from ? sampled(picture, ...from, dx, dy, values, wide) : 0;
-        const found = length < 60 ? null : read(length, state);
-        if (found) return { code: found.code, share: found.points / width };
+        if (length >= 60) read(length, (middle) => ({ x: from[0] + dx * middle, y: from[1] + dy * middle }));
       }
+      if (found.length === 0) end = Math.min(end, Date.now() + (codes().length > 0 ? OTHERS_MS : Infinity));
+      for (const one of codes()) {
+        const rivals = found.filter((other) => other.code === one.code || isSamePlace(one, other));
+        if (rivals.every(({ lines }) => lines < one.lines)) found = [...found.filter((other) => !rivals.includes(other)), one];
+      }
+      if (Date.now() > end) break;
     }
-    return null;
+    return found.map(({ code, points, lines }) => ({ code, share: points / lines / width })).sort((a, b) => b.share - a.share);
   };
-  const blurredOne = (wide) => search(LINES_BLURRED, wide, () => ({ there: null, back: null }), (length, sums) => byLooks(values, length, wide > 1, sums));
-  // Wide lines are calmer, but one that is not quite across blurs small bars.
-  return search(LINES, 1, () => new Map(), (length, votes) => byEdges(values, length, votes)) ?? blurredOne(1) ?? blurredOne(4);
+  const tries = [
+    // Wide lines are calmer, but one that is not quite across blurs small bars.
+    () => search(LINES, 1, () => byEdges(values)),
+    ...[1, 4].map((wide) => () => search(LINES_BLURRED, wide, (dx, dy) => byLooks(values, wide > 1, dx, dy))),
+  ];
+  for (const look of tries) {
+    const found = look();
+    if (found.length > 0) return found;
+  }
+  return [];
 }
 
 /** Changes of brightness that count, of 255: the clear ones first. */
@@ -472,41 +513,50 @@ const LINES_BLURRED = 60;
 const AGREEING = [3, 4, 5];
 const AGREEING_BLURRED = 5;
 
-/** Reads a line by its edges. `votes` says how many lines have read which code. */
-function byEdges(values, length, votes) {
-  const here = new Map();
-  for (const change of CHANGES) {
-    codesOn(stripes(values, length, change), (one) => here.set(one.code, one));
-    if (here.size > 0) break;
-  }
-  if (here.size === 0) return null;
-  for (const [code, { kind, points }] of here) {
-    const before = votes.get(code) ?? { lines: 0, points: 0 };
-    votes.set(code, { code, kind, lines: before.lines + 1, points: before.points + points });
-  }
-  const [best, second] = [...votes.values()].sort((a, b) => b.lines - a.lines);
-  return best.lines >= AGREEING[KINDS.indexOf(best.kind)] && best.lines >= 3 * (second?.lines ?? 0) ? { code: best.code, points: best.points / best.lines } : null;
+/** Reads lines by their edges. */
+function byEdges(values) {
+  /** What the lines have read, by the code. */
+  const votes = new Map();
+  return {
+    read: (length, place) => {
+      const here = new Map();
+      for (const change of CHANGES) {
+        codesOn(stripes(values, length, change), (one) => here.set(one.code, one));
+        if (here.size > 0) break;
+      }
+      for (const [code, { kind, points, middle }] of here) votes.set(code, { code, kind, ...counted(votes.get(code) ?? NOTHING, { points, ...place(middle) }) });
+    },
+    codes: () => {
+      const all = [...votes.values()];
+      return all.filter((one) => one.lines >= AGREEING[KINDS.indexOf(one.kind)]
+        && all.every((other) => other === one || one.lines >= 3 * other.lines || !isSamePlace(one, other)));
+    },
+  };
 }
 
-/** Reads a line by how its digits look and adds that to the `sums` of the others. */
-function byLooks(values, length, isNoisy, sums) {
-  let found = null;
-  for (const change of CHANGES_BLURRED) {
-    busyParts(values, length, change, isNoisy, (way, one) => {
-      if (!one || found) return;
-      const before = sums[way];
-      sums[way] = before ? {
-        lines: before.lines + 1,
-        points: before.points + one.points,
-        fits: one.fits.map((digits, place) => digits.map((fit, digit) => fit + before.fits[place][digit])),
-      } : { lines: 1, ...one };
-      const { lines, points, fits } = sums[way];
-      const code = lines >= AGREEING_BLURRED ? together(fits, lines) : null;
-      if (code) found = { code, points: points / lines };
-    });
-    if (found) return found;
-  }
-  return null;
+/** Reads lines in the direction `dx`, `dy` by how the digits look, those of one code together. */
+function byLooks(values, isNoisy, dx, dy) {
+  /** {way, code, fits} and what `counted` sums, for each place with a code. */
+  const places = [];
+  const isOf = (sum, way, { points, x, y }) => {
+    const [offX, offY] = [x - sum.x / sum.lines, y - sum.y / sum.lines];
+    return sum.way === way && Math.abs(offX * dx + offY * dy) < ALONG * points && Math.abs(offY * dx - offX * dy) < ACROSS * points;
+  };
+  return {
+    read: (length, place) => {
+      for (const change of CHANGES_BLURRED) {
+        busyParts(values, length, change, isNoisy, (way, { fits, points, middle }) => {
+          const one = { points, ...place(middle) };
+          let sum = places.find((each) => isOf(each, way, one));
+          if (!sum) places.push(sum = { way, code: null, fits: fits.map((digits) => digits.map(() => 0)), ...NOTHING });
+          if (sum.code) return;
+          Object.assign(sum, counted(sum, one), { fits: sum.fits.map((digits, index) => digits.map((fit, digit) => fit + fits[index][digit])) });
+          if (sum.lines >= AGREEING_BLURRED) sum.code = together(sum.fits, sum.lines);
+        });
+      }
+    },
+    codes: () => places.filter(({ code }) => code),
+  };
 }
 
 /** The brightness of `points`, four bytes for each. */

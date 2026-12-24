@@ -18,21 +18,28 @@ export const scanName = ({ barcode, answer }) => answer?.product?.name ?? `Kód 
 
 /**
  * `moment` is when it is eaten, `from` the kind of the capture it came from
- * (`meal` or `question`), `draft` that capture with its photo. Resolves as `send`.
+ * (`meal` or `question`), `draft` that capture with its photo, `wish` {amount,
+ * flags} what the person has chosen already. Resolves as `send`.
  */
-export const startScan = ({ barcode, moment, from = 'meal', note = '' }, draft = null) => send({ kind: 'scan', barcode, moment, from, note, answer: null, offered: null, waited: false, tried: false }, draft);
+export const startScan = ({ barcode, moment, from = 'meal', note = '', wish = null }, draft = null) => send({
+  kind: 'scan', barcode, moment, from, note, wish, typed: null, answer: null, offered: null, waited: false, tried: false,
+}, draft);
 
 /** What was written stands for something else by now: it is to be decided again. */
 export async function reopen(key) {
   const job = unsent('again').find((one) => one.key === key && one.code === 'other_product');
-  if (job) await startScan(job, job);
+  if (job) await startScan({ ...job, wish: { amount: job.source.item.grams, flags: job.flags } }, job);
 }
 
 /** Asks about the same code once more, for example after it was saved as an own food. */
-export const lookAgain = (key) => revise(key, { answer: null, offered: null });
+export const lookAgain = (key) => revise(key, { answer: null, offered: null, typed: null });
+/** What the person has chosen, {amount, flags}. */
+export const keepWish = (key, wish) => amend(key, { wish });
+/** What is written in the form of its package so far, null when nothing. */
+export const keepTyped = (key, typed) => amend(key, { typed });
 
 /** What the server says about another amount, moment or other flags; nothing is changed by it. */
-export const judge = ({ barcode, moment }, { amount, flags }, cancel) => lookUp({ barcode, moment, amount, flags }, cancel);
+export const judge = ({ barcode, moment }, { amount, flags }, sending) => lookUp({ barcode, moment, amount, flags }, sending);
 export const keepAnswer = ({ key, offered, answer }, fresh) => amend(key, { answer: fresh, offered: offered ?? answer.amount });
 /** One that is just being looked up is looked up again. */
 export const moveScan = ({ key, state }, moment) => (state === 'answered' ? amend(key, { moment }) : revise(key, { moment }));
@@ -46,7 +53,7 @@ export function writeScan(job, { item, flags, moment }) {
   return writeAgain({ source: { item }, title: item.name, totals: { kcal, protein, carbs, fat, fat_high, fiber }, flags, moment }, job, job.small ? () => photographed({ ...job, moment }) : undefined);
 }
 /** The photo of what was written as a product, as a new draft: the key belongs to what was written. */
-const photographed = ({ from, barcode, moment, note, small, large }) => keepDraft({ kind: from, barcode, moment, note, small, large });
+const photographed = ({ from, barcode, moment, note, small, large, taken }) => keepDraft({ kind: from, barcode, moment, note, small, large, taken });
 
 /** Back to the photo: it is a draft again, for the usual analysis. */
 export const toCapture = (job) => keepDraft({ kind: job.from, answer: null, problem: null, tried: false }, job);
@@ -54,7 +61,7 @@ export const toCapture = (job) => keepDraft({ kind: job.from, answer: null, prob
 export const forgetScan = ({ key }) => discard(key);
 
 /** Does it stay when the person leaves it? Only what costs nothing to do again does not. */
-export const isKept = ({ state, small, waited, answer }) => state !== 'answered' || Boolean(small) || waited || PASSING.includes(answer.state);
+export const isKept = ({ state, small, waited, typed, answer }) => state !== 'answered' || Boolean(small) || waited || Boolean(typed) || PASSING.includes(answer.state);
 /** The person has left without writing. */
 export async function leaveScan(key) {
   const job = scanOf(key);

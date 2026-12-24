@@ -12,12 +12,12 @@ const isSame = (one, other) => (one === null || other === null ? one === other :
  * `own`, it is only an earlier wish of this person that came late: it is
  * replaced too. `sure`: right although unusual.
  */
-export async function weigh({ date, kg, sure, known = null, own = [] }, cancel) {
+export async function weigh({ date, kg, sure, known = null, own = [] }, sending) {
   let replaced = known;
   // Each of them may still come between two tries.
   for (let tries = own.length; ; tries -= 1) {
     try {
-      return await (kg === null ? api.removeWeight(date, replaced, cancel) : api.saveWeight(date, { kg, sure, known: replaced }, cancel));
+      return await (kg === null ? api.removeWeight(date, replaced, sending) : api.saveWeight(date, { kg, sure, known: replaced }, sending));
     } catch (problem) {
       const { code, stored } = problem;
       if (code !== 'weight_changed' || tries <= 0 || !own.some((one) => isSame(one, stored))) throw problem;

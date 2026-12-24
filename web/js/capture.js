@@ -3,14 +3,15 @@
 
 import { ApiError } from './api.js';
 import { isOfShop } from './barcode.js';
+import { chooseCode } from './choosing.js';
 import { confirmed, fill, h, notice, sheet } from './dom.js';
-import { addDays, clock, momentOf, now, onDay, said, shortDay } from './format.js';
+import { momentOf, now, onDay } from './format.js';
 import { reduced } from './picture.js';
 import { dropDraft, keepDraft, leftDraft, send } from './queue.js';
 import { startScan } from './scans.js';
-import { codeInImage } from './scanning.js';
+import { codesInImage } from './scanning.js';
 import { takenAt } from './taken.js';
-import { whenChoice } from './when.js';
+import { takenOffer, whenChoice } from './when.js';
 
 const NOTE_CHARS = 500;
 /** So long after the last letter the note is kept. */
@@ -126,9 +127,13 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
   /** Has the person done anything with the form? Then nothing replaces it. */
   let touched = draft !== null;
   let pictures = draft?.small ? { small: draft.small, large: draft.large } : null;
+  /** When the photo from the gallery was taken, if it was some time ago. */
+  let at = draft?.taken ?? null;
   let taken = null;
   /** Is it just being handed over? One draft goes one way only. */
   let leaves = false;
+  /** From then on the draft belongs to what it was handed over to. */
+  let sealed = false;
 
   // One change of the draft after another, so that the last one stays.
   let keeping = Promise.resolve();
@@ -136,12 +141,22 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
   const written = () => note.value.trim() !== '';
   const keepNow = () => {
     clearTimeout(timer);
-    if (taken) return keeping;
+    if (sealed) return keeping;
     keeping = keeping.then(async () => {
-      if (pictures || written()) draft = await keepDraft({ kind, note: note.value, moment: when?.state() ?? {}, small: null, large: null, ...pictures, ...(labelled && { labelled }) }, draft);
+      if (sealed) return;
+      if (pictures || written()) draft = await keepDraft({ kind, note: note.value, moment: when?.state() ?? {}, small: null, large: null, taken: at, ...pictures, ...(labelled && { labelled }) }, draft);
       else if (draft) await drop();
     });
     return keeping;
+  };
+  /** Keeps all that is filled in and nothing more. */
+  const seal = async () => {
+    let last;
+    do {
+      last = keepNow();
+      await last;
+    } while (last !== keeping);
+    sealed = true;
   };
   const drop = async () => {
     const old = draft;
@@ -170,12 +185,17 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
     try {
       let looking = null;
       // In the photo of a table the product is known already.
-      const { small, large } = await reduced(chosen, (image) => { looking = labelled ? null : codeInImage(image, CODE_MS); });
+      const { small, large } = await reduced(chosen, (image) => { looking = labelled ? null : codesInImage(image, CODE_MS); });
       pictures = { small: await small.arrayBuffer(), large: await large.arrayBuffer() };
       show();
-      if (when && !fromCamera) offerTime(await takenAt(chosen));
+      const known = when && !fromCamera ? await takenAt(chosen) : null;
+      at = known && Date.now() - new Date(`${known.date}T${known.time}`) > FRESH_MS ? known : null;
+      offerTime();
       keepNow();
-      looking?.then((found) => { if (found && !isOfShop(found.code)) offerProduct(found.code, chosen, found.share >= SUBJECT); });
+      looking?.then((found) => {
+        const known = found.filter(({ code }) => !isOfShop(code));
+        if (known.length > 0) offerProduct(known.map(({ code }) => code), chosen, known.length === 1 && known[0].share >= SUBJECT);
+      });
     } catch (problem) {
       if (!(problem instanceof ApiError)) console.error(problem);
       pictures = null;
@@ -186,33 +206,35 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
       picture.removeAttribute('aria-busy');
     }
   };
-  const offerTime = (at) => {
-    const { date, time } = when.state();
-    const age = at && Date.now() - new Date(`${at.date}T${at.time}`);
-    if (!at || age < FRESH_MS || (at.date === date && at.time === time)) return;
-    fill(offer, h('p', { class: 'capture-when' },
-      h('span', {}, `Vyfoceno ${at.date < addDays(now().date, -1) ? `${shortDay(at.date)} ${clock(at.time)}` : said(at, now().date)}`),
-      h('button', { type: 'button', class: 'link', onclick: () => { when.use(at); fill(offer); keepSoon(); } }, 'Použít ten čas')));
+  const offerTime = () => {
+    fill(offer, when && takenOffer(at, when.state(), (time) => { when.use(time); fill(offer); keepSoon(); }));
   };
   let latest = file;
   /** The product instead of the form: the photo goes along, for the way back. */
   let turnInto = () => {};
-  const offerProduct = async (barcode, from, isSubject = false) => {
+  const offerProduct = async (codes, from, isSubject = false) => {
     // The last moment to touch the form is when all of it is kept.
     if (isSubject && !touched) await keepNow();
     if (taken || from !== latest) return;
     if (isSubject && !touched) {
-      turnInto(barcode);
+      turnInto(codes[0]);
       return;
     }
+    const show = async () => {
+      const barcode = codes.length === 1 ? codes[0] : await chooseCode(codes);
+      if (barcode) turnInto(barcode);
+    };
     fill(product, h('p', { class: 'capture-when' },
-      h('span', {}, 'Na fotce je čárový kód'),
-      h('button', { type: 'button', class: 'link', onclick: () => turnInto(barcode) }, 'Ukázat výrobek')));
+      h('span', {}, codes.length === 1 ? 'Na fotce je čárový kód' : 'Na fotce je víc čárových kódů'),
+      h('button', { type: 'button', class: 'link', onclick: show }, codes.length === 1 ? 'Ukázat výrobek' : 'Vybrat výrobek')));
   };
   let preparing = Promise.resolve();
   if (file) preparing = take(file, camera);
-  else if (pictures) show();
-  if (draft?.barcode) offerProduct(draft.barcode, latest);
+  else if (pictures) {
+    show();
+    offerTime();
+  }
+  if (draft?.barcode) offerProduct([draft.barcode], latest);
 
   const shown = new AbortController();
   document.addEventListener('visibilitychange', () => { if (document.hidden) keepNow(); }, { signal: shown.signal });
@@ -229,20 +251,21 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
       try {
         await preparing;
         if (!pictures && !written()) throw new ApiError(way === 'photo' ? words.noPhoto : 'Nejdřív něco napiš.', 422);
-        const at = when?.read();
-        await keepNow();
-        const { key, safe } = await send({ kind, note: note.value.trim(), moment: at }, draft);
+        const eaten = when?.read();
+        await seal();
+        const { key, safe } = await send({ kind, note: note.value.trim(), moment: eaten }, draft);
         draft = null;
-        taken = { kind, key, date: at?.date };
+        taken = { kind, key, date: eaten?.date };
         close();
         if (!safe) notice(words.unsafe);
-        else if (at && at.date !== moment.date) notice(`Zapsáno ${onDay(at.date, now().date)}.`);
+        else if (eaten && eaten.date !== moment.date) notice(`Zapsáno ${onDay(eaten.date, now().date)}.`);
       } catch (problem) {
         if (!(problem instanceof ApiError)) throw problem;
         error.textContent = problem.message;
         if (!pictures && !written()) note.focus();
       } finally {
         leaves = false;
+        sealed = taken !== null;
         submit.textContent = words.button;
         submit.removeAttribute('aria-busy');
       }
@@ -250,9 +273,10 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
     turnInto = async (barcode) => {
       if (leaves) return;
       leaves = true;
-      await keepNow();
+      await seal();
       if (!draft) {
         leaves = false;
+        sealed = false;
         return;
       }
       const { key } = await startScan({ barcode, moment: when?.state() ?? moment, from: kind, note: note.value }, draft);

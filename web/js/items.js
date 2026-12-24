@@ -25,19 +25,26 @@ let fieldCount = 0;
 /** The same field stands in the page many times. */
 const fieldNumber = () => { fieldCount += 1; return fieldCount; };
 
-/** Fields for the values, of a portion or of 100 g. `changed` gets the name of the one. */
-export function valueFields(values, changed = () => {}) {
-  const inputs = Object.fromEntries(VALUES.map(([name]) => [name, amount(null, values[name])]));
-  const get = (name) => (inputs[name].value.trim() === '' && !NEEDED.includes(name) ? 0 : numberOf(inputs[name].value));
+/**
+ * Fields for the values, of a portion or of 100 g. `changed` gets the name of
+ * the one. `doubted` {name: hint} are those that nobody may take as they are:
+ * they start empty and have to be filled in.
+ */
+export function valueFields(values, changed = () => {}, doubted = {}) {
+  const inputs = Object.fromEntries(VALUES.map(([name]) => [name, amount(null, name in doubted ? NaN : values[name])]));
+  const get = (name) => (inputs[name].value.trim() === '' && !NEEDED.includes(name) && !(name in doubted) ? 0 : numberOf(inputs[name].value));
   for (const [name] of VALUES) inputs[name].addEventListener('input', () => changed(name));
   return {
     element: h('div', { class: 'pair' }, VALUES.map(([name, label]) => {
       inputs[name].id = `value-${name}-${fieldNumber()}`;
-      return field(label, inputs[name]);
+      return field(label, inputs[name], doubted[name]);
     })),
     show: (fresh) => { for (const [name] of VALUES) if (inputs[name] !== document.activeElement) inputs[name].value = Number.isFinite(fresh[name]) ? typed(fresh[name]) : ''; },
     /** What one of them says now, NaN when it is no number. */
     get,
+    /** {name: text} as they are typed, to be put back later. */
+    typed: () => Object.fromEntries(VALUES.map(([name]) => [name, inputs[name].value])),
+    retype: (texts) => { for (const [name] of VALUES) inputs[name].value = texts[name]; },
     /** Throws an ApiError when one of them makes no sense. */
     read: (whose) => Object.fromEntries(VALUES.map(([name, , said]) => {
       const value = get(name);

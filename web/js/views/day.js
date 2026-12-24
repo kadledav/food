@@ -68,7 +68,7 @@ export function day({ date, session, signal }) {
     const entries = [...present?.entries ?? []].reverse().map((entry) => ({
       entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, correction: correctionOnWay(entry),
     }));
-    const shape = JSON.stringify([shown, entries.map(({ upset, correction }) => [upset, correction]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes }) => [key, state, why, slow, id, analysis, dishes]), scanned().map(({ key, state, problem: why, slow, answer }) => [key, state, why, slow, answer])]);
+    const shape = JSON.stringify([shown, entries.map(({ upset, correction }) => [upset, correction]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes }) => [key, state, why, slow, id, analysis, dishes]), scanned().map(({ key, state, problem: why, slow, answer, typed }) => [key, state, why, slow, answer, typed !== null])]);
     if (shape === drawn) return;
     drawn = shape;
     fill(top,
@@ -400,15 +400,15 @@ function askedRow({ id, key, state, problem, slow, note, small, analysis, dishes
 
 /** A barcode that waits for a signal, or for the person to say how much of it. */
 function scannedRow(job) {
-  const { key, state, problem, slow, answer, created } = job;
+  const { key, state, problem, slow, answer, created, typed } = job;
   // Whether it is all right depends on what is eaten until then, so that is not said here.
-  return h('li', {}, h('a', { class: 'meal', href: `#/kod/${key}`, 'data-focus': `scan-${key}` },
+  return h('li', {}, h('a', { class: 'meal', href: `#/kod/${key}${typed ? '/obal' : ''}`, 'data-focus': `scan-${key}` },
     unsentThumbnail(job),
     h('span', { class: 'meal-text' },
       h('strong', { class: 'meal-title' }, scanName(job)),
       state === 'refused' ? status('avoid', problem)
         : state !== 'answered' ? status('sending', problem ? 'Čeká na signál, zjistí se samo' : slow ? 'Hledá se dlouho' : 'Hledá se')
-          : status('missing', answer.message ?? 'Vyber, kolik')),
+          : status('missing', typed ? 'Rozepsané hodnoty z obalu' : answer.message ?? 'Vyber, kolik')),
     h('span', { class: 'meal-side' }, h('time', {}, clock(momentOf(created).time)))));
 }
 

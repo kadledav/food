@@ -2,6 +2,7 @@
 // the phone: by its own reader where the browser has one, else by ours.
 
 import { codeOf } from './barcode.js';
+import { remember, remembered } from './device.js';
 
 const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
 /** A picture so large still shows a small code, and is read soon. */
@@ -9,6 +10,8 @@ const SIDE = 1600;
 /** How long one picture of the camera may be read, and the pause after it. */
 const GLANCE_MS = 250;
 const PAUSE_MS = 80;
+/** Without a picture for so long, the camera is taken: a call, or another app. */
+const MUTED_MS = 2000;
 /** The worker that does not answer so long after its time is broken. */
 const GRACE_MS = 2000;
 
@@ -28,7 +31,7 @@ const ownReader = () => {
 
 let worker = null;
 let turn = 0;
-/** Asks the worker; null also when it does not answer. */
+/** Asks the worker; nothing is found also when it does not answer. */
 function asked({ data, width, height }, patience) {
   worker ??= new Worker('/js/barcode-worker.js', { type: 'module' });
   turn += 1;
@@ -44,7 +47,7 @@ function asked({ data, width, height }, patience) {
     const broken = () => {
       used.terminate();
       if (worker === used) worker = null;
-      end(null);
+      end([]);
     };
     const limit = setTimeout(broken, patience + GRACE_MS);
     used.addEventListener('message', ({ data: answer }) => { if (answer.id === id) end(answer.found); }, { signal: ending.signal });
@@ -59,88 +62,143 @@ const longest = (corners) => Math.max(...corners.map(({ x, y }, index) => {
   return Math.hypot(next.x - x, next.y - y);
 }));
 
-/** {code, share} as `readBarcode` says of `image` (ImageData, which is used up), or null. */
-async function codeIn(image, patience) {
-  const own = await ownReader();
-  if (own) {
-    const found = await own.detect(image).catch(() => []);
-    const codes = found.map(({ rawValue, format, cornerPoints }) => ({ code: codeOf(rawValue, format === 'upc_e'), share: longest(cornerPoints) / image.width })).filter(({ code }) => code);
-    // Two packages in one picture: nobody knows which one is meant.
-    if (codes.length > 0) return codes.every(({ code }) => code === codes[0].code) ? codes.sort((a, b) => b.share - a.share)[0] : null;
-  }
-  return asked(image, patience);
+let before = Promise.resolve();
+/** One picture after another: each has its own time, and none ends the reading of the other. */
+function inTurn(work) {
+  const mine = before.then(work);
+  before = mine.catch(() => {});
+  return mine;
 }
 
+/** What `readBarcodes` says of `image` (ImageData, which is used up). */
+const codesIn = (image, patience) => inTurn(async () => {
+  const { width } = image;
+  const own = await ownReader();
+  const found = own ? await own.detect(image).catch(() => []) : [];
+  const codes = new Map();
+  for (const { rawValue, format, cornerPoints } of found) {
+    const code = codeOf(rawValue, format === 'upc_e');
+    if (code) codes.set(code, Math.max(codes.get(code) ?? 0, longest(cornerPoints) / width));
+  }
+  if (codes.size > 0) return [...codes].map(([code, share]) => ({ code, share })).sort((a, b) => b.share - a.share);
+  return asked(image, patience);
+});
+
+/** One canvas for all: phones are slow to take a large one back. */
+let canvas = null;
 /** The points of what can be drawn, not larger than `SIDE`. */
 function pointsOf(source, width, height) {
   const scale = Math.min(1, SIDE / Math.max(width, height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(width * scale);
-  canvas.height = Math.round(height * scale);
+  canvas ??= document.createElement('canvas');
+  const [wide, high] = [Math.round(width * scale), Math.round(height * scale)];
+  if (canvas.width !== wide || canvas.height !== high) Object.assign(canvas, { width: wide, height: high });
   const context = canvas.getContext('2d', { willReadFrequently: true });
-  context.drawImage(source, 0, 0, canvas.width, canvas.height);
-  return context.getImageData(0, 0, canvas.width, canvas.height);
+  context.drawImage(source, 0, 0, wide, high);
+  return context.getImageData(0, 0, wide, high);
 }
 
-/** {code, share} as `readBarcode` says of an opened photo, or null within `patience` milliseconds or so. */
-export async function codeInImage(image, patience) {
+/** The codes in an opened photo as `readBarcodes` says them, within `patience` milliseconds or so. */
+export async function codesInImage(image, patience) {
   try {
-    return await codeIn(pointsOf(image, image.naturalWidth, image.naturalHeight), patience);
+    return await codesIn(pointsOf(image, image.naturalWidth, image.naturalHeight), patience);
   } catch (problem) {
     // Only a help; without it the photo is a photo.
     console.error(problem);
-    return null;
+    return [];
   }
 }
 
 /** Is there a camera that a page may show? */
 export const hasCamera = () => Boolean(navigator.mediaDevices?.getUserMedia);
 
+/** The camera on the back; with more of them the one that was found to see the nearest. */
+function openCamera() {
+  const nearest = remembered('camera');
+  return navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, ...(nearest && { deviceId: { ideal: nearest } }) },
+  });
+}
+
+const nearestFocus = (capable) => capable.getCapabilities?.().focusDistance?.min ?? Infinity;
 /**
- * Shows the camera in `video` until `signal` ends or a code is found, which
- * is given to `found` once. The camera is off while the page is hidden.
- * Rejects when there is none, or it is not allowed.
+ * iPhones may give a lens that is not sharp from near, and their cameras can be
+ * told apart only after the permission. The better one is for the next time:
+ * now it would mean to ask for the permission once more.
  */
-export async function watchCamera(video, found, signal) {
-  let stream = null;
-  let last = null;
+async function rememberNearest(track) {
+  try {
+    const cameras = (await navigator.mediaDevices.enumerateDevices())
+      .filter((device) => device.kind === 'videoinput' && device.getCapabilities?.().facingMode?.includes('environment'));
+    const [best] = cameras.sort((a, b) => nearestFocus(a) - nearestFocus(b));
+    if (best && nearestFocus(best) < nearestFocus(track)) remember('camera', best.deviceId);
+  } catch {
+    // Only a help.
+  }
+}
+
+/**
+ * Shows the camera in `video` until `signal` ends or a code is found, which is
+ * given to `found` once. `several` is called when there are more of them in the
+ * picture, `lost(isLost)` when the camera stops giving it, and when it gives it
+ * again. Rejects when there is no camera, or it is not allowed.
+ */
+export async function watchCamera(video, { found, several, lost }, signal) {
+  const stream = await openCamera();
+  const [track] = stream.getVideoTracks();
   const stop = () => {
-    for (const track of stream?.getTracks() ?? []) track.stop();
-    stream = null;
+    for (const one of stream.getTracks()) one.stop();
     video.srcObject = null;
   };
-  const open = async () => {
-    const opened = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
+  if (signal.aborted) {
     stop();
-    stream = opened;
-    if (signal.aborted || document.hidden) {
-      stop();
-      return;
-    }
-    video.srcObject = stream;
-    // Refused only when it was stopped meanwhile.
-    await video.play().catch(() => {});
+    return;
+  }
+  signal.addEventListener('abort', stop);
+
+  let isLost = false;
+  let timer = 0;
+  const tell = (now) => {
+    if (now === isLost || signal.aborted) return;
+    isLost = now;
+    lost(isLost);
   };
+  // It is not opened again after the page was hidden, that would ask for the
+  // permission again.
+  const check = () => {
+    clearTimeout(timer);
+    track.enabled = !document.hidden;
+    if (track.readyState === 'ended') tell(true);
+    else if (!document.hidden && track.muted) timer = setTimeout(tell, MUTED_MS, true);
+    else if (!document.hidden) {
+      tell(false);
+      // Refused only when it was stopped meanwhile.
+      video.play().catch(() => {});
+    }
+  };
+  for (const type of ['ended', 'mute', 'unmute']) track.addEventListener(type, check, { signal });
+  document.addEventListener('visibilitychange', check, { signal });
+  signal.addEventListener('abort', () => clearTimeout(timer));
+
+  let last = null;
   const look = async () => {
     while (!signal.aborted) {
-      if (stream && video.videoWidth > 0) {
-        const code = (await codeIn(pointsOf(video, video.videoWidth, video.videoHeight), GLANCE_MS))?.code;
+      if (!document.hidden && !isLost && video.videoWidth > 0) {
+        const codes = await codesIn(pointsOf(video, video.videoWidth, video.videoHeight), GLANCE_MS);
         if (signal.aborted) return;
+        if (codes.length > 1) several();
         // Twice the same: a wrong one is worse than none.
-        if (code && code === last) {
-          found(code);
+        if (codes.length === 1 && codes[0].code === last) {
+          found(last);
           return;
         }
-        last = code ?? last;
+        if (codes.length > 0) last = codes.length === 1 ? codes[0].code : null;
       }
       await new Promise((resolve) => { setTimeout(resolve, PAUSE_MS); });
     }
   };
-  signal.addEventListener('abort', stop);
-  await open();
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stop();
-    else open().catch(() => {});
-  }, { signal });
+  video.srcObject = stream;
+  check();
+  rememberNearest(track);
   look().catch((problem) => console.error(problem));
 }

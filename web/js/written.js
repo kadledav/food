@@ -32,7 +32,11 @@ export const forgetWritten = () => { last = null; };
  * it is taken back. Resolves to false when the phone could not store it.
  */
 export async function writeAgain({ source, title, totals, flags, moment }, job = null, restore = null) {
-  const { key, safe } = await queued.send({ kind: 'again', source, title, totals, factor: null, food: null, flags, moment }, job);
+  const { key, safe } = await queued.send({
+    kind: 'again', source, title, totals, factor: null, food: null, flags, moment,
+    // What was tried before was only looking it up.
+    tried: false, others: diary.knownEntries(moment.date),
+  }, job);
   last = { key, title, date: moment.date, isMeal: true, factor: null, entry: null, restore };
   return safe;
 }
