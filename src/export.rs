@@ -277,17 +277,29 @@ fn source_cells(item: Option<&Item>) -> String {
     format!(";{unit};{source};{code}\r\n")
 }
 
-/// A text that no spreadsheet takes for a formula.
+/// A text that no spreadsheet takes for a formula, always in quotes. The
+/// quotes alone do not help one that splits the file by something else than the
+/// semicolon: then they are in the middle of a cell and the text may be in
+/// several. So whatever would begin a cell gets an apostrophe before it.
 fn cell(text: &str) -> String {
-    let guard = if text.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-        "'"
-    } else {
-        ""
-    };
-    if guard.is_empty() && !text.contains([';', '"', '\n', '\r']) {
-        return text.to_owned();
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    // At the beginning of a cell, whatever the separator is.
+    let mut begins = true;
+    for (position, c) in text.char_indices() {
+        let first = position == 0 && matches!(c, '\t' | '\r');
+        if first || begins && matches!(c, '=' | '+' | '-' | '@') {
+            out.push('\'');
+        }
+        begins = matches!(c, ',' | ';' | '|' | '\t' | '\n' | '\r')
+            || begins && (c == '"' || c.is_whitespace());
+        out.push(c);
+        if c == '"' {
+            out.push('"');
+        }
     }
-    format!("\"{guard}{}\"", text.replace('"', "\"\""))
+    out.push('"');
+    out
 }
 
 #[cfg(test)]
@@ -295,9 +307,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn formulas_are_neutralised_and_separators_quoted() {
+    fn formulas_are_neutralised_and_texts_quoted() {
         for (text, expected) in [
-            ("chléb", "chléb"),
+            ("", "\"\""),
+            ("chléb", "\"chléb\""),
             ("=1+1", "\"'=1+1\""),
             ("+420", "\"'+420\""),
             ("-5", "\"'-5\""),
@@ -309,6 +322,17 @@ mod tests {
             (
                 "=HYPERLINK(\"x\";\"y\")",
                 "\"'=HYPERLINK(\"\"x\"\";\"\"y\"\")\"",
+            ),
+            // For those that split the file by commas, tabs or lines.
+            ("chléb,=1+1,x", "\"chléb,'=1+1,x\""),
+            ("chléb, @x", "\"chléb, '@x\""),
+            ("a;-1|+2\t=3\n=4", "\"a;'-1|'+2\t'=3\n'=4\""),
+            ("a,\"=1+1\"", "\"a,\"\"'=1+1\"\"\""),
+            (" =1", "\" '=1\""),
+            // Usual texts stay as they are.
+            (
+                "rýže, 1,5 dl + maso - bez kůže",
+                "\"rýže, 1,5 dl + maso - bez kůže\"",
             ),
         ] {
             assert_eq!(cell(text), expected);

@@ -677,7 +677,9 @@ is made otherwise.
 The exports have the troubles too: in JSON `trouble: {strength, hours, note}` or `null` in each
 entry and those without a meal in `troubles` at the end; in CSV in four columns ("Potíže" has
 "ano"), in every row of the entry like its title, and those without a meal in rows of their own at
-the end.
+the end. Texts of the user are always in quotes, and `=`, `+`, `-` and `@` where a cell could begin
+(also after a comma inside the text) have an apostrophe before them, so that no spreadsheet runs
+them as a formula.
 
 Values from Open Food Facts are marked in both, as their licence wants: in JSON by `source`, `code`
 and `unit` of the items and by one sentence in `open_food_facts` at the top, in CSV by the three last

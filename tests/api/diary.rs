@@ -632,7 +632,7 @@ async fn the_export_is_safe_and_whole() {
     assert!(
         lines[2..122]
             .iter()
-            .all(|line| line.contains(";rýže;100;130;"))
+            .all(|line| line.contains(";\"rýže\";100;130;"))
     );
 
     let json = admin
