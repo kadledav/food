@@ -172,11 +172,12 @@ export function sheet(title, content, { mayLeave = null, crossed = false } = {})
   });
 }
 
-/** Asks in a sheet; true when the person agreed. */
-export async function confirmed(title, text, yes, no) {
+/** Asks in a sheet; true when the person agreed. `more` is what else there is to choose. */
+export async function confirmed(title, text, yes, no, more = null) {
   let agreed = false;
   await sheet(title, (close) => [
     h('p', {}, text),
+    more,
     h('div', { class: 'actions' },
       h('button', { type: 'button', onclick: close }, no),
       h('button', { type: 'button', class: 'danger', onclick: () => { agreed = true; close(); } }, yes)),

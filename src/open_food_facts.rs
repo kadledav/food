@@ -14,6 +14,7 @@ use tokio::time::{Instant, timeout};
 
 use crate::barcode::Barcode;
 use crate::config::Products;
+use crate::fetch;
 use crate::nutrition::Unit;
 use crate::product::{Declared, Group, Nutrients, Product};
 
@@ -176,18 +177,12 @@ fn failed(error: &reqwest::Error) -> Refusal {
     Refusal::Unavailable
 }
 
-/// The body, unless it is too large. The length in the head may lie, and a
-/// packed one is counted unpacked.
-async fn read(mut answer: Response) -> Result<Vec<u8>, Refusal> {
-    let mut body = Vec::new();
-    while let Some(part) = answer.chunk().await.map_err(|error| failed(&error))? {
-        if body.len() + part.len() > MAX_ANSWER_BYTES {
-            tracing::warn!("Open Food Facts sent too much");
-            return Err(Refusal::Unavailable);
-        }
-        body.extend_from_slice(&part);
-    }
-    Ok(body)
+async fn read(answer: Response) -> Result<Vec<u8>, Refusal> {
+    let body = fetch::body(answer, MAX_ANSWER_BYTES).await;
+    body.map_err(|error| failed(&error))?.ok_or_else(|| {
+        tracing::warn!("Open Food Facts sent too much");
+        Refusal::Unavailable
+    })
 }
 
 /// The product, `Some(None)` when there is none, `None` for nonsense.

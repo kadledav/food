@@ -1,5 +1,6 @@
 //! Logging in: passwords, sessions, known devices and the first account.
 
+mod google;
 mod proof;
 mod second_step;
 
@@ -19,6 +20,7 @@ use crate::store::{
 use crate::text::{fits, tidy};
 use crate::throttle::{Source, Throttle};
 
+pub use google::{checked_email, replace as replace_google};
 pub use proof::Proof;
 pub use second_step::{RecoveryCodes, State as SecondStepState};
 
@@ -36,6 +38,9 @@ pub struct Auth {
     refusals: Refusals,
     /// While there is no account; whoever reads the log may make the first.
     setup_code: Mutex<Option<String>>,
+    /// No passwords, see `google`.
+    only_google: bool,
+    proved_by_google: google::Proved,
 }
 
 /// How an account is to be, over the state with `revision`.
@@ -44,6 +49,16 @@ pub struct AccountChange {
     revision: i64,
     role: Role,
     blocked: bool,
+}
+
+/// Of the own password.
+#[derive(Deserialize)]
+pub struct PasswordChange {
+    old: String,
+    new: String,
+    /// Whoever knew the old one may have added a Google account of theirs.
+    #[serde(default)]
+    unlink_google: bool,
 }
 
 /// What a browser gets after logging in.
@@ -60,7 +75,7 @@ pub struct NewShortcutKey {
 }
 
 impl Auth {
-    pub fn new(store: SharedStore) -> Result<Self, AppError> {
+    pub fn new(store: SharedStore, only_google: bool) -> Result<Self, AppError> {
         let setup_code = if store.lock()?.has_accounts()? {
             None
         } else {
@@ -72,6 +87,8 @@ impl Auth {
             throttle: Mutex::default(),
             refusals: Refusals::default(),
             setup_code: Mutex::new(setup_code),
+            only_google,
+            proved_by_google: google::Proved::default(),
         })
     }
 
@@ -88,17 +105,8 @@ impl Auth {
         password: &str,
         now: i64,
     ) -> Result<Login, AppError> {
-        self.attempt(&Source::Setup, now)?;
-        let expected = self
-            .setup_code()?
-            .ok_or_else(|| AppError::conflict("První účet už existuje. Přihlas se."))?;
-        let given = Sha256::digest(code.trim().to_lowercase());
-        if !bool::from(given.ct_eq(&Sha256::digest(expected))) {
-            self.refusals.note(now);
-            return Err(AppError::invalid(
-                "Kód nesouhlasí. Najdeš ho v logu aplikace.",
-            ));
-        }
+        self.check_passwords()?;
+        self.check_setup_code(code, now)?;
         let name = checked_name("Jméno", name)?;
         let hash = self.new_hash(password, &name).await?;
         self.store.lock()?.add_first_admin(&name, &hash, now)?;
@@ -112,6 +120,22 @@ impl Auth {
         self.start_session(&credentials, None, now)
     }
 
+    /// An attempt that has failed until `Source::Setup` is told otherwise.
+    fn check_setup_code(&self, code: &str, now: i64) -> Result<(), AppError> {
+        self.attempt(&Source::Setup, now)?;
+        let expected = self
+            .setup_code()?
+            .ok_or_else(|| AppError::conflict("První účet už existuje. Přihlas se."))?;
+        let given = Sha256::digest(code.trim().to_lowercase());
+        if !bool::from(given.ct_eq(&Sha256::digest(expected))) {
+            self.refusals.note(now);
+            return Err(AppError::invalid(
+                "Kód nesouhlasí. Najdeš ho v logu aplikace.",
+            ));
+        }
+        Ok(())
+    }
+
     /// `code` is of the second step, `None` when nobody was asked for one yet.
     /// `device` is the token of a device that was logged in before.
     pub async fn log_in(
@@ -122,6 +146,7 @@ impl Auth {
         device: Option<&str>,
         now: i64,
     ) -> Result<Login, AppError> {
+        self.check_passwords()?;
         let wrong = || {
             self.refusals.note(now);
             AppError::invalid("Jméno nebo heslo nesouhlasí.")
@@ -170,17 +195,10 @@ impl Auth {
         code: Option<&str>,
         now: i64,
     ) -> Result<Login, AppError> {
-        let login = Login {
-            session: random_hex::<32>()?,
-            device: random_hex::<32>()?,
-        };
-        let expires = now + SESSION_SECONDS;
         self.store.lock()?.atomically(|store| {
             second_step::pass(store, credentials.account.id, code, now)?;
-            store.add_session(credentials, &digest(&login.session), expires)?;
-            store.add_device(credentials.account.id, &digest(&login.device), expires)
-        })?;
-        Ok(login)
+            open_session(store, credentials, now)
+        })
     }
 
     /// The session of a token, if it is valid.
@@ -203,15 +221,40 @@ impl Auth {
         self.store.lock()?.remove_session(&digest(token))
     }
 
+    /// Logs the account out everywhere else, with `keys` also ends its keys for
+    /// shortcuts. Returns the token by which this device stays known.
+    pub fn log_out_others(
+        &self,
+        session: &Session,
+        keys: bool,
+        now: i64,
+    ) -> Result<String, AppError> {
+        let (user, keep) = (session.account.id, Some(session.digest.as_str()));
+        self.store.lock()?.atomically(|store| {
+            check_session(store, session, now)?;
+            if keys {
+                store.shut_out(user, keep)?;
+            } else {
+                store.log_out(user, keep)?;
+            }
+            know_again(store, session, now)
+        })
+    }
+
     /// Changes the own password; other devices are logged out. Returns the
     /// token by which this device stays known.
     pub async fn change_password(
         &self,
         session: &Session,
-        old: &str,
-        new: &str,
+        change: &PasswordChange,
         now: i64,
     ) -> Result<String, AppError> {
+        let PasswordChange {
+            old,
+            new,
+            unlink_google,
+        } = change;
+        self.check_passwords()?;
         password::check_new(new, &session.account.name)?;
         let source = Source::User(session.account.id);
         self.attempt(&source, now)
@@ -229,7 +272,14 @@ impl Auth {
         let hash = self.new_hash(new, &session.account.name).await?;
         self.store.lock()?.atomically(|store| {
             check_session(store, session, now)?;
-            set_own_password(store, session, &hash, now)
+            if *unlink_google && store.remove_google(session.account.id)? {
+                tracing::info!(
+                    user = session.account.id,
+                    "Google was taken away by the person"
+                );
+            }
+            store.set_password(session.account.id, &hash, Some(&session.digest))?;
+            know_again(store, session, now)
         })
     }
 
@@ -289,6 +339,7 @@ impl Auth {
         proof: Option<&Proof>,
         now: i64,
     ) -> Result<Account, AppError> {
+        self.check_passwords()?;
         let name = checked_name("Jméno", name)?;
         let hash = self.new_hash(password, &name).await?;
         let add = |store: &Store| store.add_account(&name, role, &hash, now);
@@ -312,7 +363,9 @@ impl Auth {
         let rules = |account: &Account| account.role == Role::Admin && !account.blocked;
         let work = |store: &Store| {
             let before = store.account(id)?;
-            let after = store.change_account(id, change.revision, change.role, change.blocked)?;
+            let after = self.keeping_an_admin(store, |store| {
+                store.change_account(id, change.revision, change.role, change.blocked)
+            })?;
             Ok((!rules(&before) && rules(&after), after))
         };
         if let Some(proof) = proof {
@@ -325,10 +378,11 @@ impl Auth {
         })
     }
 
-    /// Sets a password of somebody else's account, logs it out and turns its
-    /// second step off, as whoever lost everything has to get in again. The own
-    /// one needs the old password, see `change_password`: whoever finds the
-    /// page open must not take the account over.
+    /// Sets a password of somebody else's account, logs it out, turns its
+    /// second step off, as whoever lost everything has to get in again, and
+    /// takes its Google away, as somebody who knew the old password may have
+    /// added that. The own one needs the old password, see `change_password`:
+    /// whoever finds the page open must not take the account over.
     pub async fn reset_password(
         &self,
         admin: &Session,
@@ -337,6 +391,7 @@ impl Auth {
         proof: Option<&Proof>,
         now: i64,
     ) -> Result<(), AppError> {
+        self.check_passwords()?;
         if id == admin.account.id {
             return Err(AppError::invalid(
                 "Svoje heslo změň v Nastavení, je k tomu potřeba to současné.",
@@ -345,11 +400,8 @@ impl Auth {
         let proof = proof.ok_or(AppError::ProofNeeded)?;
         let name = self.store.lock()?.account(id)?.name;
         let hash = self.new_hash(password, &name).await?;
-        self.proved(admin, proof, now, |store| {
-            store.set_password(id, &hash, None)?;
-            store.remove_second_step(id)
-        })
-        .await
+        self.proved(admin, proof, now, |store| reset_login(store, id, &hash))
+            .await
     }
 
     async fn new_hash(&self, password: &str, name: &str) -> Result<String, AppError> {
@@ -371,6 +423,19 @@ impl Auth {
     }
 }
 
+/// Logs in to an account whose owner has just proved it. To be run atomically
+/// with the proof.
+fn open_session(store: &Store, credentials: &Credentials, now: i64) -> Result<Login, AppError> {
+    let login = Login {
+        session: random_hex::<32>()?,
+        device: random_hex::<32>()?,
+    };
+    let expires = now + SESSION_SECONDS;
+    store.add_session(credentials, &digest(&login.session), expires)?;
+    store.add_device(credentials.account.id, &digest(&login.device), expires)?;
+    Ok(login)
+}
+
 /// An error when the session ended since the request came: an administrator may
 /// have reset the password or blocked the account in the meantime. For what
 /// takes long before it writes anything.
@@ -381,19 +446,20 @@ pub fn check_session(store: &Store, session: &Session, now: i64) -> Result<(), A
     }
 }
 
-/// Sets a password from a session that goes on, on a device that gets a new
-/// token to be known by. To be run atomically.
-fn set_own_password(
-    store: &Store,
-    session: &Session,
-    hash: &str,
-    now: i64,
-) -> Result<String, AppError> {
-    let user = session.account.id;
+/// The device of a session that goes on gets a new token to be known by, as all
+/// devices were forgotten. To be run atomically.
+fn know_again(store: &Store, session: &Session, now: i64) -> Result<String, AppError> {
     let device = random_hex::<32>()?;
-    store.set_password(user, hash, Some(&session.digest))?;
-    store.add_device(user, &digest(&device), now + SESSION_SECONDS)?;
+    let expires = now + SESSION_SECONDS;
+    store.add_device(session.account.id, &digest(&device), expires)?;
     Ok(device)
+}
+
+/// Only this password opens the account from now on. To be run atomically.
+pub fn reset_login(store: &Store, user: i64, hash: &str) -> Result<(), AppError> {
+    store.set_password(user, hash, None)?;
+    store.remove_google(user)?;
+    store.remove_second_step(user)
 }
 
 /// Computes one hash at a time, away from the only thread of the server.

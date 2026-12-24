@@ -11,6 +11,7 @@ mod diary;
 mod doubts;
 mod figure;
 mod first_run;
+mod google;
 mod keys;
 mod large;
 mod meals;

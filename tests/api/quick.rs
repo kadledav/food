@@ -309,11 +309,20 @@ async fn the_key_opens_nothing_else_and_the_cookie_not_this() {
     let addresses = addresses();
     assert!(addresses.len() > 45, "{addresses:?}");
     for path in &addresses {
-        let is_public = ["/session", "/setup", "/login"].contains(&path.as_str());
+        let is_public = [
+            "/session",
+            "/setup",
+            "/login",
+            "/login/google",
+            "/login/google/finish",
+            "/setup/google",
+        ]
+        .contains(&path.as_str());
         for method in ["GET", "POST", "PUT", "DELETE"] {
             let answer = phone.send(method, &format!("/api{path}"), json!({})).await;
             let expected: &[u16] = match (is_public, method) {
-                (true, _) => &[200, 405, 422],
+                // Google is not on here.
+                (true, _) => &[200, 405, 409, 422],
                 // An address without the method says only that.
                 (false, _) => &[401, 405],
             };

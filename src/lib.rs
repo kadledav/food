@@ -18,6 +18,8 @@ mod diet;
 mod error;
 mod estimate;
 mod export;
+mod fetch;
+mod google;
 mod habits;
 mod http;
 mod keeping;
@@ -56,5 +58,5 @@ mod waist;
 mod week;
 mod whole_grams;
 
-pub use app::{Background, Service, reset_password};
+pub use app::{Background, Service, google_accounts, invite_by_google, reset_password};
 pub use store::Claim;

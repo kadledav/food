@@ -209,7 +209,7 @@ Zkratka se k serveru nedostala nebo má špatný klíč.
 
 | Co se ukáže | Co s tím |
 |---|---|
-| „Klíč už neplatí. V aplikaci v Nastavení vytvoř nový.“ | Klíč je zrušený, neúplný nebo chybí `Bearer` a mezera před ním. Změna hesla ruší všechny klíče. |
+| „Klíč už neplatí. V aplikaci v Nastavení vytvoř nový.“ | Klíč je zrušený, neúplný nebo chybí `Bearer` a mezera před ním. Změna hesla ruší všechny klíče, odpojení Googlu taky. |
 | „Příliš mnoho pokusů…“ | Přišlo moc špatných klíčů. Oprav klíč a chvíli počkej. |
 | „Tuhle adresu aplikace nezná…“, prázdné oznámení nebo chyba telefonu u kroku 19, 20 či 21 | Odpověděl někdo jiný než deník, nebo je špatně adresa. Zkontroluj krok 1, konec adresy v kroku 19 a „Metodu“: u jídla a dotazu `POST`, u váhy `PUT`. |
 | „Přidej fotku nebo napiš, co to je.“ | Pole `photo` je prázdné. V kroku 14 a v těle požadavku musí být proměnná, ne slovo. |
@@ -241,8 +241,8 @@ python3 tools/try-shortcut.py https://food.example.com meal fotka.jpg
 
 - **Zrušit klíč:** v deníku Nastavení, Rychlý zápis z iPhonu, u klíče Zrušit. Přestane
   platit hned, zapsaná jídla zůstanou.
-- **Ztracený telefon nebo někomu poslaná zkratka:** zruš klíč z jiného zařízení. Stačí
-  i změna hesla, ta zruší všechny klíče naráz.
+- **Ztracený telefon nebo někomu poslaná zkratka:** zruš klíč z jiného zařízení. Všechny
+  klíče naráz zruší změna hesla, nebo v Nastavení Odhlásit ostatní zařízení, když tam zrušení klíčů zapneš.
 - **Nový telefon:** zkratky se přenesou přes iCloud i s klíčem. Na zkratky v každém
   zařízení je lepší vlastní klíč, jde pak zrušit zvlášť. Klíčů může být pět.
 - **Zamčená obrazovka:** oznámení s jídlem na ní může být vidět. Skryješ ho v Nastavení,

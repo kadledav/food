@@ -98,7 +98,7 @@ await test('draft keeps the note and a text; removed after saving, discarding, l
   await sleep(700);
   await page.goto(network.url + '/#/nastaveni');
   await page.reload();
-  await button('Odhlásit').click();
+  await button('Odhlásit', { exact: true }).click();
   await page.getByText('Rozepsané jídlo se zahodí').waitFor();
   await top().getByRole('button', { name: 'Odhlásit' }).click();
   await page.getByLabel('Jméno').waitFor();

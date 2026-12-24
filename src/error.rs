@@ -48,6 +48,13 @@ pub enum AppError {
     /// reason.
     #[error("kód druhého kroku nesouhlasí")]
     WrongCode { now: i64 },
+    /// A browser came back from Google without the attempt it belongs to: it is
+    /// over, ended already, or began in another browser.
+    #[error("neznámý pokus o přihlášení přes Google")]
+    LostAttempt,
+    /// Another server does not do its part. Shown as it is.
+    #[error("{0}")]
+    Unavailable(String),
     /// The weight of a day is not the one that the page knew; the stored one
     /// in kg.
     #[error("váha toho dne se mezitím změnila")]
@@ -131,6 +138,13 @@ impl AppError {
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "Kód nesouhlasí, nebo už byl použitý. Počkej na další a zkus ten.".to_owned(),
             ),
+            Self::LostAttempt => (
+                StatusCode::CONFLICT,
+                "Přihlášení přes Google už neplatí, nebo začalo v jiném prohlížeči. Zkus to \
+                 znovu."
+                    .to_owned(),
+            ),
+            Self::Unavailable(message) => (StatusCode::SERVICE_UNAVAILABLE, message.clone()),
             Self::Doubt { message, .. } => (StatusCode::CONFLICT, message.clone()),
             Self::Conflict(message) => (StatusCode::CONFLICT, message.clone()),
             Self::OtherProduct(item) => (
@@ -198,6 +212,7 @@ impl IntoResponse for AppError {
             Self::WrongCode { now } => {
                 json!({ "message": message, "code": "wrong_code", "now": now })
             }
+            Self::LostAttempt => json!({ "message": message, "code": "lost_attempt" }),
             Self::Doubt { code, .. } => json!({ "message": message, "code": code }),
             Self::OtherProduct(item) => {
                 json!({ "message": message, "code": "other_product", "item": item })
