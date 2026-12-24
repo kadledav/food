@@ -45,8 +45,8 @@ const flagWords = (flags) => flagNames(flags).map((name) => `, ${name}`).join(''
 const short = (level, word, rest) => h('span', { class: `verdict short ${level}` }, icon(level === 'asking' ? 'ask' : level),
   h('span', {}, h('strong', {}, word), rest));
 
-/** Was it all right only for what the server knows of that day? What the food is by itself does not depend on the rest. */
-const isUnsure = ({ verdict }, isPartial) => isPartial && !verdict.alone && verdict.level === 'ok';
+/** Was it all right, or did the fat fit, only for what the server knows of that day? What the food is by itself does not depend on the rest. */
+const isUnsure = ({ verdict }, isPartial) => isPartial && !verdict.alone && (verdict.level === 'ok' || isOnlyAsking(verdict));
 
 /** One line for the day: the grams stand next to it. */
 export const shortVerdict = (entry, isPartial = false) => (isUnsure(entry, isPartial) ? short('careful', UNSURE, ', něco se nepočítá')

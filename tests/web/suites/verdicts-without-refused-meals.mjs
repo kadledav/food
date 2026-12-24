@@ -8,7 +8,7 @@ import { day, until } from '../lib/time.mjs';
 import { item, newKey, start } from '../lib/world.mjs';
 
 const {
-  page, network, test, end, api, addMeal, fresh, go, button, reads, text, typeCode, ask, settled, choosePhoto, photo, eat,
+  page, network, test, end, api, addMeal, fresh, go, button, reads, text, typeCode, ask, settled, choosePhoto, photo, eat, changeProfile,
 } = await start({ beforeEach: 'startOver', analysisDelay: 0.2 });
 
 const LIGHT = '8590000000015';
@@ -195,6 +195,35 @@ await test('a dish that was asked about and eaten', async () => {
   await refuse();
   await until(async () => assert.deepEqual(await word(), ['Nejisté', 'advice careful']));
   await reads(UNCOUNTED);
+});
+
+await test('eaten, and nobody said how it was made: that the fat fits is not known either', async () => {
+  const { id } = await addMeal('Oběd od babičky', 1, 'lunch', { time: '12:00' });
+  await fresh();
+  await go(`/zaznam/${day()}/${id}`);
+  await reads(/Tuk se vejde\. Zkontroluj/);
+  await refuse(day(-2));
+  await reads(/Tuk se vejde\. Zkontroluj/);
+  await refuse();
+  await reads(/Nejisté\. \| Nepočítá se jídlo, které server odmítl/);
+  assert.doesNotMatch(await text(), /Tuk se vejde/);
+});
+
+await test('the same of a dish that was asked about before anybody watched the fat', async () => {
+  // Without the diet the answer does not say whether it is fried and so on.
+  await changeProfile({ diet: { enabled: false } });
+  await fresh();
+  await ask('misa ovoce na svaci');
+  await changeProfile({ diet: { enabled: true, limits: { meal: 15, day: 50 } } });
+  await page.reload();
+  await page.locator('.advice-word').waitFor();
+  await eat('celá porce');
+  await page.getByText('Zapsáno dnes').waitFor();
+  await until(async () => assert.deepEqual(await word(), ['Tuk se vejde', 'advice careful']));
+  await refuse();
+  await until(async () => assert.deepEqual(await word(), ['Nejisté', 'advice careful']));
+  await reads(UNCOUNTED);
+  assert.doesNotMatch(await text(), /Tuk se vejde/);
 });
 
 await end();
