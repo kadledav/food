@@ -21,6 +21,7 @@ const {
   text,
   online,
   typeCode,
+  takePhoto,
   formButton,
 } = await start({ beforeEach: 'startOver' });
 
@@ -159,6 +160,39 @@ await test('the store hangs while leaving, the page lives on, the meal is confir
   await settled();
   assert.equal(await page.locator('#note').count(), 0);
   assert.equal((await entries()).length, 1);
+});
+
+await test('what is just being stored when the app goes away stays too', async () => {
+  await takePhoto();
+  // The photo itself is stored before the store gets slow.
+  await until(async () => {
+    const stored = await page.evaluate(async () => (await (await import('/js/device.js')).storedJobs()).length);
+    assert.equal(stored, 1);
+  });
+  await set(true);
+  await page.locator('#note').fill('jen půlka');
+  // The form has begun to store it.
+  await sleep(600);
+  await page.reload();
+  await page.locator('.capture-photo img').waitFor();
+  assert.equal(await page.locator('#note').inputValue(), 'jen půlka');
+  await settled();
+  assert.equal(await rec(), null);
+});
+
+await test('what is just being thrown away does not come back', async () => {
+  await set(true);
+  await page.evaluate(async () => {
+    const { dropDraft, keepDraft } = await import('/js/queue.js');
+    // It resolves when the store is given up, so the draft was never stored.
+    const draft = await keepDraft({ kind: 'meal', note: 'zahozené', moment: {}, small: null, large: null });
+    dropDraft(draft);
+  });
+  await page.reload();
+  await page.locator('.left').waitFor();
+  await settled();
+  assert.equal(await rec(), null);
+  assert.equal(await page.locator('#note').count(), 0);
 });
 
 await test('whatever happens later forgets the copy at once, also with a dead database', async () => {

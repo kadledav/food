@@ -170,13 +170,17 @@ export function stopSending() {
 
 const stored = ({ slow, kept, ...job }) => ({ ...job, state: job.state === 'sending' ? 'waiting' : job.state });
 
-/** Is the page just going away? The database would not make it any more. */
-let isLeaving = false;
-addEventListener('pagehide', () => { isLeaving = true; });
-addEventListener('pageshow', () => { isLeaving = false; });
-
 /** The states in which the person still writes something. */
 const WRITTEN = ['draft', 'answered'];
+
+/** Is the page just going away? The database would not make it any more. */
+let isLeaving = false;
+addEventListener('pagehide', () => {
+  isLeaving = true;
+  // Nor what is just being stored, for which the last words of a form wait.
+  for (const job of jobs.values()) if (!job.kept && WRITTEN.includes(job.state)) storeLeaving(stored(job));
+});
+addEventListener('pageshow', () => { isLeaving = false; });
 
 /**
  * Resolves to false when the phone could not store it: then it lives only in
@@ -202,6 +206,8 @@ async function keep(job) {
 
 async function drop(key) {
   const job = jobs.get(key);
+  // Nothing of it is to be stored any more, also when the page goes away now.
+  if (job) job.kept = true;
   // One that stays stored is sent again with the same key, which is harmless.
   await forgetJob(key).catch(() => {});
   // Unless it was revised meanwhile.
