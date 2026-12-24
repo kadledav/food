@@ -980,8 +980,8 @@ averages as incomplete.
   last finished week) or held on a day of the period. Say nothing about the night then; `idea` is `null`.
 - `idea`: at most one, `null` when there is none. Only when fiber is under 80 % of the target on average, and
   also on the days without anything `maybe_missing` (at least 3). From own meals and from what
-  was eaten at least twice in 90 days: at least 5 g of fiber, never before a trouble, nothing bloating,
-  unknown or incomplete, not what brought the most fat in the period. With the diet at most a half of the limit
+  was eaten at least twice in 90 days: at least 5 g of fiber, never before a trouble in the whole diary, nothing bloating,
+  unknown or incomplete, also not the last time it was eaten, not what brought the most fat in the period. With the diet at most a half of the limit
   of a meal by the upper estimate and no flags at all. The most fiber first, then less fat; the same
   diary gives the same idea. Write it like a suggestion, with `meal_id` or `entry_id`. Next to it say to
   add fiber slowly and to drink (sources in the requirements, L12).

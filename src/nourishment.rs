@@ -12,7 +12,7 @@ use serde::Serialize;
 use crate::allowance::Allowance;
 use crate::days::{ENOUGH, complete, last_finished};
 use crate::error::AppError;
-use crate::habits::key;
+use crate::habits::{key, unadvisable};
 use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flag, tenths};
 use crate::store::{DayValues, Eaten, Store};
@@ -401,9 +401,11 @@ fn idea(
         .map(|limits| limits.meal * LEAN_SHARE);
     let fattest = store.fat_sources(user, from, to)?;
     let fattest = fattest.first().map(|source| key(&source.title));
-    let good = candidates(store, user, today)?
-        .into_iter()
-        .filter(|food| is_good(food, limit) && fattest.as_ref() != Some(&key(&food.title)));
+    let not_these = unadvisable(store, user, today)?;
+    let good = candidates(store, user, today)?.into_iter().filter(|food| {
+        let key = key(&food.title);
+        is_good(food, limit) && !not_these.contains(&key) && fattest.as_ref() != Some(&key)
+    });
     let best = good.min_by(|a, b| {
         let of = |a: f64, b: f64| -> Ordering { a.total_cmp(&b) };
         of(b.values.fiber, a.values.fiber)
@@ -419,8 +421,8 @@ fn idea(
     }))
 }
 
-/// Never after a trouble, never bloating nor with something unknown; with the
-/// diet also lean, by the upper estimate, and without anything it warns of.
+/// Rich in fiber, never bloating nor with something unknown; with the diet also
+/// lean, by the upper estimate, and without anything it warns of.
 fn is_good(food: &Candidate, limit: Option<f64>) -> bool {
     let flags = food.flags.as_ref();
     let is_harmless = flags.is_some_and(|flags| match limit {
@@ -429,7 +431,6 @@ fn is_good(food: &Candidate, limit: Option<f64>) -> bool {
     });
     is_harmless
         && !food.incomplete
-        && food.habit.as_ref().is_none_or(|habit| habit.troubles == 0)
         && food.values.fiber >= RICH
         && limit.is_none_or(|limit| food.values.fat_high <= limit)
 }

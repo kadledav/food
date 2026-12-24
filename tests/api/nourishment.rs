@@ -5,7 +5,7 @@ use jiff::civil::Date;
 use serde_json::{Value, json};
 
 use crate::products::{Say, YOGURT, product};
-use crate::world::{User, World};
+use crate::world::{Reply, User, World};
 
 /// A Monday, long before today.
 const MONDAY: Date = Date::constant(2026, 3, 2);
@@ -330,6 +330,125 @@ async fn an_idea_is_harmless_and_always_the_same() {
     let enough = week(&admin).await;
     assert_eq!(enough["fiber"]["average"], 21.0);
     assert_eq!(enough["idea"], Value::Null);
+}
+
+/// An own meal of what was eaten.
+async fn keep(user: &User, entry: &Value) {
+    let meal = json!({ "key": format!("own-meal-{}", entry["id"]), "entry_id": entry["id"] });
+    user.post("/api/meals", meal).await.ok();
+}
+
+#[tokio::test]
+async fn what_ever_made_ill_is_no_idea() {
+    let (_world, admin) = World::new().await;
+    set_target(&admin).await;
+    for n in 0..4 {
+        whole_day(&admin, day(n)).await;
+    }
+    let salad = eat(&admin, day(-110), "12:00", &food("Salát", 400.0, 3.0, 14.0)).await;
+    keep(&admin, &salad).await;
+    assert_eq!(week(&admin).await["idea"]["title"], "Salát");
+    let mark = format!("/api/entries/{}/trouble", salad["id"]);
+    admin.post(&mark, json!({ "strength": 3 })).await.ok();
+    assert_eq!(week(&admin).await["idea"], Value::Null);
+
+    // Nor when nobody said which meal it was.
+    let soup = eat(
+        &admin,
+        day(-200),
+        "12:00",
+        &food("Polévka", 400.0, 3.0, 13.0),
+    )
+    .await;
+    keep(&admin, &soup).await;
+    assert_eq!(week(&admin).await["idea"]["title"], "Polévka");
+    let trouble = json!({ "key": "trouble-0001", "date": day(-200), "time": "15:00" });
+    admin.post("/api/troubles", trouble).await.ok();
+    assert_eq!(week(&admin).await["idea"], Value::Null);
+    // It does not matter that it was all right since then.
+    eat(
+        &admin,
+        day(-20),
+        "12:00",
+        &food("Polévka", 400.0, 3.0, 13.0),
+    )
+    .await;
+    assert_eq!(week(&admin).await["idea"], Value::Null);
+}
+
+#[tokio::test]
+async fn what_is_not_known_is_no_idea() {
+    let (world, admin) = World::new().await;
+    set_target(&admin).await;
+    for n in 0..4 {
+        whole_day(&admin, day(n)).await;
+    }
+    // A recipe that was never eaten, with something nobody knows.
+    let items = json!([{ "name": "čočka", "grams": 300, "kcal": 400, "protein": 20, "carbs": 60,
+                         "fat": 3, "fat_high": 3, "fiber": 15 }]);
+    let recipe = json!({ "title": "Čočka", "items": items, "flags": [], "portions": 1,
+                         "cooked_grams": null });
+    let mut answer = recipe.clone();
+    answer["unknown"] = json!(["omáčka"]);
+    answer["confidence"] = json!("medium");
+    world.fake.set(Reply::Json(answer));
+    let note = json!({ "key": "draft-0001", "note": "čočka s omáčkou" });
+    let draft = admin.upload("/api/drafts", &note, None).await.ok();
+    admin.finished("drafts", &draft["id"]).await;
+    let mut save = recipe;
+    save["key"] = json!("own-meal-0001");
+    save["draft_id"] = draft["id"].clone();
+    let saved = admin.post("/api/meals", save).await.ok();
+    assert_eq!(saved["unknown"], json!(["omáčka"]));
+    assert_eq!(week(&admin).await["idea"], Value::Null);
+
+    // An own meal is known, but the last time nobody said what was in it.
+    let salad = |flags| Food {
+        flags,
+        ..food("Salát", 400.0, 3.0, 14.0)
+    };
+    let known = eat(&admin, day(-110), "12:00", &salad(json!([]))).await;
+    keep(&admin, &known).await;
+    assert_eq!(week(&admin).await["idea"]["title"], "Salát");
+    eat(&admin, day(-20), "12:00", &salad(Value::Null)).await;
+    assert_eq!(week(&admin).await["idea"], Value::Null);
+    eat(&admin, day(-19), "12:00", &salad(json!([]))).await;
+    assert_eq!(week(&admin).await["idea"]["title"], "Salát");
+}
+
+#[tokio::test]
+async fn an_idea_is_for_now_and_not_the_fattest_food() {
+    let (_world, admin) = World::new().await;
+    let profile = json!({ "manual": { "kcal": 1800 }, "diet": { "enabled": false } });
+    let change = json!({ "revision": 0, "profile": profile });
+    admin.put("/api/profile", change).await.ok();
+    for n in 0..4 {
+        whole_day(&admin, day(n)).await;
+    }
+    // All of it only after that week.
+    let bloating = Food {
+        flags: json!(["bloating"]),
+        ..food("Fazole", 400.0, 3.0, 16.0)
+    };
+    let spicy = Food {
+        flags: json!(["spicy"]),
+        ..food("Pálivá čočka", 400.0, 12.0, 15.0)
+    };
+    for n in [20, 21] {
+        eat(&admin, day(n), "12:00", &bloating).await;
+        eat(&admin, day(n), "18:00", &spicy).await;
+    }
+    let shown = week(&admin).await;
+    assert_eq!(shown["idea"]["title"], "Pálivá čočka", "{shown}");
+    // In that week it brings the most fat of all.
+    let much = Food {
+        flags: json!([]),
+        ..food("Pálivá čočka", 900.0, 60.0, 6.0)
+    };
+    eat(&admin, day(2), "15:00", &much).await;
+    let shown = week(&admin).await;
+    assert_eq!(shown["fiber"]["average"], 10.5);
+    assert_eq!(shown["idea"], Value::Null);
 }
 
 #[tokio::test]
