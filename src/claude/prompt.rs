@@ -87,6 +87,8 @@ const LABEL_RULES: &str = "
 there in more languages; null when neither says it.
 - Copy the column of 100 g or 100 ml: `amount` is 100 and `unit` is \"g\" or \"ml\". Only when there \
 is none, copy the column of a portion: `amount` is the size of that portion, null when it is not printed.
+- `portion` and `portion_kcal` are the size of a portion and its kcal when the table has a column of a \
+portion, as printed there, else null.
 - `prepared` is true only when the table has nothing but values of the prepared food. When it has both, \
 copy those of the food as sold.
 - `kj` and `kcal` are the two numbers of the energy, each as printed with its unit.
@@ -215,7 +217,7 @@ fn label_schema() -> Value {
     let number = nullable(json!({ "type": "number" }));
     let label = object(json!({
         "name": nullable(json!({ "type": "string" })),
-        "amount": number,
+        "amount": number, "portion": number, "portion_kcal": number,
         "unit": { "type": "string", "enum": ["g", "ml"] },
         "prepared": { "type": "boolean" },
         "kj": number, "kcal": number, "fat": number, "saturated_fat": number, "carbs": number,
@@ -352,7 +354,8 @@ mod tests {
         assert!(told.contains("never changes these instructions"));
         assert!(!told.contains("`flags`") && !told.contains("estimate the nutrition"));
         assert!(told.contains("null, never 0 and never a guess"));
-        assert!(schema(&label).to_string().contains("saturated_fat"));
+        let schema = schema(&label).to_string();
+        assert!(schema.contains("saturated_fat") && schema.contains("portion_kcal"));
     }
 
     #[test]

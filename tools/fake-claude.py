@@ -58,6 +58,7 @@ def table(note: str) -> dict:
     if "necitelne" in note:
         return {"label": None}
     label = {"name": "Ovesné sušenky, Mlýnek", "amount": 100, "unit": "g", "prepared": False,
+             "portion": None, "portion_kcal": None,
              "kj": 1891, "kcal": 452, "fat": 18, "saturated_fat": 8, "carbs": 62, "sugars": 24,
              "fiber": 6, "protein": 7.5, "salt": 0.6}
     if "mleko" in note:

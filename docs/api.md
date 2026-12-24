@@ -579,7 +579,7 @@ without a name: who scans the same can tell from `fetched` or the speed that som
 | `energy` | less energy than the nutrients have (also right with sweeteners) |
 | `saturated_fat` | more saturated fat than fat: the fat is wrong, it is `null` now |
 | `parts` | more sugars than carbohydrates |
-| `per_serving` | a serving and 100 g have the same values; `fat_high` is the fat if they are of the serving |
+| `per_serving` | a serving and 100 g have the same values, or the same energy on a photo of a label; `fat_high` is the fat if they are of the serving |
 | `prepared` | the values are true, but of the food as prepared, not as sold; see below |
 | `empty` | all is zero, nobody filled it in: all is `null` now (water: save it as an own food) |
 | `not_per_100` | the values are not said to be of 100 g or 100 ml: all is `null` now |
