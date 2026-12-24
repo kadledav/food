@@ -208,7 +208,7 @@ arrive and no id is known.
   `meal` (its own fat against the limit of a meal, or two thirds of it) or `meal_so_far` (it is
   so bad only together with what was eaten before; the sentence then says the sum: "S tím, co
   už bylo k obědu, asi 19 g tuku, limit na jídlo je 15 g."), `flags`, `unknown_flags`,
-  `day` (over what was left of the day).
+  `day` (over what was left of the day), `doubt` (only for a [barcode](#barcodes): some value is doubtful).
 - `verdict.portion`: how much of it fits by the upper estimate both what was left of the limit
   of the meal and what was left of the day. `null`: all of it. Else one of the numbers `0.75`,
   `0.67`, `0.5`, `0.33`, `0.25`, or `0` when not even a quarter fits. The server counts
@@ -502,41 +502,53 @@ After `not_found`, `unavailable`, `busy` and `disabled` offer two ways, both rem
   `POST /entries/{id}/label` with `save: true` and the `code`.
 
 **Order.** Own foods first, then what the server got from Open Food Facts before, then Open Food Facts,
-once for each product. After 30 days a scan asks again; when that fails, the older values stay and
-`fetched` says how old they are. The answer may take up to 15 seconds then, usually about one: show that
-it is looking. Only the digits are sent there, only by the server, nothing about the user.
+once for each product. A code that they do not know is not asked about again for 10 minutes. After 30
+days a scan asks again; when that fails or takes over 2 seconds, the older values stay and `fetched` says how
+old they are. A new product may take up to 15 seconds, usually about one: show that it is looking. All users
+have 10 questions a minute together and each at most 6 of them, then it is `busy`. Only the digits are
+sent there, only by the server, nothing about the user. What was found is kept for all users of the server
+without a name: who scans the same can tell from `fetched` or the speed that somebody scanned it before.
 
 **`product`**
 
 - `source`: `own_food` (then `food` is the whole `Food`, to be changed by `PUT /foods/{id}`) or
   `open_food_facts` (then `credit` must be on the page: its `name` as a link to `url`, and `licence` linked
   to `licence_url`). The other one of the two is `null`.
-- `per_100`: in 100 of `unit`. **`null` is unknown, not zero.** `missing`: which of `kcal`, `protein`,
-  `carbs` and `fat` are unknown. With any of them there is nothing to compute with: `item`, `verdict`,
+- `per_100`: in 100 of `unit`. `fat_high` is more than `fat` when the fat is doubted: then say both ("0 g,
+  možná až 3,2 g"), never only `fat`. It is written into the entry as with an estimate, so the doubt also
+  counts in the day, in copies, suggestions and the export. **`null` is unknown, not zero.**
+  `missing`: which of `kcal`, `protein`, `carbs` and `fat` are unknown. With any of them there is nothing to compute with: `item`, `verdict`,
   `after` and `most` are `null` and writing it by its code is `422`. Offer "Doplnit podle obalu": a form
   filled with what is known, saved by `POST /foods` with the code. An unknown `fiber` counts as 0, as
   everywhere. `saturated_fat`, `sugars` and `salt` are only to be shown, entries do not have them.
 - `serving` and `package`: in `unit`, `null` when unknown or in the other unit.
 - `flags`, by which the `verdict` is, and `flags_from`, who said them:
   - `own_food`: the user, in the own food; these win.
-  - `last`: the user, the last time: the flags of the latest entry with a known list and nothing but this
-    code in it. Show them as chosen ("jako minule") and let them be changed. An empty list is an answer too.
+  - `last`: the user, the last time: the flags of the latest entry with nothing but this code in it, where
+    the user said them (sent as `flags`; what followed from something else or was guessed by the model
+    does not count). Show them as chosen ("jako minule") and let them be changed. An empty list is an answer too.
   - `null`, and `flags` are `null` as well: nobody. Open Food Facts does not know them, so the best verdict
     is `careful`. Ask "Je v tom něco z tohohle?" and send the answer as `flags` of the entry, `[]` for
     "Nic z toho": the next scan has them.
   - `asked`: the parameter. So after a tap on "Nic z toho" ask again with `flags=` to show the right verdict.
 - `doubts`: `[{code, message}]`, why the values may be wrong. Show the sentences and say "Zkontroluj to
-  podle obalu", with the same form as above. Never for own foods.
+  podle obalu", with the same form as above. Never for own foods. With any of them the `verdict` is at best
+  `careful`, with the cause `doubt`.
 
 | Doubt | Meaning |
 |---|---|
 | `impossible` | a value that cannot be was thrown away, it is `null` now |
 | `kj_as_kcal` | the energy was given in kJ as if it were kcal, it is converted |
-| `energy` | the energy does not fit the nutrients (also right with alcohol or sweeteners) |
-| `parts` | more saturated fat than fat, or more sugars than carbohydrates |
-| `per_serving` | a serving and 100 g have the same values, one of them is wrong |
-| `prepared` | the values are of the food as prepared, not as sold |
-| `empty` | all is zero, perhaps nobody filled it in |
+| `more_energy` | more energy than the nutrients have; `fat_high` is the fat that would explain it |
+| `energy` | less energy than the nutrients have (also right with sweeteners) |
+| `saturated_fat` | more saturated fat than fat: the fat is wrong, it is `null` now |
+| `parts` | more sugars than carbohydrates |
+| `per_serving` | a serving and 100 g have the same values; `fat_high` is the fat if they are of the serving |
+| `prepared` | the values are of the food as prepared, not as sold; `fat_high` is the fat of the food without any water, and `most` is always `null` |
+| `empty` | all is zero, nobody filled it in: all is `null` now (water: save it as an own food) |
+| `not_per_100` | the values are not said to be of 100 g or 100 ml: all is `null` now |
+| `approximate` | a value is only "about"; `fat_high` has what labels may be wrong by when it is the fat |
+| `fat_fell` | the fat was higher when it was asked for the last time; that is `fat_high` now |
 
 **`amount`** is what to offer first, `from` says why: `last` (what this user had the last time with this
 code), `serving` (of the package), `package` (all of it, when it is at most 250 g or 500 ml), `usual`
@@ -546,14 +558,21 @@ code), `serving` (of the package), `package` (all of it, when it is at most 250 
   what was eaten before; `diet` and `energy` too, they are there with every state.
 - `most`: the largest whole amount that fits both what is left of the limit of the meal and what is left
   of the day ("vejde se nejvýš 180 g"). `0`: not even one gram. `null`: there is no such limit (diet off,
-  no fat, more than 5 kg) or the fat is not known. It is only about fat, flags do not change it. Of that amount `verdict.portion` is `null`.
+  no fat, more than 5 kg), or nobody can tell (the fat is not known, or the doubt `prepared`). It is
+  computed from `fat_high`, only about fat, flags do not change it.
+  Of that amount `verdict.portion` is `null`.
 
 **Writing it down** is a usual entry: `POST /entries` with `{key, date?, time?, meal?, flags?, items:
-[{code, grams}]}`. So everything that holds for entries holds: repeating with the same `key`, undo by key,
+[{code, grams, source?}]}`. So everything that holds for entries holds: repeating with the same `key`, undo by key,
 copies, own meals, `/recent`. The code can also be one of more items or be added by `PUT`. The entry has
 its own copy of the values. Own foods win here too. Without `flags` the entry gets those that the scan
-shows; send `flags` when the user changed them, that is what the next scan has. Nobody outside is asked: `422` for a code that
-the server does not know, so scan it first.
+shows; send `flags` when the user said or changed them, that is what the next scan has. Nobody outside is
+asked: `422` for a code that the server does not know, so scan it first.
+
+Send the `source` of the scanned `product`. When the code stands for something else by now (an own food
+was made or deleted meanwhile), nothing is written: `409` with `code: "other_product"` and `item`, what would be
+written now. Show it and ask; repeat with the same `key` and `item.source`. Without `source` it is
+written as it is now.
 
 **Correcting a product**: `POST /foods` with the right values and the code. From then on the scan finds
 the own food; entries stay as they were. Deleting that food brings Open Food Facts back.

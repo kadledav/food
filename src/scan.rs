@@ -225,7 +225,7 @@ impl ProductView {
                 protein: values.protein,
                 carbs: values.carbs,
                 fat: values.fat,
-                fat_high: values.fat,
+                fat_high: values.fat_high,
                 fiber: values.fiber,
                 saturated_fat: values.saturated_fat,
                 sugars: values.sugars,
@@ -374,9 +374,18 @@ pub fn scan(
     };
     if let Some(item) = item {
         let (verdict, after) = judge.food(&item.values, view.flags.as_ref());
-        scan.verdict = verdict;
+        scan.verdict = if view.doubts.is_empty() {
+            verdict
+        } else {
+            verdict.map(Verdict::doubted)
+        };
         scan.after = Some(after);
-        scan.most = view.per_100.fat_high.and_then(|fat| judge.largest(fat));
+        let has_limit = match &found {
+            Found::OwnFood(_) => true,
+            Found::Product(known) => known.product.has_known_limit(),
+        };
+        let fat = view.per_100.fat_high.filter(|_| has_limit);
+        scan.most = fat.and_then(|fat| judge.largest(fat));
         scan.item = Some(item);
     }
     scan.product = Some(view);

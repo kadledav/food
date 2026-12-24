@@ -1,7 +1,19 @@
 //! Tidying of short texts that people and the model write.
 
-/// One line: runs of white space become one space, control characters go.
+/// Characters that nobody sees, or that turn the text around: a name with one
+/// is not what it looks like.
+fn is_hidden(letter: char) -> bool {
+    matches!(letter,
+        '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}'
+        | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+        | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{feff}' | '\u{ffa0}'
+        | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e0fff}')
+}
+
+/// One line: runs of white space become one space, control characters and
+/// hidden ones go.
 pub fn tidy(text: &str) -> String {
+    let text: String = text.chars().filter(|letter| !is_hidden(*letter)).collect();
     let words = text
         .split(|c: char| c.is_whitespace() || c.is_control())
         .filter(|word| !word.is_empty());
@@ -199,5 +211,12 @@ mod tests {
         assert_eq!(tidy_within("řízek", 5), "řízek");
         assert_eq!(tidy_within("a bcd", 3), "a…");
         assert!(fits("řízek", 5) && !fits("řízek", 4));
+    }
+
+    #[test]
+    fn hidden_characters_do_not_stay_in_names() {
+        assert_eq!(tidy("Jo\u{200b}gurt \u{202e}% 0\u{202c}"), "Jogurt % 0");
+        assert_eq!(tidy("\u{feff}\u{2066}\u{ad}\u{3164}"), "");
+        assert_eq!(tidy("Žluťoučký kůň 🍎"), "Žluťoučký kůň 🍎");
     }
 }

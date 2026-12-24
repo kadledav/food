@@ -68,13 +68,16 @@ pub enum Portion {
     Product(ByCode),
 }
 
-/// Of what a barcode stands for. Nothing else may be with it: a whole item
-/// with a mistake must not become the product.
+/// Of what a barcode stands for. No values may be with it: a whole item with a
+/// mistake must not become the product.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ByCode {
     code: Barcode,
     grams: f64,
+    /// What the page showed for it.
+    #[serde(default)]
+    source: Option<Origin>,
 }
 
 /// What was eaten, as the user gives it.
@@ -99,6 +102,27 @@ pub(super) struct Checked {
     pub items: Vec<Item>,
 }
 
+/// An item of a new content.
+struct Part {
+    item: Item,
+    /// If the page said it.
+    unit: Option<Unit>,
+    flags: Option<Flags>,
+    /// The values are from the page, and so is where they come from.
+    is_claimed: bool,
+}
+
+impl Part {
+    fn known(item: Item, flags: Option<Flags>) -> Self {
+        Self {
+            unit: Some(item.unit),
+            item,
+            flags,
+            is_claimed: false,
+        }
+    }
+}
+
 /// About a product read from its package.
 #[derive(Debug, Deserialize)]
 pub struct LabelDecision {
@@ -119,6 +143,8 @@ pub struct Entry {
     pub title: String,
     pub portion: f64,
     pub flags: Option<Flags>,
+    /// By the user, for this very entry.
+    pub(super) flags_said: bool,
     pub items: Vec<Item>,
     pub confidence: Option<Confidence>,
     pub label: Option<Label>,
@@ -198,7 +224,7 @@ const MAX_COPIES: usize = 14;
 /// What `read_entry` reads, without items.
 const ENTRY: &str =
     "id, revision, date, time, meal, title, flags, confidence, label, portion, analysis_id,
-        proposals, before_correction";
+        proposals, before_correction, flags_said";
 
 /// What the columns of an entry hold; the rest is in other tables.
 struct EntryRow {
@@ -218,6 +244,7 @@ fn read_entry(row: &Row<'_>) -> rusqlite::Result<EntryRow> {
             },
             title: row.get(5)?,
             flags: row.get::<_, Json<_>>(6)?.0,
+            flags_said: row.get(13)?,
             items: Vec::new(),
             confidence: row.get::<_, Option<Word<_>>>(7)?.map(|Word(word)| word),
             label: row.get::<_, Option<Json<_>>>(8)?.map(|Json(label)| label),
@@ -367,6 +394,7 @@ impl Store {
             return Err(AppError::invalid("Přidej aspoň jednu položku."));
         }
         let id = self.insert_entry(user, when, &new.title, new.flags.as_ref(), &new.items)?;
+        self.set_flags_said(id, content.flags.is_some())?;
         self.set_portion(id, new.portion.unwrap_or(1.0))?;
         self.remember_key(user, key, Made::Entry(id), now)?;
         Ok(id)
@@ -509,6 +537,14 @@ impl Store {
         Ok(id)
     }
 
+    pub(super) fn set_flags_said(&self, entry: i64, said: bool) -> Result<(), AppError> {
+        self.db.execute(
+            "UPDATE entry SET flags_said = ?2 WHERE id = ?1",
+            params![entry, said],
+        )?;
+        Ok(())
+    }
+
     pub(super) fn set_portion(&self, entry: i64, portion: f64) -> Result<(), AppError> {
         self.db.execute(
             "UPDATE entry SET portion = ?2 WHERE id = ?1",
@@ -561,7 +597,8 @@ impl Store {
         let parts = content.items.iter().map(|portion| match portion {
             Portion::Food { food_id, grams } => {
                 let food = self.food(user, *food_id)?;
-                Ok((food.portion(*grams)?, food.flags))
+                let item = food.portion(*grams)?;
+                Ok(Part::known(item, food.flags))
             }
             Portion::Item {
                 name,
@@ -574,19 +611,43 @@ impl Store {
             } => {
                 let item = Item::checked(name, *grams, values).map_err(AppError::Invalid)?;
                 let item = Item {
-                    unit: unit.unwrap_or_else(|| Item::unit_among(old, &item.name)),
                     source: *source,
                     code: code.clone(),
                     ..item
                 };
-                let mut item = self.with_true_source(user, item)?;
-                item.inherit_source(old);
-                Ok((item, flags.clone()))
+                Ok(Part {
+                    item,
+                    unit: *unit,
+                    flags: flags.clone(),
+                    is_claimed: true,
+                })
             }
-            Portion::Product(ByCode { code, grams }) => self.portion_by_code(user, code, *grams),
+            Portion::Product(ByCode {
+                code,
+                grams,
+                source,
+            }) => {
+                let (item, flags) = self.portion_by_code(user, code, *grams)?;
+                if source.is_some() && *source != item.source {
+                    return Err(AppError::OtherProduct(Box::new(item)));
+                }
+                Ok(Part::known(item, flags))
+            }
         });
         let parts = parts.collect::<Result<Vec<_>, AppError>>()?;
-        let (items, flags): (Vec<_>, Vec<_>) = parts.into_iter().unzip();
+        let new: Vec<_> = parts.iter().map(|part| (&part.item, part.unit)).collect();
+        let units = Item::units_among(old, &new);
+        let (mut items, mut flags) = (Vec::new(), Vec::new());
+        for (part, unit) in parts.into_iter().zip(units) {
+            let mut item = part.item;
+            if part.is_claimed {
+                item.unit = part.unit.or(unit).unwrap_or_default();
+                item = self.with_true_source(user, item)?;
+                item.inherit_source(old);
+            }
+            items.push(item);
+            flags.push(part.flags);
+        }
         Ok(Checked {
             title: checked_title(&content.title, &items)?,
             portion: checked_portion(content.portion)?,
@@ -657,6 +718,10 @@ impl Store {
             "UPDATE entry SET title = ?2, flags = ?3, before_correction = NULL WHERE id = ?1",
             params![id, new.title, Json(&new.flags)],
         )?;
+        // A page sends back what it showed, which is no answer of the user.
+        let as_shown = content.flags == stored.flags;
+        let said = content.flags.is_some() && (!as_shown || stored.flags_said);
+        self.set_flags_said(id, said)?;
         self.set_items(id, &new.items)?;
         self.set_portion(id, portion)?;
         let proposals = still_valid(stored.proposals, &stored.items, &new.items);
@@ -810,7 +875,8 @@ impl Store {
         label: Option<&Label>,
     ) -> Result<(), AppError> {
         self.db.execute(
-            "UPDATE entry SET revision = revision + 1, title = ?2, flags = ?3, confidence = ?4,
+            "UPDATE entry SET revision = revision + 1, title = ?2,
+                flags_said = flags_said AND flags = ?3, flags = ?3, confidence = ?4,
                 label = ?5, portion = 1, before_correction = NULL
              WHERE id = ?1",
             params![

@@ -12,17 +12,17 @@ use crate::world::{Answer, Reply, User, World, item, soup};
 const DAY: &str = "2026-03-01";
 const COLA: &str = "4006381333931";
 
-async fn scan(user: &User, code: &str) -> Value {
+pub async fn scan(user: &User, code: &str) -> Value {
     user.get(&format!("/api/barcodes/{code}")).await.ok()
 }
 
-async fn eat(user: &User, key: &str, code: &str, grams: f64) -> Answer {
+pub async fn eat(user: &User, key: &str, code: &str, grams: f64) -> Answer {
     let items = json!([{ "code": code, "grams": grams }]);
     let entry = json!({ "key": key, "date": DAY, "time": "12:00", "items": items });
     user.post("/api/entries", entry).await
 }
 
-fn food(name: &str, fat: f64, codes: &[&str]) -> Value {
+pub fn food(name: &str, fat: f64, codes: &[&str]) -> Value {
     json!({ "name": name, "flags": [], "codes": codes,
             "per_100": { "kcal": 70, "protein": 4, "carbs": 5, "fat": fat } })
 }
@@ -295,24 +295,30 @@ async fn every_failure_says_which_it_is() {
     let elsewhere = world.products.url.replace("127.0.0.1", "localhost");
     let elsewhere = format!("{elsewhere}/api/v3.6/product/{COLA}");
     world.products.set(COLA, yogurt());
-    for (say, state) in [
+    // Valid, but too large.
+    let mut huge = product("Jogurt", (150.0, "g"), [66.0, 4.1, 5.2, 3.0]);
+    huge["generic_name"] = json!("x".repeat(200 * 1024));
+    let eva = world.user(&admin, "eva").await;
+    let users = [&admin, &eva];
+    for (at, (say, state)) in [
         (Say::Silence, "unavailable"),
         (Say::Text("{\"product\": {".to_owned()), "unavailable"),
         (Say::Text("<html></html>".to_owned()), "unavailable"),
-        (
-            Say::Text(format!("{{\"product\":\"{}\"}}", "x".repeat(1024 * 1024))),
-            "unavailable",
-        ),
+        (Say::Product(huge), "unavailable"),
         (Say::Status(500), "unavailable"),
         (Say::Status(404), "unavailable"),
         (Say::Redirect(elsewhere), "unavailable"),
         (Say::Status(429), "busy"),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
         world.products.set(YOGURT, say);
-        let answer = timeout(Duration::from_secs(5), scan(&admin, YOGURT))
+        // One of them alone may not ask so often.
+        let answer = timeout(Duration::from_secs(5), scan(users[at % 2], YOGURT))
             .await
             .expect("in time");
-        assert_eq!(answer["state"], state);
+        assert_eq!(answer["state"], state, "{at}");
         assert!(answer["message"].is_string());
     }
     // They wanted fewer questions, so they get none for a while.
@@ -332,22 +338,37 @@ async fn every_failure_says_which_it_is() {
 #[tokio::test]
 async fn nobody_is_asked_too_often() {
     let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    let jan = world.user(&admin, "jan").await;
     let codes = [
         "96385074",
         "20000011",
-        "4006381333931",
-        "8590000000015",
+        COLA,
+        YOGURT,
         "0036000291452",
         "0042100005264",
         "0012000003455",
         "0012300000451",
         "0012340000053",
         "0012345000065",
+        "8590000000022",
     ];
-    for code in codes {
-        assert_eq!(scan(&admin, code).await["state"], "not_found", "{code}");
+    let state = async |user: &User, code: &str| scan(user, code).await["state"].clone();
+    // What is not known is not asked about again.
+    for _ in 0..20 {
+        assert_eq!(state(&admin, codes[0]).await, "not_found");
+        assert_eq!(state(&eva, codes[0]).await, "not_found");
     }
-    assert_eq!(scan(&admin, YOGURT).await["state"], "busy");
+    assert_eq!(world.products.questions().len(), 1);
+    for code in &codes[1..6] {
+        assert_eq!(state(&admin, code).await, "not_found", "{code}");
+    }
+    // One user cannot use up everything.
+    assert_eq!(state(&admin, codes[6]).await, "busy");
+    for code in &codes[6..10] {
+        assert_eq!(state(&eva, code).await, "not_found", "{code}");
+    }
+    assert_eq!(state(&jan, codes[10]).await, "busy");
     assert_eq!(world.products.questions().len(), 10);
 }
 
@@ -565,6 +586,190 @@ async fn flags_of_a_question_are_for_its_answer_only() {
         scan(&admin, YOGURT).await["product"]["flags"],
         json!(["cream"])
     );
+}
+
+#[tokio::test]
+async fn flags_that_the_model_guessed_are_no_answer() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    world.products.set(YOGURT, yogurt());
+    scan(&admin, YOGURT).await;
+    let correct = async |entry: &Value, flags: Value| {
+        world.fake.set(Reply::Json(json!({
+            "title": "Jogurt", "confidence": "medium", "flags": flags,
+            "items": [{ "name": "Bílý jogurt, Luční", "grams": 50, "kcal": 33, "protein": 2.1,
+                        "carbs": 2.6, "fat": 1.5, "fat_high": 1.5, "fiber": 0 }],
+        })));
+        let path = format!("/api/entries/{}/analyse", entry["id"]);
+        let sentence = json!({ "revision": entry["revision"], "correction": "jen půlka" });
+        admin.post(&path, sentence).await.ok();
+        admin.finished("entries", &entry["id"]).await
+    };
+    let last = async || {
+        let found = scan(&admin, YOGURT).await;
+        json!([found["product"]["flags"], found["product"]["flags_from"]])
+    };
+    let entry = eat(&admin, "guess-001", YOGURT, 100.0).await.ok();
+    let entry = correct(&entry, json!([])).await;
+    assert_eq!(
+        (&entry["flags"], &entry["items"][0]["code"]),
+        (&json!([]), &json!(YOGURT))
+    );
+    assert_eq!(last().await, json!([null, null]));
+    // A copy, or a page that sends back what it showed, does not make it one.
+    let id = &entry["id"];
+    let copy = json!({ "key": "guess-002", "date": DAY });
+    admin
+        .post(&format!("/api/entries/{id}/copy"), copy)
+        .await
+        .ok();
+    let mut change = entry.clone();
+    change["time"] = json!("13:00");
+    change["title"] = json!("Jogurt k obědu");
+    let path = format!("/api/entries/{id}");
+    let mut entry = admin.put(&path, change).await.ok();
+    assert_eq!(last().await, json!([null, null]));
+    // Now the user says it.
+    entry["flags"] = json!(["cream"]);
+    let entry = admin.put(&path, entry).await.ok();
+    assert_eq!(last().await, json!([["cream"], "last"]));
+    // A guess in its place is no answer, taken back it is one again.
+    let entry = correct(&entry, json!(["spicy"])).await;
+    assert_eq!(entry["flags"], json!(["spicy"]));
+    assert_eq!(last().await, json!([null, null]));
+    let undo = json!({ "revision": entry["revision"] });
+    admin
+        .post(&format!("{path}/undo-correction"), undo)
+        .await
+        .ok();
+    assert_eq!(last().await, json!([["cream"], "last"]));
+}
+
+#[tokio::test]
+async fn an_own_food_made_meanwhile_wins() {
+    let (world, admin) = World::new().await;
+    world.products.set(YOGURT, yogurt());
+    let own = food("Můj jogurt", 25.0, &[YOGURT]);
+    let mut own = own;
+    own["per_100"]["kcal"] = json!(270);
+    world.products.close();
+    let meanwhile = async {
+        world.products.asked(1).await;
+        let own = admin.post("/api/foods", own).await.ok();
+        world.products.open();
+        own
+    };
+    let (found, own) = tokio::join!(scan(&admin, YOGURT), meanwhile);
+    assert_eq!(
+        (&found["product"]["source"], &found["item"]["fat"]),
+        (&json!("own_food"), &json!(37.5))
+    );
+
+    // It is deleted before it is written.
+    admin.delete(&format!("/api/foods/{}", own["id"])).await;
+    let write = async |source: Option<&str>| {
+        let mut item = json!({ "code": YOGURT, "grams": 100 });
+        if let Some(source) = source {
+            item["source"] = json!(source);
+        }
+        let entry = json!({ "key": "gone-0001", "date": DAY, "items": [item] });
+        admin.post("/api/entries", entry).await
+    };
+    let refused = write(Some("own_food")).await;
+    assert_eq!(refused.status, 409);
+    let body = refused.json();
+    assert_eq!(body["code"], "other_product");
+    assert_eq!(
+        (&body["item"]["source"], &body["item"]["fat"]),
+        (&json!("open_food_facts"), &json!(3.0))
+    );
+    let day = admin.get(&format!("/api/days/{DAY}")).await.ok();
+    assert_eq!(day["entries"], json!([]));
+    let written = write(body["item"]["source"].as_str()).await.ok();
+    assert_eq!(written["items"][0], body["item"]);
+    // Repeated, it is the same whatever the code stands for.
+    assert_eq!(write(Some("own_food")).await.ok()["id"], written["id"]);
+    assert_eq!(write(None).await.ok()["id"], written["id"]);
+}
+
+#[tokio::test]
+async fn a_known_product_does_not_wait_for_a_silent_server() {
+    let (world, admin) = World::new().await;
+    world.products.set(YOGURT, yogurt());
+    scan(&admin, YOGURT).await;
+    let database = Connection::open(world.database()).expect("the database");
+    let sql = "UPDATE product SET fetched = fetched - ?1, checked = checked - ?1";
+    database.execute(sql, [40 * 24 * 3600]).expect("older");
+    world.products.set(YOGURT, Say::Silence);
+    let found = timeout(Duration::from_secs(4), scan(&admin, YOGURT)).await;
+    assert_eq!(found.expect("in time")["product"]["per_100"]["fat"], 3.0);
+    assert_eq!(world.products.questions().len(), 2);
+    // Another time, not at once.
+    let found = timeout(Duration::from_secs(1), scan(&admin, YOGURT)).await;
+    assert_eq!(found.expect("at once")["state"], "found");
+    assert_eq!(world.products.questions().len(), 2);
+}
+
+#[tokio::test]
+async fn a_renamed_drink_is_still_in_millilitres() {
+    let (world, admin) = World::new().await;
+    let cream = product("Smetana", (200.0, "ml"), [206.0, 2.5, 4.0, 20.0]);
+    world.products.set(COLA, Say::Product(cream));
+    scan(&admin, COLA).await;
+    let entry = eat(&admin, "cream-001", COLA, 50.0).await.ok();
+    let path = format!("/api/entries/{}", entry["id"]);
+    let plain = |name: &str| {
+        let mut item = entry["items"][0].clone();
+        let fields = item.as_object_mut().expect("an item");
+        for field in ["unit", "source", "code"] {
+            fields.remove(field);
+        }
+        item["name"] = json!(name);
+        item
+    };
+    let put = async |revision: &Value, items: Value| {
+        let change = json!({ "revision": revision, "date": DAY, "time": "12:00", "title": "Káva",
+                             "flags": null, "items": items });
+        admin.put(&path, change).await.ok()
+    };
+    let changed = put(&entry["revision"], json!([plain("Smetana do kávy")])).await;
+    assert_eq!(changed["items"][0]["unit"], "ml");
+    assert_eq!(changed["items"][0].get("source"), None);
+    // Two of one name, one of them weighed.
+    let mut weighed = plain("Smetana do kávy");
+    weighed["unit"] = json!("g");
+    let both = json!([plain("Smetana do kávy"), weighed]);
+    let changed = put(&changed["revision"], both).await;
+    let both = json!([plain("Smetana do kávy"), plain("Smetana do kávy")]);
+    let changed = put(&changed["revision"], both).await;
+    let units = [0, 1].map(|at| changed["items"][at].get("unit").cloned());
+    assert_eq!(units, [Some(json!("ml")), None]);
+
+    // The model may rename it too.
+    world.fake.set(Reply::Json(json!({
+        "title": "Káva", "confidence": "medium", "flags": [],
+        "items": [{ "name": "smetana ke šlehání", "grams": 50, "kcal": 165, "protein": 1, "carbs": 1.5,
+                    "fat": 17, "fat_high": 17, "fiber": 0 }],
+    })));
+    let sentence = json!({ "revision": changed["revision"], "correction": "byla ke šlehání" });
+    admin.post(&format!("{path}/analyse"), sentence).await.ok();
+    let corrected = admin.finished("entries", &entry["id"]).await;
+    assert_eq!(corrected["items"][0]["unit"], "ml");
+}
+
+#[tokio::test]
+async fn a_crumb_vouches_for_nothing() {
+    let (world, admin) = World::new().await;
+    world.products.set(YOGURT, yogurt());
+    scan(&admin, YOGURT).await;
+    let crumb = eat(&admin, "crumb-001", YOGURT, 0.5).await.ok();
+    assert_eq!(crumb["items"][0]["source"], "open_food_facts");
+    let mut claimed = item("Bílý jogurt, Luční", 200.0, 500.0, 41.0);
+    claimed["source"] = json!("open_food_facts");
+    claimed["code"] = json!(YOGURT);
+    let entry = json!({ "key": "crumb-002", "date": DAY, "items": [claimed] });
+    let entry = admin.post("/api/entries", entry).await.ok();
+    assert_eq!(entry["items"][0].get("source"), None);
 }
 
 #[tokio::test]

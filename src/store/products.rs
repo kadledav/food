@@ -31,7 +31,7 @@ pub struct StoredProduct {
 #[serde(rename_all = "snake_case")]
 pub enum FlagsFrom {
     OwnFood,
-    /// The last entry with nothing but this.
+    /// The user, in the last entry with nothing but this.
     Last,
 }
 
@@ -123,7 +123,7 @@ impl Store {
             .db
             .prepare_cached(
                 "SELECT flags FROM item JOIN entry ON id = entry_id
-                 WHERE code = ?2 AND user_id = ?1 AND flags <> 'null'
+                 WHERE code = ?2 AND user_id = ?1 AND flags_said
                     AND (SELECT count(*) FROM item WHERE entry_id = id) = 1
                  ORDER BY date DESC, time DESC, id DESC LIMIT 1",
             )?
@@ -168,7 +168,7 @@ impl Store {
     pub(super) fn with_true_source(&self, user: i64, item: Item) -> Result<Item, AppError> {
         let is_same = |other: &Item| {
             (other.unit, other.source, &other.code) == (item.unit, item.source, &item.code)
-                && item.is_same_food_as(other)
+                && item.is_surely_as(other)
         };
         let is_true = match (&item.source, &item.code) {
             (None, None) => return Ok(item),

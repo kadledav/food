@@ -16,6 +16,8 @@ pub struct BeforeCorrection {
     pub title: String,
     pub items: Vec<Item>,
     flags: Option<Flags>,
+    #[serde(default)]
+    flags_said: bool,
     confidence: Option<Confidence>,
     portion: f64,
     proposals: Vec<Proposal>,
@@ -49,8 +51,10 @@ impl Store {
         let flags = meal.flags.as_ref().or(old.flags.as_ref());
         // The model does not know where the values came from.
         let mut meal = meal.clone();
-        for item in &mut meal.items {
-            item.unit = Item::unit_among(&old.items, &item.name);
+        let new: Vec<_> = meal.items.iter().map(|item| (item, None)).collect();
+        let units = Item::units_among(&old.items, &new);
+        for (item, unit) in meal.items.iter_mut().zip(units) {
+            item.unit = unit.unwrap_or_default();
             item.inherit_source(&old.items);
         }
         self.set_estimate(old.id, &meal, flags, old.label.as_ref())?;
@@ -60,6 +64,7 @@ impl Store {
             title: old.title,
             items: old.items,
             flags: old.flags,
+            flags_said: old.flags_said,
             confidence: old.confidence,
             portion: old.portion,
             proposals: old.proposals,
@@ -102,6 +107,7 @@ impl Store {
             ],
             |row| row.get(0),
         )?;
+        self.set_flags_said(id, before.flags_said)?;
         self.set_items(id, &before.items)?;
         self.set_portion(id, before.portion)?;
         self.set_proposals(id, &before.proposals)?;

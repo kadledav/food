@@ -5,6 +5,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
+use crate::nutrition::Item;
 use crate::text::decimal;
 
 #[derive(Debug, thiserror::Error)]
@@ -28,6 +29,10 @@ pub enum AppError {
     /// with `sure`.
     #[error("{message}")]
     Doubt { code: &'static str, message: String },
+    /// A barcode stands for something else than the page showed; what would be
+    /// written now.
+    #[error("kód teď znamená {}", .0.name)]
+    OtherProduct(Box<Item>),
     /// The weight of a day is not the one that the page knew; the stored one
     /// in kg.
     #[error("váha toho dne se mezitím změnila")]
@@ -79,6 +84,14 @@ impl IntoResponse for AppError {
             Self::Invalid(message) => (StatusCode::UNPROCESSABLE_ENTITY, message.clone()),
             Self::Doubt { message, .. } => (StatusCode::CONFLICT, message.clone()),
             Self::Conflict(message) => (StatusCode::CONFLICT, message.clone()),
+            Self::OtherProduct(item) => (
+                StatusCode::CONFLICT,
+                format!(
+                    "Kód mezitím znamená něco jiného: {}, až {} g tuku. Zkontroluj to.",
+                    item.name,
+                    decimal(item.values.fat_high)
+                ),
+            ),
             Self::WeightChanged(stored) => (
                 StatusCode::CONFLICT,
                 stored.map_or_else(
@@ -107,6 +120,9 @@ impl IntoResponse for AppError {
         let body = match &self {
             Self::OtherUser => json!({ "message": message, "code": "other_user" }),
             Self::Doubt { code, .. } => json!({ "message": message, "code": code }),
+            Self::OtherProduct(item) => {
+                json!({ "message": message, "code": "other_product", "item": item })
+            }
             Self::WeightChanged(stored) => {
                 json!({ "message": message, "code": "weight_changed", "stored": stored })
             }

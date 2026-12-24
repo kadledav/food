@@ -45,6 +45,8 @@ pub enum Cause {
     Day,
     Flags,
     UnknownFlags,
+    /// Values that somebody may have typed in wrongly.
+    Doubt,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -59,6 +61,17 @@ pub struct Verdict {
     pub portion: Option<f64>,
     /// `None` when it was the first at its meal.
     pub meal_so_far: Option<MealSoFar>,
+}
+
+impl Verdict {
+    /// The same about values that may be wrong: never that it is fine.
+    pub fn doubted(mut self) -> Self {
+        let why = "Některé hodnoty jsou pochybné, zkontroluj je podle obalu.";
+        self.reason = format!("{} {why}", self.reason);
+        self.level = self.level.max(Level::Careful);
+        self.causes.push(Cause::Doubt);
+        self
+    }
 }
 
 /// Fat of what was already eaten at the same meal of the day: soup before the

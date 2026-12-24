@@ -7,6 +7,7 @@ mod analyses;
 mod barcodes;
 mod corrections;
 mod diary;
+mod doubts;
 mod first_run;
 mod keys;
 mod meals;

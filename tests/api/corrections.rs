@@ -397,3 +397,37 @@ async fn an_undo_brings_the_question_back_but_nothing_refused() {
     assert_eq!(back["proposals"], json!([]));
     assert_eq!(back["items"], entry["items"]);
 }
+
+#[tokio::test]
+async fn millilitres_are_never_mixed_with_grams() {
+    let (world, admin) = World::new().await;
+    // An own food for 100 ml is not offered for grams.
+    let per_100 = json!({ "kcal": 240, "protein": 8, "carbs": 50, "fat": 14, "fiber": 3 });
+    let mut own = json!({ "name": "Chléb", "per_100": per_100, "flags": [], "unit": "ml" });
+    let own = {
+        let made = admin.post("/api/foods", own.clone()).await.ok();
+        own["revision"] = made["revision"].clone();
+        own["unit"] = json!("g");
+        (format!("/api/foods/{}", made["id"]), own)
+    };
+    let entry = estimate(&world, &admin, "units-0001", bread("Chléb", 100.0)).await;
+    assert_eq!(entry["proposals"], json!([]));
+    admin.put(&own.0, own.1).await.ok();
+    let mut entry = estimate(&world, &admin, "units-0002", bread("Chléb", 100.0)).await;
+    assert_eq!(entry["proposals"][0]["source"], "food");
+    // Now they are millilitres, and the proposal was for grams.
+    entry["items"][0]["unit"] = json!("ml");
+    let entry = change(&admin, &entry).await;
+    assert_eq!(
+        (&entry["items"][0]["unit"], &entry["proposals"]),
+        (&json!("ml"), &json!([]))
+    );
+
+    // Values for 100 ml are not remembered as if they were for 100 g.
+    let mut entry = estimate(&world, &admin, "units-0003", bread("Kaše", 100.0)).await;
+    entry["items"][0]["unit"] = json!("ml");
+    entry["items"][0]["fat"] = json!(20.0);
+    entry["items"][0]["fat_high"] = json!(20.0);
+    change(&admin, &entry).await;
+    assert_eq!(admin.get("/api/corrections").await.ok(), json!([]));
+}
