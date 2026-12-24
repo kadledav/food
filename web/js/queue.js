@@ -21,7 +21,7 @@
 // `code` names a refusal (`gone`: what it needs was deleted, so another try is
 // of no use), `instead` what the server has then, `tried` that the server may
 // already have it, `slow` that it is being sent for too long, `kept` that the
-// phone has stored it. The pictures are ArrayBuffers, which every Safari can
+// phone has stored it, `turn` grows each time it is kept. The pictures are ArrayBuffers, which every Safari can
 // store. A draft of the kind `hand` {content} is never sent: its screen makes
 // the entry with its key.
 
@@ -153,17 +153,25 @@ let isLeaving = false;
 addEventListener('pagehide', () => { isLeaving = true; });
 addEventListener('pageshow', () => { isLeaving = false; });
 
-/** Resolves to false when the phone could not store it: then it lives only in this page. */
+/** The states in which the person still writes something. */
+const WRITTEN = ['draft', 'answered'];
+
+/**
+ * Resolves to false when the phone could not store it: then it lives only in
+ * this page. The copy for a page that is going away exists only as long as
+ * nothing else has happened to the job since: whatever is kept, sent or dropped
+ * later forgets it at once, whether the database answers or not.
+ */
 async function keep(job) {
-  job.kept = false;
+  const turn = Math.max(job.turn ?? 0, jobs.get(job.key)?.turn ?? 0) + 1;
+  Object.assign(job, { kept: false, turn });
   jobs.set(job.key, job);
-  const isLast = isLeaving;
-  if (isLast) storeLeaving(stored(job));
+  if (isLeaving && WRITTEN.includes(job.state)) storeLeaving(stored(job));
+  else forgetLeaving(job.key);
   try {
     await storeJob(stored(job));
     job.kept = true;
-    // The page made it after all, or it has come back.
-    if (isLast && jobs.get(job.key) === job) forgetLeaving(job.key);
+    if (jobs.get(job.key)?.turn === turn) forgetLeaving(job.key);
     return true;
   } catch {
     return false;

@@ -166,7 +166,7 @@ export async function mendEntry({ key, guard }) {
   const when = whenChoice(meal.moment);
   return editor({
     heading: 'Upravit jídlo',
-    intro: meal.guessed && h('p', { class: 'hint' }, 'Hodnoty jsou za celé jídlo. Kolik gramů to bylo, se už neví, 100 g je jen odhad.'),
+    intro: meal.guessed && h('p', { class: 'hint' }, 'Hodnoty jsou za celé jídlo. Kolik gramů to bylo, se už neví, doplň to aspoň odhadem.'),
     food: meal,
     more: when.element,
     back: dayAddress(meal.moment.date),
