@@ -71,11 +71,12 @@ await test('a small code: only a line, and nothing moves under the finger', asyn
  * photo and no form any more, which could write it again; 'form' or 'product' is
  * something to tap, and nothing is written. Never an empty day, never both.
  */
-const outcome = async (about) => {
-  // Longer than all that a tap has started: what comes late must not change it.
-  await sleep(900);
+const outcome = async (about, late = 500) => {
+  // What comes late must not change it.
+  await sleep(late);
   return until(async () => {
     await settled();
+    assert.equal(await page.locator('.capture [aria-busy]').count(), 0, `${about}: still busy`);
     const all = await entries();
     const [form, product] = [await page.locator('.capture').count(), await page.locator('.product .advice').count()];
     assert.ok(all.length <= 1, `${about}: ${all.length} entries`);
@@ -87,7 +88,11 @@ const outcome = async (about) => {
 };
 
 await test('a tap on Zapsat at every step of the way to the product', async () => {
-  /** The steps are what a slow phone makes long: each time something is stored, and the change of the address. */
+  /**
+   * The steps are what a slow phone makes long: each time something is stored,
+   * before and after it, and the change of the address. Storing takes long here,
+   * so that what else goes on meanwhile overtakes it.
+   */
   const tapAt = (step) => page.evaluate((wanted) => {
     window.steps = 0;
     window.tapped = false;
@@ -104,9 +109,18 @@ await test('a tap on Zapsat at every step of the way to the product', async () =
     IDBObjectStore.prototype.put = function (...values) {
       const request = put.apply(this, values);
       reached();
-      request.addEventListener('success', () => setTimeout(reached));
       return request;
     };
+    const { set } = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, 'oncomplete');
+    Object.defineProperty(IDBTransaction.prototype, 'oncomplete', {
+      set(then) {
+        set.call(this, (event) => setTimeout(() => {
+          if (this.mode === 'readwrite') reached();
+          then(event);
+          if (this.mode === 'readwrite') setTimeout(reached);
+        }, 300));
+      },
+    });
     addEventListener('hashchange', reached);
   }, step);
   const after = [];
@@ -116,7 +130,7 @@ await test('a tap on Zapsat at every step of the way to the product', async () =
     await pickPhoto(slantedPhoto(BISCUITS, 0.45));
     await until(async () => assert.ok(await page.evaluate(() => window.tapped) || (await page.locator('.advice').count()) > 0));
     if (!await page.evaluate(() => window.tapped)) break;
-    after.push(await outcome(`step ${step}`));
+    after.push(await outcome(`step ${step}`, 2500));
   }
   // The first tap comes before the product is on its way.
   assert.equal(after[0], 'written');
