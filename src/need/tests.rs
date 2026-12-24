@@ -1,5 +1,6 @@
 use super::*;
 use crate::dice::Dice;
+use crate::target::{Activity, Pace};
 
 const START: Date = Date::constant(2026, 1, 1);
 /// Rests on about 1500 kcal and needs 2080 at 80 kg.
@@ -23,7 +24,7 @@ fn written(number: i32, kcal: f64) -> DayValues {
         },
         missing: 0,
         known: true,
-        kinds: 3,
+        main_meals: 3,
     }
 }
 
@@ -41,10 +42,13 @@ fn weeks(kcal: f64, kg: f64, per_week: f64) -> Evidence {
     Evidence::new(&days, &weights.collect::<Vec<_>>(), day(56), 0.0)
 }
 
-/// Under this a day has far too little.
-fn low_for(profile: &Profile, kg: f64) -> f64 {
+/// Under this a day has far too little; the summary shows none.
+fn low_for(profile: &Profile, kg: f64) -> Little {
     let usual = profile.usual_need(Some(kg), day(56)).expect("a need");
-    (usual * 2.0 / 3.0).max(800.0).round()
+    Little {
+        under: (usual * 2.0 / 3.0).max(800.0).round(),
+        in_summary: false,
+    }
 }
 
 /// How much more is proposed, for `kg` on the last day.
@@ -73,7 +77,7 @@ fn what_is_shown_is_what_accepting_gives() {
             &weeks(kcal, 80.0, per_week),
             &loses,
             Some(80.3),
-            1300.0,
+            low_for(&loses, 80.3),
             day(56),
         );
         let shown = shown.expect("a proposal");
@@ -203,7 +207,8 @@ fn the_numbers_of_a_proposal_agree() {
         let goal = ["lose", "keep", "gain"][dice.below(3)];
         let kg = 50.0 + 45.0 * dice.share();
         let mut person = profile(&LOSES.replace("lose", goal));
-        person.pace = [crate::target::Pace::Quarter, crate::target::Pace::Half][dice.below(2)];
+        person.pace = [Pace::Quarter, Pace::Half][dice.below(2)];
+        person.activity = Some([Activity::Sedentary, Activity::Light][dice.below(2)]);
         person.adjustment_kcal = 400.0 * (dice.share() - 0.5);
         person.target_weight_kg = (dice.below(2) == 0).then_some(kg + dice.share() - 0.5);
         let evidence = Evidence {
@@ -219,6 +224,9 @@ fn the_numbers_of_a_proposal_agree() {
         let body = person.body(Some(kg), day(56)).expect("a body");
         let told = format!("{found:?} {person:?} {kg}");
         let by_the_need = found.need + body.wanted_change();
+        if found.bound == Some(Bound::TooLittle) {
+            assert!(found.kcal > by_the_need - 11.0, "{told}");
+        }
         if found.bound.is_none() || found.bound == Some(Bound::TargetWeight) {
             assert!((found.kcal - by_the_need).abs() <= 11.0, "{told}");
         }
@@ -227,12 +235,18 @@ fn the_numbers_of_a_proposal_agree() {
         let (way, whole) = (found.kcal - found.present, found.wanted - found.present);
         assert!(way * whole > 0.0 && way.abs() <= whole.abs(), "{told}");
         if found.kcal < found.present {
-            assert!(found.kcal >= low, "{told}");
+            assert!(found.kcal >= low.under * ABOVE_LOW, "{told}");
             assert!(found.need >= body.energy(0.0).least - 5.0, "{told}");
         }
         *seen.entry(format!("{:?}", found.bound)).or_insert(0) += 1;
     }
-    for bound in ["None", "Some(Step)", "Some(Resting)", "Some(TargetWeight)"] {
+    for bound in [
+        "None",
+        "Some(Step)",
+        "Some(Resting)",
+        "Some(TargetWeight)",
+        "Some(TooLittle)",
+    ] {
         assert!(
             seen.get(bound).is_some_and(|count| *count > 5),
             "{bound}: {seen:?}"
@@ -262,6 +276,17 @@ struct Lived {
     right: f64,
 }
 
+/// Were there so many small days in the last finished week that its summary
+/// says to eat more?
+fn in_summary(days: &[DayValues], today: Date, little: f64) -> bool {
+    let monday = today.saturating_sub(i32::from(today.weekday().to_monday_zero_offset()).days());
+    let week = monday.saturating_sub(7.days())..monday;
+    let low = days
+        .iter()
+        .filter(|day| week.contains(&day.date) && day.values.kcal < little);
+    low.count() >= 3
+}
+
 /// Eats what the target says for 240 days, needs `factor` of the usual need
 /// and accepts whatever is proposed.
 fn live(seed: u64, factor: f64, weigh_every: i32, holes: Holes) -> Lived {
@@ -281,13 +306,14 @@ fn live(seed: u64, factor: f64, weigh_every: i32, holes: Holes) -> Lived {
             let first = from.max(n - DAYS);
             let since = weights.partition_point(|weight| weight.date < day(first));
             let (days, weights) = (&days[first as usize..], &weights[since..]);
-            let low = low_for(&profile, kg);
+            let mut low = low_for(&profile, kg);
+            low.in_summary = in_summary(days, day(n), low.under);
             let all = Evidence::new(days, weights, day(n), 0.0);
             let by_all = propose(&all, &profile, Some(kg), low, day(n));
             less_by_all += usize::from(by_all.is_ok_and(|p| p.kcal < p.present));
             if let Ok(proposal) = decide(days, weights, &profile, Some(kg), low, day(n)).1 {
                 let is_less = proposal.kcal < proposal.present;
-                assert!(!(is_less && was_low(days, day(first), low)));
+                assert!(!(is_less && low.is_told(days, day(first))));
                 less += usize::from(is_less);
                 profile.set_energy(Some(kg), day(n), proposal.kcal);
                 accepted += 1;
@@ -419,4 +445,75 @@ fn a_target_fits_only_when_it_is_known() {
         assert!(found[0][0] < 0.02, "too early to tell");
         assert!(above < 400 || found[1][0] < 0.06);
     }
+}
+
+#[test]
+fn nothing_less_is_proposed_next_to_small_days_in_the_summary() {
+    let loses = profile(LOSES);
+    // The 56 days end on Wednesday the 25th; the last week is that from the
+    // 16th to the 22nd. Three small days in it, none next to another.
+    let kcal = |n: i32| {
+        if [47, 49, 51].contains(&n) {
+            1300.0
+        } else {
+            1650.0
+        }
+    };
+    let days: Vec<_> = (0..56).map(|n| written(n, kcal(n))).collect();
+    let weights: Vec<_> = (0..56).map(|n| weighed(n, 80.0)).collect();
+    let mut low = low_for(&loses, 80.0);
+    let decided = |low| decide(&days, &weights, &loses, Some(80.0), low, day(56)).1;
+    assert!(!was_low(&days, day(0), low.under), "no row of them");
+    assert!(decided(low).is_ok_and(|less| less.kcal < less.present));
+    low.in_summary = in_summary(&days, day(56), low.under);
+    assert!(low.in_summary);
+    assert_eq!(decided(low), Err(Code::NotLess));
+}
+
+#[test]
+fn a_lower_target_keeps_away_from_too_little() {
+    // Needs about 2950 kcal by the profile, so far too little is much.
+    let mut loses = profile(&LOSES.replace("light", "very_high"));
+    loses.pace = Pace::Half;
+    let kg = 88.6;
+    let low = low_for(&loses, kg);
+    let least = low.least_target();
+    assert!((1950.0..1980.0).contains(&low.under), "{low:?}");
+    let by = |target: f64| {
+        let mut person = loses.clone();
+        person.set_energy(Some(kg), day(56), target);
+        // Eats to the target and does not lose at all.
+        let evidence = weeks(target, kg, 0.0);
+        propose(&evidence, &person, Some(kg), low, day(56))
+    };
+    let whole = by(2500.0).expect("a proposal");
+    assert_eq!((whole.kcal, whole.bound), (2350.0, Some(Bound::Step)));
+    assert_eq!(whole.wanted, least);
+    let smaller = by(least + 60.0).expect("a proposal");
+    assert_eq!(
+        (smaller.kcal, smaller.bound),
+        (least, Some(Bound::TooLittle))
+    );
+    assert_eq!(by(least + 40.0), Err(Code::NotLess));
+    assert_eq!(by(least - 60.0), Err(Code::NotLess));
+}
+
+#[test]
+fn who_keeps_to_a_lower_target_is_not_told_to_eat_more() {
+    // Two weeks of days around the lowest target that is ever proposed.
+    let told = |above: f64, under: f64| {
+        let mut dice = Dice::new(7);
+        let people = 2000;
+        let warned = (0..people).filter(|_| {
+            let days: Vec<_> = (0..14)
+                .map(|n| written(n, under * above + 200.0 * dice.normal()))
+                .collect();
+            was_low(&days, day(0), under)
+        });
+        warned.count() as f64 / f64::from(people)
+    };
+    for under in [1250.0, 1600.0, 1970.0] {
+        assert!(told(ABOVE_LOW, under) < 0.07, "{under}");
+    }
+    assert!(told(1.03, 1250.0) > 0.4);
 }

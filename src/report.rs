@@ -20,6 +20,10 @@ const MAX_TROUBLES: usize = 200;
 /// Before one trouble.
 const MAX_MEALS: usize = 10;
 const FATTIEST: usize = 10;
+/// A meal is fatty with more than this part of its limit, or without the diet
+/// with more than so many grams: about a quarter of the fat of a day.
+const FATTY_SHARE: f64 = 0.5;
+const FATTY: f64 = 15.0;
 
 #[derive(Debug, Serialize)]
 pub struct Report {
@@ -62,6 +66,8 @@ struct Day {
     /// Over; today is only listed.
     finished: bool,
     complete: bool,
+    /// Complete, but with so little energy that something is likely missing.
+    low: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -141,6 +147,7 @@ pub fn report(
                 kcal: day.values.kcal,
                 finished: is_finished(day, today),
                 complete: is_complete(day, today),
+                low: is_complete(day, today) && day.values.kcal < allowance.low_energy(),
             })
             .collect(),
     };
@@ -168,7 +175,10 @@ pub fn report(
         }
     });
     let troubles = troubles.collect();
-    meals.retain(|meal| meal.when.date() >= from);
+    let fatty = allowance
+        .limits
+        .map_or(FATTY, |limits| limits.meal * FATTY_SHARE);
+    meals.retain(|meal| meal.when.date() >= from && allowance.fat_of(&meal.values) > fatty);
     // Stable: of the same fat the earlier one is first.
     meals.sort_by(|a, b| {
         allowance

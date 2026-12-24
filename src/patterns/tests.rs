@@ -237,7 +237,8 @@ fn what_is_eaten_only_with_the_cheese_goes_with_it() {
         meals.push(eaten(day.into(), day, 18, title, items, 5.0));
     }
     let found = find(meals, came);
-    assert_eq!(listed(&found), [CHEESE, CHEESE, "tatarka"]);
+    // The sauce would only say the same as the cheese once more.
+    assert_eq!(listed(&found), [CHEESE]);
     let expected = Compared {
         count: Count {
             times: 9,
@@ -327,7 +328,7 @@ fn what_was_not_marked_is_not_blamed() {
         meals.push(main);
     }
     let found = find(meals, []);
-    assert_eq!(listed(&found), ["Pečeně", "Pečeně"]);
+    assert_eq!(listed(&found), ["Pečeně"]);
 }
 
 /// Dinners of `days` days and a trouble at nine after each that `ails`.
@@ -356,7 +357,7 @@ fn food_of_every_other_day_is_found() {
     };
     for days in [60, 84] {
         let found = dinners(days, schnitzel, every_other);
-        assert_eq!(listed(&found), ["Řízek", "Řízek", "fat"], "{days}");
+        assert_eq!(listed(&found), ["Řízek", "fat"], "{days}");
         let half = Count {
             times: days as u32 / 2,
             before: days as u32 / 2,
@@ -399,7 +400,7 @@ fn it_is_found_also_among_other_troubles() {
             (name.to_owned(), if rich { 30.0 } else { 6.0 })
         };
         let found = dinners(90, dinner, |day| ails[day as usize]);
-        listed(&found) == ["Řízek", "Řízek", "fat"]
+        listed(&found) == ["Řízek", "fat"]
     });
     assert!(found.count() >= 48);
 }
@@ -415,11 +416,10 @@ fn what_is_eaten_always_is_told_apart() {
     let always = &found.always;
     assert!(always.fat);
     assert_eq!(names(&always.meals), ["Řízek"]);
-    let mut items = names(&always.items);
-    items.sort();
-    assert_eq!(items, ["chléb", "Řízek"]);
+    // The bread is in no other meal than the schnitzel.
+    assert!(always.items.is_empty());
     assert_eq!(
-        always.items[0].compared,
+        always.meals[0].compared,
         Compared {
             count: Count {
                 times: 60,
@@ -448,7 +448,7 @@ fn what_is_eaten_always_is_told_apart() {
         }
     };
     let found = dinners(60, twice, |day| day != 20 && day != 40);
-    assert_eq!(listed(&found), ["Řízek", "Řízek"]);
+    assert_eq!(listed(&found), ["Řízek"]);
     assert_eq!(names(&found.always.items), ["chléb"]);
     // Not for the fat, which needs more proof.
     assert!(found.always.fat);
@@ -487,6 +487,29 @@ fn snacks_of_two_nights_are_not_one_meal() {
         before: 1,
     };
     assert_eq!(found.all, counts);
-    // Over 15 g only together.
-    assert_eq!(found.fat.expect("the fat").over, Count::default());
+    // Over 15 g only together, so there is nothing to say about fat.
+    assert!(found.fat.is_none());
+}
+
+#[test]
+fn an_ingredient_of_other_meals_too_is_told_with_the_dish() {
+    // Mayonnaise in a salad and in a sandwich, trouble after both.
+    let mut meals = Vec::new();
+    let mut came = Vec::new();
+    for day in 0..60 {
+        let (title, items): (_, &[_]) = match day % 10 {
+            0 => ("Salát", &["majonéza", "brambory"]),
+            5 => ("Sendvič", &["majonéza", "toast"]),
+            _ => (DINNERS[day as usize % 6], &["chléb"]),
+        };
+        if day % 5 == 0 {
+            came.push(day as usize * 24 + 20);
+        }
+        meals.push(eaten(day.into(), day, 18, title, items, 5.0));
+    }
+    let found = find(meals, came);
+    let mut names = listed(&found);
+    names.sort();
+    assert_eq!(names, ["Salát", "Sendvič", "majonéza"]);
+    assert_eq!(found.items[0].compared.count.times, 12);
 }

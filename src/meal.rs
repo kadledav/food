@@ -78,6 +78,9 @@ impl TryFrom<String> for Clock {
 }
 
 impl Meal {
+    /// Those that make a day; the others are snacks.
+    pub const MAIN: [Self; 3] = [Self::Breakfast, Self::Lunch, Self::Dinner];
+
     /// What people usually eat at this time.
     pub fn usual_at(clock: Clock) -> Self {
         match clock.minutes {

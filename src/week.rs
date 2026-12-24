@@ -11,7 +11,7 @@ use crate::nutrition::{Values, tenths};
 use crate::store::{DayValues, Store};
 
 const DAYS: i32 = 7;
-/// Fewer low days in a row may be a busy weekend.
+/// Fewer days with far too little energy may be a busy weekend.
 const LOW_DAYS: usize = 3;
 
 #[derive(Debug, Serialize)]
@@ -81,6 +81,11 @@ fn first_day(to: Date) -> Date {
     to.saturating_sub((DAYS - 1).days())
 }
 
+/// Are so many days with far too little energy in a week more than chance?
+pub fn are_many(low_days: usize) -> bool {
+    low_days >= LOW_DAYS
+}
+
 /// Did the notice about too little food, `low_days`, hold on any of `days`
 /// from `since` on? `days` are in their order.
 pub fn was_low(days: &[DayValues], since: Date, little: f64) -> bool {
@@ -103,7 +108,7 @@ fn low_days(days: &[DayValues], little: f64) -> usize {
             low += 1;
         }
     }
-    if low >= LOW_DAYS { low } else { 0 }
+    if are_many(low) { low } else { 0 }
 }
 
 #[cfg(test)]
@@ -119,7 +124,7 @@ mod tests {
             },
             missing: 0,
             known: true,
-            kinds: 3,
+            main_meals: 3,
         }
     }
 
@@ -161,7 +166,7 @@ mod tests {
         };
         // Nothing on the 5th, one meal on the 4th.
         let one_meal = DayValues {
-            kinds: 1,
+            main_meals: 1,
             ..day(4, 400.0)
         };
         let row = [day(2, 900.0), one_meal, unknown(6, 300.0), day(7, 900.0)];

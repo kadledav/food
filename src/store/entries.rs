@@ -120,9 +120,9 @@ pub struct DayValues {
     /// Is there any entry with values?
     #[serde(skip)]
     pub known: bool,
-    /// How many kinds of meal the entries are of.
+    /// How many of `Meal::MAIN` have an entry.
     #[serde(skip)]
-    pub kinds: u32,
+    pub main_meals: u32,
 }
 
 /// Meals of one title and the fat they brought.
@@ -812,25 +812,29 @@ impl Store {
 
     /// Only days with an entry.
     pub fn days(&self, user: i64, from: Date, to: Date) -> Result<Vec<DayValues>, AppError> {
+        let [breakfast, lunch, dinner] = Meal::MAIN.map(Word);
         // An entry without items has one row, with no item in it.
         let days = self
             .db
             .prepare_cached(
                 "SELECT date, total(kcal), total(protein), total(carbs), total(fat),
                     total(fat_high), total(fiber), sum(entry_id IS NULL), count(entry_id) > 0,
-                    count(DISTINCT meal)
+                    count(DISTINCT CASE WHEN meal IN (?4, ?5, ?6) THEN meal END)
                  FROM entry LEFT JOIN item ON entry_id = id
                  WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date ORDER BY date",
             )?
-            .query_map(params![user, Word(from), Word(to)], |row| {
-                Ok(DayValues {
-                    date: row.get::<_, Word<_>>(0)?.0,
-                    values: read_values(row, 1)?.rounded(),
-                    missing: row.get(7)?,
-                    known: row.get(8)?,
-                    kinds: row.get(9)?,
-                })
-            })?
+            .query_map(
+                params![user, Word(from), Word(to), breakfast, lunch, dinner],
+                |row| {
+                    Ok(DayValues {
+                        date: row.get::<_, Word<_>>(0)?.0,
+                        values: read_values(row, 1)?.rounded(),
+                        missing: row.get(7)?,
+                        known: row.get(8)?,
+                        main_meals: row.get(9)?,
+                    })
+                },
+            )?
             .collect::<Result<_, _>>()?;
         Ok(days)
     }
