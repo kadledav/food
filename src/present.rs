@@ -9,9 +9,9 @@ use jiff::{ToSpan, Zoned};
 /// The pages themselves let nobody write into the future of the phone.
 const BEHIND_DAYS: i32 = 7;
 
-/// Is the day further ahead than two clocks may differ?
-pub fn is_far_ahead(day: Date, today: Date) -> bool {
-    day > today.saturating_add(BEHIND_DAYS.days())
+/// The last day that may be written: two clocks differ no more.
+pub fn furthest(today: Date) -> Date {
+    today.saturating_add(BEHIND_DAYS.days())
 }
 
 /// How many minutes have really passed since a time in the time zone of the
@@ -39,15 +39,15 @@ mod tests {
     #[test]
     fn a_clock_a_week_behind_is_believed_less_than_the_phone() {
         let today = Date::constant(2027, 10, 31);
-        for (day, is_far) in [
-            (Date::constant(2027, 10, 31), false),
-            (Date::constant(2027, 11, 7), false),
-            (Date::constant(2027, 11, 8), true),
-            (Date::MAX, true),
+        for (day, may_be) in [
+            (Date::constant(2027, 10, 31), true),
+            (Date::constant(2027, 11, 7), true),
+            (Date::constant(2027, 11, 8), false),
+            (Date::MAX, false),
         ] {
-            assert_eq!(is_far_ahead(day, today), is_far, "{day}");
+            assert_eq!(day <= furthest(today), may_be, "{day}");
         }
-        assert!(!is_far_ahead(Date::MAX, Date::MAX));
+        assert_eq!(furthest(Date::MAX), Date::MAX);
     }
 
     #[test]

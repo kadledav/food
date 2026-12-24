@@ -151,9 +151,9 @@ export async function editEntry({ date, id, session, guard }) {
     back: address,
     guard,
     save: async (food) => {
-      const { revision, time, meal } = shown;
+      const { time, meal } = shown;
       try {
-        await diary.change(() => rewrite(id, revision, { date, time, meal, ...food }));
+        await diary.change(() => rewrite(shown, { date, time, meal, ...food }));
       } catch (problem) {
         if (problem instanceof Changed) shown = problem.stored;
         throw problem;
@@ -201,7 +201,7 @@ export async function newEntry({ date, guard, signal, restart }) {
       await written.now();
       let entry = await api.addEntry({ key: draft.key, ...wanted });
       // An earlier try got there, with what was filled in at that time.
-      if (!holds(entry, asStored(wanted))) entry = await rewrite(entry.id, entry.revision, wanted);
+      if (!holds(entry, asStored(wanted))) entry = await rewrite(entry, wanted);
       await drop();
       forgetWritten();
       diary.add(entry);
@@ -263,11 +263,11 @@ export async function editMeal({ id, guard }) {
     guard,
     end: h('p', { class: 'entry-remove' }, h('button', { type: 'button', class: 'link danger', onclick: remove }, 'Smazat z mých jídel')),
     save: async (food) => {
-      const { revision } = meal;
+      const { revision, items } = meal;
       try {
         learnMeal(await saveOver({
           revision,
-          sent: asStored(food),
+          sent: asStored(food, items),
           save: () => api.changeMeal(id, { revision, ...food }),
           load: async () => pick(await api.meals(), id, missing),
         }));

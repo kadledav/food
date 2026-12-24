@@ -459,8 +459,9 @@ An item in an answer may have four more fields. They are missing when there is n
 Send them back as they came. The server keeps `source` and `code` only while the values are still
 those of that food (another amount is fine), so an item changed by hand is the user's own again. A
 changed entry also keeps them, and `unit`, when the page leaves them out. When an item with a `source` is only another
-amount of the stored one, the server counts its values from the package, so they may differ from the sent ones, which were
-multiplied from rounded numbers, in the last digits. Not when the food has other values by now. An estimate has only the rounded ones.
+amount of the stored one, or the `portion` of the entry times what its food has now, the server counts its values from the
+food, so they may differ from the sent ones, which were multiplied from rounded numbers. Not when the food has other values
+by now, nor when a value was changed by hand. An estimate has only the rounded ones.
 
 `flags` of the entry are what the user says about all of it. When they are `null` or
 missing, they follow from the items: from own foods, from `flags` of whole items,
@@ -919,7 +920,8 @@ meals holds for recipes, and there is one list. An own meal that is no recipe ha
 - `PUT` without `portions` keeps them; without `unknown` as in an entry. Without `cooked_grams` it keeps the weight only while the items are
   the same: with other ones nobody knows it any more, so it becomes `null`. `null` forgets it.
 - `pot_left`: how many portions are most likely left of a pot that is begun: `portions` without those
-  written today and in the 3 days before. `null` when none is begun or left, for a meal of one
+  written from it, also the ones put aside for the next days. A pot goes on while no more than 3 days are between two portions; one
+  that is finished stays so, and what is written up to the 3rd day after it was begun is not from a new one. `null` when none is begun or left, for a meal of one
   portion, and when troubles came after at least a half of all the times. The diary does not know who else ate from it, so say "by what is written".
 - **Eating**: `portion` is how many portions, 1 when neither is there, more than 0 and at most 20.
   `grams` is how much of the finished food instead, 1 to 5000 and at most 20 portions; `422` without

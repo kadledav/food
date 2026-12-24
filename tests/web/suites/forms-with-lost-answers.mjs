@@ -64,6 +64,38 @@ await test('entry editor: changed elsewhere, typed stays, second save wins', asy
   assert.equal(x.time, '13:00');
 });
 
+await test('entry editor: after a lost answer a small correction by hand is not taken for saved, another amount is', async () => {
+  const food = await api('POST', '/foods', { name: 'Smetana', flags: [], per_100: { kcal: 130, protein: 3, carbs: 4, fat: 12 } });
+  const milk = await api('POST', '/foods', { name: 'Mléko', flags: [], per_100: { kcal: 60, protein: 3.4, carbs: 4.8, fat: 3.3 } });
+  const lost = async (item, change) => {
+    const e = await addEntry(0, '00:01', 'breakfast', 'Kaše', [item]);
+    await page.goto(network.url + `/#/zaznam/${day()}/${e.id}/upravit`);
+    await settled();
+    await change();
+    network.rule('PUT', ENTRY, 'lose', 9);
+    await saveBtn().click();
+    await err(/neodpovídá/);
+    network.clear();
+    return e;
+  };
+  const fat = async ({ id }) => (await api('GET', '/entries/' + id)).totals.fat;
+  // 27 g, and the answer to the first try got lost.
+  let e = await lost({ food_id: food.id, grams: 225 }, () => page.getByLabel('Název jídla').fill('Jiná kaše'));
+  await button('Hodnoty').click();
+  await page.getByLabel('Tuky (g)').fill('27,7');
+  await saveBtn().click();
+  await err(/změnilo jinde/);
+  assert.equal(await fat(e), 27);
+  await saveBtn().click();
+  await page.waitForURL(new RegExp(`${e.id}$`));
+  assert.equal(await fat(e), 27.7);
+  // The page has 0.7 * 12.5 = 8.8, the server knows better.
+  e = await lost({ food_id: milk.id, grams: 20 }, () => page.getByLabel('Gramy').fill('250'));
+  await saveBtn().click();
+  await page.waitForURL(new RegExp(`${e.id}$`));
+  assert.equal(await fat(e), 8.3);
+});
+
 await test('new entry: lost, changed, saved once with the change', async () => {
   await page.goto(network.url + `/#/novy/${day()}`);
   await settled();

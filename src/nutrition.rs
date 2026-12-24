@@ -309,14 +309,17 @@ impl Item {
             && grams.into_iter().all(|(a, b)| near(a, b, 0.1))
     }
 
-    /// Is it only another amount of `other`, as anybody can count it from the
-    /// rounded values? Closer than `is_same_food_as`: nothing but the last
-    /// digits may differ.
+    /// Is it only another amount of `other`, as anybody counts it from the
+    /// rounded values? Much closer than `is_same_food_as`: only what was counted
+    /// is rounded, so that values written by hand are not taken for it.
     pub fn is_multiple_of(&self, other: &Self) -> bool {
+        if self.grams == 0.0 || other.grams == 0.0 {
+            return false;
+        }
         let times = self.grams / other.grams;
         let weighed = 0.05 / self.grams.min(other.grams);
         let near = |a: f64, b: f64, unit: f64| {
-            let rounding = unit / 2.0 * (times + 1.0) + b * times * weighed;
+            let rounding = unit / 2.0 + b * times * weighed;
             (a - b * times).abs() <= rounding + 1e-9
         };
         let grams = self.values.grams().into_iter().zip(other.values.grams());

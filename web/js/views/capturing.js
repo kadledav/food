@@ -61,12 +61,11 @@ export function capturing(date, analyses) {
     });
   };
   /** Making the photo ready takes a moment, and then nothing else says that something is going on. */
-  const labels = { meal: h('span', {}, 'Vyfotit'), question: h('span', {}, 'Můžu tohle?') };
+  const names = { meal: 'Vyfotit', question: 'Můžu tohle?' };
+  const labels = { meal: h('span', {}, names.meal), question: h('span', {}, names.question) };
   const busyWith = async (work, kind) => {
-    const label = labels[kind];
-    const { textContent: name } = label;
-    label.textContent = kind === 'meal' ? 'Zapisuju…' : 'Posílám…';
-    await work.finally(() => { label.textContent = name; });
+    labels[kind].textContent = kind === 'meal' ? 'Zapisuju…' : 'Posílám…';
+    await work.finally(() => { labels[kind].textContent = names[kind]; });
   };
   const text = (kind) => { captureText({ kind, date }).then(follow); };
 

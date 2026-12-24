@@ -89,4 +89,14 @@ await test('portion: twice as much of a product is counted from its package, als
   assert.equal((await api('GET', '/entries/' + e.id)).totals.fat, 4.5);
 });
 
+await test('tomorrow: two portions of a product are counted from its package', async () => {
+  const food = await api('POST', '/foods', { name: 'Tvaroh', flags: [], per_100: { kcal: 47, protein: 3.4, carbs: 4.8, fat: 1.5 } });
+  const e = await addEntry(0, '00:01', 'breakfast', 'Tvaroh', [{ food_id: food.id, grams: 150 }]);
+  await openEntry(e.id);
+  await tomorrow('dvě porce');
+  await reads(/Zapsáno na zítřek/, '.copied', 30000);
+  const [copy] = await entries(1);
+  assert.deepEqual([copy.portion, copy.totals.fat], [2, 4.5]);
+});
+
 await end();

@@ -397,7 +397,7 @@ function stripDay({ date, eaten, limit, missing }, shown, today) {
     'aria-label': `${dayName(date, today)}, ${said}`,
     'data-focus': date,
   },
-  h('span', { class: 'strip-weekday' }, date === today ? 'dnes' : date > today ? 'zítra' : shortWeekday(date)),
+  h('span', { class: 'strip-weekday' }, date === today ? 'dnes' : date === addDays(today, 1) ? 'zítra' : shortWeekday(date)),
   bar,
   h('span', { class: 'strip-number' }, dayOfMonth(date), missing > 0 && '?'));
 }
