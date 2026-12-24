@@ -697,8 +697,8 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
 | `PUT /profile` | `{revision, profile}`, the whole profile | as above |
 | `GET /weights?from=&to=` | | `[{date, kg}]` |
 | `GET /weights/trend?from=&to=` | | see below, at most 366 days |
-| `PUT /weights/{date}` | `{kg, sure?}`, one a day, the last one stays | `204`; `409` with `code: "unusual_weight"`, see below |
-| `DELETE /weights/{date}` | | `204` |
+| `PUT /weights/{date}` | `{kg, sure?, known?}`, one a day | `204`; `409` with `code`: `weight_changed` or `unusual_weight`, see below |
+| `DELETE /weights/{date}` | none or `{known?}` | `204`, also when there is none; `409` with `code: "weight_changed"` |
 | `GET /foods` | | `[Food]` by name |
 | `POST /foods` | `{name, per_100: Values, flags?}` | `Food`; `409` when the name exists |
 | `PUT /foods/{id}` | `{revision, name, per_100, flags?}` | `Food`; entries keep their values |
@@ -709,6 +709,19 @@ week since the nearest weight, at most 20 %) is not stored at once: `409` with
 `{ "message": "180 kg je o 100 kg víc než obvykle. Je to správně?", "code": "unusual_weight" }`. Nothing
 changes until the same request comes with `sure: true`. A `409` without `code` does not happen
 here.
+
+`known` is the kg that the page knew for that day when the user decided, `null` for none. It keeps
+an old request that arrives late from replacing or deleting a newer weight:
+
+- When something else is stored, nothing is written and the answer is `409` with the stored weight,
+  `null` when it was deleted: `{ "message": "Pro ten den je mezitím uložená jiná váha, 79,5 kg.",
+  "code": "weight_changed", "stored": 79.5 }`. To go on, let the user decide and send that as `known`.
+- When the day already has the `kg` that is sent (or no weight, for a delete), it is `204` without
+  any question: a request without an answer can be repeated as it was.
+- Weights are compared as they are stored, in tenths of a kilogram.
+- `weight_changed` comes before `unusual_weight`. Send the same `known` with `sure: true`: the
+  weight may change also while the user reads the question.
+- Without `known` the last request wins, whatever is stored.
 
 `Food` = `{id, revision, name, per_100: {kcal, protein, carbs, fat, fat_high, fiber},
 flags}`. `flags` is `null` until the user says which apply (`[]`: none); a food saved

@@ -32,7 +32,7 @@ pub use corrections::{Correction, Source};
 pub use entries::{Content, DayValues, Days, Eaten, Entry, FatSource, RecentItem, When};
 pub use foods::{Food, NewFood};
 pub use meals::OwnMeal;
-pub use profiles::Weight;
+pub use profiles::{KnownWeight, Weight};
 pub use queries::{Dish, Query};
 pub use troubles::{About, Trouble};
 pub use users::{Account, Credentials, Role, Session, name_key};

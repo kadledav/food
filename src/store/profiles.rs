@@ -2,7 +2,7 @@
 
 use jiff::civil::Date;
 use rusqlite::{OptionalExtension, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::Store;
 use super::columns::{Json, Word};
@@ -14,6 +14,23 @@ use crate::profile::Profile;
 pub struct Weight {
     pub date: Date,
     pub kg: f64,
+}
+
+/// The weight of a day that the page knew when the user changed it.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[serde(from = "Option<f64>")]
+pub enum KnownWeight {
+    /// The page did not say.
+    #[default]
+    Untold,
+    Nothing,
+    Kg(f64),
+}
+
+impl From<Option<f64>> for KnownWeight {
+    fn from(kg: Option<f64>) -> Self {
+        kg.map_or(Self::Nothing, Self::Kg)
+    }
 }
 
 /// What was decided about proposals of energy.
@@ -118,19 +135,62 @@ impl Store {
             .optional()?)
     }
 
-    /// One weight a day; the last one stays.
-    pub fn set_weight(&self, user: i64, date: Date, kg: f64) -> Result<(), AppError> {
+    /// One weight a day; the last one stays. `false` when a page that says what
+    /// it knew sends the one that is there already. To be run atomically.
+    pub fn set_weight(
+        &self,
+        user: i64,
+        date: Date,
+        kg: f64,
+        known: KnownWeight,
+    ) -> Result<bool, AppError> {
         if !(20.0..=400.0).contains(&kg) || !(2000..=2100).contains(&date.year()) {
             return Err(AppError::invalid("Váha musí být 20 až 400 kg."));
         }
+        let kg = tenths(kg);
+        if self.is_weight(user, date, Some(kg), known)? {
+            return Ok(false);
+        }
         self.db.execute(
             "INSERT OR REPLACE INTO weight (user_id, date, kg) VALUES (?1, ?2, ?3)",
-            params![user, Word(date), tenths(kg)],
+            params![user, Word(date), kg],
         )?;
-        Ok(())
+        Ok(true)
     }
 
-    pub fn remove_weight(&self, user: i64, date: Date) -> Result<(), AppError> {
+    /// Is the weight of the day `wanted` already? An error when it is neither
+    /// that nor what the page knew.
+    fn is_weight(
+        &self,
+        user: i64,
+        date: Date,
+        wanted: Option<f64>,
+        known: KnownWeight,
+    ) -> Result<bool, AppError> {
+        let known = match known {
+            KnownWeight::Untold => return Ok(false),
+            KnownWeight::Nothing => None,
+            KnownWeight::Kg(kg) => Some(tenths(kg)),
+        };
+        let stored: Option<f64> = self
+            .db
+            .prepare_cached("SELECT kg FROM weight WHERE user_id = ?1 AND date = ?2")?
+            .query_row(params![user, Word(date)], |row| row.get(0))
+            .optional()?;
+        if stored == wanted {
+            Ok(true)
+        } else if stored == known {
+            Ok(false)
+        } else {
+            Err(AppError::WeightChanged(stored))
+        }
+    }
+
+    /// To be run atomically.
+    pub fn remove_weight(&self, user: i64, date: Date, known: KnownWeight) -> Result<(), AppError> {
+        if self.is_weight(user, date, None, known)? {
+            return Ok(());
+        }
         self.db.execute(
             "DELETE FROM weight WHERE user_id = ?1 AND date = ?2",
             params![user, Word(date)],

@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use axum::body::Body as HttpBody;
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{DefaultBodyLimit, FromRequest, Request, State};
+use axum::extract::{DefaultBodyLimit, FromRequest, OptionalFromRequest, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
@@ -144,14 +144,30 @@ impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for Body<T> {
     type Rejection = AppError;
 
     async fn from_request(request: Request, state: &S) -> Result<Self, AppError> {
-        match Json::from_request(request, state).await {
-            Ok(Json(body)) => Ok(Self(body)),
-            Err(JsonRejection::BytesRejection(_)) => {
-                Err(AppError::invalid("Požadavek je příliš velký."))
-            }
-            Err(_) => Err(AppError::invalid("Požadavek nemá správný tvar.")),
-        }
+        let Json(body) = <Json<T> as FromRequest<S>>::from_request(request, state)
+            .await
+            .map_err(bad_body)?;
+        Ok(Self(body))
     }
+}
+
+/// For requests that may come without a body, or with `null`.
+impl<T: DeserializeOwned, S: Send + Sync> OptionalFromRequest<S> for Body<T> {
+    type Rejection = AppError;
+
+    async fn from_request(request: Request, state: &S) -> Result<Option<Self>, AppError> {
+        let body = <Json<Option<T>> as OptionalFromRequest<S>>::from_request(request, state)
+            .await
+            .map_err(bad_body)?;
+        Ok(body.and_then(|Json(body)| body).map(Self))
+    }
+}
+
+fn bad_body(error: JsonRejection) -> AppError {
+    AppError::invalid(match error {
+        JsonRejection::BytesRejection(_) => "Požadavek je příliš velký.",
+        _ => "Požadavek nemá správný tvar.",
+    })
 }
 
 pub fn router(config: Config, store: SharedStore, auth: Auth, analyst: Bell) -> Router {

@@ -5,6 +5,8 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
+use crate::text::decimal;
+
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
     #[error("nepřihlášeno")]
@@ -26,6 +28,10 @@ pub enum AppError {
     /// with `sure`.
     #[error("{message}")]
     Doubt { code: &'static str, message: String },
+    /// The weight of a day is not the one that the page knew; the stored one
+    /// in kg.
+    #[error("váha toho dne se mezitím změnila")]
+    WeightChanged(Option<f64>),
     /// Too many attempts; seconds until the next one.
     #[error("další pokus za {0} s")]
     Wait(i64),
@@ -73,6 +79,18 @@ impl IntoResponse for AppError {
             Self::Invalid(message) => (StatusCode::UNPROCESSABLE_ENTITY, message.clone()),
             Self::Doubt { message, .. } => (StatusCode::CONFLICT, message.clone()),
             Self::Conflict(message) => (StatusCode::CONFLICT, message.clone()),
+            Self::WeightChanged(stored) => (
+                StatusCode::CONFLICT,
+                stored.map_or_else(
+                    || "Váha z toho dne je mezitím smazaná.".to_owned(),
+                    |kg| {
+                        format!(
+                            "Pro ten den je mezitím uložená jiná váha, {} kg.",
+                            decimal(kg)
+                        )
+                    },
+                ),
+            ),
             Self::TooMany(message) => (StatusCode::TOO_MANY_REQUESTS, message.clone()),
             Self::Wait(seconds) => (
                 StatusCode::TOO_MANY_REQUESTS,
@@ -89,6 +107,9 @@ impl IntoResponse for AppError {
         let body = match &self {
             Self::OtherUser => json!({ "message": message, "code": "other_user" }),
             Self::Doubt { code, .. } => json!({ "message": message, "code": code }),
+            Self::WeightChanged(stored) => {
+                json!({ "message": message, "code": "weight_changed", "stored": stored })
+            }
             _ => json!({ "message": message }),
         };
         (status, Json(body)).into_response()
