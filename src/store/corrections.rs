@@ -8,7 +8,7 @@ use super::Store;
 use super::columns::Json;
 use super::name_key;
 use crate::error::AppError;
-use crate::nutrition::{Item, Values};
+use crate::nutrition::{Item, Origin, Unit, Values};
 use crate::text::food_key;
 
 /// Of one user. The oldest make room for new ones.
@@ -43,8 +43,13 @@ pub enum Source {
 impl Proposal {
     /// The item as it would be, with the weight it has now.
     pub fn item(&self, items: &[Item]) -> Option<Item> {
-        let grams = items.get(self.position)?.grams;
-        Item::checked(&self.name, grams, &self.per_100.of_grams(grams)).ok()
+        let Item { grams, unit, .. } = *items.get(self.position)?;
+        let item = Item::checked(&self.name, grams, &self.per_100.of_grams(grams)).ok()?;
+        Some(Item {
+            unit,
+            source: (self.source == Source::Food).then_some(Origin::OwnFood),
+            ..item
+        })
     }
 }
 
@@ -103,7 +108,9 @@ impl Store {
             let mut before = old.iter().filter(same).peekable();
             // With two of the same name nobody knows which one it was: the
             // other one may be new and this one as it was.
+            // Remembered values are for 100 g.
             if key.is_empty()
+                || item.unit != Unit::G
                 || new.iter().filter(same).count() > 1
                 || before.peek().is_none()
                 || before.any(|old| item.is_same_food_as(old))
@@ -154,8 +161,9 @@ impl Store {
             }
             // The very name says more than a similar one.
             let exact = name_key(&item.name);
-            let same = foods.iter().find(|food| name_key(&food.name) == exact);
-            let near = || foods.iter().find(|food| food_key(&food.name) == key);
+            let mut foods = foods.iter().filter(|food| food.unit == item.unit);
+            let same = foods.clone().find(|food| name_key(&food.name) == exact);
+            let near = || foods.find(|food| food_key(&food.name) == key);
             let food = same.or_else(near);
             let known = match food {
                 Some(food) => Some((Source::Food, food.name.clone(), food.per_100)),

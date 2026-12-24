@@ -132,7 +132,7 @@ impl Store {
         if stored.revision != revision {
             return Err(AppError::stale());
         }
-        let new = self.checked_content(user, content)?;
+        let new = self.checked_content(user, content, &stored.items)?;
         if new.items.is_empty() {
             return Err(AppError::invalid("Přidej aspoň jednu položku."));
         }

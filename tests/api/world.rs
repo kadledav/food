@@ -12,7 +12,7 @@ use axum::http::{HeaderMap, Request, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use food::Service;
-use food::config::{Analysis, Config};
+use food::config::{Analysis, Config, Products};
 use http_body_util::BodyExt;
 use jiff::tz::TimeZone;
 use rusqlite::Connection;
@@ -23,6 +23,8 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout};
 use tower::ServiceExt;
+
+use crate::products::FakeProducts;
 
 pub const PASSWORD: &str = "zkusebni heslo";
 pub const API_KEY: &str = "test-key-for-the-fake-api";
@@ -166,8 +168,8 @@ async fn start_fake() -> (Arc<Fake>, String) {
     (fake, format!("http://{address}"))
 }
 
-/// The server of the app serves the fake API as well.
-async fn axum_serve(listener: TcpListener, router: Router) {
+/// The server of the app serves the fake APIs as well.
+pub async fn axum_serve(listener: TcpListener, router: Router) {
     let limits = food::server::Limits {
         request: Duration::from_secs(60),
         ..food::server::Limits::default()
@@ -179,6 +181,7 @@ async fn axum_serve(listener: TcpListener, router: Router) {
 
 pub struct World {
     pub fake: Arc<Fake>,
+    pub products: Arc<FakeProducts>,
     config: Config,
     router: Router,
     pub setup_code: Option<String>,
@@ -204,6 +207,7 @@ impl World {
             std::env::temp_dir().join(format!("food-test-{}-{count}", std::process::id()));
         std::fs::create_dir_all(&directory).expect("a directory");
         let (fake, url) = start_fake().await;
+        let products = FakeProducts::start().await;
         let mut config = Config {
             listen: ([127, 0, 0, 1], 0).into(),
             database: directory.join("food.sqlite"),
@@ -217,12 +221,17 @@ impl World {
                 timeout: Duration::from_secs(30),
             }),
             daily_analyses: 30,
+            products: Some(Products {
+                base_url: products.url.clone(),
+                timeout: Duration::from_secs(30),
+            }),
         };
         change(&mut config);
         prepare(&config.database);
         let (router, setup_code, background, stop) = start(&config);
         Self {
             fake,
+            products,
             config,
             router,
             setup_code,

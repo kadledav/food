@@ -6,11 +6,13 @@ use std::ops::Add;
 
 use serde::{Deserialize, Serialize};
 
+use crate::barcode::Barcode;
 use crate::text::{fits, tidy};
 
 pub const MAX_ITEMS: usize = 30;
 pub const MAX_NAME_CHARS: usize = 100;
-const MAX_GRAMS: f64 = 5000.0;
+/// Of one item, in its unit.
+pub const MAX_GRAMS: f64 = 5000.0;
 /// Pure fat has 9 kcal/g; a little more allows for rounding.
 const MAX_KCAL_PER_GRAM: f64 = 9.5;
 /// Rounding of values on a label.
@@ -41,12 +43,44 @@ pub struct RawValues {
     pub fiber: f64,
 }
 
+/// What an amount of food is measured in. Nothing converts one to the other:
+/// nobody knows how much a millilitre weighs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Unit {
+    #[default]
+    G,
+    Ml,
+}
+
+impl Unit {
+    fn is_gram(&self) -> bool {
+        *self == Self::G
+    }
+}
+
+/// Where values come from, when it is neither an estimate nor the user's hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Origin {
+    OwnFood,
+    OpenFoodFacts,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Item {
     pub name: String,
+    /// Or millilitres, by `unit`.
     pub grams: f64,
     #[serde(flatten)]
     pub values: Values,
+    #[serde(default, skip_serializing_if = "Unit::is_gram")]
+    pub unit: Unit,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<Origin>,
+    /// Which it was written by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<Barcode>,
 }
 
 /// What matters to a sensitive gallbladder besides the amount of fat.
@@ -155,7 +189,26 @@ impl Item {
             name: checked_name(name)?,
             values: Values::checked(raw, grams)?,
             grams: tenths(grams).max(0.1),
+            unit: Unit::G,
+            source: None,
+            code: None,
         })
+    }
+
+    /// The unit that an item of this name has among `items`.
+    pub fn unit_among(items: &[Self], name: &str) -> Unit {
+        let named = items.iter().find(|item| item.name == name);
+        named.map_or(Unit::G, |item| item.unit)
+    }
+
+    /// Without a source takes over the one of the same food in `old`.
+    pub fn inherit_source(&mut self, old: &[Self]) {
+        let same = old.iter().find(|old| {
+            old.name == self.name && old.unit == self.unit && self.is_same_food_as(old)
+        });
+        if let Some(same) = same.filter(|_| self.source.is_none()) {
+            (self.source, self.code) = (same.source, same.code.clone());
+        }
     }
 
     pub fn per_100(&self) -> Result<Values, String> {
@@ -185,7 +238,13 @@ impl Item {
         }
         // `of_grams` multiplies by a hundredth of what it gets.
         let values = self.values.of_grams(portion * 100.0);
-        Self::checked(&self.name, self.grams * portion, &values)
+        let more = Self::checked(&self.name, self.grams * portion, &values)?;
+        Ok(Self {
+            unit: self.unit,
+            source: self.source,
+            code: self.code.clone(),
+            ..more
+        })
     }
 }
 

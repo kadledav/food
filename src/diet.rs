@@ -122,6 +122,35 @@ pub struct Before {
     pub meal: MealSoFar,
 }
 
+impl Before {
+    /// The most fat in hundredths that food with so much of it may have to fit
+    /// both the meal and the day.
+    fn room(&self, limits: &Limits, fat: i64) -> i64 {
+        if fat <= hundredths(TRIFLE) {
+            return hundredths(limits.meal);
+        }
+        let rest = hundredths(limits.meal - self.meal.fat_high).max(0);
+        rest.min(self.day_left(limits))
+    }
+
+    fn day_left(&self, limits: &Limits) -> i64 {
+        hundredths(limits.day - self.day).max(0)
+    }
+}
+
+/// The largest whole amount, of at most `most`, of a food with so much fat in
+/// 100 that fits all of it. `None` when even `most` does.
+pub fn largest(limits: &Limits, fat_in_100: f64, before: &Before, most: f64) -> Option<f64> {
+    let fits = |amount: &u32| {
+        // Rounded as an item is.
+        let fat = hundredths(tenths(fat_in_100 * f64::from(*amount) / 100.0));
+        portion(fat, before.room(limits, fat)).is_none()
+    };
+    let most = most as u32;
+    let amount = (1..=most).take_while(fits).last().unwrap_or(0);
+    (amount < most).then_some(f64::from(amount))
+}
+
 /// Food with at most so much fat, by the upper estimate, is not worse for what
 /// was eaten before it: "rather not" for an apple after a rich lunch helps
 /// nobody and teaches to ignore verdicts. It still counts in all sums.
@@ -270,18 +299,12 @@ pub fn verdict(limits: &Limits, meal: &Values, flags: Option<&Flags>, before: &B
         }
         Some(_) => {}
     }
-    let left = hundredths(limits.day - before.day).max(0);
-    if !trifle && hundredths(meal.fat_high) > left {
+    if !trifle && hundredths(meal.fat_high) > before.day_left(limits) {
         let day = decimal(limits.day);
         let reason = format!("překročí denní limit {day} g tuku");
         findings.add(Level::Careful, Cause::Day, reason);
     }
-    let room = if trifle {
-        hundredths(limits.meal)
-    } else {
-        let rest = hundredths(limits.meal - before.meal.fat_high).max(0);
-        rest.min(left)
-    };
+    let room = before.room(limits, hundredths(meal.fat_high));
     Verdict {
         meal_so_far: so_far,
         ..findings.verdict(meal, room)
@@ -489,6 +512,44 @@ mod tests {
         ] {
             let verdict = judge(1.0, fat_high, Some(&[]), eaten);
             assert_eq!(verdict.portion, expected, "{fat_high} after {eaten}");
+        }
+    }
+
+    #[test]
+    fn the_largest_amount_is_the_last_that_fits() {
+        for (fat, meal, day, expected) in [
+            // 15 g for the meal, 5 of them left, 2 of the day left.
+            (3.0, 0.0, 0.0, Some(501.0)),
+            (3.0, 10.0, 10.0, Some(168.0)),
+            (3.0, 0.0, 48.0, Some(68.0)),
+            (100.0, 0.0, 0.0, Some(15.0)),
+            // Nothing is left, but a trifle is always fine.
+            (3.0, 15.0, 60.0, Some(34.0)),
+            (100.0, 15.0, 60.0, Some(1.0)),
+            (0.1, 0.0, 0.0, None),
+            (0.0, 15.0, 60.0, None),
+        ] {
+            let mut so_far = MealSoFar::nothing(Meal::Lunch);
+            so_far.add(Some(&Values {
+                fat: meal,
+                fat_high: meal,
+                ..Values::default()
+            }));
+            let before = Before { day, meal: so_far };
+            let largest = largest(&LIMITS, fat, &before, 5000.0);
+            assert_eq!(largest, expected, "{fat} after {meal} and {day}");
+            let Some(amount) = largest else { continue };
+            let portion = |amount: f64| {
+                let fat = tenths(fat * amount / 100.0);
+                let values = Values {
+                    fat,
+                    fat_high: fat,
+                    ..Values::default()
+                };
+                verdict(&LIMITS, &values, None, &before).portion
+            };
+            assert_eq!(portion(amount), None);
+            assert!(portion(amount + 1.0).is_some());
         }
     }
 

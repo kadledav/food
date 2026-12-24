@@ -107,7 +107,15 @@ pub fn system(request: &Request) -> String {
 /// The user's words travel as JSON strings: nothing in them can end the data.
 pub fn data(request: &Request) -> String {
     if let Some(amendment) = &request.amendment {
-        let mut present = json!({ "title": amendment.title, "items": amendment.items });
+        // Where the values come from is not the model's business.
+        let items = amendment.items.iter().map(|item| {
+            let mut told = json!(item.values);
+            told["name"] = json!(item.name);
+            told["grams"] = json!(item.grams);
+            told
+        });
+        let items: Vec<_> = items.collect();
+        let mut present = json!({ "title": amendment.title, "items": items });
         if let Some(flags) = amendment.flags.as_ref().filter(|_| request.diet) {
             present["flags"] = json!(flags);
         }
@@ -198,7 +206,7 @@ fn nullable(schema: Value) -> Value {
 mod tests {
     use super::*;
     use crate::estimate::{Amendment, Answered};
-    use crate::nutrition::{Item, Values};
+    use crate::nutrition::{Item, Origin, Unit, Values};
 
     fn request(note: &str) -> Request {
         Request {
@@ -303,6 +311,9 @@ mod tests {
                     name: "rýže".to_owned(),
                     grams: 180.0,
                     values: Values::default(),
+                    unit: Unit::Ml,
+                    source: Some(Origin::OpenFoodFacts),
+                    code: "4006381333931".parse().ok(),
                 }],
                 flags: Some([].into()),
             }),

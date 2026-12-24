@@ -166,11 +166,20 @@ Vše se nastavuje proměnnými prostředí.
 | `FOOD_LISTEN` | `0.0.0.0:8080` | Adresa a port serveru. |
 | `FOOD_DB` | `/data/food.sqlite` | Soubor s databází. |
 | `FOOD_ANTHROPIC_BASE_URL` | (prázdné) | Jiná adresa API, pro testy a vývoj. |
+| `FOOD_OPEN_FOOD_FACTS` | `on` | `off` vypne hledání čárových kódů v Open Food Facts. Vlastní potraviny a dřív nalezené výrobky se najdou dál. |
+| `FOOD_OPEN_FOOD_FACTS_URL` | (prázdné) | Jiná adresa Open Food Facts, pro testy a vývoj. |
 
 K rozboru se posílá jen fotka bez metadat, poznámka, případně délka ruky a to,
 zda se hodnotí dieta. Jméno, profil ani historie ne. Při opravě jednou větou jde
 místo fotky a poznámky ta věta a současný obsah opravovaného jídla. Potíže po
 jídle se neposílají nikdy.
+
+Neznámý čárový kód hledá server v databázi [Open Food Facts](https://openfoodfacts.org).
+Pošle jen číslice kódu a jméno s verzí aplikace, nic o člověku ani o deníku, a nic
+tam nenahrává. Ptá se nejvýš desetkrát za minutu a jen po načtení kódu, nalezený
+výrobek si pamatuje a obnoví ho nejdřív za 30 dní. Kódy, které tiskne obchod na
+vážené zboží, nehledá. Data tvoří dobrovolníci a bývají neúplná nebo chybná, zjevné
+nesmysly aplikace označí a chybějící hodnotu nebere jako nulu.
 
 ## Vydání
 
@@ -193,7 +202,9 @@ falešný server, který vrací vymyšlená jídla:
 ```sh
 mkdir -p dev-data
 python3 tools/fake-claude.py &
+python3 tools/fake-products.py &     # vymyšlené výrobky, kódy jsou v něm nahoře
 FOOD_DB=dev-data/food.sqlite FOOD_LISTEN=127.0.0.1:8188 \
+  FOOD_OPEN_FOOD_FACTS_URL=http://127.0.0.1:8191 \
   FOOD_ANTHROPIC_API_KEY=vyvoj FOOD_ANTHROPIC_BASE_URL=http://127.0.0.1:8189 cargo run
 ```
 
@@ -215,3 +226,9 @@ když je v [tools/allowed-images.txt](tools/allowed-images.txt) i s původem a l
 ## Licence
 
 [MIT](LICENSE). Licence knihoven jsou v [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+Hodnoty výrobků nalezených podle čárového kódu jsou z databáze
+[Open Food Facts](https://openfoodfacts.org) pod licencí
+[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Aplikace je drží odděleně
+od vlastních potravin a zdroj uvádí u jídla i v exportu. Součástí repozitáře ani image
+nejsou.

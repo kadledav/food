@@ -1,0 +1,138 @@
+//! A fake Open Food Facts.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use axum::Router;
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, StatusCode, Uri, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use serde_json::{Value, json};
+use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
+use tokio::time::sleep;
+
+use crate::world::axum_serve;
+
+/// An invented yogurt, in the form that the app uses.
+pub const YOGURT: &str = "8590000000015";
+
+/// What it says to a question.
+#[derive(Clone)]
+pub enum Say {
+    /// The product with the fields as they are.
+    Product(Value),
+    Text(String),
+    Status(u16),
+    /// To this address.
+    Redirect(String),
+    /// Never answers.
+    Silence,
+}
+
+pub struct FakeProducts {
+    pub url: String,
+    /// By the code; what is not here they do not know.
+    known: Mutex<HashMap<String, Say>>,
+    questions: Mutex<Vec<(Uri, HeaderMap)>>,
+    /// Questions take a permit before they are answered.
+    gate: Semaphore,
+}
+
+const OPEN: usize = 10_000;
+
+impl FakeProducts {
+    pub async fn start() -> Arc<Self> {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+        let address = listener.local_addr().expect("an address");
+        let fake = Arc::new(Self {
+            url: format!("http://{address}"),
+            known: Mutex::default(),
+            questions: Mutex::default(),
+            gate: Semaphore::new(OPEN),
+        });
+        let router = Router::new()
+            .route("/api/v3.6/product/{code}", get(answer))
+            .with_state(fake.clone());
+        tokio::spawn(axum_serve(listener, router));
+        fake
+    }
+
+    pub fn set(&self, code: &str, say: Say) {
+        let mut known = self.known.lock().expect("products");
+        known.insert(code.to_owned(), say);
+    }
+
+    pub fn questions(&self) -> Vec<(Uri, HeaderMap)> {
+        self.questions.lock().expect("questions").clone()
+    }
+
+    pub fn close(&self) {
+        self.gate.forget_permits(OPEN);
+    }
+
+    pub fn open(&self) {
+        self.gate.add_permits(OPEN);
+    }
+
+    pub async fn asked(&self, count: usize) {
+        while self.questions().len() < count {
+            sleep(Duration::from_millis(5)).await;
+        }
+    }
+}
+
+async fn answer(
+    State(fake): State<Arc<FakeProducts>>,
+    Path(code): Path<String>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    fake.questions
+        .lock()
+        .expect("questions")
+        .push((uri, headers));
+    fake.gate.acquire().await.expect("open").forget();
+    let say = fake.known.lock().expect("products").get(&code).cloned();
+    match say {
+        None => {
+            let miss = json!({ "code": code, "status": "failure", "errors": [],
+                               "result": { "id": "product_not_found" } });
+            (StatusCode::NOT_FOUND, axum::Json(miss)).into_response()
+        }
+        Some(Say::Product(mut product)) => {
+            product["code"] = json!(code);
+            let found = json!({ "code": code, "status": "success", "product": product,
+                                "result": { "id": "product_found" } });
+            axum::Json(found).into_response()
+        }
+        Some(Say::Text(text)) => text.into_response(),
+        Some(Say::Status(status)) => StatusCode::from_u16(status)
+            .expect("a status")
+            .into_response(),
+        Some(Say::Redirect(to)) => (StatusCode::FOUND, [(header::LOCATION, to)]).into_response(),
+        Some(Say::Silence) => std::future::pending().await,
+    }
+}
+
+/// A product with these values in 100: kcal, protein, carbohydrates, fat.
+pub fn product(name: &str, package: (f64, &str), values: [f64; 4]) -> Value {
+    let [kcal, protein, carbs, fat] = values;
+    let nutrient = |value: f64| json!({ "value": value, "unit": "g", "source": "packaging" });
+    json!({
+        "product_name": name, "product_name_cs": "", "brands": "Luční, Horská",
+        "quantity": format!("{} {}", package.0, package.1),
+        "product_quantity": package.0, "product_quantity_unit": package.1,
+        "nutrition": { "aggregated_set": { "per": "100g", "preparation": "as_sold", "nutrients": {
+            "energy-kcal": nutrient(kcal), "proteins": nutrient(protein),
+            "carbohydrates": nutrient(carbs), "fat": nutrient(fat),
+            "saturated-fat": nutrient(fat / 2.0), "salt": nutrient(0.1),
+        } } },
+    })
+}
+
+pub fn yogurt() -> Say {
+    Say::Product(product("Bílý jogurt", (150.0, "g"), [66.0, 4.1, 5.2, 3.0]))
+}

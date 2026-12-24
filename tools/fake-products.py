@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""A stand-in for Open Food Facts, for development and the demo.
+
+    python3 tools/fake-products.py [--port 8191] [--delay 0.6] [--fail STATUS]
+
+Answers GET /api/v3.6/product/CODE on 127.0.0.1 with invented products. Start
+the app with FOOD_OPEN_FOOD_FACTS_URL=http://127.0.0.1:8191. The codes:
+
+    8590000000015  yogurt, a small package, all is fine
+    8590000000022  biscuits with a serving, a lot of fat
+    8590000000039  lemonade in millilitres
+    8590000000046  ham without its fat: it has to be filled in
+    8590000000053  muesli with kJ typed in as kcal
+    8590000000060  spread with more fat than 100 g: thrown away and missing
+    8590000000077  soup with the values of a serving given for 100 g
+    8590000000084  only a name
+    8590000000091  the server fails (500)
+    8590000000107  too many questions (429), then nobody is asked for a minute
+    8590000000114  no answer in time
+    20000011       a chocolate bar with a short code
+
+Any other code is not known. Standard library only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+
+PATH = "/api/v3.6/product/"
+SLOW = "8590000000114"
+FAILURES = {"8590000000091": 500, "8590000000107": 429}
+
+
+def nutrient_set(per: str, kcal: float | None, protein: float | None, carbs: float | None, fat: float | None,
+                 saturated: float | None, sugars: float | None, salt: float | None, fiber: float | None = None) -> dict:
+    values = {"energy-kcal": kcal, "proteins": protein, "carbohydrates": carbs, "fat": fat,
+              "saturated-fat": saturated, "sugars": sugars, "salt": salt, "fiber": fiber}
+    nutrients = {name: {"value": value, "source": "packaging", "unit": "kcal" if name == "energy-kcal" else "g"}
+                 for name, value in values.items() if value is not None}
+    return {"per": per, "preparation": "as_sold", "source": "packaging", "nutrients": nutrients}
+
+
+def product(name: str, brand: str, size: float, unit: str, values: dict | None, serving: float | None = None,
+            others: list[dict] | None = None) -> dict:
+    found = {"product_name": name, "product_name_cs": name, "brands": brand, "quantity": f"{size:g} {unit}",
+             "product_quantity": size, "product_quantity_unit": unit}
+    if serving:
+        found |= {"serving_quantity": serving, "serving_quantity_unit": unit}
+    if values:
+        found["nutrition"] = {"aggregated_set": values, "input_sets": [values, *(others or [])]}
+    return found
+
+
+SOUP = (48, 1.4, 7.2, 1.5, 0.6, 1.1, 0.9)
+PRODUCTS = {
+    "8590000000015": product("Bílý jogurt 3 %", "Luční", 150, "g",
+                             nutrient_set("100g", 66, 4.1, 5.2, 3, 1.9, 5.2, 0.1)),
+    "8590000000022": product("Máslové sušenky", "Mlýnek", 400, "g",
+                             nutrient_set("100g", 498, 6.2, 63, 24, 15, 22, 0.8, 2.5), serving=25),
+    "8590000000039": product("Citronová limonáda", "Bublina", 500, "ml",
+                             nutrient_set("100ml", 38, 0, 9.3, 0, 0, 9.3, 0.02)),
+    "8590000000046": product("Šunka od kosti", "Podhorská", 100, "g",
+                             nutrient_set("100g", 112, 20, 1, None, None, 0.8, 2.1)),
+    "8590000000053": product("Ovocné müsli", "Mlýnek", 500, "g",
+                             nutrient_set("100g", 1540, 9.5, 62, 7, 1.2, 20, 0.2, 8), serving=50),
+    "8590000000060": product("Lískooříšková pomazánka", "Oříšek", 350, "g",
+                             nutrient_set("100g", 540, 6, 55, 330, 11, 50, 0.1), serving=15),
+    "8590000000077": product("Hrášková polévka", "Hrnek", 300, "g", nutrient_set("100g", *SOUP), serving=300,
+                             others=[nutrient_set("serving", *SOUP) | {"per_quantity": 300, "per_unit": "g"}]),
+    "8590000000084": product("Rýžové chlebíčky", "Mlýnek", 130, "g", None),
+    "20000011": product("Hořká čokoláda", "Kakaovka", 40, "g",
+                        nutrient_set("100g", 566, 7.8, 42, 38, 23, 38, 0.02, 11)),
+}
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    options: argparse.Namespace
+
+    def do_GET(self) -> None:
+        path = urlsplit(self.path).path
+        code = path.removeprefix(PATH)
+        time.sleep(30 if code == SLOW else self.options.delay)
+        failure = self.options.fail or FAILURES.get(code)
+        if failure:
+            self.reply(failure, {"status": "failure"})
+        elif code in PRODUCTS:
+            self.reply(200, {"code": code, "status": "success", "result": {"id": "product_found"},
+                             "product": PRODUCTS[code] | {"code": code}})
+        else:
+            self.reply(404, {"code": code, "status": "failure", "result": {"id": "product_not_found"}})
+
+    def reply(self, status: int, body: dict) -> None:
+        data = json.dumps(body, ensure_ascii=False).encode()
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            # The app did not wait any longer.
+            self.close_connection = True
+
+    def log_message(self, *_: object) -> None:
+        pass
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--port", type=int, default=8191)
+    parser.add_argument("--delay", type=float, default=0.6, help="seconds before an answer")
+    parser.add_argument("--fail", type=int, default=0, help="answer everything with this HTTP status")
+    Handler.options = parser.parse_args()
+    server = ThreadingHTTPServer(("127.0.0.1", Handler.options.port), Handler)
+    print(f"fake Open Food Facts on http://127.0.0.1:{Handler.options.port}", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

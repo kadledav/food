@@ -10,7 +10,7 @@ use super::{Answer, App, Body, Me, Moment, Shared, Shown, now};
 use crate::error::AppError;
 use crate::meal::{Clock, Meal};
 use crate::overview::{self, EntryView};
-use crate::store::{Content, Days, Restart, Store, When};
+use crate::store::{Content, Days, LabelDecision, Restart, Store, When};
 
 /// Runs a change of an entry and shows the entry as it is then.
 pub(super) fn changed(
@@ -189,21 +189,21 @@ pub async fn skip_question(
 }
 
 #[derive(Deserialize)]
-pub struct LabelDecision {
+pub struct Labelled {
     revision: i64,
-    /// Put the product among own foods?
-    save: bool,
+    #[serde(flatten)]
+    decision: LabelDecision,
 }
 
 pub async fn decide_label(
     State(app): Shared,
     Extension(me): Me,
     Path(id): Path<i64>,
-    Body(decision): Body<LabelDecision>,
+    Body(Labelled { revision, decision }): Body<Labelled>,
 ) -> Answer<Value> {
     let user = me.account.id;
     let (food, entry) = app.store.lock()?.atomically(|store| {
-        let food = store.decide_label(user, id, decision.revision, decision.save)?;
+        let food = store.decide_label(user, id, revision, &decision)?;
         Ok((food, overview::entry(store, user, id)?))
     })?;
     Ok(Json(json!({ "food": food, "entry": entry })))

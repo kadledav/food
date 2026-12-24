@@ -30,6 +30,8 @@ services:
       - FOOD_PUBLIC_HOST=food.example.com
       - FOOD_TIMEZONE=Europe/Prague
       - FOOD_DAILY_ANALYSES=30
+      # `off`: the server never asks Open Food Facts about a barcode.
+      - FOOD_OPEN_FOOD_FACTS=on
     volumes:
       - /srv/food:/data
     # For a proxy that runs directly on this machine.

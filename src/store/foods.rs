@@ -1,23 +1,32 @@
 //! Own foods, with values in 100 g.
 
+use std::collections::BTreeSet;
+
 use rusqlite::{ErrorCode, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use super::Store;
-use super::columns::{Json, VALUES, read_values};
+use super::columns::{Json, VALUES, Word, read_values};
+use crate::barcode::Barcode;
 use crate::error::AppError;
 use crate::estimate::Label;
-use crate::nutrition::{Flags, Item, RawValues, Values, checked_name};
+use crate::nutrition::{Flags, Item, Origin, RawValues, Unit, Values, checked_name};
 
 /// More would only slow the list down.
 const MAX_FOODS: i64 = 2000;
+/// Of one food.
+const MAX_CODES: usize = 20;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Food {
     pub id: i64,
     pub revision: i64,
     pub name: String,
+    /// In 100 of `unit`.
     pub per_100: Values,
+    pub unit: Unit,
+    /// Barcodes it is found by.
+    pub codes: BTreeSet<Barcode>,
     pub flags: Option<Flags>,
 }
 
@@ -25,17 +34,35 @@ pub struct Food {
 #[derive(Debug, Deserialize)]
 pub struct NewFood {
     pub name: String,
-    /// In 100 g.
+    /// In 100 of `unit`.
     pub per_100: RawValues,
+    /// Without it, and without `codes`, a changed food keeps what it has.
+    pub unit: Option<Unit>,
+    pub codes: Option<Vec<String>>,
     pub flags: Option<Flags>,
 }
 
 /// The columns that `read_food` reads.
-const FOOD: &str = "id, revision, name, kcal, protein, carbs, fat, fat_high, fiber, flags";
+const FOOD: &str = "id, revision, name, kcal, protein, carbs, fat, fat_high, fiber, flags, unit,
+    (SELECT json_group_array(code) FROM food_code WHERE food_id = food.id)";
 
 impl Food {
-    pub fn portion(&self, grams: f64) -> Result<Item, AppError> {
-        Item::checked(&self.name, grams, &self.per_100.of_grams(grams)).map_err(AppError::Invalid)
+    /// So much of it, in its unit.
+    pub fn portion(&self, amount: f64) -> Result<Item, AppError> {
+        let item = Item::checked(&self.name, amount, &self.per_100.of_grams(amount));
+        Ok(Item {
+            unit: self.unit,
+            source: Some(Origin::OwnFood),
+            ..item.map_err(AppError::Invalid)?
+        })
+    }
+
+    /// The same, found by a barcode.
+    pub fn portion_by(&self, code: &Barcode, amount: f64) -> Result<Item, AppError> {
+        Ok(Item {
+            code: Some(code.clone()),
+            ..self.portion(amount)?
+        })
     }
 }
 
@@ -46,6 +73,8 @@ fn read_food(row: &Row<'_>) -> rusqlite::Result<Food> {
         name: row.get(2)?,
         per_100: read_values(row, 3)?,
         flags: row.get::<_, Json<_>>(9)?.0,
+        unit: row.get::<_, Word<_>>(10)?.0,
+        codes: row.get::<_, Json<_>>(11)?.0,
     })
 }
 
@@ -62,6 +91,28 @@ fn checked(food: &NewFood) -> Result<(String, Values), AppError> {
     let name = checked_name(&food.name).map_err(AppError::Invalid)?;
     let values = Values::checked(&food.per_100, 100.0).map_err(AppError::Invalid)?;
     Ok((name, values))
+}
+
+/// Codes that can be remembered.
+fn checked_codes<'a>(
+    codes: impl IntoIterator<Item = &'a str>,
+) -> Result<BTreeSet<Barcode>, AppError> {
+    let codes = codes.into_iter().map(|code| {
+        let code: Barcode = code.parse().map_err(AppError::invalid)?;
+        if code.is_of_one_piece() {
+            return Err(AppError::invalid(
+                "Tenhle kód vytiskl obchod jen pro tenhle kus, příště bude jiný. Ulož to bez něj.",
+            ));
+        }
+        Ok(code)
+    });
+    let codes = codes.collect::<Result<BTreeSet<_>, _>>()?;
+    if codes.len() > MAX_CODES {
+        return Err(AppError::invalid(format!(
+            "Potravina může mít nejvýš {MAX_CODES} čárových kódů."
+        )));
+    }
+    Ok(codes)
 }
 
 impl Store {
@@ -89,22 +140,58 @@ impl Store {
     /// To be run atomically.
     pub fn add_food(&self, user: i64, food: &NewFood) -> Result<Food, AppError> {
         let (name, values) = checked(food)?;
-        self.insert_food(user, &name, &values, food.flags.as_ref())
+        let codes = checked_codes(food.codes.iter().flatten().map(String::as_str))?;
+        let unit = food.unit.unwrap_or_default();
+        let id = self.insert_food(user, &name, &values, unit, food.flags.as_ref())?;
+        self.set_codes(user, id, &codes)?;
+        self.food(user, id)
     }
 
-    /// A product from its package. One with the same name is replaced, only
-    /// its flags stay.
-    pub(super) fn save_label(&self, user: i64, label: &Label) -> Result<Food, AppError> {
-        let replaced: Option<Json<Option<Flags>>> = self
+    /// A product from its package, with the code on it. One with the same name
+    /// is replaced, only its flags and codes stay.
+    pub(super) fn save_label(
+        &self,
+        user: i64,
+        label: &Label,
+        unit: Unit,
+        code: Option<&str>,
+    ) -> Result<Food, AppError> {
+        let mut codes = checked_codes(code)?;
+        let replaced = self
             .db
-            .query_row(
-                "DELETE FROM food WHERE user_id = ?1 AND name_key = ?2 RETURNING flags",
-                params![user, label.name.to_lowercase()],
-                |row| row.get(0),
-            )
+            .prepare_cached(&format!(
+                "SELECT {FOOD} FROM food WHERE user_id = ?1 AND name_key = ?2"
+            ))?
+            .query_row(params![user, label.name.to_lowercase()], read_food)
             .optional()?;
-        let flags = replaced.and_then(|Json(flags)| flags);
-        self.insert_food(user, &label.name, &label.per_100, flags.as_ref())
+        let mut flags = None;
+        if let Some(mut replaced) = replaced {
+            self.remove_food(user, replaced.id)?;
+            codes.append(&mut replaced.codes);
+            flags = replaced.flags;
+        }
+        let id = self.insert_food(user, &label.name, &label.per_100, unit, flags.as_ref())?;
+        self.set_codes(user, id, &codes)?;
+        self.food(user, id)
+    }
+
+    /// Gives the food these codes and no others.
+    fn set_codes(&self, user: i64, food: i64, codes: &BTreeSet<Barcode>) -> Result<(), AppError> {
+        self.db
+            .execute("DELETE FROM food_code WHERE food_id = ?1", [food])?;
+        for code in codes {
+            if let Some(other) = self.food_by_code(user, code)? {
+                return Err(AppError::conflict(format!(
+                    "Čárový kód {code} už má potravina {}. Uprav ji, nebo jí ho nejdřív odeber.",
+                    other.name
+                )));
+            }
+            self.db.execute(
+                "INSERT INTO food_code (user_id, code, food_id) VALUES (?1, ?2, ?3)",
+                params![user, code.as_str(), food],
+            )?;
+        }
+        Ok(())
     }
 
     fn insert_food(
@@ -112,8 +199,9 @@ impl Store {
         user: i64,
         name: &str,
         values: &Values,
+        unit: Unit,
         flags: Option<&Flags>,
-    ) -> Result<Food, AppError> {
+    ) -> Result<i64, AppError> {
         let count: i64 = self.db.query_row(
             "SELECT count(*) FROM food WHERE user_id = ?1",
             [user],
@@ -125,8 +213,8 @@ impl Store {
         self.db
             .execute(
                 &format!(
-                    "INSERT INTO food (user_id, name, name_key, {VALUES}, flags)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)"
+                    "INSERT INTO food (user_id, name, name_key, {VALUES}, flags, unit)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)"
                 ),
                 params![
                     user,
@@ -138,11 +226,12 @@ impl Store {
                     values.fat,
                     values.fat_high,
                     values.fiber,
-                    Json(flags)
+                    Json(flags),
+                    Word(unit)
                 ],
             )
             .map_err(name_taken)?;
-        self.food(user, self.db.last_insert_rowid())
+        Ok(self.db.last_insert_rowid())
     }
 
     /// Entries keep the values they were written with. To be run atomically.
@@ -153,14 +242,16 @@ impl Store {
         revision: i64,
         food: &NewFood,
     ) -> Result<Food, AppError> {
-        if self.food(user, id)?.revision != revision {
+        let stored = self.food(user, id)?;
+        if stored.revision != revision {
             return Err(AppError::stale());
         }
         let (name, values) = checked(food)?;
         self.db
             .execute(
                 "UPDATE food SET revision = revision + 1, name = ?2, name_key = ?3, kcal = ?4,
-                    protein = ?5, carbs = ?6, fat = ?7, fat_high = ?8, fiber = ?9, flags = ?10
+                    protein = ?5, carbs = ?6, fat = ?7, fat_high = ?8, fiber = ?9, flags = ?10,
+                    unit = ?11
                  WHERE id = ?1",
                 params![
                     id,
@@ -172,10 +263,15 @@ impl Store {
                     values.fat,
                     values.fat_high,
                     values.fiber,
-                    Json(&food.flags)
+                    Json(&food.flags),
+                    Word(food.unit.unwrap_or(stored.unit))
                 ],
             )
             .map_err(name_taken)?;
+        if let Some(codes) = &food.codes {
+            let codes = checked_codes(codes.iter().map(String::as_str))?;
+            self.set_codes(user, id, &codes)?;
+        }
         self.food(user, id)
     }
 

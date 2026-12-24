@@ -1,13 +1,16 @@
-//! The JSON API over a database file and a fake Claude API.
+//! The JSON API over a database file a fake Claude API and a fake Open Food
+//! Facts.
 
 mod accounts;
 mod advice;
 mod analyses;
+mod barcodes;
 mod corrections;
 mod diary;
 mod first_run;
 mod keys;
 mod meals;
+mod products;
 mod queries;
 mod slim;
 mod troubles;

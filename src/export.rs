@@ -4,17 +4,24 @@ use jiff::civil::Date;
 use serde::Serialize;
 use serde_json::json;
 
+use crate::barcode::Barcode;
 use crate::error::AppError;
 use crate::meal::{Clock, Meal};
-use crate::nutrition::{Flags, Item, Values, total};
+use crate::nutrition::{Flags, Item, Origin, Unit, Values, total};
 use crate::store::{About, Entry, SharedStore, Trouble};
 
 /// How many entries or troubles are in memory at once.
 const PART: u32 = 50;
 
-const HEADER: &str = "Den;Čas;Druh jídla;Jídlo;Položka;Množství (g);Energie (kcal);\
+const HEADER: &str = "Den;Čas;Druh jídla;Jídlo;Položka;Množství;Energie (kcal);\
     Bílkoviny (g);Sacharidy (g);Tuky (g);Tuky – horní odhad (g);Vláknina (g);\
-    Potíže;Síla potíží;Potíže po (h);Poznámka k potížím\r\n";
+    Potíže;Síla potíží;Potíže po (h);Poznámka k potížím;\
+    Jednotka;Zdroj hodnot;Čárový kód\r\n";
+
+/// Their licence wants it wherever their data go.
+const CREDIT: &str = "Hodnoty se zdrojem open_food_facts jsou z databáze Open Food Facts \
+    (https://openfoodfacts.org) pod licencí ODbL 1.0 \
+    (https://opendatacommons.org/licenses/odbl/1-0/).";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -132,6 +139,7 @@ impl Export {
                 Format::Csv => {
                     part.push_str(&format!("{};{};;;;;;;;;;", trouble.date, trouble.time));
                     part.push_str(&trouble_cells(Some(&trouble.about)));
+                    part.push_str(&source_cells(None));
                 }
                 Format::Json => {
                     part.push_str(if first { "\n" } else { ",\n" });
@@ -172,9 +180,10 @@ impl Export {
             // With the byte order mark Excel reads the file as UTF-8.
             Format::Csv => format!("\u{feff}{HEADER}"),
             Format::Json => format!(
-                "{{\"from\":{},\"to\":{},\"entries\":[",
+                "{{\"from\":{},\"to\":{},\"open_food_facts\":{},\"entries\":[",
                 json!(self.from),
-                json!(self.to)
+                json!(self.to),
+                json!(CREDIT)
             ),
         }
     }
@@ -215,6 +224,7 @@ fn write_rows(out: &mut String, entry: &Entry) {
         out.push_str(&start);
         out.push_str(";;;;;;;;");
         out.push_str(&trouble);
+        out.push_str(&source_cells(None));
     }
     for item in &entry.items {
         let values = &item.values;
@@ -234,18 +244,37 @@ fn write_rows(out: &mut String, entry: &Entry) {
             out.push_str(&number.to_string().replace('.', ","));
         }
         out.push_str(&trouble);
+        out.push_str(&source_cells(Some(item)));
     }
 }
 
-/// The last cells of a row, with the separator before them.
+/// Cells of a row with the separator before them.
 fn trouble_cells(trouble: Option<&About>) -> String {
     let Some(about) = trouble else {
-        return ";;;;\r\n".to_owned();
+        return ";;;;".to_owned();
     };
     let strength = about.strength.map(|n| n.to_string()).unwrap_or_default();
     let hours = about.hours.map(|h| h.to_string().replace('.', ","));
     let hours = hours.unwrap_or_default();
-    format!(";ano;{strength};{hours};{}\r\n", cell(&about.note))
+    format!(";ano;{strength};{hours};{}", cell(&about.note))
+}
+
+/// The last cells of a row, with its end.
+fn source_cells(item: Option<&Item>) -> String {
+    let Some(item) = item else {
+        return ";;;\r\n".to_owned();
+    };
+    let unit = match item.unit {
+        Unit::G => "g",
+        Unit::Ml => "ml",
+    };
+    let source = match item.source {
+        None => "",
+        Some(Origin::OwnFood) => "vlastní potravina",
+        Some(Origin::OpenFoodFacts) => "Open Food Facts (ODbL)",
+    };
+    let code = item.code.as_ref().map_or("", Barcode::as_str);
+    format!(";{unit};{source};{code}\r\n")
 }
 
 /// A text that no spreadsheet takes for a formula.

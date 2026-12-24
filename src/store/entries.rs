@@ -7,14 +7,19 @@ use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use super::amendments::BeforeCorrection;
-use super::columns::{Json, VALUES, Word, read_item, read_values};
+use super::columns::{
+    ITEM_COLUMNS, ITEM_END, ITEM_START, Json, VALUES, Word, read_item, read_values,
+};
 use super::corrections::{Proposal, still_valid};
 use super::keys::{Made, key_taken};
 use super::{AnalysisView, Budget, Food, Input, PhotoView, Restart, Store, Trouble};
+use crate::barcode::Barcode;
 use crate::error::AppError;
 use crate::estimate::{Confidence, Label, MAX_TITLE_CHARS, MealEstimate, Task};
 use crate::meal::{Clock, Meal};
-use crate::nutrition::{Flags, Item, MAX_ITEMS, RawValues, Values, flags_of_all, tenths};
+use crate::nutrition::{
+    Flags, Item, MAX_ITEMS, Origin, RawValues, Unit, Values, flags_of_all, tenths,
+};
 use crate::text::{fits, tidy};
 
 /// When something is eaten; `new` lets only a sensible date in.
@@ -40,7 +45,10 @@ pub struct Days {
 #[serde(untagged)]
 pub enum Portion {
     /// Of an own food.
-    Food { food_id: i64, grams: f64 },
+    Food {
+        food_id: i64,
+        grams: f64,
+    },
     Item {
         name: String,
         grams: f64,
@@ -49,7 +57,24 @@ pub enum Portion {
         /// As `RecentItem` has them.
         #[serde(default)]
         flags: Option<Flags>,
+        /// This and the rest as an answer had them.
+        #[serde(default)]
+        unit: Option<Unit>,
+        #[serde(default)]
+        source: Option<Origin>,
+        #[serde(default)]
+        code: Option<Barcode>,
     },
+    Product(ByCode),
+}
+
+/// Of what a barcode stands for. Nothing else may be with it: a whole item
+/// with a mistake must not become the product.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ByCode {
+    code: Barcode,
+    grams: f64,
 }
 
 /// What was eaten, as the user gives it.
@@ -72,6 +97,18 @@ pub(super) struct Checked {
     pub portion: Option<f64>,
     pub flags: Option<Flags>,
     pub items: Vec<Item>,
+}
+
+/// About a product read from its package.
+#[derive(Debug, Deserialize)]
+pub struct LabelDecision {
+    /// Put it among own foods?
+    save: bool,
+    /// Which its table is for 100 of.
+    #[serde(default)]
+    unit: Unit,
+    /// The barcode to find it by the next time.
+    code: Option<String>,
 }
 
 #[derive(Debug)]
@@ -303,7 +340,8 @@ impl Store {
         entry.items = self
             .db
             .prepare_cached(&format!(
-                "SELECT name, grams, {VALUES} FROM item WHERE entry_id = ?1 ORDER BY position"
+                "SELECT {ITEM_START}, {VALUES}, {ITEM_END} FROM item WHERE entry_id = ?1
+                 ORDER BY position"
             ))?
             .query_map([entry.id], read_item)?
             .collect::<Result<_, _>>()?;
@@ -324,7 +362,7 @@ impl Store {
         if let Some(id) = self.entry_made_by(user, key)? {
             return Ok(id);
         }
-        let new = self.checked_content(user, content)?;
+        let new = self.checked_content(user, content, &[])?;
         if new.items.is_empty() {
             return Err(AppError::invalid("Přidej aspoň jednu položku."));
         }
@@ -483,8 +521,8 @@ impl Store {
         self.db
             .execute("DELETE FROM item WHERE entry_id = ?1", [entry])?;
         let mut insert = self.db.prepare_cached(&format!(
-            "INSERT INTO item (entry_id, position, name, grams, {VALUES})
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)"
+            "INSERT INTO item (entry_id, position, {ITEM_START}, {VALUES}, {ITEM_END})
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)"
         ))?;
         for (position, item) in (0_i64..).zip(items) {
             let values = &item.values;
@@ -498,16 +536,22 @@ impl Store {
                 values.carbs,
                 values.fat,
                 values.fat_high,
-                values.fiber
+                values.fiber,
+                Word(item.unit),
+                item.source.map(Word),
+                item.code.as_ref().map(Word)
             ])?;
         }
         Ok(())
     }
 
+    /// `old` are the items that these replace: the page may leave out where
+    /// their values came from.
     pub(super) fn checked_content(
         &self,
         user: i64,
         content: &Content,
+        old: &[Item],
     ) -> Result<Checked, AppError> {
         if content.items.len() > MAX_ITEMS {
             return Err(AppError::invalid(format!(
@@ -524,10 +568,22 @@ impl Store {
                 grams,
                 values,
                 flags,
+                unit,
+                source,
+                code,
             } => {
                 let item = Item::checked(name, *grams, values).map_err(AppError::Invalid)?;
+                let item = Item {
+                    unit: unit.unwrap_or_else(|| Item::unit_among(old, &item.name)),
+                    source: *source,
+                    code: code.clone(),
+                    ..item
+                };
+                let mut item = self.with_true_source(user, item)?;
+                item.inherit_source(old);
                 Ok((item, flags.clone()))
             }
+            Portion::Product(ByCode { code, grams }) => self.portion_by_code(user, code, *grams),
         });
         let parts = parts.collect::<Result<Vec<_>, AppError>>()?;
         let (items, flags): (Vec<_>, Vec<_>) = parts.into_iter().unzip();
@@ -586,7 +642,7 @@ impl Store {
             params![id, Word(when.date), Word(when.time), Word(when.meal)],
         )?;
         let stored = self.entry(user, id)?;
-        let new = self.checked_content(user, content)?;
+        let new = self.checked_content(user, content, &stored.items)?;
         let portion = new.portion.unwrap_or(stored.portion);
         // These say nothing while there is nothing they could be about.
         let same = (&new.flags, portion) == (&stored.flags, stored.portion);
@@ -660,20 +716,20 @@ impl Store {
         }
     }
 
-    /// Decides about the product read from a package: `save` puts it among
-    /// own foods. It is not offered again.
+    /// Decides about the product read from a package. It is not offered again.
     pub fn decide_label(
         &self,
         user: i64,
         id: i64,
         revision: i64,
-        save: bool,
+        decision: &LabelDecision,
     ) -> Result<Option<Food>, AppError> {
         self.touch_entry(user, id, revision)?;
         let label = self.entry(user, id)?.label.ok_or_else(AppError::stale)?;
         self.db
             .execute("UPDATE entry SET label = NULL WHERE id = ?1", [id])?;
-        save.then(|| self.save_label(user, &label)).transpose()
+        let save = || self.save_label(user, &label, decision.unit, decision.code.as_deref());
+        decision.save.then(save).transpose()
     }
 
     pub(super) fn set_proposals(&self, entry: i64, proposals: &[Proposal]) -> Result<(), AppError> {
@@ -904,7 +960,7 @@ impl Store {
         Ok(self
             .db
             .prepare_cached(&format!(
-                "SELECT name, grams, {VALUES}, count, flags,
+                "SELECT {ITEM_START}, {VALUES}, {ITEM_END}, count, flags,
                     (SELECT count(*) FROM item WHERE entry_id = last)
                  FROM (
                     SELECT item.*, flags, max(entry_id) AS last, position AS place,
@@ -915,13 +971,13 @@ impl Store {
                  ) ORDER BY count DESC, last DESC, place"
             ))?
             .query_map(params![user, Word(from), Word(to), limit], |row| {
-                let flags = row.get::<_, Json<Option<Flags>>>(9)?.0;
-                let alone = row.get::<_, i64>(10)? == 1;
+                let flags = row.get::<_, Json<Option<Flags>>>(ITEM_COLUMNS + 1)?.0;
+                let alone = row.get::<_, i64>(ITEM_COLUMNS + 2)? == 1;
                 Ok(RecentItem {
                     item: read_item(row)?,
                     // Nobody knows which of several items a flag is about.
                     flags: flags.filter(|flags| alone || flags.is_empty()),
-                    count: row.get(8)?,
+                    count: row.get(ITEM_COLUMNS)?,
                 })
             })?
             .collect::<Result<_, _>>()?)

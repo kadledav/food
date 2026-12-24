@@ -1,6 +1,7 @@
 //! Routes, request checks and what the handlers share.
 
 mod accounts;
+mod barcodes;
 mod diary;
 mod entries;
 mod meals;
@@ -31,6 +32,7 @@ use crate::assets;
 use crate::auth::Auth;
 use crate::config::Config;
 use crate::error::AppError;
+use crate::lookup::Lookup;
 use crate::meal::{Clock, Meal};
 use crate::store::{Budget, Role, Session, SharedStore, When};
 use upload::Uploads;
@@ -43,6 +45,7 @@ struct App {
     store: SharedStore,
     auth: Auth,
     analyst: Bell,
+    lookup: Lookup,
     uploads: Uploads,
     time_zone: TimeZone,
     public_host: Option<String>,
@@ -183,11 +186,18 @@ fn bad_body(error: JsonRejection) -> AppError {
     })
 }
 
-pub fn router(config: Config, store: SharedStore, auth: Auth, analyst: Bell) -> Router {
+pub fn router(
+    config: Config,
+    store: SharedStore,
+    auth: Auth,
+    analyst: Bell,
+    lookup: Lookup,
+) -> Router {
     let app = Arc::new(App {
         store,
         auth,
         analyst,
+        lookup,
         uploads: Uploads::new(),
         time_zone: config.time_zone,
         public_host: config.public_host,
@@ -222,6 +232,7 @@ pub fn router(config: Config, store: SharedStore, auth: Auth, analyst: Bell) -> 
             "/foods/{id}",
             put(personal::change_food).delete(personal::remove_food),
         )
+        .route("/barcodes/{code}", get(barcodes::show))
         .route("/days/{date}", get(diary::day))
         .route("/weeks/{date}", get(diary::week))
         .route("/statistics", get(diary::statistics))

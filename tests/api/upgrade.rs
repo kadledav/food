@@ -3,11 +3,13 @@
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
+use crate::products::{YOGURT, yogurt};
 use crate::world::{PASSWORD, User, World};
 
 const RELEASE_1: &str = include_str!("release-0.1.0.sql");
 const RELEASE_2: &str = include_str!("release-0.2.0.sql");
-const PRESENT: u32 = 3;
+const SCHEMA_3: &str = include_str!("schema-3.sql");
+const PRESENT: u32 = 4;
 
 fn version(world: &World) -> u32 {
     let database = Connection::open(world.database()).expect("the database");
@@ -149,6 +151,62 @@ async fn a_database_of_0_2_0_keeps_all_it_had() {
     assert_eq!(eva.post("/api/troubles", trouble).await.status, 409);
     let day = eva.get("/api/days/2026-03-03").await.ok();
     assert_eq!(day["troubles"], json!([]));
+}
+
+#[tokio::test]
+async fn a_database_of_schema_3_keeps_all_it_had() {
+    let dump = |path: &std::path::Path| {
+        let database = Connection::open(path).expect("a database");
+        database.execute_batch(SCHEMA_3).expect("the dump");
+    };
+    let mut world = World::over(dump, |_| {}).await;
+    assert_eq!(version(&world), PRESENT);
+    world.restart().await;
+    let eva = log_in(&world, "eva").await;
+
+    let first = eva.get("/api/days/2026-03-01").await.ok();
+    assert_eq!(titles(&first), ["Tvaroh s rohlíkem", "Kuřecí prsa s rýží"]);
+    assert_eq!(first["entries"][0]["trouble"]["note"], "tlak");
+    let item = &first["entries"][0]["items"][0];
+    assert_eq!(
+        (item.get("unit"), item.get("source"), item.get("code")),
+        (None, None, None)
+    );
+    let second = eva.get("/api/days/2026-03-02").await.ok();
+    assert_eq!(second["troubles"][0]["note"], "večer");
+    assert_eq!(eva.get("/api/corrections").await.ok()[0]["name"], "polévka");
+    let corrected = &eva.get("/api/days/2026-03-08").await.ok()["entries"][0];
+    assert_eq!(corrected["items"].as_array().map(Vec::len), Some(2));
+    let path = format!("/api/entries/{}/undo-correction", corrected["id"]);
+    let shown = json!({ "revision": corrected["revision"] });
+    let before = eva.post(&path, shown).await.ok();
+    assert_eq!(before["items"].as_array().map(Vec::len), Some(1));
+
+    // Foods are for 100 g and have no codes, until they get one.
+    let food = &eva.get("/api/foods").await.ok()[1];
+    assert_eq!(
+        (&food["name"], &food["unit"], &food["codes"]),
+        (&json!("Tvaroh"), &json!("g"), &json!([]))
+    );
+    let mut change = food.clone();
+    change["codes"] = json!([YOGURT]);
+    let path = format!("/api/foods/{}", food["id"]);
+    eva.put(&path, change).await.ok();
+    let scan = format!("/api/barcodes/{YOGURT}");
+    let found = eva.get(&scan).await.ok();
+    assert_eq!(found["product"]["name"], "Tvaroh");
+    world.products.set(YOGURT, yogurt());
+    let admin = log_in(&world, "sprava").await;
+    let found = admin.get(&scan).await.ok();
+    assert_eq!(found["product"]["source"], "open_food_facts");
+
+    // Old meals are eaten, and old keys still know what they made.
+    let meal = &eva.get("/api/meals").await.ok()[0];
+    let path = format!("/api/meals/{}/eat", meal["id"]);
+    eva.post(&path, json!({ "key": "new-eaten-1" })).await.ok();
+    let trouble = json!({ "key": "trouble-v4", "date": "2026-03-02", "time": "20:00" });
+    let repeated = eva.post("/api/troubles", trouble).await.ok();
+    assert_eq!(repeated["id"], second["troubles"][0]["id"]);
 }
 
 #[tokio::test]

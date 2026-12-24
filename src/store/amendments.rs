@@ -47,7 +47,13 @@ impl Store {
     pub(super) fn amend_entry(&self, analysis: i64, meal: &MealEstimate) -> Result<(), AppError> {
         let old = self.entry_of_analysis(analysis)?;
         let flags = meal.flags.as_ref().or(old.flags.as_ref());
-        self.set_estimate(old.id, meal, flags, old.label.as_ref())?;
+        // The model does not know where the values came from.
+        let mut meal = meal.clone();
+        for item in &mut meal.items {
+            item.unit = Item::unit_among(&old.items, &item.name);
+            item.inherit_source(&old.items);
+        }
+        self.set_estimate(old.id, &meal, flags, old.label.as_ref())?;
         let proposals = still_valid(old.proposals.clone(), &old.items, &meal.items);
         self.set_proposals(old.id, &proposals)?;
         let before = BeforeCorrection {

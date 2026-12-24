@@ -480,6 +480,7 @@ dependencies = [
  "hyper-util",
  "include_dir",
  "jiff",
+ "reqwest",
  "rusqlite",
  "serde",
  "serde_json",

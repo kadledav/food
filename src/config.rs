@@ -19,6 +19,17 @@ pub struct Config {
     pub analysis: Option<Analysis>,
     /// Most estimates a user may start in a day.
     pub daily_analyses: u32,
+    /// Without it only what is known already is found by a barcode.
+    pub products: Option<Products>,
+}
+
+/// How to reach Open Food Facts.
+#[derive(Clone)]
+pub struct Products {
+    /// The real one, except for tests and development.
+    pub base_url: String,
+    /// For a whole question. Somebody stands in a shop and waits.
+    pub timeout: Duration,
 }
 
 /// How to reach the Claude API.
@@ -35,6 +46,7 @@ pub struct Analysis {
 
 /// A full menu from the stronger model takes a while.
 const TIMEOUT: Duration = Duration::from_secs(180);
+const PRODUCT_TIMEOUT: Duration = Duration::from_secs(7);
 
 fn var(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|value| !value.is_empty())
@@ -66,6 +78,7 @@ impl Config {
             daily_analyses: limit
                 .parse()
                 .map_err(|error| format!("FOOD_DAILY_ANALYSES={limit}: {error}"))?,
+            products: Products::from_env()?,
         })
     }
 }
@@ -86,6 +99,27 @@ impl Analysis {
                 .unwrap_or_else(|| "claude-sonnet-5-6".to_owned()),
             base_url,
             timeout: TIMEOUT,
+        }))
+    }
+}
+
+impl Products {
+    fn from_env() -> Result<Option<Self>, String> {
+        match var("FOOD_OPEN_FOOD_FACTS").as_deref() {
+            None | Some("on") => {}
+            Some("off") => return Ok(None),
+            Some(other) => {
+                return Err(format!("FOOD_OPEN_FOOD_FACTS={other}: must be on or off"));
+            }
+        }
+        let base_url = var("FOOD_OPEN_FOOD_FACTS_URL")
+            .unwrap_or_else(|| "https://world.openfoodfacts.org".to_owned());
+        if !is_safe(&base_url) {
+            return Err("FOOD_OPEN_FOOD_FACTS_URL must be https:// or http://127.0.0.1".to_owned());
+        }
+        Ok(Some(Self {
+            base_url,
+            timeout: PRODUCT_TIMEOUT,
         }))
     }
 }
@@ -115,7 +149,8 @@ fn as_sent(host: &str) -> Result<String, String> {
     }
 }
 
-/// The key and the photos must not travel in the open.
+/// Neither the key and the photos nor what somebody eats may travel in the
+/// open.
 fn is_safe(url: &str) -> bool {
     url.starts_with("https://")
         || url

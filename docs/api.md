@@ -234,7 +234,7 @@ arrive and no id is known.
 | `POST /entries/{id}/trouble` | `{key?, strength?, hours?, note?}` | `Trouble`; marked already: the one there is, unchanged |
 | `POST /entries/{id}/proposal` | `{revision, position, apply}` | `Entry`, the item replaced or left, the proposal gone |
 | `POST /entries/{id}/undo-correction` | `{revision}` | `Entry` as before its last correction |
-| `POST /entries/{id}/label` | `{revision, save}` | `{food: Food or null, entry}`; saving replaces a food of the same name |
+| `POST /entries/{id}/label` | `{revision, save, code?, unit?}` | `{food: Food or null, entry}`; saving replaces a food of the same name, which keeps its codes; `code` is remembered with it; `unit: "ml"` when the table on the package is for 100 ml |
 
 `date` may be at the latest tomorrow of the server's day (the phone's time zone may be
 ahead) and not before the year 2000, else `422`. This holds wherever an entry gets its
@@ -246,8 +246,21 @@ of the present. One `key` stands for all copies: repeated, it returns those that
 deleted since, `409` when all were.
 
 `items` (1 to 30) are either whole, `{name, grams, kcal, protein, carbs, fat,
-fat_high?, fiber?, flags?}`, or a portion of an own food, `{food_id, grams}`. Without
+fat_high?, fiber?, flags?, unit?, source?, code?}`, or a portion of an own food, `{food_id, grams}`,
+or of what a [barcode](#barcodes) stands for, `{code, grams}`. Without
 a `title` the entry is called after its first item.
+
+An item in an answer may have three more fields. They are missing when there is nothing to say:
+
+- `unit`: `"ml"` when `grams` is not a weight but millilitres (a drink by its package). Missing: grams.
+  Never add the two up; energy and nutrients are in kcal and grams with both.
+- `source`: where the values come from, `open_food_facts` or `own_food`. Missing: an estimate or
+  written by hand. With `open_food_facts` show "Open Food Facts" at the item.
+- `code`: the barcode it was written by.
+
+Send them back as they came. The server keeps `source` and `code` only while the values are still
+those of that food (another amount is fine), so an item changed by hand is the user's own again. A
+changed entry also keeps them, and `unit`, when the page leaves them out.
 
 `flags` of the entry are what the user says about all of it. When they are `null` or
 missing, they follow from the items: from own foods and from `flags` of whole items,
@@ -430,6 +443,110 @@ eaten under another key gives its entry as it is now, and the key points to it t
 is gone (`404`), write the dish by `POST /entries` with the same `key`: if the first request did
 arrive, it returns that entry and nothing counts twice.
 
+## Barcodes
+
+The phone reads the code, or the user types the digits, and only the digits are sent.
+
+`GET /barcodes/{code}` says what it is and how much of it is fine. **Nothing is written**, so this is
+"Můžu tohle?" and the first step of writing it down at once. It does not count in the daily limit of
+analyses. All parameters are optional:
+
+- `amount=150`: judges another amount. Everything in the answer is computed again, and nobody outside is
+  asked: `404` when the server does not know the code (any more).
+- `date`, `time`, `meal`: when it is to be eaten, as in an entry; without them now.
+
+```json
+{ "code": "8590000000015", "state": "found", "message": null,
+  "product": { "source": "open_food_facts", "food": null, "name": "Bílý jogurt 3 %, Luční", "brand": "Luční",
+               "quantity": "150 g", "unit": "g",
+               "per_100": { "kcal": 66, "protein": 4.1, "carbs": 5.2, "fat": 3, "fat_high": 3, "fiber": null,
+                            "saturated_fat": 1.9, "sugars": 5.2, "salt": 0.1 },
+               "missing": [], "serving": null, "package": 150, "flags": null, "doubts": [],
+               "credit": { "name": "Open Food Facts", "url": "https://world.openfoodfacts.org/product/8590000000015",
+                           "licence": "ODbL 1.0", "licence_url": "https://opendatacommons.org/licenses/odbl/1-0/",
+                           "fetched": "2026-12-24" } },
+  "amount": { "value": 150, "unit": "g", "from": "package" },
+  "item": { "name": "Bílý jogurt 3 %, Luční", "grams": 150, "kcal": 99, "protein": 6.2, "carbs": 7.8, "fat": 4.5,
+            "fat_high": 4.5, "fiber": 0, "source": "open_food_facts", "code": "8590000000015" },
+  "verdict": { "level": "careful", "reason": "Neví se, jestli je smažené, tučné nebo ostré.", "causes": ["unknown_flags"],
+               "portion": null, "meal_so_far": null },
+  "after": { "fat": 14, "kcal": 516 }, "most": 501,
+  "diet": {}, "energy": {} }
+```
+
+**Codes.** EAN-13, EAN-8, UPC-A and UPC-E, spaces and hyphens do not matter. `code` in the answer is
+the one form the server uses (13 digits, or 8 of an EAN-8): use that one from then on. A wrong check
+digit or length is `422` with a message: the code was read or typed wrongly, scan it again.
+
+**`state`.** Always `200`, and never a dead end. With another state than `found`, `message` says what
+happened and what to do, and `product`, `amount`, `item`, `verdict`, `after` and `most` are `null`:
+
+| State | Meaning |
+|---|---|
+| `found` | see `product`; `message` only when something is missing on it |
+| `not_found` | neither the user nor Open Food Facts knows it |
+| `unavailable` | Open Food Facts does not answer or answers nonsense; scanning again may help |
+| `busy` | too many questions in a minute, theirs or ours; scanning again in a minute helps |
+| `disabled` | the server may not ask (`FOOD_OPEN_FOOD_FACTS=off`); own foods and what it knew before are found |
+| `shop_code` | an EAN-13 or UPC-A that the shop printed itself, with the weight or the price (it begins with 2, 02 or 04): it means nothing elsewhere, nobody is asked and it cannot be remembered; take a photo |
+
+After `not_found`, `unavailable`, `busy` and `disabled` offer two ways, both remember the code:
+
+- by hand: `POST /foods` with `codes: [code]`, or `PUT /foods/{id}` with the code added to `codes` of a
+  food that the user already has;
+- a photo of the nutrition table: `POST /entries/analyse`, and when the entry has a `label`,
+  `POST /entries/{id}/label` with `save: true` and the `code`.
+
+**Order.** Own foods first, then what the server got from Open Food Facts before, then Open Food Facts,
+once for each product. After 30 days a scan asks again; when that fails, the older values stay and
+`fetched` says how old they are. The answer may take up to 15 seconds then, usually about one: show that
+it is looking. Only the digits are sent there, only by the server, nothing about the user.
+
+**`product`**
+
+- `source`: `own_food` (then `food` is the whole `Food`, to be changed by `PUT /foods/{id}`) or
+  `open_food_facts` (then `credit` must be on the page: its `name` as a link to `url`, and `licence` linked
+  to `licence_url`). The other one of the two is `null`.
+- `per_100`: in 100 of `unit`. **`null` is unknown, not zero.** `missing`: which of `kcal`, `protein`,
+  `carbs` and `fat` are unknown. With any of them there is nothing to compute with: `item`, `verdict`,
+  `after` and `most` are `null` and writing it by its code is `422`. Offer "Doplnit podle obalu": a form
+  filled with what is known, saved by `POST /foods` with the code. An unknown `fiber` counts as 0, as
+  everywhere. `saturated_fat`, `sugars` and `salt` are only to be shown, entries do not have them.
+- `serving` and `package`: in `unit`, `null` when unknown or in the other unit.
+- `flags` are never known from Open Food Facts: `null`. So the best verdict is `careful`. The user can say
+  them when writing it down, or once for ever in an own food.
+- `doubts`: `[{code, message}]`, why the values may be wrong. Show the sentences and say "Zkontroluj to
+  podle obalu", with the same form as above. Never for own foods.
+
+| Doubt | Meaning |
+|---|---|
+| `impossible` | a value that cannot be was thrown away, it is `null` now |
+| `kj_as_kcal` | the energy was given in kJ as if it were kcal, it is converted |
+| `energy` | the energy does not fit the nutrients (also right with alcohol or sweeteners) |
+| `parts` | more saturated fat than fat, or more sugars than carbohydrates |
+| `per_serving` | a serving and 100 g have the same values, one of them is wrong |
+| `prepared` | the values are of the food as prepared, not as sold |
+| `empty` | all is zero, perhaps nobody filled it in |
+
+**`amount`** is what to offer first, `from` says why: `last` (what this user had the last time with this
+code), `serving` (of the package), `package` (all of it, when it is at most 250 g or 500 ml), `usual`
+(100), `asked` (the parameter). Always let the user change it.
+
+- `item`: what would be written. `verdict` and `after` are as in a dish of a query, for this amount with
+  what was eaten before; `diet` and `energy` too, they are there with every state.
+- `most`: the largest whole amount that fits both what is left of the limit of the meal and what is left
+  of the day ("vejde se nejvýš 180 g"). `0`: not even one gram. `null`: there is no such limit (diet off,
+  no fat, more than 5 kg) or the fat is not known. Of that amount `verdict.portion` is `null`.
+
+**Writing it down** is a usual entry: `POST /entries` with `{key, date?, time?, meal?, flags?, items:
+[{code, grams}]}`. So everything that holds for entries holds: repeating with the same `key`, undo by key,
+copies, own meals, `/recent`. The code can also be one of more items or be added by `PUT`. The entry has
+its own copy of the values. Own foods win here too. Nobody outside is asked: `422` for a code that
+the server does not know, so scan it first.
+
+**Correcting a product**: `POST /foods` with the right values and the code. From then on the scan finds
+the own food; entries stay as they were. Deleting that food brings Open Food Facts back.
+
 ## Own meals
 
 A meal kept under a name, to be written again with one tap. It has its own copy of the
@@ -491,9 +608,14 @@ The CSV has no weights and no notes of the entries: say so next to the links, an
 is made otherwise.
 
 The exports have the troubles too: in JSON `trouble: {strength, hours, note}` or `null` in each
-entry and those without a meal in `troubles` at the end; in CSV in the four last columns ("Potíže" has
+entry and those without a meal in `troubles` at the end; in CSV in four columns ("Potíže" has
 "ano"), in every row of the entry like its title, and those without a meal in rows of their own at
 the end.
+
+Values from Open Food Facts are marked in both, as their licence wants: in JSON by `source`, `code`
+and `unit` of the items and by one sentence in `open_food_facts` at the top, in CSV by the three last
+columns, "Jednotka" (g or ml), "Zdroj hodnot" ("Open Food Facts (ODbL)", "vlastní potravina" or empty
+for an estimate and what was written by hand) and "Čárový kód".
 
 **`missing`** is the number of entries without values (analysis waiting or failed).
 Their fat is not zero but unknown: with `missing` above 0 show the totals, `left` and
@@ -756,8 +878,8 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
 | `PUT /weights/{date}` | `{kg, sure?, known?}`, one a day | `204`; `409` with `code`: `weight_changed` or `unusual_weight`, see below |
 | `DELETE /weights/{date}` | none or `{known?}`, nothing else in it | `204`, also when there is none; `409` with `code: "weight_changed"` |
 | `GET /foods` | | `[Food]` by name |
-| `POST /foods` | `{name, per_100: Values, flags?}` | `Food`; `409` when the name exists |
-| `PUT /foods/{id}` | `{revision, name, per_100, flags?}` | `Food`; entries keep their values |
+| `POST /foods` | `{name, per_100: Values, unit?, flags?, codes?}` | `Food`; `409` when the name exists, or a code belongs to another own food |
+| `PUT /foods/{id}` | `{revision, name, per_100, unit?, flags?, codes?}` | `Food`; entries keep their values; missing `unit` and `codes` stay as they were |
 | `DELETE /foods/{id}` | | `204` |
 
 A weight far from the others (over 4 % and 3 kg from the trend, and a kilogram more for each
@@ -780,8 +902,10 @@ an old request that arrives late from replacing or deleting a newer weight:
 - Without `known` the last request wins, whatever is stored.
 
 `Food` = `{id, revision, name, per_100: {kcal, protein, carbs, fat, fat_high, fiber},
-flags}`. `flags` is `null` until the user says which apply (`[]`: none); a food saved
-from its package starts with `null`.
+unit, codes, flags}`. `flags` is `null` until the user says which apply (`[]`: none); a food saved
+from its package starts with `null`. `unit`: `per_100` is in 100 `g` or in 100 `ml`. `codes`: the
+barcodes it is found by, at most 20; sent, they replace all it had. A code is checked as in
+[Barcodes](#barcodes), `422` for a wrong one and for one that a shop printed itself.
 
 ### Trend of the weight
 

@@ -14,6 +14,8 @@ use crate::claude::Claude;
 use crate::config::Config;
 use crate::error::AppError;
 use crate::http;
+use crate::lookup::Lookup;
+use crate::open_food_facts::OpenFoodFacts;
 use crate::password;
 use crate::store::{SharedStore, Store};
 
@@ -47,13 +49,15 @@ impl Service {
         let claude = config.analysis.clone().map(Claude::new).transpose();
         let analyst = Analyst::new(store.clone(), claude.map_err(AppError::Internal)?);
         let bell = analyst.bell();
+        let products = config.products.clone().map(OpenFoodFacts::new).transpose();
+        let lookup = Lookup::new(store.clone(), products.map_err(AppError::Internal)?);
         let background = Background {
             analyst,
             store: store.clone(),
             time_zone: config.time_zone.clone(),
         };
         Ok(Self {
-            router: http::router(config, store, auth, bell),
+            router: http::router(config, store, auth, bell, lookup),
             setup_code,
             background,
         })

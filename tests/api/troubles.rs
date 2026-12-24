@@ -295,18 +295,18 @@ async fn troubles_are_in_the_export() {
     let lines: Vec<_> = csv.trim_end().split("\r\n").collect();
     assert_eq!(lines.len(), 1 + 2 + 130);
     assert!(
-        lines[1].ends_with(";0;ano;2;1,5;\"'=1+1;\"\"x\"\"\""),
+        lines[1].ends_with(";0;ano;2;1,5;\"'=1+1;\"\"x\"\"\";g;;"),
         "{}",
         lines[1]
     );
-    assert!(lines[2].ends_with(";0;;;;"), "{}", lines[2]);
-    assert_eq!(lines[3], "2026-03-01;20:00;;;;;;;;;;;ano;;;č. 0");
+    assert!(lines[2].ends_with(";0;;;;;g;;"), "{}", lines[2]);
+    assert_eq!(lines[3], "2026-03-01;20:00;;;;;;;;;;;ano;;;č. 0;;;");
     // The same number of cells everywhere; the note of the first has a `;`.
     let cells = |line: &str| line.matches(';').count();
-    assert_eq!(cells(lines[0]), 15);
+    assert_eq!(cells(lines[0]), 18);
     assert_eq!(
         (cells(lines[1]), cells(lines[2]), cells(lines[3])),
-        (16, 15, 15)
+        (19, 18, 18)
     );
 
     let without = "?from=2025-03-01&to=2025-03-31";

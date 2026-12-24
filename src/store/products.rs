@@ -1,0 +1,196 @@
+//! What barcodes stand for: own foods of a user, then products of Open Food
+//! Facts, which are kept apart and belong to nobody.
+
+use rusqlite::{OptionalExtension, params};
+
+use super::columns::{ITEM_END, ITEM_START, Json, VALUES, Word, read_item};
+use super::{Food, Store};
+use crate::barcode::Barcode;
+use crate::error::AppError;
+use crate::nutrition::{Flags, Item, Origin, Unit};
+use crate::product::Product;
+
+/// The oldest make room for new ones.
+const MAX_PRODUCTS: u32 = 5000;
+/// How many earlier items of a food are compared with one that claims to be
+/// it too.
+const EARLIER: u32 = 20;
+
+/// A product as Open Food Facts had it.
+#[derive(Debug, Clone)]
+pub struct StoredProduct {
+    pub product: Product,
+    /// Both in seconds since 1970; `checked` also when nothing newer came.
+    pub fetched: i64,
+    pub checked: i64,
+}
+
+impl Store {
+    pub fn product(&self, code: &Barcode) -> Result<Option<StoredProduct>, AppError> {
+        Ok(self
+            .db
+            .prepare_cached("SELECT data, fetched, checked FROM product WHERE code = ?1")?
+            .query_row([code.as_str()], |row| {
+                Ok(StoredProduct {
+                    product: row.get::<_, Json<_>>(0)?.0,
+                    fetched: row.get(1)?,
+                    checked: row.get(2)?,
+                })
+            })
+            .optional()?)
+    }
+
+    /// To be run atomically.
+    pub fn keep_product(
+        &self,
+        code: &Barcode,
+        product: &Product,
+        now: i64,
+    ) -> Result<(), AppError> {
+        self.db.execute(
+            "INSERT OR REPLACE INTO product (code, fetched, checked, data) VALUES (?1, ?2, ?2, ?3)",
+            params![code.as_str(), now, Json(product)],
+        )?;
+        self.db.execute(
+            "DELETE FROM product WHERE code IN (
+                SELECT code FROM product ORDER BY fetched DESC, code LIMIT -1 OFFSET ?1)",
+            [MAX_PRODUCTS],
+        )?;
+        Ok(())
+    }
+
+    /// Newer values were asked for in vain.
+    pub fn product_checked(&self, code: &Barcode, now: i64) -> Result<(), AppError> {
+        self.db.execute(
+            "UPDATE product SET checked = ?2 WHERE code = ?1",
+            params![code.as_str(), now],
+        )?;
+        Ok(())
+    }
+
+    /// The own food with this code.
+    pub fn food_by_code(&self, user: i64, code: &Barcode) -> Result<Option<Food>, AppError> {
+        let food: Option<i64> = self
+            .db
+            .prepare_cached("SELECT food_id FROM food_code WHERE user_id = ?1 AND code = ?2")?
+            .query_row(params![user, code.as_str()], |row| row.get(0))
+            .optional()?;
+        food.map(|food| self.food(user, food)).transpose()
+    }
+
+    /// How much of it the user had the last time.
+    pub fn last_amount(
+        &self,
+        user: i64,
+        code: &Barcode,
+        unit: Unit,
+    ) -> Result<Option<f64>, AppError> {
+        Ok(self
+            .db
+            .prepare_cached(
+                "SELECT grams FROM item JOIN entry ON id = entry_id
+                 WHERE code = ?2 AND user_id = ?1 AND unit = ?3
+                 ORDER BY date DESC, time DESC, id DESC LIMIT 1",
+            )?
+            .query_row(params![user, code.as_str(), Word(unit)], |row| row.get(0))
+            .optional()?)
+    }
+
+    /// So much of what the code stands for. Asks nobody outside.
+    pub(super) fn portion_by_code(
+        &self,
+        user: i64,
+        code: &Barcode,
+        amount: f64,
+    ) -> Result<(Item, Option<Flags>), AppError> {
+        if let Some(food) = self.food_by_code(user, code)? {
+            return Ok((food.portion_by(code, amount)?, food.flags));
+        }
+        let known = self
+            .product(code)?
+            .ok_or_else(|| AppError::invalid("Tenhle čárový kód neznám. Nejdřív ho načti."))?;
+        let item = known.product.item(code, amount);
+        Ok((item.map_err(AppError::Invalid)?, None))
+    }
+
+    /// The item with the source it claims only when its values are really
+    /// from there: now, or in something the user wrote before. Else somebody
+    /// changed them, and they are nobody else's.
+    pub(super) fn with_true_source(&self, user: i64, item: Item) -> Result<Item, AppError> {
+        let is_same = |other: &Item| {
+            (other.unit, other.source, &other.code) == (item.unit, item.source, &item.code)
+                && item.is_same_food_as(other)
+        };
+        let is_true = match (&item.source, &item.code) {
+            (None, None) => return Ok(item),
+            (Some(_), Some(code)) => {
+                let now = self.portion_by_code(user, code, item.grams);
+                now.is_ok_and(|(now, _)| is_same(&now)) || self.was_eaten(user, &item, is_same)?
+            }
+            (Some(Origin::OwnFood), None) => self.was_eaten(user, &item, is_same)?,
+            _ => false,
+        };
+        Ok(if is_true {
+            item
+        } else {
+            Item {
+                source: None,
+                code: None,
+                ..item
+            }
+        })
+    }
+
+    fn was_eaten(
+        &self,
+        user: i64,
+        item: &Item,
+        is_same: impl Fn(&Item) -> bool,
+    ) -> Result<bool, AppError> {
+        let mut earlier = self.db.prepare_cached(&format!(
+            "SELECT {ITEM_START}, {VALUES}, {ITEM_END} FROM item JOIN entry ON id = entry_id
+             WHERE user_id = ?1 AND name = ?2 AND source = ?3 AND code IS ?4
+             ORDER BY id DESC LIMIT ?5"
+        ))?;
+        let code = item.code.as_ref().map(Barcode::as_str);
+        let earlier = earlier.query_map(
+            params![user, item.name, item.source.map(Word), code, EARLIER],
+            read_item,
+        )?;
+        for earlier in earlier {
+            if is_same(&earlier?) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::product::Declared;
+
+    #[test]
+    fn the_oldest_products_make_room() {
+        let store = Store::in_memory().expect("a store");
+        let product = Product::new(Declared::default());
+        let code = |number: u32| {
+            let digits = format!("859{number:09}");
+            let mut codes = (0..10).filter_map(|check| format!("{digits}{check}").parse().ok());
+            codes.next().expect("one check digit is right")
+        };
+        let keep = |number| {
+            let kept = store.keep_product(&code(number), &product, i64::from(number));
+            kept.expect("kept");
+        };
+        store
+            .atomically(|_| {
+                (0..=MAX_PRODUCTS).for_each(keep);
+                Ok(())
+            })
+            .expect("kept");
+        let is_there = |number| store.product(&code(number)).expect("a store").is_some();
+        assert_eq!([0, 1, MAX_PRODUCTS].map(is_there), [false, true, true]);
+    }
+}
