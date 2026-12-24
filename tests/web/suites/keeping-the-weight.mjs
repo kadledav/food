@@ -26,7 +26,7 @@ await test('offered at the target weight: a refusal is for good', async () => {
   await reached();
   await go('/prehled');
   await heading(OFFER).waitFor();
-  assert.match(await text('.proposal'), /60 kg \| Můžeš přejít/);
+  assert.match(await text('.proposal'), /60 kg \| Teď ji můžeš jen držet/);
   await button('Nechat, jak to je').click();
   await heading(OFFER).waitFor({ state: 'detached' });
   assert.equal(await goal(), 'lose');

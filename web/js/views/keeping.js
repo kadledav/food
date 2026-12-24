@@ -14,7 +14,7 @@ function energyWords({ kcal: next, present }) {
 
 const offered = (offer, answer) => h('section', { class: 'proposal' },
   h('h2', {}, 'Cílová váha je tady'),
-  h('p', {}, h('strong', {}, kilograms(offer.kg)), 'Můžeš přejít z\u00a0hubnutí nebo přibírání na držení váhy.'),
+  h('p', {}, h('strong', {}, kilograms(offer.kg)), 'Teď ji můžeš jen držet.'),
   h('p', {}, [energyWords(offer), 'Aplikace pak dá jednou vědět, kdyby se trend vzdálil o\u00a0víc než 1,5\u00a0kg.'].filter(Boolean).join(' ')),
   h('div', { class: 'actions' },
     h('button', { type: 'button', onclick: answer(() => acceptKeeping(offer.kg), `Držíš ${kilograms(offer.kg)}.`) }, 'Držet'),

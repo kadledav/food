@@ -267,7 +267,9 @@ export async function overview({ session, signal }) {
   const drawWeight = () => {
     const trend = known.weight;
     const kept = known.keeping?.kept;
-    const line = trend?.goal ? { kg: trend.goal.kg, name: 'cíl' } : kept && { kg: kept.kg, name: 'držíš' };
+    // The trend stays around a weight that is kept and would run through a word
+    // at its line; the sentence over the chart says which one it is.
+    const goal = trend?.goal ? { value: trend.goal.kg, text: `cíl ${kilograms(trend.goal.kg)}` } : kept && { value: kept.kg, text: null };
     const points = trend?.points ?? [];
     const chosen = h('p', { class: 'chosen', role: 'status' });
     const first = points[0]?.date;
@@ -288,7 +290,7 @@ export async function overview({ session, signal }) {
         course({
           label: `Váha od ${longDay(first)} do ${longDay(points.at(-1).date)}`,
           points: points.map(({ date, kg, trend: smooth }) => ({ at: (Date.parse(date) - Date.parse(first)) / span, value: kg, trend: smooth })),
-          goal: line && { value: line.kg, text: `${line.name} ${kilograms(line.kg)}` },
+          goal,
           write: (value) => number(value), ends: [shortDay(first), shortDay(points.at(-1).date)],
           picked: () => point, pick: (index) => { if (index !== point) { point = index; drawChosen(); } },
         }).element,
