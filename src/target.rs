@@ -35,6 +35,16 @@ const MOST_PROTEIN: f64 = 250.0;
 const MOST_CARBS: f64 = 1000.0;
 const MOST_FAT: f64 = 300.0;
 const MOST_FIBER: f64 = 70.0;
+/// Less than this part of the need is far too little energy for a day.
+const LOW_SHARE: f64 = 2.0 / 3.0;
+/// Under this it is far too little for anybody: diets with less energy are
+/// only for people whom a doctor watches.
+const LOW_KCAL: f64 = 800.0;
+/// A target that is to take weight off is at least so many times what is far
+/// too little for a day. Nobody eats the same every day: who keeps to 1.15
+/// times as much gets the notice about too little food within two weeks in at
+/// most 5 of 100 cases, with 1.1 it is up to 16 and with 1.03 up to 48.
+const ABOVE_LOW: f64 = 1.15;
 /// Bounds of the healthy body mass index.
 const BMI_LOW: f64 = 18.5;
 const BMI_HIGH: f64 = 25.0;
@@ -121,10 +131,13 @@ pub struct Body {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Energy {
     pub kcal: f64,
-    /// It never goes under this.
+    /// It never goes under this, whatever the goal.
     pub least: f64,
     /// How much of a small need did not count, see `safe_need`.
     pub ignored: f64,
+    /// How much lower it would be than with the need of the profile, was it
+    /// not for `least_lower_target`.
+    pub held: f64,
     /// What kept it from being what the goal alone would give.
     pub bound: Option<Bound>,
 }
@@ -185,7 +198,7 @@ pub enum Bound {
     Minimum,
     /// A proposal goes there only by steps.
     Step,
-    /// Nothing so near to what is far too little for a day is proposed.
+    /// Losing never takes it so near to what is far too little for a day.
     TooLittle,
     /// The limit of the diet for a day.
     Diet,
@@ -247,6 +260,11 @@ const ENERGY_TOLERANCE: f64 = 1.05;
 
 pub fn is_over_target(kcal: f64, target: f64) -> bool {
     kcal > target * ENERGY_TOLERANCE
+}
+
+/// Under this a day of who usually needs `usual` has far too little energy.
+pub fn far_too_little(usual: f64) -> f64 {
+    (usual * LOW_SHARE).max(LOW_KCAL).round()
 }
 
 /// Of a healthy person, in kg, rounded up to tenths.
@@ -355,6 +373,12 @@ impl Body {
         ((least / 10.0).ceil() * 10.0, by)
     }
 
+    /// The least that a target is made lower to, in whole tens. Who keeps to
+    /// it must not be told that it is too little.
+    pub fn least_lower_target(&self) -> f64 {
+        (far_too_little(self.usual_need()) * ABOVE_LOW / 10.0).ceil() * 10.0
+    }
+
     /// The least that may be set by hand. Losing is not for the young, nor
     /// for the thin.
     fn least_by_hand(&self) -> f64 {
@@ -377,12 +401,21 @@ impl Body {
         let safe = self.safe_need(need);
         let kcal = safe + change;
         let (least, by) = self.least();
+        let (lowest, by) = if self.is_losing() && self.least_lower_target() > least {
+            (self.least_lower_target(), Bound::TooLittle)
+        } else {
+            (least, by)
+        };
+        // What `lowest` adds above `least`; the target of the profile may
+        // have some of it already.
+        let added = |need: f64| lowest - (self.safe_need(need) + change).clamp(least, lowest);
         Energy {
-            kcal: (kcal / 10.0).round().max(least / 10.0) * 10.0,
+            kcal: (kcal / 10.0).round().max(lowest / 10.0) * 10.0,
             least,
             ignored: safe - need,
+            held: (added(need) - added(self.need())).max(0.0),
             // Being too thin matters more than what the number came from.
-            bound: if kcal < least && bound != Some(Bound::UnderHealthy) {
+            bound: if kcal < lowest && bound != Some(Bound::UnderHealthy) {
                 Some(by)
             } else {
                 bound.or_else(|| (safe > need).then(|| self.why_not_less()))
@@ -806,8 +839,46 @@ mod tests {
             })
         };
         assert_eq!(adjusted(2250.0).kcal, 2250.0);
+        // Under 1788 kcal is far too little.
         let low = adjusted(1500.0);
-        assert_eq!((low.kcal, low.bounds.kcal), (1730.0, Some(Bound::Resting)));
+        assert_eq!(
+            (low.kcal, low.bounds.kcal),
+            (2060.0, Some(Bound::TooLittle))
+        );
+    }
+
+    #[test]
+    fn losing_stays_above_too_little() {
+        let losing = Body {
+            sex: Sex::Female,
+            age: 70.0,
+            height_cm: 155.0,
+            weight_kg: 67.3,
+            activity: Activity::Moderate,
+            goal: Goal::Lose,
+            pace: Pace::Half,
+            ..BODY
+        };
+        // Needs 1754 kcal, so under 1169 is far too little.
+        assert_eq!(kcal(losing), (1350.0, Some(Bound::TooLittle)));
+        let slower = Body {
+            pace: Pace::Quarter,
+            ..losing
+        };
+        assert_eq!(kcal(slower), (1480.0, None));
+        // By hand it may be what is safe.
+        assert_eq!(losing.least_by_hand(), 1200.0);
+        for activity in [Activity::Sedentary, Activity::Light, Activity::VeryHigh] {
+            for kg in 50..150 {
+                let body = Body {
+                    weight_kg: f64::from(kg),
+                    activity,
+                    ..losing
+                };
+                let low = far_too_little(body.usual_need());
+                assert!(kcal(body).0 >= low * ABOVE_LOW, "{body:?}");
+            }
+        }
     }
 
     #[test]

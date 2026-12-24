@@ -45,11 +45,6 @@ const CLOSE: f64 = 250.0;
 const WORTH_WAITING: i32 = 7;
 /// At once, so that a wrong estimate does no harm.
 const MAX_STEP: f64 = 150.0;
-/// A lower target is at least so many times what is far too little for a day.
-/// Nobody eats the same every day: who keeps to 1.15 times as much gets the
-/// notice about too little food within two weeks in at most 5 of 100 cases,
-/// with 1.1 it is up to 16 and with 1.03 up to 48.
-const ABOVE_LOW: f64 = 1.15;
 /// Days without another proposal. Weight follows energy slowly.
 const PAUSE: i32 = 21;
 
@@ -163,11 +158,6 @@ impl Little {
     /// Is it said now, or was it on any of `days` from `since` on?
     fn is_told(&self, days: &[DayValues], since: Date) -> bool {
         self.in_summary || was_low(days, since, self.under)
-    }
-
-    /// The least that a lower target may be, in whole tens.
-    fn least_target(&self) -> f64 {
-        (self.under * ABOVE_LOW / 10.0).ceil() * 10.0
     }
 }
 
@@ -307,7 +297,8 @@ struct Compared {
     body: Body,
     present: f64,
     wanted: Energy,
-    /// From the present target to the wanted one.
+    /// From the present target to the wanted one, and further when that one
+    /// is held up: it tells how sure a smaller need is.
     change: f64,
 }
 
@@ -326,7 +317,7 @@ impl Compared {
             body,
             present,
             wanted,
-            change: wanted.kcal - present,
+            change: wanted.kcal - present - wanted.held,
         })
     }
 
@@ -377,8 +368,8 @@ fn propose(
         if !evidence.allows_less(&body, wanted.least, little.under) {
             return Err(Code::NotLess);
         }
-        // Who keeps to it must not be told that it is too little.
-        let least = little.least_target();
+        // With any goal, not only when losing.
+        let least = body.least_lower_target();
         if wanted.kcal < least {
             wanted.kcal = least;
             wanted.bound = Some(Bound::TooLittle);

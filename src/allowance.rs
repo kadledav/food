@@ -7,14 +7,8 @@ use crate::diet::Limits;
 use crate::error::AppError;
 use crate::nutrition::{Values, tenths};
 use crate::store::Store;
-use crate::target::Target;
+use crate::target::{Target, far_too_little};
 use crate::trend;
-
-/// Less than this part of the need is far too little energy for a day.
-const LOW_SHARE: f64 = 2.0 / 3.0;
-/// Under this it is far too little for anybody: diets with less energy are
-/// only for people whom a doctor watches.
-const LOW_KCAL: f64 = 800.0;
 
 /// Fat of a day against its limits, by the upper estimates.
 #[derive(Debug, Serialize)]
@@ -114,7 +108,6 @@ impl Allowance {
     /// not make it less.
     pub fn low_energy(&self) -> f64 {
         let usual = self.need.or(self.target.map(|target| target.kcal));
-        let low = usual.map_or(LOW_KCAL, |kcal| kcal * LOW_SHARE);
-        low.max(LOW_KCAL).round()
+        far_too_little(usual.unwrap_or(0.0))
     }
 }

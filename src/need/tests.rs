@@ -235,7 +235,7 @@ fn the_numbers_of_a_proposal_agree() {
         let (way, whole) = (found.kcal - found.present, found.wanted - found.present);
         assert!(way * whole > 0.0 && way.abs() <= whole.abs(), "{told}");
         if found.kcal < found.present {
-            assert!(found.kcal >= low.under * ABOVE_LOW, "{told}");
+            assert!(found.kcal >= body.least_lower_target(), "{told}");
             assert!(found.need >= body.energy(0.0).least - 5.0, "{told}");
         }
         *seen.entry(format!("{:?}", found.bound)).or_insert(0) += 1;
@@ -477,7 +477,8 @@ fn a_lower_target_keeps_away_from_too_little() {
     loses.pace = Pace::Half;
     let kg = 88.6;
     let low = low_for(&loses, kg);
-    let least = low.least_target();
+    let least = loses.body(Some(kg), day(56)).expect("a body");
+    let least = least.least_lower_target();
     assert!((1950.0..1980.0).contains(&low.under), "{low:?}");
     let by = |target: f64| {
         let mut person = loses.clone();
@@ -501,19 +502,41 @@ fn a_lower_target_keeps_away_from_too_little() {
 #[test]
 fn who_keeps_to_a_lower_target_is_not_told_to_eat_more() {
     // Two weeks of days around the lowest target that is ever proposed.
-    let told = |above: f64, under: f64| {
+    let told = |target: f64, under: f64| {
         let mut dice = Dice::new(7);
         let people = 2000;
         let warned = (0..people).filter(|_| {
             let days: Vec<_> = (0..14)
-                .map(|n| written(n, under * above + 200.0 * dice.normal()))
+                .map(|n| written(n, target + 200.0 * dice.normal()))
                 .collect();
             was_low(&days, day(0), under)
         });
         warned.count() as f64 / f64::from(people)
     };
-    for under in [1250.0, 1600.0, 1970.0] {
-        assert!(told(ABOVE_LOW, under) < 0.07, "{under}");
+    let person = profile(LOSES);
+    for kg in [65.0, 80.0, 110.0] {
+        let under = low_for(&person, kg).under;
+        let body = person.body(Some(kg), day(56)).expect("a body");
+        let share = told(body.least_lower_target(), under);
+        assert!(share < 0.07, "{kg}: {share}");
+        assert!(told(under * 1.03, under) > 0.3);
     }
-    assert!(told(1.03, 1250.0) > 0.4);
+}
+
+#[test]
+fn a_target_held_above_too_little_is_judged_by_the_need() {
+    // At half a kilogram a week the target would be 1720 kcal.
+    let mut loses = profile(&LOSES.replace("light", "moderate"));
+    loses.pace = Pace::Half;
+    let target = loses.target(Some(80.0), day(56)).expect("a target");
+    assert_eq!(
+        (target.kcal, target.bounds.kcal),
+        (1740.0, Some(Bound::TooLittle))
+    );
+    let by = |per_week| step(&weeks(1740.0, 80.0, per_week), &loses, 80.0);
+    // Loses as the usual need says, or needs more.
+    assert_eq!(by(-0.48), Err(Code::Fits));
+    assert_eq!(by(-0.8), Ok(150.0));
+    // Needs less than thought, but the target stays where it is.
+    assert_eq!(by(0.0), Err(Code::NotLess));
 }
