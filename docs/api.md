@@ -18,13 +18,16 @@ user (messages, reasons) are Czech, everything else is English.
   message only when there is one, and have a general sentence for the rest.
 - **JSON bodies** need `Content-Type: application/json`, otherwise `422`.
 - **`revision`** comes with everything that can be edited. Send the one the page
-  showed; `409` when it changed meanwhile. The answer has the new state.
+  showed; `409` when it changed meanwhile, before the values are looked at. The answer has the
+  new state.
 - **`key`** makes creating safe to repeat: a random UUID made once for each thing
   the user does and used again when the request is repeated. A repetition
   returns what the first request made, `409` when that was deleted since. All keys of a user
   are in one space and are kept for 60 days. `DELETE /keys/{key}` takes a request back, see
   "Undo by key".
-- Dates are `YYYY-MM-DD`, times `HH:MM` in the time zone of the server.
+- Dates are `YYYY-MM-DD`, times `HH:MM` in the time zone of the server. Times are compared as the
+  clock shows them, so in the night when summer time begins or ends hours between two of them (a
+  meal and a trouble) are one more or one less than they really were.
 - `204` has no body.
 
 ## Accounts
@@ -191,8 +194,9 @@ arrive and no id is known.
 - `fat_high` is the upper estimate of fat; limits and verdicts count with it.
 - `confidence`: `low`, `medium`, `high`, or `null` for an entry by hand.
 - `verdict` only with the diet on and with items. The limit of a meal is for all that is eaten
-  at one meal, so the fat counts together with that of the entries before it in the same
-  `meal` of the day. `level`: `avoid` when the likely fat is over the limit of a meal;
+  at one meal, so the fat counts together with that of the entries before it at the same
+  meal: those with the same `meal` on the same day, without a pause of more than 4 hours. So a
+  snack at 00:20 and one at 23:50 are two meals. `level`: `avoid` when the likely fat is over the limit of a meal;
   `careful` when the upper estimate is over two thirds of it or over what is left of the day,
   with any flag, and with unknown flags; else `ok`. Food with at most 1 g of
   fat by the upper estimate (an apple) is judged only on its own: the meal and the day never
@@ -329,23 +333,34 @@ say so before. A copy of an entry has none.
   "items": [{ "name": "majonéza", "times": 6, "before": 4, "others": { "times": 34, "before": 0 } }],
   "flags": [{ "flag": "fried", "times": 8, "before": 5, "others": { "times": 60, "before": 1 } }],
   "fat": { "limit": 15, "over": { "times": 20, "before": 6 }, "within": { "times": 140, "before": 3 },
-           "average_before": 22.4, "average_others": 9.8, "stands_out": true } }
+           "average_before": 22.4, "average_others": 9.8, "stands_out": true },
+  "always": { "fat": false, "meals": [], "flags": [],
+              "items": [{ "name": "chléb", "times": 60, "before": 5, "others": { "times": 0, "before": 0 } }] } }
 ```
 
 - `troubles` are those that came in the period, as in `GET /troubles`. Everything eaten at one
-  kind of meal of a day counts as one meal here. Something is *before a trouble* when it was marked
+  kind of meal of a day counts as one meal here, unless there was a pause of more than 4 hours. Something is *before a trouble* when it was marked
   itself, or eaten at most `window_hours` before a trouble without a meal. `times`: how often it
   was eaten, `before`: how many of these times before a trouble.
 - `others` are meals **of the same kinds** without it: dinners with dinners. So say "3 z 5" and
-  "ostatní takové chody 0 z 35". What is eaten at every dinner has no others and is never listed.
+  "ostatní takové chody 0 z 35". What is eaten at every dinner has no others and is never listed,
+  see `always`.
+- `always`: what was before at least `minimum` different troubles too, but is eaten at all meals of
+  the kinds that were before them, or at all but one or two. Nobody can tell whether it matters:
+  there is nothing to compare it with. Its numbers are of these kinds of meals only. `fat`: nearly
+  all of these meals are over the limit of a meal. At most 10 of each. Say it when nothing is
+  listed, instead of "nic nevyčnívá": "Chléb je u každé večeře, takže nejde poznat, jestli na něm
+  záleží."
 - Listed is only what was before at least `minimum` different troubles, at least twice as often as
   the others and more often than chance explains, with regard to how many things were compared
   (Fisher's exact test, Bonferroni and Tarone). What stands out only because it is eaten with
   something listed is left out. At most 10 of each, the least likely by chance first.
-- For that test the same thing within 2 days, like leftovers, is one case, and only its first day
-  counts; `times` and `before` are still all meals. So something can say "3 z 5" and not be listed.
+- For that test the same thing within 2 days, like leftovers, is one case of at most 6 days, and only
+  its first day counts; `times` and `before` are still all meals. So something can say "3 z 5" and
+  not be listed. What goes on longer is the next case, so food of every other day is seen too.
   In simulated diaries where food and troubles have nothing in common at most 5 of 100 list
-  anything, also when both come in rows of days. It takes time: a dinner eaten every 6 days with
+  anything and at most 1 of 100 the fat, also when both come in rows of days or food by a habit
+  (every day, every other day, on weekdays). It takes time: a dinner eaten every 6 days with
   troubles after 60 % of them is listed within 2 months in about 3 diaries of 4, within 3 in 9 of 10.
   What was eaten *because* of a bad week (tea, dry bread) cannot be told from a cause.
 - `fat` compares meals by the upper estimate with the limit of a meal of the profile (also with
@@ -376,7 +391,8 @@ its photo is deleted after 30 days.
 - 1 to 20 `dishes`, with the diet on from the most suitable one, else in the order
   of the menu. `position` (from 0) names a dish, it is not its place in the list.
 - Verdicts are made at every reading, from the limits, what was eaten today and what was eaten
-  today at the meal that is usual at the present time of the day. That is `diet.meal_so_far`,
+  today at the meal that is usual at the present time of the day (without a pause of more than 4
+  hours, as above). That is `diet.meal_so_far`,
   always there with the diet, with zeros when nothing was; in the verdict of a dish it is
   `null` then.
   Without the diet `verdict` and `diet` are `null`.
@@ -458,7 +474,8 @@ that have an entry:
 
 This `verdict` compares only the fat of all of it with the limit of a meal: no flags and
 no limit of the day. It is `null` with the diet off and when no entry of that kind has
-values.
+values. With a pause of more than 4 hours in one kind there are more meals of it: `fat_high` is
+still the sum of the day, and `verdict` is that of the worst of them.
 
 `troubles` of a day are those without a meal; the others are in their entries.
 
@@ -644,11 +661,13 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
 - `target_weight_kg` may be `null`. It needs a height and a BMI of at least 18.5, else `422`
   with a kind message that says the lowest weight. With `lose` it may not be over the present
   weight and with `gain` not under it: `422` "Cílová váha je vyšší než současná, …", judged when
-  the goal or this value is changed. A weight that crosses it later is fine, `reached` says so.
+  the goal or this value is changed, and only by a weight of the last 28 days. A weight that crosses it later is fine, `reached` says so.
 - `birth_year`: not in the future and an age of at most 120, else `422`.
 - `adjustment_kcal`: how much the real need differs from the computed one, -1000 to 1000. Set by
   accepting a proposal (below); offer only to put it back to `0`. The server puts it there when
-  the `activity` changes. It has no effect with a manual energy.
+  the `activity` changes. It has no effect with a manual energy. Whatever the goal is, a negative
+  one does not count for a minor and under BMI 18.5, and only in part in the last kilogram above
+  it: a small need from a diary with holes must not take from these people.
 - The target needs sex, height, birth year, activity, goal and a weight; each value of
   `manual` replaces the computed one. `weight_kg` is the last weight, saved through
   `/weights`; the target follows from the trend, so one weight hardly moves it.
@@ -683,7 +702,8 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
     but `minor`. Say "Váha je pod zdravým rozmezím, proto se nic neubírá. Nejlíp ti s tím poradí
     lékař."), `minor` (nothing is taken off up to the year of the 18th birthday).
     `under_minimum`: the manual value is under the higher of `floor` and `resting` (losing as a
-    `minor` or `under_healthy`: under the need): warn, a doctor should know about it.
+    `minor` or `under_healthy`: under the need, the usual or the real one, whichever is higher):
+    warn, a doctor should know about it. What the app computes is never under it.
   - `protein`: `reference_weight` when losing with a BMI over 25: it follows from the weight
     that BMI 25 gives, not from all of it.
   - `fat`: `diet` (the limit of a day), `minimum` (never under 40 g, except for the diet).
@@ -698,7 +718,7 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
 | `GET /weights?from=&to=` | | `[{date, kg}]` |
 | `GET /weights/trend?from=&to=` | | see below, at most 366 days |
 | `PUT /weights/{date}` | `{kg, sure?, known?}`, one a day | `204`; `409` with `code`: `weight_changed` or `unusual_weight`, see below |
-| `DELETE /weights/{date}` | none or `{known?}` | `204`, also when there is none; `409` with `code: "weight_changed"` |
+| `DELETE /weights/{date}` | none or `{known?}`, nothing else in it | `204`, also when there is none; `409` with `code: "weight_changed"` |
 | `GET /foods` | | `[Food]` by name |
 | `POST /foods` | `{name, per_100: Values, flags?}` | `Food`; `409` when the name exists |
 | `PUT /foods/{id}` | `{revision, name, per_100, flags?}` | `Food`; entries keep their values |

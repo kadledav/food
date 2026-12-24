@@ -34,6 +34,21 @@ async fn decide(user: &User, entry: &Value, apply: bool) -> crate::world::Answer
 }
 
 #[tokio::test]
+async fn another_item_of_the_same_name_is_no_correction() {
+    let (world, admin) = World::new().await;
+    for (n, added) in ["Chléb", "chleb"].into_iter().enumerate() {
+        let key = format!("second-000{n}");
+        let mut entry = estimate(&world, &admin, &key, bread("Chléb", 100.0)).await;
+        let items = entry["items"].as_array_mut().expect("items");
+        items.push(item(added, 50.0, 200.0, 12.0));
+        // Also when the new one is above.
+        items.rotate_right(n);
+        change(&admin, &entry).await;
+        assert_eq!(admin.get("/api/corrections").await.ok(), json!([]));
+    }
+}
+
+#[tokio::test]
 async fn corrected_values_are_offered_the_next_time() {
     let (world, admin) = World::new().await;
     let eva = world.user(&admin, "eva").await;

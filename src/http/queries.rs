@@ -125,9 +125,13 @@ pub async fn eat(
     Body(eating): Body<Eating>,
 ) -> Answer<EntryView> {
     let user = me.account.id;
-    let when = eating.moment.when(&app.now())?;
+    let present = app.now();
     entries::changed(&app, user, |store| {
-        let eat = || store.eat_dish(user, id, eating.revision, position, when, eating.portion);
+        let eat = || {
+            store.query_at(user, id, eating.revision)?;
+            let when = eating.moment.when(&present)?;
+            store.eat_dish(user, id, eating.revision, position, when, eating.portion)
+        };
         match &eating.key {
             Some(key) => store.make_entry_once(user, key, now(), eat),
             None => eat(),

@@ -291,6 +291,16 @@ impl Store {
         Ok(())
     }
 
+    /// The one that the page showed: an error when it is another one by now.
+    pub fn trouble_at(&self, user: i64, id: i64, revision: i64) -> Result<Trouble, AppError> {
+        let trouble = self.trouble(user, id)?;
+        if trouble.revision == revision {
+            Ok(trouble)
+        } else {
+            Err(AppError::stale())
+        }
+    }
+
     /// `when` moves a trouble without a meal; that of a meal moves with it.
     pub fn change_trouble(
         &self,
@@ -301,10 +311,7 @@ impl Store {
         about: &About,
         now: DateTime,
     ) -> Result<Trouble, AppError> {
-        let stored = self.trouble(user, id)?;
-        if stored.revision != revision {
-            return Err(AppError::stale());
-        }
+        let stored = self.trouble_at(user, id, revision)?;
         let mut about = about.checked(stored.entry_id.is_some())?;
         if let Some(entry) = stored
             .entry_id

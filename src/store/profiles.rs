@@ -52,19 +52,25 @@ impl Store {
             .unwrap_or_default())
     }
 
-    pub fn set_profile(&self, user: i64, revision: i64, profile: &Profile) -> Result<(), AppError> {
-        profile.check()?;
-        let profile = profile.instead_of(&self.profile(user)?.1);
-        let changed = self.db.execute(
-            "INSERT INTO profile (user_id, revision, data) SELECT ?1, 1, ?3 WHERE ?2 = 0
-                OR EXISTS (SELECT 1 FROM profile WHERE user_id = ?1)
-             ON CONFLICT DO UPDATE SET revision = revision + 1, data = excluded.data
-                WHERE revision = ?2",
-            params![user, revision, Json(&profile)],
-        )?;
-        if changed == 0 {
-            return Err(AppError::stale());
+    /// The one that the page showed: an error when it is another one by now.
+    pub fn profile_at(&self, user: i64, revision: i64) -> Result<Profile, AppError> {
+        let (stored, profile) = self.profile(user)?;
+        if stored == revision {
+            Ok(profile)
+        } else {
+            Err(AppError::stale())
         }
+    }
+
+    /// To be run atomically.
+    pub fn set_profile(&self, user: i64, revision: i64, profile: &Profile) -> Result<(), AppError> {
+        let old = self.profile_at(user, revision)?;
+        profile.check()?;
+        self.db.execute(
+            "INSERT INTO profile (user_id, revision, data) VALUES (?1, 1, ?2)
+             ON CONFLICT DO UPDATE SET revision = revision + 1, data = excluded.data",
+            params![user, Json(&profile.instead_of(&old))],
+        )?;
         Ok(())
     }
 

@@ -26,6 +26,7 @@ mod photo;
 mod profile;
 mod report;
 pub mod server;
+mod sitting;
 mod store;
 mod suggestions;
 mod summary;

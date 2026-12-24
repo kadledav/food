@@ -123,6 +123,8 @@ pub struct Energy {
     pub kcal: f64,
     /// It never goes under this.
     pub least: f64,
+    /// How much of a small need did not count, see `safe_need`.
+    pub ignored: f64,
     /// What kept it from being what the goal alone would give.
     pub bound: Option<Bound>,
 }
@@ -254,6 +256,11 @@ fn weight_at(bmi: f64, height_cm: f64) -> f64 {
     bmi * (height_cm / 100.0).powi(2)
 }
 
+/// The part that is left when the end is so many kilograms away.
+fn faded(kg: f64) -> f64 {
+    (kg / FADE_KG).clamp(0.0, 1.0)
+}
+
 impl Body {
     fn is_losing(&self) -> bool {
         self.goal == Goal::Lose
@@ -270,6 +277,29 @@ impl Body {
     /// Energy that keeps the weight.
     fn need(&self) -> f64 {
         self.usual_need() + self.adjustment
+    }
+
+    /// `need`, but never less than usual for the young and the thin, whatever
+    /// the goal: a diary with holes looks like a small need, and here that
+    /// would harm. Near the lowest healthy weight it comes bit by bit.
+    fn safe_need(&self, need: f64) -> f64 {
+        let less = (self.usual_need() - need).max(0.0);
+        need + less * (1.0 - self.trust_in_less())
+    }
+
+    /// Which part of a need lower than usual counts.
+    fn trust_in_less(&self) -> f64 {
+        if self.is_minor() {
+            0.0
+        } else {
+            self.above_healthy()
+        }
+    }
+
+    /// The part that is left of the last kilogram above the lowest healthy
+    /// weight.
+    fn above_healthy(&self) -> f64 {
+        faded(self.weight_kg - weight_at(BMI_LOW, self.height_cm))
     }
 
     /// Energy that keeps the weight of most people like this one.
@@ -308,7 +338,7 @@ impl Body {
     fn least_by_hand(&self) -> f64 {
         let (least, _) = self.least();
         if self.is_losing() && (self.is_minor() || self.is_under_healthy()) {
-            least.max((self.usual_need().max(self.need()) / 10.0).floor() * 10.0)
+            least.max((self.safe_need(self.need()) / 10.0).floor() * 10.0)
         } else {
             least
         }
@@ -322,11 +352,13 @@ impl Body {
     /// The target for the goal when `need` keeps the weight.
     pub fn energy(&self, need: f64) -> Energy {
         let (change, bound) = self.change();
-        let kcal = need + change;
+        let safe = self.safe_need(need);
+        let kcal = safe + change;
         let (least, by) = self.least();
         Energy {
             kcal: (kcal / 10.0).round().max(least / 10.0) * 10.0,
             least,
+            ignored: safe - need,
             // Being too thin matters more than what the number came from.
             bound: if kcal < least && bound != Some(Bound::UnderHealthy) {
                 Some(by)
@@ -338,7 +370,13 @@ impl Body {
 
     /// The adjustment that makes the target `kcal`.
     pub fn adjustment_for(&self, kcal: f64) -> f64 {
-        kcal - self.usual_need() - self.change().0
+        let adjustment = kcal - self.usual_need() - self.change().0;
+        let trust = self.trust_in_less();
+        if adjustment < 0.0 && trust > 0.0 {
+            adjustment / trust
+        } else {
+            adjustment
+        }
     }
 
     /// Not the young, nor anybody under or near the lowest healthy weight.
@@ -355,20 +393,18 @@ impl Body {
 
     /// What the goal adds to the need, and what made it less.
     fn change(&self) -> (f64, Option<Bound>) {
-        // The part that is left when the end is so many kilograms away.
-        let part = |kg: f64| (kg / FADE_KG).clamp(0.0, 1.0);
         let target = self.target_weight_kg;
         match self.goal {
             Goal::Keep => (0.0, None),
             Goal::Gain => {
-                let part = target.map_or(1.0, |target| part(target - self.weight_kg));
+                let part = target.map_or(1.0, |target| faded(target - self.weight_kg));
                 (300.0 * part, (part < 1.0).then_some(Bound::TargetWeight))
             }
             Goal::Lose if self.is_minor() => (0.0, Some(Bound::Minor)),
             Goal::Lose if self.is_under_healthy() => (0.0, Some(Bound::UnderHealthy)),
             Goal::Lose => {
-                let healthy = part(self.weight_kg - weight_at(BMI_LOW, self.height_cm));
-                let wanted = target.map_or(1.0, |target| part(self.weight_kg - target));
+                let healthy = self.above_healthy();
+                let wanted = target.map_or(1.0, |target| faded(self.weight_kg - target));
                 let (part, by) = if healthy < wanted {
                     (healthy, Bound::Underweight)
                 } else {
@@ -612,6 +648,76 @@ mod tests {
             ..thin(48.9)
         };
         assert_eq!(kcal(young).1, Some(Bound::Minor));
+    }
+
+    #[test]
+    fn what_is_computed_may_be_set_by_hand() {
+        for (goal, age) in [Goal::Lose, Goal::Keep, Goal::Gain]
+            .into_iter()
+            .flat_map(|goal| [17.0, 40.0].map(|age| (goal, age)))
+        {
+            for (tenths, adjustment) in (400..700)
+                .step_by(3)
+                .flat_map(|kg| [-1000.0, -203.0, 0.0, 204.0].map(|more| (kg, more)))
+            {
+                let body = Body {
+                    sex: Sex::Female,
+                    age,
+                    height_cm: 170.0,
+                    weight_kg: f64::from(tenths) / 10.0,
+                    activity: Activity::Light,
+                    goal,
+                    adjustment,
+                    ..BODY
+                };
+                let (computed, _) = kcal(body);
+                assert!(computed >= body.least_by_hand(), "{body:?} {computed}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_small_need_does_not_count_where_nothing_is_taken_off() {
+        let woman = |weight_kg, adjustment| Body {
+            sex: Sex::Female,
+            height_cm: 170.0,
+            weight_kg,
+            activity: Activity::Light,
+            goal: Goal::Lose,
+            adjustment,
+            ..BODY
+        };
+        // BMI 18.0; a higher need counts.
+        let usual = kcal(woman(52.0, 0.0));
+        assert_eq!(usual, (1680.0, Some(Bound::UnderHealthy)));
+        assert_eq!(kcal(woman(52.0, -200.0)), usual);
+        assert_eq!(kcal(woman(52.0, 200.0)).0, 1880.0);
+        // Whatever the goal is.
+        let with = |goal, weight_kg| {
+            let body = Body {
+                goal,
+                ..woman(weight_kg, -200.0)
+            };
+            kcal(body).0
+        };
+        assert_eq!(with(Goal::Keep, 52.0), 1680.0);
+        assert_eq!(with(Goal::Gain, 52.0), 1980.0);
+        // Without a jump at 53.465 kg, and fully from a kilogram above.
+        for tenths in 525..560 {
+            let at = |tenths: i32| kcal(woman(f64::from(tenths) / 10.0, -200.0)).0;
+            let step = at(tenths + 1) - at(tenths);
+            assert!(step.abs() <= 60.0, "{tenths} {step}");
+            let kg = f64::from(tenths) / 10.0;
+            assert!(with(Goal::Keep, kg) >= with(Goal::Lose, kg), "{kg}");
+            let step = with(Goal::Keep, kg + 0.1) - with(Goal::Keep, kg);
+            assert!(step.abs() <= 40.0, "{kg} {step}");
+        }
+        let above = |adjustment| kcal(woman(54.5, adjustment)).0;
+        assert_eq!(above(0.0) - above(-100.0), 100.0);
+        // What is accepted comes out, also in between.
+        let near = woman(54.0, 0.0);
+        let adjustment = near.adjustment_for(1500.0);
+        assert_eq!(kcal(woman(54.0, adjustment)).0, 1500.0);
     }
 
     #[test]

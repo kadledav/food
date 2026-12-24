@@ -101,8 +101,10 @@ impl Store {
             let key = food_key(&item.name);
             let same = |old: &&Item| food_key(&old.name) == key;
             let mut before = old.iter().filter(same).peekable();
-            // With two of the same name nobody knows which one it was.
+            // With two of the same name nobody knows which one it was: the
+            // other one may be new and this one as it was.
             if key.is_empty()
+                || new.iter().filter(same).count() > 1
                 || before.peek().is_none()
                 || before.any(|old| item.is_same_food_as(old))
             {

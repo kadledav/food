@@ -90,7 +90,7 @@ pub async fn change(
     let (user, present) = (me.account.id, app.now());
     let store = app.store.lock()?;
     let trouble = store.atomically(|store| {
-        let stored = store.trouble(user, id)?;
+        let stored = store.trouble_at(user, id, change.revision)?;
         // Nothing to check in a time that stays.
         let moves = (change.date, change.time) != (None, None);
         let when = Moment {

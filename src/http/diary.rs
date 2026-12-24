@@ -68,12 +68,7 @@ pub async fn suggestions(
     let meal = kind.meal.unwrap_or(now.meal());
     let store = app.store.lock()?;
     let user = me.account.id;
-    Ok(Json(suggestions::suggestions(
-        &store,
-        user,
-        now.date(),
-        meal,
-    )?))
+    Ok(Json(suggestions::suggestions(&store, user, now, meal)?))
 }
 
 #[derive(Deserialize)]

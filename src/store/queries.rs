@@ -160,11 +160,18 @@ impl Store {
         self.restart_analysis(user, analysis, restart, budget, now)
     }
 
-    fn touch_query(&self, user: i64, id: i64, revision: i64) -> Result<i64, AppError> {
-        let stored = self.query(user, id)?;
-        if stored.revision != revision {
-            return Err(AppError::stale());
+    /// The one that the page showed: its dishes may be others by now.
+    pub fn query_at(&self, user: i64, id: i64, revision: i64) -> Result<Query, AppError> {
+        let query = self.query(user, id)?;
+        if query.revision == revision {
+            Ok(query)
+        } else {
+            Err(AppError::stale())
         }
+    }
+
+    fn touch_query(&self, user: i64, id: i64, revision: i64) -> Result<i64, AppError> {
+        self.query_at(user, id, revision)?;
         Ok(self.db.query_row(
             "UPDATE query SET revision = revision + 1 WHERE id = ?1 RETURNING analysis_id",
             [id],
@@ -197,11 +204,7 @@ impl Store {
         when: When,
         portion: Option<f64>,
     ) -> Result<i64, AppError> {
-        let query = self.query(user, id)?;
-        // The dishes may be others than the page shows.
-        if query.revision != revision {
-            return Err(AppError::stale());
-        }
+        let query = self.query_at(user, id, revision)?;
         let dish = query
             .dishes
             .into_iter()

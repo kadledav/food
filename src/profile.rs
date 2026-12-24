@@ -43,7 +43,7 @@ pub struct Diet {
     pub limits: Limits,
 }
 
-/// What is known about the present weight, in kg.
+/// The present weight, in kg.
 #[derive(Debug, Clone, Copy)]
 pub struct Weighed {
     pub trend: f64,
@@ -147,11 +147,14 @@ impl Profile {
     }
 
     /// What depends on the present and on the profile `old` that this one
-    /// replaces: values from an older version of the app may stay.
+    /// replaces: values from an older version of the app may stay. `weight_kg`
+    /// is what the targets follow from, however old, `lately` what the user
+    /// weighs now.
     pub fn check_change(
         &self,
         old: &Self,
-        weight: Option<Weighed>,
+        weight_kg: Option<f64>,
+        lately: Option<Weighed>,
         today: Date,
     ) -> Result<(), AppError> {
         let ages = today.year() - MAX_AGE..=today.year();
@@ -162,11 +165,11 @@ impl Profile {
             return Err(AppError::invalid("Rok narození není v pořádku."));
         }
         if (old.goal, old.target_weight_kg) != (self.goal, self.target_weight_kg)
-            && let Some(weight) = weight
+            && let Some(weight) = lately
         {
             self.check_direction(weight)?;
         }
-        self.check_by_hand(old, weight.map(|weight| weight.trend), today)
+        self.check_by_hand(old, weight_kg, today)
     }
 
     /// The target weight is where the goal leads to. The trend may be a little
@@ -355,7 +358,7 @@ mod tests {
     #[test]
     fn what_an_older_version_stored_stays() {
         let old = profile(Goal::Lose, 900.0, 2030);
-        let change = |new: &Profile| new.check_change(&old, None, TODAY);
+        let change = |new: &Profile| new.check_change(&old, None, None, TODAY);
         let kept = Profile {
             height_cm: Some(170.0),
             ..old.clone()
