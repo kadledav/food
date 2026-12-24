@@ -58,7 +58,7 @@ await test('the words for all shapes of the answer', async () => {
       flags: [{ flag: 'fried', times: 9, before: 3, others: { times: 0, before: 0 } }],
     },
   });
-  assert.match(x, /^„chléb“, „máslo“ a smažené jsou skoro u každého jídla/);
+  assert.match(x, /^„chléb“, „máslo“ a smažené jsou skoro u každého jídla/i);
   x = await say({ ...base, always: { fat: false, meals: [], items: n('chléb', 'máslo', 'čaj', 'sůl', 'med'), flags: [] } });
   assert.match(x, /^„chléb“, „máslo“, „čaj“ a další jsou/i);
   x = await say({

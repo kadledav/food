@@ -26,9 +26,11 @@ await test('missing fat: no verdict, no writing, filled in by the package and fo
   assert.equal(await page.getByLabel('Energie (kcal)').inputValue(), '112');
   assert.equal(await page.getByLabel('Tuky (g)').inputValue(), '');
   await page.getByLabel('Tuky (g)').fill('3,1');
-  await button('nic z toho').click();
   await button('Uložit').click();
   await page.locator('.advice').waitFor();
+  // Asked where the answer changes the verdict.
+  await button('nic z toho').click();
+  await until(async () => assert.match(await text('.advice'), /V pohodě/));
   const y = await text('.product');
   assert.match(y, /V pohodě/);
   assert.match(y, /vlastních potravin/);

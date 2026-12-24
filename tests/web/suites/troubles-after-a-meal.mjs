@@ -1,0 +1,83 @@
+// Troubles are written with the meal that they came after.
+
+import assert from 'node:assert/strict';
+import { day, until } from '../lib/time.mjs';
+import { item, start } from '../lib/world.mjs';
+
+const w = await start({ beforeEach: 'startOver', analysisDelay: 0 });
+const { page, network, test, end, api, entries, addEntry, go, fresh, button, reads, text } = w;
+const noDialog = () => until(async () => assert.equal(await page.locator('dialog').count(), 0));
+const open = async () => { await button('Jinak').click(); await button('Potíže').click(); await reads(/Není mi po jídle dobře/, 'dialog'); };
+const dayOf = (d = day()) => api('GET', `/days/${d}`);
+const fill = async () => {
+  await addEntry(0, '08:05', 'breakfast', 'Ovesná kaše', [item('kaše', 300, 300, 10, 40, 5, 6)]);
+  await addEntry(0, '10:05', 'morning_snack', 'Jablko', [item('jablko', 150, 80, 0, 20, 0, 0)]);
+  await addEntry(0, '12:05', 'lunch', 'Pečená treska s bramborem', [item('treska', 300, 400, 30, 40, 9, 11)]);
+  await addEntry(0, '12:43', 'afternoon_snack', 'Skyr s malinami', [item('skyr', 300, 200, 10, 30, 3, 3)]);
+};
+
+await test('after which meal', async () => {
+  await fill();
+  await fresh();
+  await open();
+  assert.equal(await page.locator('dialog [aria-pressed="true"]').count(), 0);
+  assert.equal(await page.locator('.from button').count(), 4);
+  await button('Zapsat', { exact: true }).click();
+  await reads(/Vyber, po čem to bylo/, 'dialog');
+  await page.locator('.from button', { hasText: 'Pečená treska' }).click();
+  await button('dost').click();
+  await button('Zapsat', { exact: true }).click();
+  await noDialog();
+  await until(async () => { const e = (await entries()).find((x) => /treska/.test(x.title)); assert.equal(e.trouble?.strength, 2); assert.ok([0.5, 1, 1.5].includes(e.trouble.hours), String(e.trouble.hours)); });
+  assert.equal((await dayOf()).troubles.length, 0);
+  await reads(/Nesedlo mi to/, '.meals');
+  // Again at the same meal: what was said stays.
+  await open();
+  await page.locator('.from button', { hasText: 'Pečená treska' }).click();
+  await page.locator('#feeling-note').fill('tlak');
+  await button('Zapsat', { exact: true }).click();
+  await noDialog();
+  await until(async () => { const e = (await entries()).find((x) => /treska/.test(x.title)); assert.equal(e.trouble?.note, 'tlak'); assert.equal(e.trouble.strength, 2); });
+});
+
+await test('not known: only the time; another time changes the meals', async () => {
+  await fill();
+  await fresh();
+  await open();
+  await page.locator('.from button', { hasText: 'Skyr' }).click();
+  await button('Změnit čas').click();
+  await page.locator('#trouble-time').fill('09:00');
+  await page.locator('#trouble-time').dispatchEvent('change');
+  await until(async () => assert.deepEqual(await page.locator('.from strong').allInnerTexts(), ['Ovesná kaše', 'Nevím, nebo něco jiného']));
+  await button('Zapsat', { exact: true }).click();
+  await reads(/Vyber, po čem/, 'dialog');
+  await button(/Nevím/).click();
+  await button('Zapsat', { exact: true }).click();
+  await noDialog();
+  await until(async () => assert.equal((await dayOf()).troubles[0]?.time, '09:00'));
+  await reads(/Potíže/, '.day');
+});
+
+await test('without a signal, and on another day', async () => {
+  await fill();
+  await addEntry(-1, '19:05', 'dinner', 'Guláš', [item('guláš', 300, 600, 30, 40, 20, 30)]);
+  await fresh();
+  network.down = true;
+  await open();
+  await page.locator('.from button', { hasText: 'Skyr' }).click();
+  await button('Zapsat', { exact: true }).click();
+  await noDialog();
+  await reads(/Nesedlo mi to/, '.meals');
+  network.down = false;
+  await until(async () => assert.ok((await entries()).find((x) => /Skyr/.test(x.title)).trouble), 40000);
+  await go('/den/' + day(-1));
+  await reads(/Guláš/);
+  await open();
+  assert.match(await text('dialog'), /Kdy/);
+  await page.locator('.from button', { hasText: 'Guláš' }).click();
+  await button('Zapsat', { exact: true }).click();
+  await noDialog();
+  await until(async () => { const t = (await dayOf(day(-1))).entries[0].trouble; assert.ok(t); assert.equal(t.hours, null); });
+});
+
+await end();

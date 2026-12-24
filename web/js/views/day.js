@@ -453,7 +453,8 @@ function countedRow({ key, note, moment, problem, slow, product }) {
   return countingRow({
     about: { key }, name: job.small ? '' : brief(note), note: job.small ? note : '', picture: unsentThumbnail(job), time: moment.time, trouble,
     instead: product && productInstead(product, { title: 'Jídlo z\u00a0fotky', moment }),
-    retry: trouble && (() => tryAgain(key)), // One that never left the phone comes back whole, also with a note.
+    retry: trouble && (() => tryAgain(key)),
+    // One that never left the phone comes back whole, also with a note.
     undo: (!job.isNoted || !job.tried) && (() => undoJob(key, { title: brief(note) || 'Jídlo z\u00a0fotky', date: moment.date })),
   });
 }
