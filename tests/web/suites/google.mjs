@@ -246,7 +246,7 @@ await test('with the second step a new password takes Google away only with a co
   await api('POST', '/second-step/confirm', { code: await codes.next() });
   await go('/');
   await go('/nastaveni');
-  await reads(/Zapnutý\. Po hesle/);
+  await reads(/Zapnutý od \d+\. \d+\. \d{4}\. Po hesle/);
   const code = page.getByLabel('Kód', { exact: true });
   await page.getByLabel('Odpojit tenhle Google').waitFor();
   assert.equal(await code.count(), 0);

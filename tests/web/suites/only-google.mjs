@@ -157,7 +157,7 @@ await test('an administrator turns the second step on after Google, and off with
   await button('Hotovo').click();
   await reads(/druhý krok nevypneš/, 'dialog');
   await dialogButton('Mám').click();
-  await reads(/Zapnutý\. Ke správě účtů chce aplikace kód/);
+  await reads(/Zapnutý od \d+\. \d+\. \d{4}\. Ke správě účtů chce aplikace kód/);
   assert.doesNotMatch(await text(), /hesl[oa]/i);
 
   // The proof ends while the screen is open: it is offered again.
@@ -176,7 +176,7 @@ await test('an administrator turns the second step on after Google, and off with
   await choose(EVA);
   await isIn();
   await go('/nastaveni');
-  await reads(/Zapnutý\. Při přihlášení přes Google se na kód aplikace neptá/);
+  await reads(/Zapnutý od \d+\. \d+\. \d{4}\. Při přihlášení přes Google se na kód aplikace neptá/);
   await go('/ucty');
   await button('Přidat účet').click();
   await dialogButton('Potvrdit přes Google').click();

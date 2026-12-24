@@ -6,9 +6,9 @@ import * as api from '../api.js';
 import { copyText } from '../clipboard.js';
 import { confirmed, fill, h, notice } from '../dom.js';
 import { field, form } from '../form.js';
-import { plural } from '../format.js';
+import { plural, sinceWords } from '../format.js';
 import { googleProof, proveForm } from '../google.js';
-import { ALL_LOST, ALL_LOST_BY_GOOGLE, digitsInput, explained } from '../one-time.js';
+import { ALL_LOST, ALL_LOST_BY_GOOGLE, digitsInput, explained, NOT_MINE, NOT_MINE_BY_GOOGLE } from '../one-time.js';
 import { ownPassword, proofOf, whose } from '../proof.js';
 
 /** So few recovery codes that it is time for new ones. */
@@ -209,15 +209,19 @@ export async function secondStep({ session, signal, guard }) {
         drawOff();
         notice('Druhý krok je vypnutý. Klíč můžeš z\u00a0aplikace smazat.');
       })));
+    const lost = [
+      h('p', { class: 'hint' }, byGoogle ? ALL_LOST_BY_GOOGLE : ALL_LOST),
+      h('p', { class: 'hint' }, byGoogle ? NOT_MINE_BY_GOOGLE : NOT_MINE),
+    ];
     draw(
       part(
-        h('p', {}, h('strong', {}, 'Zapnutý. '), byGoogle ? 'Ke správě účtů chce aplikace kód. Při přihlášení přes Google se na něj neptá.' : 'Při přihlášení se aplikace po hesle zeptá na kód.'),
+        h('p', {}, h('strong', {}, `Zapnutý ${sinceWords(stands.since)}. `), byGoogle ? 'Ke správě účtů chce aplikace kód. Při přihlášení přes Google se na něj neptá.' : 'Při přihlášení se aplikace po hesle zeptá na kód.'),
         isUnseen
           ? h('p', { class: 'error', role: 'alert' }, 'Záložní kódy vznikly, ale nikdo nepotvrdil, že je má. Vytvoř si nové.')
           : h('p', { class: left <= FEW && 'error' }, left === 0 ? 'Záložní kódy už došly, vytvoř si nové.' : `Zbývá ti ${plural(left, 'záložní kód', 'záložní kódy', 'záložních kódů')}.`)),
       byGoogle && !byGoogle.holds()
-        ? part(h('h2', {}, 'Nové záložní kódy a\u00a0vypnutí'), proveForm(), h('p', { class: 'hint' }, ALL_LOST_BY_GOOGLE))
-        : part(renewing, ending, h('p', { class: 'hint' }, byGoogle ? ALL_LOST_BY_GOOGLE : ALL_LOST)));
+        ? part(h('h2', {}, 'Nové záložní kódy a\u00a0vypnutí'), proveForm(), lost)
+        : part(renewing, ending, lost));
   };
 
   await load();

@@ -52,9 +52,9 @@ user (messages, reasons) are Czech, everything else is English.
 | `POST /logout` | | `204` |
 | `POST /logout/others` | `{keys?}` | `204`, all other devices of the account are logged out. Its keys for shortcuts stay unless `keys` is true, so ask when there are any |
 | `PUT /password` | `{old, new, unlink_google?, code?}` | `204`, other devices are logged out and keys for shortcuts deleted. Google stays unless `unlink_google` is true, so show whose it is. Taking it away needs the `code` of the second step when that is on, as `/google/unlink` does |
-| `GET /users` ᴬ | | `[Account]`, each also with `google`: `{email, used, since, ends}` or `null`, see [below](#logging-in-by-google) |
+| `GET /users` ᴬ | | `[Account]`, each also with `google`: `{email, used, since, ends}` or `null`, see [below](#logging-in-by-google), and an administrator with `second_step`: is it on |
 | `POST /users` ᴬ | `{name, password, role, proof?}` | `Account`; an administrator needs `proof` |
-| `PUT /users/{id}` ᴬ | `{revision, role, blocked, proof?}` | `Account`; `422` for the last active administrator; `proof` is needed when somebody becomes an active administrator by it, and for blocking the own account |
+| `PUT /users/{id}` ᴬ | `{revision, role, blocked, proof?}` | `Account`; `422` for the last active administrator; `proof` is needed for every change of a role, and for blocking and unblocking an administrator, the own account included |
 | `PUT /users/{id}/password` ᴬ | `{password, proof}` | `204`, the account is logged out, its second step turned off and its Google taken away; `422` for the own one, which needs the old password (`PUT /password`) |
 
 ᴬ administrators only. Names have 1 to 40 characters, new passwords 12 to 200. `422` also for one of the
@@ -129,9 +129,9 @@ password without a right code is a failed attempt too.
 
 | Request | Body | Answer |
 |---|---|---|
-| `GET /second-step` | | `{state: "off"}`, `{state: "started"}` or `{state: "on", recovery_left, recovery_set, recovery_seen}` |
+| `GET /second-step` | | `{state: "off"}`, `{state: "started"}` or `{state: "on", recovery_left, recovery_set, recovery_seen, since}`, `since` in seconds |
 | `POST /second-step` | `{password}` | `{secret}`: base32 for the authenticator app. Nothing changes for logging in yet; repeated, it is another secret. It waits 15 minutes for its first code and ends with any change of the password. `409` when it is on |
-| `POST /second-step/confirm` | `{code}` | `{recovery: [8 codes], recovery_set}`: on from now. `409` when it is on already, was not started or has ended |
+| `POST /second-step/confirm` | `{code}` | `{recovery: [8 codes], recovery_set}`: on from now. `409` when it is on already, was not started or has ended, which is no attempt |
 | `POST /second-step/recovery` | `{password, code}` | `{recovery: [8 codes], recovery_set}`, the old ones end; `409` when it is off |
 | `POST /second-step/recovery/seen` | `{recovery_set}` | `204`: the person has these codes; `409` when they are not the present ones |
 | `POST /second-step/off` | `{password, code}` | `204`; `409` when it is off |

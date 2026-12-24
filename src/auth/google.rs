@@ -9,7 +9,8 @@ use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
 use super::{
-    Auth, Login, Proof, check_session, checked_name, digest, know_again, lock, open_session,
+    Auth, Login, Proof, check_session, checked_name, digest, know_again, lock, log_new,
+    open_session,
 };
 use crate::error::AppError;
 use crate::google::Identity;
@@ -272,8 +273,7 @@ impl Auth {
                 Ok(account)
             })
             .await?;
-        let (user, by) = (account.id, admin.account.id);
-        tracing::info!(user, by, "a new account was invited by Google");
+        log_new(admin, &account);
         Ok(account)
     }
 
@@ -298,22 +298,31 @@ impl Auth {
             }));
         }
         let email = email.map(checked_email).transpose()?;
-        self.proved(admin, proof, now, |store| {
-            store.account(id)?;
-            // Also whoever has got in some other way: nothing else would end that.
-            if self.only_google || email.is_none() {
-                store.shut_out(id, None)?;
-            }
-            if self.only_google && email.is_some() {
-                store.remove_second_step(id)?;
-            }
-            self.keeping_an_admin(store, |store| replace(store, id, email.as_deref(), now))
-        })
-        .await?;
-        let by = admin.account.id;
+        let account = self
+            .proved(admin, proof, now, |store| {
+                let account = store.account(id)?;
+                // Also whoever has got in some other way: nothing else would end that.
+                if self.only_google || email.is_none() {
+                    store.shut_out(id, None)?;
+                }
+                if self.only_google && email.is_some() {
+                    store.remove_second_step(id)?;
+                }
+                self.keeping_an_admin(store, |store| replace(store, id, email.as_deref(), now))?;
+                Ok(account.name)
+            })
+            .await?;
+        let by = &admin.account.name;
         match email {
-            Some(_) => tracing::info!(user = id, by, "an address of Google was written"),
-            None => tracing::info!(user = id, by, "Google was taken away"),
+            Some(_) if self.only_google => {
+                tracing::info!(
+                    account,
+                    by,
+                    "an address of Google was written, the second step is off"
+                );
+            }
+            Some(_) => tracing::info!(account, by, "an address of Google was written"),
+            None => tracing::info!(account, by, "Google was taken away"),
         }
         Ok(())
     }

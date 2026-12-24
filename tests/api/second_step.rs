@@ -105,12 +105,18 @@ async fn it_is_on_only_after_a_right_code() {
     assert!(codes.iter().all(|code| code.len() == 19), "{codes:?}");
     let on =
         json!({ "state": "on", "recovery_left": 8, "recovery_set": 1, "recovery_seen": false });
-    assert_eq!(admin.get(PATH).await.ok(), on);
+    let stands = async || {
+        let mut stands = admin.get(PATH).await.ok();
+        let since = stands.as_object_mut().and_then(|all| all.remove("since"));
+        assert!(since.is_some_and(|since| since.is_i64()));
+        stands
+    };
+    assert_eq!(stands().await, on);
     // It can neither be confirmed nor begun again.
     assert_eq!(admin.post(&confirm, code).await.status, 409);
     let again = admin.post(PATH, json!({ "password": PASSWORD })).await;
     assert_eq!(again.status, 409);
-    assert_eq!(admin.get(PATH).await.ok(), on);
+    assert_eq!(stands().await, on);
     // Who was logged in still is.
     assert_eq!(admin.get("/api/profile").await.status, 200);
 }
@@ -284,7 +290,8 @@ async fn only_a_reset_by_somebody_else_goes_around_it() {
     let eva = world.visitor().logged_in(&eva);
     assert_eq!(eva.get(PATH).await.ok(), json!({ "state": "off" }));
     // And the command on the server.
-    let password = food::reset_password(world.database(), "sprava").expect("a password");
+    let (password, _) =
+        food::reset_password(world.database(), "sprava", false).expect("a password");
     assert_eq!(world.log_in("sprava", &password).await.status, 204);
 }
 
@@ -413,6 +420,40 @@ async fn guesses_of_the_first_code_are_slowed_down() {
     let right = json!({ "code": code_of(secret, 0) });
     assert_eq!(admin.post(&confirm, right).await.status, 429);
     assert_eq!(admin.get(PATH).await.ok()["state"], "started");
+}
+
+#[tokio::test]
+async fn confirming_what_is_not_begun_slows_nobody_down() {
+    let (world, admin) = World::new().await;
+    let confirm = format!("{PATH}/confirm");
+    let guess = json!({ "code": "123456" });
+    for _ in 0..12 {
+        assert_eq!(admin.post(&confirm, guess.clone()).await.status, 409);
+    }
+    let (secret, _) = turn_on(&world, &admin).await;
+    for _ in 0..12 {
+        assert_eq!(admin.post(&confirm, guess.clone()).await.status, 409);
+    }
+    // Somebody at an open phone has tried all that, the owner goes on.
+    let off = both(&code_of(&secret, 0));
+    let done = admin.post(&format!("{PATH}/off"), off).await;
+    assert_eq!(done.status, 204, "{}", done.text);
+}
+
+#[tokio::test]
+async fn it_is_seen_who_has_it_and_since_when() {
+    let (world, admin) = World::new().await;
+    world.user(&admin, "eva").await;
+    let list = async || admin.get("/api/users").await.ok();
+    assert_eq!(list().await[1]["second_step"], false);
+    turn_on(&world, &admin).await;
+    let all = list().await;
+    assert_eq!(all[1]["second_step"], true);
+    // Only of administrators, the others have their own business with it.
+    assert_eq!(all[0].get("second_step"), None, "{all}");
+    let since = admin.get(PATH).await.ok()["since"].clone();
+    let ago = Timestamp::now().as_second() - since.as_i64().expect("when");
+    assert!((0..60).contains(&ago), "{ago}");
 }
 
 #[tokio::test]

@@ -248,13 +248,23 @@ pub struct Listed {
     #[serde(flatten)]
     account: Account,
     google: Option<GoogleLink>,
+    /// Is the second step on? Only of administrators, whose accounts it guards
+    /// for all the others.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    second_step: Option<bool>,
 }
 
 pub async fn list(State(app): Shared) -> Answer<Vec<Listed>> {
-    let all = app.store.lock()?.accounts_with_google()?;
-    let listed = all
-        .into_iter()
-        .map(|(account, google)| Listed { account, google });
+    let store = app.store.lock()?;
+    let (all, on) = (
+        store.accounts_with_google()?,
+        store.users_with_second_step()?,
+    );
+    let listed = all.into_iter().map(|(account, google)| Listed {
+        second_step: (account.role == Role::Admin).then(|| on.contains(&account.id)),
+        account,
+        google,
+    });
     Ok(Json(listed.collect()))
 }
 

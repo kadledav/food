@@ -192,8 +192,8 @@ async fn an_active_administrator_always_remains() {
     let second = json!({ "name": "druha", "password": PASSWORD, "role": "admin", "proof": proof });
     admin.post("/api/users", second).await.ok();
     // Both go at the same time, each while the other one is still there.
-    let block = json!({ "revision": 1, "role": "admin", "blocked": true });
-    let demote = json!({ "revision": 1, "role": "user", "blocked": false });
+    let block = json!({ "revision": 1, "role": "admin", "blocked": true, "proof": proof });
+    let demote = json!({ "revision": 1, "role": "user", "blocked": false, "proof": proof });
     let (one, two) = tokio::join!(
         admin.put("/api/users/2", block),
         admin.put("/api/users/1", demote),
@@ -206,9 +206,10 @@ async fn an_active_administrator_always_remains() {
 #[tokio::test]
 async fn a_forgotten_password_is_reset_on_the_server() {
     let (world, admin) = World::new().await;
-    assert!(food::reset_password(world.database(), "nikdo").is_err());
-    assert!(food::reset_password(&world.database().with_extension("x"), "sprava").is_err());
-    let password = food::reset_password(world.database(), "Sprava").expect("a password");
+    assert!(food::reset_password(world.database(), "nikdo", false).is_err());
+    assert!(food::reset_password(&world.database().with_extension("x"), "sprava", false).is_err());
+    let (password, _) =
+        food::reset_password(world.database(), "Sprava", false).expect("a password");
     assert_eq!(admin.get("/api/profile").await.status, 401);
     assert_eq!(world.log_in("sprava", &password).await.status, 204);
 }

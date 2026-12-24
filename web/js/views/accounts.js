@@ -67,23 +67,26 @@ export async function accounts({ session }) {
     }
     await reload(text);
   };
-  /** Back as an administrator, so who does it is asked. */
-  const unblockAdmin = (one) => sheet(`Odblokovat účet ${one.name}?`, (close) => {
-    const proof = myProof('unblock');
+  /** An administrator, so who does it is asked. */
+  const blockAdmin = (one, verb, words, done) => sheet(`${verb} účet ${one.name}?`, (close) => {
+    const proof = myProof('block-proof');
     return [
-      h('p', {}, 'Je to správce, bude zase spravovat účty.'),
-      form({ button: 'Odblokovat', onsubmit: proved(async () => {
-        await change(one, { blocked: false }, `${one.name} se může zase přihlásit.`, proof.given());
+      h('p', {}, words),
+      form({ button: verb, onsubmit: proved(async () => {
+        await change(one, { blocked: !one.blocked }, done, proof.given());
         close();
       }) }, proof.fields),
       cancel(close),
     ];
   });
   const block = async (one) => {
-    if (one.blocked && one.role === 'admin') return guarded(() => unblockAdmin(one))();
-    if (one.blocked) return change(one, { blocked: false }, `${one.name} se může zase přihlásit.`);
-    if (!await confirmed(`Zablokovat účet ${one.name}?`, 'Hned se odhlásí a znovu se nepřihlásí. Zápisy zůstanou a účet jde kdykoli odblokovat.', 'Zablokovat', 'Nechat')) return undefined;
-    return change(one, { blocked: true }, `Účet ${one.name} je zablokovaný.`);
+    const done = one.blocked ? `${one.name} se může zase přihlásit.` : `Účet ${one.name} je zablokovaný.`;
+    const words = 'Hned se odhlásí a znovu se nepřihlásí. Zápisy zůstanou a účet jde kdykoli odblokovat.';
+    if (one.role === 'admin') return guarded(() => (one.blocked
+      ? blockAdmin(one, 'Odblokovat', 'Je to správce, bude zase spravovat účty.', done)
+      : blockAdmin(one, 'Zablokovat', `Je to správce. ${words}`, done)))();
+    if (!one.blocked && !await confirmed(`Zablokovat účet ${one.name}?`, words, 'Zablokovat', 'Nechat')) return undefined;
+    return change(one, { blocked: !one.blocked }, done);
   };
   const password = (one) => {
     const next = secret('reset-password');
@@ -209,10 +212,10 @@ export async function accounts({ session }) {
     return `Google: ${email} (${ends * 1000 > Date.now() ? 'ještě se nepřihlásil' : 'pozvánka vypršela'})`;
   };
   const row = (one) => {
-    const { id, name, role, blocked } = one;
+    const { id, name, role, blocked, second_step: hasStep } = one;
     const mine = id === me.id;
     return h('li', {},
-      h('p', {}, h('strong', {}, name), h('small', {}, [mine && 'to jsi ty', role === 'admin' && 'správce', blocked && 'zablokovaný'].filter(Boolean).join(', ')), h('small', {}, googleWords(one))),
+      h('p', {}, h('strong', {}, name), h('small', {}, [mine && 'to jsi ty', role === 'admin' && 'správce', hasStep && 'druhý krok zapnutý', blocked && 'zablokovaný'].filter(Boolean).join(', ')), h('small', {}, googleWords(one))),
       !mine && h('div', { class: 'actions' },
         !isOnlyGoogle && h('button', { type: 'button', 'data-focus': `password-${id}`, onclick: () => password(one) }, 'Nové heslo'),
         google && h('button', { type: 'button', 'data-focus': `google-${id}`, onclick: guarded(() => writeGoogle(one)) }, 'Google'),

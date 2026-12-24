@@ -16,7 +16,7 @@ const SEVERAL = 9;
 /** Everything secret that has been on the screen. */
 const secrets = [];
 /** Recovery codes that nobody said they have. */
-const UNSEEN = /Zapnutý\..*Záložní kódy vznikly, ale nikdo nepotvrdil, že je má/;
+const UNSEEN = /Zapnutý od .*Záložní kódy vznikly, ale nikdo nepotvrdil, že je má/;
 let app;
 let recovery;
 
@@ -38,7 +38,7 @@ const readRecovery = async () => {
 const dismiss = async () => {
   await button('Hotovo').click();
   await dialogButton('Mám').click();
-  await reads(/Zapnutý\./);
+  await reads(/Zapnutý od /);
 };
 const loggedOut = async () => {
   await logOut();
@@ -149,7 +149,7 @@ await test('without the phone a recovery code opens it once', async () => {
   await dialogButton('Změnit heslo').click();
   await until(async () => assert.equal(await page.evaluate(() => document.activeElement?.id), 'old-password'));
   assert.ok(await page.locator('#old-password').evaluate((one) => one.getBoundingClientRect().bottom <= innerHeight));
-  await reads(/Druhý krok přihlášení \| Zapnutý\./);
+  await reads(/Druhý krok přihlášení \| Zapnutý od \d+\. \d+\. \d{4}\..*Zapnul ho někdo jiný\?/);
   await link('Kódy a vypnutí').click();
   await page.waitForURL(/druhy-krok/);
   await reads(/Zbývá ti 7 záložních kódů.*Druhý krok ti vypne příkaz reset-password/);
@@ -312,8 +312,15 @@ await test('a new password from the administrator turns it off, and the form say
     await dialogButton('Přidat účet').click();
     await reads(/Účet druhy spravce je založený/, '#notice');
     const admin = page.locator('.accounts li', { hasText: 'druhy spravce' });
+    // Both take the code: a phone left open must not shut another administrator out.
     await admin.getByRole('button', { name: 'Zablokovat' }).click();
+    await reads(/Je to správce\. Hned se odhlásí/, 'dialog');
+    await page.getByLabel('Tvoje heslo', { exact: true }).fill(PASSWORD);
+    await page.getByLabel('Kód', { exact: true }).fill(recovery.shift());
     await dialogButton('Zablokovat').click();
+    await reads(/Účet druhy spravce je zablokovaný/, '#notice');
+    await reads(/eva \| to jsi ty, správce, druhý krok zapnutý/);
+    assert.doesNotMatch(await admin.textContent(), /druhý krok/);
     await admin.getByRole('button', { name: 'Odblokovat' }).click();
     await page.getByLabel('Tvoje heslo', { exact: true }).fill(PASSWORD);
     await page.getByLabel('Kód', { exact: true }).fill(recovery.shift());

@@ -893,19 +893,118 @@ async fn commands_say_what_still_holds() {
     let invite = &["google", "eva", "eva@example.com"];
     let (_, text) = place.command(invite, "password");
     assert!(text.contains("Dosavadní heslo platí dál"), "{text}");
-    assert!(!text.contains("zablokovaný"), "{text}");
     let (_, text) = place.command(invite, "google");
     assert!(
         text.contains("reset-password") && !text.contains("Dosavadní"),
         "{text}"
     );
+}
+
+/// Somebody else has blocked an administrator and taken the role away.
+#[tokio::test]
+async fn the_commands_give_an_account_back() {
+    let place = Place::new().await;
+    place.world.user(&place.admin, "eva").await;
     let database = rusqlite::Connection::open(place.world.database()).expect("the database");
-    let block = "UPDATE user SET blocked = 1 WHERE id = 2";
-    database.execute(block, []).expect("an update");
-    for arguments in [invite as &[_], &["reset-password", "eva"]] {
-        let (is_good, text) = place.command(arguments, "password");
-        assert!(is_good && text.contains("zablokovaný"), "{text}");
+    let stands = || -> (String, bool, i64) {
+        let one = "SELECT role, blocked, revision FROM user WHERE id = 2";
+        let read = |row: &rusqlite::Row| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
+        database.query_row(one, [], read).expect("an account")
+    };
+    let google = ["google", "eva", "eva@example.com"];
+    let password = ["reset-password", "eva"];
+    for (arguments, login) in [(&google as &[&str], "google"), (&password, "password")] {
+        let taken = "UPDATE user SET blocked = 1, role = 'user' WHERE id = 2";
+        database.execute(taken, []).expect("an update");
+        let (_, _, revision) = stands();
+        let (is_good, text) = place.command(arguments, login);
+        assert!(
+            is_good && text.contains("byl zablokovaný, už není"),
+            "{text}"
+        );
+        // Not by itself: most accounts are not of administrators.
+        assert!(text.contains("--admin"), "{text}");
+        assert_eq!(stands(), ("user".to_owned(), false, revision + 1));
+
+        let raising = [arguments, &["--admin"]].concat();
+        let (is_good, text) = place.command(&raising, login);
+        assert!(is_good && text.contains("Je z něj správce"), "{text}");
+        assert!(!text.contains("zablokovaný"), "{text}");
+        assert_eq!(stands(), ("admin".to_owned(), false, revision + 2));
+        let (_, text) = place.command(&raising, login);
+        assert!(!text.contains("Je z něj správce"), "{text}");
+        assert_eq!(stands(), ("admin".to_owned(), false, revision + 2));
     }
+    for wrong in [
+        &["google", "--admin"] as &[_],
+        &["reset-password", "eva", "--x"],
+    ] {
+        assert!(!place.command(wrong, "password").0, "{wrong:?}");
+    }
+    let entered = place.log_in_as("7", "eva@example.com", json!({})).await;
+    assert_eq!(entered.status, 422, "the last command took Google away");
+}
+
+#[test]
+fn what_is_done_to_accounts_is_in_the_log() {
+    alone("google::changes_of_accounts_are_logged");
+}
+
+#[tokio::test]
+#[ignore = "its log needs a process of its own, from the test above"]
+async fn changes_of_accounts_are_logged() {
+    let log = Log::default();
+    let logged = log.listen();
+    let place = Place::only().await;
+    let has = |line: &str| {
+        let text = log.text();
+        assert_eq!(text.matches(line).count(), 1, "{line}: {text}");
+    };
+    let (secret, _) = turns_on_by_google(&place).await;
+    has(r#"the second step was turned on account="sprava""#);
+    let proof = || {
+        time_passes(&place.world);
+        json!({ "code": code_of(&secret, 0) })
+    };
+    let renewed = place.admin.post("/api/second-step/recovery", proof());
+    renewed.await.ok();
+    has(r#"new recovery codes were made account="sprava""#);
+
+    let new = json!({ "name": "eva", "role": "user", "email": "eva@example.com",
+        "proof": proof() });
+    place.admin.post("/api/users", new).await.ok();
+    let change = async |revision: i64, role: &str, blocked: bool| {
+        let form = json!({ "revision": revision, "role": role, "blocked": blocked,
+            "proof": proof() });
+        place.admin.put("/api/users/2", form).await.ok();
+    };
+    change(1, "admin", false).await;
+    has(r#"the account may manage accounts now account="eva" by="sprava""#);
+    change(2, "admin", true).await;
+    has(r#"the account was blocked account="eva" by="sprava""#);
+    change(3, "admin", false).await;
+    has(r#"the account was unblocked account="eva" by="sprava""#);
+    change(4, "user", false).await;
+    has(r#"the account may not manage accounts any more account="eva" by="sprava""#);
+
+    // Here nobody has written a password.
+    let guess = json!({ "code": wrong_code(&secret) });
+    let wrong = place.admin.post("/api/second-step/off", guess).await;
+    assert_eq!(wrong.status, 422);
+    has("a proof by Google with a wrong code");
+    let off = place.admin.post("/api/second-step/off", proof()).await;
+    assert_eq!(off.status, 204, "{}", off.text);
+    has(r#"the second step was turned off account="sprava""#);
+    drop(logged);
+    let own: Vec<_> = log
+        .text()
+        .lines()
+        .filter(|line| line.contains(" food::"))
+        .map(str::to_owned)
+        .collect();
+    let own = own.join("\n");
+    assert!(!own.contains("a right password"), "{own}");
+    assert!(!own.contains("@example") && !own.contains(&secret), "{own}");
 }
 
 #[tokio::test]
@@ -1056,6 +1155,16 @@ async fn without_passwords_an_administrator_proves_it_by_google() {
     let refused = place.invite(1, json!("x@example.com")).await;
     assert!(refused.message().contains("příkazem"), "{}", refused.text);
     assert_eq!(add("eva", "user").await.json()["code"], "proof_needed");
+    let block = json!({ "revision": 1, "role": "admin", "blocked": true });
+    let second = "INSERT INTO user (name, name_key, password, role, created) \
+                  VALUES ('druha', 'druha', 'x', 'admin', 0)";
+    let database = rusqlite::Connection::open(place.world.database()).expect("the database");
+    database.execute(second, []).expect("another administrator");
+    let bare = place.admin.put("/api/users/2", block).await;
+    assert_eq!(bare.json()["code"], "proof_needed", "{}", bare.text);
+    database
+        .execute("DELETE FROM user WHERE id = 2", [])
+        .expect("none again");
 
     let foreign = place.proves("2", json!({})).await;
     assert_eq!(foreign.status, 422, "{}", foreign.text);

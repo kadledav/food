@@ -1,7 +1,7 @@
 import * as api from '../api.js';
 import { confirmed, fill, h, notice } from '../dom.js';
 import { amount, field, form, NEW_PASSWORD, PASSWORD_RULE } from '../form.js';
-import { parsed, unsentWords } from '../format.js';
+import { parsed, sinceWords, unsentWords } from '../format.js';
 import { explained } from '../one-time.js';
 import { changePerson, loadPerson } from '../person.js';
 import { proofOf } from '../proof.js';
@@ -172,12 +172,12 @@ export async function settings({ user, leave, guard, part, session, signal }) {
   if (google !== 'only') passwordPart.append(passwordForm());
   draw();
   loadGoogle();
-  api.secondStep().then(({ state }) => {
+  api.secondStep().then(({ state, since }) => {
     if (state !== 'on') return;
     hasStep = true;
     drawCode();
     stepPart.hidden = false;
-    fill(step, h('strong', {}, 'Zapnutý. '), google === 'only' ? STEP_ON_BY_GOOGLE : STEP_ON);
+    fill(step, h('strong', {}, `Zapnutý ${sinceWords(since)}. `), google === 'only' ? STEP_ON_BY_GOOGLE : STEP_ON, ' Zapnul ho někdo jiný? Otevři Kódy a\u00a0vypnutí.');
     stepLink.textContent = 'Kódy a\u00a0vypnutí';
   }).catch((problem) => { if (!(problem instanceof api.ApiError)) throw problem; });
   if (part === 'heslo' && google !== 'only') requestAnimationFrame(() => {
