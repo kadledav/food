@@ -181,6 +181,10 @@ async fn small_things_that_are_written_count() {
         .await;
         eat(&admin, day(n), "18:00", &food("Ryba", 700.0, 9.0, 3.0)).await;
         eat(&admin, day(n), "22:00", &food("Jablko", 50.0, 0.0, 2.0)).await;
+        // Water is none of them.
+        for time in ["05:00", "23:30"] {
+            eat(&admin, day(n), time, &food("Voda", 0.0, 0.0, 0.0)).await;
+        }
     }
     let shown = week(&admin).await;
     assert_eq!(shown["breakfast"], json!({ "days": 4 }));
