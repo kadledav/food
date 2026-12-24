@@ -22,9 +22,14 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
 
 - **Den:** nahoře kolik tuku dnes zbývá, pod tím energie, posledních 28 dní
   a jídla od nejnovějšího. Bez diety je nahoře energie.
-- **Zápis:** Vyfotit, případně poznámka, Zapsat. Jde i fotka z galerie nebo jen
-  text. Fotka se zmenší už v telefonu.
-- **Bez signálu:** aplikace se otevře a jídlo se zapíše. Zůstane v telefonu,
+- **Zápis:** Vyfotit, případně poznámka, Zapsat. Fotka z galerie nebo jen text
+  jsou pod tlačítkem Jinak. Fotka se zmenší už v telefonu.
+- **Můžu tohle?:** fotka jídla nebo jídelního lístku, případně text. Odpověď
+  začíná slovem V pohodě, Opatrně nebo Radši ne, pak kolik tuku to je, kolik ho
+  dnes zbude a jaká část porce se vejde. U lístku jsou jídla od nejvhodnějšího.
+  Do jídelníčku se píše až po Dám si tohle a jde to vzít zpátky. Dotazy zůstanou
+  30 dní (Jinak, Minulé dotazy).
+- **Bez signálu:** aplikace se otevře a jídlo i dotaz se uloží. Zůstane v telefonu,
   dokud ho server nepotvrdí, a odešle se samo, jakmile to jde a aplikace je
   otevřená. Dvakrát se nezapíše.
 - **Jídlo:** z čeho se skládá, co udělalo s dneškem, porce ½, 1, 1½ nebo 2,
