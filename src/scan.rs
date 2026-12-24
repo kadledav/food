@@ -11,7 +11,7 @@ use crate::error::AppError;
 use crate::lookup::{Found, Miss};
 use crate::nutrition::{Flags, Item, MAX_GRAMS, Origin, Unit, tenths};
 use crate::overview::{Judge, PresentFat};
-use crate::product::{Doubt, Needed, Product};
+use crate::product::{Doubt, Needed, Product, is_called_prepared};
 use crate::store::{FlagsFrom, Food, Store, When};
 
 /// What people eat at once when the package has no more.
@@ -264,10 +264,12 @@ fn suggested(last: Option<f64>, sizes: Sizes, unit: Unit) -> (f64, Reason) {
         .unwrap_or((USUAL, Reason::Usual))
 }
 
-/// Sizes of the package of an own food, which has none itself.
-fn sizes(store: &Store, code: &Barcode, unit: Unit) -> Result<Sizes, AppError> {
+/// Sizes of the package of an own food, which has none itself. A bowl of soup
+/// says nothing about the powder.
+fn sizes(store: &Store, code: &Barcode, food: &Food) -> Result<Sizes, AppError> {
+    let as_food = (food.unit, is_called_prepared(&food.name));
     let product = store.product(code)?.map(|known| known.product);
-    let product = product.filter(|product| product.unit == unit);
+    let product = product.filter(|product| (product.unit, product.is_prepared()) == as_food);
     Ok(product.map_or_else(Sizes::default, |product| Sizes {
         serving: product.serving,
         package: product.package,
@@ -340,9 +342,7 @@ pub fn scan(
         }
     };
     let view = match &found {
-        Found::OwnFood(food) => {
-            ProductView::own(food.clone(), sizes(store, &code, food.unit)?, flags)
-        }
+        Found::OwnFood(food) => ProductView::own(food.clone(), sizes(store, &code, food)?, flags),
         Found::Product(known) => {
             scan.message = known.product.what_is_missing();
             let fetched = date_of(known.fetched)?;
@@ -356,7 +356,11 @@ pub fn scan(
                 serving: view.serving,
                 package: view.package,
             };
-            suggested(store.last_amount(user, &code, view.unit)?, sizes, view.unit)
+            let last = store.last_eaten(user, &code, view.unit)?;
+            // A bowl of soup is no amount of the powder, nor the other way.
+            let is_prepared = is_called_prepared(&view.name);
+            let last = last.filter(|(name, _)| is_called_prepared(name) == is_prepared);
+            suggested(last.map(|(_, amount)| amount), sizes, view.unit)
         }
     };
     scan.amount = Some(Amount {
@@ -380,12 +384,7 @@ pub fn scan(
             verdict.map(Verdict::doubted)
         };
         scan.after = Some(after);
-        let has_limit = match &found {
-            Found::OwnFood(_) => true,
-            Found::Product(known) => known.product.has_known_limit(),
-        };
-        let fat = view.per_100.fat_high.filter(|_| has_limit);
-        scan.most = fat.and_then(|fat| judge.largest(fat));
+        scan.most = view.per_100.fat_high.and_then(|fat| judge.largest(fat));
         scan.item = Some(item);
     }
     scan.product = Some(view);

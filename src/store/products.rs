@@ -88,21 +88,23 @@ impl Store {
         food.map(|food| self.food(user, food)).transpose()
     }
 
-    /// How much of it the user had the last time.
-    pub fn last_amount(
+    /// What it was called and how much of it the user had the last time.
+    pub fn last_eaten(
         &self,
         user: i64,
         code: &Barcode,
         unit: Unit,
-    ) -> Result<Option<f64>, AppError> {
+    ) -> Result<Option<(String, f64)>, AppError> {
         Ok(self
             .db
             .prepare_cached(
-                "SELECT grams FROM item JOIN entry ON id = entry_id
+                "SELECT name, grams FROM item JOIN entry ON id = entry_id
                  WHERE code = ?2 AND user_id = ?1 AND unit = ?3
                  ORDER BY date DESC, time DESC, id DESC LIMIT 1",
             )?
-            .query_row(params![user, code.as_str(), Word(unit)], |row| row.get(0))
+            .query_row(params![user, code.as_str(), Word(unit)], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
             .optional()?)
     }
 
