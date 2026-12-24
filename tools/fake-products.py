@@ -6,7 +6,7 @@
 Answers GET /api/v3.6/product/CODE on 127.0.0.1 with invented products. Start
 the app with FOOD_OPEN_FOOD_FACTS_URL=http://127.0.0.1:8191. The codes:
 
-    8590000000015  yogurt, a small package, all is fine
+    8590000000015  yogurt, a small package, all is fine; "krémový" may be anything, so its flags are asked for
     8590000000022  biscuits with a serving, a lot of fat
     8590000000039  lemonade in millilitres
     8590000000046  ham without its fat: it has to be filled in
@@ -76,7 +76,7 @@ def product(name: str, brand: str, size: float, unit: str, values: dict | None, 
 SOUP = (48, 1.4, 7.2, 1.5, 0.6, 1.1, 0.9)
 PLAIN_YOGURT = ["en:dairies", "en:yogurts", "en:plain-yogurts"]
 PRODUCTS = {
-    "8590000000015": product("Bílý jogurt 3 %", "Luční", 150, "g",
+    "8590000000015": product("Bílý jogurt krémový 3 %", "Luční", 150, "g",
                              nutrient_set("100g", 66, 4.1, 5.2, 3, 1.9, 5.2, 0.1)),
     "8590000000022": product("Máslové sušenky", "Mlýnek", 400, "g",
                              nutrient_set("100g", 498, 6.2, 63, 24, 15, 22, 0.8, 2.5), serving=25),

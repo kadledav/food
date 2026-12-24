@@ -30,6 +30,27 @@ await test('two decimals are judged and written as shown', async () => {
   await api('DELETE', '/entries/' + e.id);
 });
 
+await test('the amount may come with the unit of the product', async () => {
+  const says = async (words, amount) => {
+    await own().fill('');
+    await page.keyboard.insertText(words);
+    await until(() => assert.ok(new URL(network.lastUrl, 'http://x').searchParams.get('amount') === String(amount), network.lastUrl));
+    await own().blur();
+    assert.equal(await own().inputValue(), String(amount));
+  };
+  await openProduct(BISCUITS);
+  await says('120 g', 120);
+  await says('90 gramů', 90);
+  // Another unit is no amount.
+  await own().fill('75 ml');
+  await settled();
+  await button('Zapsat', { exact: true }).click();
+  assert.deepEqual(await entries(), []);
+  assert.match(network.lastUrl, /amount=90(&|$)/);
+  await openProduct('8590000000183');
+  await says('330 ml', 330);
+});
+
 await test('until the answer comes no verdict is shown, the numbers are of the new amount', async () => {
   await openProduct(BISCUITS);
   network.rule('GET', /barcodes.*amount=200/, 'slow', 9, 1500);

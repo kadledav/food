@@ -133,6 +133,15 @@ pub fn product(name: &str, package: (f64, &str), values: [f64; 4]) -> Value {
     })
 }
 
+/// The same values, but nobody knows what "krémový" may mean: its flags are asked for.
+pub fn open_yogurt() -> Say {
+    Say::Product(product(
+        "Bílý jogurt krémový",
+        (150.0, "g"),
+        [66.0, 4.1, 5.2, 3.0],
+    ))
+}
+
 pub fn yogurt() -> Say {
     Say::Product(product("Bílý jogurt", (150.0, "g"), [66.0, 4.1, 5.2, 3.0]))
 }

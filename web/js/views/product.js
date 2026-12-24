@@ -216,7 +216,7 @@ export async function product({ key, session, signal }) {
 
   // ── how much ──────────────────────────────────────────────────────────
 
-  const own = amountInput('product-amount', NaN);
+  const own = amountInput('product-amount', NaN, { unit: () => answer().product.unit });
   let typing = 0;
   /** What was asked before is of no use any more. */
   const changed = (changes = {}) => {
@@ -235,7 +235,7 @@ export async function product({ key, session, signal }) {
   const show = (value) => { own.value = value > 0 ? String(value).replace('.', ',') : ''; };
   own.addEventListener('input', () => {
     // The diary keeps tenths of a gram.
-    const value = tenths(numberOf(own.value));
+    const value = tenths(numberOf(own));
     changed({ amount: value > 0 ? value : NaN });
     if (value > 0) typing = setTimeout(want, PAUSE_MS);
   });

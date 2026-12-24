@@ -160,12 +160,15 @@ enum Asked {
 type KnownFlags = Option<(Flags, WhoseFlags)>;
 
 impl ProductView {
-    fn own(food: Food, sizes: Sizes, flags: KnownFlags) -> Self {
+    /// `known` is the product of the same code: what speaks against that one
+    /// does so against the food too.
+    fn own(food: Food, known: Option<&Product>, flags: KnownFlags) -> Self {
+        let sizes = sizes(known, &food);
         let (flags, flags_from) = flags.unzip();
         let values = food.per_100;
         Self {
             source: Origin::OwnFood,
-            is_open: evident::is_open(&food.name, ""),
+            is_open: evident::is_open(&food.name, "") || known.is_some_and(Product::is_open),
             name: food.name.clone(),
             brand: None,
             quantity: None,
@@ -197,9 +200,7 @@ impl ProductView {
         Self {
             source: Origin::OpenFoodFacts,
             food: None,
-            is_open: (product.name()).is_some_and(|name| {
-                evident::is_open(&name, product.brand.as_deref().unwrap_or_default())
-            }),
+            is_open: product.is_open(),
             name: product.title(code),
             unit: product.unit,
             per_100: product.per_100,
@@ -238,14 +239,13 @@ fn suggested(last: Option<f64>, sizes: Sizes, unit: Unit) -> (f64, Reason) {
 
 /// Sizes of the package of an own food, which has none itself. A bowl of soup
 /// says nothing about the powder.
-fn sizes(store: &Store, code: &Barcode, food: &Food) -> Result<Sizes, AppError> {
+fn sizes(product: Option<&Product>, food: &Food) -> Sizes {
     let as_food = (food.unit, is_called_prepared(&food.name));
-    let product = store.product(code)?.map(|known| known.product);
     let product = product.filter(|product| (product.unit, product.is_prepared()) == as_food);
-    Ok(product.map_or_else(Sizes::default, |product| Sizes {
+    product.map_or_else(Sizes::default, |product| Sizes {
         serving: product.serving,
         package: product.package,
-    }))
+    })
 }
 
 /// Who asks about which code, and for when.
@@ -314,7 +314,10 @@ pub fn scan(
         }
     };
     let view = match &found {
-        Found::OwnFood(food) => ProductView::own(food.clone(), sizes(store, &code, food)?, flags),
+        Found::OwnFood(food) => {
+            let known = store.product(&code)?.map(|known| known.product);
+            ProductView::own(food.clone(), known.as_ref(), flags)
+        }
         Found::Product(known) => {
             scan.message = known.product.what_is_missing();
             let fetched = date_of(known.fetched)?;

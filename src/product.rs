@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::barcode::Barcode;
+use crate::evident;
 use crate::nutrition::{Flags, Item, MAX_GRAMS, MAX_NAME_CHARS, Origin, RawValues, Unit, tenths};
 use crate::text::{tidy, tidy_within};
 
@@ -130,6 +131,10 @@ pub struct Product {
     /// `None` unless its kind settles them, see `settled_flags`.
     #[serde(default)]
     flags: Option<Flags>,
+    /// Had its name a say in `flags`, next to the categories, which are not
+    /// kept? Not in what older versions have kept.
+    #[serde(default)]
+    is_name_judged: bool,
     #[serde(default)]
     is_category_known: bool,
     /// The last fat that could be believed, while this one is not.
@@ -595,6 +600,7 @@ impl Product {
             package: package.map(tenths),
             doubts,
             flags: declared.flags,
+            is_name_judged: true,
             is_category_known: declared.is_category_known,
             fat_before: None,
         }
@@ -646,8 +652,31 @@ impl Product {
 
     /// The flags that its kind settles, `None` when nobody knows them. A kind is
     /// told also by the fat, so with values in doubt it may be something else.
+    /// Too little energy makes no plain yogurt fried, though.
     pub fn settled_flags(&self) -> Option<&Flags> {
-        self.flags.as_ref().filter(|_| self.is_believable())
+        let is_light = |doubt: &Doubt| [Doubt::Energy, Doubt::Prepared].contains(doubt);
+        let is_light = || self.doubts.iter().all(is_light);
+        let brand = self.brand.as_deref().unwrap_or_default();
+        let is_dairy = || evident::is_dairy(&self.name, brand);
+        self.flags
+            .as_ref()
+            .filter(|_| self.is_believable() || is_light() && is_dairy())
+    }
+
+    /// Would its name tell its flags, but an older version kept it without a
+    /// word why there are none? Only a new answer can say what is against it.
+    pub fn is_to_judge(&self) -> bool {
+        let brand = self.brand.as_deref().unwrap_or_default();
+        self.flags.is_none() && !self.is_name_judged && !evident::is_open(&self.name, brand)
+    }
+
+    /// May it have flags that no other name of it tells? Its name as it was
+    /// written counts, not with the brand that `name` adds. Also when nobody
+    /// knows its flags or they are not those of the name: what speaks against
+    /// the name is not kept.
+    pub fn is_open(&self) -> bool {
+        let brand = self.brand.as_deref().unwrap_or_default();
+        !evident::are_told(self.flags.as_ref(), &self.name, brand)
     }
 
     /// Are the values and amounts of the food as it is eaten, not as sold?
@@ -1205,6 +1234,49 @@ mod tests {
         let doubted = light.clone().after(&first);
         assert_eq!(doubted.doubts, [Doubt::MoreEnergy, Doubt::FatFell]);
         assert_eq!(light.clone().after(&doubted), light);
+    }
+
+    #[test]
+    fn a_plain_yogurt_with_little_energy_is_still_not_fried() {
+        let settled = |name: &str, kcal: f64| {
+            let product = with(|product| {
+                product.name = name.to_owned();
+                product.per_100.kcal = Some(kcal);
+                product.flags = Some(Flags::new());
+            });
+            (product.doubts.clone(), product.settled_flags().cloned())
+        };
+        let none = Some(Flags::new());
+        assert_eq!(
+            settled("Selský jogurt bílý", 30.0),
+            (vec![Doubt::Energy], none)
+        );
+        assert_eq!(settled("Bonbony", 30.0).1, None);
+        assert_eq!(settled("Selský jogurt bílý", 160.0).1, None);
+    }
+
+    #[test]
+    fn a_name_kept_by_an_older_version_is_judged_by_the_next_answer() {
+        let kept = |name: &str, flags: Option<Flags>, is_old: bool| {
+            let mut data = serde_json::to_value(with(|product| {
+                (product.name, product.flags) = (name.to_owned(), flags);
+            }))
+            .expect("JSON");
+            if is_old {
+                let kept = data.as_object_mut().expect("an object");
+                kept.remove("is_name_judged").expect("a word about it");
+            }
+            let product: Product = serde_json::from_value(data).expect("a product");
+            let is_settled = product.settled_flags().is_some();
+            (is_settled, product.is_open(), product.is_to_judge())
+        };
+        let (none, plain) = (Some(Flags::new()), "Selský jogurt bílý");
+        assert_eq!(kept(plain, None, true), (false, true, true));
+        // Now it is known that there is something against it.
+        assert_eq!(kept(plain, None, false), (false, true, false));
+        assert_eq!(kept(plain, none, true), (true, false, false));
+        // A new answer would tell nothing.
+        assert_eq!(kept("Jogurt krémový", None, true), (false, true, false));
     }
 
     #[test]

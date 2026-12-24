@@ -6,7 +6,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use tokio::time::timeout;
 
-use crate::products::{Say, YOGURT, product, yogurt};
+use crate::products::{Say, YOGURT, open_yogurt, product, yogurt};
 use crate::world::{Answer, Reply, User, World, item, soup};
 
 const DAY: &str = "2026-03-01";
@@ -31,7 +31,7 @@ pub fn food(name: &str, fat: f64, codes: &[&str]) -> Value {
 async fn a_product_is_found_judged_and_written() {
     let (world, admin) = World::new().await;
     admin.start_diet().await;
-    world.products.set(YOGURT, yogurt());
+    world.products.set(YOGURT, open_yogurt());
     let found = scan(&admin, "8590000-000015").await;
     assert_eq!(
         (&found["code"], &found["state"]),
@@ -39,7 +39,7 @@ async fn a_product_is_found_judged_and_written() {
     );
     assert_eq!(found["message"], Value::Null);
     let product = &found["product"];
-    assert_eq!(product["name"], "Bílý jogurt, Luční");
+    assert_eq!(product["name"], "Bílý jogurt krémový, Luční");
     assert_eq!(
         (&product["source"], &product["food"]),
         (&json!("open_food_facts"), &Value::Null)
@@ -98,7 +98,7 @@ async fn a_product_is_found_judged_and_written() {
     );
 
     let entry = eat(&admin, "yogurt-01", YOGURT, 200.0).await.ok();
-    assert_eq!(entry["title"], "Bílý jogurt, Luční");
+    assert_eq!(entry["title"], "Bílý jogurt krémový, Luční");
     let written = &entry["items"][0];
     assert_eq!(
         (&written["source"], &written["code"]),
@@ -502,7 +502,7 @@ async fn flags_said_once_are_known_the_next_time() {
     admin.start_diet().await;
     let eva = world.user(&admin, "eva").await;
     eva.start_diet().await;
-    world.products.set(YOGURT, yogurt());
+    world.products.set(YOGURT, open_yogurt());
     let write = async |key: &str, time: &str, flags: Value, more: Option<Value>| {
         let mut items = vec![json!({ "code": YOGURT, "grams": 100 })];
         items.extend(more);
@@ -568,7 +568,7 @@ async fn flags_that_the_categories_settle_are_not_asked_for() {
     let (world, admin) = World::new().await;
     admin.start_diet().await;
     let with = |tags: &[&str]| {
-        let mut yogurt = product("Bílý jogurt", (150.0, "g"), [66.0, 4.1, 5.2, 3.0]);
+        let mut yogurt = product("Bílý jogurt krémový", (150.0, "g"), [66.0, 4.1, 5.2, 3.0]);
         yogurt["categories_tags"] = json!(tags);
         Say::Product(yogurt)
     };
@@ -677,6 +677,143 @@ async fn nobody_is_asked_about_what_the_fat_and_the_name_make_clear() {
     jam["per_100"]["kcal"] = json!(66);
     admin.post("/api/foods", jam).await.ok();
     assert_eq!(known(code).await, unknown);
+}
+
+#[tokio::test]
+async fn plain_yogurt_is_not_asked_about_and_its_fat_still_counts() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    world.products.set(YOGURT, yogurt());
+    let settled = async || {
+        let found = scan(&admin, YOGURT).await;
+        let product = &found["product"];
+        assert_eq!(product["flags_from"], "product");
+        assert_eq!(
+            (&product["flags"], &product["is_open"]),
+            (&json!([]), &json!(false))
+        );
+        assert_eq!(found["verdict"]["level"], "ok");
+    };
+    settled().await;
+    let much = format!("/api/barcodes/{YOGURT}?amount=600");
+    let much = admin.get(&much).await.ok();
+    assert_eq!(much["verdict"]["level"], "avoid");
+
+    // An own food of the same is told in the same way.
+    let mut own = food("Selský jogurt", 3.0, &[YOGURT]);
+    own["per_100"] = json!({ "kcal": 66, "protein": 4.1, "carbs": 5.2, "fat": 3 });
+    own["flags"] = Value::Null;
+    admin.post("/api/foods", own).await.ok();
+    settled().await;
+}
+
+#[tokio::test]
+async fn a_name_that_nobody_judged_yet_is_asked_about_until_the_next_answer() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    world.products.set(YOGURT, yogurt());
+    scan(&admin, YOGURT).await;
+    let database = Connection::open(world.database()).expect("the database");
+    let older = || {
+        let sql = "UPDATE product SET data = json_remove(json_set(data, '$.flags', NULL), '$.is_name_judged'),
+                       fetched = fetched - 100, checked = fetched - 100";
+        assert_eq!(database.execute(sql, []).expect("older"), 1);
+    };
+    let flags = async || {
+        let product = scan(&admin, YOGURT).await["product"].take();
+        json!([product["flags"], product["is_open"]])
+    };
+    let asked = || world.products.questions().len();
+
+    // Why there were none is not known: it may have been soya.
+    older();
+    let mut soya = product("Bílý jogurt", (150.0, "g"), [66.0, 4.1, 5.2, 3.0]);
+    soya["categories_tags"] = json!(["en:soy-yogurts"]);
+    world.products.set(YOGURT, Say::Status(500));
+    assert_eq!(flags().await, json!([null, true]));
+    assert_eq!(asked(), 2);
+    assert_eq!(flags().await, json!([null, true]));
+    assert_eq!(asked(), 2, "in vain, so not again at once");
+
+    older();
+    world.products.set(YOGURT, Say::Product(soya));
+    assert_eq!(flags().await, json!([null, true]));
+    assert_eq!(asked(), 3, "its values are fresh, yet it is asked for");
+    assert_eq!(flags().await, json!([null, true]));
+    assert_eq!(asked(), 3, "now it is known");
+
+    older();
+    world.products.set(YOGURT, yogurt());
+    assert_eq!(flags().await, json!([[], false]));
+    assert_eq!(asked(), 4);
+}
+
+#[tokio::test]
+async fn what_speaks_against_a_product_is_not_lost_with_an_own_food() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let jam = [66.0, 0.5, 15.0, 0.1];
+    let yogurt = [66.0, 4.1, 5.2, 3.0];
+    let alcohol = json!({ "value": 0.8, "unit": "% vol", "source": "packaging" });
+    let none = Value::Null;
+    for (code, name, brands, tag, alcohol, values) in [
+        (YOGURT, "Kefír", "Luční", "en:kefirs", &alcohol, yogurt),
+        (
+            "8590000000022",
+            "Džem",
+            "Luční",
+            "en:chili-jams",
+            &none,
+            jam,
+        ),
+        (
+            "8590000000039",
+            "Bílý jogurt",
+            "Luční, Chilli Farm",
+            "en:yogurts",
+            &none,
+            yogurt,
+        ),
+        (
+            "8590000000114",
+            "Jogurt natural",
+            "Alpro",
+            "en:soy-yogurts",
+            &none,
+            yogurt,
+        ),
+        // Known flags that the name does not tell are no less lost.
+        (
+            "8590000000084",
+            "Mléko",
+            "Luční",
+            "en:creams",
+            &none,
+            [130.0, 3.0, 4.0, 10.0],
+        ),
+    ] {
+        let mut outside = product(name, (150.0, "g"), values);
+        outside["brands"] = json!(brands);
+        outside["categories_tags"] = json!([tag]);
+        if !alcohol.is_null() {
+            outside["nutrition"]["aggregated_set"]["nutrients"]["alcohol"] = alcohol.clone();
+        }
+        world.products.set(code, Say::Product(outside));
+        let found = scan(&admin, code).await;
+        assert_eq!(found["product"]["is_open"], true, "{name}");
+        assert_ne!(found["product"]["flags"], json!([]), "{name}");
+
+        let mut own = food(name, values[3], &[code]);
+        own["per_100"] = json!({ "kcal": values[0], "protein": values[1], "carbs": values[2],
+                                 "fat": values[3] });
+        own["flags"] = Value::Null;
+        admin.post("/api/foods", own).await.ok();
+        let found = scan(&admin, code).await;
+        assert_eq!(found["product"]["source"], "own_food", "{name}");
+        assert_eq!(found["product"]["is_open"], true, "{name}");
+        assert_eq!(found["product"]["flags"], Value::Null, "{name}");
+        assert_eq!(found["verdict"]["level"], "careful", "{name}");
+    }
 }
 
 #[tokio::test]
@@ -820,7 +957,7 @@ async fn flags_of_a_question_are_for_its_answer_only() {
         admin.get(&path).await
     };
     assert_eq!(ask("flags=").await.status, 404, "nobody is asked");
-    world.products.set(YOGURT, yogurt());
+    world.products.set(YOGURT, open_yogurt());
     scan(&admin, YOGURT).await;
     for (rest, flags, level, amount) in [
         ("flags=", json!([]), "ok", 150.0),
@@ -869,12 +1006,12 @@ async fn flags_of_a_question_are_for_its_answer_only() {
 async fn flags_that_the_model_guessed_are_no_answer() {
     let (world, admin) = World::new().await;
     admin.start_diet().await;
-    world.products.set(YOGURT, yogurt());
+    world.products.set(YOGURT, open_yogurt());
     scan(&admin, YOGURT).await;
     let correct = async |entry: &Value, flags: Value| {
         world.fake.set(Reply::Json(json!({
             "title": "Jogurt", "confidence": "medium", "flags": flags,
-            "items": [{ "name": "Bílý jogurt, Luční", "grams": 50, "kcal": 33, "protein": 2.1,
+            "items": [{ "name": "Bílý jogurt krémový, Luční", "grams": 50, "kcal": 33, "protein": 2.1,
                         "carbs": 2.6, "fat": 1.5, "fat_high": 1.5, "fiber": 0 }],
         })));
         let path = format!("/api/entries/{}/analyse", entry["id"]);

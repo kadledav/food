@@ -190,15 +190,15 @@ await test('a number may come with the unit of its field, pasted or dictated', a
     const { amount, numberOf } = await import('/js/form.js');
     return [
       ['g', '200 g'], ['g', '200\u00a0gramů'], ['g', '1 200,5 G'], ['kg', '82,5 kg'], ['kg', '82.5 kilogramů'], ['kg', '70 kilo'],
-      ['cm', '94,5 cm'], ['portions', '1,5 porce'], ['portions', '4 porce'], ['portions', '12 porcí'], ['kcal', '350 kcal'], ['g', '200'], [null, '200'],
-      ['g', '200 kg'], ['kg', '82 g'], ['cm', '1 m'], ['g', 'g'], ['g', ''], ['g', '200 g másla'], [null, '200 g'], ['g', '123456789 g'],
+      ['cm', '94,5 cm'], ['portions', '1,5 porce'], ['portions', '4 porce'], ['portions', '12 porcí'], ['kcal', '350 kcal'], ['ml', '330 ml'], ['ml', '330 mililitrů'], ['g', '200'], [null, '200'],
+      ['g', '200 kg'], ['kg', '82 g'], ['ml', '200 g'], ['cm', '1 m'], ['g', 'g'], ['g', ''], ['g', '200 g másla'], [null, '200 g'], ['g', '123456789 g'],
     ].map(([unit, text]) => {
       const input = amount('any', NaN, { unit });
       input.value = text;
       return String(numberOf(input));
     });
   });
-  assert.deepEqual(read, ['200', '200', '1200.5', '82.5', '82.5', '70', '94.5', '1.5', '4', '12', '350', '200', '200', ...Array(8).fill('NaN')]);
+  assert.deepEqual(read, ['200', '200', '1200.5', '82.5', '82.5', '70', '94.5', '1.5', '4', '12', '350', '330', '330', '200', '200', ...Array(9).fill('NaN')]);
 });
 
 await test('a weight pasted with its unit is stored, with another one it is refused', async () => {
