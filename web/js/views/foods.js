@@ -7,6 +7,7 @@ import { field, form } from '../form.js';
 import { grams, kcal } from '../format.js';
 import { valueFields } from '../items.js';
 import { meetPerson, onDiet } from '../person.js';
+import { Changed, holds, orGone, pick, saveOver } from '../saved.js';
 
 export async function foods() {
   const all = await api.foods();
@@ -24,9 +25,11 @@ export async function foods() {
 /** `id` null for a new one. */
 export async function food({ id, guard }) {
   await meetPerson();
-  const stored = id === null ? null : (await api.foods()).find((one) => one.id === id);
-  if (stored === undefined) throw new api.ApiError('Tahle potravina už neexistuje.', 404);
+  const missing = 'Tahle potravina už neexistuje.';
+  const stored = id === null ? null : pick(await api.foods(), id, missing);
   const name = h('input', { id: 'food-name', maxlength: 100, required: true, autocomplete: 'off', value: stored?.name ?? '' });
+  /** Over which state it is saved, null while there is none. */
+  let latest = stored;
   let touched = false;
   /** Who rewrites the fat, knows it; otherwise the upper estimate stays. */
   let exactFat = false;
@@ -41,6 +44,35 @@ export async function food({ id, guard }) {
     location.replace('#/potraviny');
     notice(text);
   };
+  const change = async ({ id: which, revision }, content) => {
+    try {
+      await saveOver({
+        revision,
+        sent: content,
+        save: () => api.changeFood(which, { revision, ...content }),
+        load: async () => pick(await api.foods(), which, missing),
+      });
+    } catch (problem) {
+      if (problem instanceof Changed) latest = problem.stored;
+      throw problem;
+    }
+  };
+  /** What was sent and whether it arrived nobody knows. A food has no key to tell. */
+  let unsure = null;
+  const add = async (content) => {
+    const find = async (what) => (await api.foods()).find((one) => holds(one, what)) ?? null;
+    if (unsure) latest = await find(unsure);
+    unsure = null;
+    if (latest) return change(latest, content);
+    try {
+      return await api.addFood(content);
+    } catch (problem) {
+      if (problem.unreachable) unsure = content;
+      // Sent before this page was loaded again.
+      if (problem instanceof api.Conflict && await find(content)) return undefined;
+      throw problem;
+    }
+  };
   const save = async () => {
     const read = values.read(name.value.trim());
     const content = {
@@ -48,12 +80,12 @@ export async function food({ id, guard }) {
       per_100: { ...read, fat_high: exactFat || !stored ? read.fat : stored.per_100.fat_high },
       flags: flags ? flags.read() : stored?.flags ?? null,
     };
-    await (stored ? api.changeFood(id, { revision: stored.revision, ...content }) : api.addFood(content));
+    await (latest ? change(latest, content) : add(content));
     leave('Uloženo.');
   };
   const remove = async () => {
     if (!await confirmed('Smazat potravinu?', 'Co je zapsané v jídelníčku, zůstane.', 'Smazat', 'Nechat')) return;
-    await api.removeFood(id);
+    await api.removeFood(id).catch(orGone);
     leave('Potravina je smazaná.');
   };
   return h('section', { class: 'plain-page' },

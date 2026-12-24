@@ -50,7 +50,7 @@ export async function question({ name, session, signal }) {
     await questions.again(id, { revision: shown.revision, ...request }).catch(async (problem) => {
       if (!(problem instanceof api.Conflict)) throw problem;
       await refresh();
-      throw new api.ApiError('Dotaz se mezitím změnil. Teď je tu nový stav, zkus to znovu.', problem.status);
+      throw new api.ApiError('Dotaz se mezitím změnil. Tady je, jak vypadá teď.', problem.status);
     });
     changed();
     scrollTo({ top: 0, behavior: 'instant' });
