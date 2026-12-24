@@ -778,7 +778,8 @@ word in `reads` is `422`; without it, it is `dishes`. `dishes` is always `[]`, a
   the rest. Show the sentences of `doubts` by the form. `name` is `null` when it is not on the photo.
 - `flags` are those that the fat and the name make evident, as in the `product` of a barcode, else `null`.
   `is_open`, here and there: not every word of the name is known to be harmless, so ask even when another name of
-  the same has no flags.
+  the same has no flags. It is `true` as well when something else than the name speaks about the flags of the
+  product: a category, alcohol, another brand or the fat. An own food with its code does not hide that.
   Do not save evident flags in the food, only what the user said: they are told anew each time.
 - Save it by `POST /foods` (or `PUT /foods/{id}`) with the `codes`, after the user looked at it.
 - `label` is `null` until then, and of a query about dishes. `failed` with `no_label`: no table that can be read.

@@ -502,9 +502,23 @@ pub fn is_dairy(name: &str, brand: &str, fat: Option<f64>) -> bool {
         && fat.is_some_and(|fat| (0.0..FAT_OF_CREAM).contains(&fat))
 }
 
+/// Flags that this name alone tells, when all else is as such food has it.
+fn by_name(name: &str, brand: &str) -> Option<Flags> {
+    named(name, brand).map(|kind| match kind {
+        Named::Harmless | Named::Dairy => Flags::new(),
+        Named::Crisps => Flags::from([Flag::Fried]),
+    })
+}
+
 /// May food with this name have flags that another name of it does not tell?
 pub fn is_open(name: &str, brand: &str) -> bool {
-    named(name, brand).is_none()
+    by_name(name, brand).is_none()
+}
+
+/// Are these the flags that the name alone tells? When not, something else
+/// speaks about them: a category, another brand, alcohol or the fat.
+pub fn are_told(flags: Option<&Flags>, name: &str, brand: &str) -> bool {
+    flags.is_some() && flags == by_name(name, brand).as_ref()
 }
 
 /// Flags of food with this name and these categories, with so much fat in 100

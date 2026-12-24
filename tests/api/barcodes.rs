@@ -699,19 +699,80 @@ async fn plain_yogurt_is_not_asked_about_and_its_fat_still_counts() {
     let much = admin.get(&much).await.ok();
     assert_eq!(much["verdict"]["level"], "avoid");
 
-    // As an older version kept it, which asked. Nobody outside is asked again.
-    let database = Connection::open(world.database()).expect("the database");
-    let sql = "UPDATE product SET data = json_remove(json_set(data, '$.flags', NULL), '$.is_name_judged')";
-    assert_eq!(database.execute(sql, []).expect("older"), 1);
-    settled().await;
-    assert_eq!(world.products.questions().len(), 1);
-
     // An own food of the same is told in the same way.
     let mut own = food("Selský jogurt", 3.0, &[YOGURT]);
     own["per_100"] = json!({ "kcal": 66, "protein": 4.1, "carbs": 5.2, "fat": 3 });
     own["flags"] = Value::Null;
     admin.post("/api/foods", own).await.ok();
     settled().await;
+}
+
+#[tokio::test]
+async fn what_speaks_against_a_product_is_not_lost_with_an_own_food() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let jam = [66.0, 0.5, 15.0, 0.1];
+    let yogurt = [66.0, 4.1, 5.2, 3.0];
+    let alcohol = json!({ "value": 0.8, "unit": "% vol", "source": "packaging" });
+    let none = Value::Null;
+    for (code, name, brands, tag, alcohol, values) in [
+        (YOGURT, "Kefír", "Luční", "en:kefirs", &alcohol, yogurt),
+        (
+            "8590000000022",
+            "Džem",
+            "Luční",
+            "en:chili-jams",
+            &none,
+            jam,
+        ),
+        (
+            "8590000000039",
+            "Bílý jogurt",
+            "Luční, Chilli Farm",
+            "en:yogurts",
+            &none,
+            yogurt,
+        ),
+        (
+            "8590000000114",
+            "Jogurt natural",
+            "Alpro",
+            "en:soy-yogurts",
+            &none,
+            yogurt,
+        ),
+        // Known flags that the name does not tell are no less lost.
+        (
+            "8590000000084",
+            "Mléko",
+            "Luční",
+            "en:creams",
+            &none,
+            [130.0, 3.0, 4.0, 10.0],
+        ),
+    ] {
+        let mut outside = product(name, (150.0, "g"), values);
+        outside["brands"] = json!(brands);
+        outside["categories_tags"] = json!([tag]);
+        if !alcohol.is_null() {
+            outside["nutrition"]["aggregated_set"]["nutrients"]["alcohol"] = alcohol.clone();
+        }
+        world.products.set(code, Say::Product(outside));
+        let found = scan(&admin, code).await;
+        assert_eq!(found["product"]["is_open"], true, "{name}");
+        assert_ne!(found["product"]["flags"], json!([]), "{name}");
+
+        let mut own = food(name, values[3], &[code]);
+        own["per_100"] = json!({ "kcal": values[0], "protein": values[1], "carbs": values[2],
+                                 "fat": values[3] });
+        own["flags"] = Value::Null;
+        admin.post("/api/foods", own).await.ok();
+        let found = scan(&admin, code).await;
+        assert_eq!(found["product"]["source"], "own_food", "{name}");
+        assert_eq!(found["product"]["is_open"], true, "{name}");
+        assert_eq!(found["product"]["flags"], Value::Null, "{name}");
+        assert_eq!(found["verdict"]["level"], "careful", "{name}");
+    }
 }
 
 #[tokio::test]

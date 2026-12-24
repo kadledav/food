@@ -665,11 +665,13 @@ impl Product {
         }
     }
 
-    /// May its name mean food with flags? The name as it was written, not with
-    /// the brand that `name` adds: that one is no word of it.
+    /// May it have flags that no other name of it tells? Its name as it was
+    /// written counts, not with the brand that `name` adds. Also when nobody
+    /// knows its flags or they are not those of the name: what speaks against
+    /// the name is not kept.
     pub fn is_open(&self) -> bool {
         let brand = self.brand.as_deref().unwrap_or_default();
-        self.name().is_some() && evident::is_open(&self.name, brand)
+        !evident::are_told(self.flags.as_ref(), &self.name, brand)
     }
 
     /// Are the values and amounts of the food as it is eaten, not as sold?
