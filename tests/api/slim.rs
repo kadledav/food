@@ -1,7 +1,8 @@
 //! Losing weight: energy, the balance of a week, the trend of the weight.
 
-use jiff::ToSpan;
 use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ToSpan};
 use serde_json::{Value, json};
 
 use crate::world::{Reply, User, World, dish, item};
@@ -34,7 +35,10 @@ async fn a_dish_is_judged_by_the_portion_that_was_eaten() {
     set_target(&admin, true).await;
     let today = today(&admin).await;
     // 25 g of fat are left, which is less than the limit of a day.
-    eat(&admin, today, "07:00", 500.0, 25.0).await;
+    // Eaten at another meal than the one that is asked about, which is now.
+    let morning = Timestamp::now().to_zoned(TimeZone::UTC).hour() < 10;
+    let other = if morning { "12:00" } else { "07:00" };
+    eat(&admin, today, other, 500.0, 25.0).await;
     let menu = json!({ "dishes": [dish("Svíčková", 24.0, &[]), dish("Salát", 6.0, &[])] });
     world.fake.set(Reply::Json(menu));
     let query = admin.ask("query-0001", "co z toho?").await;
