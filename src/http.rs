@@ -247,6 +247,7 @@ pub fn router(
                 .put(entries::change)
                 .delete(entries::remove),
         )
+        .route("/entries/{id}/again", get(meals::before_repeating))
         .route("/entries/{id}/copy", post(entries::copy))
         .route("/entries/{id}/copies", post(entries::copy_to_days))
         .route("/entries/{id}/analyse", post(entries::analyse_again))

@@ -264,6 +264,7 @@ arrive and no id is known.
 | `PUT /entries/{id}` | `{revision, date, time, meal?, title, portion?, flags, items, unknown?}` | `Entry` |
 | `DELETE /entries/{id}` | | `204`, with its photo |
 | `POST /entries/{id}/copy` | `{key, date?, time?, meal?}` | the new `Entry` |
+| `GET /entries/{id}/again?date=&time=&meal=` | | what it would be if it was eaten again then (without them now): `{title, totals, flags, unknown, verdict, after, diet, energy}` as for [an amount of an own meal](#own-meals-and-recipes); nothing is written |
 | `POST /entries/{id}/copies` | `{key, dates, time?, meal?}` | the new `[Entry]` in the order of dates |
 | `POST /entries/{id}/note` | `{note}` | `Entry`, see [A note for an analysis that waits](#a-note-for-an-analysis-that-waits) |
 | `POST /entries/{id}/skip-question` | `{revision}` | `Entry` |
@@ -701,7 +702,7 @@ meals holds for recipes, and there is one list. An own meal that is no recipe ha
 
 | Request | Body | Answer |
 |---|---|---|
-| `GET /meals` | | `[Meal]` by title, at most 200, each with `kinds` as in `/recent` |
+| `GET /meals` | | `[Meal]` by title, at most 200, each with `kinds` and `usual_at` as in `/recent` |
 | `POST /meals` | `{key, entry_id, title?, portions?, cooked_grams?}` | `Meal` with the items, flags and `unknown` the entry has now, and its title when `title` is missing or blank; `409` when the title exists |
 | `POST /meals` | `{key, items, unknown?, title?, flags?, portions?, cooked_grams?, draft_id?}`, items as in an entry | the same with these items |
 | `GET /meals/{id}` | | some of it before it is eaten, see below |
@@ -1030,13 +1031,16 @@ eaten most often first:
 ```json
 { "items": [{ "name": "rýže", "grams": 180, "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1,
               "flags": [], "count": 4 }],
-  "meals": [{ "entry_id": 12, "date": "2026-03-01", "title": "Kuře s rýží", "kcal": 435, "fat_high": 8, "incomplete": false, "portion": 1,
+  "meals": [{ "entry_id": 12, "date": "2026-03-01", "title": "Kuře s rýží", "kcal": 435, "fat": 6, "fat_high": 8, "incomplete": false, "portion": 1,
               "photo": { "id": 7, "version": "0a1b2c3d4e5f6071", "large": false }, "count": 3,
-              "kinds": { "lunch": 2, "dinner": 1 } }] }
+              "kinds": { "lunch": 2, "dinner": 1 }, "usual_at": [] }] }
 ```
 
 Meals of nearly the same title ("rohlík", "2 rohlíky") are one, as it was the last time; `photo` is
-`null` when that entry has none. `portion` is that of the entry, `kcal` and `fat_high` belong to it. `kinds`: how many times it was eaten at which kind of meal.
+`null` when that entry has none. `portion` is that of the entry, `kcal`, `fat` and `fat_high` belong to it. `kinds`: how many times it was eaten at which kind of meal.
+`usual_at`: the kinds of meal at which it was eaten at least 4 times in the last 30 days up to today, none when
+troubles came after at least a half of all the times: there it may be offered to be written with one tap. The
+person still has to tap, and with something unknown in it or with more fat than is left sees the verdict first.
 
 An item can be put into `items` of a new entry as it is, with its `flags`. A meal is
 written again with `POST /entries/{entry_id}/copy`, which keeps its flags.

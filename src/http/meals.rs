@@ -10,7 +10,7 @@ use crate::error::AppError;
 use crate::habits::{self, UsualMeal};
 use crate::overview::EntryView;
 use crate::recipe::Amount;
-use crate::serving::{Serving, serving};
+use crate::serving::{Repeated, Serving, repeated, serving};
 use crate::store::{Content, Helping, NewMeal, OwnMeal, YieldChange};
 
 pub async fn list(State(app): Shared, Extension(me): Me) -> Answer<Vec<UsualMeal>> {
@@ -54,6 +54,18 @@ pub async fn before_eating(
     let amount = Amount::new(asked.portion, asked.grams).map_err(AppError::Invalid)?;
     let store = app.store.lock()?;
     Ok(Json(serving(&store, me.account.id, id, amount, when)?))
+}
+
+/// The same about a meal of the diary.
+pub async fn before_repeating(
+    State(app): Shared,
+    Extension(me): Me,
+    Path(id): Path<i64>,
+    Query(moment): Query<Moment>,
+) -> Answer<Repeated> {
+    let when = moment.when(&app.now())?;
+    let store = app.store.lock()?;
+    Ok(Json(repeated(&store, me.account.id, id, when)?))
 }
 
 #[derive(Deserialize)]

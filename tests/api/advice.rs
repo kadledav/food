@@ -753,3 +753,91 @@ async fn a_late_breakfast_is_a_breakfast() {
     let whole: Vec<_> = days.map(|day| day["complete"] == true).collect();
     assert_eq!(whole, [true, false, false, true, false]);
 }
+
+#[tokio::test]
+async fn a_meal_is_usual_where_it_was_four_times_in_thirty_days() {
+    let (_world, admin) = World::new().await;
+    let today = admin.get("/api/session").await.ok()["today"].clone();
+    let today: Date = today.as_str().expect("a date").parse().expect("a date");
+    let own = json!({ "key": "usual-own-1", "title": "Tvaroh", "flags": [],
+                      "items": [item("tvaroh", 100.0, 100.0, 4.0)] });
+    admin.post("/api/meals", own).await.ok();
+    for (title, time, days) in [
+        ("Kaše", "07:30", &[0, 1, 15, 29][..]),
+        ("Kaše", "12:30", &[2, 3, 4]),
+        // Once it was too long ago.
+        ("Chléb", "07:40", &[1, 2, 3, 30]),
+        ("Tvaroh", "07:30", &[5, 6, 7, 8]),
+    ] {
+        for days in days {
+            eat(&admin, before(today, *days), time, title, 200.0, 4.0).await;
+        }
+    }
+    let usual_at = async |path: &str| {
+        let answer = admin.get(path).await.ok();
+        let meals = answer.get("meals").unwrap_or(&answer).as_array().cloned();
+        let meals = meals.expect("meals").into_iter();
+        let meals = meals.map(|meal| json!([meal["title"], meal["usual_at"]]));
+        Value::from(meals.collect::<Vec<_>>())
+    };
+    assert_eq!(
+        usual_at("/api/recent").await,
+        json!([
+            ["Kaše", ["breakfast"]],
+            ["Chléb", []],
+            ["Tvaroh", ["breakfast"]]
+        ])
+    );
+    assert_eq!(
+        usual_at("/api/meals").await,
+        json!([["Tvaroh", ["breakfast"]]])
+    );
+    assert_eq!(admin.get("/api/recent").await.ok()["meals"][0]["fat"], 4.0);
+
+    // Not once troubles come after it.
+    let recent = admin.get("/api/recent").await.ok();
+    let curd = recent["meals"][2]["entry_id"].as_i64().expect("an entry");
+    for id in curd..curd + 4 {
+        let path = format!("/api/entries/{id}/trouble");
+        admin.post(&path, json!({})).await;
+    }
+    assert_eq!(usual_at("/api/meals").await, json!([["Tvaroh", []]]));
+}
+
+#[tokio::test]
+async fn a_meal_of_the_diary_is_judged_as_if_eaten_again() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    admin.start_diet().await;
+    let today = admin.get("/api/session").await.ok()["today"].clone();
+    let today: Date = today.as_str().expect("a date").parse().expect("a date");
+    eat(&admin, before(today, 2), "12:00", "Husa", 700.0, 30.0).await;
+    eat(&admin, today, "08:00", "Koláč", 400.0, 14.0).await;
+    let path = format!("/api/entries/1/again?date={today}&time=12:00");
+    let answer = admin.get(&path).await.ok();
+    assert_eq!(
+        (
+            &answer["title"],
+            &answer["totals"]["fat"],
+            &answer["after"]["fat"]
+        ),
+        (&json!("Husa"), &json!(30.0), &json!(6.0))
+    );
+    assert_eq!(answer["verdict"]["level"], "avoid");
+    assert_eq!(answer["diet"]["eaten"], 14.0);
+    assert_eq!(
+        admin.get("/api/entries/3").await.status,
+        404,
+        "nothing written"
+    );
+    assert_eq!(eva.get(&path).await.status, 404);
+
+    let unknown = json!({ "key": "partly-001", "date": before(today, 1), "title": "Salát", "flags": [],
+                          "items": [item("salát", 100.0, 20.0, 0.5)], "unknown": ["zálivka"] });
+    let id = admin.post("/api/entries", unknown).await.ok()["id"].clone();
+    let path = format!("/api/entries/{id}/again");
+    let answer = admin.get(&path).await.ok();
+    assert_eq!(answer["unknown"], json!(["zálivka"]));
+    assert_eq!(answer["verdict"]["level"], "careful");
+    assert_eq!(answer["verdict"]["causes"], json!(["incomplete"]));
+}
