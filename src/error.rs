@@ -64,6 +64,18 @@ impl AppError {
         Self::conflict("Mezitím se to změnilo. Načti to znovu.")
     }
 
+    /// What to log where the message might tell what is in the diary: one about
+    /// a value that cannot be read quotes it.
+    pub fn kind(&self) -> String {
+        match self {
+            Self::Db(error) => error.sqlite_error().map_or_else(
+                || "a stored value cannot be read".to_owned(),
+                ToString::to_string,
+            ),
+            _ => "an internal error".to_owned(),
+        }
+    }
+
     pub fn internal(error: impl std::fmt::Display) -> Self {
         Self::Internal(error.to_string())
     }

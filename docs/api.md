@@ -793,6 +793,9 @@ by the level and then by `fat_high`.
 The JSON export has `weights: [{date, kg}]` of the period too, and at its end `own_meals`: all own meals and
 recipes whatever the period is, `[{title, flags, items, unknown, totals, portions, cooked_grams, per_portion, per_100}]`. What is `unknown` in an
 entry has its names in the JSON and in the CSV a row with a name and empty numbers.
+When something goes wrong on the way, the connection breaks off without the end of the answer, so the browser
+reports a failed download and not a whole file.
+
 Neither export has the photos, questions to the model, drafts of recipes, the profile with its targets, own foods
 or remembered values; the CSV has no own meals either.
 The CSV has no weights and no notes of the entries: say so next to the links, and that a backup

@@ -163,6 +163,14 @@ impl HttpBody for Sending {
         // that just wakes itself is run again many times before that.
         self.pause = Some(Box::pin(yield_now()));
         let part = self.export.next_part().transpose();
+        // The server closes the connection then without the end of the answer,
+        // so nobody takes the file for a whole one.
+        if let Some(Err(error)) = &part {
+            tracing::error!(
+                cause = error.kind(),
+                "an export broke off, the file is not whole"
+            );
+        }
         Poll::Ready(part.map(|part| part.map(|text| Frame::data(text.into()))))
     }
 
@@ -173,8 +181,8 @@ impl HttpBody for Sending {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
 
     use http_body_util::BodyExt;
     use serde_json::json;
@@ -202,6 +210,63 @@ mod tests {
         });
         written.expect("written");
         user
+    }
+
+    /// Keeps what is logged.
+    #[derive(Clone, Default)]
+    struct Log(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Log {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("the log").extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn an_export_that_breaks_off_is_logged_without_the_diary() {
+        let file = format!("food-broken-{}.sqlite", std::process::id());
+        let path = std::env::temp_dir().join(file);
+        let store = Store::open(&path).expect("a store");
+        let day = Date::constant(2026, 3, 1);
+        let user = write_day(&store, day);
+        let other = rusqlite::Connection::open(&path).expect("the database");
+        let spoil = "UPDATE entry SET flags = '[\"tajemství\"]' WHERE id = 300";
+        assert_eq!(other.execute(spoil, []), Ok(1));
+        drop(other);
+        let store = SharedStore::new(store);
+        let mut body = Sending::new(Export::new(store, user, day, day, Format::Csv));
+
+        let log = Log::default();
+        let writer = log.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .finish();
+        let logged = tracing::subscriber::set_default(subscriber);
+        let mut parts = 0;
+        let error = loop {
+            match body.frame().await.expect("no clean end") {
+                Ok(_) => parts += 1,
+                Err(error) => break error,
+            }
+        };
+        drop(logged);
+        for end in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{end}", path.display()));
+        }
+        assert!(parts > 1 && !body.is_end_stream());
+        assert!(error.to_string().contains("tajemství"), "{error}");
+        let log = String::from_utf8(log.0.lock().expect("the log").clone()).expect("a text");
+        assert_eq!(log.lines().count(), 1, "{log}");
+        assert!(
+            log.contains("ERROR") && log.contains("an export broke off"),
+            "{log}"
+        );
+        assert!(!log.contains("tajemství"), "{log}");
     }
 
     #[tokio::test]
