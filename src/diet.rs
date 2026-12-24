@@ -659,6 +659,7 @@ mod tests {
             assert_eq!((alone.level, alone.causes), (Level::Careful, vec![cause]));
         }
         assert_eq!(judge(60.0, Some(&none)).doubted().alone, None);
+        assert_eq!(judge(60.0, Some(&none)).incomplete().alone, None);
     }
 
     #[test]
