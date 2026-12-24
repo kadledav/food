@@ -183,7 +183,7 @@ await page.route('**/api/summary**', async (r) => {
   r.fulfill({ response: x, json: { ...j, swap: null, fat_sources: some, fat: { ...j.fat, days: 1 } } });
 });
 
-const bars = () => page.locator('.sources i').evaluateAll((a) => a.map((i) => i.style.width));
+const bars = () => page.locator('section > .sources i').evaluateAll((a) => a.map((i) => i.style.width));
 
 for (const without of [false, true])
   await test(
@@ -192,9 +192,9 @@ for (const without of [false, true])
       off = without;
       await go('/x');
       await go('/prehled');
-      await page.locator('.sources').waitFor();
-      await until(async () => assert.match(await text('.sources'), /Pochybný/));
-      const x = await text('.sources');
+      await page.locator('section > .sources').waitFor();
+      await until(async () => assert.match(await text('section > .sources'), /Pochybný/));
+      const x = await text('section > .sources');
       assert.match(
         x,
         /^Pochybný jogurt \| až 30 g tuku \| Smažený sýr \| až 25 g tuku, 2krát \| Rohlík \| 3 g tuku$/,
@@ -202,7 +202,7 @@ for (const without of [false, true])
       assert.deepEqual((await bars()).map(parseFloat).map(Math.round), [100, 83, 10]);
       assert.match(await text('.week'), /mohlo být v jídle „Pochybný jogurt“, možná až 30 g/);
       if (!without) {
-        await page.locator('.sources').scrollIntoViewIfNeeded();
+        await page.locator('section > .sources').scrollIntoViewIfNeeded();
       }
     },
   );
@@ -211,7 +211,7 @@ await test('nothing but zeros divides by nothing', async () => {
   some = [{ title: 'Voda', fat: 0, fat_high: 0, count: 1 }];
   await go('/x');
   await go('/prehled');
-  await until(async () => assert.match(await text('.sources'), /Voda/));
+  await until(async () => assert.match(await text('section > .sources'), /Voda/));
   assert.deepEqual(await bars(), ['0%']);
   assert.ok(!/NaN|Infinity/.test(await text('.overview')));
 });
@@ -230,13 +230,13 @@ await test('a doubtful product among the sources of the fat', async () => {
   const all = (await api('GET', `/statistics?from=${day(-6)}&to=${day()}`)).fat_sources;
   await go('/prehled');
   await button('Víc jídel s tukem').click();
-  await until(async () => assert.match(await text('.sources'), /Jogurt bez viny[^|]* \| až \d+ g tuku/));
-  const shown = (await page.locator('.sources strong').allInnerTexts()).map((x) => x.replace(/\u00a0/g, ' '));
+  await until(async () => assert.match(await text('section > .sources'), /Jogurt bez viny[^|]* \| až \d+ g tuku/));
+  const shown = (await page.locator('section > .sources strong').allInnerTexts()).map((x) => x.replace(/\u00a0/g, ' '));
   assert.deepEqual(
     shown,
     all.map((x) => x.title),
   );
-  await page.locator('.sources').scrollIntoViewIfNeeded();
+  await page.locator('section > .sources').scrollIntoViewIfNeeded();
 });
 
 await test('another person sees nothing of it', async () => {
