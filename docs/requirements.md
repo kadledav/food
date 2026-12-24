@@ -30,7 +30,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 
 ## Dotaz před jídlem (Q)
 
-- Q1 Režim „Můžu tohle?“: fotka jídla, jídelního lístku nebo obalu, případně jen text. Vrátí, co to obsahuje, odhad hodnot a vhodnost podle diety s krátkým důvodem. Do jídelníčku se nic nezapíše a do denních součtů se to nepočítá.
+- Q1 Režim „Můžu tohle?“: fotka jídla, jídelního lístku nebo obalu, případně jen text. Vrátí, co to obsahuje, odhad hodnot a vhodnost podle diety s krátkým důvodem. Do jídelníčku se nic nezapíše a do denních součtů se to nepočítá. Fotka odchází hned, bez formuláře; poznámku jde dodat u odpovědi. Čárový kód přes velkou část fotky odpoví rovnou výrobkem bez rozboru, u malého se aplikace nejdřív zeptá.
 - Q2 U jídelního lístku vyhodnotí každé rozpoznané jídlo zvlášť a seřadí je od nejvhodnějšího. Vhodnost počítá stejný modul jako u zápisu, včetně tuku, který dnes ještě zbývá.
 - Q3 U jídla může přidat jednu radu, jak ho upravit („bez omáčky“, „dušené místo smaženého“).
 - Q4 „Dám si tohle“ zapíše vybrané jídlo do jídelníčku bez dalšího volání modelu.

@@ -20,20 +20,21 @@ const {
   button,
   link,
   dialogButton,
-  takePhoto,
+  choosePhoto,
+  openWords,
   ask,
   eat,
   formButton,
 } = await start({ serviceWorkers: 'allow', beforeEach: 'startOver' });
 
-const takeQuestionPhoto = () => takePhoto('Můžu tohle?');
-const send = () => button('Zjistit').click();
+/** The photo goes at once, there is no form. */
+const takeQuestionPhoto = async () => choosePhoto(await photo(), 'Můžu tohle?');
 const askWithoutWaiting = (note) => ask(note, { isAwaited: false });
 
 await test('photo, answer, nothing written; half a portion, undo, whole again', async () => {
   await takeQuestionPhoto();
-  await send();
   await page.locator('.advice').waitFor();
+  assert.equal(await page.locator('dialog').count(), 0);
   assert.equal((await entries()).length, 0);
   assert.match(page.url(), /dotaz\/\d+$/);
   const q = (await questions())[0];
@@ -60,7 +61,7 @@ await test('photo, answer, nothing written; half a portion, undo, whole again', 
 });
 
 await test('double taps ask once and write once', async () => {
-  await takeQuestionPhoto();
+  await openWords('Můžu tohle?', 'abc');
   await button('Zjistit').dblclick();
   await page.locator('.advice').waitFor();
   await settled();
@@ -84,6 +85,22 @@ await test('an old question says so', async () => {
   });
   await page.reload();
   await page.getByText('k tomuhle okamžiku').waitFor();
+});
+
+await test('a note is added to the answer about a photo', async () => {
+  await takeQuestionPhoto();
+  await page.locator('.advice').waitFor();
+  await page.getByRole('heading', { name: 'Nesedí to, nebo chceš něco dodat?' }).waitFor();
+  await page.getByLabel('Poznámka pro rozbor').fill('s tatarkou');
+  await button('Zkusit přesněji').click();
+  await untilTrue(async () => (await questions())[0].analysis.note === 's tatarkou');
+  assert.equal((await questions()).length, 1);
+});
+
+await test('a photo that cannot be read gets the form, which says why', async () => {
+  await choosePhoto({ name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('nic') }, 'Můžu tohle?');
+  await button('Vybrat jinou fotku').waitFor();
+  assert.equal((await questions()).length, 0);
 });
 
 await test('more precise with another note; failure and another try', async () => {
@@ -138,7 +155,7 @@ await test('history: deleting, older pages', async () => {
 });
 
 await test('draft of a question survives a reload; discarding', async () => {
-  await takeQuestionPhoto();
+  await openWords('Můžu tohle?', 'abc');
   await settled();
   await page.reload();
   await button('Zjistit').waitFor();
@@ -168,7 +185,6 @@ await test('gallery and text for a meal behind Jinak', async () => {
     page.getByRole('group', { name: 'Můžu tohle?' }).getByRole('button', { name: 'Galerie' }).click(),
   ]);
   await c2.setFiles(await photo({ width: 240, height: 320 }));
-  await send();
   await page.locator('.advice').waitFor();
   assert.equal((await entries()).length, 1);
 });

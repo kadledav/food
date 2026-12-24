@@ -56,7 +56,7 @@ export async function question({ name, session, signal }) {
     });
     changed();
     scrollTo({ top: 0, behavior: 'instant' });
-  });
+  }, { title: 'Nesedí to, nebo chceš něco dodat?' });
   const end = h('p', { class: 'entry-remove' });
   const bar = h('nav', { class: 'bar answer-bar', 'aria-label': 'Co dál' });
   const element = h('article', { class: 'answer' }, top, answer, again.element, end, bar);

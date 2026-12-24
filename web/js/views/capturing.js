@@ -2,7 +2,7 @@
 // question. The other ways are behind "Jinak".
 
 import { dayAddress, shownDay } from '../address.js';
-import { capturePhoto, captureText, finishDraft, pickPhoto, pickPhotos } from '../capture.js';
+import { capturePhoto, captureText, finishDraft, isAtOnce, pickPhoto, pickPhotos } from '../capture.js';
 import { addPhotos } from '../batch.js';
 import { h, icon, sheet } from '../dom.js';
 import { now } from '../format.js';
@@ -52,15 +52,18 @@ export function capturing(date, analyses) {
         follow({ kind: 'photos' });
         return;
       }
-      const taken = capturePhoto(file, { kind, date, camera }).then(follow);
-      if (kind === 'meal' && camera) busyWith(taken);
+      const what = { kind, date, camera };
+      const taken = capturePhoto(file, what).then(follow);
+      if (isAtOnce(what)) busyWith(taken, kind);
     });
   };
   /** Making the photo ready takes a moment, and then nothing else says that something is going on. */
-  const taking = h('span', {}, 'Vyfotit');
-  const busyWith = async (work) => {
-    taking.textContent = 'Zapisuju…';
-    await work.finally(() => { taking.textContent = 'Vyfotit'; });
+  const labels = { meal: h('span', {}, 'Vyfotit'), question: h('span', {}, 'Můžu tohle?') };
+  const busyWith = async (work, kind) => {
+    const label = labels[kind];
+    const { textContent: name } = label;
+    label.textContent = kind === 'meal' ? 'Zapisuju…' : 'Posílám…';
+    await work.finally(() => { label.textContent = name; });
   };
   const text = (kind) => { captureText({ kind, date }).then(follow); };
 
@@ -96,7 +99,7 @@ export function capturing(date, analyses) {
 
   if (!analyses) return h('div', { class: 'bar' }, h('button', { type: 'button', class: 'button', onclick: others }, icon('write'), 'Zapsat jídlo'));
   return h('div', { class: 'bar capture-bar', role: 'group', 'aria-label': 'Zapsat jídlo nebo se zeptat' },
-    h('button', { type: 'button', class: 'primary', onclick: photo('meal', true) }, icon('camera'), taking),
-    h('button', { type: 'button', class: 'ask', onclick: photo('question', true) }, icon('ask'), 'Můžu tohle?'),
+    h('button', { type: 'button', class: 'primary', onclick: photo('meal', true) }, icon('camera'), labels.meal),
+    h('button', { type: 'button', class: 'ask', onclick: photo('question', true) }, icon('ask'), labels.question),
     h('button', { type: 'button', class: 'side', onclick: others }, icon('more'), 'Jinak'));
 }

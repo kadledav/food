@@ -12,7 +12,7 @@ const file = await world.photo();
 
 for (const [opener, confirm] of [
   ['Vyfotit', null],
-  ['Můžu tohle?', 'Zjistit'],
+  ['Můžu tohle?', null],
   ['Galerie', 'Zapsat'],
 ]) {
   for (const isWaiting of [false, true]) {
@@ -46,13 +46,13 @@ for (const [opener, confirm] of [
           assert.equal(loads(), 1);
         }
         await chooser.setFiles(file);
-        // A meal from the camera is written at once, the others have a form.
+        // What is taken by the camera goes at once, the others have a form.
         if (confirm) {
           await page.locator('.capture-photo img').waitFor();
           await sleep(500);
           assert.equal(loads(), 1);
           await page.getByRole('button', { name: confirm, exact: true }).click();
-        } else await page.getByText('Zapsáno, počítá se').waitFor();
+        } else await (opener === 'Vyfotit' ? page.getByText('Zapsáno, počítá se') : page.locator('.answer .advice')).waitFor();
         await sleep(500);
         assert.equal(loads(), 1);
       },

@@ -19,20 +19,17 @@ const {
   settled,
   button,
   link,
-  takePhoto,
+  choosePhoto,
+  photo,
   ask,
   eat,
 } = await start({ serviceWorkers: 'allow', beforeEach: 'startOver' });
 
-const takeQuestionPhoto = () => takePhoto('Můžu tohle?');
-const send = () => button('Zjistit').click();
 const askWithoutWaiting = (note) => ask(note, { isAwaited: false });
 
 await test('question asked offline, reload, sent later with the time of asking', async () => {
   await context.setOffline(true);
-  await takeQuestionPhoto();
-  await page.getByLabel('Poznámka').fill('listek');
-  await send();
+  await choosePhoto(await photo(), 'Můžu tohle?');
   await page.waitForURL(/dotaz\//);
   await page.getByText('Čeká na signál').waitFor();
   await page.reload();
@@ -43,7 +40,7 @@ await test('question asked offline, reload, sent later with the time of asking',
   await page.locator('.meal-question,.meal-best,.meals .verdict').waitFor({ timeout: 40000 });
   await until(async () => assert.equal((await questions()).length, 1));
   await page.locator('.meal-question,.meal-best,.meals .verdict').click();
-  await page.locator('.dishes').waitFor();
+  await page.locator('.advice, .dishes').first().waitFor();
   await link('Zpět').click();
   await page.locator('.left').waitFor();
   await sleep(1200);
