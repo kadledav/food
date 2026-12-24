@@ -143,7 +143,7 @@ export async function secondStep({ session, signal, guard }) {
     const heading = h('h2', { tabindex: -1 }, title);
     draw(part(
       heading,
-      h('p', {}, 'Tohle jsou záložní kódy, kdybys o\u00a0telefon s\u00a0aplikací přišel. Každý tě jednou přihlásí. Ulož si je jinam než do telefonu, nejlíp opsat na papír. Podruhé je neuvidíš.'),
+      h('p', {}, 'Tohle jsou záložní kódy, kdyby se telefon s\u00a0aplikací ztratil. Každý tě jednou přihlásí. Ulož si je jinam než do telefonu, nejlíp je opiš na papír. Podruhé je neuvidíš.'),
       list,
       h('div', { class: 'actions' },
         h('button', { type: 'button', class: 'primary', onclick: copy }, 'Zkopírovat kódy'),

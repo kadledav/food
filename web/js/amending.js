@@ -94,13 +94,23 @@ export async function takeCorrectionBack({ id, revision, before_correction: befo
   }
 }
 
+/** Two troubles of one meal: the stronger one holds, and what was written at both. The same again changes nothing. */
+export function together(there, other) {
+  const [main, less] = (other.strength ?? 0) > (there.strength ?? 0) ? [other, there] : [there, other];
+  const [first, second] = [there.note ?? '', other.note ?? ''];
+  const note = first.includes(second) ? first : second.includes(first) ? second : `${first}; ${second}`;
+  return { strength: main.strength ?? null, hours: main.hours ?? less.hours ?? null, note };
+}
+
 /**
  * Makes the trouble of a meal such as the person wants it. `changes` are only
  * what was said in this phone, null takes the trouble back. `marking` is the
  * key of the request that makes it, `undone` are those that were taken back
- * and may still be on their way. Resolves to the trouble, if there is one.
+ * and may still be on their way. `moved` are numbers of troubles without a meal
+ * that become a part of this one: what the meal has already is kept with them,
+ * and they go away only once it has them. Resolves to the trouble, if there is one.
  */
-export async function mark({ entry: { id }, changes, marking, undone }, sending) {
+export async function mark({ entry: { id }, changes, marking, undone, moved = [] }, sending) {
   const settle = async () => {
     for (const key of undone) await api.removeMade(key, sending);
     if (!changes) {
@@ -108,12 +118,16 @@ export async function mark({ entry: { id }, changes, marking, undone }, sending)
       return trouble && api.removeTrouble(trouble.id, sending);
     }
     const there = await api.markEntry(id, { key: marking, ...changes }, sending);
-    if (Object.entries(changes).every(([name, value]) => there[name] === value)) return there;
+    const wanted = moved.length > 0 ? together(there, changes) : changes;
+    if (Object.entries(wanted).every(([name, value]) => there[name] === value)) return there;
     const { revision, strength, hours, note } = there;
-    return api.changeTrouble(there.id, { revision, strength, hours, note, ...changes }, sending);
+    return api.changeTrouble(there.id, { revision, strength, hours, note, ...wanted }, sending);
   };
-  return settle()
+  const made = await settle()
     // Another phone was just doing something with it.
     .catch((problem) => { if (![404, 409].includes(problem.status)) throw problem; return settle(); })
     .catch(orGone);
+  // Without the meal they stay as they were.
+  if (made && changes) for (const one of moved) await api.removeTrouble(one, sending).catch(orGone);
+  return made;
 }
