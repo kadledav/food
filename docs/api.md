@@ -868,7 +868,7 @@ without a name: who scans the same can tell from `fetched` or the speed that som
     does not count). Show them as chosen ("jako minule") and let them be changed. An empty list is an answer too.
   - `product`: nobody, but it is evident. Either from the fat and the name, when every word of it is
     known to be harmless: a few kinds (jam, honey, sugar, syrup, lemonade, mineral water, juice, rice cakes, plain
-    sweets), fruits, plain flavours, colours, amounts and the words of the brand. With at most 0.5 g in 100 such food
+    sweets), most fruits, plain flavours, colours and amounts. With at most 0.5 g in 100 such food
     has none, unless a category hints at something else; potato crisps told in the same way with their usual fat
     (20 to 45 g) are `fried`. Anything else is asked about. An own food without `flags` is told the
     same way. Values that do not fit together, as the energy of a spirit, tell nothing. Or its categories in Open Food Facts settle them: plain yogurt, milk, water, lemonade, fruit

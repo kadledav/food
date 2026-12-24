@@ -75,10 +75,8 @@ const STEMS: &[&str] = &[
     "rybiz",
     "tresn",
     "visn",
-    "svestk",
     "jablk",
     "jablec",
-    "hrusk",
     "broskv",
     "broskev",
     "pomeranc",
@@ -144,9 +142,7 @@ const STEMS: &[&str] = &[
     "blackberr",
     "blueberr",
     "cherr",
-    "plum",
     "apple",
-    "pear",
     "peach",
     "orange",
     "lemon",
@@ -414,9 +410,7 @@ fn named(name: &str, brand: &str) -> Option<Named> {
     if has_strength(name) || hints(brand) {
         return None;
     }
-    let brand = words(brand);
-    let mut name = words(name);
-    name.retain(|word| !brand.contains(word));
+    let name = words(name);
     let has = |some: &[&str]| name.iter().any(|word| some.contains(&word.as_str()));
     let are_all =
         |is_known: &dyn Fn(&str) -> bool| name.iter().all(|word| is_amount(word) || is_known(word));
@@ -519,9 +513,17 @@ mod tests {
         ] {
             assert_eq!(told(name, 0.1), Some([].into()), "{name}");
         }
-        // Its brand says nothing, a category alone not enough.
+        // A brand is no word of the name that is known, a category alone not enough.
         let of = |name: &str, brand: &str| flags(name, brand, &["en:jams"], Some(0.1), None);
-        assert_eq!(of("Luční džem", "Luční, Mlýnek"), Some([].into()));
+        assert_eq!(of("Džem", "Luční, Mlýnek"), Some([].into()));
+        for (name, brand) in [
+            ("Luční džem", "Luční, Mlýnek"),
+            ("Baileys džem", "Baileys"),
+            ("Tuzemák bonbony", "Tuzemák"),
+            ("Bonbony zero", "Zero"),
+        ] {
+            assert_eq!(of(name, brand), None, "{name}");
+        }
         assert_eq!((of("Luční džem", ""), of("Višeň", "")), (None, None));
         assert_eq!(of("Džem", "Pivovar"), None);
         assert_eq!(
@@ -580,6 +582,12 @@ mod tests {
             "Limonáda 4 % vol.",
             "Limonáda 4 %",
             "Limonáda 12°",
+            // They have sorbitol.
+            "Švestkový džem",
+            "Hruškový džus",
+            "Plum jam",
+            "Pear juice",
+            "Prune juice",
             "Merunkovice med",
             "Becherovka",
             "",
