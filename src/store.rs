@@ -46,6 +46,7 @@ pub use meals::{Helping, NewMeal, OwnMeal, YieldChange};
 pub use products::{FlagsFrom, StoredProduct};
 pub use profiles::{KnownWeight, Weight};
 pub use queries::{Dish, Query, Question};
+pub use second_steps::SecondStep;
 pub use troubles::{About, Trouble};
 pub use users::{Account, Credentials, Role, Session, name_key};
 

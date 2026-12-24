@@ -1,5 +1,8 @@
 //! Codes of an authenticator app as the second step of logging in.
 
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+
 use hmac::{Hmac, KeyInit, Mac};
 use jiff::Timestamp;
 use rusqlite::Connection;
@@ -100,7 +103,8 @@ async fn it_is_on_only_after_a_right_code() {
     let codes = list(&confirmed.ok());
     assert_eq!(codes.len(), 8);
     assert!(codes.iter().all(|code| code.len() == 19), "{codes:?}");
-    let on = json!({ "state": "on", "recovery_left": 8, "recovery_set": 1 });
+    let on =
+        json!({ "state": "on", "recovery_left": 8, "recovery_set": 1, "recovery_seen": false });
     assert_eq!(admin.get(PATH).await.ok(), on);
     // It can neither be confirmed nor begun again.
     assert_eq!(admin.post(&confirm, code).await.status, 409);
@@ -316,4 +320,201 @@ async fn it_is_everybodys_own_and_in_no_export() {
         .expect("digests");
     assert_eq!(stored.len(), 8);
     assert!(stored.iter().all(|digest| digest.len() == 64));
+}
+
+#[tokio::test]
+async fn recovery_codes_count_as_seen_only_when_somebody_says_so() {
+    let (world, admin) = World::new().await;
+    let seen = format!("{PATH}/recovery/seen");
+    let is_seen = async || admin.get(PATH).await.ok()["recovery_seen"].clone();
+    let early = admin.post(&seen, json!({ "recovery_set": 0 })).await;
+    assert_eq!(early.status, 409, "{}", early.text);
+
+    let started = admin.post(PATH, json!({ "password": PASSWORD })).await.ok();
+    let secret = started["secret"].as_str().expect("a secret").to_owned();
+    let code = json!({ "code": code_of(&secret, 0) });
+    let confirmed = admin.post(&format!("{PATH}/confirm"), code).await.ok();
+    assert_eq!(confirmed["recovery_set"], 1);
+    assert_eq!(is_seen().await, false);
+    let first = json!({ "recovery_set": 1 });
+    assert_eq!(admin.post(&seen, first.clone()).await.status, 204);
+    assert_eq!(is_seen().await, true);
+
+    // New ones were seen by nobody yet, whatever a page says about the old ones.
+    let codes = list(&confirmed);
+    let renew = format!("{PATH}/recovery");
+    let renewed = admin.post(&renew, both(&codes[0])).await.ok();
+    assert_eq!(renewed["recovery_set"], 2);
+    assert_eq!(is_seen().await, false);
+    assert_eq!(admin.post(&seen, first).await.status, 409);
+    assert_eq!(is_seen().await, false);
+    // Whoever uses one has them.
+    let entered = log_in(&admin, "sprava", PASSWORD, &list(&renewed)[0]).await;
+    assert_eq!(entered.status, 204);
+    assert_eq!(is_seen().await, true);
+    assert_eq!(
+        world.visitor().post(&seen, json!({})).await.status,
+        401,
+        "logged out"
+    );
+}
+
+#[tokio::test]
+async fn what_was_only_begun_ends_with_time_and_with_the_password() {
+    let (world, admin) = World::new().await;
+    let begin = async |password: &str| {
+        let started = admin.post(PATH, json!({ "password": password })).await;
+        let secret = started.ok()["secret"].as_str().expect("one").to_owned();
+        assert_eq!(admin.get(PATH).await.ok()["state"], "started");
+        json!({ "code": code_of(&secret, 0) })
+    };
+    let is_over = async |code: Value| {
+        assert_eq!(admin.get(PATH).await.ok(), json!({ "state": "off" }));
+        let late = admin.post(&format!("{PATH}/confirm"), code).await;
+        assert_eq!(late.status, 409, "{}", late.text);
+        assert!(late.message().contains("Začni znovu"), "{}", late.text);
+        assert_eq!(admin.get(PATH).await.ok(), json!({ "state": "off" }));
+    };
+    // Whoever began it at somebody's open phone must not finish it later.
+    let code = begin(PASSWORD).await;
+    let change = json!({ "old": PASSWORD, "new": "nove heslo 1" });
+    assert_eq!(admin.put("/api/password", change).await.status, 204);
+    is_over(code).await;
+
+    let code = begin("nove heslo 1").await;
+    let database = Connection::open(world.database()).expect("the database");
+    let begun_before = |seconds: i64| {
+        database
+            .execute("UPDATE second_step SET started = started - ?1", [seconds])
+            .expect("an update");
+    };
+    begun_before(14 * 60);
+    assert_eq!(admin.get(PATH).await.ok()["state"], "started");
+    begun_before(60);
+    is_over(code).await;
+    // One that is on has no end.
+    let code = begin("nove heslo 1").await;
+    let confirmed = admin.post(&format!("{PATH}/confirm"), code).await;
+    assert_eq!(confirmed.status, 200, "{}", confirmed.text);
+    begun_before(3600);
+    assert_eq!(admin.get(PATH).await.ok()["state"], "on");
+}
+
+#[tokio::test]
+async fn guesses_of_the_first_code_are_slowed_down() {
+    let (_world, admin) = World::new().await;
+    let started = admin.post(PATH, json!({ "password": PASSWORD })).await.ok();
+    let secret = started["secret"].as_str().expect("a secret");
+    let confirm = format!("{PATH}/confirm");
+    for _ in 0..5 {
+        let guess = json!({ "code": wrong_code(secret) });
+        assert_eq!(admin.post(&confirm, guess).await.status, 422);
+    }
+    let right = json!({ "code": code_of(secret, 0) });
+    assert_eq!(admin.post(&confirm, right).await.status, 429);
+    assert_eq!(admin.get(PATH).await.ok()["state"], "started");
+}
+
+#[tokio::test]
+async fn a_recovery_code_is_good_for_its_own_account_only() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    let (_, mine) = turn_on(&world, &admin).await;
+    let (_, theirs) = turn_on(&world, &eva).await;
+    let refused = log_in(&admin, "sprava", PASSWORD, &theirs[0]).await;
+    assert_eq!(refused.json()["code"], "wrong_code");
+    // And that did not use it up.
+    let entered = log_in(&eva, "eva", PASSWORD, &theirs[0]).await;
+    assert_eq!(entered.status, 204, "{}", entered.text);
+    let entered = log_in(&admin, "sprava", PASSWORD, &mine[0]).await;
+    assert_eq!(entered.status, 204, "{}", entered.text);
+}
+
+/// 16 characters of 32 are 80 bits, when each of them is random.
+#[tokio::test]
+async fn nobody_guesses_a_recovery_code() {
+    let (world, admin) = World::new().await;
+    let (_, mut codes) = turn_on(&world, &admin).await;
+    for _ in 0..3 {
+        let last = codes.last().expect("a code").clone();
+        let renewed = admin.post(&format!("{PATH}/recovery"), both(&last)).await;
+        codes.extend(list(&renewed.ok()));
+    }
+    let codes: Vec<Vec<char>> = codes
+        .iter()
+        .map(|code| code.chars().filter(|one| *one != '-').collect())
+        .collect();
+    assert_eq!(codes.len(), 32);
+    for code in &codes {
+        assert_eq!(code.len(), 16);
+        assert!(code.iter().all(|one| ALPHABET.contains(*one)), "{code:?}");
+    }
+    for place in 0..16 {
+        let mut found: Vec<_> = codes.iter().map(|code| code[place]).collect();
+        found.sort_unstable();
+        found.dedup();
+        // Random ones have about 20, fewer than 8 come once in 10^13.
+        assert!(found.len() >= 8, "{place}: {found:?}");
+    }
+}
+
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("the log").extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn the_log_tells_of_guesses_but_not_what_was_typed() {
+    let run = Command::new(std::env::current_exe().expect("this program"))
+        .args(["--exact", "--ignored", "second_step::guesses_are_logged"])
+        .output()
+        .expect("another process");
+    let text = String::from_utf8_lossy(&run.stdout);
+    assert!(text.contains("1 passed"), "{text}");
+}
+
+#[tokio::test]
+#[ignore = "its log needs a process of its own, from the test above"]
+async fn guesses_are_logged() {
+    let (world, admin) = World::new().await;
+    let (secret, recovery) = turn_on(&world, &admin).await;
+    let digits = wrong_code(&secret);
+    let unknown = "ABCD-EFGH-IJKL-MNOP";
+    let log = Log::default();
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .with_writer(move || writer.clone())
+        .finish();
+    let logged = tracing::subscriber::set_default(subscriber);
+    for code in [&digits, unknown] {
+        let refused = log_in(&admin, "sprava", PASSWORD, code).await;
+        assert_eq!(refused.status, 422);
+        admin.post(&format!("{PATH}/off"), both(code)).await;
+    }
+    let right = code_of(&secret, 0);
+    for code in [&right, &recovery[0]] {
+        let entered = log_in(&admin, "sprava", PASSWORD, code).await;
+        assert_eq!(entered.status, 204);
+    }
+    drop(logged);
+    let log = String::from_utf8(log.0.lock().expect("the log").clone()).expect("a text");
+    let guesses = log.matches("a right password with a wrong code").count();
+    assert_eq!(guesses, 4, "{log}");
+    let typed = [&secret, &digits, unknown, &right, &recovery[0], PASSWORD];
+    for typed in typed.into_iter().chain(recovery.iter().map(String::as_str)) {
+        // Six digits may be a part of a time.
+        let words = log.split(|one: char| !one.is_ascii_alphanumeric() && one != '-');
+        assert!(!words.into_iter().any(|word| word == typed), "{log}");
+        assert!(typed.len() == 6 || !log.contains(typed), "{log}");
+    }
 }

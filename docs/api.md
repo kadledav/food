@@ -74,8 +74,8 @@ of the recovery codes. Send the name and the password alone first, as always:
 - `422` with `"code": "code_needed"`: the password is right. Ask for the code on the same screen and send all
   three. A page that does not know this shows `message`, which asks to load it again.
 - `422` with `"code": "wrong_code"` and `now`, the time of the server in seconds since 1970: the code is wrong
-  or was used before. When `now` is more than 30 s away from the clock of the device, say that the clock of the
-  server is wrong and by how many minutes: then no code of the app can be right, only a recovery code.
+  or was used before. When `now` is more than 30 s away from the clock of the device, say that the two
+  clocks differ and by how many minutes: codes of the app may be refused for that, recovery codes are not.
 
 Every code works once: of two requests at the same time one gets in, and codes older than the last used one are
 over. A login that stays needs no code again. Attempts are slowed down with `429` as for passwords; a right
@@ -83,10 +83,11 @@ password without a right code is a failed attempt too.
 
 | Request | Body | Answer |
 |---|---|---|
-| `GET /second-step` | | `{state: "off"}`, `{state: "started"}` or `{state: "on", recovery_left, recovery_set}` |
-| `POST /second-step` | `{password}` | `{secret}`: base32 for the authenticator app. Nothing changes for logging in yet; repeated, it is another secret. `409` when it is on |
-| `POST /second-step/confirm` | `{code}` | `{recovery: [8 codes]}`: on from now. `409` when it is on already or was not started |
-| `POST /second-step/recovery` | `{password, code}` | `{recovery: [8 codes]}`, the old ones end; `409` when it is off |
+| `GET /second-step` | | `{state: "off"}`, `{state: "started"}` or `{state: "on", recovery_left, recovery_set, recovery_seen}` |
+| `POST /second-step` | `{password}` | `{secret}`: base32 for the authenticator app. Nothing changes for logging in yet; repeated, it is another secret. It waits 15 minutes for its first code and ends with any change of the password. `409` when it is on |
+| `POST /second-step/confirm` | `{code}` | `{recovery: [8 codes], recovery_set}`: on from now. `409` when it is on already, was not started or has ended |
+| `POST /second-step/recovery` | `{password, code}` | `{recovery: [8 codes], recovery_set}`, the old ones end; `409` when it is off |
+| `POST /second-step/recovery/seen` | `{recovery_set}` | `204`: the person has these codes; `409` when they are not the present ones |
 | `POST /second-step/off` | `{password, code}` | `204`; `409` when it is off |
 
 - `code` may be a recovery code, but not for `confirm`. Case, spaces and dashes in it do not matter. A wrong code
@@ -95,6 +96,8 @@ password without a right code is a failed attempt too.
   answer with `recovery` may get lost, and a browser may then send the request once more by itself, which is
   refused (`409`, or `wrong_code` as the code is used). So after every refusal ask for the state: `recovery_set`
   is the number of the present set of codes, and another one than before means codes that nobody saw. Offer new ones.
+- Send `recovery/seen` when the person has copied the codes or says so. Until then, or until one of them is used,
+  `recovery_seen` is false: say that nobody confirmed them and offer new ones, however many are left.
 - The link for the app is
   `otpauth://totp/HOST:NAME?secret=SECRET&issuer=HOST`, with `HOST` and `NAME` percent-encoded. The host as the
   issuer lets the Passwords app of an iPhone offer the right login.

@@ -7,10 +7,14 @@ CREATE TABLE second_step (
     secret BLOB NOT NULL CHECK (length(secret) = 20),
     -- 0 until the first right code; then nobody logs in without one.
     active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)),
+    -- When the secret was given out, in seconds: it waits only so long for that code.
+    started INTEGER NOT NULL,
     -- The last step of time whose code was used. No older one is taken.
     used INTEGER NOT NULL DEFAULT 0,
     -- How many sets of recovery codes were made; only the last one holds.
-    recovery_set INTEGER NOT NULL DEFAULT 0
+    recovery_set INTEGER NOT NULL DEFAULT 0,
+    -- 1 since somebody said that they have the codes of this set.
+    recovery_seen INTEGER NOT NULL DEFAULT 0 CHECK (recovery_seen IN (0, 1))
 ) STRICT;
 
 -- Codes for one use, for when the app with the others is lost.

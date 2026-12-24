@@ -14,6 +14,8 @@ const PATH = '/druhy-krok';
 const SEVERAL = 9;
 /** Everything secret that has been on the screen. */
 const secrets = [];
+/** Recovery codes that nobody said they have. */
+const UNSEEN = /Zapnutý\..*Záložní kódy vznikly, ale nikdo nepotvrdil, že je má/;
 let app;
 let recovery;
 
@@ -133,6 +135,7 @@ await test('a wrong password asks for no code', async () => {
 
 await test('without the phone a recovery code opens it once', async () => {
   await button('Nemám telefon').click();
+  await reads(/Nemáš telefon ani záložní kódy\? Druhý krok ti vypne jiný správce .* nebo příkaz reset-password na serveru/);
   const code = field('Záložní kód');
   await code.fill('ABCD-EFGH-IJKL-MNOP');
   await button('Přihlásit').click();
@@ -141,12 +144,12 @@ await test('without the phone a recovery code opens it once', async () => {
   await button('Přihlásit').click();
   await page.locator('.left').waitFor();
   await go(PATH);
-  await reads(/Zbývá ti 7 záložních kódů/);
+  await reads(/Zbývá ti 7 záložních kódů.*Druhý krok ti vypne jiný správce/);
 });
 
-await test('a wrong clock of the server is said in minutes', async () => {
+await test('clocks that differ are said in minutes', async () => {
   await loggedOut();
-  for (const [seconds, words] of [[-245, /asi o 4 minuty pozadu/], [65, /asi o minutu napřed/], [90_000, /o víc než hodinu napřed/]]) {
+  for (const [seconds, words] of [[-245, /tohoto zařízení se liší asi o 4 minuty, .* Záložní kód platí i tak/], [65, /asi o minutu/], [90_000, /o víc než hodinu/]]) {
     network.rewrite = (path, body) => (path === '/api/login'
       ? body.replace(/"now":(\d+)/, (_, now) => `"now":${Number(now) + seconds}`) : null);
     await field('Kód z aplikace').fill(app.wrong());
@@ -165,7 +168,7 @@ await test('new recovery codes whose answer got lost are made again', async () =
   await page.locator('#renew-password').fill(PASSWORD);
   await page.locator('#renew-code').fill(recovery[1]);
   await button('Vytvořit nové kódy').click();
-  await reads(/Nové záložní kódy vznikly, ale nedorazily sem/);
+  await reads(UNSEEN);
   // Those from before are over.
   await page.locator('#renew-password').fill(PASSWORD);
   await page.locator('#renew-code').fill(recovery[2]);
@@ -175,6 +178,37 @@ await test('new recovery codes whose answer got lost are made again', async () =
   await button('Vytvořit nové kódy').click();
   recovery = await readRecovery();
   await dismiss();
+});
+
+await test('recovery codes that nobody confirmed are not relied on, also after a reload', async () => {
+  const renew = async () => {
+    await page.locator('#renew-password').fill(PASSWORD);
+    await page.locator('#renew-code').fill(recovery[0]);
+    await button('Vytvořit nové kódy').click();
+    await page.waitForFunction((old) => !document.querySelector('.recovery')?.textContent.includes(old) && document.querySelector('.recovery'), recovery[0]);
+    recovery = await readRecovery();
+  };
+  await summary('Nové záložní kódy');
+  await renew();
+  // The phone ran out of battery here.
+  await page.reload();
+  await reads(UNSEEN);
+  assert.ok(!(await text()).includes('Zbývá ti'));
+  await page.reload();
+  await reads(UNSEEN);
+  await renew();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } });
+  });
+  // Copied without a signal: it is told on leaving.
+  const cut = network.rule('POST', /recovery\/seen/, 'cut', SEVERAL);
+  await button('Zkopírovat kódy').click();
+  await reads(/zkopírované/, '#notice');
+  cut.times = 0;
+  await button('Hotovo').click();
+  await reads(/Zbývá ti 8 záložních kódů/);
+  await page.reload();
+  await reads(/Zbývá ti 8 záložních kódů/);
 });
 
 await test('turning off needs both, and its lost answer is found out', async () => {
@@ -196,6 +230,17 @@ await test('turning off needs both, and its lost answer is found out', async () 
   assert.equal((await api('GET', '/second-step')).state, 'off');
 });
 
+await test('what was begun ends with a change of the password', async () => {
+  await field('Heslo').fill(PASSWORD);
+  await button('Zapnout').click();
+  await link('Otevřít Hesla').waitFor();
+  app = authenticator(await readSecret());
+  await api('PUT', '/password', { old: PASSWORD, new: PASSWORD });
+  await field('Kód z aplikace').fill(await app.next());
+  await reads(/Začni znovu/, '#notice');
+  await reads(/Vypnutý\./);
+});
+
 await test('the page may be loaded again while the key is put into the other app', async () => {
   await field('Heslo').fill(PASSWORD);
   await button('Zapnout').click();
@@ -214,7 +259,7 @@ await test('the page may be loaded again while the key is put into the other app
   // It got there, the recovery codes did not come back.
   network.rule('POST', /second-step\/confirm/, 'lose');
   await button('Dokončit zapnutí').click();
-  await reads(/Zapnutý\..*Nové záložní kódy vznikly, ale nedorazily sem/);
+  await reads(UNSEEN);
   await page.locator('#renew-password').fill(PASSWORD);
   await page.locator('#renew-code').fill(await app.next());
   await button('Vytvořit nové kódy').click();
@@ -311,6 +356,27 @@ await test('small phone with the largest text', async () => {
         .map((one) => `${one.tagName}.${one.className}`));
       assert.deepEqual(wide, []);
       assert.ok(await small.evaluate(() => document.documentElement.scrollWidth <= 320));
+      // Nothing sticks out of its panel, and what is typed is seen whole.
+      const out = await small.evaluate(() => [...document.querySelectorAll('.panel button, .panel .button, .panel input')]
+        .filter((one) => {
+          const panel = one.closest('.panel');
+          return one.getBoundingClientRect().right > panel.getBoundingClientRect().right - parseFloat(getComputedStyle(panel).paddingRight) + 1;
+        })
+        .map((one) => one.textContent || one.id));
+      assert.deepEqual(out, []);
+      const [text, room] = await small.evaluate(() => {
+        const input = document.querySelector('.digits');
+        if (!input) return [0, 0];
+        const style = getComputedStyle(input);
+        const probe = document.createElement('span');
+        probe.textContent = '888888';
+        Object.assign(probe.style, { position: 'absolute', font: style.font, letterSpacing: style.letterSpacing });
+        document.body.append(probe);
+        const { width } = probe.getBoundingClientRect();
+        probe.remove();
+        return [width, input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)];
+      });
+      assert.ok(text <= room, `six digits need ${text} of ${room}`);
     };
     await small.locator('#code').waitFor();
     await fits();
@@ -326,6 +392,19 @@ await test('small phone with the largest text', async () => {
     await small.locator('#renew-code').fill(recovery.pop());
     await button('Vytvořit nové kódy', {}, small).click();
     await small.locator('.recovery').waitFor();
+    await fits();
+    // The key and the first code, on an account without the second step.
+    await phone.clearCookies();
+    await api('POST', '/users', { name: 'mala', password: PASSWORD, role: 'user' });
+    await small.goto('about:blank');
+    await small.goto(network.url);
+    await logIn('mala', small);
+    await small.getByText('Hlídat tuk?').waitFor();
+    await small.goto(`${network.url}/#${PATH}`);
+    await small.locator('#step-password').fill(PASSWORD);
+    await button('Zapnout', {}, small).click();
+    await small.locator('#step-code').waitFor();
+    await small.locator('summary').click();
     await fits();
   } finally {
     await phone.close();

@@ -7,7 +7,7 @@ import { copyText } from '../clipboard.js';
 import { confirmed, fill, h, notice } from '../dom.js';
 import { field, form } from '../form.js';
 import { plural } from '../format.js';
-import { digitsInput, explained } from '../one-time.js';
+import { ALL_LOST, digitsInput, explained } from '../one-time.js';
 import { ownPassword, proofOf, whose } from '../proof.js';
 
 /** So few recovery codes that it is time for new ones. */
@@ -31,10 +31,10 @@ export async function secondStep({ session, signal, guard }) {
   };
   const part = (...content) => h('section', { class: 'panel' }, content);
 
-  /** Draws how it stands on the server; `isUnseen` when there are new recovery codes that did not get here. */
-  const drawState = (stands, isUnseen = false) => {
+  /** Draws how it stands on the server. */
+  const drawState = (stands) => {
     guard(null);
-    if (stands.state === 'on') drawOn(stands, isUnseen);
+    if (stands.state === 'on') drawOn(stands);
     else if (stands.state === 'started') drawUnfinished();
     else drawOff();
   };
@@ -51,7 +51,7 @@ export async function secondStep({ session, signal, guard }) {
       const isUnclear = problem.unreachable || problem instanceof api.Conflict || problem.code === 'wrong_code';
       const stands = isUnclear ? await api.secondStep().catch(() => from) : from;
       if (stands.state === from.state && stands.recovery_set === from.recovery_set) throw explained(problem, { hasRecovery: from.state === 'on' });
-      drawState(stands, stands.state === 'on');
+      drawState(stands);
       if (stands.state !== 'on' && problem instanceof api.Conflict) notice(problem.message);
     }
   };
@@ -78,8 +78,7 @@ export async function secondStep({ session, signal, guard }) {
     const code = digitsInput('step-code', () => element.requestSubmit());
     const element = form({ button: 'Dokončit zapnutí', onsubmit: settling({ state: 'started' }, async () => {
       try {
-        const { recovery } = await api.confirmSecondStep(code.value);
-        drawRecovery('Druhý krok je zapnutý', recovery);
+        drawRecovery('Druhý krok je zapnutý', await api.confirmSecondStep(code.value));
       } catch (problem) {
         if (problem.code === 'wrong_code') code.value = '';
         throw problem;
@@ -117,16 +116,29 @@ export async function secondStep({ session, signal, guard }) {
 
   // ── recovery codes, shown once ──────────────────────────────────────────
 
-  const drawRecovery = (title, codes) => {
+  const drawRecovery = (title, { recovery, recovery_set: set }) => {
     let isCopied = false;
-    const list = h('pre', { class: 'secret recovery', tabindex: 0, oncopy: () => { isCopied = true; } }, codes.join('\n'));
+    let told = null;
+    /** Tells the server. Without an answer it is tried again on leaving; at worst this screen asks for new codes. */
+    const tell = () => {
+      told ??= api.recoverySeen(set).catch(() => { told = null; });
+      return told;
+    };
+    const copied = () => {
+      isCopied = true;
+      tell();
+    };
+    const list = h('pre', { class: 'secret recovery', tabindex: 0, oncopy: copied }, recovery.join('\n'));
     const copy = async () => {
       const isDone = await copyText(list);
-      isCopied ||= isDone;
+      if (isDone) copied();
       notice(isDone ? 'Kódy jsou zkopírované.' : 'Zkopírovat to nejde. Podrž na nich prst a\u00a0zvol Kopírovat.');
     };
-    const mayGo = async () => isCopied
-      || confirmed('Máš kódy uložené?', 'Podruhé je neuvidíš. Bez nich a\u00a0bez telefonu se nepřihlásíš.', 'Mám', 'Zpět ke kódům');
+    const mayGo = async () => {
+      if (!isCopied && !await confirmed('Máš kódy uložené?', 'Podruhé je neuvidíš. Bez nich a\u00a0bez telefonu se nepřihlásíš.', 'Mám', 'Zpět ke kódům')) return false;
+      tell();
+      return true;
+    };
     guard(mayGo);
     const heading = h('h2', { tabindex: -1 }, title);
     draw(part(
@@ -135,7 +147,11 @@ export async function secondStep({ session, signal, guard }) {
       list,
       h('div', { class: 'actions' },
         h('button', { type: 'button', class: 'primary', onclick: copy }, 'Zkopírovat kódy'),
-        h('button', { type: 'button', onclick: async () => { if (await mayGo()) await load(); } }, 'Hotovo'))));
+        h('button', { type: 'button', onclick: async () => {
+          if (!await mayGo()) return;
+          await tell();
+          await load();
+        } }, 'Hotovo'))));
     heading.focus({ preventScroll: true });
     scrollTo({ top: 0, behavior: 'instant' });
   };
@@ -146,13 +162,14 @@ export async function secondStep({ session, signal, guard }) {
     const proof = proofOf(user, name, { needsCode: true, label: 'Heslo' });
     return form({ ...options, quiet: true, onsubmit: work(proof.given) }, proof.fields);
   };
-  const drawOn = (stands, isUnseen) => {
+  const drawOn = (stands) => {
     const left = stands.recovery_left;
+    // Nobody said that they have them: the answer or the phone may have got lost.
+    const isUnseen = !stands.recovery_seen;
     const renewing = h('details', { open: isUnseen || left <= FEW }, h('summary', {}, 'Nové záložní kódy'),
       h('p', { class: 'hint' }, 'Dosavadní přestanou platit.'),
       bothForm('renew', { button: 'Vytvořit nové kódy' }, (read) => settling(stands, async () => {
-        const { recovery } = await api.renewRecoveryCodes(read());
-        drawRecovery('Nové záložní kódy', recovery);
+        drawRecovery('Nové záložní kódy', await api.renewRecoveryCodes(read()));
       })));
     const ending = h('details', {}, h('summary', {}, 'Vypnout druhý krok'),
       h('p', { class: 'hint' }, 'K\u00a0přihlášení pak bude stačit heslo. Záložní kódy přestanou platit.'),
@@ -164,9 +181,10 @@ export async function secondStep({ session, signal, guard }) {
     draw(
       part(
         h('p', {}, h('strong', {}, 'Zapnutý. '), 'Při přihlášení se aplikace po hesle zeptá na kód.'),
-        isUnseen && h('p', { class: 'error', role: 'alert' }, 'Nové záložní kódy vznikly, ale nedorazily sem. Vytvoř si další.'),
-        h('p', { class: left <= FEW && 'error' }, left === 0 ? 'Záložní kódy už došly, vytvoř si nové.' : `Zbývá ti ${plural(left, 'záložní kód', 'záložní kódy', 'záložních kódů')}.`)),
-      part(renewing, ending));
+        isUnseen
+          ? h('p', { class: 'error', role: 'alert' }, 'Záložní kódy vznikly, ale nikdo nepotvrdil, že je má. Vytvoř si nové.')
+          : h('p', { class: left <= FEW && 'error' }, left === 0 ? 'Záložní kódy už došly, vytvoř si nové.' : `Zbývá ti ${plural(left, 'záložní kód', 'záložní kódy', 'záložních kódů')}.`)),
+      part(renewing, ending, h('p', { class: 'hint' }, ALL_LOST)));
   };
 
   await load();

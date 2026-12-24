@@ -97,13 +97,15 @@ export const logIn = (name, password, code) => call('POST', '/login', { name, pa
 export const logOut = () => call('POST', '/logout');
 export const changePassword = (old, password) => call('PUT', '/password', { old, new: password });
 
-/** The second step of logging in: {state: "off" | "started" | "on", recovery_left, recovery_set}. */
+/** The second step of logging in: {state: "off" | "started" | "on", recovery_left, recovery_set, recovery_seen}. */
 export const secondStep = () => call('GET', '/second-step');
 /** The only answer with the `secret` for an authenticator app. */
 export const startSecondStep = (password) => call('POST', '/second-step', { password });
-/** The only answers with the codes of `recovery`. */
+/** The only answers with the codes of `recovery`, with the number of their `recovery_set`. */
 export const confirmSecondStep = (code) => call('POST', '/second-step/confirm', { code });
 export const renewRecoveryCodes = (proof) => call('POST', '/second-step/recovery', proof);
+/** The person has the codes of this set. */
+export const recoverySeen = (set) => call('POST', '/second-step/recovery/seen', { recovery_set: set });
 export const endSecondStep = (proof) => call('POST', '/second-step/off', proof);
 
 /**

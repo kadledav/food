@@ -4,7 +4,7 @@ import { logIn, setUp, setUpByGoogle, startGoogle } from '../api.js';
 import { fill, h } from '../dom.js';
 import { field, form } from '../form.js';
 import { depart } from '../google.js';
-import { digitsInput, explained, recoveryInput } from '../one-time.js';
+import { ALL_LOST, digitsInput, explained, recoveryInput } from '../one-time.js';
 
 const text = (id, attrs) => h('input', { id, name: id, required: true, ...attrs });
 const nameField = () => text('username', { autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: 40 });
@@ -43,7 +43,7 @@ function byPassword(done) {
   } },
   field('Jméno', name),
   field('Heslo', password));
-  const second = h('div', { class: 'code-step' });
+  const second = h('div', { class: 'more-fields' });
 
   /** The name and the password stay in the page, only hidden: they are sent again with the code. */
   const askForCode = (isRecovery = false) => {
@@ -71,7 +71,8 @@ function byPassword(done) {
     first.hidden = true;
     fill(second, sending, h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'link', onclick: () => askForCode(!isRecovery) }, isRecovery ? 'Mám kód z\u00a0aplikace' : 'Nemám telefon'),
-      h('button', { type: 'button', class: 'link', onclick: back }, 'Zpět')));
+      h('button', { type: 'button', class: 'link', onclick: back }, 'Zpět')),
+    isRecovery && h('p', { class: 'hint' }, ALL_LOST));
     code.focus();
   };
 
