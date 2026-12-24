@@ -162,7 +162,7 @@ await test('a refused meal whose origin is gone, and Smazat', async () => {
   await button('Upravit').click();
   await page.locator('#trouble-date').waitFor();
   assert.equal(await page.getByLabel('Poznámka (nepovinná)').inputValue(), 'břicho');
-  assert.equal(await dialogButton('dost').getAttribute('aria-pressed'), 'true');
+  assert.equal(await button('dost').getAttribute('aria-pressed'), 'true');
   network.rules = [];
   await dialogButton('Zapsat').click();
   await until(async () => assert.equal((await api('GET', '/days/' + day())).troubles.length, 1));

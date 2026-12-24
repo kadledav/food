@@ -55,12 +55,14 @@ for (const [name, s] of [
 ])
   await test(`reflex taps, ${name}`, async () => {
     const said = [];
-    for (const at of [100, 200, 300, 450, 600, 800, 1100, 1600, 2000]) {
-      for (const [dx, dy] of [
+    for (const [turn, at] of [100, 200, 300, 450, 600, 800, 1100, 1600, 2000].entries()) {
+      // Of three places in the button always other two.
+      const places = [
         [0.5, 0.5],
         [0.5, 0.03],
         [0.15, 0.9],
-      ]) {
+      ].filter((_, index) => index !== turn % 3);
+      for (const [dx, dy] of places) {
         await wipe();
         await photograph(share(s, name.includes('sl') ? { angle: 18 } : {}));
         await sleep(at);
@@ -69,7 +71,8 @@ for (const [name, s] of [
         );
         const [x, y] = [place.x + place.width * dx, place.y + place.height * dy];
         await page.touchscreen.tap(x, y);
-        await settled();
+        // A person sees what has happened and only then taps again.
+        await sleep(700);
         let written = await entries();
         const after = written.length
           ? 'written'

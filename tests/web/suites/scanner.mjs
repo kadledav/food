@@ -8,6 +8,8 @@ import { BISCUITS, start, YOGURT } from '../lib/world.mjs';
 
 /** A camera of the page that shows `window.__cam.img`; it is there only after localStorage.cam was set. */
 function madeUpCamera() {
+  // An empty page has no storage.
+  if (location.protocol === 'about:') return;
   const camera = { mode: 'ok', calls: 0, tracks: [], img: null };
   window.__cam = camera;
   const getUserMedia = async () => {

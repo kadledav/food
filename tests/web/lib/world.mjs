@@ -113,9 +113,9 @@ export async function start({
     if (['pending', 'running'].includes(question.analysis?.state)) throw new Error(`question ${id} is still being answered`);
     return question;
   });
-  /** Deletes the meals around today, all questions, own foods and own meals. */
+  /** Deletes the meals of the last days, all questions, own foods and own meals. */
   const wipe = async () => {
-    for (let offset = -4; offset <= 1; offset++) {
+    for (let offset = -9; offset <= 1; offset++) {
       const { entries, troubles } = await api('GET', `/days/${day(offset)}`);
       for (const { id } of entries) await api('DELETE', `/entries/${id}`);
       for (const { id } of troubles) await api('DELETE', `/troubles/${id}`);
@@ -125,10 +125,17 @@ export async function start({
   };
 
   // --- the page -----------------------------------------------------------
-  /** Until the page has asked for all it wants and has drawn it. */
+  /** Until the page has asked for all it wants, has drawn it and nothing slides any more. */
   const settled = async (where = page) => {
     await network.quiet();
-    await where.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => setTimeout(resolve)); }));
+    await where.evaluate(async () => {
+      await new Promise((resolve) => { requestAnimationFrame(() => setTimeout(resolve)); });
+      const ending = document.getAnimations().filter((animation) => animation.effect.getComputedTiming().endTime !== Infinity);
+      await Promise.race([
+        Promise.allSettled(ending.map(({ finished }) => finished)),
+        new Promise((resolve) => { setTimeout(resolve, 1000); }),
+      ]);
+    });
   };
   /** Opens an address of the app anew, also when it is the present one. */
   const go = async (hash, where = page) => {

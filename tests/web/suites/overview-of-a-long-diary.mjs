@@ -6,8 +6,23 @@ import { addLongDiary } from '../lib/diary.mjs';
 import { day, sleep, until } from '../lib/time.mjs';
 import { item, newKey, PASSWORD, start } from '../lib/world.mjs';
 
-const { browser, page, network, test, end, api, addPhotoEntry, analysed, changeProfile, settled, go, button, text, typeCode } =
-  await start();
+const {
+  page,
+  network,
+  newPhone,
+  test,
+  end,
+  api,
+  addPhotoEntry,
+  analysed,
+  changeProfile,
+  settled,
+  go,
+  button,
+  text,
+  typeCode,
+  logInFirstTime,
+} = await start();
 
 const DIAGNOSIS = /příčinou|způsob|alergi|intoleranc|nemoc|diagn|žluč|nesnáš/i;
 
@@ -212,20 +227,15 @@ await test('a doubtful product among the sources of the fat', async () => {
 });
 
 await test('another person sees nothing of it', async () => {
-  await api('POST', '/users', { name: 'petr', password: PASSWORD, role: 'user' }).catch(async () =>
-    api('POST', '/accounts', { name: 'petr', password: PASSWORD }),
-  );
-  const { c: c2, p: p2 } = { c: await browser.newContext({ viewport: { width: 402, height: 874 }, locale: 'cs-CZ' }) };
-  const q = await c2.newPage();
-  await q.goto(network.url);
-  await q.getByLabel('Jméno').fill('petr');
-  await q.getByLabel('Heslo').fill(PASSWORD);
-  await button('Přihlásit', {}, q).click();
-  await sleep(800);
-  await q.goto(network.url + '/#/prehled');
-  await q.getByText('Zatím nic nevyčnívá.').waitFor();
-  assert.equal(await q.locator('.week').count(), 0);
-  await c2.close();
+  await api('POST', '/users', { name: 'petr', password: PASSWORD, role: 'user' });
+  const phone = await newPhone();
+  const other = await phone.newPage();
+  await other.goto(network.url);
+  await logInFirstTime('petr', other);
+  await go('/prehled', other);
+  await other.getByText('Zatím nic nevyčnívá.').waitFor();
+  assert.equal(await other.locator('.week').count(), 0);
+  await phone.close();
 });
 
 await end();

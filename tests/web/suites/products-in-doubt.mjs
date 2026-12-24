@@ -72,7 +72,6 @@ await test('a doubt stands at the verdict', async () => {
 await test('values of a serving for 100 g: doubt, both numbers of the fat', async () => {
   await typeCode('8590000000077');
   await page.locator('.doubts').waitFor();
-  const x = await text('.product');
 });
 
 await test('milk converted from kJ: the doubt is at the verdict, it can be written', async () => {
@@ -88,7 +87,8 @@ await test('milk converted from kJ: the doubt is at the verdict, it can be writt
   await until(async () => assert.equal((await api('GET', '/days/' + day())).entries.length, n + 1));
 });
 
-// The answer of the server changed on its way: no limit, a doubt about the fat.
+// The answer of the server changed on its way. A product that is known already:
+// the app asks Open Food Facts only a few times a minute.
 let change = (answer) => answer;
 
 await page.route('**/api/barcodes/**', async (r) => {
@@ -116,7 +116,7 @@ await test('a doubted fat: both numbers, never green, no limit made up', async (
       causes: ['doubt'],
     },
   });
-  await typeCode('8590000000015');
+  await typeCode('8590000000053');
   await page.locator('.doubts').waitFor();
   const x = await text('.product');
   assert.match(x, /0 g, možná až 5 g tuku/);
@@ -140,7 +140,7 @@ await test('no fat: no verdict and no Zapsat', async () => {
       doubts: [{ code: 'saturated_fat', message: 'Nasycených tuků je víc než všech tuků.' }],
     },
   });
-  await typeCode('8590000000015');
+  await typeCode('8590000000053');
   await link('Doplnit podle obalu').waitFor();
   assert.equal(await button('Zapsat').count(), 0);
   assert.match(await text('.product'), /Nasycených tuků je víc/);
