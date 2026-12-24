@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 
 import { codePhoto, twoCodesPhoto } from '../lib/barcode-pictures.mjs';
-import { sleep, until } from '../lib/time.mjs';
+import { sleep, until, untilTrue } from '../lib/time.mjs';
 import { BISCUITS, start, YOGURT } from '../lib/world.mjs';
 
 /** A camera of the page that shows `window.__cam.img`; it is there only after localStorage.cam was set. */
@@ -57,16 +57,36 @@ await test('two codes in the scanner: the person takes one', async () => {
   await link('Zpět').click();
 });
 
-const openCamera = async (mode = 'ok') => {
+/** What the video of the scanner is doing; `isLit` when it shows the made-up camera, which is never black. */
+const videoState = () =>
+  page.evaluate(() => {
+    const video = document.querySelector('.scanner video');
+    const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
+    if (video.videoWidth) pen.drawImage(video, 0, 0, 1, 1);
+    const { paused, readyState, videoWidth, currentTime } = video;
+    return { isLit: pen.getImageData(0, 0, 1, 1).data[0] > 0, paused, readyState, videoWidth, currentTime };
+  });
+
+/**
+ * WebKit on Linux sometimes shows nothing of a stream that a canvas makes. The
+ * page is opened again then, but only when the app has done its part: the video plays.
+ */
+const openCamera = async () => {
   await page.evaluate(() => {
     localStorage.cam = '1';
   });
-  await fresh();
-  await page.evaluate((m) => {
-    window.__cam.mode = m;
-  }, mode);
-  await button('Jinak').click();
-  await button('Čárový kód').click();
+  for (let turn = 1; ; turn++) {
+    await fresh();
+    await button('Jinak').click();
+    await button('Čárový kód').click();
+    await page.locator('.scanner video').waitFor();
+    const isLit = await untilTrue(async () => (await videoState()).isLit, 4000).catch(() => false);
+    if (isLit) return;
+    const state = await videoState();
+    console.log(`      the made-up camera shows nothing: ${JSON.stringify(state)}`);
+    assert.equal(state.paused, false, 'the app plays the video');
+    assert.ok(turn < 4, 'the made-up camera shows nothing again and again');
+  }
 };
 
 const cameraCalls = () => page.evaluate(() => window.__cam.calls);
@@ -91,7 +111,6 @@ const showTo = (f) =>
 
 await test('a hard photo while the camera runs is read', async () => {
   await openCamera();
-  await page.locator('.scanner video').waitFor();
   // Too much for one glance of the camera, and still soon read by a slow machine.
   await choosePhoto(codePhoto(BISCUITS, { sigma: 1, module: 4, noise: 30 }), 'Vyfotit kód');
   await page.getByText('Hledám kód').waitFor();
@@ -101,7 +120,6 @@ await test('a hard photo while the camera runs is read', async () => {
 
 await test('two codes before the camera: said, none is taken', async () => {
   await openCamera();
-  await page.locator('.scanner video').waitFor();
   await showTo(twoCodesPhoto({ code: YOGURT, share: 0.36 }, { code: BISCUITS, share: 0.3 }));
   await until(async () => assert.match(await sheet(), /Vidím víc kódů/));
   await sleep(1500);
@@ -114,7 +132,6 @@ await test('two codes before the camera: said, none is taken', async () => {
 
 await test('hidden and back: not asked again; taken away: said, with a way on', async () => {
   await openCamera();
-  await page.locator('.scanner video').waitFor();
   assert.match(await sheet(), /20 cm/);
   await setHidden(true);
   assert.equal(await page.evaluate(() => window.__cam.tracks[0].readyState), 'ended');
@@ -164,7 +181,6 @@ await test('hidden and back: not asked again; taken away: said, with a way on', 
 
 await test('muted for long, then back', async () => {
   await openCamera();
-  await page.locator('.scanner video').waitFor();
   await page.evaluate(() => {
     const k = window.__cam.tracks[0];
     Object.defineProperty(k, 'muted', { configurable: true, get: () => window.__muted });
