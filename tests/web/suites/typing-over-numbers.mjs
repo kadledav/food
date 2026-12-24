@@ -185,4 +185,35 @@ await test('a field that the page has entered itself: the first tap rewrites', a
   assert.equal(await f.inputValue(), '66');
 });
 
+await test('a number may come with the unit of its field, pasted or dictated', async () => {
+  const read = await page.evaluate(async () => {
+    const { amount, numberOf } = await import('/js/form.js');
+    return [
+      ['g', '200 g'], ['g', '200\u00a0gramů'], ['g', '1 200,5 G'], ['kg', '82,5 kg'], ['kg', '82.5 kilogramů'], ['kg', '70 kilo'],
+      ['cm', '94,5 cm'], ['portions', '1,5 porce'], ['portions', '4 porce'], ['portions', '12 porcí'], ['kcal', '350 kcal'], ['g', '200'], [null, '200'],
+      ['g', '200 kg'], ['kg', '82 g'], ['cm', '1 m'], ['g', 'g'], ['g', ''], ['g', '200 g másla'], [null, '200 g'], ['g', '123456789 g'],
+    ].map(([unit, text]) => {
+      const input = amount('any', NaN, { unit });
+      input.value = text;
+      return String(numberOf(input));
+    });
+  });
+  assert.deepEqual(read, ['200', '200', '1200.5', '82.5', '82.5', '70', '94.5', '1.5', '4', '12', '350', '200', '200', ...Array(8).fill('NaN')]);
+});
+
+await test('a weight pasted with its unit is stored, with another one it is refused', async () => {
+  const f = page.locator('#weight');
+  const paste = async (words) => {
+    await f.fill('');
+    await page.keyboard.insertText(words);
+    await dialogButton('Uložit').click();
+  };
+  await paste('66,5 gramů');
+  await page.locator('dialog .error, #notice.shown').filter({ hasText: /./ }).first().waitFor();
+  assert.equal(await f.inputValue(), '66,5 gramů');
+  await paste('66,5 kilogramů');
+  await f.waitFor({ state: 'detached' });
+  await until(async () => assert.match(await text('main'), /66,5/));
+});
+
 await end();

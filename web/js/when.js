@@ -58,7 +58,7 @@ function whenFields({ date, time = '', meal = '' }) {
     read: () => {
       const { date: chosen, time: at, meal: what } = state();
       if (chosen > latest()) throw new ApiError('Budoucí den zapsat nejde.', 422);
-      if (!what) throw new ApiError('Vyber, které jídlo to bylo, nebo zadej čas.', 422);
+      if (!what) throw Object.assign(new ApiError('Vyber, které jídlo to bylo, nebo zadej čas.', 422), { input: kind });
       return { date: chosen, time: at || timeOf(what), meal: what };
     },
   };
@@ -113,7 +113,7 @@ export function changeWhen(moment, save) {
   const when = whenFields(moment);
   const before = JSON.stringify(when.state());
   return sheet('Kdy to bylo', (close, leave) => [
-    form({ button: 'Uložit', onsubmit: async () => { await save(when.read()); close(); } }, when.element),
+    form({ button: 'Uložit', onsubmit: async () => { await save(when.read()); close(); }, culprit: ({ input }) => input }, when.element),
     cancel(leave),
   ], {
     mayLeave: () => JSON.stringify(when.state()) === before

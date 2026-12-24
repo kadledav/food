@@ -32,8 +32,8 @@ const fieldNumber = () => { fieldCount += 1; return fieldCount; };
  * they start empty and have to be filled in.
  */
 export function valueFields(values, changed = () => {}, doubted = {}) {
-  const inputs = Object.fromEntries(VALUES.map(([name]) => [name, amount(null, name in doubted ? NaN : values[name])]));
-  const get = (name) => (inputs[name].value.trim() === '' && !NEEDED.includes(name) && !(name in doubted) ? 0 : numberOf(inputs[name].value));
+  const inputs = Object.fromEntries(VALUES.map(([name]) => [name, amount(null, name in doubted ? NaN : values[name], { unit: name === 'kcal' ? 'kcal' : 'g' })]));
+  const get = (name) => (inputs[name].value.trim() === '' && !NEEDED.includes(name) && !(name in doubted) ? 0 : numberOf(inputs[name]));
   for (const [name] of VALUES) inputs[name].addEventListener('input', () => changed(name));
   return {
     element: h('div', { class: 'pair' }, VALUES.map(([name, label]) => {
@@ -68,9 +68,9 @@ function itemRow(item, { changed, remove, open }) {
   const name = h('input', { id: `item-name-${fieldNumber()}`, value: item.name, maxlength: 100, autocomplete: 'off', 'aria-label': 'Název' });
   // From ten grams up in whole ones: a tenth of a gram there is only from counting.
   const written = item.grams >= 10 ? String(Math.round(item.grams)) : null;
-  const weight = amount(`item-grams-${fieldNumber()}`, written === null ? item.grams : Number(written));
+  const weight = amount(`item-grams-${fieldNumber()}`, written === null ? item.grams : Number(written), { unit: item.unit === 'ml' ? null : 'g' });
   /** The exact weight, until another one is written. */
-  const size = () => (weight.value === written ? item.grams : numberOf(weight.value));
+  const size = () => (weight.value === written ? item.grams : numberOf(weight));
   /** For how many grams the values were said, null for the whole food. */
   let base = { grams: item.grams, values: valuesOf(item) };
   /** Of an own food: the server counts its values itself until they are rewritten. */

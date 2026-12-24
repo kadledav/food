@@ -109,8 +109,20 @@ export const unsentWords = ({ meals, questions, scans, weights, others }) => lis
   others > 0 && (meals + questions + scans + weights > 0 ? plural(others, 'jiný zápis', 'jiné zápisy', 'jiných zápisů') : plural(others, 'zápis', 'zápisy', 'zápisů')),
 ].filter(Boolean));
 
-/** What a person typed: "27,5" as well as "27.5". NaN when it is no number. */
-export const parsed = (text) => (text.trim() === '' ? NaN : Number(text.replace(/\s/g, '').replace(',', '.')));
+/** How people say the units of the fields, right behind a number. */
+const SAID = {
+  g: /^(.*\d)(?:g|gram(?:y|ů|u)?)$/i,
+  kg: /^(.*\d)(?:kg|kil[oa]?|kilogram(?:y|ů|u)?)$/i,
+  cm: /^(.*\d)(?:cm|centimetr(?:y|ů|u)?)$/i,
+  kcal: /^(.*\d)kcal$/i,
+  portions: /^(.*\d)porc(?:e|i|í)$/i,
+};
+/** What a person typed: "27,5" as well as "27.5", with a `unit` also "27,5 kg". NaN when it is no number. */
+export function parsed(text, unit = null) {
+  const bare = text.replace(/\s/g, '');
+  const digits = unit === null ? bare : bare.replace(SAID[unit], '$1');
+  return digits === '' ? NaN : Number(digits.replace(',', '.'));
+}
 const ungrouped = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 1, useGrouping: false });
 /** A number as it would be typed. */
 export const typed = (value) => ungrouped.format(value);

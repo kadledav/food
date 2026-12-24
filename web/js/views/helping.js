@@ -68,7 +68,7 @@ export async function helping({ id, from, session, signal }) {
 
   // ── how much ──────────────────────────────────────────────────────────
 
-  const own = amountInput('helping-grams', NaN);
+  const own = amountInput('helping-grams', NaN, { unit: 'g' });
   let typing = 0;
   const want = (chosen) => {
     clearTimeout(typing);
@@ -85,7 +85,7 @@ export async function helping({ id, from, session, signal }) {
   };
   own.addEventListener('input', () => {
     clearTimeout(typing);
-    const value = numberOf(own.value);
+    const value = numberOf(own);
     portion = value > 0 && value <= MOST_GRAMS ? value / weight() : NaN;
     draw();
     typing = setTimeout(refresh, PAUSE_MS);

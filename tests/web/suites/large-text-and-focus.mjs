@@ -125,4 +125,29 @@ await test('large text: "tuku" stays right under its grams beside a long name', 
   assert.ok(Math.abs(under - all) < 12, `${under - all} px between them`);
 });
 
+await test('a sheet opens at its top: the heading and the way out can be seen', async () => {
+  for (const [viewport, size] of [[{ width: 320, height: 568 }, '106.25%'], [{ width: 402, height: 874 }, '159%'], [{ width: 320, height: 568 }, '159%']]) {
+    await onAnotherPhone({ viewport, serviceWorkers: 'block' }, async (q) => {
+      await q.route('**/css/app.css', async (r) => {
+        const x = await r.fetch();
+        r.fulfill({ response: x, body: (await x.text()).replace('font-size: 106.25%', `font-size: ${size}`).replace('font: -apple-system-body;', '') });
+      });
+      await q.goto(`${network.url}/#/`);
+      await settled(q);
+      // While it rises too: the focus must not push it over the edge.
+      const [scrolled, top] = await q.evaluate(async () => {
+        [...document.querySelectorAll('.bar button')].find((one) => one.textContent === 'Jinak').click();
+        const seen = [];
+        for (const end = performance.now() + 500; performance.now() < end;) {
+          await new Promise(requestAnimationFrame);
+          const dialog = document.querySelector('dialog');
+          if (dialog) seen.push([dialog.scrollTop, dialog.querySelector('.sheet-head').getBoundingClientRect().top]);
+        }
+        return [Math.max(...seen.map(([one]) => one)), Math.min(...seen.map(([, one]) => one))];
+      });
+      assert.deepEqual([scrolled, top >= 0], [0, true], `${viewport.width} px, ${size}: scrolled ${scrolled}, heading at ${top}`);
+    });
+  }
+});
+
 await end();
