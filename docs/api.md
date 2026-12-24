@@ -141,8 +141,9 @@ that got its `analysis` only by a correction has neither: `422` for such a run, 
 (`photo` is `null` and `note` is empty).
 
 After a correction the entry has `before_correction: {title, totals}`, what it was before.
-`POST /entries/{id}/undo-correction` with `{revision}` puts all of that back, once: `409` when
-there is nothing to go back to or the analysis runs. Any other change of the content (by hand, by
+`POST /entries/{id}/undo-correction` with `{revision}` puts all of that back, once, with
+the open question of the estimate, but without proposed values that were refused in between. `409`
+when there is nothing to go back to or the analysis runs. Any other change of the content (by hand, by
 a proposal, by a new run) makes `before_correction` `null`; changing the date, time or meal does not.
 
 `409` when it already runs. `422` with a message, and nothing changes, over the daily
@@ -330,8 +331,13 @@ say so before. A copy of an entry has none.
 - Listed is only what was before at least `minimum` different troubles, at least twice as often as
   the others and more often than chance explains, with regard to how many things were compared
   (Fisher's exact test, Bonferroni and Tarone). What stands out only because it is eaten with
-  something listed is left out. At most 10 of each, the least likely by chance first. With troubles
-  that have nothing to do with food at most about 5 of 100 diaries list anything.
+  something listed is left out. At most 10 of each, the least likely by chance first.
+- For that test the same thing within 2 days, like leftovers, is one case, and only its first day
+  counts; `times` and `before` are still all meals. So something can say "3 z 5" and not be listed.
+  In simulated diaries where food and troubles have nothing in common at most 5 of 100 list
+  anything, also when both come in rows of days. It takes time: a dinner eaten every 6 days with
+  troubles after 60 % of them is listed within 2 months in about 3 diaries of 4, within 3 in 9 of 10.
+  What was eaten *because* of a bad week (tea, dry bread) cannot be told from a cause.
 - `fat` compares meals by the upper estimate with the limit of a meal of the profile (also with
   the diet off, then its usual value). It is what to think of first: with `stands_out` show it
   above the lists, without it only as numbers, not as a finding. The averages are in grams a meal,
@@ -717,7 +723,8 @@ After some weeks the diary and the weight tell how much the user really needs. `
   "data": { "days": 54, "complete": 45, "weights": 15, "needed": { "days": 21, "complete": 14, "weights": 6 } } }
 ```
 
-- `eaten`: the average of the complete days in the last 56 finished ones, `per_week`: the change
+- `eaten`: the average of the complete days between the first and the last weighing, in the last 56
+  finished ones, `per_week`: the change
   of the trend, `need`: what would keep the weight, in the way this user writes things down.
   `kcal` is the proposed target for the goal and pace, exactly what accepting gives: at most
   150 kcal from the present one at once and never under the floors of the profile (`bound`:
@@ -728,9 +735,9 @@ After some weeks the diary and the weight tell how much the user really needs. `
   or faster. The warning of too little food follows the computed need whatever was accepted.
 - Nothing changes until the user confirms. Show both numbers.
 - `data`: complete days at most 4 days apart, the last of them at most 4 days ago, after the last
-  accepted proposal and the last change of `activity`. There must be at least 21 days from the
-  first to the last complete one with weights over them, at least 14 complete (and two of three),
-  and at least 6 weights between them.
+  accepted proposal and the last change of `activity`, and of them only those between the first
+  and the last weighing. `days` is how far apart these two are, at least 21; at least 14 days must
+  be complete (and two of three) and there must be at least 6 weights.
 
 `proposal` is `null` when `reason` = `{code, message}` says why, in Czech:
 

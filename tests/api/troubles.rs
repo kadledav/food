@@ -178,10 +178,10 @@ async fn what_repeats_before_troubles_is_counted() {
     }
     for (day, title) in [
         (1, "Řízek"),
-        (3, "řízek"),
-        (5, "2 řízek"),
-        (7, "Řízek"),
-        (9, "Řízek"),
+        (5, "řízek"),
+        (9, "2 řízek"),
+        (13, "Řízek"),
+        (17, "Řízek"),
     ] {
         let meal = eat(&admin, day, "18:00", title, 25.0, json!(["fried"])).await;
         if day == 1 {
@@ -189,15 +189,16 @@ async fn what_repeats_before_troubles_is_counted() {
         }
     }
     // Only dinners are compared with dinners.
-    for day in (2..=8).step_by(2).chain(10..=24) {
-        eat(&admin, day, "18:00", "Rizoto", 8.0, json!([])).await;
+    for day in (1..=24).filter(|day| ![1, 5, 9, 13, 17].contains(day)) {
+        let title = format!("Rizoto {}", char::from(b'a' + day));
+        eat(&admin, day, "18:00", &title, 8.0, json!([])).await;
     }
     let trouble = async |day: u8, time: &str| {
         let new = json!({ "key": format!("came-{day}-{}", time.replace(':', "-")), "date": format!("2026-03-{day:02}"),
                           "time": time });
         admin.post("/api/troubles", new).await.ok();
     };
-    trouble(3, "23:59").await;
+    trouble(5, "23:59").await;
     let two = read(&admin).await;
     assert_eq!(two["troubles"], 2);
     assert_eq!(
@@ -205,9 +206,9 @@ async fn what_repeats_before_troubles_is_counted() {
         (&json!([]), &Value::Null),
         "too few"
     );
-    trouble(6, "00:00").await;
+    trouble(10, "00:00").await;
     // Too long after the dinner.
-    trouble(8, "00:01").await;
+    trouble(14, "00:01").await;
 
     let found = read(&admin).await;
     assert_eq!(
@@ -236,7 +237,7 @@ async fn what_repeats_before_troubles_is_counted() {
     assert_eq!(read(&eva).await["all"], json!({ "times": 0, "before": 0 }));
 
     // The one after the last midnight is of the next day everywhere.
-    let period = "?from=2026-03-05&to=2026-03-05";
+    let period = "?from=2026-03-09&to=2026-03-09";
     let day = admin
         .get(&format!("/api/troubles/patterns{period}"))
         .await

@@ -692,6 +692,7 @@ impl Store {
             mut items,
             mut proposals,
             analysis,
+            mut before_correction,
             ..
         } = self.entry(user, id)?;
         // Its answer would overwrite the values.
@@ -702,15 +703,16 @@ impl Store {
             .iter()
             .position(|proposal| proposal.position == position)
             .ok_or_else(AppError::stale)?;
-        let item = proposals.remove(place).item(&items);
+        let proposal = proposals.remove(place);
+        let item = proposal.item(&items);
         if let Some((stored, better)) = items.get_mut(position).zip(item.filter(|_| apply)) {
             *stored = better;
             self.set_items(id, &items)?;
-            self.db.execute(
-                "UPDATE entry SET before_correction = NULL WHERE id = ?1",
-                [id],
-            )?;
+            before_correction = None;
+        } else if let Some(before) = &mut before_correction {
+            before.refuse(&proposal);
         }
+        self.set_before_correction(id, before_correction.as_ref())?;
         self.set_proposals(id, &proposals)
     }
 

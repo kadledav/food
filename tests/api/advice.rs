@@ -314,7 +314,7 @@ async fn the_energy_follows_what_really_happens() {
     );
     assert_eq!(
         (&shown["data"]["days"], &shown["data"]["complete"]),
-        (&json!(55), &json!(56))
+        (&json!(54), &json!(54))
     );
 
     // Nothing changed yet. A wrong number or an old profile is not accepted.

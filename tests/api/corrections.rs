@@ -343,3 +343,42 @@ async fn a_running_correction_keeps_the_rest_as_it_is() {
     assert_eq!(failed["analysis"]["question"], question);
     assert_eq!(failed["proposals"], next["proposals"]);
 }
+
+#[tokio::test]
+async fn an_undo_brings_the_question_back_but_nothing_refused() {
+    let (world, admin) = World::new().await;
+    let mut first = estimate(&world, &admin, "soup-00001", unsure()).await;
+    first["items"][0]["fat"] = json!(1.0);
+    first["items"][0]["fat_high"] = json!(1.0);
+    change(&admin, &first).await;
+    let entry = estimate(&world, &admin, "soup-00002", unsure()).await;
+    assert!(entry["analysis"]["question"].is_object(), "{entry}");
+    let correct = async |entry: &Value| {
+        let mut meal = soup();
+        let bread = item("chléb", 50.0, 125.0, 1.0);
+        meal["items"].as_array_mut().expect("items").push(bread);
+        world.fake.set(Reply::Json(meal));
+        let ask = json!({ "revision": entry["revision"], "correction": "a chléb" });
+        let path = format!("/api/entries/{}/analyse", entry["id"]);
+        admin.post(&path, ask).await.ok();
+        admin.finished("entries", &entry["id"]).await
+    };
+    let undo = async |entry: &Value| {
+        let path = format!("/api/entries/{}/undo-correction", entry["id"]);
+        let shown = json!({ "revision": entry["revision"] });
+        admin.post(&path, shown).await.ok()
+    };
+    let corrected = correct(&entry).await;
+    assert_eq!(corrected["analysis"]["question"], Value::Null);
+    assert_eq!(corrected["proposals"], entry["proposals"]);
+    let back = undo(&corrected).await;
+    assert_eq!(back["analysis"]["question"], entry["analysis"]["question"]);
+    assert_eq!(back["proposals"], entry["proposals"]);
+
+    let corrected = correct(&back).await;
+    let refused = decide(&admin, &corrected, false).await.ok();
+    assert!(refused["before_correction"].is_object(), "{refused}");
+    let back = undo(&refused).await;
+    assert_eq!(back["proposals"], json!([]));
+    assert_eq!(back["items"], entry["items"]);
+}

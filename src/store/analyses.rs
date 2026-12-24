@@ -274,11 +274,17 @@ impl Store {
         Ok(())
     }
 
-    /// The correction was taken back.
-    pub(super) fn forget_correction(&self, id: i64) -> Result<(), AppError> {
+    /// The correction was taken back, so the question before it is open again.
+    pub(super) fn forget_correction(
+        &self,
+        id: i64,
+        question: Option<&Question>,
+    ) -> Result<(), AppError> {
         self.settle_analysis(id)?;
-        self.db
-            .execute("UPDATE analysis SET correction = NULL WHERE id = ?1", [id])?;
+        self.db.execute(
+            "UPDATE analysis SET correction = NULL, question = ?2 WHERE id = ?1",
+            params![id, question.map(Json)],
+        )?;
         Ok(())
     }
 
@@ -422,10 +428,7 @@ impl Store {
                 return Ok(false);
             };
             match outcome {
-                Ok(Estimate::Meal(meal)) if is_correction => {
-                    store.drop_question(id.id)?;
-                    store.amend_entry(id.id, meal)?;
-                }
+                Ok(Estimate::Meal(meal)) if is_correction => store.amend_entry(id.id, meal)?,
                 Ok(Estimate::Meal(meal)) => {
                     // One question at most.
                     store.db.execute(

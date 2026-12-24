@@ -7,7 +7,7 @@ use super::Store;
 use super::columns::{Json, Word};
 use super::corrections::{Proposal, still_valid};
 use crate::error::AppError;
-use crate::estimate::{Amendment, Confidence, MealEstimate};
+use crate::estimate::{Amendment, Confidence, MealEstimate, Question};
 use crate::nutrition::{Flags, Item};
 
 /// What a correction replaced.
@@ -19,6 +19,15 @@ pub struct BeforeCorrection {
     confidence: Option<Confidence>,
     portion: f64,
     proposals: Vec<Proposal>,
+    /// Of the estimate, when it was not answered.
+    question: Option<Question>,
+}
+
+impl BeforeCorrection {
+    /// What was refused is not offered again when the correction is undone.
+    pub fn refuse(&mut self, refused: &Proposal) {
+        self.proposals.retain(|proposal| proposal != refused);
+    }
 }
 
 impl Store {
@@ -48,10 +57,20 @@ impl Store {
             confidence: old.confidence,
             portion: old.portion,
             proposals: old.proposals,
+            question: old.analysis.and_then(|analysis| analysis.question),
         };
+        self.set_before_correction(old.id, Some(&before))?;
+        self.drop_question(analysis)
+    }
+
+    pub(super) fn set_before_correction(
+        &self,
+        entry: i64,
+        before: Option<&BeforeCorrection>,
+    ) -> Result<(), AppError> {
         self.db.execute(
             "UPDATE entry SET before_correction = ?2 WHERE id = ?1",
-            params![old.id, Json(&before)],
+            params![entry, before.map(Json)],
         )?;
         Ok(())
     }
@@ -80,6 +99,6 @@ impl Store {
         self.set_items(id, &before.items)?;
         self.set_portion(id, before.portion)?;
         self.set_proposals(id, &before.proposals)?;
-        self.forget_correction(analysis)
+        self.forget_correction(analysis, before.question.as_ref())
     }
 }

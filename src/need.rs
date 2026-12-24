@@ -79,7 +79,7 @@ enum Code {
 /// The days it follows from, without a long gap among them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 struct Data {
-    /// From the first to the last complete day.
+    /// From the first weighing to the last one.
     days: i32,
     complete: usize,
     weights: usize,
@@ -146,18 +146,22 @@ impl Evidence {
         };
         let weights: Vec<_> = weights.iter().filter(of_span).copied().collect();
         let course = trend::course(&weights);
-        let sum: Values = whole.iter().map(|day| day.values).sum();
-        let days = span.map_or(0, |(first, last)| (last.date - first.date).get_days() + 1);
-        let weighed = course.map_or(0, |course| course.days);
+        // Only what was eaten between the first weighing and the last one can
+        // explain the change.
+        let ends = weights.first().zip(weights.last());
+        let explains = |day: &&&DayValues| {
+            ends.is_some_and(|(first, last)| (first.date..last.date).contains(&day.date))
+        };
+        let eaten: Vec<_> = whole.iter().filter(explains).collect();
+        let sum: Values = eaten.iter().map(|day| day.values).sum();
         Self {
             data: Data {
-                // The change of the weight is known only from the first weight.
-                days: days.min(weighed + 1),
-                complete: whole.len(),
+                days: course.map_or(0, |course| course.days),
+                complete: eaten.len(),
                 weights: weights.len(),
                 needed: NEEDED,
             },
-            eaten: (sum.kcal / whole.len().max(1) as f64).round(),
+            eaten: (sum.kcal / eaten.len().max(1) as f64).round(),
             stored: course.map_or(0.0, |course| course.per_day * KCAL_PER_KG),
             error: course.map_or(f64::MAX, |course| course.error * KCAL_PER_KG),
         }

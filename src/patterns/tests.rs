@@ -133,6 +133,52 @@ fn chance_accuses_nothing() {
     }
 }
 
+/// How many of 100 diaries blame something when `foods` dinners and lunches at
+/// a time are cooked for three days each and eaten in turn, and troubles come in the
+/// evening on `row` days in a row, four times, for no reason.
+fn blamed_in_rows(foods: usize, row: usize) -> usize {
+    let blames = |seed: &u64| {
+        let mut dice = Dice::new(seed * 17 + (foods * 10 + row) as u64);
+        let (mut meals, mut cooked) = (Vec::new(), Vec::new());
+        for day in 0..90_usize {
+            if day % (3 * foods) == 0 {
+                cooked = (0..foods)
+                    .map(|_| (dice.below(15), dice.below(10)))
+                    .collect();
+            }
+            let (lunch, dinner) = cooked[day % foods];
+            let letter = |n: usize| char::from(b'a' + n as u8);
+            let lunch = format!("{}{}", LUNCHES[lunch % 10], letter(lunch));
+            let dinner = format!("{}{}", DINNERS[dinner % 6], letter(dinner));
+            for (hour, title, side, fat) in [
+                (7, "Snídaně", "rohlík", 3.0),
+                (12, &lunch, SIDES[dice.below(5)], 5.0 + lunch.len() as f64),
+                (18, &dinner, "chléb", 5.0 + 2.0 * dinner.len() as f64),
+            ] {
+                let id = meals.len() as i64;
+                meals.push(eaten(id, day as i32, hour, title, &[title, side], fat));
+            }
+        }
+        let first = |dice: &mut Dice| dice.below(90 - row);
+        let firsts: Vec<_> = (0..4).map(|_| first(&mut dice)).collect();
+        let came = firsts
+            .iter()
+            .flat_map(|first| (0..row).map(move |n| (first + n) * 24 + 21));
+        !listed(&find(meals, came)).is_empty()
+    };
+    (1..=100).filter(blames).count()
+}
+
+#[test]
+fn troubles_and_leftovers_in_rows_accuse_nothing() {
+    for foods in [1, 2, 3] {
+        for row in [1, 3, 6] {
+            let blamed = blamed_in_rows(foods, row);
+            assert!(blamed <= 5, "{foods} foods in turn, {row} days: {blamed} %");
+        }
+    }
+}
+
 /// How many times a trouble has to follow the cheese until it is named in
 /// nine diaries of ten. `sure` is how often one follows it, and `other` on how
 /// many days one comes for no reason.
@@ -168,9 +214,9 @@ fn needed(sure: f64, other: f64) -> usize {
 
 #[test]
 fn the_cheese_is_found_soon_and_never_the_bread() {
-    assert_eq!(needed(1.0, 0.0), 3);
-    assert!(needed(0.6, 0.03) <= 4);
-    assert!(needed(0.6, 0.1) <= 6);
+    assert!(needed(1.0, 0.0) <= 4);
+    assert!(needed(0.6, 0.03) <= 6);
+    assert!(needed(0.6, 0.1) <= 8);
 }
 
 #[test]

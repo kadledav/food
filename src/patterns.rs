@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::iter::Sum;
 use std::ops::Add;
 
+use jiff::ToSpan;
 use jiff::civil::Date;
 use serde::Serialize;
 
@@ -23,6 +24,9 @@ const TIMES_AS_OFTEN: u64 = 2;
 /// something: fat, which is the first to think of, and all the rest together.
 const CHANCE_OF_FAT: f64 = 0.01;
 const CHANCE_OF_REST: f64 = 0.04;
+/// The same food again after so many days is likely what was left of it, also
+/// when two things are eaten in turn.
+const NEAR_DAYS: usize = 2;
 const LISTED: usize = 10;
 
 #[derive(Debug, Serialize)]
@@ -84,6 +88,11 @@ impl Count {
         self.before += u32::from(before);
     }
 
+    fn take(&mut self, before: bool) {
+        self.times -= 1;
+        self.before -= u32::from(before);
+    }
+
     /// Before a trouble so many times as often as `others`?
     fn is_more_often(self, others: Self) -> bool {
         let share = |a: Self, b: Self| u64::from(a.before) * u64::from(b.times);
@@ -129,6 +138,38 @@ struct Sitting {
     fat: f64,
     /// Are the flags of all of it known?
     flags_known: bool,
+    /// Those of the same kind up to `NEAR_DAYS` before and after.
+    before_it: [Option<usize>; NEAR_DAYS],
+    after_it: [Option<usize>; NEAR_DAYS],
+    /// Those of `before_it` with the same food.
+    same: [Option<usize>; NEAR_DAYS],
+}
+
+impl Sitting {
+    fn repeats(&self) -> bool {
+        self.same.iter().any(Option::is_some)
+    }
+}
+
+/// All sittings by kind, and those that do not repeat the days before.
+#[derive(Default)]
+struct Totals {
+    only_flagged: bool,
+    meals: BTreeMap<Meal, Count>,
+    cases: BTreeMap<Meal, Count>,
+}
+
+struct Cases {
+    /// For each kind of meal.
+    draws: Vec<Draws>,
+    /// Different ones, after the thing.
+    troubles: usize,
+}
+
+impl Cases {
+    fn count(&self) -> u32 {
+        self.draws.iter().map(|draws| draws.drawn).sum()
+    }
 }
 
 /// What may be behind troubles. Fat is before all others.
@@ -138,6 +179,12 @@ enum Thing {
     Meal(String),
     Item(String),
     Flag(Flag),
+}
+
+impl Thing {
+    fn is_flag(&self) -> bool {
+        matches!(self, Self::Flag(_))
+    }
 }
 
 /// One thing among the meals.
@@ -153,11 +200,6 @@ impl Group {
     fn add(&mut self, sitting: usize, trouble: Option<i64>) {
         let known = self.at.entry(sitting).or_default();
         *known = known.or(trouble);
-    }
-
-    fn troubles(&self) -> usize {
-        let troubles: BTreeSet<_> = self.at.values().flatten().collect();
-        troubles.len()
     }
 }
 
@@ -187,6 +229,9 @@ impl Meals {
                 before: false,
                 fat: 0.0,
                 flags_known: true,
+                before_it: [None; NEAR_DAYS],
+                after_it: [None; NEAR_DAYS],
+                same: [None; NEAR_DAYS],
             });
             self.sittings.len() - 1
         });
@@ -210,24 +255,115 @@ impl Meals {
         }
     }
 
-    /// Each kind of meal it was eaten at: the sittings with it, before a
-    /// trouble only when it was itself, and those without. `except` leaves out
-    /// the sittings of another thing.
-    fn kinds(&self, thing: &Thing, group: &Group, except: Option<&Group>) -> Vec<Compared> {
-        let mut kinds: BTreeMap<_, Compared> = BTreeMap::new();
-        for (at, sitting) in self.sittings.iter().enumerate() {
-            let known = sitting.flags_known || !matches!(thing, Thing::Flag(_));
-            if !known || except.is_some_and(|other| other.at.contains_key(&at)) {
-                continue;
-            }
-            let kind = kinds.entry(sitting.kind).or_default();
-            match group.at.get(&at) {
-                Some(trouble) => kind.count.note(trouble.is_some()),
-                None => kind.others.note(sitting.before),
+    /// Tells which sittings only repeat the days before.
+    fn link_days(&mut self) {
+        let mut foods = vec![Vec::new(); self.sittings.len()];
+        let eaten = self.groups.iter().filter(|(thing, _)| !thing.is_flag());
+        for (number, (_, group)) in eaten.enumerate() {
+            for at in group.at.keys() {
+                foods[*at].push(number);
             }
         }
-        let kinds = kinds.into_values();
-        kinds.filter(|kind| kind.count.times > 0).collect()
+        for ((date, kind), at) in &self.places {
+            for (place, days) in (1..=NEAR_DAYS as i64).enumerate() {
+                let earlier = (date.saturating_sub(days.days()), *kind);
+                if let Some(earlier) = self.places.get(&earlier) {
+                    let is_same = foods[*at] == foods[*earlier];
+                    self.sittings[*at].before_it[place] = Some(*earlier);
+                    self.sittings[*at].same[place] = is_same.then_some(*earlier);
+                    self.sittings[*earlier].after_it[place] = Some(*at);
+                }
+            }
+        }
+    }
+
+    fn is_known(&self, at: usize, only_flagged: bool) -> bool {
+        !only_flagged || self.sittings[at].flags_known
+    }
+
+    /// What `thing` is compared with, but not where `except` was eaten.
+    fn totals(&self, only_flagged: bool, except: Option<&Group>) -> Totals {
+        let mut totals = Totals {
+            only_flagged,
+            ..Totals::default()
+        };
+        for (at, sitting) in self.sittings.iter().enumerate() {
+            let is_left_out = except.is_some_and(|other| other.at.contains_key(&at));
+            if is_left_out || !self.is_known(at, only_flagged) {
+                continue;
+            }
+            let all = totals.meals.entry(sitting.kind).or_default();
+            all.note(sitting.before);
+            if !sitting.repeats() {
+                let cases = totals.cases.entry(sitting.kind).or_default();
+                cases.note(sitting.before);
+            }
+        }
+        totals
+    }
+
+    /// The meals with it, before a trouble only when it was itself, and those
+    /// of the same kinds without. The totals are without `except` too.
+    fn compared(&self, group: &Group, totals: &Totals, except: Option<&Group>) -> Compared {
+        let mut kinds: BTreeMap<_, Compared> = BTreeMap::new();
+        for (at, trouble) in &group.at {
+            let is_left_out = except.is_some_and(|other| other.at.contains_key(at));
+            if is_left_out || !self.is_known(*at, totals.only_flagged) {
+                continue;
+            }
+            let sitting = &self.sittings[*at];
+            let kind = kinds.entry(sitting.kind).or_insert_with(|| Compared {
+                count: Count::default(),
+                others: totals.meals[&sitting.kind],
+            });
+            kind.count.note(trouble.is_some());
+            kind.others.take(sitting.before);
+        }
+        kinds.into_values().sum()
+    }
+
+    /// The same for the test, where days near each other with the thing are one
+    /// case, as are those without it and with the same food: what was cooked for
+    /// three days was chosen once, and troubles come in rows of days too.
+    /// The first day speaks for all of them. If any of them did, what is eaten
+    /// often would look worse only for its longer rows.
+    fn cases(&self, group: &Group, totals: &Totals) -> Cases {
+        let mut kinds: BTreeMap<_, Compared> = BTreeMap::new();
+        let mut troubles: BTreeSet<i64> = BTreeSet::new();
+        let has = |at: &usize| group.at.contains_key(at);
+        for (at, trouble) in &group.at {
+            if !self.is_known(*at, totals.only_flagged) {
+                continue;
+            }
+            let sitting = &self.sittings[*at];
+            let kind = kinds.entry(sitting.kind).or_insert_with(|| Compared {
+                count: Count::default(),
+                others: totals.cases.get(&sitting.kind).copied().unwrap_or_default(),
+            });
+            if !sitting.before_it.iter().flatten().any(has) {
+                kind.count.note(trouble.is_some());
+                troubles.extend(trouble);
+            }
+            if !sitting.repeats() {
+                kind.others.take(sitting.before);
+            }
+            // The same food can have another flag or more fat another day.
+            for next in sitting.after_it.iter().flatten() {
+                let repeated = &self.sittings[*next];
+                let first = repeated.same.iter().flatten().find(|earlier| has(earlier));
+                if first == Some(at)
+                    && !has(next)
+                    && repeated.same.iter().flatten().all(has)
+                    && self.is_known(*next, totals.only_flagged)
+                {
+                    kind.others.note(repeated.before);
+                }
+            }
+        }
+        Cases {
+            draws: kinds.values().map(Compared::draws).collect(),
+            troubles: troubles.len(),
+        }
     }
 
     /// Whatever stands out more than chance would do it, from the most
@@ -240,33 +376,32 @@ impl Meals {
                 fat.add(at, sitting.before.then_some(at as i64));
             }
         }
+        self.link_days();
         let chance = Chance::up_to(self.sittings.len() as u32);
+        let (all, flagged) = (self.totals(false, None), self.totals(true, None));
         let groups = std::mem::take(&mut self.groups);
         let groups = groups.into_iter().chain([(Thing::Fat, fat)]);
         let tested: Vec<_> = groups
             .map(|(thing, group)| {
-                let kinds = self.kinds(&thing, &group, None);
-                let draws: Vec<_> = kinds.iter().map(Compared::draws).collect();
-                let least = chance.least(&draws);
-                (thing, group, kinds, draws, least)
+                let totals = if thing.is_flag() { &flagged } else { &all };
+                (self.cases(&group, totals), totals, thing, group)
             })
+            // Whatever happened after it, it would be too little.
+            .filter(|(cases, ..)| cases.count() as usize >= MIN_TROUBLES)
             .collect();
-        let rest = tested.iter().filter(|(thing, ..)| *thing != Thing::Fat);
-        let rest: Vec<_> = rest.map(|(.., least)| *least).collect();
+        let rest = tested.iter().filter(|(.., thing, _)| *thing != Thing::Fat);
+        let rest: Vec<_> = rest.map(|(cases, ..)| chance.least(&cases.draws)).collect();
         let of_rest = level_of_each(CHANCE_OF_REST, &rest);
 
         let mut findings: Vec<_> = tested
             .into_iter()
-            .filter_map(|(thing, group, kinds, draws, _)| {
-                let compared: Compared = kinds.into_iter().sum();
-                // One trouble after two meals of a day is one case.
-                let troubles = group.troubles();
-                let chance = chance.at_least(troubles as u32, &draws);
+            .filter(|(cases, ..)| cases.troubles >= MIN_TROUBLES)
+            .filter_map(|(cases, totals, thing, group)| {
+                let compared = self.compared(&group, totals, None);
+                let chance = chance.at_least(cases.troubles as u32, &cases.draws);
                 let is_fat = thing == Thing::Fat;
                 let enough = if is_fat { CHANCE_OF_FAT } else { of_rest };
-                let stands_out = troubles >= MIN_TROUBLES
-                    && compared.count.is_more_often(compared.others)
-                    && chance <= enough;
+                let stands_out = chance <= enough && compared.count.is_more_often(compared.others);
                 stands_out.then_some(Finding {
                     thing,
                     group,
@@ -293,8 +428,9 @@ impl Meals {
     /// Does it stand out only for being eaten with `other`, like the bread
     /// with the cheese?
     fn is_only_with(&self, finding: &Finding, other: &Finding) -> bool {
-        let alone = self.kinds(&finding.thing, &finding.group, Some(&other.group));
-        let Compared { count, others } = alone.into_iter().sum();
+        let except = Some(&other.group);
+        let totals = self.totals(finding.thing.is_flag(), except);
+        let Compared { count, others } = self.compared(&finding.group, &totals, except);
         // Never without it: then nobody can tell them apart.
         count.times >= MIN_TROUBLES as u32 && !count.is_more_often(others)
     }

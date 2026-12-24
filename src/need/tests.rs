@@ -108,7 +108,7 @@ fn weights_count_only_with_the_diary() {
     };
     let data = |days: &[DayValues]| Evidence::new(days, &weights, day(42)).data;
     let whole = data(&days(&mut (0..42)));
-    assert_eq!((whole.days, whole.complete, whole.weights), (42, 42, 42));
+    assert_eq!((whole.days, whole.complete, whole.weights), (41, 41, 42));
     // The diary ended three weeks ago.
     assert_eq!(data(&days(&mut (0..21))).complete, 0);
     // Only what is after a holiday of a week, with the weight after its end.
@@ -119,6 +119,19 @@ fn weights_count_only_with_the_diary() {
     assert!(Evidence::new(&holes, &weights, day(42)).is_enough());
     let half = days(&mut (0..42).filter(|n| n % 2 == 0));
     assert!(!Evidence::new(&half, &weights, day(42)).is_enough());
+}
+
+#[test]
+fn what_was_eaten_before_the_first_weighing_explains_nothing() {
+    // Three weeks of plenty without a scale, then both a diet and a scale.
+    let mut days: Vec<_> = (0..21).map(|n| written(n, 2700.0)).collect();
+    days.extend((21..56).map(|n| written(n, 1800.0)));
+    let weights: Vec<_> = (21..56)
+        .map(|n| weighed(n, 80.0 - 0.036 * f64::from(n - 21)))
+        .collect();
+    let evidence = Evidence::new(&days, &weights, day(56));
+    assert_eq!((evidence.eaten, evidence.data.complete), (1800.0, 34));
+    assert_eq!(step(&evidence, &profile(LOSES), 78.8), Err(Code::Fits));
 }
 
 /// Eats what the target says for 240 days, needs `factor` of the usual need
