@@ -184,12 +184,32 @@ pub fn invite_by_google(
     let (store, account) = known(database, name)?;
     let now = Timestamp::now().as_second();
     let restored = store.atomically(|store| {
+        let holder = store.holder_of_google(&email)?;
+        if let Some(holder) = holder.filter(|holder| holder.id != account.id) {
+            return Err(held_by(&email, &holder));
+        }
         store.shut_out(account.id, None)?;
         auth::replace_google(store, account.id, Some(&email), now)?;
         store.remove_second_step(account.id)?;
         restore(store, &account, is_admin)
     })?;
     Ok((email, restored))
+}
+
+/// Only for the commands: a page never says who has an account here. The name
+/// is not put into the command, as it may mean something to a shell.
+fn held_by(email: &str, holder: &Account) -> AppError {
+    let mut text = format!(
+        "E-mail {email} už má účet „{}“. Napiš k němu nejdřív jiný: /food google JMÉNO JINÝ-E-MAIL. \
+         Tím se ten účet všude odhlásí, pak zkus tenhle příkaz znovu.",
+        holder.name
+    );
+    if holder.blocked {
+        text.push_str(
+            " Pozor, je zablokovaný a příkaz ho odblokuje, zablokuj ho pak zas v Účtech.",
+        );
+    }
+    AppError::conflict(text)
 }
 
 /// Who may log in by Google, a line for each account.

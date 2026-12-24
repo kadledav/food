@@ -70,6 +70,16 @@ impl Store {
             .optional()?)
     }
 
+    /// Who has this address, also as an invitation that has ended or a label.
+    pub fn holder_of_google(&self, email: &str) -> Result<Option<Account>, AppError> {
+        let holder = self
+            .db
+            .prepare_cached("SELECT user_id FROM google WHERE email = ?1")?
+            .query_row([email], |row| row.get(0))
+            .optional()?;
+        holder.map(|user| self.account(user)).transpose()
+    }
+
     /// Who was invited by this address lately and has not come yet.
     pub fn invited_by_google(&self, email: &str, now: i64) -> Result<Option<i64>, AppError> {
         Ok(self

@@ -900,6 +900,53 @@ async fn commands_say_what_still_holds() {
     );
 }
 
+#[tokio::test]
+async fn only_the_command_says_who_has_the_address() {
+    let place = Place::new().await;
+    place.world.user(&place.admin, "eva").await;
+    place.world.user(&place.admin, "petr").await;
+    let petr = place.world.log_in("petr", PASSWORD).await;
+    place.link(&place.admin, "1", "sprava@example.com").await;
+    assert_eq!(place.invite(2, json!("eva@example.com")).await.status, 204);
+
+    // An invitation and one that is used; nothing changes by the refused command.
+    for (email, holder) in [
+        ("eva@example.com", "„eva“"),
+        ("Sprava@example.com", "„sprava“"),
+    ] {
+        let (is_good, text) = place.command(&["google", "petr", email], "password");
+        assert!(!is_good && text.contains(holder), "{text}");
+        assert!(text.contains("/food google JMÉNO JINÝ-E-MAIL"), "{text}");
+        assert!(!text.contains("odblokuje"), "{text}");
+        let refused = place.invite(3, json!(email)).await;
+        assert_eq!(refused.status, 409);
+        assert_eq!(
+            refused.message(),
+            "Tenhle účet Googlu už patří k jinému účtu."
+        );
+    }
+    assert!(place.is_in(&petr).await);
+    assert_eq!(place.google_of(3).await, Value::Null);
+
+    // As it was said.
+    let blocked = "UPDATE user SET blocked = 1 WHERE name = 'eva'";
+    let database = rusqlite::Connection::open(place.world.database()).expect("the database");
+    database.execute(blocked, []).expect("an update");
+    let taking = ["google", "petr", "eva@example.com"];
+    let (_, text) = place.command(&taking, "password");
+    assert!(text.contains("příkaz ho odblokuje"), "{text}");
+    assert!(
+        place
+            .command(&["google", "eva", "jina@example.com"], "password")
+            .0
+    );
+    for _ in 0..2 {
+        // The second time it is its own.
+        let (is_good, text) = place.command(&taking, "password");
+        assert!(is_good, "{text}");
+    }
+}
+
 /// Somebody else has blocked an administrator and taken the role away.
 #[tokio::test]
 async fn the_commands_give_an_account_back() {

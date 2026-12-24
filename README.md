@@ -394,7 +394,8 @@ dál, ale nemá čím potvrdit nic, co chce heslo, ani si vlastní nastavit. Dá
   Hesla příkaz nemění. Kde se přihlašuje i heslem, stačí pak to dosavadní samo, bez kódu. Může-li ho znát
   někdo jiný, spusťte nejdřív `food reset-password` a pak tenhle příkaz. Zablokovaný účet
   oba příkazy odblokují a s `--admin` na konci mu vrátí i správu účtů. Potom projděte výpis `food google`,
-  jestli v něm není správce, kterého neznáte.
+  jestli v něm není správce, kterého neznáte. Když ten e-mail už má jiný účet, příkaz řekne který a nic nezmění:
+  nejdřív stejným příkazem připište jiný e-mail tomu účtu.
 
 - **Prázdná databáze:** první správce napíše jednorázový kód z logu a jméno a pokračuje ke Googlu.
 - **Poslednímu správci**, který se už přes Google přihlásil, aplikace Google odebrat nedovolí,
