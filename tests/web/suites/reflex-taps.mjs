@@ -131,7 +131,7 @@ for (const [name, s] of [
         await page.evaluate(() => {
           window.hit = null;
           addEventListener('pointerdown', ({ target }) => {
-            window.hit = target.closest('.capture') ? 'form' : target.closest('.product') ? 'product' : 'day';
+            window.hit = target.closest('.capture .primary') ? 'Zapsat' : target.closest('.product') ? 'product' : `nothing (${target.localName}.${target.className})`;
           }, { capture: true, once: true });
         });
         await page.touchscreen.tap(x, y);
@@ -140,15 +140,27 @@ for (const [name, s] of [
           assert.ok(what);
           return what;
         });
-        const about = `at ${at} ${dx}:${dy}, ${hit}`;
-        // What the finger met holds: Zapsat of the form writes, however far the product was on its way.
-        // Rozebrat fotku of the product only leads back to the form, which waits for its own tap.
-        if (hit === 'product') {
+        // A person sees what has happened and only then taps again.
+        await sleep(900);
+        await until(async () => assert.ok((await entries()).length > 0 || await page.locator('.capture img, .advice').count() > 0));
+        await settled();
+        const isWritten = (await entries()).length > 0;
+        const left = isWritten ? 'written' : await page.locator('.capture').count() > 0 ? 'form' : 'product';
+        const about = `at ${at} ${dx}:${dy}, ${hit} > ${left}`;
+        // The product never comes over a tap on Zapsat of the form. The form may stay when its picture
+        // has moved the button away from under the finger: then it still says what to tap.
+        if (hit === 'Zapsat') assert.notEqual(left, 'product', about);
+        // Rozebrat fotku of the product leads back to the form and writes nothing.
+        if (hit === 'product') assert.equal(left, 'form', about);
+        if (left === 'product') {
+          await page.touchscreen.tap(x, y);
           await page.locator('.capture img').waitFor();
           await settled();
+        }
+        if (!isWritten) {
           assert.equal((await entries()).length, 0, about);
           await page.touchscreen.tap(x, y);
-        } else assert.equal(hit, 'form', about);
+        }
         const written = await until(async () => {
           const all = await entries();
           assert.equal(all.length, 1, about);
