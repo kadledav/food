@@ -204,6 +204,13 @@ pub enum Bound {
     Diet,
 }
 
+impl Bound {
+    /// Is it the lowest target for losing that there is?
+    pub fn is_lowest(self) -> bool {
+        matches!(self, Self::Floor | Self::Resting | Self::TooLittle)
+    }
+}
+
 /// What is sensible to set by hand.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Range {

@@ -14,7 +14,7 @@ import { queue } from '../queue.js';
 import { againWords, askWeight, doubtfulWeights, dropWeight, resendWeight, unsentWeights } from '../weight.js';
 import { needProposal, needWords } from './need.js';
 import { patternWords } from './patterns.js';
-import { weekSummary } from './week.js';
+import { advisesMore, weekSummary } from './week.js';
 
 const PERIODS = [[7, 'Týden'], [30, 'Měsíc']];
 const WEIGHT_DAYS = 90;
@@ -25,10 +25,10 @@ const EVEN = 0.05;
 
 const daysFrom = (from, count) => Array.from({ length: count }, (_, index) => addDays(from, index));
 
-/** The balance of a week in words; `low_days` is what matters more. */
-function weekWords({ days, energy, fat, low_days: low, low_under: least }, onDiet) {
+/** The balance of a week in words; `low_days` is what matters more. `isAdvised` when the summary over it says to eat more already. */
+function weekWords({ days, energy, fat, low_days: low, low_under: least }, onDiet, isAdvised) {
   if (low > 0) {
-    return [h('p', {}, `Už ${plural(low, 'den', 'dny', 'dní')} po sobě je zapsáno míň než ${kcal(least)}. Možná se jen něco nezapsalo. Jestli ne, klidně si dopřej víc, jídla má být dost.`)];
+    return [h('p', {}, `Už ${plural(low, 'den', 'dny', 'dní')} po sobě je zapsáno míň než ${kcal(least)}.${isAdvised ? '' : ' Možná se jen něco nezapsalo. Jestli ne, klidně si dopřej víc, jídla má být dost.'}`)];
   }
   if (days === 0) return [h('p', { class: 'hint' }, 'Souhrn se ukáže, až bude některý den zapsaný celý, aspoň dvě hlavní jídla, třeba oběd i\u00a0večeře.')];
   const compare = ({ eaten, target, difference }, write, aim = 'cíl') => {
@@ -56,6 +56,8 @@ function weightWords({ now, goal }) {
 }
 /** A wide range on purpose, so months are exact enough. */
 function whenWords({ from, to }) {
+  // The far end may be later than anybody can tell.
+  if (to === null) return `nejdřív asi na ${monthName(from)}, přesněji to zatím nejde říct`;
   const [first, last] = [monthName(from), monthName(to)];
   if (first === last) return `asi na ${first}`;
   return `asi na období ${from.slice(0, 4) === to.slice(0, 4) ? first.replace(/ \d+$/, '') : first} až ${last}`;
@@ -234,7 +236,7 @@ export async function overview({ session, signal }) {
     fill(body,
       offline && status('missing', shown ? 'Bez signálu. Tohle je poslední známý stav.' : 'Bez signálu. Tohle období telefon nezná, zkus to později.'),
       !shown && !offline && h('p', { class: `hint ${missing ? '' : 'loading'}` }, missing ? 'Tohle období se nepovedlo načíst.' : 'Načítá se…'),
-      shown?.week && h('section', { class: 'balance' }, h('h2', {}, 'Posledních 7 dní'), weekWords(shown.week, shown.statistics.fat_limit !== null)),
+      shown?.week && h('section', { class: 'balance' }, h('h2', {}, 'Posledních 7 dní'), weekWords(shown.week, shown.statistics.fat_limit !== null, advisesMore(known.summary))),
       shown && (shown.statistics.days.length > 0 ? daily(shown)
         : h('p', { class: 'empty' }, 'V tomhle období není nic zapsané.')),
       shown?.statistics.fat_sources.length > 0 && sources(shown.statistics.fat_sources, shown.statistics.fat_limit));
@@ -306,7 +308,7 @@ export async function overview({ session, signal }) {
   let drawnDoubts = '[]';
   /** Leaves the screen alone when nothing changed: an open list stays open. */
   const draw = () => {
-    const shape = JSON.stringify([length, to, offline, missing, known[nameOf()], isLosing()]);
+    const shape = JSON.stringify([length, to, offline, missing, known[nameOf()], isLosing(), advisesMore(known.summary)]);
     if (shape !== drawn) {
       drawn = shape;
       drawSwitcher();

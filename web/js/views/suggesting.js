@@ -78,7 +78,7 @@ export function suggesting({ session, signal }) {
         shown.suggestions.length > 0
           ? h('ul', { class: 'again-list' }, shown.suggestions.map(row))
           : h('p', { class: 'empty' }, emptyWords(shown)),
-        h('p', { class: 'hint' }, [shown.suggestions.length > 0 && (isBound(shown.left) ? 'Každé z nich se vejde celé, klepnutím ho zapíšeš.' : 'Tohle v\u00a0tuhle dobu jíš často. Klepnutím jídlo zapíšeš.'), leftOutWords(shown.left_out)].filter(Boolean).join(' ')),
+        h('p', { class: 'hint' }, [shown.suggestions.length > 0 && (isBound(shown.left) ? 'Každé z nich se vejde celé, klepnutím ho zapíšeš.' : 'Tohle jíš často. Klepnutím jídlo zapíšeš.'), leftOutWords(shown.left_out)].filter(Boolean).join(' ')),
       ]);
   };
 

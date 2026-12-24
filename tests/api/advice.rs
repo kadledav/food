@@ -203,7 +203,7 @@ async fn the_last_week_is_summed_up() {
     );
     assert_eq!(
         shown["energy"],
-        json!({ "target": 1800.0, "days": 2, "low": 0, "too_little": false, "average": 1825.0 }),
+        json!({ "target": 1800.0, "days": 2, "average": 1825.0 }),
         "1900 and 2000 are over by more than 5 %"
     );
     assert_eq!(shown["change"], json!({ "fat": 0.0, "energy": 125.0 }));
@@ -422,13 +422,13 @@ async fn less_energy_is_never_proposed_next_to_a_summary_that_says_to_eat_more()
         let user = world.user(&admin, name).await;
         let kcal = |n| if small.contains(&n) { 1300.0 } else { 1650.0 };
         steady(&user, 56, kcal).await;
-        let energy = user.get("/api/summary").await.ok()["energy"].clone();
+        let summary = user.get("/api/summary").await.ok();
         // The row that ended before the week is only in the days before.
         let is_told = too_little && name != "jin";
         assert_eq!(
-            (&energy["low"], &energy["too_little"]),
+            (&summary["low"], &summary["too_little"]),
             (&json!(low), &json!(is_told)),
-            "{name}: {energy}"
+            "{name}: {summary}"
         );
         let energy = user.get("/api/energy").await.ok();
         assert_eq!(energy["proposal"].is_null(), too_little, "{name}: {energy}");
@@ -436,6 +436,63 @@ async fn less_energy_is_never_proposed_next_to_a_summary_that_says_to_eat_more()
             assert_eq!(energy["reason"]["code"], "not_less");
         }
     }
+}
+
+#[tokio::test]
+async fn small_days_are_told_also_without_a_target() {
+    let (_world, admin) = World::new().await;
+    admin.start_diet().await;
+    let monday = Date::constant(2026, 3, 2);
+    for n in 0..7 {
+        let day = monday.checked_add(n.days()).expect("a date");
+        let kcal = if n % 2 == 1 { 225.0 } else { 900.0 };
+        eat(&admin, day, "12:00", "Oběd", kcal, 8.0).await;
+        eat(&admin, day, "18:00", "Večeře", kcal, 8.0).await;
+    }
+    let week = admin.get("/api/summary?date=2026-03-11").await.ok();
+    assert_eq!(
+        (&week["energy"], &week["fat"]["days"]),
+        (&Value::Null, &json!(7))
+    );
+    assert_eq!(
+        (&week["low"], &week["too_little"]),
+        (&json!(3), &json!(true))
+    );
+    // The report marks the same days.
+    let report = admin.get("/api/report?from=2026-03-02&to=2026-03-08").await;
+    let report = report.ok();
+    let days = report["fat"]["days"].as_array().expect("days").iter();
+    assert_eq!(days.filter(|day| day["low"] == true).count(), 3);
+}
+
+#[tokio::test]
+async fn the_lowest_target_is_not_said_to_fit_when_the_weight_stands_still() {
+    let (_world, admin) = World::new().await;
+    let today = today(&admin).await;
+    let profile = json!({ "height_cm": 155, "birth_year": today.year() - 70, "sex": "female",
+                          "activity": "moderate", "goal": "lose", "pace": 0.5 });
+    let change = json!({ "revision": 0, "profile": profile });
+    admin.put("/api/profile", change).await.ok();
+    for n in 0..=40 {
+        let day = before(today, n);
+        if n > 0 {
+            eat(&admin, day, "12:00", "Oběd", 800.0, 10.0).await;
+            eat(&admin, day, "18:00", "Večeře", 600.0, 10.0).await;
+        }
+        let path = format!("/api/weights/{day}");
+        assert_eq!(admin.put(&path, json!({ "kg": 67.3 })).await.status, 204);
+    }
+    let target = &admin.get("/api/profile").await.ok()["target"];
+    assert_eq!(
+        (&target["kcal"], &target["bounds"]["kcal"]),
+        (&json!(1350.0), &json!("too_little"))
+    );
+    let shown = admin.get("/api/energy").await.ok();
+    assert_eq!(shown["proposal"], Value::Null);
+    let reason = &shown["reason"];
+    assert_eq!(reason["code"], "lowest", "{shown}");
+    let message = reason["message"].as_str().expect("a message");
+    assert!(message.contains("víc pohybu"), "{message}");
 }
 
 #[tokio::test]

@@ -45,6 +45,9 @@ const CLOSE: f64 = 250.0;
 const WORTH_WAITING: i32 = 7;
 /// At once, so that a wrong estimate does no harm.
 const MAX_STEP: f64 = 150.0;
+/// A target less than this under the need changes the weight so little, in
+/// kcal, that nobody sees it for weeks.
+const HARDLY: f64 = 150.0;
 /// Days without another proposal. Weight follows energy slowly.
 const PAUSE: i32 = 21;
 
@@ -68,13 +71,16 @@ struct Proposal {
     wanted: f64,
     /// Why `kcal` is not just the need with what the goal takes or adds.
     bound: Option<Bound>,
+    /// Who wants to lose hardly will: `bound` is the lowest target that there
+    /// is, and it is near the need.
+    still: bool,
 }
 
 /// Why there is no proposal.
 #[derive(Debug, Serialize)]
 struct Reason {
     code: Code,
-    message: &'static str,
+    message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     until: Option<Date>,
     /// With `NotSure`: for so many more days of writing and weighing it gets
@@ -102,7 +108,41 @@ enum Code {
     Unclear,
     Fits,
     NotLess,
+    Lowest(#[serde(skip)] Lowest),
     Waiting,
+}
+
+/// About who wants to lose and does not get there, while the target is the
+/// lowest already.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Lowest {
+    /// The weight will hardly change with it; else it goes down slower.
+    still: bool,
+    /// Something may as well be missing in the diary.
+    doubt: bool,
+    /// Not near the lowest healthy weight, where nobody is to be led on.
+    may_lose: bool,
+}
+
+impl Lowest {
+    fn message(self) -> String {
+        let begin = if self.doubt {
+            "Buď v zápisech něco chybí, nebo už cíl níž jít nemůže"
+        } else {
+            "Níž už cíl jít nemůže, jídla by bylo málo"
+        };
+        let then = if self.still {
+            "Při současném pohybu se váha nejspíš skoro nezmění"
+        } else {
+            "Hubnutí proto půjde pomaleji"
+        };
+        match (self.doubt, self.may_lose) {
+            (false, false) => format!("{begin}. {then}."),
+            (false, true) => format!("{begin}. {then}, pomůže spíš víc pohybu než míň jídla."),
+            (true, false) => format!("{begin}."),
+            (true, true) => format!("{begin} a pomůže spíš víc pohybu než míň jídla."),
+        }
+    }
 }
 
 /// The days it follows from, without a long gap among them.
@@ -123,8 +163,9 @@ struct Needed {
 }
 
 impl Code {
-    fn message(self) -> &'static str {
-        match self {
+    fn message(self) -> String {
+        let message = match self {
+            Self::Lowest(lowest) => return lowest.message(),
             Self::NoProfile => {
                 "Doplň v profilu výšku, rok narození, pohlaví, aktivitu, záměr a váhu."
             }
@@ -141,7 +182,8 @@ impl Code {
                  nechybí."
             }
             Self::Waiting => "Další návrh přijde, až bude vidět, co udělal ten minulý.",
-        }
+        };
+        message.to_owned()
     }
 }
 
@@ -280,16 +322,22 @@ fn decide(
         proposal.is_ok_and(|proposal| proposal.kcal < proposal.present)
     };
     let (all, proposal) = of(0.0);
-    if !is_less(&proposal) {
-        return (all, proposal);
-    }
     let since = all.since.unwrap_or(today);
+    let is_told = little.is_told(days, since);
     let (enough, less) = of(little.under);
-    if is_less(&less) && !little.is_told(days, since) {
-        (enough, less)
-    } else {
-        (all, Err(Code::NotLess))
-    }
+    let proposal = match proposal {
+        proposal if !is_less(&proposal) => proposal,
+        _ if is_less(&less) && !is_told => return (enough, less),
+        _ => Err(Code::NotLess),
+    };
+    // Do the small days make the need look small?
+    let doubt = is_told || !enough.is_enough() || enough.need() - all.need() > MIN_CHANGE;
+    let proposal = proposal.map_err(|code| {
+        let compared = Compared::new(&all, profile, weight_kg, today);
+        let lowest = compared.and_then(|compared| compared.lowest(&all, code, doubt));
+        lowest.map_or(code, Code::Lowest)
+    });
+    (all, proposal)
 }
 
 /// What the evidence says against the present target.
@@ -331,6 +379,31 @@ impl Compared {
             Code::NotSure
         }
     }
+
+    /// Is it rather that the target cannot go lower than what `code` says?
+    fn lowest(&self, evidence: &Evidence, code: Code, doubt: bool) -> Option<Lowest> {
+        let is_lowest = self.wanted.bound.is_some_and(Bound::is_lowest)
+            && self.present - self.wanted.kcal < MIN_CHANGE
+            && self.body.wanted_change() < 0.0;
+        // Nobody needs less than the least: then it surely is the diary.
+        let is_possible = evidence.need() >= self.wanted.least;
+        let still = hardly_changes(evidence.need(), self.present);
+        let is_reason = match code {
+            Code::Fits => still,
+            Code::NotLess => true,
+            _ => false,
+        };
+        (is_lowest && is_possible && is_reason).then(|| Lowest {
+            still,
+            doubt,
+            may_lose: self.body.may_eat_less(),
+        })
+    }
+}
+
+/// Does a target lead hardly anywhere down?
+fn hardly_changes(need: f64, target: f64) -> bool {
+    need - target < HARDLY
 }
 
 fn propose(
@@ -388,6 +461,11 @@ fn propose(
     if (kcal - present).abs() < MIN_CHANGE {
         return Err(Code::NotLess);
     }
+    let bound = if kcal == wanted.kcal {
+        wanted.bound
+    } else {
+        Some(Bound::Step)
+    };
     Ok(Proposal {
         kcal,
         present,
@@ -395,11 +473,10 @@ fn propose(
         eaten: evidence.eaten,
         per_week: (evidence.stored / KCAL_PER_KG * 700.0).round() / 100.0,
         wanted: wanted.kcal,
-        bound: if kcal == wanted.kcal {
-            wanted.bound
-        } else {
-            Some(Bound::Step)
-        },
+        bound,
+        still: bound.is_some_and(Bound::is_lowest)
+            && body.wanted_change() < 0.0
+            && hardly_changes(need, kcal),
     })
 }
 
@@ -432,7 +509,12 @@ pub fn need(store: &Store, user: i64, today: Date) -> Result<Need, AppError> {
         days: evidence.days_left(today).filter(|_| *code == Code::NotSure),
         // Not to who was told in that time to eat more.
         over: compared
-            .filter(|_| matches!(code, Code::NotSure | Code::Unclear | Code::Fits))
+            .filter(|_| {
+                matches!(
+                    code,
+                    Code::NotSure | Code::Unclear | Code::Fits | Code::Lowest(_)
+                )
+            })
             .filter(|compared| is_over_target(evidence.eaten, compared.present))
             .filter(|_| !little.is_told(&days, evidence.since.unwrap_or(today)))
             .map(|compared| Over {

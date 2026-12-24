@@ -103,7 +103,9 @@ struct Way {
 #[derive(Debug, PartialEq, Serialize)]
 struct Estimate {
     from: Date,
-    to: Date,
+    /// `None` when it may be later than anybody can tell, though the likely
+    /// day is not.
+    to: Option<Date>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -225,17 +227,17 @@ impl Line {
         if slowest <= 0.0 {
             return Err(Code::Unclear);
         }
-        // The last kilogram takes longer, see `FADE_KG`.
-        let latest = ((way.abs() + FADE_KG) / slowest).ceil();
-        if latest > MAX_DAYS {
+        if way.abs() / speed > MAX_DAYS {
             return Err(Code::TooFar);
         }
+        // The last kilogram takes longer, see `FADE_KG`.
+        let latest = ((way.abs() + FADE_KG) / slowest).ceil();
         let earliest = (way.abs() / (speed + error)).floor();
         // Both are whole numbers from 0 to `MAX_DAYS`.
         let after = |days: f64| day.saturating_add((days as i32).days());
         Ok(Estimate {
             from: after(earliest),
-            to: after(latest),
+            to: (latest <= MAX_DAYS).then(|| after(latest)),
         })
     }
 }
@@ -358,7 +360,7 @@ pub fn trend(
             // The last weight may be some days old.
             estimate: estimate.ok().map(|Estimate { from, to }| Estimate {
                 from: from.max(today),
-                to: to.max(today),
+                to: to.map(|to| to.max(today)),
             }),
         }
     });
@@ -450,7 +452,7 @@ mod tests {
         let line = ahead(&long);
         let reach = |line: &Line, kg| line.reaches(line.kg, kg, Some(Goal::Lose), START);
         // Three kilograms more, half of one a week.
-        let Ok(Estimate { from, to }) = reach(&line, line.kg - 3.0) else {
+        let Ok(Estimate { from, to: Some(to) }) = reach(&line, line.kg - 3.0) else {
             panic!("no estimate");
         };
         let exactly = START + 42.days();
@@ -461,7 +463,7 @@ mod tests {
         );
 
         assert_eq!(reach(&line, line.kg - 0.1), Err(Code::Reached));
-        assert_eq!(reach(&line, 30.0), Err(Code::TooFar));
+        assert_eq!(reach(&line, 20.0), Err(Code::TooFar));
         let to = |kg, goal| line.reaches(line.kg, kg, goal, START);
         assert_eq!(to(85.0, Some(Goal::Gain)), Err(Code::OtherWay));
         assert_eq!(to(line.kg - 0.4, None), Err(Code::Reached));
@@ -473,6 +475,29 @@ mod tests {
         for few in [&long[..42], &long[..3], &long[20..]] {
             assert_eq!(reach(&ahead(few), 70.0), Err(Code::FewData));
         }
+    }
+
+    #[test]
+    fn it_is_too_far_only_when_the_likely_day_is() {
+        // Loses 0.2 kg a week with 4.5 kg to go: about 22 weeks.
+        let line = |a_week: f64, error: f64| Line {
+            kg: 70.0,
+            per_day: -a_week / 7.0,
+            error: error / 7.0 / ERRORS,
+            enough: true,
+            span_days: 55.0,
+        };
+        let reach = |line: Line, kg: f64| line.reaches(70.0, 70.0 - kg, Some(Goal::Lose), START);
+        let sure = reach(line(0.2, 0.1), 4.5).expect("an estimate");
+        assert!(sure.to.is_some());
+        // The slowest pace is 0.03 kg a week.
+        let unsure = reach(line(0.2, 0.17), 4.5).expect("an estimate");
+        assert_eq!((unsure.from, unsure.to), (START + 85.days(), None));
+        // It may as well not lose at all.
+        assert_eq!(reach(line(0.2, 0.2), 4.5), Err(Code::Unclear));
+        // 21 kg are 105 weeks, 20 kg are 100.
+        assert_eq!(reach(line(0.2, 0.01), 21.0), Err(Code::TooFar));
+        assert!(reach(line(0.2, 0.01), 20.0).is_ok());
     }
 
     /// The same numbers in every run, evenly between 0 and 1.
@@ -524,7 +549,7 @@ mod tests {
                 if let Ok(Estimate { from, to }) = range {
                     let exactly = last + ((4.0 / a_week * 7.0) as i32).days();
                     given += 1;
-                    held += i32::from(from <= exactly && exactly <= to);
+                    held += i32::from(from <= exactly && to.is_none_or(|to| exactly <= to));
                 }
             }
             let share = f64::from(held) / f64::from(given);
