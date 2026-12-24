@@ -116,7 +116,7 @@ jobs:
           python3 --version && node --version
           npm ci --ignore-scripts --prefix tests/web
       - name: Browser suites
-        run: node tests/web/run.mjs --browser ${{ matrix.browser }} --shard ${{ matrix.shard }}/3 --jobs 3
+        run: node tests/web/run.mjs --browser ${{ matrix.browser }} --shard ${{ matrix.shard }}/3 --jobs 3 --verbose
       - name: Logs and screenshots of what failed
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

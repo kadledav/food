@@ -47,7 +47,7 @@ await test('what is typed right before the app goes away stays', async () => {
   ]) {
     await fresh();
     await typeCode('8590000009995');
-    await link('Doplnit podle obalu').click();
+    await link('Opsat z obalu').click();
     await page.getByLabel('Název').waitFor();
     await settled();
     await page.getByLabel('Název').fill(n0 + how);
@@ -70,7 +70,7 @@ await test('what is typed right before the app goes away stays', async () => {
   ]) {
     await fresh();
     await button('Jinak').click();
-    await button('Napsat').first().click();
+    await page.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Napsat' }).click();
     await page.locator('#note').fill('rohlík ' + how);
     await leave();
     await fresh();
@@ -90,7 +90,7 @@ await test('what was kept while leaving never comes back once it is stored, sent
     }, v);
   await fresh();
   await button('Jinak').click();
-  await button('Napsat').first().click();
+  await page.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Napsat' }).click();
   await page.locator('#note').fill('duch');
   await sleep(900);
   await page.locator('#note').fill('duch jede');
@@ -133,7 +133,7 @@ const fire = (n) =>
 
 await test('the store hangs while leaving, the page lives on, the meal is confirmed: it stays confirmed', async () => {
   await button('Jinak').click();
-  await button('Napsat').first().click();
+  await page.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Napsat' }).click();
   await page.locator('#note').fill('večeře');
   await sleep(1200);
   await set(true);

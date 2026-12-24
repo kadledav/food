@@ -58,7 +58,7 @@ await testVersion('back after ten minutes: only the line', async ({ page, loads 
 await testVersion('back after hours with a text half-written: stays', async ({ page, loads }) => {
   await versions.publish(page);
   await page.getByRole('button', { name: 'Jinak' }).click();
-  await page.getByRole('button', { name: 'Napsat' }).first().click();
+  await page.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Napsat' }).click();
   await page.locator('#note').fill('kaše');
   await sleep(3000);
   await forgetLoading(page);

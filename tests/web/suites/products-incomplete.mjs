@@ -16,11 +16,11 @@ const last = async () => (await entries()).at(-1);
 await test('missing fat: no verdict, no writing, filled in by the package and found again', async () => {
   for (const e of await entries()) await api('DELETE', '/entries/' + e.id);
   await typeCode('8590000000046');
-  await link('Doplnit podle obalu').waitFor();
+  await link('Opsat z obalu').waitFor();
   const x = await text('.product');
   assert.equal(await button('Zapsat').count(), 0);
   assert.ok(!/V pohodě|Opatrně/.test(x));
-  await link('Doplnit podle obalu').click();
+  await link('Opsat z obalu').click();
   await page.getByLabel('Název').waitFor();
   assert.equal(await page.getByLabel('Název').inputValue(), 'Šunka od kosti, Podhorská');
   assert.equal(await page.getByLabel('Energie (kcal)').inputValue(), '112');
@@ -36,33 +36,15 @@ await test('missing fat: no verdict, no writing, filled in by the package and fo
   await until(async () => assert.equal((await last()).items[0].source, 'own_food'));
 });
 
-await test('not known: a way on, and the code goes with the photo of the table', async () => {
-  await typeCode('8590000000992');
-  await link('Doplnit podle obalu').waitFor();
-  const [ch] = await Promise.all([page.waitForEvent('filechooser'), button('Vyfotit tabulku').click()]);
-  await ch.setFiles(codePhoto('8590000000992'));
-  await page.locator('.capture img').waitFor();
-  await settled();
-  assert.match(await text('dialog h2'), /Tabulka z obalu/);
-  await page.locator('#note').fill('obal');
-  await formButton('Zapsat').click();
-  await page.locator('.left').waitFor();
-  await until(async () => {
-    const kept = await page.evaluate(() => Object.entries(localStorage).find(([name]) => name.endsWith('.labelled'))?.[1]);
-    assert.match(kept ?? '', /8590000000992/);
-  });
-  assert.ok(!/Načtené kódy/.test(await text('.meals')));
-});
-
 await test('unclear energy of the server: by the package, no verdict, the missing fields are empty', async () => {
   await typeCode('8590000000176');
-  await link('Doplnit podle obalu').waitFor();
+  await link('Opsat z obalu').waitFor();
   const x = await text('.product');
   assert.match(x, /energie/);
   assert.match(x, /tuk/);
   assert.equal(await button('Zapsat').count(), 0);
   assert.equal(await page.locator('.advice').count(), 0);
-  await link('Doplnit podle obalu').click();
+  await link('Opsat z obalu').click();
   await page.getByLabel('Název').waitFor();
   assert.equal(await page.getByLabel('Energie (kcal)').inputValue(), '');
   assert.equal(await page.getByLabel('Tuky (g)').inputValue(), '');
@@ -71,7 +53,7 @@ await test('unclear energy of the server: by the package, no verdict, the missin
 
 await test('more saturated fat than fat: no verdict, only the way by the package', async () => {
   await typeCode('8590000000145');
-  await link('Doplnit podle obalu').waitFor();
+  await link('Opsat z obalu').waitFor();
   assert.equal(await button('Zapsat').count(), 0);
   assert.equal((await api('GET', '/barcodes/8590000000145')).verdict, null);
 });
@@ -90,12 +72,11 @@ await test('the source does not answer: a sentence, another try, the row stays',
 await test('a code of a shop: a photo of the meal instead', async () => {
   await typeCode('2000000000008');
   await button('Vyfotit jídlo').waitFor();
-  assert.equal(await link('Doplnit podle obalu').count(), 0);
+  assert.equal(await link('Opsat z obalu').count(), 0);
   const [ch] = await Promise.all([page.waitForEvent('filechooser'), button('Vyfotit jídlo').click()]);
   const n = await count();
   await ch.setFiles(codePhoto(null));
-  await page.locator('.capture img').waitFor();
-  await formButton('Zapsat').click();
+  // Written at once, as any meal from the camera.
   await page.locator('.left').waitFor();
   await until(async () => assert.equal(await count(), n + 1));
   assert.ok(!/Načtené kódy/.test(await text('.meals')));

@@ -6,7 +6,7 @@ import { slantedPhoto } from '../lib/barcode-pictures.mjs';
 import { sleep, until } from '../lib/time.mjs';
 import { BISCUITS, start, YOGURT } from '../lib/world.mjs';
 
-const { page, network, test, end, entries, settled, go, button, link, text, choosePhoto, openProduct, formButton, throwAway } =
+const { page, network, test, end, entries, settled, go, button, link, text, choosePhoto, pickPhoto, openWords, openProduct, formButton, throwAway } =
   await start({ beforeEach: 'startOver' });
 
 const photograph = async (file, opener = 'Vyfotit') => {
@@ -15,7 +15,8 @@ const photograph = async (file, opener = 'Vyfotit') => {
 };
 
 await test('Vrátit after Zapsat výrobek: the form with its note, time and photo, also after a reload', async () => {
-  await photograph(slantedPhoto(BISCUITS, 0.2));
+  await go('/');
+  await pickPhoto(slantedPhoto(BISCUITS, 0.2));
   await page.locator('#note').fill('s čajem');
   await button('Ukázat výrobek').click();
   await page.locator('.advice').waitFor();
@@ -110,9 +111,7 @@ await test('a newer meal replaces the way back of the older one', async () => {
   await openProduct(YOGURT);
   await button('Zapsat').click();
   await button(/Vrátit.*jogurt/).waitFor();
-  await button('Jinak').click();
-  await button('Napsat').first().click();
-  await page.locator('#note').fill('rohlík');
+  await openWords('Nové jídlo', 'rohlík');
   await formButton('Zapsat').click();
   await until(async () => assert.equal(await page.locator('.just-written .written').count(), 0));
   await until(async () => assert.equal((await entries()).length, 2));

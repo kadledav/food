@@ -38,7 +38,7 @@ function potWords(parts, portions, unknown) {
   const [fattest] = [...parts].sort((a, b) => b.fat_high - a.fat_high);
   return [
     h('p', {}, portions === null ? 'Celý hrnec má' : portions === 1 ? 'Celé to má' : 'Porce má',
-      h('strong', {}, eatenFat(one, unknown, fatLimits()?.meal)), `a\u00a0${kcal(one.kcal)}.`),
+      h('strong', {}, `${eatenFat(one, unknown.length > 0, fatLimits()?.meal)} tuku`), `a\u00a0${kcal(one.kcal)}.`),
     unknown.length > 0 && h('p', {}, withoutWords(unknown)),
     parts.length > 1 && fattest.fat_high > LITTLE_FAT
       && h('p', { class: 'hint' }, `Nejvíc tuku${unknown.length > 0 ? ' ze\u00a0známého' : ''} přináší ${named(fattest.name)}, ${mostFat(fattest)} z\u00a0celého hrnce.`),
@@ -61,7 +61,7 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
   const items = itemsField(food.items, {
     offers,
     added: (item) => flags?.add(item.flags),
-    unknown: unknown.read,
+    isPartly: () => unknown.read().length > 0,
     offer: (item, settle) => remembered({ items: [item], proposals: [{ ...item.better, position: 0 }] }, 0, null, settle),
     redrawn: () => {
       if (!cooked) return;

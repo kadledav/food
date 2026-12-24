@@ -23,6 +23,7 @@ const {
   link,
   text,
   choosePhoto,
+  pickPhoto,
   formButton,
   throwAway,
 } = await start({ beforeEach: 'startOver' });
@@ -81,7 +82,7 @@ await test('who has begun to write is not disturbed', async () => {
 
 await test('a photo without a code stays a photo', async () => {
   await go('/');
-  await choosePhoto(codePhoto(null));
+  await pickPhoto(codePhoto(null));
   await page.locator('.capture img').waitFor();
   await sleep(1500);
   assert.equal(await page.locator('.capture').count(), 1);
@@ -91,7 +92,7 @@ await test('a photo without a code stays a photo', async () => {
 
 await test('two codes in a photo of a meal: a line, then a choice', async () => {
   await go('/');
-  await choosePhoto(twoCodesPhoto({ code: YOGURT, share: 0.36 }, { code: BISCUITS, share: 0.3 }));
+  await pickPhoto(twoCodesPhoto({ code: YOGURT, share: 0.36 }, { code: BISCUITS, share: 0.3 }));
   await page.getByText('Na fotce je víc čárových kódů').waitFor();
   await settled();
   assert.equal(await page.locator('.capture').count(), 1);
@@ -118,7 +119,7 @@ await test('Zapsat just as the code is found: once, and the form stays closed', 
       });
       o.observe(document.body, { childList: true, subtree: true });
     }, at);
-    await choosePhoto(codePhoto(BISCUITS));
+    await pickPhoto(codePhoto(BISCUITS));
     await sleep(1300);
     const n = (await entries()).length,
       where = await page.evaluate(() =>
@@ -137,9 +138,7 @@ await test('Zapsat just as the code is found: once, and the form stays closed', 
 await test('a photo from the gallery with a code keeps the offer of its time', async () => {
   await go('/');
   const f = takenAt(await asJpeg(codePhoto(BISCUITS)), day(-1).replaceAll('-', ':') + ' 08:05:00');
-  await button('Jinak').click();
-  const [ch] = await Promise.all([page.waitForEvent('filechooser'), button('Galerie').first().click()]);
-  await ch.setFiles(f);
+  await pickPhoto(f);
   await page.locator('.advice').waitFor();
   assert.match(await text('.answer-top'), /Vyfoceno včera 8:05/);
   await button('Rozebrat fotku').click();

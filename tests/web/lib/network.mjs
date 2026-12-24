@@ -28,6 +28,8 @@ export async function startNetwork(appPort) {
     down: false,
     /** Every answer of the API takes so much longer. */
     delay: 0,
+    /** Requests that the app itself did not answer: nothing that a test has asked for. */
+    unanswered: [],
     /** Changes a body on its way to the browser: (path, text) => text, null leaves it. */
     rewrite: null,
   };
@@ -88,7 +90,8 @@ export async function startNetwork(appPort) {
       else delete headers['content-length'];
       response.writeHead(answer.status, headers);
       return response.end(content);
-    } catch {
+    } catch (error) {
+      network.unanswered.push(`${request.method} ${request.url}: ${error.code ?? error.message}`);
       return cut();
     } finally {
       if (isAwaited) running--;
@@ -104,6 +107,8 @@ export async function startNetwork(appPort) {
     request.on('data', (part) => parts.push(part));
     request.on('end', () => pass(request, response, Buffer.concat(parts)));
   });
+  // Else it would close a quiet connection just when the browser uses it again.
+  server.keepAliveTimeout = 120_000;
   await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   network.url = `http://127.0.0.1:${server.address().port}`;
   network.close = () => {
@@ -121,7 +126,11 @@ function ask(port, { method, url, headers }, body) {
       answer.on('error', reject);
       answer.on('end', () => resolve({ status: answer.statusCode, headers: answer.headers, body: Buffer.concat(parts) }));
     });
-    request.on('error', reject);
+    request.on('error', (error) => {
+      // The app has closed a quiet connection just when it was used again: it never saw this request.
+      if (request.reusedSocket && error.code === 'ECONNRESET') ask(port, { method, url, headers }, body).then(resolve, reject);
+      else reject(error);
+    });
     request.end(body);
   });
 }

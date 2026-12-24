@@ -8,7 +8,7 @@ const { test, end, button, link, typeCode } = await start({ productsAreOn: false
 
 await test('a sentence and the way by the package', async () => {
   await typeCode(YOGURT);
-  await link('Doplnit podle obalu').waitFor();
+  await link('Opsat z obalu').waitFor();
   assert.equal(await button('Zapsat').count(), 0);
 });
 

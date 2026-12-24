@@ -32,8 +32,8 @@ await test('what fits, with fat and energy, one tap writes it and undo takes it 
   const s = await api('GET', '/suggestions?meal=lunch');
   assert.ok(s.suggestions.length >= 3, JSON.stringify(s).slice(0, 300));
   const x = await text('.plain-page');
-  assert.ok(!/Smažený/.test(x));
-  assert.match(x, /1 kvůli tuku, který dnes zbývá/);
+  assert.equal(await page.locator('.again', { hasText: 'Smažený' }).count(), 0);
+  assert.match(x, /Smažený sýr \| 52 g tuku, na dnešek zbývá jen 50 g/);
   assert.match(x, /8 g tuku, 435 kcal/);
   assert.match(x, /Dnes zbývá 50 g tuku/);
   assert.equal(await page.locator('.again').count(), s.suggestions.length);
@@ -70,6 +70,16 @@ await test('nothing fits: why', async () => {
   await go('/co-si-dat');
   await page.getByText('Dnešní tuk je vyčerpaný').waitFor();
   for (const e of [m, n]) await api('DELETE', '/entries/' + e.id);
+});
+
+await test('what does not fit says why', async () => {
+  const eaten = await addEntry(0, '12:00', 'lunch', 'Jablko', [item('jablko', 150, 80, 0, 20, 8)]);
+  await go('/co-si-dat/lunch');
+  await page.getByText('Teď se nevejde').waitFor();
+  const screen = await text('.plain-page');
+  assert.match(screen, /Losos s bramborem \| 14 g tuku, k obědu už zbývá jen 7 g/);
+  assert.match(screen, /Smažený sýr \| 52 g tuku, na dnešek zbývá jen 42 g/);
+  await api('DELETE', `/entries/${eaten.id}`);
 });
 
 await test('without a signal: no old advice', async () => {
@@ -114,12 +124,12 @@ await test('names the limit of the meal', async () => {
     .waitFor()
     .catch(() => {});
   let x = await text();
-  assert.match(x, /nevejde do limitu tuku na jedno jídlo/);
+  assert.match(x, /Řízek \| 30 g tuku, limit na jedno jídlo je 15 g/);
   assert.ok(!/tu chybí/.test(x));
   await addEntry(0, '00:05', 'breakfast', 'Slanina', [item('slanina', 100, 300, 5, 1, 30)]);
   await go('/');
   await go('/co-si-dat/lunch');
-  await until(async () => assert.match(await text(), /1 kvůli tuku, který dnes zbývá/));
+  await until(async () => assert.match(await text(), /Řízek \| 30 g tuku, na dnešek zbývá jen 20 g/));
   for (const d of [2, 3, 4]) for (const e of await entries(-d)) await api('DELETE', '/entries/' + e.id);
   await wipe();
 });

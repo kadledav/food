@@ -151,7 +151,8 @@ export const entry = (id, sending) => call('GET', `/entries/${id}`, undefined, s
 /** `content` has a `key`, which makes a repetition safe. */
 export const addEntry = (content, sending) => call('POST', '/entries', content, sending);
 export const changeEntry = (id, content, sending) => call('PUT', `/entries/${id}`, content, sending);
-export const removeEntry = (id, sending) => call('DELETE', `/entries/${id}`, undefined, sending);
+/** With `revision` only as it was shown, else a Conflict with the code `entry_changed`. */
+export const removeEntry = ({ id, revision = null }, sending) => call('DELETE', `/entries/${id}${revision === null ? '' : `?revision=${revision}`}`, undefined, sending);
 /** Takes back whatever the request with this key made, or would still make. */
 export const removeMade = (key, sending) => call('DELETE', `/keys/${key}`, undefined, sending);
 export const analyseAgain = (id, request, sending) => call('POST', `/entries/${id}/analyse`, request, sending);
