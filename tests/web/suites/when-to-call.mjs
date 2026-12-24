@@ -179,21 +179,20 @@ await test('seen once it is one line, so that a new meal is not pushed away', as
   await page.evaluate(() => scrollTo(0, 0));
   assert.ok(await isSeen(page.locator('.meals .meal').first()), 'the new meal is on the screen');
   await until(async () => {
-    const { x, width, height } = await said('.day').boundingBox();
+    const { x, width, height } = await said('.day').evaluate((box) => box.getBoundingClientRect().toJSON());
     assert.ok(height < 70, 'one line');
     assert.ok(x > 10 && x + width < await page.evaluate(() => innerWidth) - 10, 'in line with the rest');
   });
   await shot('den-sbaleny');
   assert.deepEqual(await page.locator('.day .calling a').evaluateAll((all) => all.map((one) => one.getAttribute('href'))), ['tel:155', 'tel:112']);
-  for (const one of await page.locator('.day .calling :is(a, button)').all()) {
-    const { width, height } = await one.boundingBox();
-    assert.ok(width >= 44 && height >= 44, `${width} x ${height}`);
-  }
+  const sizes = await page.locator('.day .calling :is(a, button)').evaluateAll((all) => all.map((one) => one.getBoundingClientRect()).map(({ width, height }) => [width, height]));
+  assert.equal(sizes.length, 3);
+  assert.ok(sizes.flat().every((size) => size >= 44), JSON.stringify(sizes));
   await button('Kdy volat 155 nebo 112').click();
   assert.equal(await words('.day'), RIGHT);
   // The next day of the app begins with the line again, and what is said again opens it.
   await fresh();
-  assert.equal(await words('.day'), FOLDED);
+  await until(async () => assert.equal(await words('.day'), FOLDED));
   await openSheet();
   await button('hodně', { exact: true }).click();
   await writeAlone();
@@ -206,7 +205,7 @@ await test('seen once it is one line, so that a new meal is not pushed away', as
   await sleep(READ_MS);
   await setHidden(true);
   await setHidden(false);
-  assert.equal(await words('.day'), FOLDED);
+  await until(async () => assert.equal(await words('.day'), FOLDED));
   // Another phone has not shown it yet.
   await onAnotherPhone({}, async (other) => {
     await go('/', other);

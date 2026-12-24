@@ -62,10 +62,30 @@ const seen = () => {
   const names = remembered(SEEN);
   return Array.isArray(names) ? names : [];
 };
-/** From now on the days have only one line about those that they have shown; `names` as from `callingState`. */
-export const noteSeen = (names) => remember(SEEN, [...new Set([...seen(), ...names])].slice(-MOST_SEEN));
+const keep = (names) => { if (names.length > 0) remember(SEEN, [...new Set([...seen(), ...names])].slice(-MOST_SEEN)); };
+
+/** What was on the screen for a shorter time nobody has read. */
+const READ_MS = 2000;
+/** Of which ones the whole box is on the screen: their names, and since when. */
+let shown = new Map();
+/** The day shows this now, `state` is as from `callingState`; null when it is not there any more. */
+export function noteShown(state) {
+  const names = state && !state.isFolded ? state.names : [];
+  shown = new Map(names.map((name) => [name, shown.get(name) ?? Date.now()]));
+}
+/** The app was away for a while, so nobody was reading. */
+export function noteBack() {
+  shown = new Map([...shown.keys()].map((name) => [name, Date.now()]));
+}
+/** From now on the days have only one line about those that were on the screen long enough. */
+export const noteSeen = () => keep([...shown].filter(([, since]) => Date.now() - since >= READ_MS).map(([name]) => name));
 // What waited here has got to the server only now, but it is nothing new.
-queue.addEventListener('sent', ({ detail: { job, result } }) => { if (['mark', 'trouble'].includes(job.kind) && result && seen().includes(job.key)) noteSeen([nameOf(result)]); });
+queue.addEventListener('sent', ({ detail: { job, result } }) => {
+  if (!['mark', 'trouble'].includes(job.kind) || !result) return;
+  const name = nameOf(result);
+  if (shown.has(job.key)) shown.set(name, shown.get(job.key));
+  if (seen().includes(job.key)) keep([name]);
+});
 
 /** Of these troubles of a day: {isFolded, names}, folded when all of them were seen there; null when there is nothing to say. */
 export function callingState(troubles) {
