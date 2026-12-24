@@ -13,6 +13,9 @@ use crate::text::decimal;
 pub enum AppError {
     #[error("nepřihlášeno")]
     LoggedOut,
+    /// The key of a shortcut is missing, wrong or was deleted.
+    #[error("klíč pro Zkratky neplatí")]
+    WrongKey,
     /// The page belongs to somebody else than who is logged in.
     #[error("přihlášený je někdo jiný")]
     OtherUser,
@@ -76,6 +79,10 @@ impl IntoResponse for AppError {
             Self::OtherUser => (
                 StatusCode::UNAUTHORIZED,
                 "Mezitím se přihlásil někdo jiný. Načti aplikaci znovu.".to_owned(),
+            ),
+            Self::WrongKey => (
+                StatusCode::UNAUTHORIZED,
+                "Klíč už neplatí. V aplikaci v Nastavení vytvoř nový.".to_owned(),
             ),
             Self::Forbidden => (StatusCode::FORBIDDEN, "Tohle může jen správce.".to_owned()),
             Self::NotFound => (

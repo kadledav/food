@@ -4,7 +4,8 @@ JSON over HTTP, same origin only. Every path starts with `/api`. Texts for the
 user (messages, reasons) are Czech, everything else is English.
 
 - **Login** is an `HttpOnly` cookie, nothing to handle in scripts. `401` means
-  logged out: go to the login page.
+  logged out: go to the login page. Only `/quick` has a key instead, see
+  "Shortcuts of an iPhone".
 - **`Food-User: ID`**, an optional header: the user the page belongs to. When somebody else is
   logged in meanwhile, the answer is `401` with `"code": "other_user"` next to `message`, before
   the body is read, and nothing is done. A `401` without `code` is an expired login. Only
@@ -38,7 +39,7 @@ user (messages, reasons) are Czech, everything else is English.
 | `POST /setup` | `{code, name, password}` | `204`, logged in as the first administrator; the code is in the log of the app |
 | `POST /login` | `{name, password}` | `204` |
 | `POST /logout` | | `204` |
-| `PUT /password` | `{old, new}` | `204`, other devices are logged out |
+| `PUT /password` | `{old, new}` | `204`, other devices are logged out and keys for shortcuts deleted |
 | `GET /users` ᴬ | | `[Account]` |
 | `POST /users` ᴬ | `{name, password, role}` | `Account` |
 | `PUT /users/{id}` ᴬ | `{revision, role, blocked}` | `Account`; `422` for the last active administrator |
@@ -152,6 +153,72 @@ a proposal, by a new run) makes `before_correction` `null`; changing the date, t
 `409` when it already runs. `422` with a message, and nothing changes, over the daily
 limit, when the large photo is gone (except for a correction), and for a query with a dish that is already in
 the diary (some `entry_id` is set): do not offer it then.
+
+## Shortcuts of an iPhone
+
+A shortcut cannot log in, so it has a personal key. The page manages the keys, the shortcut
+uses one.
+
+| Request (logged in) | Body | Answer |
+|---|---|---|
+| `GET /shortcut-keys` | | `[{id, name, created, used}]`, the oldest first |
+| `POST /shortcut-keys` | `{name}`, 1 to 40 characters | `{id, name, created, used, secret}`; `422` for a sixth key |
+| `DELETE /shortcut-keys/{id}` | | `204`, the key stops working at once; `404` when it is not there |
+
+- `secret` is 64 letters and digits. It is only in this answer, the server keeps its digest: show it
+  once with a button to copy it. When the answer got lost, delete the key and make another one.
+- `created` and `used` are seconds since 1970. `used` is `null` until the first request with the
+  key came, and later up to a minute behind. To say "it works", ask for the list until `used` of
+  the new key is not `null`.
+- A change or a reset of the password and blocking of the account delete all keys of the account.
+  After `PUT /password` load the list again.
+
+### Requests with a key
+
+The four requests under `/api/quick` need the header `Authorization: Bearer SECRET`. The login
+cookie does nothing there, and the key does nothing anywhere else.
+
+| Request | Body | Answer |
+|---|---|---|
+| `POST /quick/meal` | `{photo?, thumb?, note?, taken?}` | `{message, entry_id, done}` |
+| `POST /quick/question` | `{photo?, thumb?, note?}` | `{message, query_id, done}` |
+| `PUT /quick/weight` | `{kg, date?}` | `{message, saved}` |
+| `GET /quick/today` | | `{message, fat_left, kcal_left, missing_meal}` |
+
+**`message`** is in every answer, also in every refusal: Czech, to be shown as it is in a
+notification. Statuses are the usual ones: `401` the key is missing, wrong or deleted, `404` a wrong
+address, `409` the food of this photo was deleted since, `422` refused input or no key of the server
+to the model, `429` too many wrong keys or uploads. The server reads the body also when it refuses
+it (up to 8 MB), so that the phone gets the sentence and not a broken connection.
+
+**A meal and a question** take the same way as from the page: the same uploads, limits,
+analysis and verdict, and the entry looks like any other.
+
+- JSON of at most 900 kB. `photo` and `thumb` are JPEG in base64, line breaks inside do not matter.
+  Decoded they have the limits of "Sending a photo or a note": 600 kB and 1600 px, 40 kB and 480 px.
+  A photo needs its `thumb`; the server does not resize pictures. An empty text or `null` is as if
+  it was not there. A photo or a note is needed. Turn the photo before it is encoded: the server
+  drops metadata, and with them how it was held.
+- `taken`: when the photo was taken, ISO 8601 with an offset (`2026-03-01T12:10:00+01:00`); without an
+  offset it is the time zone of the server. The day, the time and the kind of the meal follow from
+  it. Missing or in the future, it is now. Older than 7 days it is `422`.
+- The answer waits at most 20 seconds for the values. `done: false`: they are still being computed
+  and the sentence says so. `done: true`: nothing more will come, `message` has the result or why
+  there is none. Of one person at most 5 requests wait and of all 24, the others are answered at
+  once with `done: false`.
+- **Sent twice.** The same photo (its bytes without metadata) is one meal for 60 days, also when it
+  comes twice at once. As a question it is one question a day. The same text is one within 2
+  minutes. A repeated request whose analysis failed starts it again, as one more of the daily limit.
+- Over the daily limit the meal is written without values, as from the page.
+
+**A weight**: `kg` is a number or a text such as `"81,5 kg"`, with a comma or a dot; another unit is
+`422`. `date` is a day or a time as in `taken`, today when missing. The weight is stored only when the
+day has none and it is not unusual. Otherwise nothing changes, `saved` is `false` with status `200`
+and `message` says why.
+
+**Today**: `fat_left` in grams and `kcal_left` as in a day, `null` without the diet or a target.
+`missing_meal`: `"dinner"` from 20:00 or else `"lunch"` from 15:00, when something was written
+today but not this kind, else `null`.
 
 ## Undo by key
 

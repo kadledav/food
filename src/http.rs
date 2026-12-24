@@ -2,16 +2,20 @@
 
 mod accounts;
 mod barcodes;
+mod crowd;
 mod diary;
 mod entries;
 mod meals;
 mod personal;
 mod photos;
 mod queries;
+mod quick;
+mod shortcuts;
 mod troubles;
 mod upload;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::{Body as HttpBody, Bytes};
 use axum::extract::rejection::JsonRejection;
@@ -27,7 +31,7 @@ use jiff::{Timestamp, Zoned};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::analyst::Bell;
+use crate::analyst::{Bell, News};
 use crate::assets;
 use crate::auth::Auth;
 use crate::config::Config;
@@ -35,18 +39,26 @@ use crate::error::AppError;
 use crate::lookup::Lookup;
 use crate::meal::{Clock, Meal};
 use crate::store::{Budget, Role, Session, SharedStore, When};
+use crowd::Crowd;
 use upload::Uploads;
 
 const MAX_BODY_BYTES: usize = 64 * 1024;
 /// The only bodies read from somebody who is not logged in.
 const MAX_LOGIN_BYTES: usize = 4 * 1024;
+/// Requests of shortcuts that may wait for an estimate, of one user and of all:
+/// the other connections stay for the pages. More of them are answered at once.
+const WAITING_OF_USER: usize = 5;
+const WAITING_OF_ALL: usize = 24;
 
 struct App {
     store: SharedStore,
     auth: Auth,
     analyst: Bell,
+    news: News,
     lookup: Lookup,
     uploads: Uploads,
+    waiting: Crowd,
+    shortcut_wait: Duration,
     time_zone: TimeZone,
     public_host: Option<String>,
     /// Is there a key to the API?
@@ -191,14 +203,18 @@ pub fn router(
     store: SharedStore,
     auth: Auth,
     analyst: Bell,
+    news: News,
     lookup: Lookup,
 ) -> Router {
     let app = Arc::new(App {
         store,
         auth,
         analyst,
+        news,
         lookup,
         uploads: Uploads::new(),
+        waiting: Crowd::new(WAITING_OF_USER, WAITING_OF_ALL),
+        shortcut_wait: config.shortcut_wait,
         time_zone: config.time_zone,
         public_host: config.public_host,
         analyses: config.analysis.is_some(),
@@ -280,10 +296,14 @@ pub fn router(
         .route("/energy/accept", post(personal::accept_energy))
         .route("/energy/refuse", post(personal::refuse_energy))
         .route("/keys/{key}", delete(entries::take_back))
+        .route("/shortcut-keys", get(shortcuts::list).post(shortcuts::add))
+        .route("/shortcut-keys/{id}", delete(shortcuts::remove))
         .route("/photos/{id}/{size}/{version}", get(photos::show))
         .merge(admin)
         .route_layer(from_fn_with_state(app.clone(), require_login));
     Router::new()
+        // Of the two ways in each opens only its own part.
+        .nest("/api/quick", quick::router(&app))
         .nest("/api", private.merge(public))
         .fallback(get(assets::serve))
         .layer(from_fn_with_state(app.clone(), check_request))

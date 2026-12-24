@@ -41,7 +41,7 @@ pub struct Budget {
 }
 
 /// Another go, always asked for by the user.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct Restart {
     /// Use the stronger model? Without it an answer goes to the model that
     /// asked, and everything else to the usual one.
@@ -113,6 +113,10 @@ impl AnalysisView {
             )),
             _ => Ok(()),
         }
+    }
+
+    pub fn failure(&self) -> Option<Failure> {
+        self.failure.as_ref().map(|failure| failure.code)
     }
 
     /// Will there be another estimate?

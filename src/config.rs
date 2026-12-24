@@ -21,6 +21,8 @@ pub struct Config {
     pub daily_analyses: u32,
     /// Without it only what is known already is found by a barcode.
     pub products: Option<Products>,
+    /// How long a shortcut waits for an estimate; less than a request may take.
+    pub shortcut_wait: Duration,
 }
 
 /// How to reach Open Food Facts.
@@ -47,6 +49,7 @@ pub struct Analysis {
 /// A full menu from the stronger model takes a while.
 const TIMEOUT: Duration = Duration::from_secs(180);
 const PRODUCT_TIMEOUT: Duration = Duration::from_secs(7);
+const SHORTCUT_WAIT: Duration = Duration::from_secs(20);
 
 fn var(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|value| !value.is_empty())
@@ -79,6 +82,7 @@ impl Config {
                 .parse()
                 .map_err(|error| format!("FOOD_DAILY_ANALYSES={limit}: {error}"))?,
             products: Products::from_env()?,
+            shortcut_wait: SHORTCUT_WAIT,
         })
     }
 }

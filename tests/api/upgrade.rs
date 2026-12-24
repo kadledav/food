@@ -1,5 +1,7 @@
 //! A database of an older release is taken over with everything in it.
 
+use axum::body::Body;
+use axum::http::Request;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
@@ -9,7 +11,8 @@ use crate::world::{PASSWORD, User, World};
 const RELEASE_1: &str = include_str!("release-0.1.0.sql");
 const RELEASE_2: &str = include_str!("release-0.2.0.sql");
 const SCHEMA_3: &str = include_str!("schema-3.sql");
-const PRESENT: u32 = 4;
+const SCHEMA_4: &str = include_str!("schema-4.sql");
+const PRESENT: u32 = 5;
 
 fn version(world: &World) -> u32 {
     let database = Connection::open(world.database()).expect("the database");
@@ -207,6 +210,35 @@ async fn a_database_of_schema_3_keeps_all_it_had() {
     let trouble = json!({ "key": "trouble-v4", "date": "2026-03-02", "time": "20:00" });
     let repeated = eva.post("/api/troubles", trouble).await.ok();
     assert_eq!(repeated["id"], second["troubles"][0]["id"]);
+}
+
+#[tokio::test]
+async fn a_database_of_schema_4_gets_keys_for_shortcuts() {
+    let dump = |path: &std::path::Path| {
+        let database = Connection::open(path).expect("a database");
+        database.execute_batch(SCHEMA_4).expect("the dump");
+    };
+    let mut world = World::over(dump, |_| {}).await;
+    assert_eq!(version(&world), PRESENT);
+    world.restart().await;
+    let eva = log_in(&world, "eva").await;
+    let day = eva.get("/api/days/2026-03-09").await.ok();
+    assert_eq!(titles(&day), ["Jogurt a limonáda"]);
+    let meals = eva.get("/api/meals").await.ok();
+    assert_eq!(meals.as_array().map(Vec::len), Some(2));
+
+    assert_eq!(eva.get("/api/shortcut-keys").await.ok(), json!([]));
+    let made = eva.post("/api/shortcut-keys", json!({ "name": "Telefon" }));
+    let made = made.await.ok();
+    let today = Request::builder()
+        .uri("/api/quick/today")
+        .header(
+            "authorization",
+            format!("Bearer {}", made["secret"].as_str().unwrap_or_default()),
+        )
+        .body(Body::empty())
+        .expect("a request");
+    world.visitor().send(today).await.ok();
 }
 
 #[tokio::test]

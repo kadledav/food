@@ -6,7 +6,7 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 use tokio::task::{JoinError, JoinSet};
 use tokio::time::{sleep, timeout};
 
@@ -34,7 +34,26 @@ impl Bell {
     }
 }
 
+/// Tells everybody who waits for an estimate that some of them are over.
+#[derive(Clone)]
+pub struct News(watch::Receiver<()>);
+
+impl News {
+    /// From now on: what is over already is to be looked for after this.
+    pub fn begin(&mut self) {
+        self.0.mark_unchanged();
+    }
+
+    /// Something is over since `begin`. Never, when nobody works any more.
+    pub async fn some(&mut self) {
+        if self.0.changed().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    }
+}
+
 pub struct Analyst {
+    news: watch::Sender<()>,
     store: SharedStore,
     /// Without it every request fails at once.
     claude: Option<Arc<Claude>>,
@@ -47,7 +66,12 @@ impl Analyst {
             store,
             claude: claude.map(Arc::new),
             bell: Bell::default(),
+            news: watch::Sender::new(()),
         }
+    }
+
+    pub fn news(&self) -> News {
+        News(self.news.subscribe())
     }
 
     pub fn bell(&self) -> Bell {
@@ -61,7 +85,11 @@ impl Analyst {
         let mut answers = Answers::default();
         let mut pause = FIRST_PAUSE;
         loop {
+            let some = !answers.0.is_empty();
             let stored = answers.store(&self.store);
+            if some {
+                self.news.send_replace(());
+            }
             let started = self.start_calls(&mut calls);
             // Nobody rings again for what waits already.
             let failed = !(stored && started);
@@ -80,10 +108,12 @@ impl Analyst {
         }
         // At once, not after a pause: the time may run out.
         answers.store(&self.store);
+        self.news.send_replace(());
         let last = async {
             while let Some(answer) = calls.join_next().await {
                 answers.add(answer);
                 answers.store(&self.store);
+                self.news.send_replace(());
             }
         };
         if timeout(GRACE, last).await.is_err() {

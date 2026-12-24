@@ -10,7 +10,7 @@ use super::{Answer, App, Body, Me, Moment, Shared, Shown, now};
 use crate::error::AppError;
 use crate::meal::{Clock, Meal};
 use crate::overview::{self, EntryView};
-use crate::store::{Content, Days, LabelDecision, Restart, Store, When};
+use crate::store::{Content, Days, Input, LabelDecision, Restart, Store, When};
 
 /// Runs a change of an entry and shows the entry as it is then.
 pub(super) fn changed(
@@ -61,10 +61,21 @@ pub async fn add_to_analyse(
     app.check_analyses()?;
     let user = me.account.id;
     let (new, input) = app.uploads.receive::<Making>(user, request).await?;
-    let when = new.moment.when(&app.now())?;
+    analyse_new(&app, user, new.moment, &input, |_| Ok(new.key))
+}
+
+/// Writes something to be estimated, unless a request with the same key did.
+pub(super) fn analyse_new(
+    app: &App,
+    user: i64,
+    moment: Moment,
+    input: &Input,
+    key: impl FnOnce(&Store) -> Result<String, AppError>,
+) -> Answer<EntryView> {
+    let when = moment.when(&app.now())?;
     let budget = app.budget();
-    let answer = changed(&app, user, |store| {
-        store.add_entry_to_analyse(user, &new.key, when, &input, budget, now())
+    let answer = changed(app, user, |store| {
+        store.add_entry_to_analyse(user, &key(store)?, when, input, budget, now())
     });
     app.analyst.ring();
     answer
@@ -164,11 +175,20 @@ pub async fn analyse_again(
     Path(id): Path<i64>,
     Body(again): Body<Again>,
 ) -> Answer<EntryView> {
+    restart(&app, me.account.id, id, again.revision, &again.restart)
+}
+
+pub(super) fn restart(
+    app: &App,
+    user: i64,
+    id: i64,
+    revision: i64,
+    restart: &Restart,
+) -> Answer<EntryView> {
     app.check_analyses()?;
-    let user = me.account.id;
     let budget = app.budget();
-    let answer = changed(&app, user, |store| {
-        store.analyse_entry_again(user, id, again.revision, &again.restart, budget, now())?;
+    let answer = changed(app, user, |store| {
+        store.analyse_entry_again(user, id, revision, restart, budget, now())?;
         Ok(id)
     });
     app.analyst.ring();

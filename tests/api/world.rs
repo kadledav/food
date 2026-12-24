@@ -225,6 +225,7 @@ impl World {
                 base_url: products.url.clone(),
                 timeout: Duration::from_secs(30),
             }),
+            shortcut_wait: Duration::from_secs(20),
         };
         change(&mut config);
         prepare(&config.database);
@@ -268,6 +269,12 @@ impl World {
         let stop;
         (self.router, self.setup_code, self.background, stop) = start(&self.config);
         self.stop = Some(stop);
+    }
+
+    /// Restarts the app under this public host.
+    pub async fn move_to(&mut self, host: &str) {
+        self.config.public_host = Some(host.to_owned());
+        self.restart().await;
     }
 
     /// Stops the background work in order, as the server does.

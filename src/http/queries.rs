@@ -9,7 +9,7 @@ use super::entries::{self, Again};
 use super::{Answer, App, Body, Me, Moment, Shared, now};
 use crate::error::AppError;
 use crate::overview::{self, EntryView, QueryView};
-use crate::store::Store;
+use crate::store::{Input, Restart, Store};
 
 /// Queries on one page of the history.
 const PAGE: u32 = 20;
@@ -64,11 +64,23 @@ pub async fn add(State(app): Shared, Extension(me): Me, request: Request) -> Ans
     app.check_analyses()?;
     let user = me.account.id;
     let (new, input) = app.uploads.receive::<NewQuery>(user, request).await?;
+    let asked = new.asked.unwrap_or_else(now);
+    ask(&app, user, &input, asked, |_| Ok(new.key))
+}
+
+/// Asks, unless a request with the same key did.
+pub(super) fn ask(
+    app: &App,
+    user: i64,
+    input: &Input,
+    asked: i64,
+    key: impl FnOnce(&Store) -> Result<String, AppError>,
+) -> Answer<QueryView> {
     let budget = app.budget();
-    let answer = changed(&app, user, |store| {
+    let answer = changed(app, user, |store| {
         let now = now();
-        let asked = new.asked.unwrap_or(now).clamp(now - LONGEST_WAIT, now);
-        store.add_query(user, &new.key, &input, budget, asked, now)
+        let asked = asked.clamp(now - LONGEST_WAIT, now);
+        store.add_query(user, &key(store)?, input, budget, asked, now)
     });
     app.analyst.ring();
     answer
@@ -97,11 +109,20 @@ pub async fn analyse_again(
     Path(id): Path<i64>,
     Body(again): Body<Again>,
 ) -> Answer<QueryView> {
+    restart(&app, me.account.id, id, again.revision, &again.restart)
+}
+
+pub(super) fn restart(
+    app: &App,
+    user: i64,
+    id: i64,
+    revision: i64,
+    restart: &Restart,
+) -> Answer<QueryView> {
     app.check_analyses()?;
-    let user = me.account.id;
     let budget = app.budget();
-    let answer = changed(&app, user, |store| {
-        store.analyse_query_again(user, id, again.revision, &again.restart, budget, now())?;
+    let answer = changed(app, user, |store| {
+        store.analyse_query_again(user, id, revision, restart, budget, now())?;
         Ok(id)
     });
     app.analyst.ring();

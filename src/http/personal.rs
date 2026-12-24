@@ -87,12 +87,12 @@ pub async fn weight_trend(
 
 #[derive(Deserialize)]
 pub struct Kilograms {
-    kg: f64,
+    pub kg: f64,
     /// Also when it looks like a mistake.
     #[serde(default)]
-    sure: bool,
+    pub sure: bool,
     #[serde(default)]
-    known: KnownWeight,
+    pub known: KnownWeight,
 }
 
 pub async fn set_weight(
@@ -101,7 +101,18 @@ pub async fn set_weight(
     Path(date): Path<Date>,
     Body(weight): Body<Kilograms>,
 ) -> Result<StatusCode, AppError> {
-    let user = me.account.id;
+    weigh(&app, me.account.id, date, &weight)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Stores the weight of a day, or says why not. `false` when the day has that
+/// one already.
+pub(super) fn weigh(
+    app: &App,
+    user: i64,
+    date: Date,
+    weight: &Kilograms,
+) -> Result<bool, AppError> {
     app.store.lock()?.atomically(|store| {
         let doubt = trend::doubt(store, user, date, weight.kg)?;
         let written = store.set_weight(user, date, weight.kg, weight.known)?;
@@ -111,10 +122,9 @@ pub async fn set_weight(
                 code: "unusual_weight",
                 message,
             }),
-            None => Ok(()),
+            None => Ok(written),
         }
-    })?;
-    Ok(StatusCode::NO_CONTENT)
+    })
 }
 
 #[derive(Deserialize)]

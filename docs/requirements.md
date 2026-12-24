@@ -90,6 +90,19 @@ Druhý cíl vedle tuku, zapíná se záměrem „zhubnout“. Tuk zůstává na 
 - M7 Čárový kód ve stejném foťáku, hodnoty z Open Food Facts nebo z vlastních potravin.
 - M8 Volitelně nasycené tuky, cukry a sůl.
 
+## Zkratky v iPhonu (K)
+
+Web na iPhonu neumí přijmout fotku ze Sdílet ani přečíst Zdraví, Zkratky ano.
+
+- K1 V nastavení si každý vytvoří osobní klíč pro Zkratky v iPhonu. Ukáže se jednou, uložený je jen otisk. Klíčů je nejvýš 5, u každého je název a kdy byl naposledy použitý, zrušit jde jedním klepnutím.
+- K2 Klíč umí jen zapsat jídlo, položit dotaz, zapsat váhu a přečíst jednu větu o dnešku. Nic jiného s ním nejde přečíst, změnit ani smazat.
+- K3 Změna i reset hesla a zablokování účtu klíče zruší.
+- K4 Fotka nebo text ze Zkratky projde stejnou cestou, limity a rozborem jako z aplikace (Z4, Z8, N4) a v deníku se nijak neliší.
+- K5 Odpověď je jedna česká věta do oznámení. Když je rozbor hotový do 20 sekund, je v ní výsledek, stupeň a zbytek dne. Jinak řekne, že je zapsáno a hodnoty se počítají.
+- K6 Stejná fotka poslaná dvakrát je jedno jídlo.
+- K7 Váha ze Zdraví nikdy nepřepíše váhu, která už ten den je, a neobvyklou neuloží.
+- K8 Návod v aplikaci vede krok za krokem. Bez Zkratek funguje všechno dál.
+
 Nechceme: odznaky a série, skóre člověka, půst, fotky a odhady postavy, chat s modelem nad historií, reklamy.
 
 ## Provoz (N)

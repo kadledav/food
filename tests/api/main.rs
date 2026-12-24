@@ -13,6 +13,7 @@ mod keys;
 mod meals;
 mod products;
 mod queries;
+mod quick;
 mod slim;
 mod troubles;
 mod upgrade;

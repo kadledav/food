@@ -48,7 +48,7 @@ impl Service {
         let setup_code = auth.setup_code()?;
         let claude = config.analysis.clone().map(Claude::new).transpose();
         let analyst = Analyst::new(store.clone(), claude.map_err(AppError::Internal)?);
-        let bell = analyst.bell();
+        let (bell, news) = (analyst.bell(), analyst.news());
         let products = config.products.clone().map(OpenFoodFacts::new).transpose();
         let lookup = Lookup::new(store.clone(), products.map_err(AppError::Internal)?);
         let background = Background {
@@ -57,7 +57,7 @@ impl Service {
             time_zone: config.time_zone.clone(),
         };
         Ok(Self {
-            router: http::router(config, store, auth, bell, lookup),
+            router: http::router(config, store, auth, bell, news, lookup),
             setup_code,
             background,
         })
