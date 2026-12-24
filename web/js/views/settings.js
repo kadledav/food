@@ -1,6 +1,6 @@
 import * as api from '../api.js';
 import { confirmed, h, notice } from '../dom.js';
-import { amount, field, form } from '../form.js';
+import { amount, field, form, NEW_PASSWORD, PASSWORD_RULE } from '../form.js';
 import { parsed, unsentWords } from '../format.js';
 import { changePerson, loadPerson } from '../person.js';
 import { countUnsent, dropDrafts, leftDraft } from '../queue.js';
