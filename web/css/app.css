@@ -222,6 +222,12 @@ a.incomplete strong { text-decoration: underline; text-underline-offset: .2em; }
 .day-top, .meals, .entry section, .answer section, .dish-detail section, .dishes, .history-list, .butter { container-type: inline-size; }
 .values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem 1rem; }
 @container (min-width: 19rem) { .values { grid-template-columns: repeat(4, auto); justify-content: space-between; } }
+/* The day has a line of its own when its name would not fit next to the buttons. */
+@container (max-width: 13rem) {
+  .day-title { flex-wrap: wrap; }
+  .day-title h1 { flex-basis: 100%; }
+  .day-title .icon-button { margin-right: 0; }
+}
 /* Three of them fit sooner. */
 @container (min-width: 14.5rem) { .values:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, auto); justify-content: space-between; } }
 .values dt { color: var(--muted); font-size: .8rem; }
