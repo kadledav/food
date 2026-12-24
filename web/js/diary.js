@@ -71,7 +71,7 @@ export async function change(work) {
 }
 
 /** Puts an entry that the server has just confirmed among the known ones. */
-function add(entry) {
+export function add(entry) {
   changes += 1;
   const day = days.get(entry.date);
   if (day && !day.entries.some(({ id }) => id === entry.id)) know(withEntry(day, entry));
@@ -92,9 +92,14 @@ queue.addEventListener('gone', ({ detail: { job } }) => {
   else changes += 1;
 });
 
-/** The last days up to `today`: [{date, eaten, limit, missing}], `eaten` null without a record. */
+/**
+ * The last days up to `today`: [{date, eaten, limit, missing}], `eaten` null
+ * without a record. Tomorrow is there only with one: something was put aside.
+ */
 export function lastDays(today) {
-  return Array.from({ length: STRIP_DAYS }, (_, index) => {
+  const tomorrow = addDays(today, 1);
+  const length = STRIP_DAYS + (strip?.days.some(({ date }) => date === tomorrow) ? 1 : 0);
+  return Array.from({ length }, (_, index) => {
     const date = addDays(today, index - STRIP_DAYS + 1);
     const known = strip?.days.find((day) => day.date === date);
     return { date, eaten: known?.fat_high ?? null, limit: strip?.fat_limit ?? null, missing: known?.missing ?? 0 };
@@ -102,7 +107,7 @@ export function lastDays(today) {
 }
 
 export async function loadLastDays(today) {
-  const { days: read, fat_limit } = await api.statistics(addDays(today, 1 - STRIP_DAYS), today);
+  const { days: read, fat_limit } = await api.statistics(addDays(today, 1 - STRIP_DAYS), addDays(today, 1));
   strip = { days: read.map(({ date, fat_high, missing: count }) => ({ date, fat_high, missing: count ?? 0 })), fat_limit };
   remember('strip', strip);
 }

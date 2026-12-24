@@ -5,17 +5,19 @@
 //
 // A job: {kind, key, user, state, created, problem, tried, slow} and what its
 // kind needs: `meal` {note, moment, small, large}, `question` {note, small,
-// large}, `dish` {question, dish, factor, moment}, `takeback` {what, entry}:
-// the job that is taken back, and its entry when it is known. `state` is
-// `draft` (not confirmed by the person yet, so something may still be
-// missing), `waiting`, `sending` or `refused` (the server will not take it as
-// it is). `problem` says why it waits, `tried` that the server may already
-// have it, `slow` that it is being sent for too long, `kept` that the phone has
-// stored it. The pictures are ArrayBuffers, which every Safari can store.
+// large}, `dish` {question, dish, factor, moment}, `again` {source, title,
+// totals, factor, moment}, `takeback` {what, entry}: the job that is taken
+// back, and its entry when it is known. `state` is `draft` (not confirmed by
+// the person yet, so something may still be missing), `waiting`, `sending` or
+// `refused` (the server will not take it as it is). `problem` says why it
+// waits, `tried` that the server may already have it, `slow` that it is being
+// sent for too long, `kept` that the phone has stored it. The pictures are
+// ArrayBuffers, which every Safari can store.
 
 import { ApiError, Conflict, LoginNeeded, OtherUser, removeEntry, removeMade, sendMeal, sendQuestion, session } from './api.js';
 import { forgetJob, storeJob, storedJob, storedJobs } from './device.js';
-import { eat } from './eating.js';
+import { eat, eatAgain } from './eating.js';
+import { newKey } from './key.js';
 
 const FIRST_PAUSE_MS = 3000;
 const LONGEST_PAUSE_MS = 30_000;
@@ -33,14 +35,17 @@ const DELIVERIES = {
   meal: (job, cancel) => sendMeal({ key: job.key, note: job.note, ...job.moment }, { ...pictures(job), cancel }),
   question: (job, cancel) => sendQuestion({ key: job.key, note: job.note, ...askedAt(job) }, { ...pictures(job), cancel }),
   dish: eat,
+  again: eatAgain,
   takeback: ({ key, entry }, cancel) => (entry ? removeEntry(entry.id, cancel) : removeMade(key, cancel))
     .catch((problem) => { if (problem.status !== 404) throw problem; }),
 };
+/** The kinds that will be entries of the diary. */
+export const MEAL_JOBS = ['meal', 'dish', 'again'];
 /**
  * What is sent one after another. Lanes do not wait for each other: an answer
  * does not wait for the photos of meals, and nothing at all for a slow photo.
  */
-const LANES = [['takeback', 'dish'], ['question'], ['meal']].map((kinds) => ({ kinds, busy: false, failures: 0, timer: 0 }));
+const LANES = [['takeback', 'dish', 'again'], ['question'], ['meal']].map((kinds) => ({ kinds, busy: false, failures: 0, timer: 0 }));
 
 /**
  * Tells `change`, `sent` (detail: {job, result}), `gone` (detail: {job}, what
@@ -73,10 +78,13 @@ export const ready = () => loaded;
 /** What the person confirmed and the server did not yet. */
 export const unsent = (...kinds) => mine('waiting', 'sending', 'refused').filter(({ kind }) => kinds.includes(kind));
 
+/** Is everything stored in the phone and nothing just being sent? Then the page may go away. */
+export const atRest = () => [...jobs.values()].every(({ kept, state }) => kept && state !== 'sending');
+
 /** How many {meals, questions} of this person wait in this phone. */
 export async function countUnsent() {
   await loaded;
-  return { meals: unsent('meal', 'dish').length, questions: unsent('question').length };
+  return { meals: unsent(...MEAL_JOBS).length, questions: unsent('question').length };
 }
 
 export async function startSending(owner) {
@@ -112,15 +120,6 @@ async function drop(key) {
   // One that stays stored is sent again with the same key, which is harmless.
   await forgetJob(key).catch(() => {});
   jobs.delete(key);
-}
-
-/** A key that needs no secure context, unlike crypto.randomUUID. */
-function newKey() {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
 
 const fresh = () => ({ key: newKey(), user, created: Date.now(), problem: null, tried: false, slow: false });
@@ -212,6 +211,16 @@ function sendNow({ kind = null, asked = false } = {}) {
 function wake(age) {
   for (const { since, stop } of running.values()) if (Date.now() - since > age) stop();
   sendNow();
+}
+
+/** Changes what is not being sent right now. Resolves to false when it is too late. */
+export async function amend(key, changes) {
+  const job = jobs.get(key);
+  if (!job || job.state === 'sending') return false;
+  Object.assign(job, changes);
+  await keep(job);
+  tell('change');
+  return true;
 }
 
 /** `asked` tries also when the phone says that it has no signal. */

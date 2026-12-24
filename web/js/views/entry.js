@@ -4,13 +4,16 @@ import { dayAddress } from '../address.js';
 import * as api from '../api.js';
 import * as diary from '../diary.js';
 import { confirmed, fill, h, notice, sheet } from '../dom.js';
-import { mealName, said } from '../format.js';
+import { resize } from '../eating.js';
+import { grams, kcal, mealName, said } from '../format.js';
+import { energyEffect, watched } from '../energy.js';
 import { balance, contents, fatRange, impact, status, title } from '../parts.js';
-import { isSame, portionChoices, portionOf, rememberPortion, scaled } from '../portion.js';
+import { isSame, portionChoices, portionOf, rememberPortion } from '../portion.js';
 import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
 import { fitting, fullVerdict, mealSoFar } from '../verdict.js';
 import { changeWhen } from '../when.js';
+import { reusing } from './reusing.js';
 
 export async function entry({ date, id, session, signal }) {
   const { analyses } = session();
@@ -28,6 +31,7 @@ export async function entry({ date, id, session, signal }) {
     return h('div', {});
   }
   let offline = false;
+  const here = `#/zaznam/${date}/${id}`;
 
   const photo = h('div', { class: 'entry-photo' });
   const top = h('div', {});
@@ -35,8 +39,9 @@ export async function entry({ date, id, session, signal }) {
   const portions = h('div', {});
   const effect = h('div', {});
   const consists = h('div', {});
+  const reuse = h('div', {});
   const again = repeating((request) => analyse(request));
-  const element = h('article', { class: 'entry' }, photo, top, question, portions, effect, consists, again.element,
+  const element = h('article', { class: 'entry' }, photo, top, question, portions, effect, consists, reuse, again.element,
     h('p', { class: 'entry-remove' }, h('button', { type: 'button', class: 'link danger', onclick: () => remove() }, 'Smazat záznam')),
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: dayAddress(date) }, isToday() ? 'Zpět na dnešek' : 'Zpět na den')));
 
@@ -67,13 +72,7 @@ export async function entry({ date, id, session, signal }) {
     await refresh();
   };
 
-  const pick = (factor) => change(async () => {
-    const { items } = portionOf(shown);
-    const { revision, time, meal, title: name, flags } = shown;
-    const fresh = await api.changeEntry(id, { revision, date, time, meal, title: name, flags, portion: factor, items: scaled(items, factor) });
-    rememberPortion(fresh, { items });
-    return fresh;
-  });
+  const pick = (factor) => change(() => resize(shown, factor));
 
   /** A change that leaves the food as it is. */
   const keepingFood = (work) => change(async () => {
@@ -117,22 +116,39 @@ export async function entry({ date, id, session, signal }) {
         h('button', { type: 'button', class: 'link', 'data-focus': 'when', onclick: move }, 'Změnit')),
       diary.isWaiting(shown) && status('waiting', known ? 'Počítá se znovu, zatím platí původní hodnoty.' : 'Čeká se na hodnoty. Můžeš to zavřít, doplní se samy.'),
       analysis?.state === 'failed' && status('missing', `${known ? 'Nový rozbor se nepovedl, platí původní hodnoty.' : 'Bez hodnot.'} ${analysis.failure.message}`),
+      analysis?.state === 'failed' && !known && h('a', { class: 'button', href: `${here}/upravit` }, 'Zapsat hodnoty ručně'),
       shown.verdict && fullVerdict(shown),
       shown.verdict && mealSoFar(shown.verdict, true) && h('p', { class: 'hint' }, mealSoFar(shown.verdict, true)));
-    fill(effect, known && day.diet && effectOnDay());
+    fill(effect, known && day.diet && effectOnDay(), known && energyOnDay());
   };
 
   const effectOnDay = () => {
     const { over, text, bound } = balance(day.diet);
     const rest = over
       ? `${isToday() ? 'dnes jsi' : 'ten den je to'} ${bound}${text} přes limit`
-      : `${isToday() ? 'pak dnes zbývá' : 'pak ten den zbývalo'} ${bound}${text}`;
+      : `${isToday() ? 'pak dnes zbývá' : date > session().today ? 'pak ten den zbývá' : 'pak ten den zbývalo'} ${bound}${text}`;
     return impact(day.diet, shown.totals.fat_high, `Tímhle ${fatRange(shown.totals, day.diet.limits)} tuku, ${rest}.`);
   };
+  const energyOnDay = () => {
+    const energy = watched(day);
+    return energy && energyEffect(shown.totals, energy, { eaten: true, today: isToday() });
+  };
+
+  const settleLabel = async (save) => {
+    await keepingFood(async () => (await api.settleLabel(id, { revision: shown.revision, save })).entry);
+    if (save) notice('Uloženo mezi vlastní potraviny.');
+  };
+  /** A product whose package the server has read. */
+  const label = ({ name, per_100: values }) => h('section', { class: 'question' },
+    h('h2', {}, `Uložit ${name} mezi vlastní potraviny?`),
+    h('p', {}, `Podle obalu má ve 100\u00a0g ${grams(values.fat_high ?? values.fat)} tuku a ${kcal(values.kcal)}.`),
+    h('div', { class: 'choices' },
+      h('button', { type: 'button', onclick: () => settleLabel(true) }, 'Uložit'),
+      h('button', { type: 'button', class: 'link', onclick: () => settleLabel(false) }, 'Neukládat')));
 
   const drawQuestion = () => {
     const asked = !diary.isWaiting(shown) && analyses.available && shown.analysis?.question;
-    fill(question, asked && h('section', { class: 'question' },
+    fill(question, shown.label && !diary.isWaiting(shown) && label(shown.label), asked && h('section', { class: 'question' },
       h('h2', {}, asked.text),
       h('div', { class: 'choices' },
         asked.options.map((answer) => h('button', { type: 'button', onclick: () => analyse({ answer }) }, answer)),
@@ -155,7 +171,8 @@ export async function entry({ date, id, session, signal }) {
   };
 
   const drawContents = () => fill(consists, shown.items.length > 0 && contents(shown, day.diet?.limits,
-    [shown.confidence === 'low' ? 'Tenhle odhad je hodně nejistý.' : 'Hodnoty jsou odhad.', day.diet && 'Do limitu se počítá vyšší číslo.'].filter(Boolean).join(' ')));
+    [shown.confidence === 'low' ? 'Tenhle odhad je hodně nejistý.' : 'Hodnoty jsou odhad.', day.diet && 'Do limitu se počítá vyšší číslo.'].filter(Boolean).join(' '),
+    diary.isWaiting(shown) ? null : `${here}/upravit`));
 
   const drawAgain = () => {
     const { analysis } = shown;
@@ -163,6 +180,8 @@ export async function entry({ date, id, session, signal }) {
     again.update(possible ? analysis : null);
   };
 
+  /** Stays the same one, so that what it says about a copy does not vanish. */
+  let reuseSection = null;
   const draw = () => {
     const picture = shown.analysis?.photo;
     const address = picture && api.photoAddress(picture, picture.large ? 'large' : 'small');
@@ -175,6 +194,7 @@ export async function entry({ date, id, session, signal }) {
     drawQuestion();
     drawPortions();
     drawContents();
+    fill(reuse, shown.items.length > 0 && (reuseSection ??= reusing(() => shown, () => title(shown))));
     drawAgain();
   };
 

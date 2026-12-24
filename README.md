@@ -21,9 +21,14 @@ fungují i na počítači. Na iPhonu je jde ze Safari přidat na plochu: Sdílet
 Přidat na plochu. Pak se otevírají na celou obrazovku.
 
 - **Den:** nahoře kolik tuku dnes zbývá, pod tím energie, posledních 28 dní
-  a jídla od nejnovějšího. Bez diety je nahoře energie.
+  a jídla od nejnovějšího. Bez diety je nahoře energie. S cílem zhubnout je hned
+  pod tukem, kolik energie ještě zbývá.
 - **Zápis:** Vyfotit, případně poznámka, Zapsat. Fotka z galerie nebo jen text
   jsou pod tlačítkem Jinak. Fotka se zmenší už v telefonu.
+- **Znovu:** pod Jinak jsou jídla, která se v tuhle dobu jedí nejčastěji. Jedno
+  klepnutí je zapíše bez modelu, porci jde změnit a zápis vrátit. Z jídla
+  v deníku jde udělat vlastní jídlo, zkopírovat ho na jiné dny nebo si nechat
+  zbytek na zítra. Jídlo jde složit i ručně, také z vlastních potravin.
 - **Můžu tohle?:** fotka jídla nebo jídelního lístku, případně text. Odpověď
   začíná slovem V pohodě, Opatrně nebo Radši ne, pak kolik tuku to je, kolik ho
   dnes zbude a jaká část porce se vejde. U lístku jsou jídla od nejvhodnějšího.
@@ -33,8 +38,17 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
   dokud ho server nepotvrdí, a odešle se samo, jakmile to jde a aplikace je
   otevřená. Dvakrát se nezapíše.
 - **Jídlo:** z čeho se skládá, co udělalo s dneškem, porce ½, 1, 1½ nebo 2,
-  doplňující otázka, důkladnější rozbor, změna času a smazání.
-- **Nastavení:** dieta s limity, délka ruky, heslo, odhlášení.
+  doplňující otázka, důkladnější rozbor, úprava položek, změna času a smazání.
+- **Přehled:** týden a měsíc tuku a energie po dnech, bilance celých dní, odkud
+  byl tuk, váha s vyhlazenou čarou. Odhad, kdy bude cílová váha, je schválně
+  široký a ukáže se až po šesti týdnech vážení. Váha se zapisuje tady nebo pod
+  Jinak.
+- **Nastavení:** dieta s limity, cíl (zhubnout, držet, přibrat) s tempem 0,25 nebo
+  0,5 kg týdně a ručními hodnotami, délka ruky, export do CSV a JSON, heslo,
+  odhlášení. Správce tu přidává účty, nastavuje nové heslo a blokuje. Účet se
+  nedá smazat, jen zablokovat.
+- **Nová verze:** načte se sama při otevření, dokud člověk na nic nesáhne. Jinak
+  o ní řekne řádek na obrazovce dne.
 
 Otevírání bez signálu potřebuje HTTPS (nebo `localhost`), jinak to prohlížeč
 nedovolí.

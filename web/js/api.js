@@ -3,9 +3,11 @@
 
 export class ApiError extends Error {
   /** `status` is 0 when no answer came at all. */
-  constructor(message, status = 0) {
+  constructor(message, status = 0, code = null) {
     super(message);
     this.status = status;
+    /** Names a refusal that the page can do something about. */
+    this.code = code;
   }
 
   get unreachable() {
@@ -33,8 +35,11 @@ let owner = null;
 /** From now on requests are for this user, and answers for another one are thrown away. */
 export const actFor = (user) => { owner = user; };
 
-/** `cancel` is a signal that gives the request up, `anybody` is for those that do not belong to a user. */
-async function call(method, path, body, { patience = PATIENCE_MS, cancel = null, anybody = false } = {}) {
+/**
+ * `cancel` is a signal that gives the request up, `anybody` is for those that
+ * do not belong to a user, `asFile` gives the answer as a File.
+ */
+async function call(method, path, body, { patience = PATIENCE_MS, cancel = null, anybody = false, asFile = false } = {}) {
   const json = body !== undefined && !(body instanceof Blob);
   const whose = owner;
   // One controller held right here: Safari may lose signals made by
@@ -53,7 +58,7 @@ async function call(method, path, body, { patience = PATIENCE_MS, cancel = null,
       body: json ? JSON.stringify(body) : body,
       signal: ending.signal,
     });
-    data = await response.text();
+    data = await (asFile && response.ok ? response.blob() : response.text());
   } catch {
     throw new ApiError('Server neodpovídá. Zkontroluj připojení.');
   } finally {
@@ -63,6 +68,10 @@ async function call(method, path, body, { patience = PATIENCE_MS, cancel = null,
   // The login may have changed while the answer was on its way.
   if (owner !== whose && !anybody) throw new OtherUser('Mezitím se přihlásil někdo jiný.', 401);
   if (response.status === 204) return null;
+  if (data instanceof Blob) {
+    const name = /filename="([^"]+)/.exec(response.headers.get('Content-Disposition') ?? '')?.[1];
+    return new File([data], name ?? 'jidelnicek', { type: data.type.replace(/;.*/, '') });
+  }
   try {
     data = JSON.parse(data);
   } catch {
@@ -73,7 +82,7 @@ async function call(method, path, body, { patience = PATIENCE_MS, cancel = null,
   if (response.ok) return data;
   if (data?.code === 'other_user') throw new OtherUser(data.message, response.status);
   const message = data?.message ?? `Server požadavek odmítl (${response.status}).`;
-  throw new (ERRORS[response.status] ?? ApiError)(message, response.status);
+  throw new (ERRORS[response.status] ?? ApiError)(message, response.status, data?.code ?? null);
 }
 
 export const session = () => call('GET', '/session', undefined, { anybody: true });
@@ -82,11 +91,24 @@ export const logIn = (name, password) => call('POST', '/login', { name, password
 export const logOut = () => call('POST', '/logout');
 export const changePassword = (old, password) => call('PUT', '/password', { old, new: password });
 
+/** Accounts, for an administrator. */
+export const accounts = () => call('GET', '/users');
+export const addAccount = (name, password, role) => call('POST', '/users', { name, password, role });
+export const changeAccount = (id, content) => call('PUT', `/users/${id}`, content);
+export const resetPassword = (id, password) => call('PUT', `/users/${id}/password`, { password });
+
 export const profile = () => call('GET', '/profile');
 export const saveProfile = (revision, profile) => call('PUT', '/profile', { revision, profile });
 
 export const day = (date) => call('GET', `/days/${date}`);
 export const statistics = (from, to) => call('GET', `/statistics?from=${from}&to=${to}`);
+/** The balance of seven days up to this one. */
+export const week = (date) => call('GET', `/weeks/${date}`);
+
+export const weights = (from, to) => call('GET', `/weights/trend?from=${from}&to=${to}`);
+/** Refused with the code "unusual_weight" until it is `sure`. */
+export const saveWeight = (date, kg, sure) => call('PUT', `/weights/${date}`, { kg, sure });
+export const removeWeight = (date) => call('DELETE', `/weights/${date}`);
 
 /** `meta` with its `key` makes a repetition safe; both pictures or none. */
 function upload(path, meta, small, large, cancel) {
@@ -103,6 +125,11 @@ export const removeEntry = (id, cancel) => call('DELETE', `/entries/${id}`, unde
 /** Takes back whatever the request with this key made, or would still make. */
 export const removeMade = (key, cancel) => call('DELETE', `/keys/${key}`, undefined, { cancel });
 export const analyseAgain = (id, request) => call('POST', `/entries/${id}/analyse`, request);
+/** The same food at another time; a `key` makes a repetition safe. */
+export const copyEntry = (id, request, cancel) => call('POST', `/entries/${id}/copy`, request, { cancel });
+export const copyToDays = (id, request) => call('POST', `/entries/${id}/copies`, request);
+/** What was read from a package: `save` keeps it as an own food. */
+export const settleLabel = (id, request) => call('POST', `/entries/${id}/label`, request);
 export const skipQuestion = (id, revision) => call('POST', `/entries/${id}/skip-question`, { revision });
 
 /** "May I eat this?" */
@@ -114,5 +141,21 @@ export const removeQuestion = (id) => call('DELETE', `/queries/${id}`);
 export const askAgain = (id, request) => call('POST', `/queries/${id}/analyse`, request);
 /** Writes a dish into the diary; a `key` makes a repetition safe. */
 export const eatDish = (id, position, request, cancel) => call('POST', `/queries/${id}/dishes/${position}/eat`, request, { cancel });
+
+/** What is eaten again and again. */
+export const recent = () => call('GET', '/recent');
+export const meals = () => call('GET', '/meals');
+/** `content` is {key, entry_id, title}. */
+export const saveMeal = (content) => call('POST', '/meals', content);
+export const changeMeal = (id, content) => call('PUT', `/meals/${id}`, content);
+export const removeMeal = (id) => call('DELETE', `/meals/${id}`);
+export const eatMeal = (id, request, cancel) => call('POST', `/meals/${id}/eat`, request, { cancel });
+export const foods = () => call('GET', '/foods');
+export const addFood = (content) => call('POST', '/foods', content);
+export const changeFood = (id, content) => call('PUT', `/foods/${id}`, content);
+export const removeFood = (id) => call('DELETE', `/foods/${id}`);
+
+/** A file with everything written in these days; `format` is csv or json. */
+export const exported = (format, from, to) => call('GET', `/export/${format}?from=${from}&to=${to}`, undefined, { patience: UPLOAD_PATIENCE_MS, asFile: true });
 
 export const photoAddress = ({ id, version }, size) => `/api/photos/${id}/${size}/${version}`;

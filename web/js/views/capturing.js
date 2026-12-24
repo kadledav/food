@@ -4,6 +4,13 @@
 import { dayAddress, shownDay } from '../address.js';
 import { capturePhoto, captureText, finishDraft, pickPhoto } from '../capture.js';
 import { h, icon, sheet } from '../dom.js';
+import { now } from '../format.js';
+import { likely } from '../repertoire.js';
+import { askWeight } from '../weight.js';
+import { againRow } from './again.js';
+
+/** How many of the usual meals are one tap away; more would push the rest off the screen. */
+const OFFERED = 3;
 
 function follow(taken) {
   if (taken?.kind === 'question') location.hash = `#/dotaz/${taken.key}`;
@@ -15,27 +22,38 @@ function follow(taken) {
 
 export const continueDraft = () => finishDraft().then(follow);
 
-export function capturing(date) {
+/** `analyses`: is there a model that would look at a photo? */
+export function capturing(date, analyses) {
   const photo = (kind, camera) => () => {
     // The picker may never answer, so the button must not wait for it.
     pickPhoto({ camera }).then((file) => capturePhoto(file, { kind, date, camera })).then(follow);
   };
   const text = (kind) => { captureText({ kind, date }).then(follow); };
 
-  const others = () => sheet('Jinak', (close) => {
+  const others = () => sheet(analyses ? 'Jinak' : 'Zapsat jídlo', (close) => {
     const ways = (kind, title) => h('section', { class: 'ways' },
       h('h3', { id: `ways-${kind}` }, title),
       h('div', { class: 'actions', role: 'group', 'aria-labelledby': `ways-${kind}` },
         h('button', { type: 'button', onclick: () => { close(); photo(kind, false)(); } }, icon('gallery'), 'Galerie'),
         h('button', { type: 'button', onclick: () => { close(); text(kind); } }, icon('write'), 'Napsat')));
+    const usual = likely(now().time).slice(0, OFFERED);
     return [
-      ways('meal', 'Zapsat jídlo'),
-      ways('question', 'Můžu tohle?'),
-      h('a', { class: 'ways-history', href: '#/dotazy' }, 'Minulé dotazy'),
+      h('section', { class: 'ways' },
+        h('h3', { id: 'ways-again' }, 'Znovu'),
+        usual.length > 0 && h('ul', { class: 'again-list', 'aria-labelledby': 'ways-again' }, usual.map((meal) => h('li', {}, againRow(meal, date, close)))),
+        h('div', { class: 'actions' },
+          h('a', { class: 'button', href: `#/znovu/${date}` }, usual.length > 0 ? 'Všechna jídla' : 'Co jím často'),
+          h('a', { class: 'button', href: `#/novy/${date}` }, 'Zapsat ručně'))),
+      analyses && ways('meal', 'Nové jídlo'),
+      analyses && ways('question', 'Můžu tohle?'),
+      h('div', { class: 'ways-more' },
+        h('button', { type: 'button', class: 'link', onclick: () => { close(); return askWeight(); } }, 'Zapsat váhu'),
+        analyses && h('a', { class: 'button link', href: '#/dotazy' }, 'Minulé dotazy')),
       h('button', { type: 'button', onclick: close }, 'Zavřít'),
-    ];
+    ].filter(Boolean);
   });
 
+  if (!analyses) return h('div', { class: 'bar' }, h('button', { type: 'button', class: 'button', onclick: others }, icon('write'), 'Zapsat jídlo'));
   return h('div', { class: 'bar capture-bar', role: 'group', 'aria-label': 'Zapsat jídlo nebo se zeptat' },
     h('button', { type: 'button', class: 'primary', onclick: photo('meal', true) }, icon('camera'), 'Vyfotit'),
     h('button', { type: 'button', class: 'ask', onclick: photo('question', true) }, icon('ask'), 'Můžu tohle?'),

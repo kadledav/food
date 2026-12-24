@@ -6,23 +6,42 @@ import * as diary from './diary.js';
 import { closeSheets, h, notice } from './dom.js';
 import { portionName, isSame } from './portion.js';
 import { now } from './format.js';
+import * as person from './person.js';
 import * as questions from './questions.js';
 import { queue, startSending, stopSending } from './queue.js';
+import * as repertoire from './repertoire.js';
 import { firstAccount, login } from './views/account.js';
+import { accounts } from './views/accounts.js';
+import { again } from './views/again.js';
 import { day } from './views/day.js';
 import { firstChoice } from './views/diet.js';
+import { editEntry, editMeal, newEntry } from './views/editor.js';
 import { entry } from './views/entry.js';
+import { food, foods } from './views/foods.js';
+import { goal } from './views/goal.js';
 import { history as pastQuestions } from './views/history.js';
+import { overview } from './views/overview.js';
 import { question } from './views/question.js';
 import { settings } from './views/settings.js';
+import { watchVersions } from './version.js';
 import { watchBar } from './viewport.js';
+import { forgetWritten } from './written.js';
 
 const ROUTES = [
   [/^den\/(\d{4}-\d\d-\d\d)$/, ([date], context) => day({ date, ...context })],
   [/^zaznam\/(\d{4}-\d\d-\d\d)\/(\d+)$/, ([date, id], context) => entry({ date, id: Number(id), ...context })],
+  [/^zaznam\/(\d{4}-\d\d-\d\d)\/(\d+)\/upravit$/, ([date, id], context) => editEntry({ date, id: Number(id), ...context })],
+  [/^novy\/(\d{4}-\d\d-\d\d)$/, ([date], context) => newEntry({ date, ...context })],
+  [/^znovu(?:\/(\d{4}-\d\d-\d\d))?$/, ([date], context) => again({ date: date ?? session.today, ...context })],
+  [/^moje\/(\d+)$/, ([id], context) => editMeal({ id: Number(id), ...context })],
+  [/^potraviny$/, () => foods()],
+  [/^potraviny\/(nova|\d+)$/, ([id], context) => food({ id: id === 'nova' ? null : Number(id), ...context })],
   [/^dotaz\/([\w-]+)$/, ([name], context) => question({ name, ...context })],
   [/^dotazy$/, (_, context) => pastQuestions(context)],
-  [/^nastaveni$/, (_, context) => settings({ user: session.user, leave, guard: (ask) => { mayLeave = ask; }, ...context })],
+  [/^prehled$/, (_, context) => overview(context)],
+  [/^cil$/, (_, context) => goal(context)],
+  [/^ucty$/, (_, context) => accounts(context)],
+  [/^nastaveni$/, (_, context) => settings({ user: session.user, leave, ...context })],
   [/^/, (_, context) => day({ date: session.today, ...context })],
 ];
 
@@ -90,9 +109,9 @@ function route() {
   turnDay();
   const where = address();
   // Only lists are long; an entry and an answer always start at the top.
-  if (/^(zaznam|dotaz)\//.test(where)) scrolled.delete(where);
+  if (/^(zaznam|dotaz|novy|moje|potraviny)\//.test(where)) scrolled.delete(where);
   const [pattern, view] = ROUTES.find(([one]) => one.test(where));
-  return show((signal) => view(where.match(pattern).slice(1), { session: () => session, signal }), where);
+  return show((signal) => view(where.match(pattern).slice(1), { session: () => session, signal, guard: (ask) => { mayLeave = ask; } }), where);
 }
 
 /** The address has changed: by a link, or by the way back of the browser. */
@@ -113,6 +132,9 @@ async function moved() {
 function forgetPerson() {
   diary.forget();
   questions.forget();
+  person.forget();
+  repertoire.forget();
+  forgetWritten();
   forgetOthers();
 }
 
@@ -152,7 +174,7 @@ async function follow(state) {
 
 /** Once for each account: shall the app watch the fat? True while it asks. */
 async function chooseDiet() {
-  const stored = await api.profile();
+  const stored = await person.loadPerson();
   if (stored.revision > 0) {
     remember('chosen', true);
     return false;
@@ -212,6 +234,8 @@ function start() {
   use({ ...last, today: now().date });
   diary.recall();
   questions.recall();
+  person.recall();
+  repertoire.recall();
   startSending(last.user.id);
   // First the screen, so that a failed check finds something already shown.
   route().then(check);
@@ -260,19 +284,5 @@ addEventListener('unhandledrejection', (event) => {
   else notice(problem.message);
 });
 
-/** A new version of the app takes over when nothing is being written. */
-async function watchVersions() {
-  if (!('serviceWorker' in navigator)) return;
-  const updated = navigator.serviceWorker.controller !== null;
-  let fresh = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { fresh = updated; });
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      if (fresh && !document.querySelector('dialog[open], input:focus, textarea:focus')) location.reload();
-    } else navigator.serviceWorker.getRegistration().then((found) => found?.update()).catch(() => {});
-  });
-  await navigator.serviceWorker.register('/sw.js').catch(() => {});
-}
-
 start();
-watchVersions();
+watchVersions(() => mayLeave !== null);

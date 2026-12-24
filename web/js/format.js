@@ -10,6 +10,7 @@ export const kcal = (value) => `${whole.format(value)}${NBSP}kcal`;
 // What was eaten is an estimate, so it is shown in whole grams. A limit is a
 // chosen number and keeps its decimals. Sums are made of exact values.
 
+export const kilograms = (value) => `${decimal.format(value)}${NBSP}kg`;
 /** Whole grams that stay on the side of the limit where the value is. */
 function rounded(value, limit) {
   const near = Math.round(value);
@@ -67,7 +68,10 @@ export const unsentWords = ({ meals, questions }) => [
 ].filter(Boolean).join(' a ');
 
 /** What a person typed: "27,5" as well as "27.5". NaN when it is no number. */
-export const parsed = (text) => (text.trim() === '' ? NaN : Number(text.trim().replace(',', '.')));
+export const parsed = (text) => (text.trim() === '' ? NaN : Number(text.replace(/\s/g, '').replace(',', '.')));
+const ungrouped = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 1, useGrouping: false });
+/** A number as it would be typed. */
+export const typed = (value) => ungrouped.format(value);
 
 /** Days travel as "2026-12-23"; UTC keeps them from shifting. */
 const parse = (iso) => new Date(`${iso}T00:00:00Z`);
@@ -78,7 +82,11 @@ const part = (options) => {
 export const shortWeekday = part({ weekday: 'short' });
 /** "23. 12.", with the year when it is another one. */
 export const shortDay = (iso) => part({ day: 'numeric', month: 'numeric', ...(iso.slice(0, 4) !== now().date.slice(0, 4) && { year: 'numeric' }) })(iso);
+/** Monday is 1, Sunday 7. */
+export const weekdayNumber = (iso) => parse(iso).getUTCDay() || 7;
 export const dayOfMonth = (iso) => String(parse(iso).getUTCDate());
+/** "květen 2026" */
+export const monthName = part({ month: 'long', year: 'numeric' });
 const thisYear = part({ weekday: 'long', day: 'numeric', month: 'long' });
 const anyYear = part({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 /** "středa 23. prosince", with the year when it is another one. */
@@ -93,6 +101,7 @@ export function addDays(iso, days) {
 export function dayName(iso, today) {
   if (iso === today) return 'Dnes';
   if (iso === addDays(today, -1)) return 'Včera';
+  if (iso === addDays(today, 1)) return 'Zítra';
   const text = longDay(iso);
   return text[0].toUpperCase() + text.slice(1);
 }
@@ -101,6 +110,7 @@ export function dayName(iso, today) {
 export function onDay(iso, today) {
   if (iso === today) return 'na dnešek';
   if (iso === addDays(today, -1)) return 'na včerejšek';
+  if (iso === addDays(today, 1)) return 'na zítřek';
   // Středa, sobota and neděle change after "na", the others do not.
   return `na${NBSP}${longDay(iso).replace(/^(střed|sobot)a/, '$1u').replace(/^neděle/, 'neděli')}`;
 }

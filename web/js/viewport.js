@@ -36,8 +36,16 @@ function settle() {
  * How much of the page the bar at the bottom covers, so that the end of the
  * page can be scrolled above it whatever its content and the size of the text.
  */
-const tellBar = (bar) => document.documentElement.style.setProperty('--bar', `${bar?.offsetHeight ?? 0}px`);
-const covering = new ResizeObserver(([{ target }]) => { if (target.isConnected) tellBar(target); });
+/** With large text a bar would hide too much; then it keeps only the needful. */
+const MOST_COVERED = 0.36;
+function tellBar(bar) {
+  // Measured with everything in it, so that it does not flicker between the two.
+  bar?.classList.remove('tight');
+  bar?.classList.toggle('tight', bar.offsetHeight > innerHeight * MOST_COVERED);
+  document.documentElement.style.setProperty('--bar', `${bar?.offsetHeight ?? 0}px`);
+}
+/** In the next frame: a bar that changes while it is being measured is an error of the page. */
+const covering = new ResizeObserver(([{ target }]) => requestAnimationFrame(() => { if (target.isConnected) tellBar(target); }));
 /** `bar` is the one of the shown screen, null without any. */
 export function watchBar(bar) {
   covering.disconnect();

@@ -19,7 +19,7 @@ const USUAL = [
   ['04:00', 'breakfast', '08:00'],
   ['00:00', 'late_snack', '21:30'],
 ];
-const kindAt = (time) => USUAL.find(([from]) => time >= from)[1];
+export const kindAt = (time) => USUAL.find(([from]) => time >= from)[1];
 const timeOf = (meal) => USUAL.find(([, kind]) => kind === meal)[2];
 
 /**
@@ -27,7 +27,9 @@ const timeOf = (meal) => USUAL.find(([, kind]) => kind === meal)[2];
  * follows the time until the person chooses it.
  */
 function whenFields({ date, time = '', meal = '' }) {
-  const day = h('input', { type: 'date', id: 'when-date', value: date, required: true, min: '2000-01-01', max: now().date });
+  // Only what was put aside for tomorrow stands on a day to come.
+  const latest = () => (date > now().date ? date : now().date);
+  const day = h('input', { type: 'date', id: 'when-date', value: date, required: true, min: '2000-01-01', max: latest() });
   const clock = h('input', { type: 'time', id: 'when-time', value: time });
   const undecided = h('option', { value: '' }, 'Vyber, nebo zadej čas');
   const kind = h('select', { id: 'when-meal' }, undecided, MEALS.map(([key, label]) => h('option', { value: key }, label)));
@@ -46,7 +48,7 @@ function whenFields({ date, time = '', meal = '' }) {
     undecided.hidden = chosenKind;
   });
   // The day may have changed since the fields were drawn.
-  day.addEventListener('focus', () => { day.max = now().date; });
+  day.addEventListener('focus', () => { day.max = latest(); });
 
   // Some browsers add seconds.
   const state = () => ({ date: day.value, time: clock.value.slice(0, 5), meal: kind.value });
@@ -55,7 +57,7 @@ function whenFields({ date, time = '', meal = '' }) {
     state,
     read: () => {
       const { date: chosen, time: at, meal: what } = state();
-      if (chosen > now().date) throw new ApiError('Budoucí den zapsat nejde.', 422);
+      if (chosen > latest()) throw new ApiError('Budoucí den zapsat nejde.', 422);
       if (!what) throw new ApiError('Vyber, které jídlo to bylo, nebo zadej čas.', 422);
       return { date: chosen, time: at || timeOf(what), meal: what };
     },

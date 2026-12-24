@@ -3,7 +3,7 @@
 
 import { ApiError } from './api.js';
 import { confirmed, fill, h, notice, sheet } from './dom.js';
-import { addDays, clock, now, onDay, said, shortDay } from './format.js';
+import { addDays, clock, momentOf, now, onDay, said, shortDay } from './format.js';
 import { reduced } from './picture.js';
 import { dropDraft, keepDraft, leftDraft, send } from './queue.js';
 import { takenAt } from './taken.js';
@@ -66,8 +66,11 @@ export const captureText = ({ kind, date }) => capture({ kind, way: 'text', mome
 export async function finishDraft() {
   const draft = await leftDraft();
   if (!draft || document.querySelector('dialog[open]')) return null;
-  const { kind, moment, small } = draft;
-  return capture({ kind, way: small ? 'photo' : 'text', moment: moment.date ? moment : now(), draft });
+  const { kind, moment, small, created } = draft;
+  // Version 0.1.0 kept only the day. The photo was taken when the draft was made.
+  const began = momentOf(created);
+  const known = !moment.date ? now() : !moment.time && !moment.meal && moment.date === began.date ? began : moment;
+  return capture({ kind, way: small ? 'photo' : 'text', moment: known, draft });
 }
 
 /** The present is known; at what time something was eaten on another day is not. */
