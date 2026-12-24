@@ -2,6 +2,7 @@
 // that wait for the server, and own foods. With them it can be written down
 // without a signal.
 
+import { remember, remembered } from './device.js';
 import { queue, revise, send, unsent } from './queue.js';
 import { lastAmount, learnFood, ownFoods } from './repertoire.js';
 import { forgetTable, tableState } from './tables.js';
@@ -33,6 +34,11 @@ function known(barcode, about) {
   const food = ownFoods().find(({ codes }) => codes?.includes(barcode));
   return food ? { ...food, food } : null;
 }
+
+/** So many names of products that were looked up here are kept. */
+const NAMES = 100;
+/** By what the person can tell it from others, null when this phone has not seen it yet. */
+export const nameOf = (barcode) => known(barcode)?.name ?? remembered('products')?.find(([code]) => code === barcode)?.[1] ?? null;
 
 /** So much of a product with its values, from those in 100: the ones of another amount are rounded already. */
 export function itemOf({ name, unit, source, code, per_100: values }, amount) {
@@ -105,4 +111,7 @@ export async function savePackage(barcode, { stored, content }) {
   return { job: await settled(key), safe };
 }
 
-queue.addEventListener('sent', ({ detail: { job, result } }) => { if (job.kind === 'food') learnFood(result); });
+queue.addEventListener('sent', ({ detail: { job, result } }) => {
+  if (job.kind === 'food') learnFood(result);
+  if (job.kind === 'scan' && result.product?.name) remember('products', [[job.barcode, result.product.name], ...(remembered('products') ?? []).filter(([code]) => code !== job.barcode)].slice(0, NAMES));
+});

@@ -3,7 +3,7 @@
 import * as api from '../api.js';
 import * as diary from '../diary.js';
 import { announce, confirmed as asks, fill, h, icon, notice } from '../dom.js';
-import { brief, gramsLeft, kcal, momentOf, now, said, tied } from '../format.js';
+import { brief, gramsLeft, kcal, momentOf, named, now, said, tied } from '../format.js';
 import { energyEffect, watched } from '../energy.js';
 import { holds, isStuck, noJudgement, watchHolding } from '../holding.js';
 import { askPortion, balance, contents, fatRange, impact, mostFat, questionTitle, status, thumbnail } from '../parts.js';
@@ -113,7 +113,7 @@ export async function question({ name, session, signal }) {
       return;
     }
     if (!recent.has(dish.position)
-      && !await asks('Smazat z jídelníčku?', `${dish.title} zmizí ze zapsaných jídel. Dotaz zůstane.`, 'Smazat', 'Nechat')) return;
+      && !await asks('Smazat z jídelníčku?', `Jídlo ${named(dish.title)} zmizí ze zapsaných. Dotaz zůstane.`, 'Smazat', 'Nechat')) return;
     if (!isEaten(dish)) return;
     await takeBack({ id: dish.entry_id }, { kind: 'dish', question: { id }, dish: { position: dish.position, title: dish.title, verdict: dish.whole ?? null } });
   };

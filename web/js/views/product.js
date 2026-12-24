@@ -265,7 +265,7 @@ export async function product({ key, session, signal }) {
   const drawVerdict = (known) => {
     const height = verdict.offsetHeight;
     const { product: { doubts }, verdict: judged, diet, energy } = known;
-    const warning = unsaved() || (doubts.length > 0 && h('div', { class: 'doubts' },
+    const warning = unsaved() || (doubts.length > 0 && !known.unchecked && h('div', { class: 'doubts' },
       doubts.map(({ message }) => h('p', {}, tied(message))),
       h('a', { class: 'button', href: packageAddress(key) }, 'Opravit podle obalu')));
     verdict.style.minHeight = '';

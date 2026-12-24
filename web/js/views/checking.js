@@ -2,7 +2,7 @@
 // package before it is remembered.
 
 import { fill, h } from '../dom.js';
-import { inHundred, kcal, number } from '../format.js';
+import { inHundred, kcal, number, tied } from '../format.js';
 
 const ROWS = [
   ['Energie', 'kcal'], ['Tuky', 'fat'], ['z toho nasycené', 'saturated_fat', true], ['Sacharidy', 'carbs'], ['z toho cukry', 'sugars', true],
@@ -21,14 +21,15 @@ export function tableOfValues({ per_100: values, unit, missing }) {
 export function checking({ href }) {
   const name = h('input', { id: 'checked-name', maxlength: 100, autocomplete: 'off', enterkeyhint: 'done' });
   const naming = h('div', { class: 'field', hidden: true }, h('label', { for: name.id }, 'Jak se to jmenuje?'), name);
-  const values = h('div', {});
+  const values = h('div', { class: 'checked-values' });
   return {
     element: h('section', { class: 'checking', hidden: true },
       h('div', { class: 'heading' }, h('h2', {}, 'Sedí to s\u00a0obalem?'), h('a', { class: 'button link', href }, 'Opravit')),
       naming, values),
     draw(product) {
       naming.hidden = Boolean(product.name);
-      fill(values, tableOfValues(product));
+      // What may be wrong is read before the values, not after the button.
+      fill(values, product.doubts.length > 0 && h('div', { class: 'doubts' }, product.doubts.map(({ message }) => h('p', {}, tied(message)))), tableOfValues(product));
     },
     /** The name of the product, null when the person has not said it yet: then they are led to it. */
     nameOf(product) {

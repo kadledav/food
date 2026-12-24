@@ -2,7 +2,7 @@
 
 import { ApiError } from '../api.js';
 import { confirmed, fill, h, icon, notice } from '../dom.js';
-import { momentOf, said } from '../format.js';
+import { momentOf, named, said } from '../format.js';
 import { questionTitle, status, thumbnail } from '../parts.js';
 import * as questions from '../questions.js';
 import { refreshing } from '../refresh.js';
@@ -16,7 +16,7 @@ export async function history({ session, signal }) {
     draw();
   };
   const remove = async (question) => {
-    if (!await confirmed('Smazat dotaz?', `${questionTitle(question)} zmizí${question.analysis.photo ? ' i s fotkou' : ''}. Co je zapsané v jídelníčku, zůstane.`, 'Smazat', 'Nechat')) return;
+    if (!await confirmed('Smazat dotaz?', `${question.dishes.length === 1 ? `Dotaz na ${named(question.dishes[0].title)}` : questionTitle(question)} zmizí${question.analysis.photo ? ' i s fotkou' : ''}. Co je zapsané v jídelníčku, zůstane.`, 'Smazat', 'Nechat')) return;
     await questions.remove(question.id);
     draw();
     notice('Dotaz je smazaný.');

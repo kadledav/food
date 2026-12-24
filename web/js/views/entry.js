@@ -6,7 +6,7 @@ import * as api from '../api.js';
 import * as diary from '../diary.js';
 import { announce, confirmed, fill, h, notice, sheet } from '../dom.js';
 import { resize, rewrite } from '../eating.js';
-import { grams, inHundred, kcal, mealName, said } from '../format.js';
+import { grams, inHundred, kcal, mealName, named, said } from '../format.js';
 import { energyEffect, watched } from '../energy.js';
 import { balance, contents, fatRange, impact, isMeasured, status, title } from '../parts.js';
 import { isSame, portionChoices, portionOf, rememberPortion } from '../portion.js';
@@ -116,7 +116,7 @@ export async function entry({ date, id, session, signal }) {
   };
 
   const remove = async () => {
-    if (!await confirmed('Smazat záznam?', `${title(shown)} zmizí z jídelníčku${gonePart()}. Vrátit to nejde.`, 'Smazat', 'Nechat')) return;
+    if (!await confirmed('Smazat záznam?', `Jídlo ${named(title(shown))} zmizí z\u00a0jídelníčku${gonePart()}. Vrátit to nejde.`, 'Smazat', 'Nechat')) return;
     await diary.change(() => api.removeEntry(id).catch(orGone));
     await forgetCorrection(shown);
     // The way back does not lead to what is gone.
@@ -165,7 +165,7 @@ export async function entry({ date, id, session, signal }) {
   };
   /** A product whose package the server has read. */
   const label = ({ name, per_100: values }) => h('section', { class: 'question' },
-    h('h2', {}, `Uložit ${name} mezi vlastní potraviny?`),
+    h('h2', {}, `Uložit výrobek ${named(name)} mezi vlastní potraviny?`),
     h('p', {}, `Podle obalu má ${inHundred(unit)} ${grams(values.fat_high ?? values.fat)} tuku a ${kcal(values.kcal)}.`),
     h('div', { class: 'choices' },
       h('button', { type: 'button', class: 'chip', 'aria-pressed': String(unit === 'ml'), 'data-focus': 'label-unit', onclick: () => { unit = unit === 'ml' ? 'g' : 'ml'; drawQuestion(); } }, 'tabulka je na 100\u00a0ml')),

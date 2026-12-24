@@ -60,6 +60,9 @@ export function likely(time) {
   return all().sort((a, b) => now(b) - now(a) || b.times - a.times || (b.own !== null) - (a.own !== null));
 }
 
+/** The photo of the last meal with this name, null without one. */
+export const photoOf = (title) => known?.recent.find((meal) => plain(meal.title) === plain(title))?.photo ?? null;
+
 export const ownMeal = (id) => known?.meals.find((meal) => meal.id === id) ?? null;
 export const ownFoods = () => known?.foods ?? [];
 /** Puts in a food that was just saved. */
