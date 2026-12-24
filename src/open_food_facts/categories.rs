@@ -8,14 +8,16 @@ use std::ops::RangeInclusive;
 use crate::nutrition::{Flag, Flags};
 
 /// They say nothing about what a product is.
-const VAGUE: [&str; 6] = [
+const VAGUE: [&str; 4] = [
     "en:beverages",
     "en:beverages-and-beverages-preparations",
-    "en:plant-based-foods",
-    "en:plant-based-foods-and-beverages",
     "en:groceries",
     "en:undefined",
 ];
+
+/// Of anything that is made of plants. That says a lot about milk: a drink of
+/// coconuts is none.
+const PLANTS: [&str; 2] = ["en:plant-based-foods", "en:plant-based-foods-and-beverages"];
 
 /// Food that always has the same flags.
 struct Kind {
@@ -23,12 +25,16 @@ struct Kind {
     settling: &'static [&'static str],
     /// Besides them and the vague ones only these may be.
     fitting: &'static [&'static str],
+    /// Is it made of plants?
+    is_plant: bool,
     flag: Option<Flag>,
     /// Fat that such food has in 100: with other fat it is something else.
     fat: RangeInclusive<f64>,
 }
 
-const KINDS: [Kind; 10] = [
+/// No crisps: `fried` is sure, but many are spicy as well, and a settled list
+/// says that nothing else applies.
+const KINDS: [Kind; 9] = [
     // Plain yogurt. Not every yogurt: some are of cream.
     Kind {
         settling: &["en:plain-yogurts", "en:natural-yogurts"],
@@ -45,6 +51,7 @@ const KINDS: [Kind; 10] = [
             "en:whole-milk-yogurts",
             "en:skyrs",
         ],
+        is_plant: false,
         flag: None,
         fat: 0.0..=5.0,
     },
@@ -66,6 +73,7 @@ const KINDS: [Kind; 10] = [
             "en:lactose-free-milk",
             "en:lactose-free-milks",
         ],
+        is_plant: false,
         flag: None,
         fat: 0.0..=5.0,
     },
@@ -105,6 +113,7 @@ const KINDS: [Kind; 10] = [
             "en:grape-juices",
             "en:multifruit-juices",
         ],
+        is_plant: true,
         flag: None,
         fat: 0.0..=0.5,
     },
@@ -140,6 +149,7 @@ const KINDS: [Kind; 10] = [
             "en:raspberries",
             "en:strawberries",
         ],
+        is_plant: true,
         flag: None,
         fat: 0.0..=1.0,
     },
@@ -167,6 +177,7 @@ const KINDS: [Kind; 10] = [
             "en:leaf-vegetables",
             "en:tomatoes-and-their-products",
         ],
+        is_plant: true,
         flag: None,
         fat: 0.0..=1.0,
     },
@@ -190,6 +201,7 @@ const KINDS: [Kind; 10] = [
             "en:indica-rices",
             "en:parboiled-rices",
         ],
+        is_plant: true,
         flag: None,
         fat: 0.0..=4.0,
     },
@@ -207,6 +219,7 @@ const KINDS: [Kind; 10] = [
             "en:cereals-and-their-products",
             "en:flours",
         ],
+        is_plant: true,
         flag: None,
         fat: 0.0..=4.0,
     },
@@ -227,22 +240,9 @@ const KINDS: [Kind; 10] = [
             "en:white-wines",
             "en:sparkling-wines",
         ],
+        is_plant: true,
         flag: Some(Flag::Alcohol),
         fat: 0.0..=0.5,
-    },
-    // Crisps. Those from an oven have less fat.
-    Kind {
-        settling: &["en:crisps", "en:potato-crisps"],
-        fitting: &[
-            "en:snacks",
-            "en:salty-snacks",
-            "en:appetizers",
-            "en:chips-and-fries",
-            "en:cereals-and-potatoes",
-            "en:potatoes",
-        ],
-        flag: Some(Flag::Fried),
-        fat: 20.0..=50.0,
     },
     // Cream.
     Kind {
@@ -257,6 +257,7 @@ const KINDS: [Kind; 10] = [
             "en:liquid-creams",
             "en:uht-creams",
         ],
+        is_plant: false,
         flag: Some(Flag::Cream),
         fat: 8.0..=50.0,
     },
@@ -264,7 +265,8 @@ const KINDS: [Kind; 10] = [
 
 /// Is there any category that says what it is?
 pub fn are_known(tags: &[&str]) -> bool {
-    tags.iter().any(|tag| !VAGUE.contains(tag))
+    tags.iter()
+        .any(|tag| !VAGUE.contains(tag) && !PLANTS.contains(tag))
 }
 
 /// What the alcohol of a product, in percent, says about it.
@@ -294,7 +296,10 @@ pub fn settled_flags(tags: &[&str], fat: Option<f64>, alcohol: Option<f64>) -> O
     let fat = fat?;
     let is_of = |kind: &&Kind| {
         let fits = |tag: &&str| {
-            VAGUE.contains(tag) || kind.settling.contains(tag) || kind.fitting.contains(tag)
+            VAGUE.contains(tag)
+                || kind.is_plant && PLANTS.contains(tag)
+                || kind.settling.contains(tag)
+                || kind.fitting.contains(tag)
         };
         kind.fat.contains(&fat)
             && tags.iter().all(fits)
@@ -328,7 +333,7 @@ mod tests {
 
     #[test]
     fn known_categories_settle_the_flags() {
-        let cases: [(&[&str], f64, Option<Flag>); 9] = [
+        let cases: [(&[&str], f64, Option<Flag>); 8] = [
             (&YOGURT, 3.0, None),
             (&["en:milks", "en:semi-skimmed-milks"], 1.5, None),
             (&["en:beverages", "en:waters"], 0.0, None),
@@ -336,12 +341,22 @@ mod tests {
             (&["en:fresh-fruits", "en:strawberries"], 0.3, None),
             (&["en:fresh-vegetables", "en:tomatoes"], 0.2, None),
             (&["en:rices", "en:basmati-rices"], 0.9, None),
-            (&["en:snacks", "en:crisps"], 33.0, Some(Flag::Fried)),
             (&["en:dairies", "en:creams"], 33.0, Some(Flag::Cream)),
         ];
         for (tags, fat, flag) in cases {
             let flags = Some(flag.into_iter().collect());
             assert_eq!(settled_flags(tags, Some(fat), None), flags, "{tags:?}");
+        }
+        for kind in [
+            "en:apple-juices",
+            "en:fresh-fruits",
+            "en:tomatoes",
+            "en:white-rices",
+            "en:wheat-flours",
+        ] {
+            let tags = [&PLANTS[..], &[kind]].concat();
+            let nothing = Some(Flags::new());
+            assert_eq!(settled_flags(&tags, Some(0.3), None), nothing, "{kind}");
         }
         let beer = ["en:beverages", "en:alcoholic-beverages", "en:beers"];
         let alcohol = Some(Flags::from([Flag::Alcohol]));
@@ -380,7 +395,7 @@ mod tests {
     #[test]
     fn whatever_is_not_known_settles_nothing() {
         let with_crisps = [YOGURT.as_slice(), &["en:crisps"]].concat();
-        let cases: [(&[&str], Option<f64>); 14] = [
+        let cases: [(&[&str], Option<f64>); 17] = [
             (&[], Some(0.0)),
             // Too general.
             (&["en:beverages"], Some(0.0)),
@@ -394,15 +409,20 @@ mod tests {
             (&["en:tomatoes", "en:onions"], Some(0.2)),
             (&["en:beers", "en:non-alcoholic-beers"], Some(0.0)),
             (&["en:beers", "en:non-alcoholic-beverages"], Some(0.0)),
+            // Coconut milk, and a yogurt of soya.
+            (&["en:milks", "en:plant-based-foods"], Some(1.5)),
+            (&["en:plain-yogurts", PLANTS[1]], Some(2.0)),
+            // They may be spicy as well.
+            (&["en:snacks", "en:crisps"], Some(33.0)),
             // The fat is of something else, or unknown.
             (&YOGURT, Some(10.0)),
-            (&["en:crisps"], Some(3.0)),
+            (&["en:creams"], Some(3.0)),
             (&YOGURT, None),
         ];
         for (tags, fat) in cases {
             assert_eq!(settled_flags(tags, fat, None), None, "{tags:?} {fat:?}");
         }
         assert!(!are_known(&["en:beverages"]) && !are_known(&[]));
-        assert!(are_known(&YOGURT));
+        assert!(!are_known(&PLANTS) && are_known(&YOGURT));
     }
 }

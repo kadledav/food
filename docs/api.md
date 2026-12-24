@@ -554,12 +554,13 @@ without a name: who scans the same can tell from `fetched` or the speed that som
   - `last`: the user, the last time: the flags of the latest entry with nothing but this code in it, where
     the user said them (sent as `flags`; what followed from something else or was guessed by the model
     does not count). Show them as chosen ("jako minule") and let them be changed. An empty list is an answer too.
-  - `product`: nobody, but its categories in Open Food Facts settle them: plain yogurt, milk, water, lemonade,
-    fruit juice, fresh fruit and common fresh vegetables, plain rice and flour have none (`[]`), beer and wine
-    have `alcohol`, crisps `fried`, cream `cream`. Only when every category is one that is known to belong to such
-    food, the fat is what it usually has, nothing is missing and there is no doubt (besides `prepared`); anything else stays `null`. Declared alcohol counts more than the
-    category: above 1.2 % `alcohol` is added, from 0.5 to 1.2 %, unclear, or under that in a beer, they stay `null`.
-    Do not ask when they are settled, but let them be changed.
+  - `product`: nobody, but its categories in Open Food Facts settle them: plain yogurt, milk, water, lemonade, fruit
+    juice, fresh fruit and common fresh vegetables, plain rice and flour have none (`[]`), beer and wine have
+    `alcohol`, cream `cream`. Never crisps: they are fried, but maybe spicy too, so it stays `null`. Only when every
+    category is one that is known to belong to such food, the fat is what it usually has, nothing is missing and there
+    is no doubt (besides `prepared`); anything else stays `null`. Declared alcohol counts more than the category:
+    above 1.2 % `alcohol` is added, from 0.5 to 1.2 %, unclear, or under that in a beer, they stay `null`. Do not ask
+    when they are settled, but let them be changed.
   - `null`, and `flags` are `null` as well: nobody, so the best verdict is `careful` with the cause
     `unknown_flags`. Ask "Je v tom něco z tohohle?" and send the answer as `flags` of the entry, `[]` for
     "Nic z toho": the next scan has them.
