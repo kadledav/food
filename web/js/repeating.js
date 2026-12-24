@@ -1,8 +1,9 @@
 // "Zkusit přesněji": asks the model about the same thing once more, with the
 // note changed if need be.
 
+import { ApiError } from './api.js';
 import { fill, h } from './dom.js';
-import { field, form } from './form.js';
+import { field, form, tooLong } from './form.js';
 
 /**
  * `send` gets {precise, note}, without the note when it did not change.
@@ -24,10 +25,11 @@ export function repeating(send, { title = 'Nesedí to?', hint = 'Důkladnější
       return;
     }
     const failed = analysis.state === 'failed';
-    const note = h('textarea', { id: 'again-note', rows: 2, maxlength: longest, enterkeyhint: 'done' });
+    const note = h('textarea', { id: 'again-note', rows: 2, enterkeyhint: 'done' });
     note.value = analysis.note ?? '';
     const submit = () => {
       const text = note.value.trim();
+      if (tooLong(text, longest)) throw new ApiError(tooLong(text, longest), 422);
       return send({ precise: !failed || analysis.precise, ...(text !== (analysis.note ?? '') && { note: text }) });
     };
     fill(element, h('section', {},

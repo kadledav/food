@@ -37,14 +37,14 @@ await test('question asked offline, reload, sent later with the time of asking',
   await page.getByText('Čeká na signál').waitFor();
   await page.reload();
   await page.getByText('Čeká na signál').waitFor();
-  await link('Zpět na dnešek').click();
+  await link('Zpět').click();
   await page.getByText('Čeká na signál').waitFor();
   await context.setOffline(false);
   await page.locator('.meal-question,.meal-best,.meals .verdict').waitFor({ timeout: 40000 });
   await until(async () => assert.equal((await questions()).length, 1));
   await page.locator('.meal-question,.meal-best,.meals .verdict').click();
   await page.locator('.dishes').waitFor();
-  await link('Zpět na dnešek').click();
+  await link('Zpět').click();
   await page.locator('.left').waitFor();
   await sleep(1200);
   assert.equal(await page.locator('.meal-question,.meal-best,.meals .verdict').count(), 0);
@@ -65,7 +65,7 @@ await test('last answers offline, history offline, eating offline and undo of it
   await page.locator('.written').waitFor({ state: 'detached' });
   await eat('porce a půl');
   await page.getByText('až bude signál').waitFor();
-  await link('Zpět na dnešek').click();
+  await link('Zpět').click();
   await page.getByText('Čeká na signál').waitFor();
   await page.goto(network.url + '/#/dotazy');
   await page.getByText('co telefon zná z minula').waitFor();

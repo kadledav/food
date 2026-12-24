@@ -44,7 +44,7 @@ await test('no future day, year shown, any older day, a refused date corrected',
   await page.getByLabel('Čas').fill('12:10');
   await write();
   await noDialog();
-  await page.getByRole('heading', { name: /Středa 5. března 2025/ }).waitFor();
+  await page.getByRole('heading', { name: /Středa 5\. 3\. 2025/ }).waitFor();
   await page.locator('a.meal').waitFor();
   assert.equal((await entries('2025-03-05')).length, 1);
   await fresh();

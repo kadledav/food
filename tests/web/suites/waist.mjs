@@ -111,7 +111,7 @@ await test('another phone wrote meanwhile: asked, not overwritten; both answers'
 await test('in the report only when there is one', async () => {
   await go('/pro-lekare');
   await page.locator('.paper').waitFor();
-  assert.match(await text('.paper'), /Pas \| .*82 cm/);
+  assert.match(await text('.paper'), /Pas po dnech \| .*82 cm/);
   for (const offset of [0, -31, -62]) await api('DELETE', `/waists/${day(offset)}`);
   await go('/pro-lekare');
   await page.locator('.paper').waitFor();

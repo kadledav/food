@@ -100,7 +100,7 @@ await test('own foods and the label of a package', async () => {
   await page.getByText(/mezi vlastní potraviny\?/).waitFor();
   await page.locator('.question').getByRole('button', { name: 'Uložit' }).click();
   await settled();
-  assert.equal((await api('GET', '/foods')).length, 2);
+  await until(async () => assert.equal((await api('GET', '/foods')).length, 2));
   assert.equal(await page.getByText(/mezi vlastní potraviny\?/).count(), 0);
   await go(`/zaznam/${day()}/${e.id}/upravit`);
   await settled();

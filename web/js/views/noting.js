@@ -3,7 +3,7 @@
 
 import { cancel, confirmed, h, notice, sheet } from '../dom.js';
 import { form } from '../form.js';
-import { bringBack, discard, MEAL_JOBS, noteMeal, queue, send, takeBack, unsent } from '../queue.js';
+import { bringBack, deleteEntry, discard, MEAL_JOBS, noteMeal, queue, send, unsent } from '../queue.js';
 import { forgetCaptured, noteAdded, noteThrown } from '../written.js';
 
 /** It may become a correction, and those are not longer. */
@@ -54,10 +54,8 @@ export async function undoJob(key, { title, date }) {
   await discard(key);
 }
 
-/** Takes back an entry; without a signal as soon as there is one. */
-export async function undoEntry({ id, date, time, analysis }, title) {
-  const late = noteOf(id);
-  if (late) await discard(late.key);
-  forgetCaptured();
-  await takeBack({ id }, { kind: 'meal', title, note: analysis?.note ?? '', moment: { date, time } });
+/** Takes back an entry, for a few seconds with a way back where it stood. */
+export async function undoEntry({ id, date, time, meal }, title) {
+  const isSafe = await deleteEntry({ id, revision: null }, { kind: 'meal', title, moment: { date, time, meal } });
+  if (!isSafe) notice('Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se jídlo smaže.');
 }

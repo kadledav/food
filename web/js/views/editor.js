@@ -65,7 +65,7 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
     offer: (item, settle) => remembered({ items: [item], proposals: [{ ...item.better, position: 0 }] }, 0, null, settle),
     redrawn: () => {
       if (!cooked) return;
-      if (items.changed()) cooked.forgetWeight();
+      if (items.isAnother()) cooked.forgetWeight();
       const words = potWords(items.parts(), cooked.portions(), unknown.read());
       about.hidden = !words;
       fill(about, words);
