@@ -6,13 +6,13 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::Allowance;
+use crate::days::{complete, last_finished};
 use crate::error::AppError;
 use crate::nutrition::Values;
 use crate::profile::Profile;
 use crate::store::{DayValues, Store, Weight};
 use crate::target::{Body, Bound, KCAL_PER_KG};
 use crate::trend;
-use crate::week::complete;
 
 /// How far back it looks. Over fewer weeks water in the body hides the change,
 /// over more of them the need itself changes.
@@ -129,7 +129,7 @@ struct Evidence {
 impl Evidence {
     /// `days` and `weights` in their order, up to yesterday and today.
     fn new(days: &[DayValues], weights: &[Weight], today: Date) -> Self {
-        let whole = complete(days);
+        let whole = complete(days, today);
         let mut next = today;
         let gapless = whole.iter().rev().take_while(|day| {
             let near = (next - day.date).get_days() <= MAX_GAP;
@@ -241,7 +241,7 @@ fn propose(
 
 pub fn need(store: &Store, user: i64, today: Date) -> Result<Need, AppError> {
     let choice = store.energy_choice(user)?;
-    let yesterday = today.saturating_sub(1.day());
+    let yesterday = last_finished(today);
     let from = yesterday.saturating_sub((DAYS - 1).days());
     let from = choice.counts_from.map_or(from, |since| from.max(since));
     let evidence = Evidence::new(

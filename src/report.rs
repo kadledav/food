@@ -5,6 +5,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::Allowance;
+use crate::days::{complete, is_complete, is_finished};
 use crate::diet::Limits;
 use crate::error::AppError;
 use crate::meal::Clock;
@@ -14,7 +15,6 @@ use crate::store::{Eaten, Store, Trouble};
 use crate::target::Target;
 use crate::trend::{Point, points};
 use crate::trouble::is_before;
-use crate::week::{complete, is_complete};
 
 const MAX_TROUBLES: usize = 200;
 /// Before one trouble.
@@ -59,6 +59,8 @@ struct Day {
     fat: f64,
     fat_high: f64,
     kcal: f64,
+    /// Over; today is only listed.
+    finished: bool,
     complete: bool,
 }
 
@@ -108,11 +110,18 @@ impl MealView {
     }
 }
 
-pub fn report(store: &Store, user: i64, from: Date, to: Date) -> Result<Report, AppError> {
+/// The averages and counts are the same with `today` in the period and without.
+pub fn report(
+    store: &Store,
+    user: i64,
+    from: Date,
+    to: Date,
+    today: Date,
+) -> Result<Report, AppError> {
     let allowance = Allowance::new(store, user, to)?;
 
     let days = store.days(user, from, to)?;
-    let whole = complete(&days);
+    let whole = complete(&days, today);
     let sum: Values = whole.iter().map(|day| day.values).sum();
     let fat = Fat {
         limit: allowance.fat_goal(),
@@ -130,7 +139,8 @@ pub fn report(store: &Store, user: i64, from: Date, to: Date) -> Result<Report, 
                 fat: day.values.fat,
                 fat_high: day.values.fat_high,
                 kcal: day.values.kcal,
-                complete: is_complete(day),
+                finished: is_finished(day, today),
+                complete: is_complete(day, today),
             })
             .collect(),
     };

@@ -5,6 +5,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::Allowance;
+use crate::days::complete;
 use crate::diet::{Before, Level, Limits, MealSoFar, verdict};
 use crate::error::AppError;
 use crate::habits::{Habit, habits, key};
@@ -12,7 +13,6 @@ use crate::meal::Meal;
 use crate::nutrition::{Values, tenths};
 use crate::store::{DayValues, Eaten, FatSource, Store};
 use crate::trend::{self, Now};
-use crate::week::complete;
 
 /// With fewer complete days a week says little.
 const MIN_DAYS: usize = 3;
@@ -105,12 +105,12 @@ pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summ
     let allowance = Allowance::new(store, user, to)?;
 
     let days = store.days(user, from, to)?;
-    let whole = complete(&days);
+    let whole = complete(&days, today);
     let averages = Averages::new(&whole, &allowance);
     let enough = whole.len() >= MIN_DAYS;
     let end = from.saturating_sub(1.day());
     let earlier = store.days(user, end.saturating_sub(6.days()), end)?;
-    let earlier = Some(complete(&earlier)).filter(|days| enough && days.len() >= MIN_DAYS);
+    let earlier = Some(complete(&earlier, today)).filter(|days| enough && days.len() >= MIN_DAYS);
     let earlier = earlier.and_then(|days| Averages::new(&days, &allowance));
 
     let count =

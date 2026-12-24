@@ -8,6 +8,7 @@ mod auth;
 mod chance;
 mod claude;
 pub mod config;
+mod days;
 #[cfg(test)]
 mod dice;
 mod diet;
