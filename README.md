@@ -224,6 +224,7 @@ nová verze se ukáže až při druhém otevření stránky.
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
+node tests/web/run.mjs --changed main   # testy v prohlížečích, viz tests/web/README.md
 python3 tools/dep-age.py            # nic mladšího než 5 dní
 python3 tools/licenses.py --check   # bez --check soubor přegeneruje
 ```
