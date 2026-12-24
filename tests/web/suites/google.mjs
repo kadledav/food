@@ -246,12 +246,18 @@ await test('with the second step a new password takes Google away only with a co
   await api('POST', '/second-step/confirm', { code: await codes.next() });
   await go('/');
   await go('/nastaveni');
-  await reads(/Zapnutý\. Po hesle/);
+  await reads(/Zapnutý od \d+\. \d+\. \d{4}\. Po hesle/);
   const code = page.getByLabel('Kód', { exact: true });
   await page.getByLabel('Odpojit tenhle Google').waitFor();
   assert.equal(await code.count(), 0);
   await page.getByLabel('Odpojit tenhle Google').check();
   await code.waitFor();
+  // Also when the window narrows, the switch does not touch the next field.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 640 });
+  const [above, below] = await Promise.all([page.locator('#unlink-google'), page.locator('label[for="unlink-code"]')].map((one) => one.boundingBox()));
+  assert.ok(below.y - above.y - above.height >= 8, `${above.y + above.height} ${below.y}`);
+  await page.setViewportSize(size);
   await page.getByLabel('Odpojit tenhle Google').uncheck();
   assert.equal(await code.count(), 0);
   await page.getByLabel('Odpojit tenhle Google').check();
@@ -333,6 +339,32 @@ await test('nothing secret or personal is in the log', async () => {
   const log = servers.log();
   assert.match(log, /login by Google/);
   assert.doesNotMatch(log, /@example|zkusebni-tajemstvi|code=|state=/);
+});
+
+await test('with Google off on the server a link is still seen and taken away', async () => {
+  await go('/google');
+  if ((await api('GET', '/google')).link === null) {
+    await page.getByLabel('Heslo', { exact: true }).fill(PASSWORD);
+    await button('Připojit Google').click();
+    await choose(EVA);
+  }
+  await reads(/Připojený\./);
+  await servers.restart({ FOOD_GOOGLE_CLIENT_ID: '', FOOD_GOOGLE_CLIENT_SECRET: '' });
+  await page.reload();
+  await go('/');
+  await go('/nastaveni');
+  await reads(/Připojený: eva@example\.com, od .* Teď tu přihlášení přes Google nefunguje/);
+  await reads(/Účet otevře i Google eva@example\.com, .*až tu zase bude fungovat/);
+  await link('Nastavit Google').click();
+  await reads(/Přihlášení přes Google tu teď nefunguje/);
+  await page.locator('summary', { hasText: 'Odpojit Google' }).click();
+  await page.getByLabel('Heslo', { exact: true }).fill(PASSWORD);
+  await button('Odpojit', { exact: true }).click();
+  await reads(/tu není zapnuté/);
+  assert.equal(await page.locator('form').count(), 0);
+  await go('/nastaveni');
+  await settled();
+  assert.doesNotMatch(await text(), /Google/);
 });
 
 await end();

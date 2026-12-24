@@ -733,6 +733,8 @@ code { font-family: ui-monospace, monospace; font-size: .95em; overflow-wrap: an
 .digits { font-family: ui-monospace, monospace; font-size: max(16px, min(1.5rem, 9vw)); letter-spacing: .25em; }
 .more-fields { display: grid; gap: 1rem; }
 .more-fields:empty { display: none; }
+/* Beside the words, never under them: WebKit forgets that line when the window narrows. */
+.more-fields > .switch { flex-wrap: nowrap; }
 
 /* ── a sheet ──────────────────────────────────────────────────────────── */
 

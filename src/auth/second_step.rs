@@ -1,6 +1,7 @@
 //! The second step of logging in: a code of an authenticator app or, when that
 //! is lost, one of the recovery codes. The rule is `pass`; whoever logs in goes
-//! through it in the same transaction that makes the session.
+//! through it in the same transaction that makes the session. A login by Google
+//! does not, but whatever needs a proof does.
 
 use super::{Auth, Proof, check_session, digest, lock};
 use crate::error::AppError;
@@ -27,6 +28,8 @@ pub enum State {
         recovery_set: u32,
         /// Has somebody said that they have them?
         recovery_seen: bool,
+        /// In seconds.
+        since: i64,
     },
 }
 
@@ -47,6 +50,7 @@ impl Auth {
                 recovery_left: step.recovery_left,
                 recovery_set: step.recovery_set,
                 recovery_seen: step.recovery_seen,
+                since: step.started,
             },
         })
     }
@@ -59,7 +63,6 @@ impl Auth {
         proof: &Proof,
         now: i64,
     ) -> Result<String, AppError> {
-        self.check_passwords()?;
         // Before the proof, which would want a code.
         check_is_on(&*self.store.lock()?, session, false)?;
         let secret = Secret::random()?;
@@ -78,22 +81,21 @@ impl Auth {
         code: &str,
         now: i64,
     ) -> Result<RecoveryCodes, AppError> {
-        self.check_passwords()?;
         let user = session.account.id;
+        // Before the attempt is counted: with nothing to guess, somebody at an
+        // open phone would only slow down the owner.
+        check_is_begun(&*self.store.lock()?, session, now)?;
         self.attempt(&Source::Proof(user), now)?;
         let codes = self.store.lock()?.atomically(|store| {
             check_session(store, session, now)?;
-            check_is_on(store, session, false)?;
-            if present(store, user, now)?.is_none() {
-                return Err(AppError::conflict(
-                    "Zapnutí druhého kroku mezitím přestalo platit. Začni znovu.",
-                ));
-            }
+            check_is_begun(store, session, now)?;
             use_code(store, user, code, now)?;
-            store.activate_second_step(user)?;
+            store.activate_second_step(user, now)?;
             new_recovery_codes(store, user)
         })?;
         lock(&self.throttle)?.succeeded(&Source::Proof(user));
+        let account = &session.account.name;
+        tracing::info!(account, "the second step was turned on");
         Ok(codes)
     }
 
@@ -104,12 +106,15 @@ impl Auth {
         proof: &Proof,
         now: i64,
     ) -> Result<RecoveryCodes, AppError> {
-        self.check_passwords()?;
-        self.proved(session, proof, now, |store| {
-            check_is_on(store, session, true)?;
-            new_recovery_codes(store, session.account.id)
-        })
-        .await
+        let codes = self
+            .proved(session, proof, now, |store| {
+                check_is_on(store, session, true)?;
+                new_recovery_codes(store, session.account.id)
+            })
+            .await?;
+        let account = &session.account.name;
+        tracing::info!(account, "new recovery codes were made");
+        Ok(codes)
     }
 
     /// The person has the recovery codes of the set.
@@ -131,29 +136,26 @@ impl Auth {
         proof: &Proof,
         now: i64,
     ) -> Result<(), AppError> {
-        self.check_passwords()?;
         self.proved(session, proof, now, |store| {
             check_is_on(store, session, true)?;
             store.remove_second_step(session.account.id)
         })
-        .await
+        .await?;
+        let account = &session.account.name;
+        tracing::info!(account, "the second step was turned off");
+        Ok(())
     }
 }
 
-/// Lets through who proved the password of the account: with the second step on
-/// only with a good code, which is used up by that. To be run atomically with
-/// what it opens.
+/// Lets through who proved the password of the account, or Google where that is
+/// the only way: with the second step on only with a good code, which is used up
+/// by that. To be run atomically with what it opens.
 pub fn pass(store: &Store, user: i64, code: Option<&str>, now: i64) -> Result<(), AppError> {
     if !is_on(store, user)? {
         return Ok(());
     }
     let code = code.ok_or(AppError::CodeNeeded)?;
-    use_code(store, user, code, now).inspect_err(|error| {
-        // Somebody may know the password. At most as often as they may guess.
-        if matches!(error, AppError::WrongCode { .. }) {
-            tracing::warn!(user, "a right password with a wrong code");
-        }
-    })
+    use_code(store, user, code, now)
 }
 
 /// Uses up a code of the app or a recovery code.
@@ -193,6 +195,17 @@ fn check_is_on(store: &Store, session: &Session, expected: bool) -> Result<(), A
     } else {
         "Druhý krok přihlášení už je zapnutý."
     }))
+}
+
+/// Does the secret wait for its first code?
+fn check_is_begun(store: &Store, session: &Session, now: i64) -> Result<(), AppError> {
+    check_is_on(store, session, false)?;
+    if present(store, session.account.id, now)?.is_none() {
+        return Err(AppError::conflict(
+            "Zapnutí druhého kroku mezitím přestalo platit. Začni znovu.",
+        ));
+    }
+    Ok(())
 }
 
 fn new_recovery_codes(store: &Store, user: i64) -> Result<RecoveryCodes, AppError> {

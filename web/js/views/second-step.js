@@ -6,8 +6,9 @@ import * as api from '../api.js';
 import { copyText } from '../clipboard.js';
 import { confirmed, fill, h, notice } from '../dom.js';
 import { field, form } from '../form.js';
-import { plural } from '../format.js';
-import { ALL_LOST, digitsInput, explained } from '../one-time.js';
+import { plural, sinceWords } from '../format.js';
+import { googleProof, proveForm } from '../google.js';
+import { ALL_LOST, ALL_LOST_BY_GOOGLE, digitsInput, explained, NOT_MINE, NOT_MINE_BY_GOOGLE } from '../one-time.js';
 import { ownPassword, proofOf, whose } from '../proof.js';
 
 /** So few recovery codes that it is time for new ones. */
@@ -24,7 +25,10 @@ function appLink(secret, name) {
 
 /** `guard` takes what to ask before this screen is left, null for nothing. */
 export async function secondStep({ session, signal, guard }) {
-  const { user } = session();
+  const { user, google } = session();
+  const isAdmin = user.role === 'admin';
+  /** Where there are no passwords, Google proves who it is; null where they are. */
+  const byGoogle = google === 'only' ? googleProof((await api.google()).proved) : null;
   const box = h('div', { class: 'plain-page-part' });
   const draw = (...content) => {
     if (!signal.aborted) fill(box, content);
@@ -39,6 +43,14 @@ export async function secondStep({ session, signal, guard }) {
     else drawOff();
   };
   const load = async () => drawState(await api.secondStep());
+  /** The proof by Google has ended meanwhile: the screen offers it again. */
+  const needsGoogle = (problem) => {
+    if (!byGoogle || problem.code !== 'proof_needed') return false;
+    byGoogle.end();
+    load();
+    notice('Potvrzení přes Google už vypršelo. Potvrď to znovu.');
+    return true;
+  };
   /**
    * Work of a form that was drawn for the state `from`. An answer may get lost,
    * and a browser may then send the request again by itself, which is refused:
@@ -48,6 +60,7 @@ export async function secondStep({ session, signal, guard }) {
     try {
       await work();
     } catch (problem) {
+      if (needsGoogle(problem)) return;
       const isUnclear = problem.unreachable || problem instanceof api.Conflict || problem.code === 'wrong_code';
       const stands = isUnclear ? await api.secondStep().catch(() => from) : from;
       if (stands.state === from.state && stands.recovery_set === from.recovery_set) throw explained(problem, { hasRecovery: from.state === 'on' });
@@ -59,17 +72,35 @@ export async function secondStep({ session, signal, guard }) {
   // ── off ─────────────────────────────────────────────────────────────────
 
   const startForm = (button) => {
+    if (byGoogle && !byGoogle.holds()) return proveForm();
+    if (byGoogle) return form({ button, onsubmit: async () => {
+      try {
+        drawStarted((await api.startSecondStep()).secret);
+      } catch (problem) {
+        if (!needsGoogle(problem)) throw problem;
+      }
+    } });
     const password = ownPassword('step-password');
     return form({ button, onsubmit: async () => {
       const { secret } = await api.startSecondStep(password.value);
       drawStarted(secret);
     } }, whose(user), field('Heslo', password, 'Pro jistotu ho zadej znovu.'));
   };
-  const drawOff = () => draw(
+  const drawOff = () => (byGoogle ? drawOffByGoogle() : draw(
     part(
       h('p', {}, h('strong', {}, 'Vypnutý. '), 'K\u00a0přihlášení stačí jméno a\u00a0heslo.'),
       h('p', {}, 'Když ho zapneš, aplikace chce při přihlášení ještě kód, který ukazuje jen tvůj telefon. Samotné heslo pak cizímu člověku nestačí.'),
       h('p', { class: 'hint' }, 'Zařízení, na kterých už účet přihlášený je, se na kód ptát nebudou.')),
+    part(startForm('Zapnout'))));
+  const drawOffByGoogle = () => draw(
+    part(
+      h('p', {}, h('strong', {}, 'Vypnutý. '), isAdmin ? 'Na správu účtů stačí potvrzení přes Google.' : 'Přihlášení hlídá Google.'),
+      isAdmin
+        ? [
+          h('p', {}, 'Když ho zapneš, chce aplikace ke správě účtů ještě kód, třeba z\u00a0Hesel. Ta ho bez Face\u00a0ID nebo kódu telefonu neukážou, takže odemčený telefon sám nestačí. Jako správci ti to doporučujeme.'),
+          h('p', { class: 'hint' }, 'Při přihlášení přes Google se na kód neptá.'),
+        ]
+        : h('p', {}, 'Tobě teď k\u00a0ničemu nebude: při přihlášení přes Google se na kód aplikace neptá, chce ho jen od správců ke správě účtů. Zapni si radši dvoufázové ověření u\u00a0Googlu.')),
     part(startForm('Zapnout')));
 
   // ── the secret is given out ─────────────────────────────────────────────
@@ -94,7 +125,7 @@ export async function secondStep({ session, signal, guard }) {
     draw(
       part(
         h('h2', {}, '1. Přidej klíč do aplikace'),
-        h('p', {}, 'Na iPhonu do Hesel, k\u00a0přihlášení do jídelníčku. Kódy ti pak nabídne sám nad klávesnicí.'),
+        h('p', {}, byGoogle ? 'Na iPhonu do Hesel. Když tam přihlášení do jídelníčku nemáš, založí se nové.' : 'Na iPhonu do Hesel, k\u00a0přihlášení do jídelníčku. Kódy ti pak nabídne sám nad klávesnicí.'),
         h('a', { class: 'button primary', href: appLink(secret, user.name) }, 'Otevřít Hesla'),
         h('details', {}, h('summary', {}, 'Přidat ho ručně'),
           h('p', { class: 'hint' }, 'Do jiné aplikace na kódy nebo na jiném zařízení. Nikomu ho neposílej.'),
@@ -135,7 +166,7 @@ export async function secondStep({ session, signal, guard }) {
       notice(isDone ? 'Kódy jsou zkopírované.' : 'Zkopírovat to nejde. Podrž na nich prst a\u00a0zvol Kopírovat.');
     };
     const mayGo = async () => {
-      if (!isCopied && !await confirmed('Máš kódy uložené?', 'Podruhé je neuvidíš. Bez nich a\u00a0bez telefonu se nepřihlásíš.', 'Mám', 'Zpět ke kódům')) return false;
+      if (!isCopied && !await confirmed('Máš kódy uložené?', `Podruhé je neuvidíš. Bez nich a\u00a0bez telefonu ${byGoogle ? 'druhý krok nevypneš' : 'se nepřihlásíš'}.`, 'Mám', 'Zpět ke kódům')) return false;
       tell();
       return true;
     };
@@ -143,7 +174,7 @@ export async function secondStep({ session, signal, guard }) {
     const heading = h('h2', { tabindex: -1 }, title);
     draw(part(
       heading,
-      h('p', {}, 'Tohle jsou záložní kódy, kdyby se telefon s\u00a0aplikací ztratil. Každý tě jednou přihlásí. Ulož si je jinam než do telefonu, nejlíp je opiš na papír. Podruhé je neuvidíš.'),
+      h('p', {}, `Tohle jsou záložní kódy, kdyby se telefon s\u00a0aplikací ztratil. Každý ${byGoogle ? 'jednou nahradí kód z\u00a0aplikace' : 'tě jednou přihlásí'}. Ulož si je jinam než do telefonu, nejlíp je opiš na papír. Podruhé je neuvidíš.`),
       list,
       h('div', { class: 'actions' },
         h('button', { type: 'button', class: 'primary', onclick: copy }, 'Zkopírovat kódy'),
@@ -159,7 +190,7 @@ export async function secondStep({ session, signal, guard }) {
   // ── on ──────────────────────────────────────────────────────────────────
 
   const bothForm = (name, options, work) => {
-    const proof = proofOf(user, name, { needsCode: true, label: 'Heslo' });
+    const proof = proofOf(user, name, { needsCode: true, hasPassword: !byGoogle, label: 'Heslo' });
     return form({ ...options, quiet: true, onsubmit: work(proof.given) }, proof.fields);
   };
   const drawOn = (stands) => {
@@ -172,36 +203,28 @@ export async function secondStep({ session, signal, guard }) {
         drawRecovery('Nové záložní kódy', await api.renewRecoveryCodes(read()));
       })));
     const ending = h('details', {}, h('summary', {}, 'Vypnout druhý krok'),
-      h('p', { class: 'hint' }, 'K\u00a0přihlášení pak bude stačit heslo. Záložní kódy přestanou platit.'),
+      h('p', { class: 'hint' }, byGoogle ? 'Na správu účtů pak bude stačit potvrzení přes Google. Záložní kódy přestanou platit.' : 'K\u00a0přihlášení pak bude stačit heslo. Záložní kódy přestanou platit.'),
       bothForm('off', { button: 'Vypnout' }, (read) => settling(stands, async () => {
         await api.endSecondStep(read());
         drawOff();
         notice('Druhý krok je vypnutý. Klíč můžeš z\u00a0aplikace smazat.');
       })));
+    const lost = [
+      h('p', { class: 'hint' }, byGoogle ? ALL_LOST_BY_GOOGLE : ALL_LOST),
+      h('p', { class: 'hint' }, byGoogle ? NOT_MINE_BY_GOOGLE : NOT_MINE),
+    ];
     draw(
       part(
-        h('p', {}, h('strong', {}, 'Zapnutý. '), 'Při přihlášení se aplikace po hesle zeptá na kód.'),
+        h('p', {}, h('strong', {}, `Zapnutý ${sinceWords(stands.since)}. `), byGoogle ? 'Ke správě účtů chce aplikace kód. Při přihlášení přes Google se na něj neptá.' : 'Při přihlášení se aplikace po hesle zeptá na kód.'),
         isUnseen
           ? h('p', { class: 'error', role: 'alert' }, 'Záložní kódy vznikly, ale nikdo nepotvrdil, že je má. Vytvoř si nové.')
           : h('p', { class: left <= FEW && 'error' }, left === 0 ? 'Záložní kódy už došly, vytvoř si nové.' : `Zbývá ti ${plural(left, 'záložní kód', 'záložní kódy', 'záložních kódů')}.`)),
-      part(renewing, ending, h('p', { class: 'hint' }, ALL_LOST)));
+      byGoogle && !byGoogle.holds()
+        ? part(h('h2', {}, 'Nové záložní kódy a\u00a0vypnutí'), proveForm(), lost)
+        : part(renewing, ending, lost));
   };
 
-  // ── where people log in only by Google ─────────────────────────────────
-
-  /** Nothing can be changed there: the server refuses it, as it would want a password. */
-  const drawFixed = ({ state }) => draw(part(state === 'on'
-    ? [
-      h('p', {}, h('strong', {}, 'Zapnutý. '), user.role === 'admin' ? 'Při přihlášení se na něj aplikace neptá, kódem ale potvrzuješ změny účtů.' : 'Při přihlášení se na něj aplikace neptá, to hlídá Google.'),
-      h('p', { class: 'hint' }, 'Přihlašuje se tu jen přes Google, takže nové záložní kódy ani vypnutí tady nejsou. Vypne ho příkaz food google na serveru.'),
-    ]
-    : [
-      h('p', {}, h('strong', {}, 'Vypnutý. '), 'Přihlašuje se tu jen přes Google, takže zapnout už nejde.'),
-      h('p', {}, 'Zapni si místo něj dvoufázové ověření u\u00a0Googlu.'),
-    ]));
-
-  if (session().google === 'only') drawFixed(await api.secondStep());
-  else await load();
+  await load();
   return h('section', { class: 'plain-page second-step' },
     h('h1', {}, 'Druhý krok přihlášení'),
     box,

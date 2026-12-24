@@ -115,20 +115,41 @@ impl Background {
     }
 }
 
+/// What a command on the server gave back to an account besides a way in:
+/// another administrator may have taken it away.
+pub struct Restored {
+    pub was_blocked: bool,
+    pub became_admin: bool,
+    pub is_admin: bool,
+}
+
+/// To be run atomically.
+fn restore(store: &Store, before: &Account, is_admin: bool) -> Result<Restored, AppError> {
+    let after = store.restore_account(before.id, is_admin)?;
+    Ok(Restored {
+        was_blocked: before.blocked,
+        became_admin: after.role != before.role,
+        is_admin: after.role == Role::Admin,
+    })
+}
+
 /// Gives the account of this name a new random password and logs it out
-/// everywhere; its Google and the second step of logging in are off then. For an
-/// administrator who forgot theirs.
-pub fn reset_password(database: &Path, name: &str) -> Result<String, AppError> {
+/// everywhere; its Google and the second step of logging in are off then. A
+/// blocked one is let in again, with `is_admin` as an administrator. For an
+/// administrator who forgot theirs or was shut out.
+pub fn reset_password(
+    database: &Path,
+    name: &str,
+    is_admin: bool,
+) -> Result<(String, Restored), AppError> {
     let (store, account) = known(database, name)?;
     let password = auth::random_hex::<8>()?;
     let hash = password::hash(&password)?;
-    store.atomically(|store| auth::reset_login(store, account.id, &hash))?;
-    Ok(password)
-}
-
-/// Can the account not log in, whatever password or Google it has?
-pub fn is_blocked(database: &Path, name: &str) -> Result<bool, AppError> {
-    Ok(known(database, name)?.1.blocked)
+    let restored = store.atomically(|store| {
+        auth::reset_login(store, account.id, &hash)?;
+        restore(store, &account, is_admin)
+    })?;
+    Ok((password, restored))
 }
 
 /// The database and the account of this name in it.
@@ -151,17 +172,24 @@ fn existing(database: &Path) -> Result<Store, AppError> {
 /// Lets the Google account with this address open the account of this name,
 /// instead of whatever it had, logs the account out everywhere and ends its keys
 /// for shortcuts. The second step is off then, as whoever does this may have lost
-/// everything. Returns the address as it was understood.
-pub fn invite_by_google(database: &Path, name: &str, email: &str) -> Result<String, AppError> {
+/// everything. A blocked one is let in again, with `is_admin` as an
+/// administrator. Returns the address as it was understood.
+pub fn invite_by_google(
+    database: &Path,
+    name: &str,
+    email: &str,
+    is_admin: bool,
+) -> Result<(String, Restored), AppError> {
     let email = auth::checked_email(email)?;
     let (store, account) = known(database, name)?;
     let now = Timestamp::now().as_second();
-    store.atomically(|store| {
+    let restored = store.atomically(|store| {
         store.shut_out(account.id, None)?;
         auth::replace_google(store, account.id, Some(&email), now)?;
-        store.remove_second_step(account.id)
+        store.remove_second_step(account.id)?;
+        restore(store, &account, is_admin)
     })?;
-    Ok(email)
+    Ok((email, restored))
 }
 
 /// Who may log in by Google, a line for each account.
