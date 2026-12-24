@@ -48,8 +48,8 @@ export function day({ date, session, signal }) {
 
   /** Questions without an answer and with one that was not looked at yet. */
   const asked = () => (date === today ? [...unsent('question'), ...questions.unseen()] : []);
-  /** Barcodes that were read and are not written yet; like the questions they stand on today. */
-  const scanned = () => (date === today ? scans() : []);
+  /** Barcodes that were read and are not written yet: all of them today, and on the day they are meant for. */
+  const scanned = () => scans().filter(({ moment }) => date === today || moment.date === date);
   const queuedRows = keeper((meal) => meal.key, (meal) => queuedRow(meal, today));
   const entryRows = keeper(({ entry }) => entry.id, entryRow);
 
