@@ -80,7 +80,9 @@ as now, one older than 7 days as 7 days ago. What is missing of `date`, `time` a
 `meal` follows from the present moment. The answer comes at once, with
 `analysis.state` `pending`; ask for the entry or the query again (every 1 to 2
 seconds) until it is `done` or `failed`. Over the daily limit the thing is
-stored too, as `failed` with `daily_limit`.
+stored too, as `failed` with `daily_limit`. When the limit is used up and 200 of them were
+stored in the last 24 hours, the next one gets `429` with a message and nothing is stored: keep it
+and send it again later.
 
 **Slow networks.** The body may pause for 40 s and take 3 minutes. Two uploads are
 received at once; while another one waits for them, they may pause for 5 s and take

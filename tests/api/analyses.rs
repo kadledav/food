@@ -263,6 +263,41 @@ async fn the_daily_limit_holds_at_once() {
 }
 
 #[tokio::test]
+async fn what_is_stored_over_the_daily_limit_has_a_bound() {
+    let (world, admin) = World::with(|config| config.daily_analyses = 1).await;
+    for n in 0..200 {
+        admin.eat(&format!("stored-{n:03}"), "polévka").await;
+    }
+    let photo = jpeg("", 100);
+    for path in ["/api/entries/analyse", "/api/queries"] {
+        let meta = json!({ "key": "stored-more" });
+        let refused = admin.upload(path, &meta, Some((&photo, &photo))).await;
+        assert_eq!(refused.status, 429, "{}", refused.text);
+        assert!(refused.message().contains("nejvýš 200"));
+    }
+    // A repeated request finds what it made, and others have their own room.
+    admin.eat("stored-199", "polévka").await;
+    let eva = world.user(&admin, "eva").await;
+    for n in 0..2 {
+        eva.eat(&format!("stored-{n:03}"), "polévka").await;
+    }
+    // What was refused left nothing behind and comes through later.
+    let database = rusqlite::Connection::open(world.database()).expect("the database");
+    let photos = || database.query_row("SELECT count(*) FROM photo", [], |row| row.get(0));
+    assert_eq!(photos(), Ok(0));
+    database
+        .execute("UPDATE analysis SET queued = queued - 86400", [])
+        .expect("a day later");
+    let meta = json!({ "key": "stored-more" });
+    let sent = admin.upload("/api/entries/analyse", &meta, Some((&photo, &photo)));
+    assert_eq!(
+        sent.await.ok()["analysis"]["failure"]["code"],
+        "daily_limit"
+    );
+    assert_eq!(photos(), Ok(1));
+}
+
+#[tokio::test]
 async fn every_failure_is_explained_and_can_be_repeated() {
     let (world, admin) = World::with(|config| {
         config.analysis.as_mut().expect("a key").timeout = Duration::from_millis(400);
