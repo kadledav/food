@@ -742,6 +742,7 @@ impl Store {
                 item.unit = part.unit.or(unit).unwrap_or_default();
                 item = self.with_true_source(user, item)?;
                 item.inherit_source(old);
+                item = self.exactly(user, item, old)?;
             }
             items.push(item);
             flags.push(part.flags);

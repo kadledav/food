@@ -458,7 +458,9 @@ An item in an answer may have four more fields. They are missing when there is n
 
 Send them back as they came. The server keeps `source` and `code` only while the values are still
 those of that food (another amount is fine), so an item changed by hand is the user's own again. A
-changed entry also keeps them, and `unit`, when the page leaves them out.
+changed entry also keeps them, and `unit`, when the page leaves them out. When an item with a `source` is only another
+amount of the stored one, the server counts its values from the package, so they may differ from the sent ones, which were
+multiplied from rounded numbers, in the last digits. Not when the food has other values by now. An estimate has only the rounded ones.
 
 `flags` of the entry are what the user says about all of it. When they are `null` or
 missing, they follow from the items: from own foods, from `flags` of whole items,

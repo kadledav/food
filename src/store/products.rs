@@ -213,6 +213,38 @@ impl Store {
         })
     }
 
+    /// The values are counted from the package when the item is only another
+    /// amount of one in `old`: twice as much of a rounded number would be twice
+    /// as wrong. Not when the food has other values by now, what was eaten had
+    /// the old ones.
+    pub(super) fn exactly(&self, user: i64, item: Item, old: &[Item]) -> Result<Item, AppError> {
+        let origin = (item.unit, item.source, &item.code);
+        let before = old.iter().find(|old| {
+            (old.unit, old.source, &old.code) == origin
+                && old.grams > 0.0
+                && item.grams > 0.0
+                && item.is_multiple_of(old)
+        });
+        let Some(before) = before.filter(|before| before.grams != item.grams) else {
+            return Ok(item);
+        };
+        let food = match (&item.source, &item.code) {
+            (Some(_), Some(code)) => self.food_by_code(user, code)?,
+            (Some(Origin::OwnFood), None) => self.food_named(user, &item.name)?,
+            _ => return Ok(item),
+        };
+        let now = |grams| match &item.code {
+            Some(code) => self.item_by_code(food.as_ref(), code, grams).ok(),
+            None => food.as_ref().and_then(|food| food.portion(grams).ok()),
+        };
+        let is_unchanged = now(before.grams).is_some_and(|now| now.values == before.values);
+        let exact = now(item.grams).filter(|_| is_unchanged);
+        Ok(match exact {
+            Some(Item { values, .. }) => Item { values, ..item },
+            None => item,
+        })
+    }
+
     fn was_eaten(
         &self,
         user: i64,

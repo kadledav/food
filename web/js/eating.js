@@ -75,11 +75,15 @@ export async function eatAgain({ key, source, factor, food = null, flags, moment
  * How a meal that is sent looks when it is stored, for `holds`: only what is
  * sure. What is not said follows from the rest, the flags from the items and
  * the kind of meal from the time. The values of an own food are counted there,
- * and whether an item still is what its package says is decided there.
+ * so are those of another amount of a product, and whether an item still is
+ * what its package says is decided there.
  */
 export const asStored = ({ items, ...content }) => ({
   ...Object.fromEntries(Object.entries(content).filter(([, value]) => value !== null && value !== undefined)),
-  items: items.map(({ source, code, ...item }) => (item.food_id ? { name: ownFoods().find(({ id }) => id === item.food_id)?.name ?? '', grams: item.grams } : item)),
+  items: items.map(({ source, code, ...item }) => {
+    if (item.food_id) return { name: ownFoods().find(({ id }) => id === item.food_id)?.name ?? '', grams: item.grams };
+    return source ? { ...item, isRough: true } : item;
+  }),
 });
 
 /**

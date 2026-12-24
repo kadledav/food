@@ -4,19 +4,29 @@
 import { ApiError, Conflict } from './api.js';
 
 /** The server rounds: energy to whole numbers, the rest to tenths. */
-const near = (name, one, other) => Math.abs(one - other) <= (name === 'kcal' ? 0.51 : 0.051);
+const near = (name, one, other, isRough) => {
+  const digit = name === 'kcal' ? 0.51 : 0.051;
+  return Math.abs(one - other) <= (isRough ? 4 * digit + 0.02 * other : digit);
+};
 const isList = (value) => Array.isArray(value);
 /** The server tidies the spaces. */
 export const tidy = (value) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value);
 
-/** Does `there` say everything that `sent` does? It may say more, for example sums. */
-export function holds(there, sent, name = null) {
+/**
+ * Does `there` say everything that `sent` does? It may say more, for example
+ * sums. What `isRough` was counted from rounded numbers, the server counts it
+ * from the exact ones.
+ */
+export function holds(there, sent, name = null, isRough = false) {
   if (sent === null || sent === undefined) return there === null || there === undefined;
   if (there === null || there === undefined) return false;
-  if (typeof sent === 'number') return typeof there === 'number' && near(name, there, sent);
+  if (typeof sent === 'number') return typeof there === 'number' && near(name, there, sent, isRough);
   if (typeof sent !== 'object') return tidy(there) === tidy(sent);
   if (isList(sent) !== isList(there)) return false;
-  if (!isList(sent)) return Object.entries(sent).every(([key, value]) => holds(there[key], value, key));
+  if (!isList(sent)) {
+    const { isRough: rough = false, ...what } = sent;
+    return Object.entries(what).every(([key, value]) => holds(there[key], value, key, rough && key !== 'grams'));
+  }
   if (sent.length !== there.length) return false;
   // A list of words has no order.
   if (sent.every((one) => typeof one === 'string')) return sent.every((one) => there.includes(one));

@@ -1230,3 +1230,42 @@ async fn the_export_names_the_source() {
     );
     assert_eq!(json["entries"][0]["items"][0]["source"], "open_food_facts");
 }
+
+#[tokio::test]
+async fn twice_as_much_is_counted_from_the_package() {
+    let (world, admin) = World::new().await;
+    let milk = Say::Product(product("Mléko", (1000.0, "g"), [47.0, 3.4, 4.8, 1.5]));
+    world.products.set(YOGURT, milk);
+    scan(&admin, YOGURT).await;
+    let curd = json!({ "name": "Tvaroh", "flags": [], "per_100": { "kcal": 47, "protein": 3.4, "carbs": 4.8, "fat": 1.5 } });
+    let curd = admin.post("/api/foods", curd).await.ok();
+    let items = json!([{ "code": YOGURT, "grams": 150 }, { "food_id": curd["id"], "grams": 150 },
+                       item("kaše", 150.0, 71.0, 2.3)]);
+    let new = json!({ "key": "exact-001", "date": DAY, "time": "12:00", "title": "Snídaně", "items": items });
+    let entry = admin.post("/api/entries", new).await.ok();
+    let fat = |entry: &Value| [0, 1, 2].map(|n| entry["items"][n]["fat"].as_f64().expect("fat"));
+    assert_eq!(fat(&entry), [2.3; 3]);
+    // As the page counts it: from the rounded values.
+    let times = async |entry: &Value, times: f64| {
+        let mut items = entry["items"].clone();
+        for item in items.as_array_mut().expect("items") {
+            for name in [
+                "grams", "kcal", "protein", "carbs", "fat", "fat_high", "fiber",
+            ] {
+                item[name] = json!(item[name].as_f64().expect("a number") * times);
+            }
+        }
+        let change = json!({ "revision": entry["revision"], "date": DAY, "time": "12:00", "title": "Snídaně",
+                             "portion": times, "flags": [], "items": items });
+        let path = format!("/api/entries/{}", entry["id"]);
+        admin.put(&path, change).await.ok()
+    };
+    let double = times(&entry, 2.0).await;
+    assert_eq!(
+        fat(&double),
+        [4.5, 4.5, 4.6],
+        "of an estimate nothing better is known"
+    );
+    assert_eq!(double["items"][0]["source"], "open_food_facts");
+    assert_eq!(fat(&times(&double, 0.5).await)[..2], [2.3, 2.3]);
+}
