@@ -38,10 +38,10 @@ fn set_cookie(
     max_age: i64,
 ) -> Result<(HeaderName, HeaderValue), AppError> {
     // Without a public host the app runs on plain HTTP (development).
-    let secure = if app.public_host.is_some() {
-        "; Secure"
-    } else {
+    let secure = if app.public_hosts.is_empty() {
         ""
+    } else {
+        "; Secure"
     };
     let value = format!(
         "{name}={token}; Path={path}; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"

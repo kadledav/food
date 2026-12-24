@@ -43,7 +43,7 @@ type Outcome = Result<(), Box<dyn std::error::Error>>;
 
 fn serve() -> Outcome {
     let config = Config::from_env()?;
-    if config.public_host.is_none() {
+    if config.public_hosts.is_empty() {
         tracing::warn!(
             "FOOD_PUBLIC_HOST is not set: any host name is accepted and the login \
              cookie also travels over plain HTTP"
