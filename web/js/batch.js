@@ -125,8 +125,11 @@ const written = (photos) => photos.filter(({ out }) => !out);
 /** What is known about any of them counts for all. */
 const momentOfAll = (photos) => whole((photos.find(({ moment, out }) => !out && isKnown(moment)) ?? written(photos)[0] ?? photos[0]).moment);
 
-/** Those without a time have nothing in common until the person says so. */
-const areApart = ({ photos, isTimeless }) => photos.length > 1 && (photos.some(({ apart }) => apart) || (isTimeless && !photos.every(({ one }) => one)));
+/**
+ * Those without a time have nothing in common until the person says so. What was
+ * said holds also for a photo that was made ready only after that.
+ */
+const areApart = ({ photos, isTimeless }) => photos.length > 1 && (photos.some(({ apart }) => apart) || (isTimeless && !photos.some(({ one }) => one)));
 
 /**
  * What would be written, meal by meal: {photos, moment, group, isEach,

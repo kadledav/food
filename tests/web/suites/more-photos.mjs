@@ -188,6 +188,31 @@ await test('photos without a time are no meal of one until the person says so', 
   assert.deepEqual(await written(2), ['18:30 dinner', '18:30 dinner']);
 });
 
+await test('what was said about the photos holds also for one that is made ready only then', async () => {
+  // The third one waits until the page is told to go on.
+  await page.evaluate(() => {
+    const { toBlob } = HTMLCanvasElement.prototype;
+    const { createObjectURL } = URL;
+    let files = 0;
+    const wait = new Promise((resolve) => { window.__goOn = resolve; });
+    URL.createObjectURL = (blob) => { files += blob instanceof File; return createObjectURL.call(URL, blob); };
+    HTMLCanvasElement.prototype.toBlob = function (...given) { (files < 3 ? Promise.resolve() : wait).then(() => toBlob.apply(this, given)); };
+  });
+  await choose([await shot(null), await shot(null), await shot(null)]);
+  await until(async () => assert.equal(await thumbnails.count(), 2));
+  await isChosen('Každá zvlášť');
+  await choice('Jedno jídlo').click();
+  await isChosen('Jedno jídlo');
+  await page.evaluate(() => window.__goOn());
+  await isReady(3);
+  assert.equal(await choice('Jedno jídlo').getAttribute('aria-pressed'), 'true');
+  await writeAll();
+  await page.locator('#when-date').fill(day(-1));
+  await page.locator('#when-meal').selectOption('dinner');
+  await dialogButton('Uložit').click();
+  assert.deepEqual(await written(1), ['18:30 dinner x3']);
+});
+
 await test('the time can be changed; a file that is no photo is said', async () => {
   await choose([await shot('07:50'), notPhoto, await shot('12:10')]);
   await isReady(2);
