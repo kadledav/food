@@ -113,7 +113,8 @@ async fn a_label_is_only_read() {
                           "fiber": null, "saturated_fat": null, "sugars": 4.8, "salt": 0.1 });
     assert_eq!(
         query["label"],
-        json!({ "name": "Mléko", "unit": "ml", "per_100": per_100, "missing": [], "doubts": [] })
+        json!({ "name": "Mléko", "unit": "ml", "per_100": per_100, "missing": [], "doubts": [],
+                "flags": null })
     );
     let session = admin.get("/api/session").await.ok();
     assert_eq!(session["analyses"]["spent"], 1);

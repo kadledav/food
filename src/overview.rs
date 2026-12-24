@@ -192,6 +192,8 @@ struct LabelView {
     per_100: Nutrients,
     missing: Vec<Needed>,
     doubts: Vec<DoubtSaid>,
+    /// `None` when they are not evident.
+    flags: Option<Flags>,
 }
 
 impl From<Product> for LabelView {
@@ -202,6 +204,7 @@ impl From<Product> for LabelView {
             per_100: product.per_100,
             missing: product.missing(),
             doubts: product.doubts_said(),
+            flags: product.settled_flags().cloned(),
         }
     }
 }

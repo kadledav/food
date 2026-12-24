@@ -11,6 +11,7 @@ use crate::estimate::{
     Amendment, Confidence, DishEstimate, Estimate, Failure, Label, MAX_ANSWER_CHARS, MAX_DISHES,
     MAX_TITLE_CHARS, MealEstimate, Question, RecipeEstimate, Task,
 };
+use crate::evident;
 use crate::nutrition::{Flags, Item, MAX_GRAMS, MAX_ITEMS, MAX_NAME_CHARS, RawValues, Unit};
 use crate::product::{Declared, Nutrients, Product};
 use crate::recipe::Yield;
@@ -444,6 +445,11 @@ fn table(raw: RawColumn) -> Option<Product> {
     let amount = raw.amount.filter(|size| (1.0..=MAX_GRAMS).contains(size))?;
     let in_100 = |value: Option<f64>| value.map(|value| value * 100.0 / amount);
     let same_in_serving = mistaken_portion(&raw);
+    let flags = evident::flags(
+        &[raw.name.as_deref().unwrap_or_default()],
+        in_100(raw.fat),
+        None,
+    );
     let product = Product::new(Declared {
         name: raw
             .name
@@ -466,6 +472,7 @@ fn table(raw: RawColumn) -> Option<Product> {
         are_zeros_true: true,
         same_in_serving,
         prepared: raw.prepared,
+        flags,
         ..Declared::default()
     });
     product.has_values().then_some(product)
@@ -894,6 +901,16 @@ mod tests {
             (portion.per_100.fat, &portion.doubts),
             (Some(21.0), &vec![])
         );
+
+        // Nobody is asked whether jam is fried; biscuits may be anything.
+        assert_eq!(biscuits.settled_flags(), None);
+        let jam = read_table(|label| {
+            (label["name"], label["fat"]) = (json!("Džem"), json!(0.1));
+            (label["saturated_fat"], label["carbs"]) = (json!(null), json!(60));
+            (label["kj"], label["kcal"]) = (json!(null), json!(270));
+        });
+        let jam = jam.expect("a table");
+        assert_eq!(jam.settled_flags(), Some(&Flags::new()), "{:?}", jam.doubts);
 
         let kj = read_table(|label| label["kcal"] = json!(2000)).expect("a table");
         assert_eq!(

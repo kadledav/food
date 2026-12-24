@@ -14,6 +14,7 @@ use tokio::time::{Instant, timeout};
 
 use crate::barcode::Barcode;
 use crate::config::Products;
+use crate::evident;
 use crate::fetch;
 use crate::nutrition::Unit;
 use crate::product::{Declared, Group, Nutrients, Product};
@@ -288,7 +289,10 @@ fn declared(product: &Value) -> Declared {
     let flags = if is_unclear(set, "alcohol") {
         None
     } else {
-        categories::settled_flags(&tags, value("fat"), value("alcohol"))
+        let (fat, alcohol) = (value("fat"), value("alcohol"));
+        let told = [&[name.unwrap_or_default()], &tags[..]].concat();
+        categories::settled_flags(&tags, fat, alcohol)
+            .or_else(|| evident::flags(&told, fat, alcohol))
     };
     let has_values = set.get("nutrients").is_some_and(Value::is_object);
     let is_per_100 = is(set.get("per"), "100g") || is(set.get("per"), "100ml");

@@ -32,8 +32,8 @@ struct Kind {
     fat: RangeInclusive<f64>,
 }
 
-/// No crisps: `fried` is sure, but many are spicy as well, and a settled list
-/// says that nothing else applies.
+/// No crisps: many are spicy as well, which only their name says. So they are
+/// told in `evident`.
 const KINDS: [Kind; 9] = [
     // Plain yogurt. Not every yogurt: some are of cream.
     Kind {
