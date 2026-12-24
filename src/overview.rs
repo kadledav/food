@@ -11,14 +11,11 @@ use crate::error::AppError;
 use crate::estimate::{Confidence, Label};
 use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flags, Item, Values, tenths, total};
-use crate::sitting::{Sittings, so_far};
+use crate::sitting::{MAX_ENTRIES, Sittings, Today};
 use crate::store::{
     AnalysisView, DayValues, Dish, Entry, FatSource, Query, Source, Store, Trouble, When,
 };
 use crate::target::Target;
-
-/// More entries than anybody eats in a day.
-const MAX_ENTRIES: u32 = 500;
 
 #[derive(Debug, Serialize)]
 pub struct EntryView {
@@ -185,7 +182,7 @@ pub fn day(store: &Store, user: i64, date: Date) -> Result<DayView, AppError> {
     })
 }
 
-/// The verdict of a kind is that of the worst meal of it.
+/// The verdict of a kind is that of the worst meal of it, by its fat.
 fn meals<'a>(
     sittings: impl Iterator<Item = &'a MealSoFar>,
     limits: Option<Limits>,
@@ -197,13 +194,13 @@ fn meals<'a>(
     let sum_up = |(meal, sittings): (Meal, Vec<&MealSoFar>)| {
         let judged = sittings
             .iter()
-            .filter_map(|sitting| sitting.verdict(&limits?))
-            .max_by_key(|verdict| verdict.level);
+            .filter_map(|sitting| Some((sitting.verdict(&limits?)?, sitting.fat_high)))
+            .max_by(|(a, more), (b, less)| a.level.cmp(&b.level).then(more.total_cmp(less)));
         MealView {
             meal,
             fat_high: tenths(sittings.iter().map(|sitting| sitting.fat_high).sum()),
             missing: sittings.iter().map(|sitting| sitting.missing).sum(),
-            verdict: judged,
+            verdict: judged.map(|(verdict, _)| verdict),
         }
     };
     kinds.into_iter().map(sum_up).collect()
@@ -288,43 +285,21 @@ pub fn queries(
 struct Judge<'a> {
     store: &'a Store,
     user: i64,
-    now: When,
     allowance: Allowance,
-    /// Today's entries: their ids, times and values.
-    today: Vec<(i64, When, Option<Values>)>,
+    today: Today,
     eaten: Values,
 }
 
 impl<'a> Judge<'a> {
     fn new(store: &'a Store, user: i64, now: When) -> Result<Self, AppError> {
-        let day = now.date();
-        let today: Vec<_> = store
-            .entries(user, day, day, None, MAX_ENTRIES)?
-            .into_iter()
-            .map(|entry| {
-                let values = known(&entry.items, &total(&entry.items)).copied();
-                (entry.id, entry.when, values)
-            })
-            .collect();
+        let today = Today::new(store, user, now)?;
         Ok(Self {
             store,
             user,
-            now,
-            allowance: Allowance::new(store, user, day)?,
-            eaten: today.iter().filter_map(|(_, _, values)| *values).sum(),
+            allowance: Allowance::new(store, user, now.date())?,
+            eaten: today.eaten(),
             today,
         })
-    }
-
-    /// What was eaten today without some of the entries.
-    fn before(&self, without: &[i64]) -> Before {
-        let entries = self.today.iter().filter(|(id, ..)| !without.contains(id));
-        let entries: Vec<_> = entries.map(|(_, when, values)| (*when, *values)).collect();
-        let known = entries.iter().filter_map(|(_, values)| values.as_ref());
-        Before {
-            day: known.map(|values| values.fat_high).sum(),
-            meal: so_far(&self.now, &entries),
-        }
     }
 
     fn query(&self, query: Query) -> Result<QueryView, AppError> {
@@ -333,7 +308,9 @@ impl<'a> Judge<'a> {
             // By whole dishes and as if none of them was eaten, so that eating
             // one moves nothing.
             let entries = dishes.iter().filter_map(|dish| dish.entry.as_ref());
-            let besides = self.before(&entries.map(|entry| entry.id).collect::<Vec<_>>());
+            let besides = self
+                .today
+                .before(&entries.map(|entry| entry.id).collect::<Vec<_>>());
             dishes.sort_by_cached_key(|dish| {
                 let totals = total(&dish.items);
                 let whole = verdict(&limits, &totals, dish.flags.as_ref(), &besides);
@@ -341,9 +318,8 @@ impl<'a> Judge<'a> {
                 (whole.level, (totals.fat_high * 10.0).round() as i64)
             });
         }
-        let before = self.before(&[]);
-        let missing = self.today.iter().filter(|(_, _, values)| values.is_none());
-        let missing = missing.count();
+        let before = self.today.before(&[]);
+        let missing = self.today.missing();
         let dishes = dishes.into_iter().map(|dish| self.dish(dish, &before));
         Ok(QueryView {
             id: query.id,

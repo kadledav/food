@@ -689,4 +689,17 @@ async fn snacks_of_two_nights_are_two_meals() {
     let meals = shown().await;
     assert_eq!(meals[0]["fat_high"], 25.0);
     assert_eq!(meals[0]["verdict"]["level"], "avoid", "{meals}");
+
+    // Of two that are both over the limit it is the one with more fat, whichever was first.
+    for (back, night, evening) in [(2, 40.0, 20.0), (3, 20.0, 40.0)] {
+        let day = day - back.day();
+        eat(&admin, day, "00:20", 400.0, night).await;
+        eat(&admin, day, "22:00", 400.0, evening).await;
+        let shown = admin.get(&format!("/api/days/{day}")).await.ok();
+        let reason = shown["meals"][0]["verdict"]["reason"].as_str();
+        assert!(
+            reason.is_some_and(|reason| reason.contains("40 g")),
+            "{shown}"
+        );
+    }
 }
