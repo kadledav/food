@@ -15,7 +15,8 @@ use crate::error::AppError;
 use crate::habits::{key, unadvisable};
 use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flag, tenths};
-use crate::store::{DayValues, Eaten, SilentFood, Store};
+use crate::room::Room;
+use crate::store::{DayValues, Eaten, SilentFood, Store, When};
 use crate::suggestions::{Candidate, candidates};
 use crate::summary::says_too_little;
 use crate::week::{is_low_now, was_low};
@@ -40,6 +41,10 @@ const LITTLE: f64 = 0.8;
 const RICH: f64 = 5.0;
 /// Of the limit of a meal: something else will be eaten with it.
 const LEAN_SHARE: f64 = 0.5;
+/// What a title takes in memory besides its letters, and what a silent food of
+/// a day takes, both in bytes with what the collections leave free.
+const TITLE_BYTES: usize = 200;
+const SILENT_BYTES: usize = 100;
 
 /// The same numbers for the overview and for the report.
 #[derive(Debug, Serialize)]
@@ -134,28 +139,24 @@ struct Idea {
     fat_high: f64,
 }
 
-/// Everything eaten on the complete days, by the days it belongs to.
+/// When something was eaten on the complete days, by the days it belongs to.
 #[derive(Default)]
 struct Eating {
-    days: BTreeMap<Date, Vec<Eaten>>,
+    days: BTreeMap<Date, Vec<When>>,
 }
 
 impl Eating {
-    fn new(meals: impl IntoIterator<Item = Eaten>) -> Self {
-        let mut eating = Self::default();
-        for meal in meals {
-            let date = day_of(&meal);
-            eating.days.entry(date).or_default().push(meal);
-        }
-        eating
+    /// In the order it was eaten.
+    fn add(&mut self, meal: When) {
+        self.days.entry(day_of(&meal)).or_default().push(meal);
     }
 
-    fn meals(&self, date: Date) -> &[Eaten] {
+    fn meals(&self, date: Date) -> &[When] {
         self.days.get(&date).map_or(&[], Vec::as_slice)
     }
 
     /// Of a day that begins with a breakfast.
-    fn breakfast(&self, date: Date) -> Option<&Eaten> {
+    fn breakfast(&self, date: Date) -> Option<&When> {
         self.meals(date).first().filter(|meal| is_breakfast(meal))
     }
 
@@ -165,7 +166,7 @@ impl Eating {
     fn night_before(&self, date: Date) -> Option<f64> {
         let last = self.meals(date.yesterday().ok()?).last()?;
         let first = self.breakfast(date)?;
-        is_evening(last.when.meal()).then(|| hours(last, first))
+        is_evening(last.meal()).then(|| hours(last, first))
     }
 
     fn longest_pause(&self, date: Date) -> Option<Pause> {
@@ -173,8 +174,8 @@ impl Eating {
             [before, after] => Some(Pause {
                 hours: hours(before, after),
                 date,
-                from: before.when.time(),
-                to: after.when.time(),
+                from: before.time(),
+                to: after.time(),
             }),
             _ => None,
         });
@@ -195,24 +196,24 @@ fn is_evening(meal: Meal) -> bool {
     matches!(meal, Meal::Dinner | Meal::LateSnack)
 }
 
-fn is_breakfast(meal: &Eaten) -> bool {
-    meal.when.meal() == Meal::Breakfast
+fn is_breakfast(meal: &When) -> bool {
+    meal.meal() == Meal::Breakfast
 }
 
 /// A late snack after midnight ends the day before.
-fn day_of(meal: &Eaten) -> Date {
-    let is_late = is_evening(meal.when.meal()) && meal.when.at().hour() < MORNING;
+fn day_of(meal: &When) -> Date {
+    let is_late = is_evening(meal.meal()) && meal.at().hour() < MORNING;
     if is_late {
-        meal.when.date().saturating_sub(1.day())
+        meal.date().saturating_sub(1.day())
     } else {
-        meal.when.date()
+        meal.date()
     }
 }
 
 /// As the clock shows them, like everywhere: an hour more or less in the night
 /// when the time changes.
-fn hours(from: &Eaten, to: &Eaten) -> f64 {
-    let minutes = to.when.at().duration_since(from.when.at()).as_mins();
+fn hours(from: &When, to: &When) -> f64 {
+    let minutes = to.at().duration_since(from.at()).as_mins();
     minutes as f64 / 60.0
 }
 
@@ -232,43 +233,56 @@ fn night(mut nights: Vec<f64>) -> Option<Night> {
     })
 }
 
-/// The titles that brought the most of it. The same titles are one here as in
-/// the sources of fat.
-fn sources<'a>(meals: impl Iterator<Item = &'a Eaten>) -> Vec<Source> {
-    let mut titles: BTreeMap<&str, Source> = BTreeMap::new();
-    for meal in meals.filter(|meal| meal.values.fiber > 0.0) {
+/// What meals of one title brought.
+struct Brought {
+    fiber: f64,
+    count: u32,
+    entry: Richest,
+}
+
+/// The titles with some fiber. The same ones are one here as in the sources of
+/// fat.
+#[derive(Default)]
+struct Titles(BTreeMap<String, Brought>);
+
+impl Titles {
+    /// Without room it keeps no new title, and then `room` says so.
+    fn add(&mut self, meal: Eaten, room: &mut Room) {
         let this = Richest {
             id: meal.id,
             date: meal.when.date(),
             fiber: meal.values.fiber,
         };
-        match titles.get_mut(meal.title.as_str()) {
-            Some(source) => {
-                source.fiber += this.fiber;
-                source.count += 1;
-                if this.fiber > source.entry.fiber {
-                    source.entry = this;
-                }
+        if let Some(brought) = self.0.get_mut(&meal.title) {
+            brought.fiber += this.fiber;
+            brought.count += 1;
+            if this.fiber > brought.entry.fiber {
+                brought.entry = this;
             }
-            None => {
-                let source = Source {
-                    title: meal.title.clone(),
-                    fiber: this.fiber,
-                    count: 1,
-                    entry: this,
-                };
-                titles.insert(&meal.title, source);
-            }
+        } else if this.fiber > 0.0 && room.take(TITLE_BYTES + meal.title.len()) {
+            let brought = Brought {
+                fiber: this.fiber,
+                count: 1,
+                entry: this,
+            };
+            self.0.insert(meal.title, brought);
         }
     }
-    let mut sources: Vec<_> = titles.into_values().collect();
-    // Stable: of the same fiber by the title.
-    sources.sort_by(|a, b| b.fiber.total_cmp(&a.fiber));
-    sources.truncate(SOURCES);
-    for source in &mut sources {
-        source.fiber = tenths(source.fiber);
+
+    /// Those that brought the most of it.
+    fn best(self) -> Vec<Source> {
+        let mut titles: Vec<_> = self.0.into_iter().collect();
+        // Stable: of the same fiber by the title.
+        titles.sort_by(|(_, a), (_, b)| b.fiber.total_cmp(&a.fiber));
+        let best = titles.into_iter().take(SOURCES);
+        best.map(|(title, brought)| Source {
+            title,
+            fiber: tenths(brought.fiber),
+            count: brought.count,
+            entry: brought.entry,
+        })
+        .collect()
     }
-    sources
 }
 
 /// How many different foods may have fiber that would be seen in the sum of
@@ -301,22 +315,29 @@ pub fn numbers(
     let whole = complete(&days, today);
     let dates: BTreeSet<Date> = whole.iter().map(|day| day.date).collect();
 
-    let mut silent = store.silent_on_fiber(user, from, to)?;
-    silent.retain(|food| dates.contains(&food.date));
-
-    let mut meals = Vec::new();
-    store.each_eaten(user, from, to, |meal| {
-        if dates.contains(&meal.when.date()) {
-            meals.push(meal);
+    let mut room = Room::default();
+    let mut silent = Vec::new();
+    store.each_silent_on_fiber(user, from, to, |food| {
+        if dates.contains(&food.date) && room.take(SILENT_BYTES + food.key.len()) {
+            silent.push(food);
         }
     })?;
-    let sources = sources(meals.iter());
-    let eating = Eating::new(
-        meals
-            .into_iter()
-            // Water and black coffee are written too.
-            .filter(|meal| meal.values.kcal > 0.0),
-    );
+    let maybe_missing = hiding(&silent);
+    drop(silent);
+
+    let mut titles = Titles::default();
+    let mut eating = Eating::default();
+    store.each_eaten(user, from, to, |meal| {
+        if !dates.contains(&meal.when.date()) {
+            return;
+        }
+        // Water and black coffee are written too.
+        if meal.values.kcal > 0.0 {
+            eating.add(meal.when);
+        }
+        titles.add(meal, &mut room);
+    })?;
+    room.check()?;
     let has_breakfast = |date: &&Date| eating.meals(**date).iter().any(is_breakfast);
     let follows = |date: &&Date| date.yesterday().is_ok_and(|before| dates.contains(&before));
     let nights = dates.iter().filter(follows);
@@ -335,8 +356,8 @@ pub fn numbers(
         fiber: Fiber {
             average: average(&whole, |day| day.values.fiber),
             target: target.map(|target| target.fiber),
-            maybe_missing: hiding(&silent),
-            sources,
+            maybe_missing,
+            sources: titles.best(),
         },
         protein: Protein {
             average: average(&whole, |day| day.values.protein),
@@ -405,12 +426,12 @@ fn idea(
         .map(|limits| limits.meal * LEAN_SHARE);
     let fattest = store.fat_sources(user, from, to)?;
     let fattest = fattest.first().map(|source| key(&source.title));
-    let not_these = unadvisable(store, user, today)?;
-    let good = candidates(store, user, today)?.into_iter().filter(|food| {
-        let key = key(&food.title);
-        is_good(food, limit) && !not_these.contains(&key) && fattest.as_ref() != Some(&key)
-    });
-    let best = good.min_by(|a, b| {
+    let mut good = candidates(store, user, today)?;
+    good.retain(|food| is_good(food, limit) && fattest.as_ref() != Some(&key(&food.title)));
+    let keys = good.iter().map(|food| key(&food.title)).collect();
+    let not_these = unadvisable(store, user, today, &keys)?;
+    good.retain(|food| !not_these.contains(&key(&food.title)));
+    let best = good.into_iter().min_by(|a, b| {
         let of = |a: f64, b: f64| -> Ordering { a.total_cmp(&b) };
         of(b.values.fiber, a.values.fiber)
             .then(of(a.values.fat_high, b.values.fat_high))
@@ -470,8 +491,11 @@ mod tests {
     }
 
     fn eating(meals: &[(i8, &str, Meal)]) -> Eating {
-        let meals = meals.iter();
-        Eating::new(meals.map(|(day, time, meal)| eaten(*day, time, *meal, "jídlo", 0.0)))
+        let mut eating = Eating::default();
+        for (day, time, meal) in meals {
+            eating.add(eaten(*day, time, *meal, "jídlo", 0.0).when);
+        }
+        eating
     }
 
     #[test]
@@ -536,7 +560,11 @@ mod tests {
             eaten(1, "12:00", Meal::Lunch, "Čočka", 15.0),
             eaten(2, "12:00", Meal::Lunch, "Ryba", 0.0),
         ];
-        let sources = sources(meals.iter());
+        let mut titles = Titles::default();
+        for meal in meals {
+            titles.add(meal, &mut Room::default());
+        }
+        let sources = titles.best();
         let found: Vec<_> = sources
             .iter()
             .map(|one| (one.title.as_str(), one.fiber, one.count, one.entry.id))

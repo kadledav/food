@@ -25,6 +25,11 @@ const WEIGHT_DAYS = 90;
 const WAIST_DAYS = 365;
 /** Troubles do not come often, so it takes months to see something. */
 const PATTERN_DAYS = 90;
+/** With too many foods for patterns or fiber the rest of the page stands without them. */
+const nothingWhenRefused = (problem) => {
+  if (problem.status !== 422) throw problem;
+  return null;
+};
 /** So many meals with the most fat are shown at first. */
 const FIRST_SOURCES = 3;
 
@@ -379,11 +384,11 @@ export async function overview({ session, signal }) {
         api.statistics(addDays(last, 1 - days), last),
         // The balance is about the last seven days, so it stands with them only.
         days === 7 && last === today ? api.week(today) : null,
-        api.nourishment(addDays(last, 1 - days), last),
+        api.nourishment(addDays(last, 1 - days), last).catch(nothingWhenRefused),
         api.weights(addDays(today, 1 - WEIGHT_DAYS), today),
         api.summary(),
         api.energy(),
-        api.patterns(addDays(today, 1 - PATTERN_DAYS), today),
+        api.patterns(addDays(today, 1 - PATTERN_DAYS), today).catch(nothingWhenRefused),
         api.keeping(),
         api.waists(addDays(today, 1 - WAIST_DAYS), today),
         // The words follow the diet and the goal, which may have changed in another phone.

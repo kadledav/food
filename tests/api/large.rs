@@ -135,3 +135,18 @@ async fn a_large_answer_does_not_wait_for_a_reader_forever() {
         assert!(length > ENTRIES * LONG_NAME, "{path}");
     }
 }
+
+#[tokio::test]
+async fn a_change_that_was_made_is_never_refused_for_its_answer() {
+    let (world, admin) = World::new().await;
+    let eva = with_a_large_day(&world, &admin, "eva").await;
+    let database = Connection::open(world.database()).expect("the database");
+    let longer = "UPDATE entry SET title = printf('%.100000c', 'x') WHERE id = 1";
+    assert_eq!(database.execute(longer, []), Ok(1));
+    let address = world.listen(Limits::default()).await;
+    let mut unread = ask(address, &eva, DAY).await;
+    begun(&mut unread).await;
+    let copy = json!({ "key": "copy-001", "date": "2026-03-02", "time": "12:00" });
+    let written = eva.post("/api/entries/1/copy", copy).await.ok();
+    assert_eq!(written["title"].as_str().map(str::len), Some(100_000));
+}

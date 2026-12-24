@@ -183,14 +183,26 @@ pub fn habits(store: &Store, user: i64, today: Date) -> Result<HashMap<String, H
     Ok(habits)
 }
 
-/// The keys of what must not be advised, from the whole diary: it was before a
-/// trouble at any time, or the last time something in it was not known.
-pub fn unadvisable(store: &Store, user: i64, today: Date) -> Result<HashSet<String>, AppError> {
+/// Which of these keys must not be advised, from the whole diary: it was before
+/// a trouble at any time, or the last time something in it was not known.
+pub fn unadvisable(
+    store: &Store,
+    user: i64,
+    today: Date,
+    keys: &HashSet<String>,
+) -> Result<HashSet<String>, AppError> {
+    if keys.is_empty() {
+        return Ok(HashSet::new());
+    }
     let troubles = Troubles::after_meals(store, user, Date::ZERO, today)?;
     let mut harmful = HashSet::new();
     let mut unknown = HashSet::new();
     store.each_eaten(user, Date::ZERO, today, |eaten| {
         let key = key(&eaten.title);
+        // Any other one would only take memory, and the diary may be long.
+        if !keys.contains(&key) {
+            return;
+        }
         if troubles.of(&eaten).is_some() {
             harmful.insert(key);
         } else if eaten.incomplete || eaten.doubted || eaten.flags.is_none() {

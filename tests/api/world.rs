@@ -293,15 +293,24 @@ impl World {
 
     /// Serves the app on a real port.
     pub async fn listen(&self, limits: food::server::Limits) -> std::net::SocketAddr {
-        let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let address = listener.local_addr().expect("an address");
+        listener.set_nonblocking(true).expect("a listener");
         let router = self.router.clone();
-        tokio::spawn(food::server::serve(
-            listener,
-            router,
-            limits,
-            std::future::pending(),
-        ));
+        // On a thread of its own, as in the world: with the test on one thread
+        // nobody would read while it makes an answer for somebody else, and on
+        // a slow computer that looks like a reader who has stopped.
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("a runtime");
+            runtime.block_on(async {
+                let listener = TcpListener::from_std(listener).expect("a listener");
+                let never = std::future::pending();
+                food::server::serve(listener, router, limits, never).await
+            })
+        });
         address
     }
 

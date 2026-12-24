@@ -37,6 +37,7 @@ mod profile;
 mod recipe;
 mod refusals;
 mod report;
+mod room;
 mod scan;
 pub mod server;
 mod serving;

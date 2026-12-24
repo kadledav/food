@@ -22,16 +22,16 @@ impl Store {
     /// product says so; an own food never tells. What is not fat, protein or
     /// carbohydrates may be fiber: a spoon of oil hides none, but flaxseed and
     /// psyllium a lot, as fiber is not among the carbohydrates on a package.
-    pub fn silent_on_fiber(
+    /// In no order, one for each day and product.
+    pub fn each_silent_on_fiber(
         &self,
         user: i64,
         from: Date,
         to: Date,
-    ) -> Result<Vec<SilentFood>, AppError> {
-        Ok(self
-            .db
-            .prepare_cached(
-                "SELECT entry.date, coalesce(item.code, item.name) AS food,
+        mut with: impl FnMut(SilentFood),
+    ) -> Result<(), AppError> {
+        let mut foods = self.db.prepare_cached(
+            "SELECT entry.date, coalesce(item.code, item.name) AS food,
                     sum(max(item.grams - item.fat - item.carbs - item.protein, 0))
                  FROM entry JOIN item ON item.entry_id = entry.id
                     LEFT JOIN product ON product.code = item.code
@@ -40,14 +40,17 @@ impl Store {
                     AND item.source IS NOT NULL AND item.fiber = 0
                     AND coalesce(product.data ->> '$.per_100.fiber' * item.grams / 100, 1) >= 0.05
                  GROUP BY entry.date, food",
-            )?
-            .query_map(params![user, Word(from), Word(to)], |row| {
-                Ok(SilentFood {
-                    date: row.get::<_, Word<_>>(0)?.0,
-                    key: row.get(1)?,
-                    hides: row.get(2)?,
-                })
-            })?
-            .collect::<Result<_, _>>()?)
+        )?;
+        let foods = foods.query_map(params![user, Word(from), Word(to)], |row| {
+            Ok(SilentFood {
+                date: row.get::<_, Word<_>>(0)?.0,
+                key: row.get(1)?,
+                hides: row.get(2)?,
+            })
+        })?;
+        for food in foods {
+            with(food?);
+        }
+        Ok(())
     }
 }

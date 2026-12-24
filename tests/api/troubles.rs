@@ -353,3 +353,53 @@ async fn troubles_are_in_the_export() {
     let empty = admin.get(&format!("/api/export/json{without}")).await.ok();
     assert_eq!(empty["troubles"], json!([]));
 }
+
+/// Adds full days before March: 30 items an entry, `names` of them different.
+fn fill_days(world: &World, days: u32, entries: u32, names: u32) {
+    let fill = format!(
+        "WITH RECURSIVE n (n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM n WHERE n < {days} * {entries} - 1)
+         INSERT INTO entry (user_id, date, time, meal, title, flags)
+         SELECT user_id, date('2026-03-01', printf('-%d days', 1 + n / {entries})),
+            printf('%02d:%02d', n % {entries} * 20 / 60, n % {entries} * 20 % 60), 'lunch', title, flags
+         FROM entry, n;
+         WITH RECURSIVE p (p) AS (SELECT 1 UNION ALL SELECT p + 1 FROM p WHERE p < 30)
+         INSERT INTO item (entry_id, position, name, grams, kcal, protein, carbs, fat, fat_high, fiber)
+         SELECT entry.id, p, printf('jídlo %d %.60c', (entry.id * 30 + p) % {names}, 'x'),
+            100, 130, 3, 28, 1, 1, 0
+         FROM entry, p WHERE entry.id > 1;"
+    );
+    let database = rusqlite::Connection::open(world.database()).expect("the database");
+    database.execute_batch(&fill).expect("full days");
+}
+
+#[tokio::test]
+async fn a_period_with_too_many_foods_is_refused() {
+    let (world, admin) = World::new().await;
+    eat(&admin, 1, "12:00", "Oběd", 5.0, json!([])).await;
+    fill_days(&world, 60, 60, 1_000_000);
+    for path in ["troubles/patterns", "report"] {
+        let ask = async |from| {
+            let path = format!("/api/{path}?from={from}&to=2026-03-01");
+            admin.get(&path).await
+        };
+        let refused = ask("2026-01-01").await;
+        let message = "V tomhle období je moc různých jídel najednou. Zvol kratší.";
+        assert_eq!(
+            (refused.status, refused.message().as_str()),
+            (422, message),
+            "{path}"
+        );
+        ask("2026-02-25").await.ok();
+    }
+}
+
+#[tokio::test]
+async fn a_year_of_an_eager_writer_is_not_refused() {
+    let (world, admin) = World::new().await;
+    eat(&admin, 1, "12:00", "Oběd", 5.0, json!([])).await;
+    // 109,200 items, ten times an ordinary year.
+    fill_days(&world, 364, 10, 3000);
+    let path = "/api/troubles/patterns?from=2025-03-02&to=2026-03-01";
+    let sittings = admin.get(path).await.ok()["all"]["times"].as_u64();
+    assert!(sittings > Some(364), "{sittings:?}");
+}

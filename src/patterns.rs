@@ -1,6 +1,7 @@
 //! What repeats before troubles: counts to look at, not causes.
 
 use std::cmp::Reverse;
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::iter::Sum;
 use std::ops::Add;
@@ -12,6 +13,7 @@ use crate::chance::{Chance, Draws, level_of_each};
 use crate::error::AppError;
 use crate::meal::Meal;
 use crate::nutrition::{Flag, tenths};
+use crate::room::Room;
 use crate::sitting::Sittings;
 use crate::store::{Eaten, Store};
 use crate::text::food_key;
@@ -33,6 +35,10 @@ const NEAR_DAYS: i32 = 2;
 /// simulation in the tests.
 const CASE_DAYS: i32 = 6;
 const LISTED: usize = 10;
+/// What a thing takes in memory besides its name and its key, and what every
+/// meal it was eaten at takes, both in bytes with what the maps leave free.
+const THING_BYTES: usize = 500;
+const PLACE_BYTES: usize = 70;
 
 #[derive(Debug, Serialize)]
 pub struct Patterns {
@@ -207,6 +213,14 @@ enum Thing {
 }
 
 impl Thing {
+    /// Of the key, in bytes.
+    fn length(&self) -> usize {
+        match self {
+            Self::Meal(key) | Self::Item(key) => key.len(),
+            Self::Fat | Self::Flag(_) => 0,
+        }
+    }
+
     fn is_food(&self) -> bool {
         matches!(self, Self::Meal(_) | Self::Item(_))
     }
@@ -234,6 +248,13 @@ impl Group {
         let known = self.at.entry(sitting).or_default();
         *known = known.or(trouble);
     }
+
+    /// How many bytes it takes more with such a name and at this sitting too.
+    fn growth(&self, sitting: usize, name: &str) -> usize {
+        let is_there = self.at.contains_key(&sitting);
+        let place = if is_there { 0 } else { PLACE_BYTES };
+        place + name.len().saturating_sub(self.name.len())
+    }
 }
 
 /// A thing that stands out, with how likely it is by chance.
@@ -252,9 +273,12 @@ struct Meals {
     sittings: Vec<Sitting>,
     numbers: Sittings,
     groups: BTreeMap<Thing, Group>,
+    /// For the groups.
+    room: Room,
 }
 
 impl Meals {
+    /// Without room it keeps nothing more, and then `room` says so.
     fn add(&mut self, meal: Eaten, trouble: Option<i64>) {
         let at = self.numbers.number(&meal.when);
         if at == self.sittings.len() {
@@ -283,7 +307,15 @@ impl Meals {
             if matches!(&thing, Thing::Item(key) | Thing::Meal(key) if key.is_empty()) {
                 continue;
             }
-            let group = self.groups.entry(thing).or_default();
+            let entry = self.groups.entry(thing);
+            let new = match &entry {
+                Entry::Vacant(free) => THING_BYTES + free.key().length(),
+                Entry::Occupied(_) => 0,
+            };
+            let group = entry.or_default();
+            if !self.room.take(new + group.growth(at, &name)) {
+                return;
+            }
             group.add(at, trouble);
             group.name = name;
         }
@@ -582,6 +614,7 @@ pub fn patterns(store: &Store, user: i64, from: Date, to: Date) -> Result<Patter
             meals.add(meal, trouble);
         }
     })?;
+    meals.room.check()?;
     Ok(show(meals, from, to, came.len(), limit))
 }
 
