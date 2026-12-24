@@ -177,7 +177,8 @@ arrive and no id is known.
   "items": [{ "name": "rýže", "grams": 180, "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1 }],
   "totals": { "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1 },
   "portion": 1, "flags": ["fried"], "confidence": "medium", "label": null,
-  "verdict": { "level": "careful", "reason": "Smažené.", "causes": ["flags"], "portion": null, "meal_so_far": null },
+  "verdict": { "level": "careful", "reason": "Smažené.", "causes": ["flags"], "portion": null, "meal_so_far": null,
+               "too_fat": false, "alone": null },
   "after": { "fat": 18.5, "kcal": 620 }, "analysis": null, "trouble": null, "proposals": [],
   "before_correction": null }
 ```
@@ -213,6 +214,15 @@ arrive and no id is known.
   of the meal and what was left of the day. `null`: all of it. Else one of the numbers `0.75`,
   `0.67`, `0.5`, `0.33`, `0.25`, or `0` when not even a quarter fits. The server counts
   with exact thirds.
+- `verdict.too_fat`: by the upper estimate it is over the limit of a meal without anything else.
+- `verdict.alone` = `{level, reason, causes}`: the food judged by itself, as if nothing had been eaten
+  before it. Only when its meal was over the limit already without it and it made neither the
+  meal nor the day worse: it does not take the likely fat of the meal over the limit when only the upper
+  estimate was, nor the day over its limit. Never with `too_fat` nor with a doubtful value. Then show this
+  verdict at the food and say that the meal was over the limit before it (`meal_so_far.fat_high` of
+  `limits.meal`). It is the same as for any food: `careful` with a flag, with unknown flags or with more than two
+  thirds of the limit, so only `ok` is fine. `level`, `reason`, `causes` and `portion` next to it stay as they are
+  and are what the meal, the statistics, the report and the exports count with.
 - `after`: what is left of the day with this counted together with everything else eaten
   that day, never below zero. `fat` is `null` with the diet off, `kcal` without a target,
   all of `after` without items. Energy never changes a verdict.
@@ -397,15 +407,18 @@ its photo is deleted after 30 days.
 ```json
 { "id": 3, "revision": 2, "created": 1772360000,
   "diet": { "limits": { "meal": 15, "day": 50 }, "eaten": 31.5, "left": 18.5, "missing": 0,
-            "meal_so_far": { "meal": "lunch", "fat": 0, "fat_high": 0, "missing": 0 } },
+            "meal_so_far": { "meal": "lunch", "fat": 0, "fat_high": 0, "missing": 0 },
+            "now": { "meal": "lunch", "left": 15 } },
+  "nothing_left": null,
   "dishes": [{ "position": 1, "title": "Kuře s rýží", "items": [], "totals": {}, "flags": [],
-               "tip": "Bez omáčky.", "typical": true, "verdict": { "level": "ok", "reason": "Nejvýš 8 g tuku.", "causes": [], "portion": null, "meal_so_far": null },
+               "tip": "Bez omáčky.", "typical": true, "verdict": { "level": "ok", "reason": "Nejvýš 8 g tuku.", "causes": [], "portion": null, "meal_so_far": null,
+                                                                  "too_fat": false, "alone": null },
                "after": { "fat": 10.5, "kcal": 480 }, "entry_id": null, "written": null }],
   "energy": { "target": 1800, "eaten": 885, "left": 915, "missing": 0 },
   "analysis": {} }
 ```
 
-- 1 to 20 `dishes`, with the diet on from the most suitable one, else in the order
+- 1 to 20 `dishes`, with the diet on from the most suitable one (see also `nothing_left`), else in the order
   of the menu. `position` (from 0) names a dish, it is not its place in the list.
 - Verdicts are made at every reading, from the limits, what was eaten today and what was eaten
   today at the meal that is usual at the present time of the day (without a pause of more than 4
@@ -414,6 +427,13 @@ its photo is deleted after 30 days.
   counts: the food would be a part of it. That is `diet.meal_so_far`, always there with the diet, with zeros when nothing was; in the verdict of a dish it is
   `null` then.
   Without the diet `verdict` and `diet` are `null`.
+- `diet.now` = `{meal, left}`: the most fat, by the upper estimate, that still fits, the smaller of what is left
+  of the present meal and of the day.
+- `nothing_left` = `{limit, lightest}` when nothing at all is left of the limit of the `day` or, with something left of
+  the day, of the `meal`; else `null`. Counted without the dishes of the query that were eaten, like the order.
+  All dishes would be over then, so they come from the one with the least fat by the upper estimate, those without
+  values last. `lightest` is the `position` of the first one, `null` when even that one is `too_fat` or
+  nobody knows its values: then recommend none. Mark the others by their `too_fat`.
 - `typical`: the values are only usual for a dish of that name; say so.
 - `tip` may be `null`; it says how to make the dish lighter, never how much of it to eat (that is
   `verdict.portion`) nor that it is fine then: the verdict holds. `entry_id` is set when the dish was eaten.
@@ -473,7 +493,7 @@ analyses. All parameters are optional:
   "item": { "name": "Bílý jogurt 3 %, Luční", "grams": 150, "kcal": 99, "protein": 6.2, "carbs": 7.8, "fat": 4.5,
             "fat_high": 4.5, "fiber": 0, "source": "open_food_facts", "code": "8590000000015" },
   "verdict": { "level": "careful", "reason": "Neví se, jestli je smažené, tučné nebo ostré.", "causes": ["unknown_flags"],
-               "portion": null, "meal_so_far": null },
+               "portion": null, "meal_so_far": null, "too_fat": false, "alone": null },
   "after": { "fat": 14, "kcal": 516 }, "most": 501,
   "diet": {}, "energy": {} }
 ```
@@ -610,7 +630,7 @@ Portion 1 is the meal as it was saved. An entry without values cannot be saved (
 
 | Request | Answer |
 |---|---|
-| `GET /days/{date}` | `{date, target, totals, missing, diet, energy, meals, entries, troubles}`, entries in the order of time |
+| `GET /days/{date}` | `{date, target, totals, missing, diet, now, energy, meals, entries, troubles}`, entries in the order of time |
 | `GET /weeks/{date}` | the balance of the last 7 days, see below |
 | `GET /statistics?from=&to=` | see below, at most 366 days |
 | `GET /summary?date=` | the last finished week, see below |
@@ -620,7 +640,9 @@ Portion 1 is the meal as it was saved. An entry without values cannot be saved (
 | `GET /export/csv?from=&to=`, `GET /export/json?from=&to=` | a file to download, use a plain link |
 
 `target` = `{kcal, protein, carbs, fat, fiber, bounds}` or `null` when the profile is not
-filled in, see the profile. `diet` is as in a query, `null` with the diet off. `energy` is
+filled in, see the profile. `diet` is as in a query, without `meal_so_far` and `now`, `null` with the diet
+off. `now` = `{meal, left}` is that of a query, only for today and with the diet, else `null`: "teď nejvýš
+12 g na svačinu". `energy` is
 `{target, eaten, left, missing}` in kcal, `null` without a target; `left` is never below
 zero, when `eaten` is over `target` say by how much, without blame.
 

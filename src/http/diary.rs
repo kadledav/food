@@ -24,8 +24,9 @@ use crate::summary::{self, Summary};
 use crate::week::{self, Week};
 
 pub async fn day(State(app): Shared, Extension(me): Me, Path(date): Path<Date>) -> Answer<DayView> {
+    let now = Moment::present(&app.now())?;
     let store = app.store.lock()?;
-    Ok(Json(overview::day(&store, me.account.id, date)?))
+    Ok(Json(overview::day_at(&store, me.account.id, date, now)?))
 }
 
 pub async fn week(State(app): Shared, Extension(me): Me, Path(date): Path<Date>) -> Answer<Week> {
