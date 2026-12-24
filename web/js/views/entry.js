@@ -143,7 +143,7 @@ export async function entry({ date, id, session, signal }) {
       corrected(shown, day.diet?.limits, () => change(() => takeCorrectionBack(shown))),
       analysis?.state === 'failed' && !known && h('a', { class: 'button', href: `${here}/upravit` }, 'Zapsat hodnoty ručně'),
       shown.verdict && day.diet && fullVerdict(shown, day.diet.limits),
-      shown.verdict && mealSoFar(shown.verdict, true) && h('p', { class: 'hint' }, mealSoFar(shown.verdict, true)));
+      shown.verdict && mealSoFar(shown.verdict) && h('p', { class: 'hint' }, mealSoFar(shown.verdict)));
     fill(effect, known && day.diet && effectOnDay(), known && energyOnDay());
   };
 

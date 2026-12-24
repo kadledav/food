@@ -15,7 +15,7 @@ import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
 import { unsentThumbnail } from '../unsent.js';
 import { backToForm, mendAddress } from '../mending.js';
-import { advice, byItself, eatenAdvice, fitting, mealSoFar, nothingLeft, reasonOf, saidAdvice, shortAdvice, shortVerdict } from '../verdict.js';
+import { advice, byItself, eatenAdvice, fitting, leftNow, mealSoFar, nothingLeft, reasonOf, saidAdvice, shortAdvice, shortVerdict } from '../verdict.js';
 
 /** After this long the answer is reminded to be an old one. */
 const OLD_MS = 2 * 3_600_000;
@@ -224,8 +224,8 @@ export async function question({ name, session, signal }) {
   const tip = (dish) => !written(dish) && dish.tip && h('p', { class: 'tip' }, h('strong', {}, 'Lehčí varianta: '), tied(dish.tip));
   const consists = (dish) => contents(written(dish) ?? dish, shown.diet?.limits, 'Hodnoty jsou odhad.');
   const energy = ({ totals }) => h('p', { class: 'answer-energy' }, h('strong', {}, kcal(totals.kcal)), ` ${fatRange(totals)} tuku`);
-  const before = (verdict, past) => {
-    const text = verdict && isConfirmed() && mealSoFar(verdict, past);
+  const before = (dish = null) => {
+    const text = shown.diet && isConfirmed() && (dish && written(dish) ? mealSoFar(dish.verdict) : leftNow(shown.diet));
     return text && h('p', { class: 'fitting' }, text);
   };
 
@@ -234,7 +234,7 @@ export async function question({ name, session, signal }) {
     return [
       !dish.verdict ? energy(done ?? dish) : unjudged(dish) ? h('div', { class: 'advice' }, status('waiting', unjudged(dish))) : isEaten(dish) ? eatenAdvice(dish, shown.diet.limits) : advice(dish),
       dish.typical && !done && h('p', { class: 'hint' }, 'Obvyklé hodnoty takového jídla, tahle porce může být jiná.'),
-      before(dish.verdict, done !== null),
+      before(dish),
       dish.verdict ? effect(dish) : energyOf(dish),
       tip(dish),
       consists(dish),
@@ -364,7 +364,7 @@ export async function question({ name, session, signal }) {
     return [
       first && lightest(first),
       spent && !first && h('p', { class: 'fitting' }, 'Nic lehkého tu není. I to nejlehčí je samo přes limit na jedno jídlo.'),
-      !spent && before(shown.diet, false),
+      !spent && before(),
       list.some(({ typical }) => typical) && h('p', { class: 'hint' }, spent ? 'Hodnoty jsou obvyklé, skutečná porce může být jiná.' : 'Obvyklé hodnoty takových jídel, skutečná porce může být jiná.'),
       spent && h('h2', {}, first ? 'Ostatní, od nejlehčího' : 'Od nejlehčího'),
       h('ul', { class: 'dishes' }, others.map(row)),

@@ -9,7 +9,7 @@ import { scanName, scans } from '../scans.js';
 import { announce, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
 import { backToForm, mendAddress } from '../mending.js';
-import { brief, addDays, clock, dayName, dayOfMonth, grams, gramsOf, kcal, kilograms, longDay, mealName, momentOf, now, outOf, plural, shortDay, shortWeekday } from '../format.js';
+import { brief, addDays, clock, dayName, dayOfMonth, grams, gramsLeft, gramsOf, kcal, kilograms, longDay, mealName, momentOf, now, outOf, plural, shortDay, shortWeekday } from '../format.js';
 import { askPortion, balance, butter, fatRange, mostFat, questionTitle, status, thumbnail, title } from '../parts.js';
 import { isLosing, meetPerson } from '../person.js';
 import { portionName } from '../portion.js';
@@ -23,7 +23,7 @@ import { loadRepertoire } from '../repertoire.js';
 import { TROUBLE, troubleOf, troubleOnWay, troublesOf } from '../troubles.js';
 import { unsentThumbnail } from '../unsent.js';
 import { isWaiting as isNewVersion, loadNew } from '../version.js';
-import { forMeal, saidAdvice, shortAdvice, shortVerdict } from '../verdict.js';
+import { forMeal, onMeal, saidAdvice, shortAdvice, shortVerdict } from '../verdict.js';
 import { doubtfulWeights } from '../weight.js';
 import { forgetWritten, lastWritten, setPortion, takeBack } from '../written.js';
 import { capturing, continueDraft } from './capturing.js';
@@ -57,6 +57,10 @@ export function day({ date, session, signal }) {
   const queuedRows = keeper((meal) => meal.key, (meal) => queuedRow(meal, today, meal.state === 'refused' && canMend(meal) ? mend : null));
   const entryRows = keeper(({ entry }) => entry.id, entryRow);
 
+  /** When the server said what may be eaten now; without a signal it is only the last known state. */
+  let readAt;
+  const isRoomKnown = () => date === today && !problem && holds(readAt, today);
+
   let drawn = '';
   /** Leaves the screen alone when nothing changed: a tap may be just happening. */
   const draw = () => {
@@ -72,7 +76,7 @@ export function day({ date, session, signal }) {
       // The code finds it only once its values are saved.
       unsaved: Boolean(entry.label) && !diary.isWaiting(entry) && labelledAs(entry.id) !== null,
     }));
-    const shape = JSON.stringify([shown, entries.map(({ upset, unmarked, correction }) => [upset, unmarked, correction]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map(({ key, state, problem: why, slow, answer, typed }) => [key, state, why, slow, answer, typed !== null])]);
+    const shape = JSON.stringify([shown, isRoomKnown(), entries.map(({ upset, unmarked, correction }) => [upset, unmarked, correction]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map(({ key, state, problem: why, slow, answer, typed }) => [key, state, why, slow, answer, typed !== null])]);
     if (shape === drawn) return;
     drawn = shape;
     fill(top,
@@ -82,7 +86,7 @@ export function day({ date, session, signal }) {
         h('a', { class: 'icon-button', href: '#/prehled', 'aria-label': 'Přehled' }, icon('chart')),
         h('a', { class: 'icon-button', href: '#/nastaveni', 'aria-label': 'Nastavení' }, icon('settings'))),
       problem && h('p', { class: 'stale', role: 'status' }, icon('missing'), h('span', {}, shown ? `${problem} Tohle je poslední známý stav.` : problem)),
-      present && summary(present, { today: date === today, past: date < today }));
+      present && summary(present, { today: date === today, past: date < today, now: isRoomKnown() ? roomNow(present) : null }));
     drawStrip();
     const queued = waiting.map(({ key, kind, state, slow, tried, code, what, note = what?.note, dish = what?.dish, title: again = what?.title, problem: why, moment = what?.moment, source = null }) => ({
       key, kind, state, slow, tried, code, source: source?.item ? source : null, name: dish?.title ?? again ?? note, moment,
@@ -196,6 +200,7 @@ export function day({ date, session, signal }) {
         clearTimeout(slow);
       }
       problem = null;
+      readAt = at;
       const answered = questions.unseen().find((one) => pending.includes(one.id) && !questions.isWaiting(one));
       if (answered && !signal.aborted) announce(`Odpověď na dotaz: ${answerWords(answered, holds(questions.readAt(answered.id), today))}`);
     } catch (error) {
@@ -214,6 +219,7 @@ export function day({ date, session, signal }) {
   queue.addEventListener('change', () => { draw(); drawWritten(); drawWeights(); }, { signal });
   const redraw = () => { draw(); drawOffer(); };
   watchHolding(isOffering, { draw: redraw }, signal);
+  watchHolding(isRoomKnown, { draw }, signal);
   watchHolding(() => questions.unseen().every(({ id }) => holds(questions.readAt(id), today)), { draw: redraw }, signal);
   signal.addEventListener('abort', () => { if (lastWritten()?.date === date) forgetWritten(); });
   const changed = () => {
@@ -251,56 +257,67 @@ export function day({ date, session, signal }) {
   return element;
 }
 
-/** `when` is {today, past}. */
+/**
+ * The most that still fits the present meal, null when there is nothing to
+ * say: also when nobody knows the values of something eaten at it.
+ */
+function roomNow({ now: room, meals }) {
+  if (!room || room.left < 1) return null;
+  return meals.some(({ meal, missing }) => meal === room.meal && missing > 0) ? null : room;
+}
+
+/** `when` is {today, past, now}, `now` as in the day. */
 function summary(day, when) {
   const { missing } = day;
   const failed = day.entries.filter((entry) => entry.items.length === 0 && !diary.isWaiting(entry)).length;
-  const incomplete = missing > 0 && h('p', { class: 'incomplete' }, icon('missing'), h('span', {}, missingWords(missing, failed)));
+  const incomplete = failed > 0 && h('p', { class: 'incomplete' }, icon('missing'), h('span', {}, missingWords(failed)));
   const energy = watched(day);
+  const counting = countingWords(missing - failed);
   return [
-    day.diet ? fatLeft({ ...day.diet, missing }, when) : energy ? energyLeft(energy, day.totals, when) : energyFirst(day),
+    day.diet ? fatLeft({ ...day.diet, missing }, when, counting) : energy ? energyLeft(energy, day.totals, when, counting) : energyFirst(day, counting),
     day.diet && energy && energyLine(energy, when),
     incomplete,
     values(day, day.diet && !energy),
   ];
 }
 
-/** `failed` of the missing ones will not get their values without the person. */
-function missingWords(missing, failed) {
-  if (missing === 1) return `V součtu chybí jedno jídlo. ${failed ? 'Samo se nedoplní, otevři ho.' : 'Ještě nemá hodnoty.'}`;
-  const count = `V součtu chybí ${plural(missing, '', 'jídla', 'jídel')}.`;
-  if (failed === 0) return `${count} Ještě nemají hodnoty.`;
-  return `${count} ${failed === missing ? 'Sama' : 'Některá'} se ${failed === missing ? '' : 'sama '}nedoplní, otevři je.`;
-}
+/** Meals that will not get their values without the person. */
+const missingWords = (failed) => (failed === 1 ? 'V součtu chybí jedno jídlo. Samo se nedoplní, otevři ho.'
+  : `V součtu chybí ${plural(failed, '', 'jídla', 'jídel')}. Sama se nedoplní, otevři je.`);
+/** Meals whose values are just coming: a part of the line about what was eaten, so that nothing moves. */
+const countingWords = (count) => (count === 0 ? '' : count === 1 ? 'jedno jídlo se ještě počítá'
+  : `${plural(count, '', 'jídla', 'jídel')} se ještě ${count < 5 ? 'počítají' : 'počítá'}`);
 
 /** What matters the most, readable at arm's length. */
-function fatLeft(diet, when) {
+function fatLeft(diet, when, counting) {
   const { over, amount, text, bound } = balance(diet);
   const label = over
     ? `${when.today ? 'Dnes přes limit' : 'Přes limit'} ${bound}${amount >= 1 ? 'o' : ''}`
     : `${when.past ? 'Zbývalo' : 'Zbývá'} ${bound}`;
   return h('div', { class: `left ${over ? 'over' : ''}` },
-    h('p', { class: 'left-amount' },
-      h('span', { class: 'left-label' }, over && icon('avoid'), label.trim()),
-      ' ',
-      h('strong', {}, text.replace(/\D+$/, ''), h('span', {}, '\u00a0g tuku'))),
+    h('div', { class: 'left-head' },
+      h('p', { class: 'left-amount' },
+        h('span', { class: 'left-label' }, over && icon('avoid'), label.trim()),
+        ' ',
+        h('strong', {}, text.replace(/\D+$/, ''), h('span', {}, '\u00a0g tuku'))),
+      when.now && h('p', { class: 'left-now' }, 'teď nejvýš ', h('strong', {}, gramsLeft(when.now.left)), ` ${onMeal(when.now.meal)}`)),
     butter(diet),
-    h('p', { class: 'left-eaten' }, `Snědeno ${gramsOf(diet.eaten, diet.limits.day)}`));
+    h('p', { class: 'left-eaten' }, [`Snědeno ${gramsOf(diet.eaten, diet.limits.day)}`, counting].filter(Boolean).join(', ')));
 }
 
-function energyFirst({ totals, target }) {
+function energyFirst({ totals, target }, counting) {
   return h('div', { class: 'left' },
     h('p', { class: 'left-amount' },
       h('span', { class: 'left-label' }, 'Snědeno'),
       ' ',
       h('strong', {}, kcal(totals.kcal).replace(/\D+$/, ''), h('span', {}, '\u00a0kcal'))),
-    target && h('p', { class: 'left-eaten' }, `Cíl je ${kcal(target.kcal)}`));
+    (target || counting) && h('p', { class: 'left-eaten' }, target ? [`Cíl je ${kcal(target.kcal)}`, counting].filter(Boolean).join(', ') : counting[0].toUpperCase() + counting.slice(1)));
 }
 
 /** The same place without the diet, for who is losing weight. */
-const energyLeft = (energy, totals, when) => h('div', { class: 'left' },
+const energyLeft = (energy, totals, when, counting) => h('div', { class: 'left' },
   h('div', { class: 'left-amount' }, energyLine(energy, when)),
-  h('p', { class: 'left-eaten' }, `Snědeno ${kcal(totals.kcal)}`));
+  h('p', { class: 'left-eaten' }, [`Snědeno ${kcal(totals.kcal)}`, counting].filter(Boolean).join(', ')));
 
 /** The rest of the values: `energy` first, or fat without the diet, or neither when both stand above. */
 function values({ totals, target, diet }, energy) {

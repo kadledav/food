@@ -17,7 +17,7 @@ import { withFood } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { forgetScan, isKept, judge, keepAnswer, keepTyped, keepWish, leaveScan, lookAgain, moveScan, reopen, scanName, scanOf, throwScan, toCapture, writeScan } from '../scans.js';
 import { unsentThumbnail } from '../unsent.js';
-import { advice, askingAdvice, isOnlyAsking, mealSoFar } from '../verdict.js';
+import { advice, askingAdvice, isOnlyAsking, leftNow } from '../verdict.js';
 import { changeWhen, takenOffer } from '../when.js';
 import { photographInstead } from './capturing.js';
 import { foodForm } from './foods.js';
@@ -241,7 +241,7 @@ export async function product({ key, session, signal }) {
     fill(verdict,
       isAsking ? askingAdvice() : isJudged && judged ? advice({ verdict: judged }) : h('div', { class: 'advice' }, status('waiting', noJudgement({ at: answer.asked?.at, date: job().moment.date, offline }))),
       warning,
-      isJudged && judged && mealSoFar(judged) && h('p', { class: 'fitting' }, mealSoFar(judged)));
+      isJudged && judged && leftNow(diet) && h('p', { class: 'fitting' }, leftNow(diet)));
     // What is left of another day, or was left some time ago, says nothing.
     if (!knowsDay(answer)) fill(effect, values());
     else fill(effect,

@@ -16,6 +16,8 @@ function counted(day, { totals, meal }, sign) {
   const meals = known ? day.meals : [...day.meals, { meal, fat_high: 0, missing: 0, verdict: null }];
   return {
     ...day,
+    // The server counts by meals, so this one it has to say anew.
+    now: null,
     totals: Object.fromEntries(Object.entries(day.totals).map(([name, value]) => [name, sum(value, totals[name] ?? 0)])),
     diet: diet && { ...diet, eaten: fat, left: Math.max(0, tenths(diet.limits.day - fat)) },
     energy: energy && { ...energy, eaten: kcal, left: Math.max(0, energy.target - kcal) },
@@ -27,7 +29,7 @@ function counted(day, { totals, meal }, sign) {
 /** The day with `count` more meals of which nobody knows the values. */
 function unknown(day, count) {
   const more = (part) => part && { ...part, missing: part.missing + count };
-  return { ...more(day), diet: more(day.diet), energy: more(day.energy) };
+  return { ...more(day), now: null, diet: more(day.diet), energy: more(day.energy) };
 }
 
 const reckon = (day, entry, sign) => (entry.items.length > 0 ? counted(day, entry, sign) : unknown(day, sign));

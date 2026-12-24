@@ -2,7 +2,7 @@
 // only the words around them are chosen here.
 
 import { h, icon } from './dom.js';
-import { grams, gramsOf, plural, roundedReason, tied } from './format.js';
+import { grams, gramsLeft, gramsOf, plural, roundedReason, tied } from './format.js';
 
 /** Before eating: "Můžu tohle?" */
 const ADVICE = { ok: 'V\u00a0pohodě', careful: 'Opatrně', avoid: 'Radši ne' };
@@ -131,20 +131,33 @@ export const nothingLeft = ({ limit }, { now: { meal } }) => (limit === 'day' ? 
 /** "K večeři" */
 export const toMeal = (meal) => TO_MEAL[meal][0].toUpperCase() + TO_MEAL[meal].slice(1);
 const withoutValues = (count) => (count === 1 ? 'je zapsané i\u00a0jídlo' : `${count < 5 ? 'jsou zapsaná' : 'je zapsáno'} i\u00a0${plural(count, '', 'jídla', 'jídel')}`);
-/** What is likely, which is what the verdict counts with, and the upper estimate. */
-const bothFats = (fat, high) => (grams(fat) === grams(high) ? grams(high) : `${fat < 1 ? '' : `asi ${grams(fat)}, `}nejvýš ${grams(high)}`);
 /**
- * What was eaten at the same meal before, null when nothing. Only the number:
- * what it means for the dish says the verdict.
+ * "Na svačinu zbývá 12 g." of `diet` as in a query; null when it would say
+ * nothing, because the meal has only begun and the day leaves it all.
  */
-export function mealSoFar({ meal_so_far: before, alone, causes }, past = false) {
+export function leftNow({ limits, meal_so_far: { missing }, now }) {
+  // An answer kept by an older version does not have it.
+  if (!now) return null;
+  const { meal, left } = now;
+  const on = onMeal(meal);
+  const start = on[0].toUpperCase() + on.slice(1);
+  return [
+    left < limits.meal && (left > 0 ? `${start} zbývá ${missing > 0 && left >= 1 ? 'nejvýš ' : ''}${gramsLeft(left)}.` : `${start} už nezbývá nic.`),
+    missing > 0 && `${toMeal(meal)} ${withoutValues(missing)} bez hodnot.`,
+  ].filter(Boolean).join(' ') || null;
+}
+/**
+ * What was eaten at the same meal before, null when nothing or when the
+ * verdict says it. Only the number: what it means for the food says the verdict.
+ */
+export function mealSoFar({ meal_so_far: before, alone, causes }) {
   if (!before) return null;
   // The verdict has its sum then.
-  const isSaid = past && (Boolean(alone) || causes.includes('meal_so_far'));
-  const { meal, fat, fat_high: high, missing } = before;
+  const isSaid = Boolean(alone) || causes.includes('meal_so_far');
+  const { meal, fat_high: high, missing } = before;
   const start = toMeal(meal);
   return [
-    high > 0 && !isSaid && `${start} ${past ? 'už bylo' : 'už máš'} ${bothFats(fat, high)} tuku.`,
+    high > 0 && !isSaid && `${start} už bylo ${high < 1 ? '' : 'nejvýš '}${grams(high)} tuku.`,
     missing > 0 && `${start} ${withoutValues(missing)} bez hodnot, tuku může být víc.`,
   ].filter(Boolean).join(' ') || null;
 }
