@@ -28,7 +28,7 @@ export function troubleOf(entry) {
   if (!job) return entry.trouble ?? null;
   if (!job.changes) return null;
   const known = { ...NOTHING_SAID, ...entry.trouble };
-  return { ...known, ...(job.moved?.length > 0 ? together(known, job.changes) : job.changes), ...WAITING };
+  return { ...known, ...(job.moved?.length > 0 ? together(known, job.changes) : job.changes), ...WAITING, key: job.key };
 }
 
 /** What the person should know about its way to the server: {key, state, problem}, or null. */
@@ -83,8 +83,8 @@ export const strongOf = (day) => withoutGoing(day.strong)
 
 /** All that wait in this phone; those of a meal have the time of the meal. */
 export const waitingTroubles = () => [
-  ...queued.unsent('trouble').map(({ about, moment }) => ({ ...NOTHING_SAID, ...about, ...moment, ...WAITING })),
-  ...queued.unsent('mark').filter(({ changes }) => changes).map(({ entry: { date, time }, changes }) => ({ ...NOTHING_SAID, ...changes, date, time, ...WAITING })),
+  ...queued.unsent('trouble').map(({ key, about, moment }) => ({ ...NOTHING_SAID, ...about, ...moment, ...WAITING, key })),
+  ...queued.unsent('mark').filter(({ changes }) => changes).map(({ key, entry: { date, time }, changes }) => ({ ...NOTHING_SAID, ...changes, date, time, ...WAITING, key })),
 ];
 
 /** Takes back one without a meal that the server has. */

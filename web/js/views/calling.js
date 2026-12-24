@@ -52,26 +52,25 @@ export const wholeCall = () => h('div', { class: 'calling' },
 /** The same at such a trouble, else null. */
 export const whenToCall = (trouble) => (isUrgent(trouble) ? wholeCall() : null);
 
-/** When this phone has shown it on a day the last time, in ms; null after a strong trouble was said again. */
+/** Which strong troubles this phone has shown on a day with the whole of it: their names as from `nameOf`. */
 const SEEN = 'calling';
-/** The server says only the second in which something was written. */
-const SECOND_MS = 1000;
-/** Was it on a day already, also as what the person has just said and waits here? */
-function isSeen({ came, written }) {
-  const at = remembered(SEEN);
-  // A clock that was moved back must not hide a new one.
-  if (at === null || at > Date.now() + SECOND_MS) return false;
-  return written === JUST_NOW || (written == null ? came : written * 1000 + SECOND_MS) <= at;
-}
-/** From now on the days have only one line about what they have shown, until it is said again. */
-export const noteSeen = () => remember(SEEN, Date.now());
+/** They are asked about for a day only. */
+const MOST_SEEN = 50;
+/** Said again it is another one, and what waits here has only the key of its job. */
+const nameOf = ({ key, id, written }) => (written === JUST_NOW ? key : `${id}@${written}`);
+const seen = () => {
+  const names = remembered(SEEN);
+  return Array.isArray(names) ? names : [];
+};
+/** From now on the days have only one line about those that they have shown; `names` as from `callingState`. */
+export const noteSeen = (names) => remember(SEEN, [...new Set([...seen(), ...names])].slice(-MOST_SEEN));
 // What waited here has got to the server only now, but it is nothing new.
-queue.addEventListener('sent', ({ detail: { job } }) => { if (['mark', 'trouble'].includes(job.kind) && remembered(SEEN) !== null) remember(SEEN, Date.now() + SECOND_MS); });
+queue.addEventListener('sent', ({ detail: { job, result } }) => { if (['mark', 'trouble'].includes(job.kind) && result && seen().includes(job.key)) noteSeen([nameOf(result)]); });
 
-/** Of these troubles of a day: `whole` until it was seen there, then `folded`; null when there is nothing to say. */
+/** Of these troubles of a day: {isFolded, names}, folded when all of them were seen there; null when there is nothing to say. */
 export function callingState(troubles) {
-  const urgent = troubles.filter(isUrgent);
-  return urgent.length === 0 ? null : urgent.every(isSeen) ? 'folded' : 'whole';
+  const names = [...new Set(troubles.filter(isUrgent).map(nameOf))];
+  return names.length === 0 ? null : { isFolded: names.every((name) => seen().includes(name)), names };
 }
 
 /** The same in one line, which still says whom to call; `open` shows why. */
@@ -81,8 +80,8 @@ export const foldedCall = (open) => h('div', { class: 'calling folded' },
 
 /** Tells it also who cannot see that it has just appeared. Who says it again is told all of it again on the day too. */
 export function sayWhenToCall(trouble) {
+  if (trouble.strength === STRONGEST) remember(SEEN, null);
   if (!isUrgent(trouble)) return;
-  remember(SEEN, null);
   announce(`Nečekej a\u00a0volej 155 nebo 112, ${ONE} ${AMBULANCE.join(', ')}. ${DOCTOR}, ${ONE} ${SOON.join(', ')}.`);
 }
 

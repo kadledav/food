@@ -38,6 +38,8 @@ import { foldedCall, noteSeen, wholeCall } from './calling.js';
 import { recipeRows, recipesShape } from './recipe.js';
 import { usualRow } from './usual.js';
 
+/** What was on the screen for a shorter time nobody has read. */
+const READ_MS = 2000;
 /** After this long the shown day is said to be an older one. */
 const SLOW_MS = 3000;
 /** What was only to be read: that the server forgets it later is no news. */
@@ -81,9 +83,11 @@ export function day({ date, session, signal }) {
   /** What the day says about calling for help, as `callingState`, and whether a tap has opened all of it. */
   let calling = null;
   let isCallOpen = false;
+  /** Since when the whole of it is here, and about which troubles. */
+  let whole = { names: '', at: 0 };
   /** Once the whole of it was here, something else goes before it: one line is enough. */
   const foldCall = () => {
-    if (calling === 'whole') noteSeen();
+    if (calling && !calling.isFolded && Date.now() - whole.at >= READ_MS) noteSeen(calling.names);
     isCallOpen = false;
   };
 
@@ -102,6 +106,8 @@ export function day({ date, session, signal }) {
       entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), fat: fatWords(entry), note: wordsOnWay(entry), isJust: isJustCaptured(entry.id), isNoted: isNotedSince(entry.id), product: productIn(entry),
     }));
     calling = callOnDay(date, present, today);
+    const names = calling && !calling.isFolded ? calling.names.join() : '';
+    if (names !== whole.names) whole = { names, at: Date.now() };
     /** Nothing was ever eaten here, nor said what to watch. */
     const isFirst = () => date === today && person()?.profile.goal === null && present?.entries.length === 0 && diary.lastDays(today).every(({ eaten, missing }) => eaten === null && missing === 0);
     const isPlaced = (job) => Boolean(present) && job.kind === 'meal' && job.state !== 'refused' && job.moment.date === date;
@@ -129,7 +135,7 @@ export function day({ date, session, signal }) {
     const open = asked().map(askedRow);
     const reading = date === today ? recipeRows() : [];
     const undecided = scanned().map(scannedRow).reverse();
-    fill(help, calling && (calling === 'whole' || isCallOpen ? wholeCall() : foldedCall(() => { isCallOpen = true; draw(); })));
+    fill(help, calling && (!calling.isFolded || isCallOpen ? wholeCall() : foldedCall(() => { isCallOpen = true; draw(); })));
     fill(list,
       open.length > 0 && h('section', {}, h('h2', {}, 'Můžu tohle?'), h('ul', {}, open)),
       reading.length > 0 && h('section', {}, h('h2', {}, 'Nové recepty'), h('ul', {}, reading)),
@@ -268,7 +274,10 @@ export function day({ date, session, signal }) {
   watchHolding(isRoomKnown, { draw }, signal);
   watchHolding(() => questions.unseen().every(({ id }) => holds(questions.readAt(id), today)), { draw: redraw }, signal);
   queue.addEventListener('handed', ({ detail: { job } }) => { if (MEAL_JOBS.includes(job.kind)) foldCall(); }, { signal });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { foldCall(); draw(); } }, { signal });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { foldCall(); draw(); }
+    else {
+      whole.at = Date.now();
+    } }, { signal });
   signal.addEventListener('abort', foldCall);
   signal.addEventListener('abort', () => { if (lastWritten()?.date === date) forgetWritten(); forgetCaptured(); });
   const changed = () => {
