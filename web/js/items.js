@@ -1,0 +1,200 @@
+// Editing what a meal consists of. The values follow the grams until they are
+// rewritten by hand.
+
+import { ApiError } from './api.js';
+import { fill, h, icon, sheet } from './dom.js';
+import { amount, field, numberOf } from './form.js';
+import { grams, kcal, range, typed } from './format.js';
+import { matches } from './repertoire.js';
+
+const VALUES = [
+  ['kcal', 'Energie (kcal)', 'energii'],
+  ['fat', 'Tuky (g)', 'tuky'],
+  ['protein', 'Bílkoviny (g)', 'bílkoviny'],
+  ['carbs', 'Sacharidy (g)', 'sacharidy'],
+  ['fiber', 'Vláknina (g)', 'vlákninu'],
+];
+/** Without these a value would be only a guess. */
+const NEEDED = ['kcal', 'fat'];
+
+const valuesOf = ({ kcal: energy, protein, carbs, fat, fat_high: high, fiber }) => ({ kcal: energy, protein, carbs, fat, fat_high: high ?? fat, fiber });
+
+let fieldCount = 0;
+/** The same field stands in the page many times. */
+const fieldNumber = () => { fieldCount += 1; return fieldCount; };
+
+/** Fields for the values, of a portion or of 100 g. `changed` gets the name of the one. */
+export function valueFields(values, changed = () => {}) {
+  const inputs = Object.fromEntries(VALUES.map(([name]) => [name, amount(null, values[name])]));
+  const get = (name) => (inputs[name].value.trim() === '' && !NEEDED.includes(name) ? 0 : numberOf(inputs[name].value));
+  for (const [name] of VALUES) inputs[name].addEventListener('input', () => changed(name));
+  return {
+    element: h('div', { class: 'pair' }, VALUES.map(([name, label]) => {
+      inputs[name].id = `value-${name}-${fieldNumber()}`;
+      return field(label, inputs[name]);
+    })),
+    show: (fresh) => { for (const [name] of VALUES) if (inputs[name] !== document.activeElement) inputs[name].value = Number.isFinite(fresh[name]) ? typed(fresh[name]) : ''; },
+    /** What one of them says now, NaN when it is no number. */
+    get,
+    /** Throws an ApiError when one of them makes no sense. */
+    read: (whose) => Object.fromEntries(VALUES.map(([name, , said]) => {
+      const value = get(name);
+      if (!(value >= 0)) {
+        inputs[name].focus();
+        throw new ApiError(`${whose}: ${said} zadej jako číslo.`, 422);
+      }
+      return [name, value];
+    })),
+  };
+}
+/** One food: {element, read, totals}. */
+function itemRow(item, { changed, remove, open }) {
+  const name = h('input', { id: `item-name-${fieldNumber()}`, value: item.name, maxlength: 100, autocomplete: 'off', 'aria-label': 'Název' });
+  const weight = amount(`item-grams-${fieldNumber()}`, item.grams);
+  /** For how many grams the values were said. */
+  let base = { grams: item.grams, values: valuesOf(item) };
+  /** Of an own food: the server counts its values itself until they are rewritten. */
+  let food = item.food_id ?? null;
+
+  const totals = () => {
+    const share = numberOf(weight.value) / base.grams;
+    return Object.fromEntries(Object.entries(base.values).map(([key, value]) => [key, value * share]));
+  };
+  const values = valueFields(item, (which) => {
+    const fresh = { ...totals(), [which]: values.get(which) };
+    // Who writes the fat, knows it.
+    if (which === 'fat') fresh.fat_high = fresh.fat;
+    const now = numberOf(weight.value);
+    base = { grams: now > 0 ? now : base.grams, values: fresh };
+    food = null;
+    draw();
+  });
+  const said = h('span', {});
+  const detail = h('div', { hidden: !open }, values.element);
+  const toggle = h('button', { type: 'button', class: 'link', 'aria-expanded': String(open), onclick: () => {
+    detail.hidden = !detail.hidden;
+    toggle.setAttribute('aria-expanded', String(!detail.hidden));
+  } }, 'Hodnoty', icon('open'));
+  const draw = () => {
+    const { kcal: energy, fat, fat_high: high } = totals();
+    said.textContent = Number.isFinite(energy) && Number.isFinite(fat) ? `${kcal(energy)}, ${range(fat, high)} tuku` : 'Doplň hodnoty';
+    changed();
+  };
+  weight.addEventListener('input', () => {
+    values.show(totals());
+    draw();
+  });
+  const element = h('li', { class: 'item-edit' },
+    h('div', { class: 'item-line' }, name,
+      h('button', { type: 'button', class: 'icon-only', 'aria-label': `Odebrat ${item.name || 'položku'}`, onclick: remove }, icon('remove'))),
+    h('div', { class: 'item-line' },
+      h('span', { class: 'item-grams' }, weight, h('span', { 'aria-hidden': 'true' }, 'g')),
+      h('span', { class: 'item-said' }, said, toggle)),
+    detail);
+  weight.setAttribute('aria-label', 'Gramy');
+  // Not before the row is in the list, which `changed` sums up.
+  queueMicrotask(draw);
+  return {
+    element,
+    totals,
+    name: () => name.value.trim(),
+    focus: () => (item.name ? weight : name).focus(),
+    /** As the server takes it; throws an ApiError when something is missing. */
+    read: () => {
+      const title = name.value.trim();
+      if (!title) {
+        name.focus();
+        throw new ApiError('Každá položka potřebuje název.', 422);
+      }
+      const size = numberOf(weight.value);
+      if (!(size > 0)) {
+        weight.focus();
+        throw new ApiError(`${title}: gramy zadej jako číslo větší než nula.`, 422);
+      }
+      if (food !== null && title === item.name) return { food_id: food, grams: size };
+      const exact = totals();
+      if (Object.values(exact).every((value) => value >= 0)) return { name: title, grams: size, ...exact };
+      // Something is not filled in, or makes no sense.
+      if (detail.hidden) toggle.click();
+      const written = values.read(title);
+      return { name: title, grams: size, ...written, fat_high: Math.max(exact.fat_high || 0, written.fat) };
+    },
+  };
+}
+
+/**
+ * The list of foods with a sum. `offers` are what can be added: [{name, grams,
+ * …values, flags, food_id?, about}]. `added` gets the one that was. Returns
+ * {element, read, names, changed, choose}.
+ */
+export function itemsField(items, { offers, added }) {
+  const list = h('ul', { class: 'items-edit' });
+  const sum = h('p', { class: 'items-sum', role: 'status' });
+  let rows = [];
+  let touched = false;
+  const draw = () => {
+    const all = rows.map((row) => row.totals());
+    const total = (key) => all.reduce((before, one) => before + one[key], 0);
+    const known = ['kcal', 'fat', 'fat_high'].every((key) => Number.isFinite(total(key)));
+    fill(sum, rows.length > 0 && (known ? ['Celkem ', h('strong', {}, `${kcal(total('kcal'))}, ${range(total('fat'), total('fat_high'))} tuku`)] : 'Celkem: něco ještě chybí'));
+  };
+  const add = (item, open) => {
+    const row = itemRow(item, {
+      open,
+      changed: draw,
+      remove: () => {
+        touched = true;
+        rows = rows.filter((one) => one !== row);
+        row.element.remove();
+        draw();
+      },
+    });
+    rows.push(row);
+    list.append(row.element);
+    return row;
+  };
+  items.forEach((item) => add(item, false));
+  list.addEventListener('input', () => { touched = true; });
+
+  const choose = () => {
+    let chosen = null;
+    return sheet('Přidat', (close) => {
+      const search = h('input', { type: 'search', id: 'add-search', autocomplete: 'off', enterkeyhint: 'done', placeholder: 'třeba: rohlík' });
+      const found = h('ul', { class: 'offers' });
+      const pick = (item) => { chosen = item; close(); };
+      const show = () => {
+        const text = search.value.trim();
+        fill(found,
+          offers().filter(({ name }) => matches(name, text)).slice(0, 30).map((item) => h('li', {}, h('button', { type: 'button', class: 'offer', onclick: () => pick(item) },
+            h('strong', {}, item.name), h('small', {}, item.about ?? `${grams(item.grams)}, ${kcal(item.kcal)}, ${range(item.fat, item.fat_high)} tuku`)))));
+      };
+      search.addEventListener('input', show);
+      show();
+      return [
+        field('Hledat', search),
+        found,
+        h('div', { class: 'actions' },
+          h('button', { type: 'button', onclick: close }, 'Zrušit'),
+          h('button', { type: 'button', class: 'primary', onclick: () => pick({ name: search.value.trim(), grams: 100, blank: true }) }, 'Nová položka')),
+      ];
+    }).then(() => {
+      if (!chosen) return;
+      touched = true;
+      const row = add(chosen, chosen.blank === true);
+      row.element.scrollIntoView({ block: 'center' });
+      row.focus();
+      added(chosen);
+    });
+  };
+
+  return {
+    element: h('div', { class: 'items-field' }, list, sum, h('button', { type: 'button', onclick: choose }, 'Přidat položku')),
+    read: () => {
+      if (rows.length === 0) throw new ApiError('Přidej aspoň jednu položku.', 422);
+      return rows.map((row) => row.read());
+    },
+    names: () => rows.map((row) => row.name()),
+    changed: () => touched,
+    choose,
+  };
+}

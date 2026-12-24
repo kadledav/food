@@ -1,8 +1,9 @@
 // Pieces that more screens show: the butter, a state, a picture, the contents.
 
 import { photoAddress } from './api.js';
-import { h, icon } from './dom.js';
+import { h, icon, sheet } from './dom.js';
 import { brief, grams, gramsLeft, kcal, number, plural, range, tied } from './format.js';
+import { portionChoices } from './portion.js';
 
 /** A round step that cuts the limit into three to six parts. */
 const step = (limit) => [1, 2, 5, 10, 20, 25, 50, 100].find((size) => limit / size <= 6) ?? 100;
@@ -82,11 +83,26 @@ export const mostFat = ({ fat, fat_high: high }, limit) => {
 /** What a meal does to the day: a sentence, or its parts, over the butter. */
 export const impact = (diet, fat, ...said) => h('div', { class: 'impact' }, h('p', {}, said), butter(diet, fat));
 
-/** What a meal consists of and its values. */
-export function contents({ items, totals }, limits, hint) {
+/**
+ * Asks how much; resolves to the part of the portion, or null. `about` are
+ * sentences over the choice, `fits` the part that would fit, offered too.
+ */
+export async function askPortion(question, { about = [], fits = null } = {}) {
+  let chosen = null;
+  await sheet(question, (close) => [
+    ...about.filter(Boolean).map((text) => h('p', {}, text)),
+    h('div', { class: 'choices portions', role: 'group', 'aria-label': 'Porce' },
+      portionChoices(fits).map(({ size, label, name }) => h('button', { type: 'button', 'aria-label': name, onclick: () => { chosen = size; close(); } }, label))),
+    h('button', { type: 'button', class: 'link', onclick: close }, 'Zrušit'),
+  ]);
+  return chosen;
+}
+
+/** What a meal consists of and its values; `change` leads to where they are changed. */
+export function contents({ items, totals }, limits, hint, change = null) {
   const value = (label, text) => h('div', {}, h('dt', {}, label), h('dd', {}, text));
   return h('section', {},
-    h('h2', {}, 'Z čeho se to skládá'),
+    h('div', { class: 'heading' }, h('h2', {}, 'Z čeho se to skládá'), change && h('a', { class: 'button link', href: change }, 'Upravit')),
     h('ul', { class: 'items' }, items.map((item) => h('li', {},
       h('span', {}, h('strong', {}, item.name), h('small', {}, `${grams(item.grams)}, ${kcal(item.kcal)}`)),
       h('span', { class: 'items-fat' }, fatRange(item, limits), h('small', {}, 'tuku'))))),

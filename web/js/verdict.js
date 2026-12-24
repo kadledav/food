@@ -13,7 +13,8 @@ const DIARY = { ok: 'V\u00a0pohodě', careful: 'Na\u00a0hraně', avoid: 'Moc\u00
 const UNGENTLE = 'Nešetrné';
 const UNSURE = 'Nejisté';
 
-const FLAGS = {
+/** [name for the server, name for people] of what else than fat may matter. */
+export const FLAGS = {
   fried: 'smažené',
   fatty_meat: 'tučné\u00a0maso',
   cream: 'smetana',

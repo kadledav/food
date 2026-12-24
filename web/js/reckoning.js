@@ -16,7 +16,7 @@ function counted(day, { totals, meal }, sign) {
   const meals = known ? day.meals : [...day.meals, { meal, fat_high: 0, missing: 0 }];
   return {
     ...day,
-    totals: Object.fromEntries(Object.entries(day.totals).map(([name, value]) => [name, sum(value, totals[name])])),
+    totals: Object.fromEntries(Object.entries(day.totals).map(([name, value]) => [name, sum(value, totals[name] ?? 0)])),
     diet: diet && { ...diet, eaten: fat, left: Math.max(0, tenths(diet.limits.day - fat)) },
     energy: energy && { ...energy, eaten: kcal, left: Math.max(0, energy.target - kcal) },
     meals: meals.map((one) => (one.meal === meal ? { ...one, fat_high: sum(one.fat_high, totals.fat_high) } : one)),
@@ -43,11 +43,20 @@ const partOf = (totals, factor) => Object.fromEntries(Object.entries(totals).map
 /** The day if `food` {totals} was eaten too. */
 export const withFood = (day, { totals }) => counted(day, { totals, meal: null }, 1);
 
+/** The values of a job, null when nobody knows them yet. */
+function valuesOf({ kind, dish, source, totals, factor }) {
+  if (kind === 'dish') return dish.totals ? partOf(dish.totals, factor) : null;
+  if (kind !== 'again' || totals?.fat_high === undefined) return null;
+  // The one of the diary was written with some portion, and that is all of it.
+  if (source.entry) return factor === null ? totals : null;
+  return partOf(totals, factor ?? 1);
+}
+
 /** Did the server get this job although its answer was lost? Then its entry is on the day. */
 const arrived = (job, entries) => (job.tried
-  ? entries.find(({ time, title, portion, analysis }) => time === job.moment.time && (job.kind === 'dish'
-    ? title === job.dish.title && isSame(portion, job.factor)
-    : analysis !== null && (analysis.note ?? '') === job.note))
+  ? entries.find(({ time, title, portion, analysis }) => time === job.moment.time && (job.kind === 'meal'
+    ? analysis !== null && (analysis.note ?? '') === job.note
+    : title === (job.dish ?? job).title && (job.factor === null || isSame(portion, job.factor))))
   : undefined);
 
 /**
@@ -76,7 +85,8 @@ export function withJobs(day, jobs) {
     if (there) free = free.filter((one) => one !== there);
     else {
       left.push(job);
-      result = job.dish?.totals ? withFood(result, { totals: partOf(job.dish.totals, job.factor) }) : unknown(result, 1);
+      const totals = valuesOf(job);
+      result = totals ? withFood(result, { totals }) : unknown(result, 1);
     }
   }
   return { day: result, left };

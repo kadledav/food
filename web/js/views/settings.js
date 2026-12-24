@@ -2,12 +2,15 @@ import * as api from '../api.js';
 import { confirmed, h, notice } from '../dom.js';
 import { field, form } from '../form.js';
 import { number, parsed, unsentWords } from '../format.js';
+import { loadPerson, savePerson } from '../person.js';
 import { countUnsent, dropDrafts, leftDraft } from '../queue.js';
 import { dietForm } from './diet.js';
+import { exportForm } from './export.js';
+import { goalWords } from './goal.js';
 
 /** `guard` takes what to ask before this screen is left. */
 export async function settings({ user, leave, guard }) {
-  let stored = await api.profile();
+  let stored = await loadPerson();
   const box = h('section', { class: 'settings' });
   const draw = () => {
     const diet = dietForm(() => stored, { enabled: stored.profile.diet.enabled, button: 'Uložit dietu', done: saved });
@@ -18,11 +21,17 @@ export async function settings({ user, leave, guard }) {
       h('section', {},
         h('h2', {}, 'Dieta'),
         diet.element),
+      h('section', {},
+        h('h2', {}, 'Cíl'),
+        h('p', {}, goalWords(stored)),
+        h('a', { class: 'button', href: '#/cil' }, stored.profile.goal ? 'Změnit cíl' : 'Nastavit cíl')),
       h('section', {}, h('h2', {}, 'Měřítko na fotkách'), handForm()),
+      h('section', {}, h('h2', {}, 'Moje data'), exportForm()),
       h('section', {}, h('h2', {}, 'Heslo'), passwordForm()),
       h('section', {},
         h('h2', {}, 'Účet'),
         h('p', {}, `Přihlášený účet: ${user.name}`),
+        user.role === 'admin' && h('a', { class: 'button', href: '#/ucty' }, 'Spravovat účty'),
         h('button', { type: 'button', onclick: logOut }, 'Odhlásit')),
       h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/' }, 'Zpět na den')));
   };
@@ -38,7 +47,7 @@ export async function settings({ user, leave, guard }) {
     const save = async () => {
       const value = hand.value.trim() === '' ? null : parsed(hand.value);
       if (Number.isNaN(value)) throw new api.ApiError('Délku ruky zadej v centimetrech, třeba 18,5.', 422);
-      saved(await api.saveProfile(stored.revision, { ...stored.profile, hand_cm: value }));
+      saved(await savePerson({ ...stored.profile, hand_cm: value }));
     };
     return form({ button: 'Uložit délku', quiet: true, onsubmit: save },
       field('Délka ruky (cm)', hand, 'Od zápěstí po špičku prostředníčku. Když je ruka na fotce, odhad porce bude přesnější. Nepovinné.'));

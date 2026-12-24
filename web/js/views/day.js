@@ -3,17 +3,23 @@
 import { dayAddress } from '../address.js';
 import { ApiError } from '../api.js';
 import * as diary from '../diary.js';
-import { announce, confirmed, fill, h, icon, keeper, sheet } from '../dom.js';
+import { energyLine, watched } from '../energy.js';
+import { announce, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
 import { brief, addDays, clock, dayName, dayOfMonth, grams, gramsOf, kcal, longDay, mealName, momentOf, now, plural, shortDay, shortWeekday } from '../format.js';
-import { balance, butter, fatRange, questionTitle, status, thumbnail, title } from '../parts.js';
+import { askPortion, balance, butter, fatRange, questionTitle, status, thumbnail, title } from '../parts.js';
+import { isLosing, meetPerson } from '../person.js';
+import { portionName } from '../portion.js';
 import * as questions from '../questions.js';
-import { discard, queue, tryAgain, unsent } from '../queue.js';
+import { discard, MEAL_JOBS, queue, tryAgain, unsent } from '../queue.js';
 import { withJobs } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
+import { loadRepertoire } from '../repertoire.js';
 import { unsentThumbnail } from '../unsent.js';
+import { isWaiting as isNewVersion, loadNew } from '../version.js';
 import { saidAdvice, shortAdvice, shortVerdict } from '../verdict.js';
 import { changeWhen } from '../when.js';
+import { forgetWritten, lastWritten, setPortion, takeBack } from '../written.js';
 import { capturing, continueDraft } from './capturing.js';
 
 /** After this long the shown day is said to be an older one. */
@@ -29,7 +35,10 @@ export function day({ date, session, signal }) {
   const top = h('header', { class: 'day-top' });
   const strip = h('nav', { class: 'strip', 'aria-label': 'Poslední dny' });
   const list = h('div', { class: 'meals' });
-  const element = h('div', { class: 'day' }, top, strip, list, analyses.available ? capturing(date) : h('p', { class: 'empty' }, 'Rozbor není na serveru zapnutý, nové jídlo teď zapsat nejde.'));
+  /** Over the bar, so that it does not move the meals. */
+  const justWritten = h('div', { class: 'just-written', role: 'status' });
+  const version = h('div', {});
+  const element = h('div', { class: 'day' }, top, strip, version, list, justWritten, capturing(date, analyses.available));
 
   /** Questions without an answer and with one that was not looked at yet. */
   const asked = () => (date === today ? [...unsent('question'), ...questions.unseen()] : []);
@@ -39,24 +48,25 @@ export function day({ date, session, signal }) {
   let drawn = '';
   /** Leaves the screen alone when nothing changed: a tap may be just happening. */
   const draw = () => {
-    const jobs = unsent('meal', 'dish', 'takeback');
+    const jobs = unsent(...MEAL_JOBS, 'takeback');
     // What waits in this phone belongs to the day too.
     const { day: present, left } = shown ? withJobs(shown, jobs) : { day: null, left: jobs };
     const elsewhere = date === today ? jobs.filter(({ kind, moment }) => kind !== 'takeback' && moment.date !== date) : [];
     const waiting = [...left.filter((job) => (job.kind === 'takeback' ? job.problem || job.slow : job.moment.date === date)), ...elsewhere];
-    const shape = JSON.stringify([shown, problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes }) => [key, state, why, slow, id, analysis, dishes])]);
+    const shape = JSON.stringify([shown, isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes }) => [key, state, why, slow, id, analysis, dishes])]);
     if (shape === drawn) return;
     drawn = shape;
     fill(top,
       h('div', { class: 'day-title' },
         h('h1', {}, dayName(date, today), date >= addDays(today, -1) && h('small', {}, longDay(date))),
         date !== today && h('a', { class: 'button', href: '#/' }, 'Dnes'),
+        h('a', { class: 'icon-button', href: '#/prehled', 'aria-label': 'Přehled' }, icon('chart')),
         h('a', { class: 'icon-button', href: '#/nastaveni', 'aria-label': 'Nastavení' }, icon('settings'))),
       problem && h('p', { class: 'stale', role: 'status' }, icon('missing'), h('span', {}, shown ? `${problem} Tohle je poslední známý stav.` : problem)),
-      present && summary(present, date === today));
+      present && summary(present, { today: date === today, past: date < today }));
     drawStrip();
-    const rows = queuedRows(waiting.map(({ key, kind, state, slow, tried, what, note = what?.note, dish = what?.dish, problem: why, moment = what?.moment }) => ({
-      key, kind, state, slow, tried, name: dish?.title ?? note, moment,
+    const rows = queuedRows(waiting.map(({ key, kind, state, slow, tried, what, note = what?.note, dish = what?.dish, title: again = what?.title, problem: why, moment = what?.moment }) => ({
+      key, kind, state, slow, tried, name: dish?.title ?? again ?? note, moment,
       problem: why ?? (state === 'waiting' && waiting.some((one) => one.kind === kind && one.state === 'sending') ? 'Čeká, až se odešle předchozí.' : null),
     })).reverse());
     const open = asked().map(askedRow);
@@ -65,6 +75,31 @@ export function day({ date, session, signal }) {
       rows.length > 0 && h('section', {}, h('h2', {}, 'Čeká na odeslání'), h('ul', {}, rows)),
       present && groups(present, entryRows([...present.entries].reverse().map((entry) => ({ entry, limits: present.diet?.limits ?? null })))),
       present && present.entries.length === 0 && rows.length === 0 && h('p', { class: 'empty' }, date === today ? 'Dnes ještě nic zapsaného.' : 'Ten den není nic zapsané.'));
+  };
+
+  const undo = async () => {
+    await takeBack();
+    drawWritten();
+  };
+  const resize = async (what) => {
+    const factor = await askPortion('Kolik toho bylo?', { about: [h('strong', {}, what)] });
+    if (factor === null) return;
+    if (!await setPortion(factor)) notice('Zrovna se to zapisuje, zkus to za chvilku.');
+    else refresh();
+    drawWritten();
+  };
+  let drawnWritten = '';
+  const drawWritten = () => {
+    const last = lastWritten();
+    const here = last?.date === date ? last : null;
+    const text = JSON.stringify(here);
+    if (text === drawnWritten) return;
+    drawnWritten = text;
+    fill(justWritten, here && h('div', { class: 'written' },
+      h('p', {}, icon(here.waits ? 'sending' : 'ok'), h('span', {}, h('strong', {}, here.waits ? 'Zapíše se později' : 'Zapsáno'), ` ${here.title}`)),
+      h('span', { class: 'written-actions' },
+        h('button', { type: 'button', class: 'link', 'data-focus': 'written-portion', onclick: () => resize(here.title) }, here.factor === null ? 'Porce' : portionName(here.factor)),
+        h('button', { type: 'button', class: 'link', 'data-focus': 'written-undo', onclick: undo }, 'Vrátit'))));
   };
 
   const drawStrip = () => {
@@ -107,26 +142,45 @@ export function day({ date, session, signal }) {
   };
   const refresh = refreshing(load, signal);
 
-  queue.addEventListener('change', draw, { signal });
+  queue.addEventListener('change', () => { draw(); drawWritten(); }, { signal });
+  signal.addEventListener('abort', () => { if (lastWritten()?.date === date) forgetWritten(); });
   const changed = () => {
     shown = diary.knownDay(date);
     draw();
+    drawWritten();
     refresh();
   };
   queue.addEventListener('sent', changed, { signal });
   queue.addEventListener('gone', changed, { signal });
 
+  const drawVersion = () => fill(version, isNewVersion() && h('p', { class: 'new-version', role: 'status' }, 'Je tu nová verze',
+    h('button', { type: 'button', class: 'link', onclick: () => { if (!loadNew()) notice('Ještě se něco odesílá, zkus to za chvilku.'); } }, 'Načíst')));
+  document.addEventListener('newversion', drawVersion, { signal });
+
   draw();
+  drawVersion();
+  drawWritten();
   refresh();
+  // For "Jinak" and for the energy; without a signal the last known ones stay.
+  const unlessOffline = (error) => { if (!(error instanceof ApiError)) throw error; };
+  meetPerson().then(() => { if (!signal.aborted) draw(); }).catch(unlessOffline);
+  loadRepertoire().catch(unlessOffline);
   if (analyses.available) continueDraft();
   return element;
 }
 
-function summary(day, isToday) {
+/** `when` is {today, past}. */
+function summary(day, when) {
   const { missing } = day;
   const failed = day.entries.filter((entry) => entry.items.length === 0 && !diary.isWaiting(entry)).length;
   const incomplete = missing > 0 && h('p', { class: 'incomplete' }, icon('missing'), h('span', {}, missingWords(missing, failed)));
-  return [day.diet ? fatLeft({ ...day.diet, missing }, isToday) : energyFirst(day), incomplete, values(day)];
+  const energy = watched(day);
+  return [
+    day.diet ? fatLeft({ ...day.diet, missing }, when) : energy ? energyLeft(energy, day.totals, when) : energyFirst(day),
+    day.diet && energy && energyLine(energy, when),
+    incomplete,
+    values(day, day.diet && !energy),
+  ];
 }
 
 /** `failed` of the missing ones will not get their values without the person. */
@@ -138,11 +192,11 @@ function missingWords(missing, failed) {
 }
 
 /** What matters the most, readable at arm's length. */
-function fatLeft(diet, isToday) {
+function fatLeft(diet, when) {
   const { over, amount, text, bound } = balance(diet);
   const label = over
-    ? `${isToday ? 'Dnes přes limit' : 'Přes limit'} ${bound}${amount >= 1 ? 'o' : ''}`
-    : `${isToday ? 'Zbývá' : 'Zbývalo'} ${bound}`;
+    ? `${when.today ? 'Dnes přes limit' : 'Přes limit'} ${bound}${amount >= 1 ? 'o' : ''}`
+    : `${when.past ? 'Zbývalo' : 'Zbývá'} ${bound}`;
   return h('div', { class: `left ${over ? 'over' : ''}` },
     h('p', { class: 'left-amount' },
       h('span', { class: 'left-label' }, over && icon('avoid'), label.trim()),
@@ -161,12 +215,19 @@ function energyFirst({ totals, target }) {
     target && h('p', { class: 'left-eaten' }, `Cíl je ${kcal(target.kcal)}`));
 }
 
-function values({ totals, target, diet }) {
+/** The same place without the diet, for who is losing weight. */
+const energyLeft = (energy, totals, when) => h('div', { class: 'left' },
+  h('div', { class: 'left-amount' }, energyLine(energy, when)),
+  h('p', { class: 'left-eaten' }, `Snědeno ${kcal(totals.kcal)}`));
+
+/** The rest of the values: `energy` first, or fat without the diet, or neither when both stand above. */
+function values({ totals, target, diet }, energy) {
   const one = (label, name, write) => h('div', {},
     h('dt', {}, label),
     h('dd', {}, write(totals[name]), target && h('small', {}, `z ${write(target[name])}`)));
   return h('dl', { class: 'values' },
-    diet ? one('Energie', 'kcal', kcal) : one('Tuky', 'fat', grams),
+    energy && one('Energie', 'kcal', kcal),
+    !diet && one('Tuky', 'fat', grams),
     one('Bílkoviny', 'protein', grams),
     one('Sacharidy', 'carbs', grams),
     one('Vláknina', 'fiber', grams));
@@ -185,7 +246,7 @@ function stripDay({ date, eaten, limit, missing }, shown, today) {
     'aria-label': `${dayName(date, today)}, ${said}`,
     'data-focus': date,
   },
-  h('span', { class: 'strip-weekday' }, date === today ? 'dnes' : shortWeekday(date)),
+  h('span', { class: 'strip-weekday' }, date === today ? 'dnes' : date > today ? 'zítra' : shortWeekday(date)),
   bar,
   h('span', { class: 'strip-number' }, dayOfMonth(date), missing > 0 && '?'));
 }
@@ -234,7 +295,7 @@ function queuedRow({ key, kind, state, slow, tried, name, problem, moment }, tod
   const back = kind === 'takeback';
   const present = state !== 'sending' ? (problem ?? 'Čeká na odeslání') : slow ? 'Odesílá se dlouho, asi je slabý signál' : 'Odesílá se';
   return h('li', { class: 'meal queued' },
-    unsentThumbnail(unsent('meal', 'dish').find((job) => job.key === key) ?? { key }),
+    unsentThumbnail(unsent(...MEAL_JOBS).find((job) => job.key === key) ?? { key }),
     h('span', { class: 'meal-text' },
       h('strong', { class: 'meal-title' }, brief(name) || 'Jídlo z fotky'),
       state === 'refused' ? status('avoid', problem) : status('sending', back ? 'Smaže se, až bude signál' : present),
@@ -274,7 +335,7 @@ function askedRow({ id, key, state, problem, slow, note, small, analysis, dishes
 
 /** The way to the days that the strip does not have. */
 const older = (date) => sheet('Který den?', (close) => {
-  const day = h('input', { type: 'date', id: 'older-day', value: date, required: true, min: '2000-01-01', max: now().date });
+  const day = h('input', { type: 'date', id: 'older-day', value: date, required: true, min: '2000-01-01', max: addDays(now().date, 1) });
   return [
     form({ button: 'Ukázat', onsubmit: () => { close(); location.hash = dayAddress(day.value); } }, field('Den', day)),
     h('button', { type: 'button', class: 'link', onclick: close }, 'Zavřít'),

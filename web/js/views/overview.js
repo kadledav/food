@@ -1,0 +1,302 @@
+// "Přehled": a week or a month of fat and energy, where the fat came from, the
+// weight. The numbers are the server's, here is only how to look at them.
+
+import { dayAddress } from '../address.js';
+import * as api from '../api.js';
+import { columns, course } from '../chart.js';
+import { remember, remembered } from '../device.js';
+import { fill, h, icon } from '../dom.js';
+import { addDays, dayName, dayOfMonth, grams, gramsOf, kcal, kilograms, longDay, monthName, number, plural, shortDay, shortWeekday } from '../format.js';
+import { isLosing, meetPerson } from '../person.js';
+import { status } from '../parts.js';
+import { refreshing } from '../refresh.js';
+import { askWeight } from '../weight.js';
+
+const PERIODS = [[7, 'Týden'], [30, 'Měsíc']];
+const WEIGHT_DAYS = 90;
+/** Closer to the target than this part of it is the same. */
+const EVEN = 0.05;
+
+const daysFrom = (from, count) => Array.from({ length: count }, (_, index) => addDays(from, index));
+
+/** The balance of a week in words; `low_days` is what matters more. */
+function weekWords({ days, energy, fat, low_days: low, low_under: least }, onDiet) {
+  if (low > 0) {
+    return [h('p', {}, `Už ${plural(low, 'den', 'dny', 'dní')} po sobě je zapsáno míň než ${kcal(least)}. Možná se jen něco nezapsalo. Jestli ne, klidně si dopřej víc, jídla má být dost.`)];
+  }
+  if (days === 0) return [h('p', { class: 'hint' }, 'Souhrn se ukáže, až bude některý den zapsaný celý, třeba oběd i večeře.')];
+  const compare = ({ eaten, target, difference }, write, aim = 'cíl') => {
+    if (Math.abs(difference) <= target * EVEN) return `${write(eaten)}, to je tak akorát`;
+    return `${write(eaten)}, o ${write(Math.abs(difference))} ${difference > 0 ? 'víc' : 'míň'} než ${aim}`;
+  };
+  return [
+    fat && h('p', {}, h('strong', {}, 'Tuk '), `${compare(fat, grams, onDiet ? 'limit' : 'cíl')}.`),
+    energy && h('p', {}, h('strong', {}, 'Energie '), `${compare(energy, kcal)}.`),
+    h('p', { class: 'hint' }, `Za ${plural(days, 'celý zapsaný den', 'celé zapsané dny', 'celých zapsaných dní')}, bez dneška. Jeden vydatnější den se v týdnu ztratí.`),
+  ];
+}
+
+/** Where the weight is going, in words. */
+function weightWords({ now, goal }) {
+  if (!now) return [h('p', { class: 'hint' }, 'Za poslední čtyři týdny tu není žádné vážení. Stačí jednou až dvakrát týdně.')];
+  const { per_week: change } = now;
+  const speed = change === null ? 'Změnu za týden ukáže pár dalších vážení.'
+    : Math.abs(change) < 0.05 ? 'Za týden se skoro nemění.' : `Za týden ${change < 0 ? 'ubývá' : 'přibývá'} asi ${number(Math.abs(change))} kg.`;
+  return [
+    h('p', { class: 'weight-now' }, h('strong', {}, kilograms(now.trend)), h('span', {}, ' po vyhlazení výkyvů')),
+    h('p', {}, speed),
+    goal && h('p', {}, goal.estimate ? `Na ${kilograms(goal.kg)} to při stejném tempu vychází ${whenWords(goal.estimate)}.` : goal.reason?.message),
+  ];
+}
+/** A wide range on purpose, so months are exact enough. */
+function whenWords({ from, to }) {
+  const [first, last] = [monthName(from), monthName(to)];
+  if (first === last) return `asi na ${first}`;
+  return `asi na období ${from.slice(0, 4) === to.slice(0, 4) ? first.replace(/ \d+$/, '') : first} až ${last}`;
+}
+
+/** The fat of `one` day or average: the upper estimate where a limit is watched. */
+const fatOf = (one, limit) => (limit === null ? one.fat : one.fat_high);
+
+/**
+ * How to speak about the days of a period: `aim` is the limit of the diet, or
+ * else the target, null without both. More than a target is no fault, so only
+ * the limit can be exceeded.
+ */
+function wording({ fat_limit: limit, target }) {
+  const most = limit ?? target?.fat ?? null;
+  const isOver = (one) => limit !== null && one.fat_high > limit;
+  return {
+    aim: most === null ? null : { value: most, text: `${limit === null ? 'cíl' : 'limit'} ${number(most)}\u00a0g` },
+    isOver,
+    /** An entry without values makes zeros, which are not known to be true. */
+    isKnown: (one) => one !== undefined && (one.kcal > 0 || one.fat_high > 0 || one.missing === 0),
+    /** One day in a line. */
+    values: (one) => [
+      `${most === null ? grams(fatOf(one, limit)) : gramsOf(fatOf(one, limit), most)} tuku`,
+      isOver(one) && 'přes limit', kcal(one.kcal), one.missing > 0 && 'něco chybí',
+    ].filter(Boolean).join(', '),
+  };
+}
+
+/** What stands over the charts; `week` is the balance when it is shown too. */
+function periodWords({ days, average, fat_limit: limit, target, missing }, week) {
+  const { aim, isOver, isKnown } = wording({ fat_limit: limit, target });
+  // One period has one summary: the balance counts only whole days, so an
+  // average of all of them next to it would say something else.
+  const isSummed = (name) => Boolean(week?.low_days === 0 && week[name]);
+  const mean = (text, to) => `Průměr zapsaných dní je ${missing > 0 ? 'zatím ' : ''}${text}${to ? `, ${to}` : ''}.`;
+  const known = days.filter(isKnown).length;
+  const over = days.filter(isOver).length;
+  const overWords = over === 0 ? 'Do limitu se vešel každý den.'
+    : `Přes limit ${over === 1 ? 'byl' : over < 5 ? 'byly' : 'bylo'} ${plural(over, 'den', 'dny', 'dní')} z\u00a0${known}.`;
+  if (!average) return { fat: 'Hodnoty zatím chybí.', energy: '' };
+  return {
+    fat: [!isSummed('fat') && mean(grams(fatOf(average, limit)), aim?.text), limit !== null && overWords].filter(Boolean).join(' '),
+    energy: isSummed('energy') ? '' : mean(kcal(average.kcal), target && `cíl ${kcal(target.kcal)}`),
+  };
+}
+
+export async function overview({ session, signal }) {
+  const { today } = session();
+  let length = 7;
+  let to = today;
+  let offline = false;
+  let missing = false;
+  /** Index of the chosen day of each chart, null for none. */
+  let day = null;
+  let point = null;
+
+  /** What the server said about each shown period, the latest ones also without a signal. */
+  const known = remembered('overview') ?? {};
+  const nameOf = () => (to === today ? `last-${length}` : `${to}-${length}`);
+
+  const switcher = h('div', { class: 'choices periods', role: 'group', 'aria-label': 'Období' });
+  const body = h('div', { class: 'plain-page-part' });
+  const weightBox = h('section', {});
+
+  const move = async (by) => {
+    to = addDays(to, by * length);
+    if (to > today) to = today;
+    day = null;
+    draw();
+    await load();
+  };
+  const choose = async (next) => {
+    length = next;
+    day = null;
+    draw();
+    await load();
+  };
+
+  const drawSwitcher = () => {
+    const from = addDays(to, 1 - length);
+    fill(switcher,
+      PERIODS.map(([days, label]) => h('button', { type: 'button', 'aria-pressed': String(days === length), 'data-focus': `period-${days}`, onclick: () => choose(days) }, label)),
+      h('div', { class: 'period' },
+        h('button', { type: 'button', class: 'icon-only', 'aria-label': 'Dřívější období', 'data-focus': 'earlier', onclick: () => move(-1) }, icon('back')),
+        h('p', { role: 'status' }, [from, to].map((date) => shortDay(date).replaceAll(' ', '\u00a0')).join(' až ')),
+        h('button', { type: 'button', class: 'icon-only later', 'aria-label': 'Pozdější období', 'data-focus': 'later', disabled: to === today, onclick: () => move(1) }, icon('back'))));
+  };
+
+  /** Both charts of the days and the line that says what the chosen day was like. */
+  const daily = (statistics, week) => {
+    const { days, fat_limit: limit, target, missing: unknown } = statistics;
+    const { aim, isOver, isKnown, values } = wording(statistics);
+    const words = periodWords(statistics, week);
+    const byDate = new Map(days.map((one) => [one.date, one]));
+    const dates = daysFrom(addDays(to, 1 - length), length);
+    const column = (value, over) => (date) => {
+      const one = byDate.get(date);
+      return { value: isKnown(one) ? value(one) : null, over: isKnown(one) && over(one), unsure: one?.missing > 0, name: length === 7 ? shortWeekday(date) : `${dayOfMonth(date)}.` };
+    };
+    if (day === null) {
+      day = dates.findLastIndex((date) => isKnown(byDate.get(date)));
+      if (day < 0) day = null;
+    }
+    const chosen = h('p', { class: 'chosen', role: 'status' });
+    const charts = [];
+    const drawChosen = () => {
+      if (day === null) return;
+      const date = dates[day];
+      const one = byDate.get(date);
+      fill(chosen,
+        h('span', {}, h('strong', {}, `${dayName(date, today)} `),
+          isKnown(one) ? values(one) : one ? 'bez hodnot' : 'nic zapsaného'),
+        h('a', { class: 'button link', href: dayAddress(date) }, 'Otevřít'));
+    };
+    const pick = (index) => {
+      if (day === index) return;
+      day = index;
+      drawChosen();
+      // Both charts show the same day.
+      for (const chart of charts) chart.redraw();
+    };
+    const picked = () => day;
+    const energyAim = target && { value: target.kcal, text: `cíl ${kcal(target.kcal)}` };
+    const label = (name, to, said) => `${[`${name} po dnech`, to?.text].filter(Boolean).join(', ')}. ${said}`;
+    charts.push(
+      columns({ label: label('Tuk', aim, words.fat), days: dates.map(column((one) => fatOf(one, limit), isOver)), limit: aim, picked, pick }),
+      columns({ label: label('Energie', energyAim, words.energy), days: dates.map(column((one) => one.kcal, () => false)), limit: energyAim, picked, pick }));
+    drawChosen();
+    return [
+      h('section', {}, h('h2', {}, 'Tuk'), words.fat && h('p', {}, words.fat), charts[0].element, chosen),
+      h('section', {}, h('h2', {}, 'Energie'), words.energy && h('p', {}, words.energy), charts[1].element,
+        unknown > 0 && h('p', { class: 'hint' }, `Otazník znamená, že u toho dne ${unknown === 1 ? 'chybí hodnoty jednoho jídla' : 'něčemu chybí hodnoty'}.`),
+        h('details', {}, h('summary', {}, 'Po dnech slovy'),
+          h('ul', { class: 'again-list' }, dates.filter((date) => byDate.has(date)).reverse().map((date) => {
+            const one = byDate.get(date);
+            return h('li', {}, h('a', { class: 'again', href: dayAddress(date) }, h('strong', {}, dayName(date, today)),
+              h('small', {}, isKnown(one) ? values(one) : 'bez hodnot')));
+          })))),
+    ];
+  };
+
+  const sources = (all, limit) => {
+    const list = all.map((one) => ({ ...one, shown: fatOf(one, limit) })).sort((a, b) => b.shown - a.shown);
+    const most = list[0].shown;
+    return h('section', {}, h('h2', {}, 'Odkud byl tuk'),
+      h('ul', { class: 'sources' }, list.map(({ title, shown, count, entry }) => {
+        const part = h('i', { 'aria-hidden': 'true' });
+        part.style.width = `${(shown / most) * 100}%`;
+        const inside = [h('strong', {}, title), h('span', {}, `${grams(shown)} tuku${count > 1 ? `, ${count}krát` : ''}`), part];
+        return h('li', {}, entry ? h('a', { href: `#/zaznam/${entry.date}/${entry.id}` }, inside) : h('div', {}, inside));
+      })));
+  };
+
+  const drawBody = () => {
+    const shown = known[nameOf()];
+    fill(body,
+      offline && status('missing', shown ? 'Bez signálu. Tohle je poslední známý stav.' : 'Bez signálu. Tohle období telefon nezná, zkus to později.'),
+      !shown && !offline && h('p', { class: 'hint' }, missing ? 'Tohle období se nepovedlo načíst.' : 'Načítá se…'),
+      shown?.week && h('section', { class: 'balance' }, h('h2', {}, 'Posledních 7 dní'), weekWords(shown.week, shown.statistics.fat_limit !== null)),
+      shown && (shown.statistics.days.length > 0 ? daily(shown.statistics, shown.week)
+        : h('p', { class: 'empty' }, 'V tomhle období není nic zapsané.')),
+      shown?.statistics.fat_sources.length > 0 && sources(shown.statistics.fat_sources, shown.statistics.fat_limit));
+  };
+
+  const write = async (stored) => {
+    if (!await askWeight(stored)) return;
+    point = null;
+    await load();
+  };
+  const drawWeight = () => {
+    const trend = known.weight;
+    const points = trend?.points ?? [];
+    const chosen = h('p', { class: 'chosen', role: 'status' });
+    const first = points[0]?.date;
+    const span = points.length > 1 ? (Date.parse(points.at(-1).date) - Date.parse(first)) : 1;
+    if (point === null || point >= points.length) point = points.length > 0 ? points.length - 1 : null;
+    const drawChosen = () => {
+      if (point === null) return;
+      const { date, kg, trend: smooth } = points[point];
+      fill(chosen, h('span', {}, h('strong', {}, `${dayName(date, today)} `), `${kilograms(kg)}, vyhlazeně ${kilograms(smooth)}`),
+        h('button', { type: 'button', class: 'link', onclick: () => write({ date, kg }) }, 'Opravit'));
+    };
+    drawChosen();
+    fill(weightBox,
+      h('div', { class: 'heading' }, h('h2', {}, 'Váha'), h('button', { type: 'button', 'data-focus': 'weigh', onclick: () => write(null) }, 'Zapsat váhu')),
+      trend && weightWords(trend),
+      points.length > 1 && [
+        course({
+          label: `Váha od ${longDay(first)} do ${longDay(points.at(-1).date)}`,
+          points: points.map(({ date, kg, trend: smooth }) => ({ at: (Date.parse(date) - Date.parse(first)) / span, value: kg, trend: smooth })),
+          goal: trend.goal && { value: trend.goal.kg, text: `cíl ${kilograms(trend.goal.kg)}` },
+          write: (value) => number(value), ends: [shortDay(first), shortDay(points.at(-1).date)],
+          picked: () => point, pick: (index) => { if (index !== point) { point = index; drawChosen(); } },
+        }).element,
+        chosen,
+        h('p', { class: 'hint' }, 'Tečky jsou jednotlivá vážení, čára je vyhlazená. Den ode dne váha skáče hlavně kvůli vodě.'),
+      ],
+      points.length > 0 && h('details', {}, h('summary', {}, 'Všechna vážení'),
+        h('ul', { class: 'again-list' }, [...points].reverse().map(({ date, kg }) => h('li', {},
+          h('button', { type: 'button', class: 'again', onclick: () => write({ date, kg }) }, h('strong', {}, kilograms(kg)), h('small', {}, dayName(date, today))))))));
+  };
+
+  let drawn = '';
+  /** Leaves the screen alone when nothing changed: an open list stays open. */
+  const draw = () => {
+    const shape = JSON.stringify([length, to, offline, missing, known[nameOf()], isLosing()]);
+    if (shape !== drawn) {
+      drawn = shape;
+      drawSwitcher();
+      drawBody();
+    }
+    const weight = JSON.stringify(known.weight ?? null);
+    if (weight !== weightBox.dataset.shape) {
+      weightBox.dataset.shape = weight;
+      drawWeight();
+    }
+  };
+
+  const load = refreshing(async () => {
+    const [name, last, days] = [nameOf(), to, length];
+    try {
+      const [statistics, week, weight] = await Promise.all([
+        api.statistics(addDays(last, 1 - days), last),
+        // The balance is about the last seven days, so it stands with them only.
+        days === 7 && last === today ? api.week(today) : null,
+        api.weights(addDays(today, 1 - WEIGHT_DAYS), today),
+        meetPerson(),
+      ]);
+      Object.assign(known, { [name]: { statistics, week }, weight });
+      offline = false;
+      missing = false;
+      const kept = Object.fromEntries(['weight', ...PERIODS.map(([count]) => `last-${count}`)].filter((one) => known[one]).map((one) => [one, known[one]]));
+      remember('overview', kept);
+    } catch (problem) {
+      if (!(problem instanceof api.ApiError) || !problem.passing) throw problem;
+      offline = problem.unreachable;
+      missing = !offline;
+    }
+    if (!signal.aborted) draw();
+    return offline || missing ? 'offline' : 'settled';
+  }, signal);
+  draw();
+  load();
+
+  return h('section', { class: 'plain-page overview' },
+    h('h1', {}, 'Přehled'),
+    switcher, body, weightBox,
+    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/' }, 'Zpět na dnešek')));
+}

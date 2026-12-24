@@ -83,6 +83,7 @@ const ICONS = {
   remove: 'M5 7h14M9.5 7V4.5h5V7M7 7l.8 12.5h8.4L17 7M10.3 10.5v5.5M13.7 10.5v5.5',
   open: 'M6 9.5l6 6 6-6',
   calendar: 'M4 6h16v14H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4',
+  chart: 'M4 4v16h16M8.5 16v-4M13 16V8M17.5 16v-6',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   back: 'M14.5 5.5 8 12l6.5 6.5',
   ok: 'M5 12.5l4.5 4.5L19 7.5',
@@ -93,12 +94,11 @@ const ICONS = {
   missing: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 8v5M12 16v.01',
 };
 
+/** An element of a drawing, with the same attributes and children as `h`. */
+export const svg = (tag, attrs, ...children) => build(document.createElementNS('http://www.w3.org/2000/svg', tag), attrs, children);
+
 /** A line icon; decorative, the text next to it says the same. */
-export function icon(name) {
-  const create = (tag) => document.createElementNS('http://www.w3.org/2000/svg', tag);
-  const path = build(create('path'), { d: ICONS[name] }, []);
-  return build(create('svg'), { viewBox: '0 0 24 24', class: `icon icon-${name}`, 'aria-hidden': 'true' }, [path]);
-}
+export const icon = (name) => svg('svg', { viewBox: '0 0 24 24', class: `icon icon-${name}`, 'aria-hidden': 'true' }, svg('path', { d: ICONS[name] }));
 
 /** How to close each open sheet, from the lowest one. */
 const sheets = new Map();

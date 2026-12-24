@@ -2,6 +2,7 @@
 
 import { ApiError, LoginNeeded } from './api.js';
 import { h } from './dom.js';
+import { parsed, typed } from './format.js';
 
 /** A labelled field; `hint` stands under it. */
 export function field(label, input, hint) {
@@ -13,24 +14,55 @@ export function field(label, input, hint) {
     hint && h('p', { class: 'hint' }, hint));
 }
 
-/** A form with one button; a refusal is shown above it. `quiet` is for a side matter. */
-export function form({ button, onsubmit, busy = button, quiet = false }, ...fields) {
+/** An input for a decimal number, with the keyboard of numbers. */
+export function amount(id, value, attrs = {}) {
+  const input = h('input', { id, inputmode: 'decimal', maxlength: 7, autocomplete: 'off', value: Number.isFinite(value) ? typed(value) : '', ...attrs });
+  // A tap is meant to rewrite the number.
+  input.addEventListener('focus', () => input.select());
+  return input;
+}
+/** What is written in it, NaN when it is no number. */
+export const numberOf = parsed;
+
+/**
+ * A form with one button; a refusal is shown above it, or at the input that
+ * `culprit(problem)` returns. `quiet` is for a side matter. A long form has the
+ * button always at hand, in the bar next to `back`.
+ */
+export function form({ button, onsubmit, busy = button, quiet = false, back = null, culprit = () => null }, ...fields) {
   const error = h('p', { class: 'error', role: 'alert' });
+  let blamed = null;
+  const blame = (input, message) => {
+    const note = h('p', { class: 'error', id: 'blame', role: 'alert' }, message);
+    input.after(note);
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-errormessage', note.id);
+    input.focus();
+    blamed = () => {
+      note.remove();
+      input.removeAttribute('aria-invalid');
+      input.removeAttribute('aria-errormessage');
+      blamed = null;
+    };
+  };
   const submit = h('button', { class: !quiet && 'primary', type: 'submit' }, button);
   return h('form', {
     onsubmit: async () => {
       error.textContent = '';
+      blamed?.();
       submit.textContent = busy;
       submit.setAttribute('aria-busy', 'true');
       try {
         await onsubmit();
       } catch (problem) {
         if (!(problem instanceof ApiError) || problem instanceof LoginNeeded) throw problem;
-        error.textContent = problem.message;
+        const input = culprit(problem);
+        if (input) blame(input, problem.message);
+        else error.textContent = problem.message;
       } finally {
         submit.textContent = button;
         submit.removeAttribute('aria-busy');
       }
     },
-  }, fields, error, submit);
+  }, fields, back ? h('div', { class: 'bar form-bar' }, error, back, submit) : [error, submit]);
 }
