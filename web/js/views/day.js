@@ -8,12 +8,12 @@ import { holds, watchHolding } from '../holding.js';
 import { answerOf, scanName, scans } from '../scans.js';
 import { followRecipes } from '../recipes.js';
 import { followTables, tableState } from '../tables.js';
-import { announce, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
+import { announce, cancel, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
 import { backToForm, mendAddress } from '../mending.js';
-import { brief, addDays, clock, dayName, dayOfMonth, grams, gramsLeft, gramsOf, kcal, kilograms, longDay, mealName, momentOf, now, outOf, plural, shortDay, shortWeekday } from '../format.js';
-import { askPortion, balance, butter, mostFat, questionTitle, status, thumbnail, title } from '../parts.js';
-import { isLosing, meetPerson } from '../person.js';
+import { brief, addDays, clock, dayName, dayTitle, dayOfMonth, grams, gramsLeft, gramsOf, kcal, kilograms, longDay, mealName, momentOf, named, now, outOf, plural, shortDay, shortWeekday } from '../format.js';
+import { askPortion, balance, butter, failureWords, mostFat, questionTitle, status, thumbnail, title } from '../parts.js';
+import { isLosing, meetPerson, person } from '../person.js';
 import { portionName } from '../portion.js';
 import { nextOffer } from '../offering.js';
 import * as questions from '../questions.js';
@@ -85,15 +85,17 @@ export function day({ date, session, signal }) {
     const entries = [...present?.entries ?? []].reverse().map((entry) => ({
       entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), note: wordsOnWay(entry), isJust: isJustCaptured(entry.id), isNoted: isNotedSince(entry.id),
     }));
+    /** Nothing was ever eaten here, nor said what to watch. */
+    const isFirst = () => date === today && person()?.profile.goal === null && present?.entries.length === 0 && diary.lastDays(today).every(({ eaten, missing }) => eaten === null && missing === 0);
     const isPlaced = (job) => Boolean(present) && job.kind === 'meal' && job.state !== 'refused' && job.moment.date === date;
     const placed = waiting.filter(isPlaced).map(({ key, note, moment, problem: why, slow }) => ({ key, note, moment, problem: why, slow }));
     const deleted = left.filter((job) => job.kind === 'takeback' && isHeld(job) && job.what.moment?.date === date).map(({ key, what: { title: name, moment } }) => ({ key, name, moment }));
-    const shape = JSON.stringify([shown, isRoomKnown(), placed, deleted, entries.map(({ upset, unmarked, correction, note, isJust, isNoted }) => [upset, unmarked, correction, note, isJust, isNoted]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null]), date === today && recipesShape()]);
+    const shape = JSON.stringify([shown, isRoomKnown(), placed, deleted, entries.map(({ upset, unmarked, correction, note, isJust, isNoted }) => [upset, unmarked, correction, note, isJust, isNoted]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null]), date === today && recipesShape(), isFirst()]);
     if (shape === drawn) return;
     drawn = shape;
     fill(top,
       h('div', { class: 'day-title' },
-        h('h1', {}, dayName(date, today), date >= addDays(today, -1) && h('small', {}, longDay(date))),
+        h('h1', {}, dayTitle(date, today), date >= addDays(today, -1) && h('small', {}, longDay(date))),
         date !== today && h('a', { class: 'button', href: '#/' }, 'Dnes'),
         h('a', { class: 'icon-button', href: '#/prehled', 'aria-label': 'Přehled' }, icon('chart')),
         h('a', { class: 'icon-button', href: '#/nastaveni', 'aria-label': 'Nastavení' }, icon('settings'))),
@@ -117,7 +119,8 @@ export function day({ date, session, signal }) {
       going.length > 0 && h('section', {}, h('h2', {}, 'Čeká na odeslání'), h('ul', {}, going)),
       present && groups(present, entryRows(entries), countedRows(placed).map((row, index) => ({ ...placed[index].moment, row })), deletedRows(deleted).map((row, index) => ({ ...deleted[index].moment, row }))),
       present && troublesOf(present).length > 0 && h('section', {}, h('h2', {}, TROUBLE), h('ul', {}, troublesOf(present).map((trouble) => troubleRow(trouble, changed)))),
-      present && present.entries.length === 0 && rows.length + placed.length + deleted.length === 0 && h('p', { class: 'empty' }, date === today ? 'Dnes ještě nic zapsaného.' : 'Ten den není nic zapsané.'));
+      present && present.entries.length === 0 && rows.length + placed.length + deleted.length === 0 && h('p', { class: 'empty' }, date === today ? 'Dnes ještě nic zapsaného.' : 'Ten den není nic zapsané.'),
+      isFirst() && h('a', { class: 'button', href: '#/cil' }, 'Nastavit cíl'));
   };
 
   /** What the server did not take goes back to where it came from. */
@@ -287,23 +290,22 @@ function roomNow({ now: room, meals }) {
 /** `when` is {today, past, now, partly}, `now` as in the day, `partly` as from `withJobs`. */
 function summary(day, when) {
   const { missing } = day;
-  const failed = day.entries.filter((entry) => entry.items.length === 0 && !diary.isWaiting(entry)).length;
+  const failed = day.entries.filter((entry) => entry.items.length === 0 && !diary.isWaiting(entry));
   const partly = day.entries.filter((entry) => entry.items.length > 0 && entry.unknown?.length > 0).length + when.partly;
-  const lacking = [failed > 0 && missingWords(failed), partly > 0 && partlyWords(partly)].filter(Boolean);
-  const incomplete = lacking.length > 0 && h('p', { class: 'incomplete' }, icon('missing'), h('span', {}, lacking.join(' ')));
+  const lacking = [...failed.map(emptyMeal), partly > 0 && h('p', { class: 'incomplete' }, icon('missing'), h('span', {}, partlyWords(partly)))];
   const energy = watched(day);
-  const counting = countingWords(missing - failed - partly);
+  const counting = countingWords(missing - failed.length - partly);
   return [
     day.diet ? fatLeft({ ...day.diet, missing }, when, counting) : energy ? energyLeft(energy, day.totals, when, counting) : energyFirst(day, counting),
     day.diet && energy && energyLine(energy, when),
-    incomplete,
+    lacking,
     values(day, day.diet && !energy),
   ];
 }
 
-/** Meals that will not get their values without the person. */
-const missingWords = (failed) => (failed === 1 ? 'V součtu chybí jedno jídlo. Samo se nedoplní, otevři ho.'
-  : `V součtu chybí ${plural(failed, '', 'jídla', 'jídel')}. Sama se nedoplní, otevři je.`);
+/** A meal that will not get its values without the person, with the way to them. */
+const emptyMeal = (entry) => h('a', { class: 'incomplete', href: `#/zaznam/${entry.date}/${entry.id}`, 'data-focus': `fill-${entry.id}` }, icon('missing'),
+  h('span', {}, `${named(title(entry))} nemá hodnoty. `, h('strong', {}, 'Doplnit')));
 /** Meals with something in them that nobody knows the values of. */
 const partlyWords = (count) => (count === 1 ? 'V součtu chybí část jednoho jídla, ve skutečnosti je to víc.' : `V součtu ${plural(count, 'není celé', 'nejsou celá', 'není celých')} ${count < 5 ? 'jídla' : 'jídel'}, ve skutečnosti je to víc.`);
 /** Meals whose values are just coming: a part of the line about what was eaten, so that nothing moves. */
@@ -473,7 +475,7 @@ function entryRow({ entry, limits, upset, unmarked, correction, note, isJust, is
       waiting && status('waiting', correctionState(entry) ? 'Opravuje se' : known ? 'Počítá se znovu' : 'Čeká se na hodnoty'),
       correction && status('sending', correction),
       note && status(note.isRefused ? 'missing' : 'sending', note.isRefused ? `Poznámka se nepřidala. ${note.problem}` : note.problem ?? 'Přidává se poznámka'),
-      analysis?.state === 'failed' && status('missing', correctionState(entry) ? 'Oprava se nepovedla' : known ? 'Nový rozbor se nepovedl' : `Bez hodnot, čeká na tebe. ${analysis.failure.message}`),
+      analysis?.state === 'failed' && status('missing', correctionState(entry) ? 'Oprava se nepovedla' : known ? 'Nový rozbor se nepovedl' : `Bez hodnot, čeká na tebe. ${failureWords(entry)}`.trim()),
       !waiting && entry.verdict && shortVerdict(entry),
       !waiting && known && entry.unknown?.length > 0 && status('missing', 'Něco v\u00a0tom není započítané'),
       upset && (unmarked ? status('missing', 'Potíže se nezapsaly, otevři jídlo') : status('feeling', 'Nesedlo mi to')),
@@ -571,6 +573,6 @@ const older = (date) => sheet('Který den?', (close) => {
   const day = h('input', { type: 'date', id: 'older-day', value: date, required: true, min: '2000-01-01', max: addDays(now().date, 1) });
   return [
     form({ button: 'Ukázat', onsubmit: () => { close(); location.hash = dayAddress(day.value); } }, field('Den', day)),
-    h('button', { type: 'button', class: 'link', onclick: close }, 'Zavřít'),
+    cancel(close),
   ];
 });

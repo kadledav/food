@@ -3,7 +3,7 @@
 
 import * as api from '../api.js';
 import * as diary from '../diary.js';
-import { fill, h, icon, notice, sheet } from '../dom.js';
+import { cancel, fill, h, icon, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
 import { addDays, clock, named, now } from '../format.js';
 import { mostFat, status, title as titleOf } from '../parts.js';
@@ -35,7 +35,7 @@ const askNote = (value, save) => sheet('Poznámka k potížím', (close) => {
   note.setAttribute('autofocus', '');
   return [
     form({ button: 'Uložit', onsubmit: async () => { close(); await save(note.value.trim()); } }, field('Jak to bylo', note, 'Nepovinná. Uvidíš ji ty a zpráva pro lékaře.')),
-    h('button', { type: 'button', class: 'link', onclick: close }, 'Zrušit'),
+    cancel(close),
   ];
 });
 
@@ -163,7 +163,7 @@ export async function askFeeling(date) {
       if (!isSafe) notice(NOT_SAFE);
       else if (meal) notice(`Zapsáno k\u00a0jídlu ${named(titleOf(meal))}.`);
     } }, meals, levels, when, field('Poznámka, když je potřeba', note)),
-    h('button', { type: 'button', onclick: close }, 'Zavřít'),
+    cancel(close),
   ]);
 }
 
@@ -199,7 +199,7 @@ export async function askTrouble(stored, refused = null) {
       form({ button: stored ? 'Uložit' : 'Zapsat', onsubmit: save },
         levels, h('div', { class: 'pair' }, field('Kdy', day), field('Čas', time)), field('Poznámka, když je potřeba', note)),
       stored && h('button', { type: 'button', class: 'danger', onclick: async () => { await removeTrouble(stored); changed = true; close(); } }, 'Smazat'),
-      h('button', { type: 'button', onclick: close }, 'Zavřít'),
+      cancel(close),
     ].filter(Boolean);
   });
   return changed;
