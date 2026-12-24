@@ -30,6 +30,8 @@ pub enum Doubt {
     KjAsKcal,
     /// It is in kJ, or some fat is missing.
     UnclearEnergy,
+    /// Its kJ and its kcal are not the same energy.
+    TwoEnergies,
     /// More than the nutrients have.
     MoreEnergy,
     /// Less than that.
@@ -85,7 +87,7 @@ pub struct Declared {
     pub quantity: String,
     pub unit: Unit,
     pub per_100: Nutrients,
-    /// Counts without kcal, else it can only confirm them.
+    /// Counts without kcal or when it is more, else it can only confirm them.
     pub kj: Option<f64>,
     /// It was only computed from the nutrients, so it confirms nothing.
     pub is_kj_computed: bool,
@@ -95,6 +97,8 @@ pub struct Declared {
     pub same_in_serving: Option<f64>,
     /// Which 100 the values are of is not said, or it is something else.
     pub not_per_100: bool,
+    /// Zeros were read from the package, nobody left them there unfilled.
+    pub are_zeros_true: bool,
     /// The fat is only "about" this.
     pub about_fat: bool,
     /// So is another value.
@@ -124,9 +128,9 @@ pub struct Product {
     pub serving: Option<f64>,
     pub package: Option<f64>,
     pub doubts: Vec<Doubt>,
-    /// `None` unless its kind settles them.
+    /// `None` unless its kind settles them, see `settled_flags`.
     #[serde(default)]
-    pub flags: Option<Flags>,
+    flags: Option<Flags>,
     #[serde(default)]
     is_category_known: bool,
     /// The last fat that could be believed, while this one is not.
@@ -151,6 +155,9 @@ const ROUNDING: f64 = 0.5;
 const ACIDS_KCAL: f64 = 3.0;
 const VINEGAR_KCAL: f64 = 35.0;
 const MEANS: f64 = 0.02;
+/// How far apart kJ and kcal of one label may be, in kcal: by rounding, and
+/// because a gram of fat has 37 kJ or 9 kcal, one of sugar 17 kJ or 4 kcal.
+const APART: (f64, f64) = (1.0, 0.03);
 /// Fibre that nobody wrote down, of the carbohydrates and at most in grams.
 const SILENT_FIBER: (f64, f64) = (0.15, 8.0);
 const SILENT_FIBER_OF_LEGUMES: (f64, f64) = (0.6, 20.0);
@@ -161,7 +168,10 @@ impl Doubt {
             Self::Impossible => "Některá hodnota nebyla možná, proto tu chybí.",
             Self::KjAsKcal => "Energie byla nejspíš v kJ místo v kcal, je přepočítaná.",
             Self::UnclearEnergy => {
-                "Energie v databázi nejspíš není správně, nebo v ní chybí tuk. Co tu není, doplň podle obalu."
+                "Energie nejspíš není správně, nebo chybí tuk. Co tu není, doplň podle obalu."
+            }
+            Self::TwoEnergies => {
+                "Energie v kJ a v kcal si neodpovídají, počítá se s tou vyšší. Zkontroluj obě."
             }
             Self::MoreEnergy => "Energie je na uvedené živiny moc, tuku může být víc.",
             Self::Energy => {
@@ -407,6 +417,21 @@ fn energy(declared: &Declared) -> Energy {
     Energy::Either
 }
 
+/// The higher energy when somebody wrote both and they contradict each other:
+/// it is safer to count with, and tells of fat that is missing.
+fn higher_of_two(kcal: f64, declared: &Declared) -> Option<f64> {
+    let typed_kj = declared.kj.filter(|_| !declared.is_kj_computed)?;
+    let other = typed_kj / KJ_IN_KCAL;
+    let higher = kcal.max(other);
+    let (rounding, share) = APART;
+    let is_same = (kcal - other).abs() <= rounding + higher * share;
+    // What no food can have is not counted with.
+    let possible = Some(higher)
+        .filter(|kcal| *kcal <= MAX_KCAL)
+        .unwrap_or(kcal);
+    (!is_same).then_some(possible)
+}
+
 fn is_over(part: Option<f64>, whole: Option<f64>) -> bool {
     part.zip(whole)
         .is_some_and(|(part, whole)| part > whole + ROUNDING)
@@ -490,13 +515,18 @@ impl Product {
             per_100 = Nutrients::default();
             doubts.push(Doubt::NotPer100);
         }
-        if per_100.is_empty() {
+        if per_100.is_empty() && !declared.are_zeros_true {
             per_100 = Nutrients::default();
             doubts.push(Doubt::Empty);
         }
-        if per_100.kcal.is_some() {
+        if let Some(kcal) = per_100.kcal {
             match energy(&declared) {
-                Energy::Kcal => {}
+                Energy::Kcal => {
+                    if let Some(higher) = higher_of_two(kcal, &declared) {
+                        per_100.kcal = Some(higher);
+                        doubts.push(Doubt::TwoEnergies);
+                    }
+                }
                 Energy::Kj(kcal) => {
                     per_100.kcal = Some(kcal);
                     doubts.push(Doubt::KjAsKcal);
@@ -598,6 +628,12 @@ impl Product {
     pub fn is_believable(&self) -> bool {
         let is_fine = |doubt: &Doubt| *doubt == Doubt::Prepared;
         self.missing().is_empty() && self.doubts.iter().all(is_fine)
+    }
+
+    /// The flags that its kind settles, `None` when nobody knows them. A kind is
+    /// told also by the fat, so with values in doubt it may be something else.
+    pub fn settled_flags(&self) -> Option<&Flags> {
+        self.flags.as_ref().filter(|_| self.is_believable())
     }
 
     /// Are the values and amounts of the food as it is eaten, not as sold?
@@ -1025,6 +1061,35 @@ mod tests {
         );
         let vodka = label(930.0, [0.0, 0.0, 0.0], Some(930.0), drink);
         assert_eq!(vodka, converted(222.0, 0.0));
+    }
+
+    #[test]
+    fn two_energies_that_contradict_each_other_are_doubted() {
+        let energy = |kcal: f64, kj: f64| {
+            let product = with(|p| (p.per_100.kcal, p.kj) = (Some(kcal), Some(kj)));
+            let values = product.per_100;
+            (values.kcal, values.fat_high, product.doubts)
+        };
+        let two = Doubt::TwoEnergies;
+        // Rounded, and by the factors of either unit.
+        for kj in [274.0, 276.0, 269.0, 283.0] {
+            assert_eq!(energy(66.0, kj), (Some(66.0), Some(3.0), vec![]), "{kj}");
+        }
+        // The higher one counts, whichever it is, and may tell of more fat.
+        let higher = (Some(66.0), Some(3.0), vec![two]);
+        assert_eq!(energy(56.0, 276.0), higher);
+        assert_eq!(energy(66.0, 176.0), higher);
+        assert_eq!(energy(66.0, 0.0), higher);
+        let more = vec![two, Doubt::MoreEnergy];
+        assert_eq!(energy(66.0, 502.0), (Some(120.0), Some(9.2), more));
+        // Not when no food has so much.
+        assert_eq!(energy(66.0, 27600.0), higher);
+        // Nothing contradicts what was only computed.
+        let computed = with(|p| (p.kj, p.is_kj_computed) = (Some(502.0), true));
+        assert_eq!(
+            (computed.per_100.kcal, computed.doubts),
+            (Some(66.0), vec![])
+        );
     }
 
     #[test]

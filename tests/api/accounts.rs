@@ -254,6 +254,59 @@ async fn foreign_hosts_and_pages_are_refused() {
 }
 
 #[tokio::test]
+async fn only_this_host_can_set_the_cookie_of_a_session() {
+    let host = "food.example.com";
+    let world = World::empty(|config| config.public_host = Some(host.to_owned())).await;
+    let request = |method: &str, path: &str, cookies: &str, body: String| {
+        Request::builder()
+            .method(method)
+            .uri(path)
+            .header("host", host)
+            .header("cookie", cookies)
+            .header("content-type", "application/json")
+            .body(Body::from(body))
+            .expect("a request")
+    };
+    let visitor = world.visitor();
+    let form = json!({ "code": world.setup_code, "name": "sprava", "password": PASSWORD });
+    let made = visitor
+        .send(request("POST", "/api/setup", "", form.to_string()))
+        .await;
+    assert_eq!(made.status, 204, "{}", made.text);
+    let set: Vec<_> = made.headers.get_all("set-cookie").iter().collect();
+    let set: Vec<_> = set.iter().filter_map(|value| value.to_str().ok()).collect();
+    let session = set[0];
+    assert!(session.starts_with("__Host-food_session="), "{session}");
+    assert!(session.contains("; Path=/; "), "{session}");
+    assert!(session.ends_with("; Secure"), "{session}");
+    assert!(!session.contains("Domain"), "{session}");
+    // The one of an older version is cleared.
+    let old = set
+        .iter()
+        .find(|cookie| cookie.starts_with("food_session=;"));
+    assert!(
+        old.is_some_and(|cookie| cookie.contains("; Path=/; ") && cookie.contains("Max-Age=0"))
+    );
+
+    let state = async |cookies: String| {
+        let asked = request("GET", "/api/session", &cookies, String::new());
+        visitor.send(asked).await.ok()["state"].clone()
+    };
+    let pair = session.split(';').next().expect("a cookie");
+    let token = pair.split_once('=').expect("a value").1;
+    // What a neighbouring subdomain could set comes first and changes nothing.
+    assert_eq!(state(format!("food_session=theirs; {pair}")).await, "in");
+    assert_eq!(state(format!("food_session={token}")).await, "login");
+
+    let left = visitor
+        .send(request("POST", "/api/logout", pair, String::new()))
+        .await;
+    let gone = left.headers["set-cookie"].to_str().expect("a cookie");
+    assert!(gone.starts_with("__Host-food_session=;"), "{gone}");
+    assert_eq!(state(pair.to_owned()).await, "login");
+}
+
+#[tokio::test]
 async fn a_device_that_changed_its_password_stays_known() {
     let (world, admin) = World::new().await;
     let new = "jine zkusebni heslo";

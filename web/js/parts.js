@@ -78,12 +78,14 @@ export const fatRange = ({ fat, fat_high: high }, limits) => range(fat, high, li
 /** The same when a value may be a mistake: what is written on the package, then what it could be. */
 export const doubtedFat = (food, limits) => (food.fat_high > food.fat ? `${grams(food.fat)}, možná až ${grams(food.fat_high, limits?.meal)}` : fatRange(food, limits));
 
-/** One number for a list: "až 21 g", or "8 g" when it is known exactly. With `isPart` nobody knows the rest: "nejméně 21 g". */
-export const mostFat = ({ fat, fat_high: high }, limit, isPart = false) => {
+/** One number for a list: "až 21 g", or "8 g" when it is known exactly. */
+export const mostFat = ({ fat, fat_high: high }, limit) => {
   const text = grams(high, limit);
-  if (isPart) return /^\d/.test(text) ? `nejméně\u00a0${text}` : text;
   return high > fat && /^\d/.test(text) ? `až\u00a0${text}` : text;
 };
+
+/** The same in a sentence about food with something `unknown` in it: then no number is the most. */
+export const eatenFat = (totals, unknown, limit) => `${unknown.length > 0 ? `nejméně ${range(totals.fat, totals.fat_high, limit)}` : mostFat(totals, limit)} tuku`;
 
 /** What a meal does to the day: a sentence, or its parts, over the butter. */
 export const impact = (diet, fat, ...said) => h('div', { class: 'impact' }, h('p', {}, said), butter(diet, fat));

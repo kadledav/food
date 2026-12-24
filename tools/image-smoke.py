@@ -102,7 +102,7 @@ class App:
         try:
             with OPENER.open(request, timeout=10) as response:
                 cookies = [c.split(";")[0] for c in response.headers.get_all("Set-Cookie", [])]
-                session = next((c for c in cookies if c.startswith("food_session=")), "")
+                session = next((c for c in cookies if c.startswith("__Host-food_session=")), "")
                 return response.status, session, response.read()
         except urllib.error.HTTPError as error:
             return error.code, "", error.read()

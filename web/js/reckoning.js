@@ -70,14 +70,15 @@ const arrived = (job, entries) => (job.tried
 /**
  * The day as it will be when `jobs` get to the server: those that write a
  * meal, and `takeback`. What the server has refused will not get there as it
- * is, so it changes nothing. Returns {day, left}: `left` are the jobs that are
- * not on the day yet.
+ * is, so it changes nothing. Returns {day, left, partly}: `left` are the jobs that are
+ * not on the day yet, `partly` how many of them have something in it that is in no sum.
  */
 export function withJobs(day, jobs) {
   let result = day;
   /** Each entry stands for one job at most. */
   let free = day.entries;
   const left = [];
+  let partly = 0;
   for (const job of jobs) {
     const { kind, what, entry, state } = job;
     if (state === 'refused') {
@@ -100,8 +101,9 @@ export function withJobs(day, jobs) {
       left.push(job);
       const totals = valuesOf(job);
       if (totals) result = withFood(result, { totals });
-      if (!totals || isPartly(job.food)) result = unknown(result, 1);
+      if (!totals || job.unknown) result = unknown(result, 1);
+      if (totals && job.unknown) partly += 1;
     }
   }
-  return { day: result, left };
+  return { day: result, left, partly };
 }

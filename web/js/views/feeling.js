@@ -106,8 +106,8 @@ const lookBack = async ({ date, time }, today) => {
   await Promise.race([diary.loadDay(before, today).catch(() => {}), new Promise((resolve) => { setTimeout(resolve, PATIENCE_MS); })]);
 };
 
-/** Whole hours, as people say it. */
-const hoursAfter = (entry, moment) => Math.max(0, Math.round((momentMs(moment) - momentMs(entry)) / 3_600_000 - 0.01));
+/** Whole hours and halves that have passed. */
+const hoursAfter = (entry, moment) => Math.max(0, Math.floor((momentMs(moment) - momentMs(entry)) / 1_800_000) / 2);
 
 /**
  * What came after which meal, with nothing chosen before. It belongs to that

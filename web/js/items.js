@@ -4,8 +4,8 @@
 import { ApiError } from './api.js';
 import { fill, h, icon, sheet } from './dom.js';
 import { amount, field, numberOf } from './form.js';
-import { grams, kcal, measure, typed } from './format.js';
-import { mostFat } from './parts.js';
+import { kcal, measure, typed } from './format.js';
+import { eatenFat, mostFat } from './parts.js';
 import { matches } from './repertoire.js';
 
 const VALUES = [
@@ -150,12 +150,12 @@ function itemRow(item, { changed, remove, open }) {
 /**
  * The list of foods with a sum. `offers` are what can be added: [{name, grams,
  * …values, flags, food_id?, about}]. `added` gets the one that was, `redrawn`
- * is called after each change, `isWhole` says whether the sum is of all the food.
+ * is called after each change, `unknown` gives the names of what is not in the sum.
  * One with `better` has better values than its own to be offered: `offer(item,
  * settle)` draws that. Returns {element, read, state, names, changed, choose,
  * complete, redraw, parts}, `state` gives `items` for later.
  */
-export function itemsField(items, { offers, added, redrawn = () => {}, isWhole = () => true, offer = null }) {
+export function itemsField(items, { offers, added, redrawn = () => {}, unknown = () => [], offer = null }) {
   const list = h('ul', { class: 'items-edit' });
   const sum = h('p', { class: 'items-sum', role: 'status' });
   let rows = [];
@@ -169,7 +169,7 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isWhole =
   };
   const draw = () => {
     const known = totals();
-    fill(sum, rows.length > 0 && (known ? [isWhole() ? 'Celkem ' : 'Celkem nejméně ', h('strong', {}, `${kcal(known.kcal)}, ${isWhole() ? mostFat(known) : grams(known.fat_high)} tuku`)] : 'Celkem: něco ještě chybí'));
+    fill(sum, rows.length > 0 && (known ? ['Celkem ', h('strong', {}, `${kcal(known.kcal)}, ${eatenFat(known, unknown())}`)] : 'Celkem: něco ještě chybí'));
     redrawn();
   };
   /** `place` is the row that it replaces. */

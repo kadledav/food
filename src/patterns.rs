@@ -156,6 +156,9 @@ struct Sitting {
     fat: f64,
     /// Are the flags of all of it known?
     flags_known: bool,
+    /// Is it known whether the fat is over the limit? Not when something in it
+    /// has unknown values, unless the rest is enough.
+    fat_known: bool,
     /// The same number means the same food.
     food: usize,
 }
@@ -166,10 +169,18 @@ impl Sitting {
     }
 }
 
-/// All sittings by kind.
-#[derive(Default)]
+/// The sittings among which a thing is looked for: others would count as
+/// those without it, though nobody knows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Among {
+    All,
+    FlagsKnown,
+    FatKnown,
+}
+
+/// Those sittings by kind.
 struct Totals {
-    only_flagged: bool,
+    among: Among,
     meals: BTreeMap<Meal, Count>,
 }
 
@@ -196,8 +207,16 @@ enum Thing {
 }
 
 impl Thing {
-    fn is_flag(&self) -> bool {
-        matches!(self, Self::Flag(_))
+    fn is_food(&self) -> bool {
+        matches!(self, Self::Meal(_) | Self::Item(_))
+    }
+
+    fn among(&self) -> Among {
+        match self {
+            Self::Meal(_) | Self::Item(_) => Among::All,
+            Self::Flag(_) => Among::FlagsKnown,
+            Self::Fat => Among::FatKnown,
+        }
     }
 }
 
@@ -245,6 +264,7 @@ impl Meals {
                 trouble: None,
                 fat: 0.0,
                 flags_known: true,
+                fat_known: true,
                 food: 0,
             });
         }
@@ -252,6 +272,7 @@ impl Meals {
         sitting.trouble = sitting.trouble.or(trouble);
         sitting.fat += meal.values.fat_high;
         sitting.flags_known &= meal.flags.is_some();
+        sitting.fat_known &= !meal.incomplete;
         let items = meal.names.into_iter();
         let items = items.map(|name| (Thing::Item(food_key(&name)), name));
         let title = (Thing::Meal(food_key(&meal.title)), meal.title);
@@ -271,7 +292,7 @@ impl Meals {
     /// Tells which sittings had the same food.
     fn compare_foods(&mut self) {
         let mut foods = vec![Vec::new(); self.sittings.len()];
-        let eaten = self.groups.iter().filter(|(thing, _)| !thing.is_flag());
+        let eaten = self.groups.iter().filter(|(thing, _)| thing.is_food());
         for (number, (_, group)) in eaten.enumerate() {
             for at in group.at.keys() {
                 foods[*at].push(number);
@@ -284,19 +305,23 @@ impl Meals {
         }
     }
 
-    fn is_known(&self, at: usize, only_flagged: bool) -> bool {
-        !only_flagged || self.sittings[at].flags_known
+    fn is_among(&self, at: usize, among: Among) -> bool {
+        match among {
+            Among::All => true,
+            Among::FlagsKnown => self.sittings[at].flags_known,
+            Among::FatKnown => self.sittings[at].fat_known,
+        }
     }
 
     /// What `thing` is compared with, but not where `except` was eaten.
-    fn totals(&self, only_flagged: bool, except: Option<&Group>) -> Totals {
+    fn totals(&self, among: Among, except: Option<&Group>) -> Totals {
         let mut totals = Totals {
-            only_flagged,
-            ..Totals::default()
+            among,
+            meals: BTreeMap::new(),
         };
         for (at, sitting) in self.sittings.iter().enumerate() {
             let is_left_out = except.is_some_and(|other| other.at.contains_key(&at));
-            if is_left_out || !self.is_known(at, only_flagged) {
+            if is_left_out || !self.is_among(at, among) {
                 continue;
             }
             let all = totals.meals.entry(sitting.kind).or_default();
@@ -316,7 +341,7 @@ impl Meals {
         let mut kinds: BTreeMap<_, Compared> = BTreeMap::new();
         for (at, trouble) in &group.at {
             let is_left_out = except.is_some_and(|other| other.at.contains_key(at));
-            if is_left_out || !self.is_known(*at, totals.only_flagged) {
+            if is_left_out || !self.is_among(*at, totals.among) {
                 continue;
             }
             let sitting = &self.sittings[*at];
@@ -339,7 +364,7 @@ impl Meals {
     /// three days was chosen once, and troubles come in rows of days too.
     /// The first day speaks for all of them. If any of them did, what is eaten
     /// often would look worse only for its longer rows.
-    fn cases(&self, group: &Group, only_flagged: bool) -> Cases {
+    fn cases(&self, group: &Group, among: Among) -> Cases {
         /// The last sittings of one kind: when, the food, `None` for the
         /// thing, and when its case began.
         type Lately = VecDeque<(Date, Option<usize>, Date)>;
@@ -352,7 +377,7 @@ impl Meals {
             let Some((lately, kind)) = kinds.get_mut(&sitting.kind) else {
                 continue;
             };
-            if !self.is_known(at, only_flagged) {
+            if !self.is_among(at, among) {
                 continue;
             }
             let days_since = |day: Date| (sitting.date - day).get_days();
@@ -399,27 +424,28 @@ impl Meals {
     /// unlikely, but the fat first.
     fn findings(mut self, limit: f64) -> (Vec<Finding>, Vec<Finding>, Self) {
         let mut fat = Group::default();
-        for (at, sitting) in self.sittings.iter().enumerate() {
+        for (at, sitting) in self.sittings.iter_mut().enumerate() {
             if sitting.fat > limit {
+                sitting.fat_known = true;
                 fat.add(at, sitting.trouble);
             }
         }
         self.compare_foods();
         let chance = Chance::up_to(self.sittings.len() as u32);
-        let (all, flagged) = (self.totals(false, None), self.totals(true, None));
+        let totals = [Among::All, Among::FlagsKnown, Among::FatKnown];
+        let [all, flagged, with_fat] = totals.map(|among| self.totals(among, None));
         let groups = std::mem::take(&mut self.groups);
         let groups = groups.into_iter().chain([(Thing::Fat, fat)]);
         let judged: Vec<_> = groups
             // Whatever happened after it, it would be too little.
             .filter(|(_, group)| group.at.len() >= MIN_TROUBLES)
             .map(|(thing, group)| {
-                let totals = if thing.is_flag() { &flagged } else { &all };
-                (
-                    self.cases(&group, totals.only_flagged),
-                    totals,
-                    thing,
-                    group,
-                )
+                let totals = match thing.among() {
+                    Among::All => &all,
+                    Among::FlagsKnown => &flagged,
+                    Among::FatKnown => &with_fat,
+                };
+                (self.cases(&group, totals.among), totals, thing, group)
             })
             .collect();
         let rest = judged.iter().filter(|(cases, _, thing, _)| {
@@ -474,7 +500,7 @@ impl Meals {
     /// with the cheese?
     fn is_only_with(&self, finding: &Finding, other: &Finding) -> bool {
         let except = Some(&other.group);
-        let totals = self.totals(finding.thing.is_flag(), except);
+        let totals = self.totals(finding.thing.among(), except);
         let Compared { count, others } = self.compared(&finding.group, &totals, except);
         // Never without it: then nobody can tell them apart.
         count.times >= MIN_TROUBLES as u32 && !count.is_more_often(others)
@@ -493,7 +519,7 @@ impl Meals {
     fn fat(&self, limit: f64, stands_out: bool) -> Option<Fat> {
         let mut kinds: BTreeMap<_, (Average, Average)> = BTreeMap::new();
         let (mut over, mut within) = (Count::default(), Count::default());
-        for sitting in &self.sittings {
+        for sitting in self.sittings.iter().filter(|sitting| sitting.fat_known) {
             let count = if sitting.fat > limit {
                 &mut over
             } else {

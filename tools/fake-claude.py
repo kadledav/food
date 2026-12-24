@@ -68,6 +68,7 @@ def table(note: str) -> dict:
     if "necitelne" in note:
         return {"label": None}
     label = {"name": "Ovesné sušenky, Mlýnek", "amount": 100, "unit": "g", "prepared": False,
+             "portion": None, "portion_kcal": None,
              "kj": 1891, "kcal": 452, "fat": 18, "saturated_fat": 8, "carbs": 62, "sugars": 24,
              "fiber": 6, "protein": 7.5, "salt": 0.6}
     if "mleko" in note:
@@ -237,12 +238,12 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--port", type=int, default=8189)
+    parser.add_argument("--port", type=int, default=8189, help="0 takes a free one and says which")
     parser.add_argument("--delay", type=float, default=2, help="seconds before an answer")
     parser.add_argument("--fail", type=int, default=0, help="answer everything with this HTTP status")
     Handler.options = parser.parse_args()
     server = ThreadingHTTPServer(("127.0.0.1", Handler.options.port), Handler)
-    print(f"fake Claude API on http://127.0.0.1:{Handler.options.port}", flush=True)
+    print(f"fake Claude API on http://127.0.0.1:{server.server_port}", flush=True)
     server.serve_forever()
 
 

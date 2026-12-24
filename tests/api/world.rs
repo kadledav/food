@@ -39,6 +39,8 @@ pub enum Reply {
     /// A message that stopped for another reason, with a partial text.
     Stop(&'static str),
     Status(u16),
+    /// Sends the request to the same address again.
+    Redirect,
     /// Status 400 with this explanation.
     BadRequest(&'static str),
     /// Something that is no message at all.
@@ -132,6 +134,7 @@ async fn answer(State(fake): State<Arc<Fake>>, headers: HeaderMap, body: String)
             ]),
         ),
         Reply::Status(status) => error(status, "no"),
+        Reply::Redirect => axum::response::Redirect::temporary("/v1/messages").into_response(),
         Reply::BadRequest(message) => error(400, message),
         Reply::Garbage => "<html>proxy</html>".into_response(),
         Reply::Silence => std::future::pending().await,

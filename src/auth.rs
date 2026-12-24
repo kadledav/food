@@ -180,11 +180,7 @@ impl Auth {
         lock(&self.throttle)?.succeeded(&source);
         let hash = self.new_hash(new).await?;
         self.store.lock()?.atomically(|store| {
-            // An administrator may have reset the password or blocked the
-            // account in the meantime.
-            if store.session(&session.digest, now)?.is_none() {
-                return Err(AppError::LoggedOut);
-            }
+            check_session(store, session, now)?;
             set_own_password(store, session, &hash, now)
         })
     }
@@ -232,6 +228,16 @@ impl Auth {
         lock(&self.throttle)?
             .attempt(source, now)
             .map_err(AppError::Wait)
+    }
+}
+
+/// An error when the session ended since the request came: an administrator may
+/// have reset the password or blocked the account in the meantime. For what
+/// takes long before it writes anything.
+pub fn check_session(store: &Store, session: &Session, now: i64) -> Result<(), AppError> {
+    match store.session(&session.digest, now)? {
+        Some(_) => Ok(()),
+        None => Err(AppError::LoggedOut),
     }
 }
 

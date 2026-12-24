@@ -377,7 +377,7 @@ async fn require_admin(
 }
 
 fn session_of(app: &App, headers: &HeaderMap) -> Result<Option<Session>, AppError> {
-    match accounts::session_token(headers) {
+    match accounts::session_token(app, headers) {
         Some(token) => app.auth.session(token, now()),
         None => Ok(None),
     }

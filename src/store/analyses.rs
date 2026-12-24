@@ -16,6 +16,12 @@ use crate::estimate::{
 use crate::photo::Photo;
 use crate::text::{fits, tidy, tidy_lines};
 
+const DAY: i64 = 24 * 3600;
+/// Most inputs of one user kept from the last 24 hours when no estimate is
+/// left for them. Far more than anybody eats; without it one could fill the
+/// disk with photos.
+const MAX_WITHOUT_ESTIMATE: u32 = 200;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum State {
@@ -178,8 +184,24 @@ impl Store {
             .unwrap_or(0))
     }
 
+    fn check_space(&self, user: i64, now: i64) -> Result<(), AppError> {
+        let stored: u32 = self.db.query_row(
+            "SELECT count(*) FROM analysis WHERE user_id = ?1 AND queued > ?2",
+            [user, now - DAY],
+            |row| row.get(0),
+        )?;
+        if stored < MAX_WITHOUT_ESTIMATE {
+            return Ok(());
+        }
+        Err(AppError::TooMany(format!(
+            "Za jeden den jde poslat nejvýš {MAX_WITHOUT_ESTIMATE} fotek a popisů. \
+             Tohle zůstane v telefonu a odešle se později."
+        )))
+    }
+
     /// Stores the input and queues it. Over the daily limit it is stored too,
-    /// as failed: what somebody ate must not get lost.
+    /// as failed: what somebody ate must not get lost. Only when there is far
+    /// too much of it, it has to wait where it is.
     pub(super) fn add_analysis(
         &self,
         user: i64,
@@ -192,6 +214,7 @@ impl Store {
         let (state, failure) = if self.spend(user, budget)? {
             (State::Pending, None)
         } else {
+            self.check_space(user, now)?;
             (State::Failed, Some(Word(Failure::DailyLimit)))
         };
         self.db.execute(
@@ -322,9 +345,10 @@ impl Store {
     pub(super) fn analysis(&self, id: i64) -> Result<AnalysisView, AppError> {
         Ok(self
             .db
+            // `large IS NOT NULL` would read all of the photo here.
             .prepare_cached(
                 "SELECT state, precise, note, failure, question, answer, version,
-                    large IS NOT NULL, correction, task
+                    typeof(large) <> 'null', correction, task
                  FROM analysis LEFT JOIN photo ON analysis_id = id WHERE id = ?1",
             )?
             .query_row([id], |row| {

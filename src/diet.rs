@@ -785,6 +785,22 @@ mod tests {
     }
 
     #[test]
+    fn what_is_left_of_a_meal_is_by_the_upper_fat_and_never_below_zero() {
+        let left = |fat, fat_high| {
+            let mut so_far = MealSoFar::nothing(Meal::Lunch);
+            so_far.add(Some(&Values {
+                fat,
+                fat_high,
+                ..Values::default()
+            }));
+            so_far.left(&LIMITS)
+        };
+        assert_eq!(left(4.0, 6.0), 9.0);
+        assert_eq!(left(10.0, 20.0), 0.0);
+        assert_eq!(LIMITS.left(60.0), 0.0);
+    }
+
+    #[test]
     fn the_largest_amount_is_the_last_that_fits() {
         for (fat, meal, day, expected) in [
             // 15 g for the meal, 5 of them left, 2 of the day left.

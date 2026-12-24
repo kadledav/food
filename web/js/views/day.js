@@ -76,7 +76,7 @@ export function day({ date, session, signal }) {
   const draw = () => {
     const jobs = unsent(...MEAL_JOBS, 'takeback');
     // What waits in this phone belongs to the day too.
-    const { day: present, left } = shown ? withJobs(shown, jobs) : { day: null, left: jobs };
+    const { day: present, left, partly = 0 } = shown ? withJobs(shown, jobs) : { day: null, left: jobs };
     const elsewhere = date === today ? jobs.filter(({ kind, moment }) => kind !== 'takeback' && moment.date !== date) : [];
     const troubles = unsent('trouble').filter((job) => job.moment.date === date && (job.problem || job.slow));
     const foods = date === today ? unsent('food').filter(({ state, barcode, problem: why, slow }) => state === 'refused' || ((why || slow) && !isShown(barcode, jobs))) : [];
@@ -98,7 +98,7 @@ export function day({ date, session, signal }) {
         h('a', { class: 'icon-button', href: '#/prehled', 'aria-label': 'Přehled' }, icon('chart')),
         h('a', { class: 'icon-button', href: '#/nastaveni', 'aria-label': 'Nastavení' }, icon('settings'))),
       problem && h('p', { class: 'stale', role: 'status' }, icon('missing'), h('span', {}, shown ? `${problem} Tohle je poslední známý stav.` : problem)),
-      present && summary(present, { today: date === today, past: date < today, now: isRoomKnown() ? roomNow(present) : null }));
+      present && summary(present, { today: date === today, past: date < today, now: isRoomKnown() ? roomNow(present) : null, partly }));
     drawStrip();
     const queued = waiting.filter((job) => !isPlaced(job)).map(({ key, kind, state, slow, tried, code, what, note = what?.note, dish = what?.dish, title: again = what?.title, problem: why, moment = what?.moment, source = null, barcode }) => ({
       key, kind, state, slow, tried, code, source: source?.item ? source : null, barcode, name: dish?.title ?? again ?? note, moment,
@@ -284,11 +284,11 @@ function roomNow({ now: room, meals }) {
   return meals.some(({ meal, missing }) => meal === room.meal && missing > 0) ? null : room;
 }
 
-/** `when` is {today, past, now}, `now` as in the day. */
+/** `when` is {today, past, now, partly}, `now` as in the day, `partly` as from `withJobs`. */
 function summary(day, when) {
   const { missing } = day;
   const failed = day.entries.filter((entry) => entry.items.length === 0 && !diary.isWaiting(entry)).length;
-  const partly = day.entries.filter((entry) => entry.items.length > 0 && entry.unknown?.length > 0).length;
+  const partly = day.entries.filter((entry) => entry.items.length > 0 && entry.unknown?.length > 0).length + when.partly;
   const lacking = [failed > 0 && missingWords(failed), partly > 0 && partlyWords(partly)].filter(Boolean);
   const incomplete = lacking.length > 0 && h('p', { class: 'incomplete' }, icon('missing'), h('span', {}, lacking.join(' ')));
   const energy = watched(day);

@@ -56,5 +56,5 @@ export async function mealToMend(key) {
 
 /** Sends it again as `food` {title, flags, items, unknown} eaten at `moment`; `totals` as in `reckoning`. Resolves to false when the phone could not store it. */
 export const sendMended = (key, { food, moment, totals }) => revise(key, {
-  kind: 'again', dish: null, question: null, source: {}, title: food.title, totals, food, factor: 1, flags: food.flags, moment, others: diary.knownEntries(moment.date), tried: false,
+  kind: 'again', dish: null, question: null, source: {}, title: food.title, totals, food, unknown: food.unknown?.length > 0, factor: 1, flags: food.flags, moment, others: diary.knownEntries(moment.date), tried: false,
 });

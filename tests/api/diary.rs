@@ -3,6 +3,8 @@
 use jiff::ToSpan;
 use jiff::civil::Date;
 use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
 
 use crate::world::{Reply, User, World, dish, item, jpeg};
 
@@ -323,11 +325,18 @@ async fn a_portion_is_remembered_until_a_new_estimate() {
     let copy = json!({ "key": "portion-02" });
     let copy = admin.post("/api/entries/1/copy", copy).await.ok();
     assert_eq!(copy["portion"], 1.5051);
+    let mut partly = entry.clone();
+    partly["unknown"] = json!(["smetana"]);
+    let entry = admin.put(path, partly).await.ok();
     let again = json!({ "revision": entry["revision"] });
     let running = admin.post("/api/entries/1/analyse", again).await.ok();
     // The old values are still there, and so is what they stand for.
-    assert_eq!(running["portion"], 1.5051);
+    assert_eq!(
+        (&running["portion"], &running["unknown"]),
+        (&json!(1.5051), &json!(["smetana"]))
+    );
     let entry = admin.finished("entries", &json!(1)).await;
+    assert_eq!(entry["unknown"], json!([]), "all of it is estimated anew");
     assert_eq!(
         (&entry["portion"], &entry["totals"]["kcal"]),
         (&json!(1.0), &json!(160.0))
@@ -476,7 +485,7 @@ async fn statistics_say_where_the_fat_came_from() {
     assert_eq!(sources.as_array().map(Vec::len), Some(5));
     assert_eq!(
         sources[0],
-        json!({ "title": "sýr", "fat": 45.5, "fat_high": 45.5, "count": 2,
+        json!({ "title": "sýr", "fat": 45.5, "fat_high": 45.5, "count": 2, "incomplete": false,
                 "entry": { "id": fattest, "date": "2026-03-05" } })
     );
     assert_eq!(sources[1]["title"], "řízek");
@@ -632,7 +641,7 @@ async fn the_export_is_safe_and_whole() {
     assert!(
         lines[2..122]
             .iter()
-            .all(|line| line.contains(";rýže;100;130;"))
+            .all(|line| line.contains(";\"rýže\";100;130;"))
     );
 
     let json = admin
@@ -652,6 +661,55 @@ async fn the_export_is_safe_and_whole() {
             .status,
         404
     );
+}
+
+#[tokio::test]
+async fn a_full_day_says_so() {
+    let (world, admin) = World::new().await;
+    let rice = || json!([item("rýže", 100.0, 130.0, 0.3)]);
+    let first = write(&admin, "first-001", "2026-03-01", "12:00", rice()).await;
+    let other = write(&admin, "other-001", "2026-03-02", "08:00", rice()).await;
+    rusqlite::Connection::open(world.database())
+        .expect("the database")
+        .execute_batch(
+            "WITH RECURSIVE n (n) AS (SELECT 2 UNION ALL SELECT n + 1 FROM n WHERE n < 500)
+             INSERT INTO entry (user_id, date, time, meal, title, flags)
+             SELECT user_id, date, time, meal, title, flags FROM entry, n WHERE id = 1",
+        )
+        .expect("a full day");
+    let day = async || admin.get("/api/days/2026-03-01").await.ok()["entries"].clone();
+    assert_eq!(day().await.as_array().map(Vec::len), Some(500));
+
+    let photo = jpeg("", 100);
+    // Also at the beginning of the day, where the last entry would disappear.
+    let when =
+        json!({ "key": "one-more-1", "date": "2026-03-01", "time": "07:00", "items": rice() });
+    let path = |id: &Value, what: &str| format!("/api/entries/{id}{what}");
+    let days = json!({ "key": "one-more-2", "dates": ["2026-03-03", "2026-03-01"] });
+    let mut moved = when.clone();
+    moved["revision"] = other["revision"].clone();
+    for refused in [
+        admin.post("/api/entries", when.clone()).await,
+        admin
+            .upload("/api/entries/analyse", &when, Some((&photo, &photo)))
+            .await,
+        admin.post(&path(&other["id"], "/copy"), when.clone()).await,
+        admin.post(&path(&other["id"], "/copies"), days).await,
+        admin.put(&path(&other["id"], ""), moved).await,
+    ] {
+        assert_eq!(refused.status, 422, "{}", refused.text);
+        assert_eq!(
+            refused.message(),
+            "Na jeden den jde zapsat nejvýš 500 jídel."
+        );
+    }
+    assert_eq!(day().await.as_array().map(Vec::len), Some(500));
+    let third = admin.get("/api/days/2026-03-03").await.ok();
+    assert_eq!(third["entries"], json!([]));
+    // What is there can still be changed.
+    let mut change = when;
+    change["revision"] = first["revision"].clone();
+    admin.put(&path(&first["id"], ""), change).await.ok();
 }
 
 #[tokio::test]
@@ -863,6 +921,46 @@ async fn an_old_page_is_told_so_before_its_values_are_judged() {
             assert_eq!(answer.status, status, "{path}: {}", answer.text);
         }
     }
+}
+
+#[tokio::test]
+async fn an_export_that_breaks_off_does_not_look_whole() {
+    let (world, admin) = World::new().await;
+    for n in 0..120 {
+        let items = json!([item("rýže", 100.0, 130.0, 0.3)]);
+        write(
+            &admin,
+            &format!("broken-{n:04}"),
+            "2026-03-01",
+            "12:00",
+            items,
+        )
+        .await;
+    }
+    let address = world.listen(food::server::Limits::default()).await;
+    let download = async || {
+        let mut stream = TcpStream::connect(address).await.expect("connected");
+        let request = format!(
+            "GET /api/export/csv?from=2026-03-01&to=2026-03-01 HTTP/1.1\r\nHost: test\r\n\
+             Connection: close\r\nCookie: {}\r\n\r\n",
+            admin.cookies
+        );
+        stream.write_all(request.as_bytes()).await.expect("sent");
+        let mut answer = Vec::new();
+        // It may also end by a reset.
+        let _ = stream.read_to_end(&mut answer).await;
+        String::from_utf8_lossy(&answer).to_lowercase()
+    };
+    const END: &str = "\r\n0\r\n\r\n";
+    let whole = download().await;
+    assert!(whole.contains("transfer-encoding: chunked") && whole.ends_with(END));
+
+    let other = rusqlite::Connection::open(world.database()).expect("the database");
+    let spoil = "UPDATE entry SET flags = '[\"?\"]' WHERE id = 110";
+    assert_eq!(other.execute(spoil, []), Ok(1));
+    let broken = download().await;
+    assert!(broken.starts_with("http/1.1 200") && broken.contains("rýže"));
+    assert!(broken.contains("transfer-encoding: chunked") && !broken.ends_with(END));
 }
 
 #[tokio::test]

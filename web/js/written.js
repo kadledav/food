@@ -42,11 +42,11 @@ export const forgetCaptured = () => { captured = null; };
 /**
  * `source` and `totals` are as in `repertoire`, `flags` what the person said
  * about it now, `factor`, `food` and `weighs` as `helpingOf` gives them, `job` what it
- * was in the queue before; `restore` is called when it is taken back. Resolves to false when the phone could not store it.
+ * was in the queue before, `unknown` says that something in it is in no sum; `restore` is called when it is taken back. Resolves to false when the phone could not store it.
  */
-export async function writeAgain({ source, title, totals, flags, factor = null, food = null, weighs, moment }, job = null, restore = null) {
+export async function writeAgain({ source, title, totals, flags, factor = null, food = null, unknown = false, weighs, moment }, job = null, restore = null) {
   const { key, safe } = await queued.send({
-    kind: 'again', source, title, totals, factor, food, flags, moment,
+    kind: 'again', source, title, totals, factor, food, flags, unknown, moment,
     // What was tried before was only looking it up.
     tried: false, others: diary.knownEntries(moment.date),
   }, job);
