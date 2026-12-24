@@ -39,10 +39,10 @@ await test('from the day to a written product', async () => {
   assert.equal(await said.evaluate((one) => one === document.activeElement), true);
   assert.equal(await search.count(), 0);
   const rows = await Promise.all((await products.all()).map(plain));
-  assert.equal(rows[0], 'Bílý jogurt krémový 3 %, Luční | 150 g, 3 g tuku, 66 kcal ve 100 g');
+  assert.equal(rows[0], 'Bílý jogurt krémový 3 %, Luční | 3 g tuku, 66 kcal ve 100 g, balení 150 g');
   // The most of what the server calls doubtful is said too.
-  assert.ok(rows.some((row) => /Jogurt bez viny.*možná až/.test(row)), rows.join('\n'));
-  assert.ok(rows.some((row) => /Jogurt borůvka, Horska Mlekarna \| tuk není uvedený, energie není uvedená/.test(row)), rows.join('\n'));
+  assert.ok(rows.some((row) => /Jogurt bez viny.*0 g tuku \(možná až/.test(row)), rows.join('\n'));
+  assert.ok(rows.some((row) => /Jogurt borůvka, Horska Mlekarna \| hodnoty nejsou uvedené$/.test(row)), rows.join('\n'));
   assert.match(await text('.products .credit'), /Open Food Facts, licence ODbL 1\.0\.$/);
   // The foods of the phone are still under them.
   assert.equal(await page.getByRole('heading', { name: 'Jednotlivé potraviny' }).isVisible(), true);
@@ -145,7 +145,7 @@ await test('what the package does not say has to be filled in', async () => {
   // The server allows one person five questions in a minute.
   await search.click();
   await saysItIs(/^1 nalezený výrobek$/);
-  assert.match(await plain(products.first()), /Šunka od kosti, Podhorská \| 100 g, tuk není uvedený, 112 kcal/);
+  assert.match(await plain(products.first()), /Šunka od kosti, Podhorská \| tuk není uvedený, 112 kcal ve 100 g, balení 100 g/);
   await products.first().click();
   await page.locator('dialog').waitFor({ state: 'detached' });
   await reads(/Doplň hodnoty/);

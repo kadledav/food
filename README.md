@@ -50,6 +50,10 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
   nesedí, se doplní podle obalu, stačí vyfotit tabulku a zkontrolovat ji, a příště to kód najde. Kód v obrazu hledá telefon, fotka
   se kvůli němu nikam neposílá. Do Open Food Facts jdou od serveru jen číslice kódu a dá
   se to vypnout, viz [Nastavení](#nastavení).
+- **Hledat:** pod Jinak a při ručním skládání jídla se jídlo najde podle názvu. Vlastní jídla
+  a základní potraviny jsou vidět hned při psaní, výrobky podle názvu nebo značky až po klepnutí na
+  Hledat výrobky: to pošle napsaná slova přes server do Open Food Facts. Nalezený výrobek se otevře
+  a zapíše stejně jako po načtení kódu. Bez signálu se hledá jen v tom, co je v telefonu.
 - **Bez signálu:** aplikace se otevře a jídlo, dotaz, načtený kód, váha, oprava větou
   i potíže se uloží. Zůstanou v telefonu, dokud je server nepotvrdí, a odešlou se samy, jakmile
   to jde a aplikace je otevřená. Dvakrát se nic nezapíše.
@@ -461,7 +465,7 @@ Vše se nastavuje proměnnými prostředí.
 | `FOOD_LISTEN` | `0.0.0.0:8080` | Adresa a port serveru. |
 | `FOOD_DB` | `/data/food.sqlite` | Soubor s databází. |
 | `FOOD_ANTHROPIC_BASE_URL` | (prázdné) | Jiná adresa API, pro testy a vývoj. |
-| `FOOD_OPEN_FOOD_FACTS` | `on` | `off` vypne hledání čárových kódů v Open Food Facts. Vlastní potraviny a dřív nalezené výrobky se najdou dál. |
+| `FOOD_OPEN_FOOD_FACTS` | `on` | `off` vypne hledání čárových kódů i výrobků podle názvu v Open Food Facts. Vlastní potraviny a dřív nalezené výrobky se najdou dál. |
 | `FOOD_OPEN_FOOD_FACTS_URL` | (prázdné) | Jiná adresa Open Food Facts, pro testy a vývoj. |
 
 K rozboru se posílá jen fotka bez metadat, poznámka nebo text receptu, případně délka ruky a to,
@@ -475,6 +479,13 @@ tam nenahrává. Ptá se nejvýš desetkrát za minutu (jeden člověk šestkrá
 výrobek si pamatuje a obnoví ho nejdřív za 30 dní, při podezřelém poklesu tuku už za den. Kódy, které tiskne obchod na
 vážené zboží, nehledá. Data tvoří dobrovolníci a bývají neúplná nebo chybná, zjevné
 nesmysly aplikace označí a chybějící hodnotu nebere jako nulu.
+
+Výrobky podle názvu hledá server ve vyhledávači Open Food Facts
+([search.openfoodfacts.org](https://search.openfoodfacts.org/docs)), jen po klepnutí na Hledat výrobky,
+nikdy při psaní. Pošle napsaná slova (nejvýš šest) a jméno s verzí aplikace, nic jiného. Hledá nejvýš osmkrát
+za minutu (jeden člověk pětkrát), stejnou odpověď si den pamatuje, jen v paměti a bez toho, kdo se ptal.
+Slova se nezapisují do databáze ani do logu. Hodnoty v seznamu jsou jen pro výběr, zapisují se ty, které přijdou
+s kódem vybraného výrobku.
 
 ## Vydání
 
@@ -536,7 +547,7 @@ když je v [tools/allowed-images.txt](tools/allowed-images.txt) i s původem a l
 
 [MIT](LICENSE). Licence knihoven jsou v [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
-Hodnoty výrobků nalezených podle čárového kódu jsou z databáze
+Hodnoty výrobků nalezených podle čárového kódu nebo názvu jsou z databáze
 [Open Food Facts](https://openfoodfacts.org) pod licencí
 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Aplikace je drží odděleně
 od vlastních potravin a zdroj uvádí u jídla i v exportu. Součástí repozitáře ani image

@@ -72,10 +72,10 @@ export const roundedReason = (text) => text.replace(
   },
 ).replace(/\bz (\d+)/g, (_, count) => outOf(count));
 
-/** A text as shown: a one-letter word does not end a line, "8 g" stays together. */
+/** A text as shown: a one-letter word does not end a line, "8 g" and "3 %" stay together. */
 export const tied = (text) => text
   .replace(/(^|[\s(„])([aikosuvz]) +/gi, `$1$2${NBSP}`)
-  .replace(/(\d) (?=g\b)/g, `$1${NBSP}`);
+  .replace(/(\d) (?=g\b|%)/g, `$1${NBSP}`);
 
 /** A name inside a sentence: it is quoted and never declined. */
 export const named = (name) => `„${tied(name)}“`;

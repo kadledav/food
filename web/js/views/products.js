@@ -3,16 +3,19 @@
 
 import { ApiError, LoginNeeded } from '../api.js';
 import { fill, h } from '../dom.js';
-import { inHundred, kcal, number, plural } from '../format.js';
+import { inHundred, kcal, number, plural, tied } from '../format.js';
 import { creditLine } from '../parts.js';
 import { find, foundFor, isOn, isSame, isSearchable } from '../products.js';
 
 const inGrams = (value) => `${number(value)}\u00a0g`;
 
+const marked = (text) => h('span', { class: 'unknown-value' }, text);
+
 /** The fat first, as everywhere; what nobody knows is said, never a zero. */
 function valuesOf({ unit, per_100: { fat, fat_high: high, kcal: energy } }) {
-  const said = fat === null ? h('span', { class: 'unknown-value' }, 'tuk není uvedený') : `${inGrams(fat)}${high > fat ? `, možná až ${inGrams(high)}` : ''} tuku`;
-  return [said, `, ${energy === null ? 'energie není uvedená' : kcal(energy)} ${inHundred(unit)}`];
+  if (fat === null) return [marked(energy === null ? 'hodnoty nejsou uvedené' : 'tuk není uvedený'), energy !== null && `, ${kcal(energy)} ${inHundred(unit)}`];
+  const said = `${inGrams(fat)} tuku${high > fat ? ` (možná až ${inGrams(high)})` : ''}`;
+  return energy === null ? `${said} ${inHundred(unit)}, energie není uvedená` : `${said}, ${kcal(energy)} ${inHundred(unit)}`;
 }
 
 /**
@@ -62,8 +65,8 @@ export function productSearch({ choose, signal }) {
   };
 
   const row = (product) => h('li', {}, h('button', { type: 'button', class: 'again', 'data-focus': `product-${product.code}`, onclick: () => open(product) },
-    h('strong', {}, product.name),
-    h('small', {}, product.code === opening ? 'Načítám…' : [product.quantity && `${product.quantity}, `, valuesOf(product)])));
+    h('strong', {}, tied(product.name)),
+    h('small', {}, product.code === opening ? 'Načítám…' : [valuesOf(product), product.quantity && `, ${tied(`balení\u00a0${product.quantity}`)}`])));
 
   const draw = () => {
     element.hidden = !isOn() || !isSearchable(text);

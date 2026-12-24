@@ -301,8 +301,8 @@ li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }
 .ways { display: grid; gap: .5rem; }
 .ways-more { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .6rem; }
 .ways-more > .link, .ways > .heading > .link { padding-inline: 0; }
-.ways-tall { flex-wrap: wrap; }
-.ways-tall > button { flex: 1 1 5rem; min-width: 0; flex-direction: column; gap: .15rem; padding: .5rem .3rem; border-radius: 1.4rem; font-size: min(1rem, 4.4vw); }
+.ways-many { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(7.7rem, 100%), 1fr)); }
+.ways-many > button { min-width: 0; gap: .4rem; padding-inline: .3rem; }
 .sheet-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 1rem; }
 .sheet-head > .icon-only { margin: -.6rem -.6rem -.6rem 0; color: var(--ink); }
 
@@ -504,6 +504,7 @@ textarea.long { max-height: 45dvh; min-height: 9.5rem; }
 .products > [role="status"]:focus { outline: none; }
 .ask-products { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; }
 .ask-products > .hint { flex: 1 1 9rem; }
+.offers > .products { padding-bottom: .7rem; }
 .unknown-value { color: var(--careful); font-weight: 600; }
 .just-written { position: fixed; inset: auto 0 calc(var(--bar) + .4rem); z-index: 1; padding: 0 var(--side); pointer-events: none; }
 .just-written > .written { max-width: 38rem; margin: 0 auto; pointer-events: auto; border: 1.5px solid var(--control); font-size: min(1rem, 6vw); }

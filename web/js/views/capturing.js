@@ -74,7 +74,7 @@ export function capturing(date, analyses) {
     const way = (mark, name, open) => h('button', { type: 'button', onclick: () => { close(); open(); } }, icon(mark), name);
     const ways = (kind, title, { more = null, others: rest = [] } = {}) => h('section', { class: 'ways' },
       h('div', { class: 'heading' }, h('h3', { id: `ways-${kind}` }, title), more),
-      h('div', { class: rest.length > 0 ? 'actions ways-tall' : 'actions', role: 'group', 'aria-labelledby': `ways-${kind}` },
+      h('div', { class: rest.length > 0 ? 'actions ways-many' : 'actions', role: 'group', 'aria-labelledby': `ways-${kind}` },
         way('gallery', 'Galerie', photo(kind, false)),
         way('write', 'Napsat', () => text(kind)),
         rest));
@@ -88,7 +88,7 @@ export function capturing(date, analyses) {
         h('button', { type: 'button', class: 'link', onclick: () => { close(); return askFeeling(date); } }, 'Potíže'),
         analyses && h('a', { class: 'button link', href: '#/dotazy' }, 'Minulé dotazy')),
       analyses && ways('question', 'Můžu tohle?'),
-      analyses ? ways('meal', 'Nové jídlo', { more: h('a', { class: 'button link', href: '#/recept/novy' }, 'Nový recept'), others: [byName, code] }) : h('div', { class: 'actions' }, byName, code),
+      analyses ? ways('meal', 'Nové jídlo', { more: h('a', { class: 'button link', href: '#/recept/novy' }, 'Nový recept'), others: [byName, code] }) : h('div', { class: 'actions ways-many' }, byName, code),
       h('section', { class: 'ways' },
         h('div', { class: 'heading' },
           h('h3', { id: 'ways-again' }, 'Znovu'),
