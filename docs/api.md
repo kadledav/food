@@ -241,7 +241,7 @@ arrive and no id is known.
 | `POST /entries/{id}/label` | `{revision, save, code?, unit?}` | `{food: Food or null, entry}`; saving replaces a food of the same name, which keeps its codes; `code` is remembered with it; `unit: "ml"` when the table on the package is for 100 ml |
 
 `date` may be at the latest tomorrow of the server's day (the phone's time zone may be
-ahead) and not before the year 2000, else `422`. This holds wherever an entry gets its
+ahead) and not before the year 2000, else `422`. A day has at most 500 entries, one more is `422`. This holds wherever an entry gets its
 date: here, in `/entries/analyse`, and when a dish of a query or an own meal is eaten.
 
 `copies` writes the entry to 1 to 14 days, once to each (a repeated date counts once). It

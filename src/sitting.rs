@@ -10,14 +10,11 @@ use crate::diet::{Before, MealSoFar};
 use crate::error::AppError;
 use crate::meal::Meal;
 use crate::nutrition::{Values, total};
-use crate::store::{Store, When};
+use crate::store::{MAX_ENTRIES_A_DAY, Store, When};
 
 /// After a longer pause it is another meal, though of the same kind: a snack
 /// after midnight and one before the next midnight.
 const PAUSE_HOURS: i64 = 4;
-
-/// More entries than anybody eats in a day.
-pub const MAX_ENTRIES: u32 = 500;
 
 /// Numbers the meals of entries that come in the order they were eaten.
 #[derive(Default)]
@@ -70,7 +67,7 @@ impl Today {
     /// The day of `now`, for food at its kind of meal.
     pub fn new(store: &Store, user: i64, now: When) -> Result<Self, AppError> {
         let day = now.date();
-        let entries = store.entries(user, day, day, None, MAX_ENTRIES)?;
+        let entries = store.entries(user, day, day, None, MAX_ENTRIES_A_DAY)?;
         let entries = entries.into_iter().map(|entry| Known {
             id: entry.id,
             when: entry.when,

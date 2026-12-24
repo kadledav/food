@@ -655,6 +655,55 @@ async fn the_export_is_safe_and_whole() {
 }
 
 #[tokio::test]
+async fn a_full_day_says_so() {
+    let (world, admin) = World::new().await;
+    let rice = || json!([item("rýže", 100.0, 130.0, 0.3)]);
+    let first = write(&admin, "first-001", "2026-03-01", "12:00", rice()).await;
+    let other = write(&admin, "other-001", "2026-03-02", "08:00", rice()).await;
+    rusqlite::Connection::open(world.database())
+        .expect("the database")
+        .execute_batch(
+            "WITH RECURSIVE n (n) AS (SELECT 2 UNION ALL SELECT n + 1 FROM n WHERE n < 500)
+             INSERT INTO entry (user_id, date, time, meal, title, flags)
+             SELECT user_id, date, time, meal, title, flags FROM entry, n WHERE id = 1",
+        )
+        .expect("a full day");
+    let day = async || admin.get("/api/days/2026-03-01").await.ok()["entries"].clone();
+    assert_eq!(day().await.as_array().map(Vec::len), Some(500));
+
+    let photo = jpeg("", 100);
+    // Also at the beginning of the day, where the last entry would disappear.
+    let when =
+        json!({ "key": "one-more-1", "date": "2026-03-01", "time": "07:00", "items": rice() });
+    let path = |id: &Value, what: &str| format!("/api/entries/{id}{what}");
+    let days = json!({ "key": "one-more-2", "dates": ["2026-03-03", "2026-03-01"] });
+    let mut moved = when.clone();
+    moved["revision"] = other["revision"].clone();
+    for refused in [
+        admin.post("/api/entries", when.clone()).await,
+        admin
+            .upload("/api/entries/analyse", &when, Some((&photo, &photo)))
+            .await,
+        admin.post(&path(&other["id"], "/copy"), when.clone()).await,
+        admin.post(&path(&other["id"], "/copies"), days).await,
+        admin.put(&path(&other["id"], ""), moved).await,
+    ] {
+        assert_eq!(refused.status, 422, "{}", refused.text);
+        assert_eq!(
+            refused.message(),
+            "Na jeden den jde zapsat nejvýš 500 jídel."
+        );
+    }
+    assert_eq!(day().await.as_array().map(Vec::len), Some(500));
+    let third = admin.get("/api/days/2026-03-03").await.ok();
+    assert_eq!(third["entries"], json!([]));
+    // What is there can still be changed.
+    let mut change = when;
+    change["revision"] = first["revision"].clone();
+    admin.put(&path(&first["id"], ""), change).await.ok();
+}
+
+#[tokio::test]
 async fn the_profile_gives_a_target() {
     let (_world, admin) = World::new().await;
     let empty = admin.get("/api/profile").await.ok();

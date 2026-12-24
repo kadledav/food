@@ -31,7 +31,8 @@ use crate::error::AppError;
 pub use analyses::{AnalysisView, Budget, Input, Job, JobId, PhotoView, Restart};
 pub use corrections::{Correction, Source};
 pub use entries::{
-    Content, DayValues, Days, Eaten, Entry, FatSource, LabelDecision, RecentItem, When,
+    Content, DayValues, Days, Eaten, Entry, FatSource, LabelDecision, MAX_ENTRIES_A_DAY,
+    RecentItem, When,
 };
 pub use foods::{Food, NewFood};
 pub use meals::OwnMeal;

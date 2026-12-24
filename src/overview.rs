@@ -13,9 +13,10 @@ use crate::estimate::{Confidence, Label, Task};
 use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flags, Item, MAX_GRAMS, Unit, Values, tenths, total};
 use crate::product::{DoubtSaid, Needed, Nutrients, Product};
-use crate::sitting::{MAX_ENTRIES, Sittings, Today};
+use crate::sitting::{Sittings, Today};
 use crate::store::{
-    AnalysisView, DayValues, Dish, Entry, FatSource, Query, Source, Store, Trouble, When,
+    AnalysisView, DayValues, Dish, Entry, FatSource, MAX_ENTRIES_A_DAY, Query, Source, Store,
+    Trouble, When,
 };
 use crate::target::Target;
 
@@ -181,7 +182,7 @@ pub fn day(store: &Store, user: i64, date: Date) -> Result<DayView, AppError> {
     let mut sittings = Sittings::default();
     let mut so_far = BTreeMap::new();
     let mut entries: Vec<_> = store
-        .entries(user, date, date, None, MAX_ENTRIES)?
+        .entries(user, date, date, None, MAX_ENTRIES_A_DAY)?
         .into_iter()
         .map(|entry| {
             let kind = entry.when.meal();
@@ -212,7 +213,7 @@ pub fn day(store: &Store, user: i64, date: Date) -> Result<DayView, AppError> {
         energy: allowance.energy(&eaten, missing),
         meals: meals(so_far.values(), limits),
         entries,
-        troubles: store.troubles_without_meal(user, date, date, None, MAX_ENTRIES)?,
+        troubles: store.troubles_without_meal(user, date, date, None, MAX_ENTRIES_A_DAY)?,
     })
 }
 
