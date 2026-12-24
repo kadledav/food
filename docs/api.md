@@ -1006,7 +1006,7 @@ averages as incomplete.
 ```
 
 - `diary`: the days of the period, those with an entry, the complete ones and the entries without
-  values. Print it at the top: the rest is only as good as the diary. `from_packages`: some values
+  values. Say it in the summary at the top: the rest is only as good as the diary. `from_packages`: some values
   are of products found by a barcode, so say that not all are estimates.
 - `limits` are `null` with the diet off; `fat.limit`, `over` and `average` are then about the fat
   of the target and the likely fat. `over` and `average` count complete days only (as in

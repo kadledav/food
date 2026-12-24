@@ -62,7 +62,7 @@ await test('the place at 320 with large text, whatever the time says', async () 
           }, time);
           await settled(q);
           const f = await q.locator('.capture .primary').boundingBox();
-          await q.locator('.capture').getByRole('button', { name: 'Zahodit' }).click();
+          await q.locator('.capture').getByRole('button', { name: 'Zrušit' }).click();
           await q.locator('dialog').last().getByRole('button', { name: 'Zahodit' }).click();
           await settled(q);
           await pic(0.45);

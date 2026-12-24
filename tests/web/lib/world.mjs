@@ -279,7 +279,7 @@ export async function start({
   const formButton = (name) => page.locator('.capture').getByRole('button', { name });
   /** Throws the filled form away. */
   const throwAway = async () => {
-    await formButton('Zahodit').click();
+    await formButton('Zrušit').click();
     await dialogButton('Zahodit').click();
     await noDialog();
   };

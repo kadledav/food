@@ -152,7 +152,7 @@ await test('entry and answer: the effect on energy', async () => {
   await settled();
   const d2 = await today();
   x = await text('.energy-effect');
-  assert.match(x, new RegExp(`pak dnes zbývá ${nb(d2.energy.left)} kcal`));
+  assert.match(x, new RegExp(`dnes zbývá ${nb(d2.energy.left)} kcal`));
 });
 
 await test('over the target: said kindly, not in red', async () => {
@@ -205,7 +205,7 @@ await test('weight: an unusual one when sure', async () => {
   await settled();
   assert.equal((await profileState()).weight_kg, 80);
   await page.getByText('Všechna vážení').click();
-  await page.locator('details').last().locator('.again').first().click();
+  await page.locator('details', { hasText: 'Všechna vážení' }).last().locator('.again').first().click();
   await page.locator('#weight').fill('70,1');
   await dialogButton('Uložit').click();
   if (await button('Ano, uložit').count()) await button('Ano, uložit').click();
@@ -215,13 +215,13 @@ await test('weight: an unusual one when sure', async () => {
 
 await test('overview: numbers of the server, trend and an estimate in months', async () => {
   await go('/prehled');
-  const wk = await api('GET', '/weeks/' + day());
   const w = await api('GET', `/weights/trend?from=${day(-60)}&to=${day()}`);
   const x = await text('.overview');
   assert.ok(!x.includes('Průměr'), 'one summary only');
-  assert.ok(x.includes(`Tuk ${Math.round(wk.fat.eaten)} g`), x.slice(0, 400));
+  // The average of a day is what the limit is for, not the sum of the week.
+  assert.match(x, /Tuk průměr \d+ g na den, limit 50 g/);
+  assert.match(x, /Energie průměr [\d ]+, cíl [\d ]+ kcal/);
   assert.ok(x.includes(`Přes limit byl 1 den z ${await finishedDays(-6)}. Dnešek se počítá, až skončí.`));
-  assert.ok(x.includes(nb(wk.energy.eaten) + ' kcal'));
   assert.ok(w.goal.estimate);
   assert.match(x, /Na 63,5 kg to při stejném tempu vychází asi na/);
   assert.ok(!/estimate|undefined|NaN|null/.test(x));

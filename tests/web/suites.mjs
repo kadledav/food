@@ -68,6 +68,18 @@ export const SUITES = {
   'weight-after-a-long-delay': { subjects: ['weight'], seconds: 29 },
   'weight-without-a-signal': { subjects: ['weight'], seconds: 10 },
   'weight-questions': { subjects: ['weight'], seconds: 19 },
+  'judged-by-itself': { subjects: ['days', 'meals'], seconds: 6 },
+  'when-nothing-is-left': { subjects: ['questions'], seconds: 20 },
+  'photos-written-at-once': { subjects: ['meals', 'corrections'], seconds: 40 },
+  'what-fits-now': { subjects: ['days'], seconds: 16 },
+  'troubles-after-a-meal': { subjects: ['troubles'], seconds: 12 },
+  'the-other-ways': { subjects: ['meals', 'repeating', 'layout'], seconds: 8 },
+  'averages-first': { subjects: ['overview'], seconds: 4 },
+  'one-way-of-fat': { subjects: ['days', 'overview'], seconds: 3 },
+  'correcting-in-one-sheet': { subjects: ['corrections', 'meals'], seconds: 8 },
+  'deleted-with-a-way-back': { subjects: ['meals', 'days'], seconds: 60 },
+  'report-summary': { subjects: ['overview'], seconds: 3 },
+  'small-things': { subjects: ['layout', 'meals', 'days'], seconds: 7 },
 };
 
 const EVERYTHING = null;

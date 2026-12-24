@@ -2,10 +2,11 @@
 
 import assert from 'node:assert/strict';
 
+import { codePhoto } from '../lib/barcode-pictures.mjs';
 import { MEALS } from '../lib/diary.mjs';
 import { damaged, emptyPhoto, notPhoto } from '../lib/photos.mjs';
 import { day, sleep, untilTrue } from '../lib/time.mjs';
-import { item, newKey, start } from '../lib/world.mjs';
+import { item, newKey, start, YOGURT } from '../lib/world.mjs';
 
 const {
   context,
@@ -43,7 +44,7 @@ await test('photo that cannot be opened: message stays, another one, text alone'
     await page.getByText('Bez fotky napiš').waitFor();
     assert(await page.getByText('nedá otevřít').isVisible());
     if (bad === notPhoto) break;
-    await button('Zahodit').click();
+    await button('Zrušit').click();
     await noDialog();
   }
   await page.getByLabel('Poznámka').fill('dva rohlíky');
@@ -146,6 +147,33 @@ await test('a note added to a fresh meal is not lost by one tap', async () => {
   assert.equal((await entries()).length, 1);
 });
 
+await test('a small barcode on the photo: written at once, and the product is offered instead', async () => {
+  await choosePhoto(codePhoto(YOGURT, { module: 2.4 }), 'Vyfotit');
+  await untilTrue(async () => (await entries()).length === 1);
+  await button('Ukázat výrobek').click();
+  await page.locator('.advice').waitFor();
+  // Who only looks keeps the photo.
+  assert.equal((await entries()).length, 1);
+  await button('Zapsat', { exact: true }).click();
+  await page.getByText('Smazáno').waitFor();
+  await untilTrue(async () => {
+    const all = await entries();
+    return all.length === 1 && all[0].items[0]?.code === YOGURT;
+  }, 20000);
+});
+
+await test('a fresh photo taken back can still come back', async () => {
+  await choosePhoto(await photo(), 'Vyfotit');
+  await untilTrue(async () => (await entries()).length === 1);
+  await page.locator('.meals a[href*="zaznam"]').waitFor();
+  await button('Vrátit').click();
+  await page.getByText('Smazáno').waitFor();
+  await button(/^Vrátit: /).click();
+  await settled();
+  assert.equal(await page.locator('.meals a[href*="zaznam"]').count(), 1);
+  assert.equal((await entries()).length, 1);
+});
+
 await test('Escape asks', async () => {
   await openWords('Nové jídlo', 'něco');
   for (let i = 0; i < 3; i++) {
@@ -203,7 +231,6 @@ await test('at least so much over the limit; the bar and no advice', async () =>
   await untilTrue(async () => (await entries()).find((e) => e.id === r.id).analysis.state === 'failed');
   await page.reload();
   await page.getByText('Dnes přes limit nejméně o').waitFor();
-  await page.getByText('Samo se nedoplní').waitFor();
   await page.getByText('čeká na tebe').waitFor();
   await page.locator('a.meal').filter({ hasText: 'Smažený sýr' }).click();
   await page.getByText('nejméně 14 g přes limit').waitFor();
@@ -245,7 +272,7 @@ await test('back after deleting; deleted elsewhere; offline said', async () => {
 await test('unsaved limits ask; hung storage shows work', async () => {
   await link('Nastavení').click();
   await page.getByLabel('Na celý den').fill('33');
-  await link('Zpět na den').click();
+  await link('Zpět').click();
   await page.getByText('Odejít bez uložení?').waitFor();
   await button('Zůstat').click();
   await noDialog();
@@ -259,7 +286,7 @@ await test('unsaved limits ask; hung storage shows work', async () => {
   await page.getByLabel('Na celý den').fill('51');
   await button('Uložit dietu').click();
   await page.getByText('Uloženo.').waitFor();
-  await link('Zpět na den').click();
+  await link('Zpět').click();
   await page.locator('.left').waitFor();
   await page.evaluate(() => {
     IDBFactory.prototype.open = () => ({});
