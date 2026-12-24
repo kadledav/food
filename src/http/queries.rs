@@ -85,7 +85,10 @@ const LONGEST_WAIT: i64 = 7 * 24 * 3600;
 pub async fn add(State(app): Shared, Extension(me): Me, request: Request) -> Answer<QueryView> {
     app.check_analyses()?;
     let user = me.account.id;
-    let (new, input) = app.uploads.receive::<NewQuery>(user, request).await?;
+    let (new, input) = app
+        .uploads
+        .receive::<NewQuery>(user, Task::Dishes, request)
+        .await?;
     let question = Question {
         reads: new.reads.into(),
         input,

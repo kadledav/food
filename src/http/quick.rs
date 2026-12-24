@@ -290,7 +290,7 @@ impl Sent {
         };
         let input = Input {
             note: sent.note.unwrap_or_default(),
-            photo,
+            photos: photo.into_iter().collect(),
         };
         Ok((input, sent.taken))
     }
@@ -329,7 +329,7 @@ impl RequestKey {
         input: &Input,
         deleted: &str,
     ) -> Result<Self, AppError> {
-        let key = match &input.photo {
+        let key = match input.photos.first() {
             Some(photo) => format!("quick-{kind}-{photo_of}{}", photo.fingerprint()),
             None => {
                 let now = now();
@@ -377,7 +377,7 @@ async fn meal(
     let (input, taken) = receive(&app, &holder, request).await?;
     let moment = moment(taken.as_deref(), &app.now())?;
     let (id, meal) = start_meal(&app, holder.user, moment, &input)?;
-    let from_photo = input.photo.is_some();
+    let from_photo = !input.photos.is_empty();
     // Nothing large may wait.
     drop(input);
     let look = |store: &Store| said_of_meal(store, holder.user, id, from_photo, app.today());
@@ -458,7 +458,7 @@ async fn question(
     request: Request,
 ) -> Spoken<QuestionAnswer> {
     let (input, _) = receive(&app, &holder, request).await?;
-    let from_photo = input.photo.is_some();
+    let from_photo = !input.photos.is_empty();
     let id = start_question(&app, holder.user, input)?;
     let look = |store: &Store| {
         let now = app.now();

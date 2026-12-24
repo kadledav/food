@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Store;
 use super::columns::{Json, Word};
+use super::photos::PhotoView;
 use crate::error::AppError;
 use crate::estimate::{
     Answered, Estimate, Failure, MAX_ANSWER_CHARS, MAX_CORRECTION_CHARS, MAX_NOTE_CHARS,
@@ -36,7 +37,8 @@ pub enum State {
 #[derive(Debug)]
 pub struct Input {
     pub note: String,
-    pub photo: Option<Photo>,
+    /// In the order in which they are shown.
+    pub photos: Vec<Photo>,
 }
 
 /// The daily limit and the day it is counted for.
@@ -106,7 +108,10 @@ pub struct AnalysisView {
     pub answer: Option<String>,
     /// The sentence of the last run, when it was a correction.
     pub correction: Option<String>,
+    /// The first one, which stands for all of them.
     pub photo: Option<PhotoView>,
+    /// The others of the same meal.
+    more_photos: Vec<PhotoView>,
 }
 
 impl AnalysisView {
@@ -137,14 +142,6 @@ impl AnalysisView {
 pub struct FailureView {
     code: Failure,
     message: &'static str,
-}
-
-#[derive(Debug, Serialize)]
-pub struct PhotoView {
-    id: i64,
-    version: String,
-    /// Large photos are deleted after some time.
-    large: bool,
 }
 
 /// What the user wrote about the food; without a photo it is needed.
@@ -194,6 +191,8 @@ impl Store {
             [user, now - DAY],
             |row| row.get(0),
         )?;
+        // A meal of more photos takes the place of so many.
+        let stored = stored + self.count_further_photos(user, now - DAY)?;
         if stored < MAX_WITHOUT_ESTIMATE {
             return Ok(());
         }
@@ -214,7 +213,14 @@ impl Store {
         budget: Budget,
         now: i64,
     ) -> Result<i64, AppError> {
-        let note = checked_note(task, &input.note, input.photo.is_some())?;
+        let most = task.most_photos();
+        if input.photos.len() > most {
+            return Err(AppError::invalid(match most {
+                1 => "Tady jde poslat jen jednu fotku.".to_owned(),
+                _ => format!("K jednomu jídlu jdou nejvýš {most} fotky."),
+            }));
+        }
+        let note = checked_note(task, &input.note, !input.photos.is_empty())?;
         let (state, failure) = if self.spend(user, budget)? {
             (State::Pending, None)
         } else {
@@ -227,9 +233,7 @@ impl Store {
             params![user, Word(task), Word(state), failure, note, now],
         )?;
         let id = self.db.last_insert_rowid();
-        if let Some(photo) = &input.photo {
-            self.add_photo(id, photo, now)?;
-        }
+        self.add_photos(id, &input.photos, now)?;
         Ok(id)
     }
 
@@ -339,7 +343,7 @@ impl Store {
         Ok(())
     }
 
-    /// With its photo.
+    /// With all of its photos.
     pub(super) fn remove_analysis(&self, id: i64) -> Result<(), AppError> {
         self.db
             .execute("DELETE FROM analysis WHERE id = ?1", [id])?;
@@ -347,7 +351,7 @@ impl Store {
     }
 
     pub(super) fn analysis(&self, id: i64) -> Result<AnalysisView, AppError> {
-        Ok(self
+        let mut view = self
             .db
             // `large IS NOT NULL` would read all of the photo here.
             .prepare_cached(
@@ -359,8 +363,6 @@ impl Store {
                 let state = row.get::<_, Word<State>>(0)?.0;
                 let correction: Option<String> = row.get(8)?;
                 let failure = row.get::<_, Option<Word<Failure>>>(3)?;
-                let version = row.get::<_, Option<String>>(6)?;
-                let large = row.get(7)?;
                 Ok(AnalysisView {
                     task: row.get::<_, Word<_>>(9)?.0,
                     state,
@@ -380,9 +382,14 @@ impl Store {
                         .filter(|_| matches!(state, State::Done | State::Failed)),
                     answer: row.get(5)?,
                     correction,
-                    photo: version.map(|version| PhotoView { id, version, large }),
+                    photo: PhotoView::read(row, id, 6)?,
+                    more_photos: Vec::new(),
                 })
-            })?)
+            })?;
+        if view.photo.is_some() {
+            view.more_photos = self.further_photos(id)?;
+        }
+        Ok(view)
     }
 
     // ── for the worker ─────────────────────────────────────────────────────
@@ -420,7 +427,7 @@ impl Store {
                             request: Request {
                                 task: row.get::<_, Word<_>>(3)?.0,
                                 precise: row.get(4)?,
-                                photo: None,
+                                photos: Vec::new(),
                                 note: row.get(5)?,
                                 hand_cm: None,
                                 diet: false,
@@ -444,7 +451,7 @@ impl Store {
                 Some(sentence) => {
                     job.request.amendment = Some(store.amendment(job.id.id, sentence)?);
                 }
-                None => job.request.photo = store.photo_to_send(job.id.id)?,
+                None => job.request.photos = store.photos_to_send(job.id.id)?,
             }
             Ok(Some(job))
         })

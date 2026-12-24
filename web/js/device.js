@@ -25,6 +25,8 @@ function transaction(mode, work) {
         change.oncomplete = resolve;
         change.onabort = () => reject(change.error);
       });
+      // A request that fails first says why.
+      done.catch(() => {});
       const result = await settled(work(change.objectStore(STORE)));
       await done;
       return result;
@@ -40,10 +42,37 @@ function transaction(mode, work) {
 
 export const storedJobs = () => transaction('readonly', (store) => store.getAll());
 export const storedJob = (key) => transaction('readonly', (store) => store.get(key));
-export const storeJob = (job) => transaction('readwrite', (store) => store.put(job));
-export function forgetJob(key) {
+/** The drafts whose keys are in `absorbed` have become a part of the job, so they go in the same moment in which it is stored. */
+export const storeJob = (job) => transaction('readwrite', (store) => {
+  for (const key of job.absorbed ?? []) store.delete(key);
+  return store.put(job);
+});
+/**
+ * Puts `job`, or nothing, where the drafts with these keys are, unless one of
+ * them is a draft no more: another tab has sent it or dropped it. Then nothing
+ * changes and it resolves to false.
+ */
+export async function replaceDrafts(keys, job = null) {
+  let isLeft = true;
+  await transaction('readwrite', (store) => {
+    const found = keys.map((key) => store.get(key));
+    // They answer in their order, so with the last one all are known.
+    found.at(-1).addEventListener('success', () => {
+      isLeft = found.every(({ result }) => result?.state === 'draft');
+      if (!isLeft) return;
+      for (const key of keys) store.delete(key);
+      if (job) store.put(job);
+    });
+    return found.at(-1);
+  });
+  return isLeft;
+}
+export function forgetJob(key, absorbed = []) {
   forgetLeaving(key);
-  return transaction('readwrite', (store) => store.delete(key));
+  return transaction('readwrite', (store) => {
+    for (const other of absorbed) store.delete(other);
+    return store.delete(key);
+  });
 }
 
 /** What a page that is just going away has no time to store there: in localStorage, so without the pictures. */
@@ -55,7 +84,7 @@ const left = () => {
     return [];
   }
 };
-export function storeLeaving({ small, large, ...job }) {
+export function storeLeaving({ small, large, more, ...job }) {
   try {
     localStorage.setItem(LEAVING, JSON.stringify([...left().filter(({ key }) => key !== job.key), { ...job, isPictured: Boolean(small) }]));
   } catch {

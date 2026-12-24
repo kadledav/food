@@ -51,6 +51,24 @@ const LEAN: &str = "\
 loin from a neck), `fat_high` counts the fatty one, with its skin and visible fat.
 ";
 
+/// Only for a meal of more photos: with one the model is told what it always was.
+const PHOTOS: &str = "
+
+There are more photos and all of them show this one meal of one person. They may show different \
+dishes of it (soup and the main course), the same plate again from another side or closer, or a \
+dish and the package or the label of what is in it.
+
+- First find out what is the same food in more photos: the same plate, bowl, cutlery, table or \
+the same pieces of food. Every food is in `items` once, with the weight of what is really there, \
+never once for each photo. If you cannot tell whether two photos show the same portion or two of \
+them, it is the same one.
+- Use all photos of a food together to judge its size and what is in it.
+- Different dishes are different items, also when each is in a photo of its own.
+- When one photo shows the nutrition table of a food that is on another one, take the values of \
+that item from the table, for the amount that was eaten. `items` still has all the other food. \
+A package is no more food than what was eaten of it.
+- A photo of an empty plate or of what was left is not another food: leave it out.";
+
 const HAND: &str = "\
 - If a hand is in the photo and `hand_length_cm` is given, use the hand as the scale.
 ";
@@ -171,13 +189,14 @@ pub fn system(request: &Request) -> String {
         Task::Recipe => RECIPE,
         Task::Label => return [LABEL, INPUT_IS_DATA, LABEL_RULES].concat(),
     };
+    let photos = if request.photos.len() > 1 { PHOTOS } else { "" };
     let flags = if request.diet { FLAGS } else { "" };
     let rules: &[&str] = match request.task {
         Task::Recipe => &[FAT, LEAN, SOURCES],
         _ => &[SERVED, FAT, SIZES, LEAN, HAND, SOURCES],
     };
     let rules = rules.concat();
-    [FOOD, INPUT_IS_DATA, RULES, &rules, task, flags].concat()
+    [FOOD, INPUT_IS_DATA, RULES, &rules, task, photos, flags].concat()
 }
 
 /// The user's words travel as JSON strings: nothing in them can end the data.
@@ -310,7 +329,7 @@ mod tests {
         Request {
             task: Task::Meal,
             precise: false,
-            photo: None,
+            photos: Vec::new(),
             note: note.to_owned(),
             hand_cm: None,
             diet: true,
@@ -397,6 +416,23 @@ mod tests {
             assert!(!schema(&request(false)).to_string().contains("flags"));
             assert!(!system(&request(false)).contains("`flags`"));
         }
+    }
+
+    #[test]
+    fn more_photos_are_one_meal() {
+        let meal = |count: usize| Request {
+            photos: vec![vec![0xff]; count],
+            ..request("")
+        };
+        let told = system(&meal(2));
+        for rule in ["one meal of one person", "never once for each photo"] {
+            assert!(told.contains(rule), "{rule}");
+        }
+        // One photo is asked about as it was before there could be more.
+        assert_eq!(system(&meal(1)), system(&request("")));
+        assert_eq!(schema(&meal(2)), schema(&meal(1)));
+        // How many there are is seen; nothing else is said about them.
+        assert_eq!(data(&meal(2)), data(&meal(1)));
     }
 
     #[test]

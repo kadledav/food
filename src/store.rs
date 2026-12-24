@@ -37,7 +37,7 @@ use rusqlite::{Connection, ErrorCode, Transaction, TransactionBehavior};
 
 use crate::error::AppError;
 
-pub use analyses::{AnalysisView, Budget, Input, Job, JobId, PhotoView, Restart};
+pub use analyses::{AnalysisView, Budget, Input, Job, JobId, Restart};
 pub use claim::Claim;
 pub use corrections::{Correction, ProposalView};
 pub use drafts::Draft;
@@ -51,6 +51,7 @@ pub use google::GoogleLink;
 pub use keepings::Kept;
 pub use known::Known;
 pub use meals::{Helping, NewMeal, OwnMeal, YieldChange};
+pub use photos::PhotoView;
 pub use products::{FlagsFrom, StoredProduct};
 pub use profiles::Weight;
 pub use queries::{Dish, Query, Question};
@@ -64,7 +65,7 @@ pub use waists::Waist;
 /// first one from nothing. A released step never changes: whatever the schema
 /// needs later is a new step, which must take every database of the version
 /// before.
-const STEPS: [&str; 11] = [
+const STEPS: [&str; 12] = [
     include_str!("store/schema.sql"),
     include_str!("store/schema-2.sql"),
     include_str!("store/schema-3.sql"),
@@ -76,6 +77,7 @@ const STEPS: [&str; 11] = [
     include_str!("store/schema-9.sql"),
     include_str!("store/schema-10.sql"),
     include_str!("store/schema-11.sql"),
+    include_str!("store/schema-12.sql"),
 ];
 /// How long to wait for another process that has the database locked. Short,
 /// because the only thread waits with it.
@@ -263,7 +265,10 @@ mod tests {
         pages("1");
         let day = jiff::civil::Date::constant(2026, 3, 1);
         let written = |note: String| {
-            let input = Input { note, photo: None };
+            let input = Input {
+                note,
+                photos: Vec::new(),
+            };
             let budget = Budget { day, limit: 1000 };
             store.atomically(|store| {
                 store.add_analysis(user, crate::estimate::Task::Meal, &input, budget, 0)

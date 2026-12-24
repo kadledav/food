@@ -1295,7 +1295,7 @@ mod tests {
         let when = When::new(day, noon, Meal::Lunch, day).expect("a date");
         let input = Input {
             note: "salát".to_owned(),
-            photo: None,
+            photos: Vec::new(),
         };
         let budget = Budget { day, limit: 10 };
         store

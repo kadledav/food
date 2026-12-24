@@ -30,10 +30,7 @@ pub async fn show(
         _ => return Err(AppError::NotFound),
     };
     let user = me.account.id;
-    let stored = app.store.lock()?.photo(user, id, size)?;
-    if stored.version != version {
-        return Err(AppError::NotFound);
-    }
+    let stored = app.store.lock()?.photo(user, id, &version, size)?;
     let headers = [
         (header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg")),
         (
@@ -45,6 +42,7 @@ pub async fn show(
         store: app.store.clone(),
         user,
         id,
+        version,
         size,
         sent: 0,
         bytes: stored.bytes,
@@ -58,6 +56,7 @@ struct Sending {
     store: SharedStore,
     user: i64,
     id: i64,
+    version: String,
     size: Size,
     sent: usize,
     bytes: usize,
@@ -65,10 +64,14 @@ struct Sending {
 
 impl Sending {
     fn next_part(&mut self) -> Result<Bytes, AppError> {
-        let part = self
-            .store
-            .lock()?
-            .photo_part(self.user, self.id, self.size, self.sent, PART_BYTES)?;
+        let part = self.store.lock()?.photo_part(
+            self.user,
+            self.id,
+            &self.version,
+            self.size,
+            self.sent,
+            PART_BYTES,
+        )?;
         self.sent += part.len();
         Ok(part.into())
     }

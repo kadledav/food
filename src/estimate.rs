@@ -28,13 +28,27 @@ pub enum Task {
     Label,
 }
 
+/// Of one meal. More of them would need too much memory at once.
+pub const MAX_PHOTOS: usize = 4;
+
+impl Task {
+    /// How many photos show one thing. Only a meal is worth more of them.
+    pub fn most_photos(self) -> usize {
+        match self {
+            Self::Meal => MAX_PHOTOS,
+            Self::Dishes | Self::Recipe | Self::Label => 1,
+        }
+    }
+}
+
 /// Everything that is sent, and nothing else about the user.
 #[derive(Debug)]
 pub struct Request {
     pub task: Task,
     /// Use the stronger model.
     pub precise: bool,
-    pub photo: Option<Vec<u8>>,
+    /// All of one meal.
+    pub photos: Vec<Vec<u8>>,
     pub note: String,
     pub hand_cm: Option<f64>,
     /// Are the flags for the diet wanted?

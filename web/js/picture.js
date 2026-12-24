@@ -9,10 +9,10 @@ const SMALL = { side: 400, bytes: 40_000 };
 const QUALITIES = [0.82, 0.7, 0.55, 0.4];
 
 /**
- * Resolves to JPEGs {small, large}. `opened` gets the whole photo before it is made small, for as long as it runs.
+ * Resolves to JPEGs {small, large}, of at most so many `bytes` together. `opened` gets the whole photo before it is made small, for as long as it runs.
  * Without it the memory of the large one is free at the end: more of them may follow.
  */
-export async function reduced(file, opened = null) {
+export async function reduced(file, opened = null, bytes = LARGE.bytes + SMALL.bytes) {
   const address = URL.createObjectURL(file);
   const image = new Image();
   let canvas = null;
@@ -23,7 +23,7 @@ export async function reduced(file, opened = null) {
     });
     opened?.(image);
     canvas = drawn(image, image.naturalWidth, image.naturalHeight, LARGE.side);
-    const large = await jpeg(canvas, LARGE.bytes);
+    const large = await jpeg(canvas, bytes - SMALL.bytes);
     const small = await jpeg(drawn(canvas, canvas.width, canvas.height, SMALL.side), SMALL.bytes);
     return { small, large };
   } finally {

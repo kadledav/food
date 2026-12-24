@@ -19,10 +19,7 @@ impl Store {
         self.atomically(|store| {
             let too_old = now - PHOTO_DAYS * DAY;
             let db = &store.db;
-            db.execute(
-                "UPDATE photo SET large = NULL WHERE created < ?1 AND large IS NOT NULL",
-                [too_old],
-            )?;
+            store.forget_large_photos(too_old)?;
             for delete in [
                 "DELETE FROM query WHERE created < ?1 RETURNING analysis_id",
                 "DELETE FROM draft WHERE created < ?1 RETURNING analysis_id",
@@ -60,13 +57,17 @@ mod tests {
 
     const NOW: i64 = 1_800_000_000;
 
+    fn photo(seed: u8) -> Photo {
+        Photo {
+            small: vec![1],
+            large: vec![seed; 10],
+        }
+    }
+
     fn input() -> Input {
         Input {
             note: String::new(),
-            photo: Some(Photo {
-                small: vec![1],
-                large: vec![2; 10],
-            }),
+            photos: vec![photo(2)],
         }
     }
 
@@ -83,8 +84,12 @@ mod tests {
             input: input(),
             asked: NOW,
         };
+        let two = Input {
+            note: String::new(),
+            photos: vec![photo(2), photo(3)],
+        };
         store
-            .add_entry_to_analyse(user, "entry-key", when, &input(), budget, NOW)
+            .add_entry_to_analyse(user, "entry-key", when, &two, budget, NOW)
             .expect("an entry");
         store
             .add_query(user, "query-key", &question, budget, NOW)
@@ -108,20 +113,26 @@ mod tests {
         store.clean_up(NOW + 30 * DAY, day).expect("cleaned");
         assert!(store.query(user, 1).is_ok());
         assert!(store.draft(user, 1).is_ok());
-        assert_eq!(
-            store.photo(user, 1, Size::Large).expect("a photo").bytes,
-            10
-        );
+        let bytes = |id, seed, size| {
+            let found = store.photo(user, id, &photo(seed).version(), size);
+            found.map(|photo| photo.bytes).ok()
+        };
+        for seed in [2, 3] {
+            assert_eq!(bytes(1, seed, Size::Large), Some(10));
+        }
 
         store.clean_up(NOW + 30 * DAY + 1, day).expect("cleaned");
         assert!(store.query(user, 1).is_err());
         assert!(store.draft(user, 1).is_err());
-        assert!(store.photo(user, 3, Size::Small).is_err());
-        assert!(store.photo(user, 2, Size::Small).is_err());
-        assert!(store.photo(user, 1, Size::Large).is_err());
-        assert!(store.photo(user, 1, Size::Small).is_ok());
+        assert_eq!(bytes(3, 2, Size::Small), None);
+        assert_eq!(bytes(2, 2, Size::Small), None);
+        for seed in [2, 3] {
+            assert_eq!(bytes(1, seed, Size::Large), None);
+            assert_eq!(bytes(1, seed, Size::Small), Some(1));
+        }
         let photo = store.entry(user, 1).expect("an entry").analysis;
-        assert!(serde_json::to_string(&photo).is_ok_and(|view| view.contains("\"large\":false")));
+        let view = serde_json::to_string(&photo).expect("JSON");
+        assert_eq!(view.matches("\"large\":false").count(), 2, "{view}");
         drop(first);
     }
 }

@@ -188,12 +188,15 @@ export const acceptEnergy = (revision, kcal) => call('POST', '/energy/accept', {
 export const refuseEnergy = () => call('POST', '/energy/refuse', {});
 
 /** `meta` with its `key` makes a repetition safe; both pictures or none. */
-function upload(path, meta, small, large, sending) {
+/** `more` are the other photos of the same thing, each {small, large}: all of them go at once, or none. */
+function upload(path, meta, { small, large, more = [] }, sending) {
   const head = new TextEncoder().encode(JSON.stringify(meta));
-  const body = new Blob(small ? [head, small, large] : [head]);
-  return call('POST', `${path}?meta=${head.length}&thumb=${small?.size ?? 0}`, body, { patience: small ? UPLOAD_PATIENCE_MS : PATIENCE_MS, ...sending });
+  const photos = small ? [{ small, large }, ...more] : [];
+  const body = new Blob([head, ...photos.flatMap((one) => [one.small, one.large])]);
+  const lengths = photos.length > 1 ? `photos=${photos.flatMap((one) => [one.small.size, one.large.size]).join()}` : `thumb=${small?.size ?? 0}`;
+  return call('POST', `${path}?meta=${head.length}&${lengths}`, body, { patience: small ? UPLOAD_PATIENCE_MS : PATIENCE_MS, ...sending });
 }
-export const sendMeal = (meta, { small, large }, sending) => upload('/entries/analyse', meta, small, large, sending);
+export const sendMeal = (meta, pictures, sending) => upload('/entries/analyse', meta, pictures, sending);
 export const entry = (id, sending) => call('GET', `/entries/${id}`, undefined, sending);
 /** `content` has a `key`, which makes a repetition safe. */
 export const addEntry = (content, sending) => call('POST', '/entries', content, sending);
@@ -233,7 +236,7 @@ export const changeTrouble = (id, content, sending) => call('PUT', `/troubles/${
 export const removeTrouble = (id, sending) => call('DELETE', `/troubles/${id}`, undefined, sending);
 
 /** "May I eat this?" */
-export const sendQuestion = (meta, { small, large }, sending) => upload('/queries', meta, small, large, sending);
+export const sendQuestion = (meta, pictures, sending) => upload('/queries', meta, pictures, sending);
 export const question = (id) => call('GET', `/queries/${id}`);
 /** Twenty of them, older than the one with the id `before`. */
 export const questions = (before) => call('GET', `/queries${before ? `?before=${before}` : ''}`);
@@ -266,7 +269,7 @@ export const removeMeal = (id) => call('DELETE', `/meals/${id}`);
 export const mealPart = (id, { portion, date, time }, sending) => call('GET', `/meals/${id}?portion=${portion}&date=${date}&time=${time}`, undefined, sending);
 export const eatMeal = (id, request, sending) => call('POST', `/meals/${id}/eat`, request, sending);
 /** A recipe to be read from a text, a photo or both. It is not among the meals until the person saves it. */
-export const sendRecipe = (meta, { small, large }, sending) => upload('/drafts', meta, small, large, sending);
+export const sendRecipe = (meta, pictures, sending) => upload('/drafts', meta, pictures, sending);
 export const recipe = (id) => call('GET', `/drafts/${id}`);
 export const readRecipeAgain = (id, request) => call('POST', `/drafts/${id}/analyse`, request);
 export const foods = (sending) => call('GET', '/foods', undefined, sending);
