@@ -51,6 +51,12 @@ export function troublesOf(day) {
   return (day.troubles ?? []).filter(({ id }) => !going.includes(id));
 }
 
+/** All of a day without a meal, with those that wait in this phone; `day` may not be known. */
+export const troublesNow = (date, day) => [
+  ...queued.unsent('trouble').filter(({ moment }) => moment.date === date).map(({ about, moment }) => ({ ...NOTHING_SAID, ...about, ...moment })),
+  ...(day ? troublesOf(day) : []),
+];
+
 /** Takes back one without a meal that the server has. */
 export const removeTrouble = ({ id, date, time }) => queued.send({ kind: 'takeback', what: { trouble: id, title: TROUBLE, moment: { date, time } }, entry: null });
 

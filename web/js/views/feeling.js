@@ -9,9 +9,9 @@ import { clock, now } from '../format.js';
 import { status } from '../parts.js';
 import { tryAgain } from '../queue.js';
 import { Changed } from '../saved.js';
-import { markMeal, removeTrouble, rewriteTrouble, strengthName, STRENGTHS, TROUBLE, troubleOf, troubleOnWay, unmarkMeal } from '../troubles.js';
+import { markMeal, removeTrouble, rewriteTrouble, strengthName, STRENGTHS, TROUBLE, troubleOf, troublesNow, troubleOnWay, unmarkMeal } from '../troubles.js';
 import { writeTrouble } from '../written.js';
-import { sayWhenToCall, whenToCall } from './calling.js';
+import { isUrgent, sayWhenToCall, whenToCall } from './calling.js';
 
 const NOTE_CHARS = 200;
 const HOURS = [0, 1, 2, 3, 4, 6, 12, 24];
@@ -20,6 +20,8 @@ const ROUNDED_MS = 30 * 60_000;
 const NOT_SAFE = 'Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se to zapíše.';
 
 const momentMs = ({ date, time }) => new Date(`${date}T${time}`).getTime();
+/** When the trouble of a meal came, as far as anybody said. */
+const cameAfter = (entry, hours) => momentMs(entry) + (hours ?? 0) * 3_600_000;
 const hoursName = (hours) => (hours === 0 ? 'hned' : `${String(hours).replace('.', ',')}\u00a0h`);
 
 /** One of a few, where a second tap takes the choice back. */
@@ -59,8 +61,8 @@ export function feeling() {
         // A refused one is put right by what is under it.
         way.state !== 'refused' && h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => tryAgain(way.key) }, 'Zkusit znovu')),
       ],
-      chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { sayWhenToCall(value); return say({ strength: value }); }),
-      whenToCall(strength),
+      chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { sayWhenToCall(value, cameAfter(shown, hours)); return say({ strength: value }); }),
+      whenToCall(strength, cameAfter(shown, hours)),
       chips('Za jak dlouho po jídle', 'hours', possible.map((one) => [one, hoursName(one)]), hours, (value) => say({ hours: value })),
       note && h('p', { class: 'feeling-note' }, note),
       h('p', {}, h('button', { type: 'button', class: 'link', 'data-focus': 'feeling-note', onclick: () => askNote(note, (text) => say({ note: text })) }, note ? 'Upravit poznámku' : 'Přidat poznámku')),
@@ -99,7 +101,9 @@ export async function askTrouble(date, stored = null, refused = null) {
   const time = h('input', { type: 'time', id: 'trouble-time', value: start.time, required: true });
   const note = noteField(before?.note ?? '');
   const levels = h('div', { class: 'part' });
-  const draw = () => fill(levels, chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { strength = value; sayWhenToCall(value); draw(); }), whenToCall(strength));
+  const came = () => momentMs({ date: day.value, time: time.value || '23:59' });
+  const draw = () => fill(levels, chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { strength = value; sayWhenToCall(value, came()); draw(); }), whenToCall(strength, came()));
+  [day, time].forEach((input) => input.addEventListener('change', draw));
   draw();
   await sheet(before ? 'Upravit potíže' : 'Není mi po jídle dobře', (close) => {
     const save = async () => {
@@ -128,8 +132,14 @@ export async function askTrouble(date, stored = null, refused = null) {
   return changed;
 }
 
-/** Is it less than a day ago? What to do then is no help for the past. */
-const isRecent = (trouble) => Date.now() - momentMs(trouble) < 24 * 3_600_000;
+/** When not to wait, once for the whole day, or null: also of what is still in this phone. `day` may not be known. */
+export function callOnDay(date, day) {
+  const meals = (day?.entries ?? []).map((entry) => [troubleOf(entry), entry]).filter(([trouble]) => trouble);
+  const all = [...meals.map(([{ strength, hours }, entry]) => [strength, cameAfter(entry, hours)]),
+    ...troublesNow(date, day).map((trouble) => [trouble.strength, momentMs(trouble)])];
+  const urgent = all.find((one) => isUrgent(...one));
+  return urgent ? whenToCall(...urgent) : null;
+}
 
 /** A trouble without a meal in the list of its day; `changed` is called when it was edited. */
 export const troubleRow = (trouble, changed) => h('li', {}, h('button', {
@@ -138,4 +148,4 @@ export const troubleRow = (trouble, changed) => h('li', {}, h('button', {
 },
 h('span', { class: 'thumbnail' }, icon('feeling')),
 h('span', { class: 'meal-text' }, h('strong', { class: 'meal-title' }, TROUBLE), troubleWords(trouble) && h('span', {}, troubleWords(trouble))),
-h('span', { class: 'meal-side' }, h('time', {}, clock(trouble.time)))), isRecent(trouble) && whenToCall(trouble.strength));
+h('span', { class: 'meal-side' }, h('time', {}, clock(trouble.time)))));

@@ -28,7 +28,7 @@ import { doubtfulWeights } from '../weight.js';
 import { forgetWritten, lastWritten, setPortion, takeBack } from '../written.js';
 import { capturing, continueDraft } from './capturing.js';
 import { correctionOnWay, correctionState } from './correcting.js';
-import { askTrouble, troubleRow } from './feeling.js';
+import { askTrouble, callOnDay, troubleRow, troubleWords } from './feeling.js';
 
 /** After this long the shown day is said to be an older one. */
 const SLOW_MS = 3000;
@@ -72,7 +72,8 @@ export function day({ date, session, signal }) {
       // The code finds it only once its values are saved.
       unsaved: Boolean(entry.label) && !diary.isWaiting(entry) && labelledAs(entry.id) !== null,
     }));
-    const shape = JSON.stringify([shown, entries.map(({ upset, unmarked, correction }) => [upset, unmarked, correction]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, isJudged }) => [key, state, why, slow, id, analysis, dishes, isJudged]), scanned().map(({ key, state, problem: why, slow, answer, typed }) => [key, state, why, slow, answer, typed !== null])]);
+    const call = callOnDay(date, present);
+    const shape = JSON.stringify([shown, call !== null, entries.map(({ upset, unmarked, correction }) => [upset, unmarked, correction]), troubles.map(({ key, state, problem: why, slow, about }) => [key, state, why, slow, about]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, isJudged }) => [key, state, why, slow, id, analysis, dishes, isJudged]), scanned().map(({ key, state, problem: why, slow, answer, typed }) => [key, state, why, slow, answer, typed !== null])]);
     if (shape === drawn) return;
     drawn = shape;
     fill(top,
@@ -84,8 +85,8 @@ export function day({ date, session, signal }) {
       problem && h('p', { class: 'stale', role: 'status' }, icon('missing'), h('span', {}, shown ? `${problem} Tohle je poslední známý stav.` : problem)),
       present && summary(present, { today: date === today, past: date < today }));
     drawStrip();
-    const queued = waiting.map(({ key, kind, state, slow, tried, code, what, note = what?.note, dish = what?.dish, title: again = what?.title, problem: why, moment = what?.moment, source = null }) => ({
-      key, kind, state, slow, tried, code, source: source?.item ? source : null, name: dish?.title ?? again ?? note, moment,
+    const queued = waiting.map(({ key, kind, state, slow, tried, code, what, note = what?.note, dish = what?.dish, title: again = what?.title, problem: why, moment = what?.moment, source = null, about = null }) => ({
+      key, kind, state, slow, tried, code, source: source?.item ? source : null, name: dish?.title ?? again ?? note, moment, said: about && troubleWords({ hours: null, ...about }),
       problem: why ?? (state === 'waiting' && waiting.some((one) => one.kind === kind && one.state === 'sending') ? 'Čeká, až se odešle předchozí.' : null),
     })).reverse();
     const rows = queuedRows(queued);
@@ -93,6 +94,7 @@ export function day({ date, session, signal }) {
     const open = asked().map(askedRow);
     const undecided = scanned().map(scannedRow).reverse();
     fill(list,
+      call,
       open.length > 0 && h('section', {}, h('h2', {}, 'Můžu tohle?'), h('ul', {}, open)),
       undecided.length > 0 && h('section', {}, h('h2', {}, 'Načtené kódy'), h('ul', {}, undecided)),
       refused.length > 0 && h('section', {}, h('h2', {}, 'Nezapsalo se'), h('ul', {}, refused)),
@@ -377,7 +379,7 @@ function entryRow({ entry, limits, upset, unmarked, correction, unsaved }) {
 }
 
 /** A meal that the server does not have yet. */
-function queuedRow({ key, kind, source, state, slow, tried, name, problem, code, moment }, today, mend) {
+function queuedRow({ key, kind, source, state, slow, tried, name, said, problem, code, moment }, today, mend) {
   const remove = async () => {
     if (await confirmed(kind === 'trouble' ? 'Smazat potíže?' : 'Smazat jídlo?', tried && state !== 'refused' ? 'Možná už na server dorazilo, pak se smaže i tam.' : 'Ještě není na serveru, takže se nedá vrátit.', 'Smazat', 'Nechat')) await discard(key);
   };
@@ -387,6 +389,7 @@ function queuedRow({ key, kind, source, state, slow, tried, name, problem, code,
     unsentThumbnail(unsent(...MEAL_JOBS).find((job) => job.key === key) ?? { key }),
     h('span', { class: 'meal-text' },
       h('strong', { class: 'meal-title' }, brief(name) || 'Jídlo z fotky'),
+      said && h('span', {}, said),
       state === 'refused' ? status('avoid', problem) : status('sending', back ? 'Smaže se, až bude signál' : present),
       (state !== 'sending' || slow) && h('span', { class: 'actions' },
         // Sent once more as it is it would be refused again.
