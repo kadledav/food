@@ -3,5 +3,5 @@
 import { greyOf, readBarcode } from './barcode.js';
 
 addEventListener('message', ({ data: { id, points, width, height, patience } }) => {
-  postMessage({ id, code: readBarcode({ data: greyOf(points), width, height }, patience) });
+  postMessage({ id, found: readBarcode({ data: greyOf(points), width, height }, patience) });
 });

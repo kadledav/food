@@ -20,7 +20,7 @@ import { loadRepertoire } from '../repertoire.js';
 import { TROUBLE, troubleOf, troublesOf } from '../troubles.js';
 import { unsentThumbnail } from '../unsent.js';
 import { isWaiting as isNewVersion, loadNew } from '../version.js';
-import { forMeal, isOnlyAsking, saidAdvice, shortAdvice, shortAsking, shortVerdict } from '../verdict.js';
+import { forMeal, saidAdvice, shortAdvice, shortVerdict } from '../verdict.js';
 import { doubtfulWeights } from '../weight.js';
 import { changeWhen } from '../when.js';
 import { forgetWritten, lastWritten, setPortion, takeBack } from '../written.js';
@@ -98,6 +98,8 @@ export function day({ date, session, signal }) {
   const undo = async () => {
     await takeBack();
     drawWritten();
+    // A photo that was behind it is half written again.
+    continueDraft(analyses.available);
   };
   const resize = async (what) => {
     const factor = await askPortion('Kolik toho bylo?', { about: [h('strong', {}, what)] });
@@ -399,16 +401,14 @@ function askedRow({ id, key, state, problem, slow, note, small, analysis, dishes
 /** A barcode that waits for a signal, or for the person to say how much of it. */
 function scannedRow(job) {
   const { key, state, problem, slow, answer, created } = job;
-  const verdict = answer?.verdict;
-  const line = verdict && (isOnlyAsking(verdict) ? shortAsking() : shortAdvice({ verdict, flags: answer.product.flags }));
+  // Whether it is all right depends on what is eaten until then, so that is not said here.
   return h('li', {}, h('a', { class: 'meal', href: `#/kod/${key}`, 'data-focus': `scan-${key}` },
     unsentThumbnail(job),
     h('span', { class: 'meal-text' },
       h('strong', { class: 'meal-title' }, scanName(job)),
       state === 'refused' ? status('avoid', problem)
         : state !== 'answered' ? status('sending', problem ? 'Čeká na signál, zjistí se samo' : slow ? 'Hledá se dlouho' : 'Hledá se')
-          : line || status('missing', answer.message ?? 'Vyber, kolik'),
-      state === 'answered' && line && h('span', { class: 'meal-question' }, 'Ještě nezapsané')),
+          : status('missing', answer.message ?? 'Vyber, kolik')),
     h('span', { class: 'meal-side' }, h('time', {}, clock(momentOf(created).time)))));
 }
 

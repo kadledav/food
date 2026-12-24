@@ -7,7 +7,10 @@ import * as queued from './queue.js';
 import { Changed } from './saved.js';
 import { removeTrouble, TROUBLE } from './troubles.js';
 
-/** {key, title, date, isMeal, factor, entry, trouble}: `entry` or `trouble` once the server has confirmed it. */
+/**
+ * {key, title, date, isMeal, factor, entry, trouble, restore}: `entry` or `trouble`
+ * once the server has confirmed it, `restore` brings back what it was made from.
+ */
 let last = null;
 
 /**
@@ -25,12 +28,12 @@ export const forgetWritten = () => { last = null; };
 
 /**
  * `source` and `totals` are as in `repertoire`, `flags` what the person said
- * about it now, `job` what it was in the queue before. Resolves to false when
- * the phone could not store it.
+ * about it now, `job` what it was in the queue before; `restore` is called when
+ * it is taken back. Resolves to false when the phone could not store it.
  */
-export async function writeAgain({ source, title, totals, flags, moment }, job = null) {
+export async function writeAgain({ source, title, totals, flags, moment }, job = null, restore = null) {
   const { key, safe } = await queued.send({ kind: 'again', source, title, totals, factor: null, food: null, flags, moment }, job);
-  last = { key, title, date: moment.date, isMeal: true, factor: null, entry: null };
+  last = { key, title, date: moment.date, isMeal: true, factor: null, entry: null, restore };
   return safe;
 }
 
@@ -46,8 +49,10 @@ queued.queue.addEventListener('sent', ({ detail: { job, result } }) => {
 });
 
 export async function takeBack() {
-  const { key, title, date, entry, trouble } = last;
+  const { key, title, date, entry, trouble, restore } = last;
   last = null;
+  // First, so that the phone cannot lose it in between.
+  await restore?.();
   if (entry) await queued.takeBack({ id: entry.id }, { kind: 'again', title, moment: { date, time: entry.time } });
   else if (trouble) await removeTrouble(trouble);
   else await queued.discard(key);

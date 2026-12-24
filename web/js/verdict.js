@@ -75,7 +75,6 @@ export const isOnlyAsking = ({ causes }) => causes.length === 1 && causes[0] ===
 const FITS = 'Tuk se\u00a0vejde';
 /** Then it is not a warning: what is true, and the question belongs under it. */
 export const askingAdvice = () => h('div', { class: 'advice asking' }, h('p', { class: 'advice-word' }, h('strong', {}, FITS)));
-export const shortAsking = () => h('span', { class: 'verdict short' }, h('strong', {}, FITS));
 
 const TO_MEAL = {
   breakfast: 'ke\u00a0snídani', morning_snack: 'k\u00a0dopolední svačině', lunch: 'k\u00a0obědu',

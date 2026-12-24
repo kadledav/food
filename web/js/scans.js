@@ -2,7 +2,7 @@
 // queue: it is looked up as soon as there is a signal and stays in the phone,
 // with its photo if it has one, until the person writes it or throws it away.
 
-import * as api from './api.js';
+import { lookUp } from './looking.js';
 import { amend, answered, discard, keepDraft, revise, send, unsent } from './queue.js';
 import { writeAgain } from './written.js';
 
@@ -31,16 +31,22 @@ export async function reopen(key) {
 /** Asks about the same code once more, for example after it was saved as an own food. */
 export const lookAgain = (key) => revise(key, { answer: null, offered: null });
 
-/** What the server says about another amount or other flags; nothing is changed by it. */
-export const judge = ({ barcode, moment }, { amount, flags }) => api.product(barcode, { ...moment, amount, flags });
+/** What the server says about another amount, moment or other flags; nothing is changed by it. */
+export const judge = ({ barcode, moment }, { amount, flags }, cancel) => lookUp({ barcode, moment, amount, flags }, cancel);
 export const keepAnswer = ({ key, offered, answer }, fresh) => amend(key, { answer: fresh, offered: offered ?? answer.amount });
-export const moveScan = ({ key }, moment) => amend(key, { moment });
+/** One that is just being looked up is looked up again. */
+export const moveScan = ({ key, state }, moment) => (state === 'answered' ? amend(key, { moment }) : revise(key, { moment }));
 
-/** Writes `item` down; `flags` are what the person said, undefined when nothing. Resolves as `writeAgain`. */
+/**
+ * Writes `item` down; `flags` are what the person said, undefined when nothing.
+ * Taken back, the photo it came from is there again. Resolves as `writeAgain`.
+ */
 export function writeScan(job, { item, flags, moment }) {
   const { kcal, protein, carbs, fat, fat_high, fiber } = item;
-  return writeAgain({ source: { item }, title: item.name, totals: { kcal, protein, carbs, fat, fat_high, fiber }, flags, moment }, job);
+  return writeAgain({ source: { item }, title: item.name, totals: { kcal, protein, carbs, fat, fat_high, fiber }, flags, moment }, job, job.small ? () => photographed({ ...job, moment }) : undefined);
 }
+/** The photo of what was written as a product, as a new draft: the key belongs to what was written. */
+const photographed = ({ from, barcode, moment, note, small, large }) => keepDraft({ kind: from, barcode, moment, note, small, large });
 
 /** Back to the photo: it is a draft again, for the usual analysis. */
 export const toCapture = (job) => keepDraft({ kind: job.from, answer: null, problem: null, tried: false }, job);

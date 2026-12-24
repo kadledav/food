@@ -7,10 +7,10 @@ import { fill, h, notice } from '../dom.js';
 import { energyEffect, watched } from '../energy.js';
 import { flagsField } from '../flags.js';
 import { amount as amountInput, numberOf } from '../form.js';
+import { isAbout, isOfMoment } from '../looking.js';
 import { fullDay, grams, inHundred, kcal, measure, momentOf, now, number, roundedDown, said, tied } from '../format.js';
 import { balance, doubtedFat, impact, status } from '../parts.js';
 import { meetPerson } from '../person.js';
-import { scaled } from '../portion.js';
 import { queue, ready, tryAgain } from '../queue.js';
 import { withFood } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
@@ -21,10 +21,10 @@ import { changeWhen } from '../when.js';
 import { photographInstead } from './capturing.js';
 import { foodForm } from './foods.js';
 
-/** A quick answer needs no word about the waiting. */
-const PATIENCE_MS = 1000;
 /** So long after the last digit another amount is judged. */
 const PAUSE_MS = 500;
+/** What else was eaten since an older answer came, it does not know. */
+const FRESH_MS = 60_000;
 const NO_ROOM = 'Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se jídlo zapíše.';
 
 const packageAddress = (key) => `#/kod/${key}/obal`;
@@ -36,6 +36,18 @@ const homeOf = ({ moment }) => dayAddress(moment.date);
 function gone() {
   location.replace('#/');
   return h('div', {});
+}
+
+const tenths = (value) => Math.round(value * 10) / 10;
+
+/** So much of the product with its values, from those in 100: the ones of another amount are rounded already. */
+function itemOf({ product: { per_100: values, unit, source }, item, code }, amount) {
+  const share = (value) => ((value ?? 0) * amount) / 100;
+  const { kcal: energy, protein, carbs, fat, fat_high: high, fiber } = values;
+  return {
+    name: item.name, grams: amount, unit, source, code,
+    kcal: share(energy), protein: share(protein), carbs: share(carbs), fat: share(fat), fat_high: share(high ?? fat), fiber: share(fiber),
+  };
 }
 
 /** The values are of the food as it is eaten, not of what is in the package. */
@@ -73,8 +85,11 @@ export async function product({ key, session, signal }) {
 
   /** What the person wants: {amount, flags}, `flags` undefined until they say something. */
   let wish = null;
-  let late = false;
+  /** Why there is no answer for it: no signal, or what the server says against it. */
   let offline = false;
+  let refusal = null;
+  let asking = null;
+  const opened = Date.now();
 
   const top = h('header', { class: 'answer-top' });
   const body = h('div', { class: 'answer-body' });
@@ -87,19 +102,21 @@ export async function product({ key, session, signal }) {
   const bar = h('nav', { class: 'bar answer-bar product-bar', 'aria-label': 'Co dál' });
   const element = h('article', { class: 'answer product' }, top, body, quantity, verdict, effect, flagsPart, facts, end, bar);
 
+  const isFresh = ({ asked }) => asked !== undefined && asked.at > opened - FRESH_MS;
+  /** Is what the answer says about the day, and of how much fits, about the time that is shown? */
+  const knowsDay = (answer) => isFresh(answer) && isOfMoment(answer, job().moment);
   /** The answer for what the person wants now, not for what they wanted before. */
-  const fits = ({ amount, product: { flags, flags_from: from } }) => amount.value === wish.amount
-    && (wish.flags === undefined || (from === 'asked' && [...flags].sort().join() === [...wish.flags].sort().join()));
+  const fits = (answer) => isFresh(answer) && isAbout(answer, { ...wish, moment: job().moment });
   /** What would be written: for another amount than the server has judged it is only counted. */
   const item = () => {
-    const { item: known } = job().answer;
-    return known.grams === wish.amount ? known : { ...scaled([known], wish.amount / known.grams)[0], grams: wish.amount };
+    const { answer } = job();
+    return answer.item.grams === wish.amount ? answer.item : itemOf(answer, wish.amount);
   };
 
   const write = async () => {
-    if (!(wish.amount > 0)) {
+    if (!(wish.amount > 0) || refusal) {
       own.focus();
-      notice('Napiš, kolik to bude.');
+      notice(refusal ?? 'Napiš, kolik to bude.');
       return;
     }
     let { moment } = job();
@@ -134,28 +151,36 @@ export async function product({ key, session, signal }) {
 
   const own = amountInput('product-amount', NaN);
   let typing = 0;
-  const want = (changes) => {
+  /** What was asked before is of no use any more. */
+  const changed = (changes = {}) => {
     clearTimeout(typing);
-    wish = { ...wish, ...changes };
+    asking?.abort();
+    refusal = null;
+    wish = wish && { ...wish, ...changes };
     draw();
+  };
+  const want = (changes) => {
+    changed(changes);
     refresh();
   };
+  const show = (value) => { own.value = value > 0 ? String(value).replace('.', ',') : ''; };
   own.addEventListener('input', () => {
-    clearTimeout(typing);
-    const value = numberOf(own.value);
-    wish = { ...wish, amount: value > 0 ? value : NaN };
-    draw();
+    // The diary keeps tenths of a gram.
+    const value = tenths(numberOf(own.value));
+    changed({ amount: value > 0 ? value : NaN });
     if (value > 0) typing = setTimeout(refresh, PAUSE_MS);
   });
+  own.addEventListener('change', () => { if (wish?.amount > 0) show(wish.amount); });
   const take = (value) => {
-    own.value = String(value).replace('.', ',');
+    show(value);
     want({ amount: value });
   };
   const choices = h('div', { class: 'choices amounts', role: 'group', 'aria-label': 'Kolik' });
   const most = h('div', {});
-  const drawQuantity = ({ product: shown, most: limit }, offered) => {
+  const drawQuantity = (answer, offered) => {
+    const { product: shown, most: limit } = answer;
     if (!quantity.hasChildNodes()) {
-      own.value = wish.amount > 0 ? String(wish.amount).replace('.', ',') : '';
+      show(wish.amount);
       fill(quantity, h('h2', {}, 'Kolik'), choices,
         h('div', { class: 'own-amount' }, h('label', { for: own.id }, isUnmeasured(shown, offered) ? 'Kolik toho bylo' : 'Jiné množství'), h('span', { class: 'item-grams' }, own, h('span', { 'aria-hidden': 'true' }, shown.unit))),
         most);
@@ -165,7 +190,7 @@ export async function product({ key, session, signal }) {
       type: 'button', 'aria-pressed': String(value === wish.amount), 'data-focus': `amount-${value}`, onclick: () => take(value),
     }, h('strong', {}, said(value)), name && h('small', {}, name))));
     // With nothing left the verdict says why.
-    const room = roundedDown(limit ?? 0);
+    const room = knowsDay(answer) ? roundedDown(limit ?? 0) : 0;
     fill(most, room > 0 && h('p', { class: 'fitting' }, `Vejde se nejvýš asi ${said(room)}.`,
       wish.amount > limit && h('button', { type: 'button', class: 'link', 'data-focus': 'most', onclick: () => take(room) }, 'Vzít tolik')));
   };
@@ -173,26 +198,27 @@ export async function product({ key, session, signal }) {
   // ── is it all right ───────────────────────────────────────────────────
 
   const drawVerdict = (answer) => {
+    const height = verdict.offsetHeight;
     const { product: { doubts }, verdict: judged, diet, energy } = answer;
     const warning = doubts.length > 0 && h('div', { class: 'doubts' },
       doubts.map(({ message }) => h('p', {}, tied(message))),
       h('a', { class: 'button', href: packageAddress(key) }, 'Opravit podle obalu'));
+    verdict.style.minHeight = '';
     if (!(wish.amount > 0)) {
-      verdict.removeAttribute('aria-busy');
       fill(verdict, status('missing', 'Napiš, kolik to bude.'), warning);
       fill(effect);
       return;
     }
-    const isJudged = fits(answer);
-    if (!isJudged && !late && !offline) {
-      // For a blink of an eye the last one stays, dimmed.
-      for (const part of [verdict, effect]) part.setAttribute('aria-busy', 'true');
+    if (refusal) {
+      fill(verdict, status('missing', tied(refusal)), warning);
+      fill(effect);
       return;
     }
-    for (const part of [verdict, effect]) part.removeAttribute('aria-busy');
+    const isJudged = fits(answer);
     const eaten = item();
+    const values = () => h('p', { class: 'answer-energy' }, h('strong', {}, kcal(eaten.kcal)), ` ${doubtedFat(eaten)} tuku`);
     if (!diet) {
-      fill(verdict, h('p', { class: 'answer-energy' }, h('strong', {}, kcal(eaten.kcal)), ` ${doubtedFat(eaten)} tuku`), warning);
+      fill(verdict, values(), warning);
       fill(effect);
       return;
     }
@@ -201,14 +227,18 @@ export async function product({ key, session, signal }) {
     const today = job().moment.date === now().date;
     const rest = over ? `${today ? 'pak budeš dnes' : 'ten den to pak je'} ${bound}${text} přes limit` : `pak ${today ? 'dnes' : 'ten den'} zbude ${bound}${text}`;
     const spent = watched(after);
+    // For the blink of an eye before the answer nothing under it moves.
+    if (!isJudged && !offline) verdict.style.minHeight = `${height}px`;
     const isAsking = isJudged && judged && isOnlyAsking(judged);
     // The question stands right under what it is about, and stays there.
     if (isAsking && !flagsPart.hidden && flagsPart.previousElementSibling !== verdict) verdict.after(flagsPart);
     fill(verdict,
-      isAsking ? askingAdvice() : isJudged && judged ? advice({ verdict: judged }) : h('div', { class: 'advice' }, status('waiting', offline ? 'Verdikt pro tuhle volbu přijde se signálem.' : 'Verdikt se zjišťuje.')),
+      isAsking ? askingAdvice() : isJudged && judged ? advice({ verdict: judged }) : h('div', { class: 'advice' }, status('waiting', offline ? 'Posouzení přijde se signálem.' : 'Počítám…')),
       warning,
       isJudged && judged && mealSoFar(judged) && h('p', { class: 'fitting' }, mealSoFar(judged)));
-    fill(effect,
+    // What is left of another day, or was left some time ago, says nothing.
+    if (!knowsDay(answer)) fill(effect, values());
+    else fill(effect,
       impact(after.diet, eaten.fat_high, h('strong', {}, `${doubtedFat(eaten, diet.limits)} tuku`), `${rest}.`),
       spent && energyEffect(eaten, spent, { today }));
   };
@@ -226,7 +256,7 @@ export async function product({ key, session, signal }) {
     const eaten = wish.amount > 0 && item();
     const value = (name, text) => h('div', {}, h('dt', {}, name), h('dd', {}, text));
     const inside = [['tuky', values.fat], ['z toho nasycené', values.saturated_fat], ['cukry', values.sugars], ['sůl', values.salt]]
-      .filter(([, one]) => one != null).map(([name, one]) => `${name} ${number(one)}\u00a0g`).join(', ');
+      .filter(([, one]) => one != null).map(([name, one]) => `${name} ${number(one)}\u00a0g${name === 'tuky' && values.fat_high > one ? ` (možná až ${number(values.fat_high)}\u00a0g)` : ''}`).join(', ');
     fill(facts,
       eaten && h('dl', { class: 'values' }, value('Energie', kcal(eaten.kcal)), value('Bílkoviny', grams(eaten.protein)), value('Sacharidy', grams(eaten.carbs))),
       h('p', { class: 'hint' }, `${inHundred(unit).replace('ve', 'Ve')}: ${inside}.`),
@@ -239,7 +269,7 @@ export async function product({ key, session, signal }) {
 
   const drawTop = ({ answer, moment, created }) => {
     const shown = answer?.product;
-    const change = () => changeWhen(moment, async (chosen) => { await moveScan(job(), chosen); refresh(); });
+    const change = () => changeWhen(moment, async (chosen) => { await moveScan(job(), chosen); want(); });
     const about = [shown?.brand && !shown.name.includes(shown.brand) && shown.brand, shown && !isPrepared(shown) && shown.quantity].filter(Boolean).join(', ');
     fill(top, unsentThumbnail(job()),
       h('div', {},
@@ -251,6 +281,12 @@ export async function product({ key, session, signal }) {
 
   const back = () => h('a', { class: 'button', href: homeOf(job()) }, 'Zpět');
   const toPhoto = () => job().small && analyses.available && h('button', { type: 'button', class: 'other', 'data-focus': 'analyse', onclick: analyse }, 'Rozebrat fotku');
+  /** After a photo its place is where the photo had "Zapsat", for the finger that is on its way. What comes over it says what it does. */
+  const drawBar = (main) => {
+    const other = toPhoto();
+    bar.classList.toggle('with-photo', Boolean(other));
+    fill(bar, other && main, back(), other || main);
+  };
   const byPackage = () => h('a', { class: 'button primary', href: packageAddress(key) }, 'Doplnit podle obalu');
   const byLabel = () => analyses.available && h('button', { type: 'button', onclick: () => photograph(true) }, 'Vyfotit tabulku');
   const again = (text = 'Zkusit znovu') => h('button', { type: 'button', onclick: () => lookAgain(key) }, text);
@@ -263,7 +299,7 @@ export async function product({ key, session, signal }) {
           : status('waiting', slow ? 'Trvá to déle než obvykle…' : 'Hledá se výrobek…'),
       state !== 'refused' && (problem || slow) && h('p', { class: 'hint' }, 'Můžeš to zavřít, kód najdeš na dnešku.'),
       (state === 'refused' || problem || slow) && h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => tryAgain(key) }, 'Zkusit teď')));
-    fill(bar, back(), toPhoto());
+    drawBar(null);
   };
 
   /** Not known, or not enough to count with. */
@@ -277,7 +313,7 @@ export async function product({ key, session, signal }) {
         ? analyses.available && !job().small && h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => photograph(false) }, 'Vyfotit jídlo'))
         : h('div', { class: 'actions' }, passing && again(), byLabel()),
       shown?.credit && creditLine(shown.credit));
-    fill(bar, back(), toPhoto(), !isShops && byPackage());
+    drawBar(!isShops && byPackage());
   };
 
   let drawn = '';
@@ -286,7 +322,7 @@ export async function product({ key, session, signal }) {
     if (!shown || signal.aborted) return;
     const { answer, state, offered } = shown;
     if (isComplete(answer) && !wish) wish = { amount: isUnmeasured(answer.product, answer.amount) ? NaN : answer.amount.value, flags: answer.product.flags_from === 'asked' ? answer.product.flags : undefined };
-    const shape = JSON.stringify([shown, wish, late, offline]);
+    const shape = JSON.stringify([shown, wish, refusal, offline]);
     if (shape === drawn) return;
     drawn = shape;
     drawTop(shown);
@@ -298,7 +334,7 @@ export async function product({ key, session, signal }) {
       drawFlags(answer);
       drawVerdict(answer);
       drawFacts(answer);
-      fill(bar, back(), toPhoto(), h('button', { type: 'button', class: 'primary', 'data-focus': 'write', onclick: write }, 'Zapsat'));
+      drawBar(h('button', { type: 'button', class: 'primary', 'data-focus': 'write', onclick: write }, toPhoto() ? 'Zapsat výrobek' : 'Zapsat'));
     } else {
       wish = null;
       flags = null;
@@ -314,25 +350,26 @@ export async function product({ key, session, signal }) {
   const refresh = refreshing(async () => {
     const asked = job();
     if (!asked || asked.state !== 'answered' || !isComplete(asked.answer) || !(wish?.amount > 0)) return 'settled';
-    const patience = setTimeout(() => { late = true; draw(); }, PATIENCE_MS);
+    const { signal: cancelled } = asking = new AbortController();
     try {
-      const fresh = await judge(asked, wish);
-      if (signal.aborted || !job()) return 'settled';
+      const fresh = await judge(asked, wish, cancelled);
+      // Something else is wanted meanwhile, and asked about.
+      if (signal.aborted || cancelled.aborted || !job()) return 'settled';
       offline = false;
+      refusal = null;
       if (isComplete(fresh)) await keepAnswer(asked, fresh);
       else await lookAgain(key);
     } catch (problem) {
-      if (signal.aborted) return 'settled';
+      if (signal.aborted || cancelled.aborted) return 'settled';
       if (problem.status === 404) {
         // The server has forgotten it, so it has to be found again.
         await lookAgain(key);
         return 'settled';
       }
-      if (!(problem instanceof api.ApiError) || !problem.passing) throw problem;
-      offline = true;
+      if (!(problem instanceof api.ApiError) || problem instanceof api.LoginNeeded) throw problem;
+      offline = problem.passing;
+      if (!offline) refusal = problem.message;
     } finally {
-      clearTimeout(patience);
-      late = false;
       draw();
     }
     return offline ? 'offline' : 'settled';
@@ -341,10 +378,11 @@ export async function product({ key, session, signal }) {
   queue.addEventListener('change', draw, { signal });
   signal.addEventListener('abort', () => {
     clearTimeout(typing);
+    asking?.abort();
     if (!location.hash.startsWith(`#/kod/${key}`)) leaveScan(key);
   });
   draw();
-  if (job().waited || Date.now() - job().created > 60_000) refresh();
+  if (job().waited || Date.now() - job().created > FRESH_MS || !isFresh(job().answer ?? {})) refresh();
   return element;
 }
 

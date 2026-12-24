@@ -19,7 +19,7 @@ async function codeInPhoto(file) {
     const image = new Image();
     image.src = address;
     await image.decode();
-    return await codeInImage(image, PATIENCE_MS);
+    return (await codeInImage(image, PATIENCE_MS))?.code ?? null;
   } catch {
     return null;
   } finally {

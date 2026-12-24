@@ -467,6 +467,12 @@ h2 + .unsent-weight { padding-top: 0; border-top: 0; }
 .product-bar > .other, .product-bar > .primary { flex: 1 1 7rem; max-width: 24rem; min-height: 3.2rem; font-family: var(--round); font-size: 1.05rem; padding-inline: .6rem; }
 .product-bar > .other { border: 2px solid var(--action); }
 .product-bar > .button:not(.primary) { flex: 0 1 auto; }
+/* The lower row covers the whole place where the buttons of the photo were: a
+   tap that was meant for them must not reach what is over it, not even when
+   Safari takes the nearest button. */
+.product-bar.with-photo { padding-inline: max(var(--side), calc((100% - 40rem) / 2 + var(--side))); }
+.product-bar.with-photo > .primary { flex: 1 0 100%; max-width: none; }
+.product-bar.with-photo > .other { min-height: 4rem; max-width: none; }
 .button.primary { background: var(--action); border-color: var(--action); color: var(--on-action); }
 .scanner { position: relative; flex: 0 1 auto; min-height: 9rem; overflow: hidden; border-radius: 1.25rem; background: #000; }
 .scanner video { display: block; width: 100%; height: min(42dvh, 22rem); object-fit: cover; }

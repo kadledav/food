@@ -75,7 +75,7 @@ const KINDS = [
 /** So much worse has to be the second best digit. */
 const LEAST_CLEAR = 0.25;
 
-/** One kind of code that begins with the bar `at`, or null. */
+/** One kind of code that begins with the bar `at`, and how many points it takes, or null. */
 function decoded(widths, at, kind) {
   const { stripes, modules, digits: places, middle, end, left, quiet, sizes, off, finish } = kind;
   if (at < 1 || at + stripes >= widths.length) return null;
@@ -129,7 +129,7 @@ function decoded(widths, at, kind) {
     mirrored.push(isMirrored);
   }
   const code = finish({ digits, mirrored });
-  return code && { code, kind };
+  return code && { code, kind, points: total };
 }
 
 /** What stands on a line, given by its widths that begin with a light one; read from both ends. */
@@ -278,8 +278,9 @@ function alike(values, length, from, module, look, part) {
 
 const part = new Float32Array(16 * FINE);
 /**
- * An EAN-13 between the points `from` and `to` of a line: for each of its 12
- * places how well every digit fits, or null when there is none.
+ * An EAN-13 between the points `from` and `to` of a line: `fits` is for each of
+ * its 12 places how well every digit fits, `points` how many it takes. Null
+ * when there is none.
  */
 function compared(values, length, from, to) {
   LOOKS ??= BLURS.map(looks);
@@ -330,7 +331,7 @@ function compared(values, length, from, to) {
   }
   if (sum / 12 < LEAST_ALIKE || worst < LEAST_DIGIT || Math.abs(drifts[0] - drifts[1]) > MOST_APART) return null;
   const middle = first + (45 + (drifts[0] + drifts[1]) / 2) * module;
-  return alike(values, length, middle, module, look.middle, part) < LEAST_GUARDS ? null : places;
+  return alike(values, length, middle, module, look.middle, part) < LEAST_GUARDS ? null : { fits: places, points: 95 * module };
 }
 
 /** What more lines say together, `sums` of `lines` of them; null when it is not clear. */
@@ -429,8 +430,10 @@ function entering({ width, height }, x, y, dx, dy) {
 }
 
 /**
- * The code in `picture` {data, width, height}, a byte of brightness for each
- * point, or null. Ends after `patience` milliseconds.
+ * {code, share} of what is in `picture` {data, width, height}, a byte of
+ * brightness for each point, or null. `share` is how long the code is, from its
+ * first bar to the last one, of the width of the picture. Ends after `patience`
+ * milliseconds.
  */
 export function readBarcode(picture, patience = 600) {
   const { width, height } = picture;
@@ -448,8 +451,8 @@ export function readBarcode(picture, patience = 600) {
         const aside = ((line % 2 === 0 ? 1 : -1) * Math.ceil(line / 2) * reach) / count;
         const from = entering(picture, width / 2 - dy * aside, height / 2 + dx * aside, dx, dy);
         const length = from ? sampled(picture, ...from, dx, dy, values, wide) : 0;
-        const code = length < 60 ? null : read(length, state);
-        if (code) return code;
+        const found = length < 60 ? null : read(length, state);
+        if (found) return { code: found.code, share: found.points / width };
       }
     }
     return null;
@@ -473,26 +476,35 @@ const AGREEING_BLURRED = 5;
 function byEdges(values, length, votes) {
   const here = new Map();
   for (const change of CHANGES) {
-    codesOn(stripes(values, length, change), ({ code, kind }) => here.set(code, kind));
+    codesOn(stripes(values, length, change), (one) => here.set(one.code, one));
     if (here.size > 0) break;
   }
   if (here.size === 0) return null;
-  for (const [code, kind] of here) votes.set(code, { code, kind, lines: (votes.get(code)?.lines ?? 0) + 1 });
+  for (const [code, { kind, points }] of here) {
+    const before = votes.get(code) ?? { lines: 0, points: 0 };
+    votes.set(code, { code, kind, lines: before.lines + 1, points: before.points + points });
+  }
   const [best, second] = [...votes.values()].sort((a, b) => b.lines - a.lines);
-  return best.lines >= AGREEING[KINDS.indexOf(best.kind)] && best.lines >= 3 * (second?.lines ?? 0) ? best.code : null;
+  return best.lines >= AGREEING[KINDS.indexOf(best.kind)] && best.lines >= 3 * (second?.lines ?? 0) ? { code: best.code, points: best.points / best.lines } : null;
 }
 
 /** Reads a line by how its digits look and adds that to the `sums` of the others. */
 function byLooks(values, length, isNoisy, sums) {
-  let code = null;
+  let found = null;
   for (const change of CHANGES_BLURRED) {
-    busyParts(values, length, change, isNoisy, (way, fits) => {
-      if (!fits || code) return;
+    busyParts(values, length, change, isNoisy, (way, one) => {
+      if (!one || found) return;
       const before = sums[way];
-      sums[way] = { lines: (before?.lines ?? 0) + 1, fits: before ? fits.map((one, place) => one.map((fit, digit) => fit + before.fits[place][digit])) : fits };
-      if (sums[way].lines >= AGREEING_BLURRED) code = together(sums[way].fits, sums[way].lines);
+      sums[way] = before ? {
+        lines: before.lines + 1,
+        points: before.points + one.points,
+        fits: one.fits.map((digits, place) => digits.map((fit, digit) => fit + before.fits[place][digit])),
+      } : { lines: 1, ...one };
+      const { lines, points, fits } = sums[way];
+      const code = lines >= AGREEING_BLURRED ? together(fits, lines) : null;
+      if (code) found = { code, points: points / lines };
     });
-    if (code) return code;
+    if (found) return found;
   }
   return null;
 }

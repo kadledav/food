@@ -22,10 +22,11 @@
 // the entry with its key.
 
 import { correct, mark } from './amending.js';
-import { addTrouble, ApiError, Conflict, LoginNeeded, OtherUser, product, removeEntry, removeMade, removeTrouble, sendMeal, sendQuestion, session } from './api.js';
+import { addTrouble, ApiError, Conflict, LoginNeeded, OtherUser, removeEntry, removeMade, removeTrouble, sendMeal, sendQuestion, session } from './api.js';
 import { forgetJob, storeJob, storedJob, storedJobs } from './device.js';
 import { eat, eatAgain } from './eating.js';
 import { newKey } from './key.js';
+import { lookUp } from './looking.js';
 import { weigh } from './weighing.js';
 
 const FIRST_PAUSE_MS = 3000;
@@ -43,7 +44,7 @@ const pictures = ({ small, large }) => (small ? { small: new Blob([small]), larg
 const DELIVERIES = {
   meal: (job, cancel) => sendMeal({ key: job.key, note: job.note, ...job.moment }, { ...pictures(job), cancel }),
   question: (job, cancel) => sendQuestion({ key: job.key, note: job.note, ...askedAt(job) }, { ...pictures(job), cancel }),
-  scan: ({ barcode, moment }, cancel) => product(barcode, moment, cancel),
+  scan: ({ barcode, moment }, cancel) => lookUp({ barcode, moment }, cancel),
   dish: eat,
   again: eatAgain,
   trouble: ({ key, about, moment }, cancel) => addTrouble({ key, ...moment, ...about }, cancel),

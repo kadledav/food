@@ -19,6 +19,8 @@ const PAUSE_MS = 250;
 const FRESH_MS = 15 * 60_000;
 /** For so long a barcode is looked for in a photo. */
 const CODE_MS = 700;
+/** A code so long, of the width of the photo, is what the photo was taken for. A smaller one may just lie beside the plate. */
+const SUBJECT = 1 / 3;
 
 const WORDS = {
   meal: {
@@ -64,8 +66,8 @@ export function pickPhoto({ camera }) {
 /**
  * `kind` is `meal` or `question`, `date` the day the person looks at. Resolves
  * to {kind, key, date} of what was handed over for sending, or null. The kind
- * is `scan` when there was a barcode in the photo: the product is offered first,
- * unless the person has begun to fill in the form.
+ * is `scan` when the photo was of a barcode: the product comes first then, unless
+ * the person has begun to fill in the form. A small code is only mentioned there.
  */
 export const capturePhoto = (file, { kind, date, camera }) => capture({ kind, way: 'photo', moment: startOf(date), file, camera });
 
@@ -125,6 +127,8 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
   let touched = draft !== null;
   let pictures = draft?.small ? { small: draft.small, large: draft.large } : null;
   let taken = null;
+  /** Is it just being handed over? One draft goes one way only. */
+  let leaves = false;
 
   // One change of the draft after another, so that the last one stays.
   let keeping = Promise.resolve();
@@ -171,7 +175,7 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
       show();
       if (when && !fromCamera) offerTime(await takenAt(chosen));
       keepNow();
-      looking?.then((code) => { if (code && !isOfShop(code)) offerProduct(code, chosen); });
+      looking?.then((found) => { if (found && !isOfShop(found.code)) offerProduct(found.code, chosen, found.share >= SUBJECT); });
     } catch (problem) {
       if (!(problem instanceof ApiError)) console.error(problem);
       pictures = null;
@@ -193,9 +197,11 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
   let latest = file;
   /** The product instead of the form: the photo goes along, for the way back. */
   let turnInto = () => {};
-  const offerProduct = (barcode, from) => {
+  const offerProduct = async (barcode, from, isSubject = false) => {
+    // The last moment to touch the form is when all of it is kept.
+    if (isSubject && !touched) await keepNow();
     if (taken || from !== latest) return;
-    if (!touched) {
+    if (isSubject && !touched) {
       turnInto(barcode);
       return;
     }
@@ -215,6 +221,8 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
   await sheet(labelled ? 'Tabulka z obalu' : words.title[way], (close, leave) => {
     const submit = h('button', { type: 'submit', class: 'primary' }, words.button);
     const save = async () => {
+      if (leaves) return;
+      leaves = true;
       error.textContent = '';
       submit.textContent = words.busy;
       submit.setAttribute('aria-busy', 'true');
@@ -234,13 +242,19 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
         error.textContent = problem.message;
         if (!pictures && !written()) note.focus();
       } finally {
+        leaves = false;
         submit.textContent = words.button;
         submit.removeAttribute('aria-busy');
       }
     };
     turnInto = async (barcode) => {
+      if (leaves) return;
+      leaves = true;
       await keepNow();
-      if (taken || !draft) return;
+      if (!draft) {
+        leaves = false;
+        return;
+      }
       const { key } = await startScan({ barcode, moment: when?.state() ?? moment, from: kind, note: note.value }, draft);
       draft = null;
       taken = { kind: 'scan', key };
