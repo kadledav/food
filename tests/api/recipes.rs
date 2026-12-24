@@ -563,6 +563,21 @@ async fn what_is_unknown_never_looks_complete() {
     );
 }
 
+#[tokio::test]
+async fn the_hand_is_not_sent_with_a_recipe() {
+    let (world, admin) = World::new().await;
+    let profile = json!({ "revision": 0, "profile": { "hand_cm": 18.5 } });
+    admin.put("/api/profile", profile).await.ok();
+    admin.eat("a-meal-001", "polévka").await;
+    admin.finished("entries", &json!(1)).await;
+    world.fake.set(Reply::Json(reading(json!([]), json!(4))));
+    read(&admin, "draft-0001", "rizoto").await;
+    let requests = world.fake.requests();
+    let has_hand = |(_, request): &(_, Value)| request["messages"].to_string().contains("18.5");
+    let sent: Vec<_> = requests.iter().map(has_hand).collect();
+    assert_eq!(sent, [true, false], "only a photo of a meal is measured");
+}
+
 /// One item of the name could be read, the other one could not.
 #[tokio::test]
 async fn an_item_of_the_same_name_makes_nothing_known() {

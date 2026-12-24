@@ -325,11 +325,18 @@ async fn a_portion_is_remembered_until_a_new_estimate() {
     let copy = json!({ "key": "portion-02" });
     let copy = admin.post("/api/entries/1/copy", copy).await.ok();
     assert_eq!(copy["portion"], 1.5051);
+    let mut partly = entry.clone();
+    partly["unknown"] = json!(["smetana"]);
+    let entry = admin.put(path, partly).await.ok();
     let again = json!({ "revision": entry["revision"] });
     let running = admin.post("/api/entries/1/analyse", again).await.ok();
     // The old values are still there, and so is what they stand for.
-    assert_eq!(running["portion"], 1.5051);
+    assert_eq!(
+        (&running["portion"], &running["unknown"]),
+        (&json!(1.5051), &json!(["smetana"]))
+    );
     let entry = admin.finished("entries", &json!(1)).await;
+    assert_eq!(entry["unknown"], json!([]), "all of it is estimated anew");
     assert_eq!(
         (&entry["portion"], &entry["totals"]["kcal"]),
         (&json!(1.0), &json!(160.0))
