@@ -107,7 +107,7 @@ Nechceme: odznaky a série, skóre člověka, půst, fotky a odhady postavy, cha
 
 ## Přihlášení přes Google (G)
 
-Aby aplikace dostupná z internetu nemusela mít vlastní hesla. Zapíná ho ten, kdo aplikaci provozuje, proměnnými prostředí; bez nich je vše jako dřív. Rozpracováno, zatím jen návrh.
+Aby aplikace dostupná z internetu nemusela mít vlastní hesla. Zapíná ho ten, kdo aplikaci provozuje, proměnnými prostředí; bez nich je vše jako dřív.
 
 - G1 S `FOOD_GOOGLE_CLIENT_ID` a `FOOD_GOOGLE_CLIENT_SECRET` je na přihlášení i tlačítko „Přihlásit se přes Google“. S `FOOD_LOGIN=google` je to jediná cesta: přihlášení heslem, jeho změnu i reset, založení účtu s heslem a zapínání druhého kroku server odmítne, i když si o to někdo řekne bez stránky. Na stránkách pro ně není místo. Kdo je přihlášený, zůstane.
 - G2 Dovnitř smí jen účet, který v aplikaci už je a Google má přiřazený. Sám nevznikne nikdy. Cizí účet dostane jednu klidnou větu, pořád stejnou, takže se nedozví, kdo tu účet má.
