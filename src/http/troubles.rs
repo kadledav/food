@@ -100,8 +100,7 @@ pub async fn change(
         };
         let moves = moves && stored.entry_id.is_none();
         let when = moves.then(|| when.when(&present)).transpose()?;
-        let now = present.datetime();
-        store.change_trouble(user, id, change.revision, when, &change.about, now)
+        store.change_trouble(user, id, change.revision, when, &change.about, &present)
     })?;
     Ok(Json(trouble))
 }

@@ -319,7 +319,7 @@ name, "Jogurt 0 %" is not "Jogurt 10 %", but an amount does not: "2 rohlíky", "
 
 ```json
 { "id": 4, "revision": 1, "entry_id": 12, "date": "2026-03-01", "time": "14:10",
-  "strength": 2, "hours": 2, "note": "tlak vpravo" }
+  "written": 1772370900, "strength": 2, "hours": 2, "note": "tlak vpravo" }
 ```
 
 - With `entry_id` it belongs to a meal, one to each at most, and is in its entry as `trouble`.
@@ -328,6 +328,8 @@ name, "Jogurt 0 %" is not "Jogurt 10 %", but an amount does not: "2 rohlíky", "
   always `null` without a meal; `422` when it would be in the future. `note`: at most 200 characters, may be empty.
 - `date` and `time`: when it came. With a meal it is the time of the meal plus `hours`, so it
   moves with the entry.
+- `written`: when it was written or changed the last time, in seconds since 1970. `null` when the request that
+  made it had no `key`, or 60 days later.
 
 | Request | Body | Answer |
 |---|---|---|
@@ -752,7 +754,7 @@ draft is open again. A draft is deleted with its photo after 30 days, saved or n
 
 | Request | Answer |
 |---|---|
-| `GET /days/{date}` | `{date, target, totals, missing, diet, energy, meals, entries, troubles}`, entries in the order of time |
+| `GET /days/{date}` | `{date, target, totals, missing, diet, energy, meals, entries, troubles, strong}`, entries in the order of time |
 | `GET /weeks/{date}` | the balance of the last 7 days, see below |
 | `GET /statistics?from=&to=` | see below, at most 366 days |
 | `GET /summary?date=` | the last finished week, see below |
@@ -781,7 +783,8 @@ values. With a pause of more than 4 hours in one kind there are more meals of it
 still the sum of the day, and `verdict` is that of the worst of them,
 by the level and then by `fat_high`.
 
-`troubles` of a day are those without a meal; the others are in their entries.
+`troubles` of a day are those without a meal; the others are in their entries. `strong` are the ones of
+`strength` 3, of both kinds, that came on this day or in the 7 days before it: for the words about calling for help.
 
 The JSON export has `weights: [{date, kg}]` of the period too, and at its end `own_meals`: all own meals and
 recipes whatever the period is, `[{title, flags, items, unknown, totals, portions, cooked_grams, per_portion, per_100}]`. What is `unknown` in an
@@ -960,7 +963,9 @@ averages as incomplete.
 - `target` is that of the profile, `null` without one: then say only the average.
 - **Unknown fiber is not zero.** The law does not ask for it on a package, so products come without it and it
   is stored as 0. `maybe_missing` is how many different products from packages or among own foods have no
-  fiber, unless Open Food Facts says that it really is zero. Few carbohydrates are no excuse: flaxseed has hardly any. When it is not 0 the average is only the least there was: say "aspoň 19 g" and
+  fiber, unless Open Food Facts says that it really is zero. It can hide only where there is room: at most
+  the grams that are not fat, carbohydrates or protein. When all such foods of a day can hide less than 1 g together,
+  its sum is exact and none of them counts, as with a spoon of oil. When it is not 0 the average is only the least there was: say "aspoň 19 g" and
   why. What was written by hand without fiber looks the same as an estimate of zero and is not in this number.
 - `sources`: at most 5 titles with the most fiber, `entry` is the one with the most of it.
 - Meals here are all entries with some energy, so a glass of water neither is a breakfast nor ends a night.

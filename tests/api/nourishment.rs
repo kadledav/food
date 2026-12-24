@@ -550,3 +550,55 @@ async fn too_little_food_now_silences_an_earlier_week() {
     };
     assert_eq!(too_little(&every_other).await, true);
 }
+
+/// Per 100 g: energy, protein, carbohydrates, fat; no word about fiber.
+#[tokio::test]
+async fn fiber_hides_only_where_it_has_room() {
+    let (world, admin) = World::new().await;
+    set_target(&admin).await;
+    for n in 0..4 {
+        whole_day(&admin, day(n)).await;
+    }
+    for days in [20, 21] {
+        eat(&admin, day(-days), "07:00", &food("Kaše", 350.0, 5.0, 9.0)).await;
+    }
+    let foods = [
+        ("8590000000022", "Olej", [900.0, 0.0, 0.0, 100.0]),
+        ("8590000000039", "Psyllium", [200.0, 2.0, 2.0, 0.5]),
+        ("8590000000046", "Lněné semínko", [530.0, 18.0, 2.0, 42.0]),
+        ("8590000000053", "Brokolice", [34.0, 3.0, 4.0, 0.4]),
+        ("8590000000060", "Cukr", [380.0, 0.0, 95.0, 0.0]),
+    ];
+    for (code, name, values) in foods {
+        let food = product(name, (500.0, "g"), values);
+        world.products.set(code, Say::Product(food));
+        admin.get(&format!("/api/barcodes/{code}")).await.ok();
+    }
+    let with = async |food: usize, grams: f64, key: &str| {
+        let entry = json!({ "key": key, "date": day(1), "time": "10:00", "meal": "morning_snack",
+                            "items": [{ "code": foods[food].0, "grams": grams }] });
+        let entry = admin.post("/api/entries", entry).await.ok();
+        format!("/api/entries/{}", entry["id"])
+    };
+    // A spoon of oil every day would else hide the idea for good.
+    let oil = with(0, 14.0, "oil-00001").await;
+    let shown = week(&admin).await;
+    assert_eq!(shown["fiber"]["maybe_missing"], 0);
+    assert_eq!(shown["idea"]["title"], "Kaše");
+    for (food, grams) in [(1, 5.0), (2, 10.0), (3, 200.0)] {
+        let unknown = with(food, grams, &format!("food-000{food}")).await;
+        let shown = week(&admin).await;
+        // The oil next to it is still exact.
+        assert_eq!(shown["fiber"]["maybe_missing"], 1, "{}", foods[food].1);
+        assert_eq!(shown["idea"], Value::Null);
+        admin.delete(&unknown).await;
+    }
+    admin.delete(&oil).await;
+    // Of each only 0.6 g, together it is seen.
+    with(4, 12.0, "sugar-001").await;
+    assert_eq!(week(&admin).await["fiber"]["maybe_missing"], 0);
+    with(4, 12.0, "sugar-002").await;
+    let shown = week(&admin).await;
+    assert_eq!(shown["fiber"]["maybe_missing"], 1);
+    assert_eq!(shown["idea"], Value::Null);
+}

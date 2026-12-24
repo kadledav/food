@@ -15,7 +15,7 @@ use crate::error::AppError;
 use crate::habits::{key, unadvisable};
 use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flag, tenths};
-use crate::store::{DayValues, Eaten, Store};
+use crate::store::{DayValues, Eaten, SilentFood, Store};
 use crate::suggestions::{Candidate, candidates};
 use crate::summary::says_too_little;
 use crate::week::{is_low_now, was_low};
@@ -29,6 +29,10 @@ const LONG_NIGHT: f64 = 12.0;
 /// A longer time between two meals of a day, in hours, may be the sleep of who
 /// works at night, or a lunch that nobody wrote down.
 const LONG_PAUSE: f64 = 8.0;
+/// What all food of a day may hide less than, in grams, changes nothing.
+const HIDDEN: f64 = 1.0;
+/// Only a rounding of the values, in grams.
+const NOTHING: f64 = 0.05;
 const SOURCES: usize = 5;
 /// An idea is worth it only with the fiber clearly under the target.
 const LITTLE: f64 = 0.8;
@@ -267,6 +271,19 @@ fn sources<'a>(meals: impl Iterator<Item = &'a Eaten>) -> Vec<Source> {
     sources
 }
 
+/// How many different foods may have fiber that would be seen in the sum of
+/// their day.
+fn hiding(silent: &[SilentFood]) -> usize {
+    let mut days: BTreeMap<Date, f64> = BTreeMap::new();
+    for food in silent {
+        *days.entry(food.date).or_default() += food.hides;
+    }
+    let hiding = silent
+        .iter()
+        .filter(|food| food.hides >= NOTHING && days[&food.date] >= HIDDEN);
+    hiding.map(|food| &food.key).collect::<BTreeSet<_>>().len()
+}
+
 fn average(days: &[&DayValues], of: impl Fn(&DayValues) -> f64) -> Option<f64> {
     let sum: f64 = days.iter().map(|day| of(day)).sum();
     (days.len() >= ENOUGH).then(|| tenths(sum / days.len() as f64))
@@ -284,11 +301,8 @@ pub fn numbers(
     let whole = complete(&days, today);
     let dates: BTreeSet<Date> = whole.iter().map(|day| day.date).collect();
 
-    let silent = store.silent_on_fiber(user, from, to)?;
-    let silent: Vec<_> = silent
-        .into_iter()
-        .filter(|food| dates.contains(&food.date))
-        .collect();
+    let mut silent = store.silent_on_fiber(user, from, to)?;
+    silent.retain(|food| dates.contains(&food.date));
 
     let mut meals = Vec::new();
     store.each_eaten(user, from, to, |meal| {
@@ -321,11 +335,7 @@ pub fn numbers(
         fiber: Fiber {
             average: average(&whole, |day| day.values.fiber),
             target: target.map(|target| target.fiber),
-            maybe_missing: silent
-                .iter()
-                .map(|food| &food.key)
-                .collect::<BTreeSet<_>>()
-                .len(),
+            maybe_missing: hiding(&silent),
             sources,
         },
         protein: Protein {

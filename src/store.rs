@@ -36,12 +36,13 @@ pub use drafts::Draft;
 pub use entries::{
     Content, DayValues, Days, Eaten, Entry, FatSource, LabelDecision, RecentItem, When,
 };
+pub use fiber::SilentFood;
 pub use foods::{Food, NewFood};
 pub use meals::{Helping, NewMeal, OwnMeal, YieldChange};
 pub use products::{FlagsFrom, StoredProduct};
 pub use profiles::{KnownWeight, Weight};
 pub use queries::{Dish, Query, Question};
-pub use troubles::{About, Trouble};
+pub use troubles::{About, STRONGEST, Trouble};
 pub use users::{Account, Credentials, Role, Session, name_key};
 
 /// Each step makes the next version of the schema from the one before it, the

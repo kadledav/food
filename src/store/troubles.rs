@@ -16,6 +16,8 @@ use crate::text::{fits, tidy};
 
 const MAX_NOTE_CHARS: usize = 200;
 const MAX_HOURS: f64 = 48.0;
+/// Of `About::strength`.
+pub const STRONGEST: u8 = 3;
 /// Without a meal, in one day.
 const MAX_A_DAY: i64 = 20;
 
@@ -28,6 +30,9 @@ pub struct Trouble {
     /// When it came: with a meal so many hours after it.
     pub date: Date,
     pub time: Clock,
+    /// When it was written or changed the last time, in seconds since 1970.
+    /// Unknown without a key of the request, and after the key is forgotten.
+    pub written: Option<i64>,
     #[serde(flatten)]
     pub about: About,
 }
@@ -56,8 +61,10 @@ impl About {
                 "Poznámka může mít nejvýš {MAX_NOTE_CHARS} znaků."
             )));
         }
-        if self.strength.is_some_and(|n| !(1..=3).contains(&n)) {
-            return Err(AppError::invalid("Síla potíží musí být 1 až 3."));
+        if self.strength.is_some_and(|n| !(1..=STRONGEST).contains(&n)) {
+            return Err(AppError::invalid(format!(
+                "Síla potíží musí být 1 až {STRONGEST}."
+            )));
         }
         let hours = self.hours.filter(|_| with_meal);
         if hours.is_some_and(|hours| !(0.0..=MAX_HOURS).contains(&hours)) {
@@ -99,7 +106,8 @@ const ROUNDED_MINUTES: i64 = 30;
 /// What `read_trouble` reads; the day and the time are those of the meal when
 /// there is one.
 const TROUBLE: &str = "SELECT trouble.id, trouble.revision, entry_id, strength, hours, note,
-        coalesce(trouble.date, entry.date) AS day, coalesce(trouble.time, entry.time) AS clock
+        coalesce(trouble.date, entry.date) AS day, coalesce(trouble.time, entry.time) AS clock,
+        (SELECT max(created) FROM request_key WHERE trouble_id = trouble.id)
      FROM trouble LEFT JOIN entry ON entry.id = entry_id";
 
 fn read_trouble(row: &Row<'_>) -> rusqlite::Result<Trouble> {
@@ -115,6 +123,7 @@ fn read_trouble(row: &Row<'_>) -> rusqlite::Result<Trouble> {
         entry_id: row.get(2)?,
         date: at.date(),
         time: at.time().into(),
+        written: row.get(8)?,
         about: About {
             strength: row.get(3)?,
             hours,
@@ -309,7 +318,7 @@ impl Store {
         revision: i64,
         when: Option<When>,
         about: &About,
-        now: DateTime,
+        now: &Zoned,
     ) -> Result<Trouble, AppError> {
         let stored = self.trouble_at(user, id, revision)?;
         let mut about = about.checked(stored.entry_id.is_some())?;
@@ -317,12 +326,16 @@ impl Store {
             .entry_id
             .filter(|_| about.hours != stored.about.hours)
         {
-            about = about.not_after(self.entry(user, entry)?.when.at(), now)?;
+            about = about.not_after(self.entry(user, entry)?.when.at(), now.datetime())?;
         }
         self.db.execute(
             "UPDATE trouble SET revision = revision + 1, strength = ?2, hours = ?3, note = ?4
              WHERE id = ?1",
             params![id, about.strength, about.hours, about.note],
+        )?;
+        self.db.execute(
+            "UPDATE request_key SET created = ?2 WHERE trouble_id = ?1",
+            [id, now.timestamp().as_second()],
         )?;
         if let Some(when) = when.filter(|_| stored.entry_id.is_none()) {
             if when.date() != stored.date {
