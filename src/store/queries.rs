@@ -159,7 +159,7 @@ impl Store {
             input,
             asked,
         } = question;
-        if *reads == Task::Label && input.photo.is_none() {
+        if *reads == Task::Label && input.photos.is_empty() {
             return Err(AppError::invalid("Vyfoť tabulku hodnot na obalu."));
         }
         let analysis = self.add_analysis(user, *reads, input, budget, now)?;

@@ -105,8 +105,9 @@ impl Claude {
         };
         let Instructions { system, schema } = told;
         let data = prompt::data(&request);
-        let mut content: Vec<BetaContentBlockParam> = Vec::with_capacity(2);
-        if let Some(photo) = request.photo {
+        let mut content: Vec<BetaContentBlockParam> = Vec::with_capacity(request.photos.len() + 1);
+        // Each is freed as soon as it is encoded.
+        for photo in request.photos {
             let jpeg = BetaBase64ImageSourceMediaType::Jpeg;
             content.push(BetaImageBlockParam::from_bytes(photo, jpeg).into());
         }

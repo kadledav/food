@@ -82,7 +82,7 @@ fn request(photo: &Path, precise: bool) -> Request {
     let note = std::fs::read_to_string(photo.with_extension("txt")).unwrap_or_default();
     Request {
         precise,
-        photo: Some(bytes),
+        photos: vec![bytes],
         note: note.trim().to_owned(),
         ..meal()
     }
@@ -246,7 +246,7 @@ fn meal() -> Request {
     Request {
         task: Task::Meal,
         precise: false,
-        photo: None,
+        photos: Vec::new(),
         note: String::new(),
         hand_cm: None,
         diet: true,

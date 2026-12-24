@@ -6,13 +6,13 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use crate::products::{YOGURT, yogurt};
-use crate::world::{PASSWORD, User, World};
+use crate::world::{PASSWORD, User, World, jpeg};
 
 const RELEASE_1: &str = include_str!("release-0.1.0.sql");
 const RELEASE_2: &str = include_str!("release-0.2.0.sql");
 const SCHEMA_3: &str = include_str!("schema-3.sql");
 const SCHEMA_4: &str = include_str!("schema-4.sql");
-const PRESENT: u32 = 11;
+const PRESENT: u32 = 12;
 
 fn version(world: &World) -> u32 {
     let database = Connection::open(world.database()).expect("the database");
@@ -305,18 +305,80 @@ async fn a_database_of_schema_4_keeps_all_it_had() {
     assert_eq!(said["ok"], true, "{said}");
 }
 
+/// The steps after schema 4.
+const LATER: [&str; 7] = [
+    include_str!("../../src/store/schema-5.sql"),
+    include_str!("../../src/store/schema-6.sql"),
+    include_str!("../../src/store/schema-7.sql"),
+    include_str!("../../src/store/schema-8.sql"),
+    include_str!("../../src/store/schema-9.sql"),
+    include_str!("../../src/store/schema-10.sql"),
+    include_str!("../../src/store/schema-11.sql"),
+];
+
+/// Makes a database of schema 4 one of this later version.
+fn move_on(database: &Connection, to: u32) {
+    for (step, version) in LATER.iter().zip(5..=to) {
+        let set = format!("PRAGMA user_version = {version}");
+        database.execute_batch(step).expect("a step");
+        database.execute_batch(&set).expect("a version");
+    }
+}
+
+#[tokio::test]
+async fn photos_of_schema_11_stay_as_they_were() {
+    // A thumbnail alone, as after 30 days, and a photo of many pages.
+    let (small, large) = (jpeg("", 5_000), jpeg("", 500_000));
+    let rows = |database: &Connection| -> Vec<Vec<rusqlite::types::Value>> {
+        let mut rows = database
+            .prepare("SELECT * FROM photo ORDER BY analysis_id")
+            .expect("a query");
+        let read = |row: &rusqlite::Row<'_>| (0..5).map(|at| row.get(at)).collect();
+        let rows = rows.query_map([], read).expect("the photos");
+        rows.collect::<Result<_, _>>().expect("the photos")
+    };
+    let mut before = Vec::new();
+    let dump = |path: &std::path::Path| {
+        let database = Connection::open(path).expect("a database");
+        database.execute_batch(SCHEMA_4).expect("the dump");
+        move_on(&database, 11);
+        for (id, version, large) in [(901, "aa", None), (902, "bb", Some(&large))] {
+            let analysis = "INSERT INTO analysis (id, user_id, task, state, note, queued)
+                 SELECT ?1, id, 'meal', 'done', '', 4102444800 FROM user WHERE name = 'eva'";
+            database.execute(analysis, [id]).expect("an analysis");
+            let photo = "INSERT INTO photo VALUES (?1, ?2, 4102444800, ?3, ?4)";
+            let photo = database.execute(photo, rusqlite::params![id, version, small, large]);
+            photo.expect("a photo");
+            let entry = "INSERT INTO entry (user_id, date, time, meal, title, flags, analysis_id)
+                 SELECT id, '2026-03-20', '12:00', 'lunch', 'Oběd', '[]', ?1 FROM user
+                 WHERE name = 'eva'";
+            database.execute(entry, [id]).expect("an entry");
+        }
+        before = rows(&database);
+    };
+    let world = World::over(dump, |_| {}).await;
+    assert_eq!(version(&world), PRESENT);
+    assert!(before.len() >= 2);
+    let database = Connection::open(world.database()).expect("the database");
+    assert!(rows(&database) == before, "a photo is another one");
+
+    let eva = log_in(&world, "eva").await;
+    let day = eva.get("/api/days/2026-03-20").await.ok();
+    let entries = day["entries"].as_array().expect("entries");
+    assert_eq!(entries.len(), 2);
+    for (entry, large) in entries.iter().zip([false, true]) {
+        let analysis = &entry["analysis"];
+        assert_eq!(analysis["photo"]["large"], large);
+        assert_eq!(analysis["more_photos"], json!([]));
+    }
+    let shown = eva.get("/api/photos/902/large/bb").await;
+    assert!(shown.status == 200 && shown.bytes == large);
+}
+
 /// Whatever version a database had, its tables are those of a new one: also of
 /// one of 0.5.0, which skips over 0.6.0.
 #[tokio::test]
 async fn every_database_ends_the_same() {
-    const LATER: [&str; 6] = [
-        include_str!("../../src/store/schema-5.sql"),
-        include_str!("../../src/store/schema-6.sql"),
-        include_str!("../../src/store/schema-7.sql"),
-        include_str!("../../src/store/schema-8.sql"),
-        include_str!("../../src/store/schema-9.sql"),
-        include_str!("../../src/store/schema-10.sql"),
-    ];
     async fn ends_as(version_before: u32) -> Vec<(String, String, Option<String>)> {
         let world = World::over(
             |path| {
@@ -325,11 +387,7 @@ async fn every_database_ends_the_same() {
                     return;
                 }
                 database.execute_batch(SCHEMA_4).expect("the dump");
-                for (step, version) in LATER.iter().zip(5..=version_before) {
-                    let set = format!("PRAGMA user_version = {version}");
-                    database.execute_batch(step).expect("a step");
-                    database.execute_batch(&set).expect("a version");
-                }
+                move_on(&database, version_before);
             },
             |_| {},
         )
@@ -351,10 +409,17 @@ async fn every_database_ends_the_same() {
     }
 
     let new = ends_as(0).await;
-    for table in ["shortcut_key", "waist", "keeping", "second_step", "google"] {
+    for table in [
+        "shortcut_key",
+        "waist",
+        "keeping",
+        "second_step",
+        "google",
+        "further_photo",
+    ] {
         assert!(new.iter().any(|(_, name, _)| name == table), "{table}");
     }
-    for before in [4, 5, 6, 7, 8, 9, 10] {
+    for before in [4, 5, 6, 7, 8, 9, 10, 11] {
         assert_eq!(ends_as(before).await, new, "from version {before}");
     }
 }

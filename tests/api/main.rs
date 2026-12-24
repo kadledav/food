@@ -15,6 +15,7 @@ mod google;
 mod keys;
 mod large;
 mod meals;
+mod more_photos;
 mod nourishment;
 mod products;
 mod proof;

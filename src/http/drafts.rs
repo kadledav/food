@@ -9,6 +9,7 @@ use super::entries::Again;
 use super::{Answer, App, Body, Me, Shared, now};
 use crate::auth::check_session;
 use crate::error::AppError;
+use crate::estimate::Task;
 use crate::store::{Draft, Store};
 
 /// Runs a change of a draft and shows the draft as it is then.
@@ -36,7 +37,10 @@ struct NewDraft {
 pub async fn add(State(app): Shared, Extension(me): Me, request: Request) -> Answer<Draft> {
     app.check_analyses()?;
     let user = me.account.id;
-    let (new, input) = app.uploads.receive::<NewDraft>(user, request).await?;
+    let (new, input) = app
+        .uploads
+        .receive::<NewDraft>(user, Task::Recipe, request)
+        .await?;
     let budget = app.budget();
     let answer = changed(&app, user, |store| {
         check_session(store, &me, now())?;

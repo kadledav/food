@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::{Answer, App, Body, Me, Moment, Shared, Shown, now};
 use crate::auth::check_session;
 use crate::error::AppError;
+use crate::estimate::Task;
 use crate::meal::{Clock, Meal};
 use crate::overview::{self, EntryView};
 use crate::store::{Content, Days, Input, LabelDecision, Restart, Store, When};
@@ -61,7 +62,10 @@ pub async fn add_to_analyse(
 ) -> Answer<EntryView> {
     app.check_analyses()?;
     let user = me.account.id;
-    let (new, input) = app.uploads.receive::<Making>(user, request).await?;
+    let (new, input) = app
+        .uploads
+        .receive::<Making>(user, Task::Meal, request)
+        .await?;
     analyse_new(&app, user, new.moment, &input, |store| {
         check_session(store, &me, now())?;
         Ok(new.key)

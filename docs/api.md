@@ -167,6 +167,12 @@ fetch(`/api/entries/analyse?meta=${meta.length}&thumb=${small.size}`,
       { method: "POST", body: new Blob([meta, small, large]) });
 ```
 
+**More photos of one meal** (only `POST /entries/analyse`, 2 to 4 of them; since 0.8.0): they become one entry with one
+analysis, which counts as one against the daily limit. After the JSON comes the thumbnail and the photo of each,
+in the order in which they are shown; instead of `thumb` the address has all their lengths:
+`?meta=M&photos=T1,P1,T2,P2`. Each has the limits above. `422` when one of them is missing, incomplete or not
+acceptable, and nothing is stored. The same photo twice is stored once.
+
 Without a photo send only the JSON and `thumb=0`. A note has at most 500
 characters, the text of a recipe 3000; a photo or a note is needed. `asked`: when the question was asked, in seconds since
 1970, for one that waited in the phone; it becomes `created` of the query. A time to come counts
@@ -174,8 +180,8 @@ as now, one older than 7 days as 7 days ago. What is missing of `date`, `time` a
 `meal` follows from the present moment. The answer comes at once, with
 `analysis.state` `pending`; ask for the entry or the query again (every 1 to 2
 seconds) until it is `done` or `failed`. Over the daily limit the thing is
-stored too, as `failed` with `daily_limit`. When the limit is used up and 200 of them were
-stored in the last 24 hours, the next one gets `429` with a message and nothing is stored: keep it
+stored too, as `failed` with `daily_limit`. When the limit is used up and 200 of them (every photo
+of a meal counts) were stored in the last 24 hours, the next one gets `429` with a message and nothing is stored: keep it
 and send it again later.
 
 **Slow networks.** The body may pause for 40 s and take 3 minutes. Two uploads are
@@ -195,7 +201,8 @@ meanwhile, the answer is `401` and nothing is stored.
 
 ```json
 { "state": "pending", "precise": false, "note": "dva rohlíky", "failure": null,
-  "question": null, "answer": null, "correction": null, "photo": { "id": 7, "version": "0a1b2c3d4e5f6071", "large": true } }
+  "question": null, "answer": null, "correction": null, "photo": { "id": 7, "version": "0a1b2c3d4e5f6071", "large": true },
+  "more_photos": [] }
 ```
 
 | State | Meaning |
@@ -213,7 +220,8 @@ of values that can be read; ask for another photo or for the values by hand). No
 
 `photo` is `null` without one. Pictures: `GET /photos/{id}/small/{version}` and
 `/large/`. When `large` is `false`, the photo was deleted after 30 days, only the
-thumbnail is left and the analysis cannot be repeated.
+thumbnail is left and the analysis cannot be repeated. `more_photos` has the others of the same meal in the same
+shape, in their order; their `id` is the same and only the `version` tells them apart. A new analysis looks at all of them.
 
 `question: {text, options: [2 to 3 texts]}` may come with a `done` entry (never
 with a query or a recipe). It is optional: the entry is valid without an answer.

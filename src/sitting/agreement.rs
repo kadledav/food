@@ -95,7 +95,7 @@ impl Diary<'_> {
 fn question(day: Date) -> (Question, Budget) {
     let input = Input {
         note: "něco".to_owned(),
-        photo: None,
+        photos: Vec::new(),
     };
     let question = Question {
         reads: Task::Dishes,
