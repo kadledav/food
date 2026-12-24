@@ -767,7 +767,9 @@ code { font-family: ui-monospace, monospace; font-size: .95em; overflow-wrap: an
   position: fixed; top: var(--visible-top); left: 0; bottom: auto;
   width: 100%; max-width: none; height: var(--visible-height); max-height: none;
   margin: 0; padding: env(safe-area-inset-top) 0 0; border: 0;
-  background: none; color: inherit; overflow: hidden;
+  background: none; color: inherit;
+  /* Not hidden: that could still be scrolled, and the focus would do it while the panel rises. */
+  overflow: clip;
 }
 .sheet[open] { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
 .sheet::backdrop { background: var(--shade); }
