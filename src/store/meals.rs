@@ -206,11 +206,12 @@ impl Store {
     /// Under its title or another one.
     fn content_of_entry(&self, user: i64, id: i64, new: &NewMeal) -> Result<Checked, AppError> {
         let entry = self.entry(user, id)?;
-        if entry.items.is_empty() {
+        let items = as_ingredients(entry.items);
+        if items.is_empty() {
             return Err(AppError::invalid("Tenhle záznam ještě nemá hodnoty."));
         }
         let title = match new.title.as_deref().filter(|title| !tidy(title).is_empty()) {
-            Some(title) => checked_title(title, &entry.items)?,
+            Some(title) => checked_title(title, &items)?,
             None => entry.title,
         };
         Ok(Checked {
@@ -218,7 +219,7 @@ impl Store {
             portion: None,
             flags: entry.flags,
             unknown: entry.unknown,
-            items: as_ingredients(entry.items),
+            items,
         })
     }
 

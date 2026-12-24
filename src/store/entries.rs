@@ -1191,3 +1191,60 @@ impl Store {
             .collect::<Result<_, _>>()?)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::added_fat::Range;
+    use crate::estimate::Estimate;
+
+    /// What repeats before troubles, and what an entry is mostly of, is told
+    /// by these names.
+    #[test]
+    fn added_fat_counts_but_is_not_among_the_names() {
+        let store = Store::in_memory().expect("a store");
+        let user = store.add_first_admin("eva", "-", 0).expect("a user");
+        let day = Date::constant(2026, 3, 1);
+        let noon = "12:00".parse().expect("a time");
+        let when = When::new(day, noon, Meal::Lunch, day).expect("a date");
+        let input = Input {
+            note: "salát".to_owned(),
+            photo: None,
+        };
+        let budget = Budget { day, limit: 10 };
+        store
+            .add_entry_to_analyse(user, "entry-key", when, &input, budget, 0)
+            .expect("an entry");
+        let job = store.next_job().expect("a job").expect("the entry");
+        let values = RawValues {
+            kcal: 20.0,
+            protein: 1.0,
+            carbs: 3.0,
+            fat: 0.0,
+            fat_high: None,
+            fiber: 1.0,
+        };
+        let salad = MealEstimate {
+            title: "Salát".to_owned(),
+            items: vec![Item::checked("salát", 100.0, &values).expect("an item")],
+            added_fat: Range::new(10.0, 20.0),
+            flags: None,
+            confidence: Confidence::Medium,
+            question: None,
+            label: None,
+        };
+        store
+            .finish_job(job.id, &Ok(Estimate::Meal(salad)))
+            .expect("stored");
+        let mut eaten = Vec::new();
+        store
+            .each_eaten(user, day, day, |entry| eaten.push(entry))
+            .expect("the entries");
+        assert_eq!(eaten.len(), 1);
+        assert_eq!(eaten[0].names, ["salát"]);
+        assert_eq!(
+            (eaten[0].values.kcal, eaten[0].values.fat_high),
+            (110.0, 20.0)
+        );
+    }
+}

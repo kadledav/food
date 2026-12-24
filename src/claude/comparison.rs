@@ -2,7 +2,8 @@
 //! apart, on the same photos. It asks the real model, which costs money, so
 //! it runs only on purpose:
 //!
-//!     FOOD_COMPARE_PHOTOS=folder cargo test comparison -- --ignored --nocapture
+//!     FOOD_COMPARE_PHOTOS=folder cargo test --lib comparison::comparison -- \
+//!         --ignored --nocapture
 //!
 //! The folder has photos as the app sends them, `*.jpg` of at most 1600 px
 //! and 600 kB, and maybe a note for `soup.jpg` in `soup.txt`. The key, the

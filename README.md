@@ -232,6 +232,15 @@ python3 tools/dep-age.py            # nic mladšího než 5 dní
 python3 tools/licenses.py --check   # bez --check soubor přegeneruje
 ```
 
+Rozbor jídla má tuk z přípravy zvlášť. Starý a nový pokyn se dají porovnat na
+stejných fotkách (`*.jpg` tak, jak je posílá aplikace, poznámka k `obed.jpg` může být
+v `obed.txt`). Ptá se skutečného modelu, takže to něco stojí; vezme nejvýš 25 fotek a
+vypíše i počet tokenů. Klíč a modely bere z prostředí jako server:
+
+```sh
+FOOD_COMPARE_PHOTOS=slozka cargo test --locked --lib comparison::comparison -- --ignored --nocapture
+```
+
 Do repozitáře nepatří databáze ani cizí fotky. Obrázek projde kontrolou v CI, jen
 když je v [tools/allowed-images.txt](tools/allowed-images.txt) i s původem a licencí.
 

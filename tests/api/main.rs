@@ -2,6 +2,7 @@
 //! Facts.
 
 mod accounts;
+mod added_fat;
 mod advice;
 mod analyses;
 mod barcodes;

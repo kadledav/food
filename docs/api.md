@@ -133,7 +133,7 @@ analysis of the daily limit:
 - `note` replaces the old one, an empty one deletes it. Without it the old one stays.
 - `correction` (only of an entry, 1 to 200 characters, without `answer` and `note`): what is
   wrong in one sentence, "bylo to na másle, snědl jsem půl". The model gets this sentence and
-  the present title, items and flags of the entry, no photo and no note, and changes only what
+  the present title, items, added fat and flags of the entry, no photo and no note, and changes only what
   the sentence says. So it works for every entry with values: also by hand, for a copy, and
   when the photo is gone. It never asks a question.
 
