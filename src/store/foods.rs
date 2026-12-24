@@ -43,7 +43,8 @@ pub struct NewFood {
 }
 
 /// The columns that `read_food` reads.
-const FOOD: &str = "id, revision, name, kcal, protein, carbs, fat, fat_high, fiber, flags, unit,
+const FOOD: &str = "id, revision, name, kcal, protein, carbs, fat, fat_high, fiber,
+    saturated_fat, sugars, salt, flags, unit,
     (SELECT json_group_array(code) FROM food_code WHERE food_id = food.id)";
 
 impl Food {
@@ -72,9 +73,9 @@ fn read_food(row: &Row<'_>) -> rusqlite::Result<Food> {
         revision: row.get(1)?,
         name: row.get(2)?,
         per_100: read_values(row, 3)?,
-        flags: row.get::<_, Json<_>>(9)?.0,
-        unit: row.get::<_, Word<_>>(10)?.0,
-        codes: row.get::<_, Json<_>>(11)?.0,
+        flags: row.get::<_, Json<_>>(12)?.0,
+        unit: row.get::<_, Word<_>>(13)?.0,
+        codes: row.get::<_, Json<_>>(14)?.0,
     })
 }
 
@@ -218,7 +219,8 @@ impl Store {
             .execute(
                 &format!(
                     "INSERT INTO food (user_id, name, name_key, {VALUES}, flags, unit)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)"
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
+                        ?14)"
                 ),
                 params![
                     user,
@@ -230,6 +232,9 @@ impl Store {
                     values.fat,
                     values.fat_high,
                     values.fiber,
+                    values.details.saturated_fat.exactly(),
+                    values.details.sugars.exactly(),
+                    values.details.salt.exactly(),
                     Json(flags),
                     Word(unit)
                 ],
@@ -254,8 +259,8 @@ impl Store {
         self.db
             .execute(
                 "UPDATE food SET revision = revision + 1, name = ?2, name_key = ?3, kcal = ?4,
-                    protein = ?5, carbs = ?6, fat = ?7, fat_high = ?8, fiber = ?9, flags = ?10,
-                    unit = ?11
+                    protein = ?5, carbs = ?6, fat = ?7, fat_high = ?8, fiber = ?9,
+                    saturated_fat = ?10, sugars = ?11, salt = ?12, flags = ?13, unit = ?14
                  WHERE id = ?1",
                 params![
                     id,
@@ -267,6 +272,9 @@ impl Store {
                     values.fat,
                     values.fat_high,
                     values.fiber,
+                    values.details.saturated_fat.exactly(),
+                    values.details.sugars.exactly(),
+                    values.details.salt.exactly(),
                     Json(&food.flags),
                     Word(food.unit.unwrap_or(stored.unit))
                 ],

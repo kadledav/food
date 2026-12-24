@@ -18,7 +18,10 @@ const PART: u32 = 50;
 const HEADER: &str = "Den;Čas;Druh jídla;Jídlo;Položka;Množství;Energie (kcal);\
     Bílkoviny (g);Sacharidy (g);Tuky (g);Tuky – horní odhad (g);Vláknina (g);\
     Potíže;Síla potíží;Potíže po (h);Poznámka k potížím;\
-    Jednotka;Zdroj hodnot;Čárový kód;Pas (cm)\r\n";
+    Jednotka;Zdroj hodnot;Čárový kód;Pas (cm);\
+    Nasycené tuky (g);Cukry (g);Sůl (g)\r\n";
+/// The cells after that of the waist.
+const DETAILS: usize = 3;
 
 /// Their licence wants it wherever their data go.
 const CREDIT: &str = "Hodnoty se zdrojem open_food_facts jsou z databáze Open Food Facts \
@@ -224,15 +227,16 @@ impl Export {
         Ok(weights.map_err(AppError::internal)?.join(","))
     }
 
-    /// Each as an object, or as a row of its own with only the day and the last
-    /// cell. Also one a day at most.
+    /// Each as an object, or as a row of its own with only the day and its cell.
+    /// Also one a day at most.
     fn waists(&self) -> Result<Vec<String>, AppError> {
         let waists = self.store.lock()?.waists(self.user, self.from, self.to)?;
-        let empty = ";".repeat(HEADER.matches(';').count());
+        let empty = ";".repeat(HEADER.matches(';').count() - DETAILS);
+        let after = ";".repeat(DETAILS);
         let waists = waists
             .iter()
             .map(|Waist { date, cm, .. }| match self.format {
-                Format::Csv => format!("{date}{empty}{}\r\n", cm.to_string().replace('.', ",")),
+                Format::Csv => format!("{date}{empty}{}{after}\r\n", decimal(*cm)),
                 Format::Json => json!({ "date": date, "cm": cm }).to_string(),
             });
         Ok(waists.collect())
@@ -305,7 +309,7 @@ fn write_rows(out: &mut String, entry: &Entry) {
             values.fiber,
         ] {
             out.push(';');
-            out.push_str(&number.to_string().replace('.', ","));
+            out.push_str(&decimal(number));
         }
         out.push_str(&trouble);
         out.push_str(&source_cells(Some(item)));
@@ -326,7 +330,7 @@ fn trouble_cells(trouble: Option<&About>) -> String {
         return ";;;;".to_owned();
     };
     let strength = about.strength.map(|n| n.to_string()).unwrap_or_default();
-    let hours = about.hours.map(|h| h.to_string().replace('.', ","));
+    let hours = about.hours.map(decimal);
     let hours = hours.unwrap_or_default();
     format!(";ano;{strength};{hours};{}", cell(&about.note))
 }
@@ -334,7 +338,7 @@ fn trouble_cells(trouble: Option<&About>) -> String {
 /// The last cells of a row that has no waist, with its end.
 fn source_cells(item: Option<&Item>) -> String {
     let Some(item) = item else {
-        return ";;;;\r\n".to_owned();
+        return format!(";;;;{}\r\n", ";".repeat(DETAILS));
     };
     let unit = match item.unit {
         Unit::G => "g",
@@ -346,7 +350,17 @@ fn source_cells(item: Option<&Item>) -> String {
         Some(Origin::OpenFoodFacts) => "Open Food Facts (ODbL)",
     };
     let code = item.code.as_ref().map_or("", Barcode::as_str);
-    format!(";{unit};{source};{code};\r\n")
+    let details = &item.values.details;
+    let details: String = [details.saturated_fat, details.sugars, details.salt]
+        .into_iter()
+        .map(|part| format!(";{}", part.exactly().map(decimal).unwrap_or_default()))
+        .collect();
+    format!(";{unit};{source};{code};{details}\r\n")
+}
+
+/// With a comma, as Czech spreadsheets have it.
+fn decimal(number: f64) -> String {
+    number.to_string().replace('.', ",")
 }
 
 /// A text that no spreadsheet takes for a formula, always in quotes. The

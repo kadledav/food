@@ -257,8 +257,9 @@ impl Store {
             };
             now.filter(|now| (now.unit, now.source) == (origin.unit, origin.source))
         };
-        let is_still =
-            |before: &Item| now(before.grams).is_some_and(|now| now.values == before.values);
+        let is_still = |before: &Item| {
+            now(before.grams).is_some_and(|now| now.values.agree_with(&before.values))
+        };
         let is_part = |portion: f64| {
             let whole = now(item.grams / portion);
             portion != 1.0 && whole.is_some_and(|whole| item.is_multiple_of(&whole))

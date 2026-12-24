@@ -625,6 +625,7 @@ pub fn statistics(
         fat: tenths(sum.fat / count),
         fat_high: tenths(sum.fat_high / count),
         fiber: tenths(sum.fiber / count),
+        details: sum.details.times(1.0 / count).rounded(),
     });
     let allowance = Allowance::new(store, user, to)?;
     Ok(Statistics {

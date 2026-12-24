@@ -329,6 +329,11 @@ fn items(raw: Vec<Value>, present: &[Item]) -> Option<Items> {
             raw.grams = least_grams(&raw.values);
             weighed = false;
         }
+        // Nobody misses them, and the rest of the item is not in doubt.
+        let raw = raw.map(|raw| RawItem {
+            values: raw.values.with_possible_details(raw.grams),
+            ..raw
+        });
         let read = |raw: RawItem| kept(&raw, present).or_else(|| item(&raw));
         match raw.and_then(read) {
             Some(item) => items.push(item),
@@ -421,7 +426,8 @@ fn read_label(raw: &RawLabel) -> Option<Label> {
         return None;
     }
     let name = short(&raw.name, MAX_NAME_CHARS)?;
-    let item = Item::checked(&name, 100.0, &raw.per_100).ok()?;
+    let per_100 = raw.per_100.with_possible_details(100.0);
+    let item = Item::checked(&name, 100.0, &per_100).ok()?;
     Some(Label {
         name: item.name,
         per_100: item.values,
@@ -502,6 +508,7 @@ mod tests {
     use crate::product::{Doubt, Needed};
 
     use super::*;
+    use crate::details::Details;
     use crate::nutrition::Flag;
 
     fn soup() -> Value {
@@ -736,6 +743,7 @@ mod tests {
                 fat,
                 fat_high: None,
                 fiber: 0.0,
+                details: Details::UNKNOWN,
             };
             Item::checked(name, grams, &values).expect("an item")
         };

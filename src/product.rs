@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::barcode::Barcode;
+use crate::details::{Details, ROUNDING};
 use crate::evident;
 use crate::nutrition::{Flags, Item, MAX_GRAMS, MAX_NAME_CHARS, Origin, RawValues, Unit, tenths};
 use crate::text::{tidy, tidy_within};
@@ -155,8 +156,6 @@ const POLYOLS_KCAL: (f64, f64) = (0.0, 2.4);
 const MAX_KCAL: f64 = 950.0;
 /// What is in 100 may weigh a little more by rounding, or in a syrup.
 const MAX_WEIGHT: f64 = 105.0;
-/// Rounding on labels, in grams.
-const ROUNDING: f64 = 0.5;
 /// What nutrients may not explain besides rounding, in kcal: acids of sour
 /// food, and labels that take means of many batches.
 const ACIDS_KCAL: f64 = 3.0;
@@ -249,6 +248,15 @@ fn has_fallen(before: f64, now: f64) -> bool {
 }
 
 impl Nutrients {
+    /// Those that are only shown.
+    fn details(&self) -> Details {
+        Details {
+            saturated_fat: self.saturated_fat.into(),
+            sugars: self.sugars.into(),
+            salt: self.salt.into(),
+        }
+    }
+
     /// The least and the most energy that the nutrients have, when all are
     /// known.
     fn energy(&self, polyols: Option<f64>) -> Option<(f64, f64)> {
@@ -766,7 +774,10 @@ impl Product {
             fat: part(fat),
             fat_high: values.fat_high.map(part),
             fiber: part(values.fiber.unwrap_or(0.0)),
+            details: values.details().times(amount / 100.0),
         };
+        // The doubts tell of those that cannot be.
+        let values = values.with_possible_details(amount);
         Ok(Item {
             unit: self.unit,
             source: Some(Origin::OpenFoodFacts),

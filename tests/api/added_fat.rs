@@ -70,7 +70,8 @@ async fn one_tap_adds_it_changes_it_and_takes_it_back() {
     assert_eq!(
         spoon["items"][1],
         json!({ "name": "tuk navíc", "grams": 13.5, "kcal": 122.0, "protein": 0.0,
-                "carbs": 0.0, "fat": 13.5, "fat_high": 13.5, "fiber": 0.0, "added": true })
+                "carbs": 0.0, "fat": 13.5, "fat_high": 13.5, "fiber": 0.0,
+                "saturated_fat": 1.9, "sugars": 0.0, "salt": 0.0, "added": true })
     );
     // The rest stays as it was estimated.
     assert_eq!(spoon["items"][0], entry["items"][0]);

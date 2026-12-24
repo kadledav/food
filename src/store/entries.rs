@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::amendments::BeforeCorrection;
 use super::columns::{
-    ITEM_COLUMNS, ITEM_END, ITEM_START, Json, VALUES, Word, read_item, read_values,
+    ITEM_COLUMNS, ITEM_END, ITEM_START, Json, SUM_COLUMNS, SUMS, VALUES, Word, read_item, read_sums,
 };
 use super::corrections::{Proposal, still_valid};
 use super::keys::{Made, key_taken};
@@ -655,7 +655,8 @@ impl Store {
             .execute("DELETE FROM item WHERE entry_id = ?1", [entry])?;
         let mut insert = self.db.prepare_cached(&format!(
             "INSERT INTO item (entry_id, position, {ITEM_START}, {VALUES}, {ITEM_END})
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
+                ?15, ?16, ?17)"
         ))?;
         for (position, item) in (0_i64..).zip(items) {
             let values = &item.values;
@@ -670,6 +671,9 @@ impl Store {
                 values.fat,
                 values.fat_high,
                 values.fiber,
+                values.details.saturated_fat.exactly(),
+                values.details.sugars.exactly(),
+                values.details.salt.exactly(),
                 Word(item.unit),
                 item.source.map(Word),
                 item.code.as_ref().map(Word),
@@ -1114,19 +1118,18 @@ impl Store {
         to: Date,
         mut with: impl FnMut(Eaten),
     ) -> Result<(), AppError> {
-        let mut entries = self.db.prepare_cached(
-            "SELECT entry.id, entry.date, entry.time, meal, title, flags, total(kcal),
-                total(protein), total(carbs), total(fat), total(fat_high), total(fiber),
+        let mut entries = self.db.prepare_cached(&format!(
+            "SELECT entry.id, entry.date, entry.time, meal, title, flags,
                 json_group_array(name ORDER BY kcal DESC, position) FILTER (WHERE NOT added),
                 trouble.id, portion,
                 max(code IS NOT NULL), max(code IS NOT NULL AND fat_high > fat),
-                unknown <> '[]'
+                unknown <> '[]', {SUMS}
              FROM entry JOIN item ON item.entry_id = entry.id
                 LEFT JOIN trouble ON trouble.entry_id = entry.id
              WHERE entry.user_id = ?1 AND entry.date BETWEEN ?2 AND ?3
              GROUP BY entry.date, entry.time, entry.id
-             ORDER BY entry.date, entry.time, entry.id",
-        )?;
+             ORDER BY entry.date, entry.time, entry.id"
+        ))?;
         let entries = entries.query_map(params![user, Word(from), Word(to)], |row| {
             Ok(Eaten {
                 id: row.get(0)?,
@@ -1137,13 +1140,13 @@ impl Store {
                 },
                 title: row.get(4)?,
                 flags: row.get::<_, Json<_>>(5)?.0,
-                values: read_values(row, 6)?.rounded(),
-                names: row.get::<_, Json<_>>(12)?.0,
-                trouble: row.get(13)?,
-                portion: row.get(14)?,
-                from_package: row.get(15)?,
-                doubted: row.get(16)?,
-                incomplete: row.get(17)?,
+                names: row.get::<_, Json<_>>(6)?.0,
+                trouble: row.get(7)?,
+                portion: row.get(8)?,
+                from_package: row.get(9)?,
+                doubted: row.get(10)?,
+                incomplete: row.get(11)?,
+                values: read_sums(row, 12)?,
             })
         })?;
         for entry in entries {
@@ -1161,24 +1164,23 @@ impl Store {
         // breakfast next to a breakfast is still one.
         let days = self
             .db
-            .prepare_cached(
-                "SELECT date, total(kcal), total(protein), total(carbs), total(fat),
-                    total(fat_high), total(fiber),
+            .prepare_cached(&format!(
+                "SELECT date, {SUMS},
                     count(DISTINCT CASE WHEN entry_id IS NULL OR unknown <> '[]' THEN id END),
                     count(entry_id) > 0,
                     count(DISTINCT CASE WHEN meal IN (?4, ?5, ?6) THEN meal WHEN meal = ?7 THEN ?4 END)
                  FROM entry LEFT JOIN item ON entry_id = id
-                 WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date ORDER BY date",
-            )?
+                 WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date ORDER BY date"
+            ))?
             .query_map(
                 params![user, Word(from), Word(to), breakfast, lunch, dinner, Word(Meal::LATE_BREAKFAST)],
                 |row| {
                     Ok(DayValues {
                         date: row.get::<_, Word<_>>(0)?.0,
-                        values: read_values(row, 1)?.rounded(),
-                        missing: row.get(7)?,
-                        known: row.get(8)?,
-                        main_meals: row.get(9)?,
+                        values: read_sums(row, 1)?,
+                        missing: row.get(SUM_COLUMNS + 1)?,
+                        known: row.get(SUM_COLUMNS + 2)?,
+                        main_meals: row.get(SUM_COLUMNS + 3)?,
                     })
                 },
             )?
@@ -1282,6 +1284,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::details::Details;
     use crate::estimate::Estimate;
 
     /// What repeats before troubles, and what an entry is mostly of, is told
@@ -1309,6 +1312,7 @@ mod tests {
             fat: 0.0,
             fat_high: None,
             fiber: 1.0,
+            details: Details::UNKNOWN,
         };
         let salad = MealEstimate {
             title: "Salát".to_owned(),

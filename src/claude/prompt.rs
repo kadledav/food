@@ -497,7 +497,8 @@ mod tests {
         };
         let read: Value = serde_json::from_str(&data(&correction)).expect("JSON");
         let item = json!({ "name": "rýže", "grams": 180.0, "kcal": 0.0, "protein": 0.0,
-                           "carbs": 0.0, "fat": 0.0, "fat_high": 0.0, "fiber": 0.0 });
+                           "carbs": 0.0, "fat": 0.0, "fat_high": 0.0, "fiber": 0.0,
+                           "saturated_fat": 0.0, "sugars": 0.0, "salt": 0.0 });
         let present = json!({ "title": "Rýže", "items": [item], "flags": [] });
         assert_eq!(
             read,

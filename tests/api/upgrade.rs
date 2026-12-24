@@ -12,7 +12,8 @@ const RELEASE_1: &str = include_str!("release-0.1.0.sql");
 const RELEASE_2: &str = include_str!("release-0.2.0.sql");
 const SCHEMA_3: &str = include_str!("schema-3.sql");
 const SCHEMA_4: &str = include_str!("schema-4.sql");
-const PRESENT: u32 = 12;
+const SCHEMA_12: &str = include_str!("schema-12.sql");
+const PRESENT: u32 = 13;
 
 fn version(world: &World) -> u32 {
     let database = Connection::open(world.database()).expect("the database");
@@ -306,7 +307,7 @@ async fn a_database_of_schema_4_keeps_all_it_had() {
 }
 
 /// The steps after schema 4.
-const LATER: [&str; 7] = [
+const LATER: [&str; 8] = [
     include_str!("../../src/store/schema-5.sql"),
     include_str!("../../src/store/schema-6.sql"),
     include_str!("../../src/store/schema-7.sql"),
@@ -314,6 +315,7 @@ const LATER: [&str; 7] = [
     include_str!("../../src/store/schema-9.sql"),
     include_str!("../../src/store/schema-10.sql"),
     include_str!("../../src/store/schema-11.sql"),
+    include_str!("../../src/store/schema-12.sql"),
 ];
 
 /// Makes a database of schema 4 one of this later version.
@@ -375,6 +377,89 @@ async fn photos_of_schema_11_stay_as_they_were() {
     assert!(shown.status == 200 && shown.bytes == large);
 }
 
+/// Saturated fat, sugars and salt of what was written before are unknown, and
+/// nothing else of it is another.
+#[tokio::test]
+async fn what_schema_12_had_stays_and_the_rest_is_unknown() {
+    // Everything but what a start may clean by its age.
+    const TABLES: [(&str, &str); 5] = [
+        (
+            "item",
+            "entry_id, position, name, grams, kcal, protein, carbs, fat, fat_high, fiber, unit,
+                source, code, added",
+        ),
+        (
+            "food",
+            "id, user_id, revision, name, name_key, kcal, protein, carbs, fat, fat_high, fiber,
+                flags, unit",
+        ),
+        ("entry", "*"),
+        ("meal", "*"),
+        ("correction", "*"),
+    ];
+    type Rows = Vec<Vec<rusqlite::types::Value>>;
+    fn rows(database: &Connection, table: &str, columns: &str) -> Rows {
+        let mut rows = database
+            .prepare(&format!("SELECT {columns} FROM {table} ORDER BY 1, 2"))
+            .expect("a query");
+        let count = rows.column_count();
+        let read = |row: &rusqlite::Row<'_>| (0..count).map(|at| row.get(at)).collect();
+        let rows = rows.query_map([], read).expect("rows");
+        rows.collect::<Result<_, _>>().expect("rows")
+    }
+    let mut before = Vec::new();
+    let dump = |path: &std::path::Path| {
+        let database = Connection::open(path).expect("a database");
+        database.execute_batch(SCHEMA_12).expect("the dump");
+        before = TABLES
+            .map(|(table, columns)| rows(&database, table, columns))
+            .into();
+    };
+    let world = World::over(dump, |_| {}).await;
+    assert_eq!(version(&world), PRESENT);
+    let database = Connection::open(world.database()).expect("the database");
+    for ((table, columns), before) in TABLES.into_iter().zip(before) {
+        assert!(before.len() >= if table == "correction" { 1 } else { 2 });
+        assert_eq!(rows(&database, table, columns), before, "{table}");
+    }
+    for table in ["item", "food"] {
+        let new = rows(&database, table, "saturated_fat, sugars, salt");
+        let unknown = |value: &rusqlite::types::Value| *value == rusqlite::types::Value::Null;
+        assert!(new.iter().flatten().all(unknown), "{table}");
+    }
+
+    let eva = log_in(&world, "eva").await;
+    let day = eva.get("/api/days/2026-05-04").await.ok();
+    for values in [&day["totals"], &day["entries"][0]["totals"]] {
+        for name in ["saturated_fat", "sugars", "salt"] {
+            assert_eq!(values.get(name), Some(&Value::Null), "{name} in {values}");
+        }
+        assert_eq!(values.get("at_least"), None);
+    }
+    // Another amount of a product is counted from its package, as ever, and that
+    // one knows them.
+    let snack = &day["entries"][1];
+    let mut items = snack["items"].clone();
+    for name in ["grams", "kcal", "protein", "carbs", "fat", "fat_high"] {
+        let half = items[1][name].as_f64().expect("a number") / 2.0;
+        items[1][name] = json!(half);
+    }
+    let change = json!({ "revision": snack["revision"], "date": "2026-05-04", "time": "16:00",
+                         "title": "Svačina", "flags": [], "items": items });
+    let path = format!("/api/entries/{}", snack["id"]);
+    let changed = eva.put(&path, change).await.ok();
+    let yogurt = &changed["items"][1];
+    assert_eq!(
+        (&yogurt["grams"], &yogurt["source"]),
+        (&json!(75.0), &json!("open_food_facts"))
+    );
+    assert!(yogurt["saturated_fat"].is_number(), "{yogurt}");
+    assert_eq!(
+        changed["totals"]["at_least"],
+        json!(["saturated_fat", "sugars", "salt"])
+    );
+}
+
 /// Whatever version a database had, its tables are those of a new one: also of
 /// one of 0.5.0, which skips over 0.6.0.
 #[tokio::test]
@@ -419,7 +504,7 @@ async fn every_database_ends_the_same() {
     ] {
         assert!(new.iter().any(|(_, name, _)| name == table), "{table}");
     }
-    for before in [4, 5, 6, 7, 8, 9, 10, 11] {
+    for before in [4, 5, 6, 7, 8, 9, 10, 11, 12] {
         assert_eq!(ends_as(before).await, new, "from version {before}");
     }
 }

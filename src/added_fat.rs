@@ -4,12 +4,16 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::details::Details;
 use crate::nutrition::{Item, Unit, Values, tenths};
 
 const NAME: &str = "tuk navíc";
 /// In one portion; more is a mistake.
 const MAX_GRAMS: f64 = 100.0;
 const KCAL_IN_GRAM: f64 = 9.0;
+/// In a gram, as olive oil has. Others have from 7 % to a half, which nobody
+/// asks about: that would be one more tap.
+const SATURATED: f64 = 0.14;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct AddedFat {
@@ -56,6 +60,10 @@ impl AddedFat {
             kcal: fat * KCAL_IN_GRAM,
             fat,
             fat_high: fat,
+            details: Details {
+                saturated_fat: Some(fat * SATURATED).into(),
+                ..Details::default()
+            },
             ..Values::default()
         };
         Item {
@@ -87,7 +95,7 @@ impl AddedFat {
         let (Some((position, item)), None) = (found.next(), found.next()) else {
             return (items, None);
         };
-        let now = if item.values == self.item(portion).values {
+        let now = if item.values.agree_with(&self.item(portion).values) {
             // The model got a rounded number.
             Some(Self {
                 grams: self.grams * portion,

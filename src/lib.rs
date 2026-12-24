@@ -12,6 +12,7 @@ mod claude;
 mod cleaning;
 pub mod config;
 mod days;
+mod details;
 #[cfg(test)]
 mod dice;
 mod diet;

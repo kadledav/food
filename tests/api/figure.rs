@@ -407,9 +407,13 @@ async fn the_waist_is_in_the_exports_and_in_the_report() {
     );
     let csv = admin.get(&format!("/api/export/csv?{period}")).await.text;
     let lines: Vec<_> = csv.lines().collect();
-    assert!(lines[0].ends_with(";Čárový kód;Pas (cm)"), "{}", lines[0]);
+    assert!(
+        lines[0].ends_with(";Čárový kód;Pas (cm);Nasycené tuky (g);Cukry (g);Sůl (g)"),
+        "{}",
+        lines[0]
+    );
     assert_eq!(lines.len(), 3);
-    assert_eq!(lines[2], "2026-03-29;;;;;;;;;;;;;;;;;;;82,5");
+    assert_eq!(lines[2], "2026-03-29;;;;;;;;;;;;;;;;;;;82,5;;;");
     let cells = |line: &str| line.matches(';').count();
     assert_eq!(cells(lines[0]), cells(lines[2]));
     let waist = report().await.ok()["waist"].clone();
