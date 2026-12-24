@@ -267,9 +267,30 @@ pub fn are_known(tags: &[&str]) -> bool {
     tags.iter().any(|tag| !VAGUE.contains(tag))
 }
 
-/// Flags of a product with all these categories and so much fat in 100, `None`
-/// when they are not certain.
-pub fn settled_flags(tags: &[&str], fat: Option<f64>) -> Option<Flags> {
+/// What the alcohol of a product, in percent, says about it.
+enum Alcohol {
+    /// Juice and kefir have a little of their own.
+    Trace,
+    /// Too much for a trace and too little for a drink with alcohol.
+    Unclear,
+    Real,
+}
+
+impl Alcohol {
+    fn of(percent: f64) -> Self {
+        match percent {
+            0.0..0.5 => Self::Trace,
+            // From here on a label in the EU has to tell it.
+            percent if percent > 1.2 && percent <= 100.0 => Self::Real,
+            // Also what cannot be.
+            _ => Self::Unclear,
+        }
+    }
+}
+
+/// Flags of a product with all these categories, so much fat in 100 and so
+/// many percent of alcohol, `None` when they are not certain.
+pub fn settled_flags(tags: &[&str], fat: Option<f64>, alcohol: Option<f64>) -> Option<Flags> {
     let fat = fat?;
     let is_of = |kind: &&Kind| {
         let fits = |tag: &&str| {
@@ -280,7 +301,18 @@ pub fn settled_flags(tags: &[&str], fat: Option<f64>) -> Option<Flags> {
             && tags.iter().any(|tag| kind.settling.contains(tag))
     };
     let kind = KINDS.iter().find(is_of)?;
-    Some(kind.flag.into_iter().collect())
+    let mut flags: Flags = kind.flag.into_iter().collect();
+    match alcohol.map(Alcohol::of) {
+        None => {}
+        // A beer without alcohol, or a mistake.
+        Some(Alcohol::Trace) if flags.contains(&Flag::Alcohol) => return None,
+        Some(Alcohol::Trace) => {}
+        Some(Alcohol::Unclear) => return None,
+        Some(Alcohol::Real) => {
+            flags.insert(Flag::Alcohol);
+        }
+    }
+    Some(flags)
 }
 
 #[cfg(test)]
@@ -309,11 +341,40 @@ mod tests {
         ];
         for (tags, fat, flag) in cases {
             let flags = Some(flag.into_iter().collect());
-            assert_eq!(settled_flags(tags, Some(fat)), flags, "{tags:?}");
+            assert_eq!(settled_flags(tags, Some(fat), None), flags, "{tags:?}");
         }
         let beer = ["en:beverages", "en:alcoholic-beverages", "en:beers"];
         let alcohol = Some(Flags::from([Flag::Alcohol]));
-        assert_eq!(settled_flags(&beer, Some(0.0)), alcohol);
+        assert_eq!(settled_flags(&beer, Some(0.0), None), alcohol);
+    }
+
+    #[test]
+    fn declared_alcohol_counts_more_than_the_category() {
+        let lemonade: &[&str] = &["en:beverages", "en:lemonades"];
+        let juice: &[&str] = &["en:beverages", "en:fruit-juices"];
+        let beer: &[&str] = &["en:beverages", "en:beers"];
+        let nothing = Some(Flags::new());
+        let flagged = Some(Flags::from([Flag::Alcohol]));
+        for (tags, percent, flags) in [
+            (lemonade, 0.0, &nothing),
+            (juice, 0.4, &nothing),
+            (juice, 0.5, &None),
+            (lemonade, 1.2, &None),
+            (lemonade, 1.3, &flagged),
+            (lemonade, 4.5, &flagged),
+            (juice, 11.0, &flagged),
+            (beer, 5.0, &flagged),
+            (beer, 1.0, &None),
+            (beer, 0.0, &None),
+            (lemonade, -1.0, &None),
+            (lemonade, 450.0, &None),
+            (lemonade, f64::NAN, &None),
+        ] {
+            let settled = settled_flags(tags, Some(0.0), Some(percent));
+            assert_eq!(&settled, flags, "{tags:?} {percent}");
+        }
+        // What is not known stays so: there may be cream in it as well.
+        assert_eq!(settled_flags(&["en:liqueurs"], Some(0.0), Some(17.0)), None);
     }
 
     #[test]
@@ -339,7 +400,7 @@ mod tests {
             (&YOGURT, None),
         ];
         for (tags, fat) in cases {
-            assert_eq!(settled_flags(tags, fat), None, "{tags:?} {fat:?}");
+            assert_eq!(settled_flags(tags, fat, None), None, "{tags:?} {fat:?}");
         }
         assert!(!are_known(&["en:beverages"]) && !are_known(&[]));
         assert!(are_known(&YOGURT));
