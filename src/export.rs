@@ -121,9 +121,9 @@ fn to_json(entry: &Entry) -> Result<String, AppError> {
         .as_ref()
         .map(|analysis| analysis.note.as_str());
     serde_json::to_string(&JsonEntry {
-        date: entry.when.date,
-        time: entry.when.time,
-        meal: entry.when.meal,
+        date: entry.when.date(),
+        time: entry.when.time(),
+        meal: entry.when.meal(),
         title: &entry.title,
         note: note.filter(|note| !note.is_empty()),
         items: &entry.items,
@@ -138,9 +138,9 @@ fn to_json(entry: &Entry) -> Result<String, AppError> {
 fn write_rows(out: &mut String, entry: &Entry) {
     let when = &entry.when;
     let start = [
-        when.date.to_string(),
-        when.time.to_string(),
-        when.meal.czech().to_owned(),
+        when.date().to_string(),
+        when.time().to_string(),
+        when.meal().czech().to_owned(),
         cell(&entry.title),
     ]
     .join(";");

@@ -63,19 +63,31 @@ impl SharedStore {
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self, AppError> {
-        // Private from the first byte on; SQLite gives its other files the
-        // same permissions. Nothing else in the directory is ours, and who
-        // owns it is not our business.
+        Self::create(path)?;
+        Self::connect(path)
+    }
+
+    /// Makes the file if there is none, private from the first byte on; SQLite
+    /// gives its other files the same permissions. Nothing else in the
+    /// directory is ours, and who owns it is not our business.
+    ///
+    /// The file is closed again before SQLite opens it, and nothing but SQLite
+    /// may open the database, its log or its index in this process later:
+    /// closing any descriptor of a file drops all locks the process has on it.
+    /// Another program would then take itself for the last user and delete the
+    /// log with everything written into it.
+    fn create(path: &Path) -> Result<(), AppError> {
         let created = OpenOptions::new()
             .write(true)
             .create_new(true)
             .mode(0o600)
-            .open(path);
+            .open(path)
+            .map(drop);
         match created {
             Err(error) if error.kind() != ErrorKind::AlreadyExists => {
                 Err(unusable(path, &error.to_string()))
             }
-            _ => Self::connect(path),
+            _ => Ok(()),
         }
     }
 
@@ -239,7 +251,9 @@ mod tests {
                 .db
                 .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
                 .expect("a checkpoint");
-            let bytes = std::fs::read(&path).expect("the database");
+            // In another process: here it would drop the locks, see `create`.
+            let read = std::process::Command::new("cat").arg(&path).output();
+            let bytes = read.expect("the database").stdout;
             bytes.windows(15).any(|part| part == b"nezapomenutelna")
         };
         assert!(found());

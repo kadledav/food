@@ -1,8 +1,10 @@
 //! Entries by hand, days, foods, profiles, the export, and who sees them.
 
+use jiff::ToSpan;
+use jiff::civil::Date;
 use serde_json::{Value, json};
 
-use crate::world::{Reply, User, World, item, jpeg};
+use crate::world::{Reply, User, World, dish, item, jpeg};
 
 async fn write(user: &User, key: &str, date: &str, time: &str, items: Value) -> Value {
     let entry = json!({ "key": key, "date": date, "time": time, "items": items });
@@ -659,4 +661,86 @@ async fn the_profile_gives_a_target() {
             .ok(),
         json!([])
     );
+}
+
+#[tokio::test]
+async fn an_entry_is_not_from_the_far_future_or_past() {
+    let (world, admin) = World::new().await;
+    world.fake.set(Reply::Json(
+        json!({ "dishes": [dish("Polévka", 5.0, &[])] }),
+    ));
+    let query = admin.ask("dates-0002", "polévka").await["id"].clone();
+    let query = admin.finished("queries", &query).await;
+    let own = json!({ "key": "dates-0001", "items": [item("chléb", 60.0, 250.0, 1.0)] });
+    let entry = admin.post("/api/entries", own).await.ok();
+    let today: Date = entry["date"]
+        .as_str()
+        .expect("a date")
+        .parse()
+        .expect("ISO");
+    let id = entry["id"].as_i64().expect("an id");
+    let path = format!("/api/entries/{id}");
+    let eat = format!("/api/queries/{}/dishes/0/eat", query["id"]);
+
+    let requests = |key: &str, date: Date| {
+        let items = json!([item("rohlík", 60.0, 280.0, 3.0)]);
+        [
+            (
+                "POST",
+                "/api/entries".to_owned(),
+                json!({ "key": key, "date": date, "items": items }),
+            ),
+            (
+                "POST",
+                format!("{path}/copy"),
+                json!({ "key": format!("{key}-copy"), "date": date }),
+            ),
+            (
+                "POST",
+                eat.clone(),
+                json!({ "revision": query["revision"], "date": date }),
+            ),
+            (
+                "PUT",
+                path.clone(),
+                json!({
+                    "revision": entry["revision"], "date": date, "time": "10:00", "meal": "lunch",
+                    "title": "Rohlík", "items": items,
+                }),
+            ),
+        ]
+    };
+    // Midnight may pass during the test, so not exactly the day after tomorrow.
+    let refused = [
+        today + 3_i32.days(),
+        Date::MAX,
+        Date::constant(1999, 12, 31),
+        Date::constant(206, 3, 1),
+    ];
+    for (n, date) in refused.into_iter().enumerate() {
+        for (method, path, body) in requests(&format!("refused-{n}"), date) {
+            let answer = admin.call(method, &path, body).await;
+            assert_eq!(
+                answer.status, 422,
+                "{method} {path} {date}: {}",
+                answer.text
+            );
+            assert!(answer.message().starts_with("Datum je"), "{}", answer.text);
+        }
+        let meta = json!({ "key": format!("upload-{n}"), "note": "chléb", "date": date });
+        let answer = admin.upload("/api/entries/analyse", &meta, None).await;
+        assert_eq!(answer.status, 422, "{}", answer.text);
+    }
+    // Nothing was stored, and tomorrow is fine everywhere.
+    let tomorrow = today + 1_i32.day();
+    let meta = json!({ "key": "upload-good", "note": "chléb", "date": tomorrow });
+    admin.upload("/api/entries/analyse", &meta, None).await.ok();
+    for (method, path, body) in requests("tomorrow-1", tomorrow) {
+        assert_eq!(
+            admin.call(method, &path, body).await.ok()["date"],
+            json!(tomorrow)
+        );
+    }
+    let day = admin.get(&format!("/api/days/{tomorrow}")).await.ok();
+    assert_eq!(day["entries"].as_array().map(Vec::len), Some(5));
 }

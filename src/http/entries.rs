@@ -40,7 +40,7 @@ pub async fn add(
     Body(new): Body<NewEntry>,
 ) -> Answer<EntryView> {
     let user = me.account.id;
-    let when = new.moment.when(&app.now());
+    let when = new.moment.when(&app.now())?;
     changed(&app, user, |store| {
         store.add_entry(user, &new.key, when, &new.content, now())
     })
@@ -61,7 +61,7 @@ pub async fn add_to_analyse(
     app.check_analyses()?;
     let user = me.account.id;
     let (new, input) = app.uploads.receive::<Making>(user, request).await?;
-    let when = new.moment.when(&app.now());
+    let when = new.moment.when(&app.now())?;
     let budget = app.budget();
     let answer = changed(&app, user, |store| {
         store.add_entry_to_analyse(user, &new.key, when, &input, budget, now())
@@ -92,11 +92,7 @@ pub async fn change(
     Body(new): Body<EntryChange>,
 ) -> Answer<EntryView> {
     let user = me.account.id;
-    let when = When {
-        date: new.date,
-        time: new.time,
-        meal: new.meal,
-    };
+    let when = When::new(new.date, new.time, new.meal, app.today())?;
     changed(&app, user, |store| {
         store.change_entry(user, id, new.revision, when, &new.content)?;
         Ok(id)
@@ -121,7 +117,7 @@ pub async fn copy(
     Body(new): Body<Making>,
 ) -> Answer<EntryView> {
     let user = me.account.id;
-    let when = new.moment.when(&app.now());
+    let when = new.moment.when(&app.now())?;
     changed(&app, user, |store| {
         store.copy_entry(user, id, &new.key, when, now())
     })

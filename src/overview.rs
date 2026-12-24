@@ -168,7 +168,7 @@ fn meals(entries: &[EntryView], limits: Option<Limits>) -> Vec<MealView> {
 
 /// An entry as its day shows it: the verdict counts what was eaten before.
 pub fn entry(store: &Store, user: i64, id: i64) -> Result<EntryView, AppError> {
-    let date = store.entry(user, id)?.when.date;
+    let date = store.entry(user, id)?.when.date();
     day(store, user, date)?
         .entries
         .into_iter()
@@ -184,9 +184,9 @@ fn view(entry: Entry, limits: Option<Limits>, eaten: f64) -> EntryView {
     EntryView {
         id: entry.id,
         revision: entry.revision,
-        date: entry.when.date,
-        time: entry.when.time,
-        meal: entry.when.meal,
+        date: entry.when.date(),
+        time: entry.when.time(),
+        meal: entry.when.meal(),
         title: entry.title,
         items: entry.items,
         totals,

@@ -119,7 +119,7 @@ impl Failure {
         match self {
             Self::Disabled => "Rozbor není zapnutý, na serveru chybí klíč k API.",
             Self::DailyLimit => {
-                "Dnešní počet rozborů je vyčerpaný. Zkus to zítra, nebo hodnoty zapiš ručně."
+                "Dnešní počet rozborů je vyčerpaný. Jídlo zůstane uložené, rozbor zkus zítra."
             }
             Self::Interrupted => "Rozbor přerušil restart serveru. Spusť ho znovu.",
             Self::BadKey => "Klíč k API neplatí nebo na účtu došel kredit. Řekni to správci.",

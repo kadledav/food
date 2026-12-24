@@ -168,6 +168,10 @@ the diary (some `entry_id` is set): do not offer it then.
 | `POST /entries/{id}/skip-question` | `{revision}` | `Entry` |
 | `POST /entries/{id}/label` | `{revision, save}` | `{food: Food or null, entry}`; saving replaces a food of the same name |
 
+`date` may be at the latest tomorrow of the server's day (the phone's time zone may be
+ahead) and not before the year 2000, else `422`. This holds wherever an entry gets its
+date: here, in `/entries/analyse`, and when a dish of a query is eaten.
+
 `items` (1 to 30) are either whole, `{name, grams, kcal, protein, carbs, fat,
 fat_high?, fiber?, flags?}`, or a portion of an own food, `{food_id, grams}`. Without
 a `title` the entry is called after its first item.

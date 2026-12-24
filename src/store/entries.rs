@@ -14,12 +14,12 @@ use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flags, Item, MAX_ITEMS, RawValues, Values, flags_of_all, tenths};
 use crate::text::{fits, tidy};
 
-/// When something is eaten.
+/// When something is eaten; `new` lets only a sensible date in.
 #[derive(Debug, Clone, Copy)]
 pub struct When {
-    pub date: Date,
-    pub time: Clock,
-    pub meal: Meal,
+    date: Date,
+    time: Clock,
+    meal: Meal,
 }
 
 /// An item as the user gives it.
@@ -128,6 +128,8 @@ const RECENT: i64 = 30;
 const HABIT_DAYS: i64 = 60;
 const FAT_SOURCES: i64 = 5;
 const MAX_PORTION: f64 = 20.0;
+/// An older date is a mistake.
+const FIRST_YEAR: i16 = 2000;
 
 /// What `read_entry` reads, without items.
 const ENTRY: &str =
@@ -162,12 +164,30 @@ fn read_entry(row: &Row<'_>) -> rusqlite::Result<EntryRow> {
 }
 
 impl When {
-    fn check(&self) -> Result<(), AppError> {
-        if (2000..=2100).contains(&self.date.year()) {
-            Ok(())
-        } else {
-            Err(AppError::invalid("Datum je mimo rozsah."))
+    /// `today` is the day of the server. The next one is allowed too: the
+    /// phone may be in a time zone where it has begun.
+    pub fn new(date: Date, time: Clock, meal: Meal, today: Date) -> Result<Self, AppError> {
+        if date.year() < FIRST_YEAR {
+            return Err(AppError::invalid("Datum je moc dávno. Zkontroluj rok."));
         }
+        if today.tomorrow().is_ok_and(|tomorrow| date > tomorrow) {
+            return Err(AppError::invalid(
+                "Datum je v budoucnosti. Zapsat jde nejpozději zítřek.",
+            ));
+        }
+        Ok(Self { date, time, meal })
+    }
+
+    pub fn date(&self) -> Date {
+        self.date
+    }
+
+    pub fn time(&self) -> Clock {
+        self.time
+    }
+
+    pub fn meal(&self) -> Meal {
+        self.meal
     }
 }
 
@@ -313,7 +333,6 @@ impl Store {
         flags: Option<&Flags>,
         items: &[Item],
     ) -> Result<i64, AppError> {
-        when.check()?;
         self.db.execute(
             "INSERT INTO entry (user_id, date, time, meal, title, flags)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -444,7 +463,6 @@ impl Store {
         when: When,
         content: &Content,
     ) -> Result<(), AppError> {
-        when.check()?;
         let analysis = self.touch_entry(user, id, revision)?;
         self.db.execute(
             "UPDATE entry SET date = ?2, time = ?3, meal = ?4 WHERE id = ?1",

@@ -42,6 +42,16 @@ RUN target="$(cat /rust-target)" \
  && install -D -m 0755 "target/$target/release/food" /out/food \
  && mkdir -p /out/data
 
+# No part of the app: the sqlite3 of a usual server, with which
+# tools/image-smoke.py tries the backup of the README. Built only for that.
+FROM rust:1.99.0-slim-trixie@sha256:2752b332db73fdbb7dc576f06c82ed1f312005784ef913d7e04a28f5f55dc581 AS sqlite3
+RUN echo 'deb [check-valid-until=no] https://snapshot.debian.org/archive/debian/20261101T000000Z trixie main' > /etc/apt/sources.list \
+ && rm -f /etc/apt/sources.list.d/debian.sources \
+ && apt-get update \
+ && test "$(apt-get install -s --no-install-recommends readline-common=8.2-6 libreadline8t64=8.2-6 sqlite3=3.46.1-7+deb13u2 | grep -c '^Inst ')" = 3 \
+ && apt-get install -y --no-install-recommends readline-common=8.2-6 libreadline8t64=8.2-6 sqlite3=3.46.1-7+deb13u2 \
+ && rm -rf /var/lib/apt/lists/*
+
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:25ac8f0c3b2334a9eb05452266bd4697864a8c8ef0ef71e5e6480d7f92868329
 
 # The licence label is kept in sync by tools/licenses.py --check.

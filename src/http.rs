@@ -90,13 +90,11 @@ struct Moment {
 }
 
 impl Moment {
-    fn when(self, now: &Zoned) -> When {
+    fn when(self, now: &Zoned) -> Result<When, AppError> {
+        let today = now.date();
         let time = self.time.unwrap_or_else(|| now.time().into());
-        When {
-            date: self.date.unwrap_or_else(|| now.date()),
-            time,
-            meal: self.meal.unwrap_or_else(|| Meal::usual_at(time)),
-        }
+        let meal = self.meal.unwrap_or_else(|| Meal::usual_at(time));
+        When::new(self.date.unwrap_or(today), time, meal, today)
     }
 }
 

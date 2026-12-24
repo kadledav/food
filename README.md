@@ -54,7 +54,17 @@ do `/data`.
    přihlášení.
 
 **Adresář s daty musí být na místním disku serveru.** Databáze SQLite v režimu WAL
-na NFS ani SMB spolehlivě nefunguje a může se poškodit.
+na NFS ani SMB spolehlivě nefunguje a může se poškodit. Patří na trvalý datový disk,
+ne na systémový: třeba TrueNAS ho při aktualizaci nahradí. Tam použijte dataset
+v poolu, např. `/mnt/tank/food`, a tu cestu všude místo `/srv/food`.
+
+**Proxy v jiném kontejneru** se na port zveřejněný na `127.0.0.1` nedostane. Místo
+`ports` dejte aplikaci do sítě proxy (v příkladu je to připravené v komentářích) a
+proxy nasměrujte na `http://food:8080`.
+
+**Traefik** ve výchozím nastavení utne nahrávání po 60 s, aplikace na pomalé síti
+čeká až 180 s. Vstupnímu bodu (tady `websecure`) nastavte delší čas:
+`--entryPoints.websecure.transport.respondingTimeouts.readTimeout=180s`
 
 Adresář může patřit i někomu jinému, stačí, když do něj uživatel aplikace smí
 zapisovat. Vlastníka adresáře aplikace nikdy nemění a cizích souborů si nevšímá.
@@ -69,24 +79,33 @@ sudo setfacl -m u:3103:rwx /srv/food
 ```
 
 Jiného uživatele určí `user:` v Compose, také on musí mít právo zápisu. Při změně
-uživatele je potřeba předat mu i stávající databázi: `sudo chown UID:GID
-/srv/food/food.sqlite*`. Když aplikace zapisovat nemůže, skončí a do logu napíše
-cestu a číslo uživatele, kterému právo chybí.
+uživatele je potřeba předat mu i stávající databázi:
+`sudo sh -c 'chown UID:GID /srv/food/food.sqlite*'`. Když aplikace
+zapisovat nemůže, skončí a do logu napíše cestu a číslo uživatele, kterému právo
+chybí.
 
-**Aktualizace:** změňte verzi i otisk v Compose a spusťte `docker compose up -d`.
+**Aktualizace:** nejdřív zálohujte, pak změňte verzi i otisk v Compose a spusťte
+`docker compose up -d`. Starší verze novější databázi odmítne, takže návrat zpět
+znamená vrátit i zálohu.
 
 **Záloha:** samotná kopie souboru za běhu nestačí, část dat je ve vedlejším souboru.
-Buď aplikaci na chvíli zastavte a zkopírujte `food.sqlite`, nebo za běhu použijte
-`sqlite3` na serveru:
+Buď za běhu použijte `sqlite3` na serveru:
 
 ```sh
-docker compose stop && sudo cp /srv/food/food.sqlite* /zaloha/ && docker compose start
-sudo sqlite3 /srv/food/food.sqlite "VACUUM INTO '/zaloha/food-$(date +%F).sqlite'"
+sudo sh -c "umask 077; sqlite3 /srv/food/food.sqlite \"VACUUM INTO '/zaloha/food-$(date +%F-%H%M).sqlite'\""
 ```
 
-Obnovení: zastavte aplikaci, smažte `food.sqlite*`, vraťte zálohu jako `food.sqlite`,
-nastavte jí vlastníka `3103:3103` a aplikaci spusťte. V záloze jsou fotky a údaje
-všech uživatelů, patří na bezpečné místo.
+Nebo aplikaci na chvíli zastavte a zkopírujte soubory. Spustí se znovu, i když se
+kopie nepovede, takže si přečtěte, jestli příkaz nevypsal chybu:
+
+```sh
+docker compose stop && sudo sh -c 'umask 077; to=/zaloha/food-$(date +%F-%H%M); mkdir $to && cp /srv/food/food.sqlite* $to/'; docker compose start
+```
+
+Obnovení: zastavte aplikaci, smažte `food.sqlite*`, vraťte soubory ze zálohy (jeden
+soubor ze `sqlite3` pod jménem `food.sqlite`), nastavte jim vlastníka `3103:3103` a
+aplikaci spusťte. V záloze jsou fotky, údaje a otisky hesel všech uživatelů. Číst ji
+smí jen root, nechte to tak.
 
 ## První spuštění
 
@@ -106,7 +125,7 @@ Vše se nastavuje proměnnými prostředí.
 | Proměnná | Výchozí | Význam |
 |---|---|---|
 | `FOOD_ANTHROPIC_API_KEY` | (prázdné) | Klíč ke Claude API. Bez něj funguje vše kromě rozboru. |
-| `FOOD_PUBLIC_HOST` | (prázdné) | Jméno, pod kterým je aplikace dostupná, např. `food.example.com`. Jiné jméno odmítne a cookie posílá jen přes HTTPS. |
+| `FOOD_PUBLIC_HOST` | (prázdné) | Jméno, pod kterým je aplikace dostupná, např. `food.example.com`. Bez `https://` a cesty; jiný port než 443 sem patří také, např. `food.example.com:8443`. Jiné jméno odmítne a cookie posílá jen přes HTTPS. |
 | `FOOD_DAILY_ANALYSES` | `30` | Nejvíc rozborů na uživatele a den. |
 | `FOOD_MODEL` | `claude-haiku-5-5` | Model pro běžný rozbor. |
 | `FOOD_MODEL_PRECISE` | `claude-sonnet-5-6` | Model pro „Zkusit přesněji“. |

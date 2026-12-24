@@ -114,7 +114,7 @@ pub async fn eat(
     Body(eating): Body<Eating>,
 ) -> Answer<EntryView> {
     let user = me.account.id;
-    let when = eating.moment.when(&app.now());
+    let when = eating.moment.when(&app.now())?;
     let view = app.store.lock()?.atomically(|store| {
         let entry = store.eat_dish(user, id, eating.revision, position, when)?;
         overview::entry(store, user, entry)
