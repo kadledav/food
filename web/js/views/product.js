@@ -10,7 +10,7 @@ import { atOnce, byItselfAtOnce } from '../fitting.js';
 import { flagsField, flagWordsOf } from '../flags.js';
 import { amount as amountInput, numberOf } from '../form.js';
 import { isAbout, isOfMoment } from '../looking.js';
-import { holds, isStuck, noJudgement, watchHolding } from '../holding.js';
+import { holds, isStuck, noJudgement, uncountedWords, watchHolding } from '../holding.js';
 import { fullDay, grams, inHundred, kcal, measure, momentOf, now, number, roundedDown, said, tied } from '../format.js';
 import { foodOnWay, isRewritten, itemOf, savePackage } from '../packages.js';
 import { balance, doubtedFat, impact, status } from '../parts.js';
@@ -26,6 +26,7 @@ import { changeWhen, takenOffer } from '../when.js';
 import { pickPhoto } from '../capture.js';
 import { photographInstead } from './capturing.js';
 import { checking, tableOfValues } from './checking.js';
+import { uncounted } from './uncounted.js';
 
 /** So long after the last digit another amount is judged. */
 const PAUSE_MS = 500;
@@ -120,7 +121,7 @@ export async function product({ key, session, signal }) {
   const isToJudge = (known) => {
     if (!known.unchecked) return false;
     if (job().from === 'question') return true;
-    return isWatched(known) && isEatable() && atOnce(item(), job().moment, key) === null;
+    return isWatched(known) && isEatable() && atOnce(item(), job().moment) === null;
   };
   /** What the phone itself knows of the flags, null when nobody has said them. */
   const flagsNow = (known) => wish.flags ?? known.product.flags;
@@ -310,13 +311,15 @@ export async function product({ key, session, signal }) {
     const isAsking = isJudged && judged && isOnlyAsking(judged);
     // The question stands right under what it is about, and stays there.
     if (isAsking && !flagsPart.hidden && flagsPart.previousElementSibling !== verdict) verdict.after(flagsPart);
+    const partial = uncounted(job().moment.date);
     // What is sure without the day is said at once, but it never calms.
     const itself = known.unchecked && isToJudge(known) && byItselfAtOnce(eaten);
     fill(verdict,
       itself && againstAtOnce(itself, eaten, fatLimits(), flagsNow(known)) && adviceAtOnce(itself, eaten, fatLimits(), flagsNow(known)),
-      isAsking ? askingAdvice()
-        : known.unchecked && !isToJudge(known) ? adviceAtOnce(atOnce(eaten, job().moment, key), eaten, fatLimits(), flagsNow(known))
-          : isJudged && judged ? advice({ verdict: judged }) : h('div', { class: 'advice' }, status('waiting', known.unchecked ? 'Posoudí se, až hodnoty potvrdíš.' : noJudgement({ at: known.asked?.at, date: job().moment.date, offline: isOffline(known) }))),
+      isAsking ? askingAdvice(Boolean(partial))
+        : known.unchecked && !isToJudge(known) ? adviceAtOnce(atOnce(eaten, job().moment), eaten, fatLimits(), flagsNow(known))
+          : isJudged && judged ? advice({ verdict: judged }, Boolean(partial)) : h('div', { class: 'advice' }, status('waiting', known.unchecked ? 'Posoudí se, až hodnoty potvrdíš.' : noJudgement({ at: known.asked?.at, date: job().moment.date, offline: isOffline(known) }))),
+      partial,
       warning,
       isJudged && judged && leftNow(diet) && h('p', { class: 'fitting' }, leftNow(diet)));
     // What is left of another day, or was left some time ago, says nothing.
@@ -524,10 +527,10 @@ export async function product({ key, session, signal }) {
       doubt();
       queueMicrotask(followDay);
     }
-    const today = complete && known.unchecked && isEatable() && atOnce(item(), shown.moment, key);
+    const today = complete && known.unchecked && isEatable() && atOnce(item(), shown.moment);
     const food = foodOnWay(shown.barcode);
     const table = isPreparing ? { state: 'reading' } : tableState(shown.barcode);
-    const shape = JSON.stringify([shown, known, waits, today, table, isPreparing, isSaving, food && [food.state, food.problem], wish, refusal, offline, complete && isFresh(known), complete && noJudgement({ at: known.asked?.at, date: shown.moment.date, offline })]);
+    const shape = JSON.stringify([shown, known, uncountedWords(shown.moment.date), waits, today, table, isPreparing, isSaving, food && [food.state, food.problem], wish, refusal, offline, complete && isFresh(known), complete && noJudgement({ at: known.asked?.at, date: shown.moment.date, offline })]);
     if (shape === drawn) return;
     drawn = shape;
     drawTop(shown);
@@ -546,7 +549,7 @@ export async function product({ key, session, signal }) {
       const isAsked = isToJudge(known);
       const isSaid = known.unchecked && !isAsked && isWatched(known) && isEatable();
       // What speaks against it stands before the table, and the button repeats it.
-      const against = isSaid && againstAtOnce(atOnce(item(), shown.moment, key), item(), fatLimits(), flagsNow(known));
+      const against = isSaid && againstAtOnce(atOnce(item(), shown.moment), item(), fatLimits(), flagsNow(known));
       const before = isSaid ? top : quantity;
       if (before.nextElementSibling !== verdict) before.after(verdict);
       drawBar(h('button', { type: 'button', class: 'primary', 'data-focus': 'write', disabled: waits === 'soon', 'aria-busy': String(isSaving), onclick: isAsked ? judgeIt : write },

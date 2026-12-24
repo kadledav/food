@@ -5,12 +5,13 @@ import { ApiError, suggestions } from '../api.js';
 import { fill, h } from '../dom.js';
 import { field } from '../form.js';
 import { grams, gramsLeft, kcal, MEALS, now, plural } from '../format.js';
-import { holds, isStuck, watchHolding } from '../holding.js';
+import { holds, isStuck, uncountedWords, watchHolding } from '../holding.js';
 import { status } from '../parts.js';
 import { fatLimits, meetPerson } from '../person.js';
 import { refreshing } from '../refresh.js';
 import { isRecipe, loadRepertoire, ownMeal } from '../repertoire.js';
-import { fittingAdvice, forMeal } from '../verdict.js';
+import { fittingAdvice, forMeal, shortAdvice } from '../verdict.js';
+import { uncounted } from './uncounted.js';
 import { againRow, helpingAddress } from './again.js';
 
 /** Fewer grams of fiber are not worth a word. */
@@ -98,7 +99,7 @@ export function suggesting({ meal, session, signal }) {
     { source: own === null ? { entry: past } : { meal: own }, title, totals, kind: chosen }, null, () => {},
     {
       more: [
-        verdict && verdict.level !== 'ok' && fittingAdvice({ verdict, flags }),
+        verdict && verdict.level !== 'ok' && (uncountedWords(session().today) ? shortAdvice : fittingAdvice)({ verdict, flags }),
         totals.fiber >= RICH_FIBER && h('small', {}, `${grams(totals.fiber)} vlákniny`),
         why.troubles > 0 && h('small', {}, `${why.troubles}krát po něm byly potíže`),
       ],
@@ -110,6 +111,7 @@ export function suggesting({ meal, session, signal }) {
   const draw = () => {
     const unknown = shown?.missing ?? 0;
     const held = isHolding();
+    const partial = uncounted(session().today);
     // With nothing to offer it is said in the place of the list.
     const isSaid = shown?.suggestions.length === 0 && isOverMeal(shown.left_out) && !shown.left_out.examples?.length;
     if (shown) kind.value = shown.meal;
@@ -117,11 +119,12 @@ export function suggesting({ meal, session, signal }) {
       problem && status('missing', problem),
       !held && !problem && (isStuck(session().today) ? status('sending', 'Co se ještě vejde, se zjistí, až se odešle, co čeká v\u00a0telefonu.') : h('p', { class: 'hint loading' }, 'Načítá se…')),
       held && [
+        partial,
         leftWords(shown.left, unknown === 0),
         unknown > 0 && status('missing', `${plural(unknown, 'dnešní jídlo tu není započítané celé', 'dnešní jídla tu nejsou započítaná celá', 'dnešních jídel tu není započítaných celých')}${isAnyLeft(shown.left) ? ', takže ve skutečnosti zbývá míň' : ''}.`),
         shown.suggestions.length > 0
           ? [h('ul', { class: 'again-list' }, shown.suggestions.map(row)),
-            h('p', { class: 'hint' }, isBound(shown.left) ? 'Každé z nich se vejde celé, klepnutím ho zapíšeš.' : 'Tohle jíš často. Klepnutím jídlo zapíšeš.')]
+            h('p', { class: 'hint' }, isBound(shown.left) && !partial ? 'Každé z nich se vejde celé, klepnutím ho zapíšeš.' : partial ? 'Klepnutím jídlo zapíšeš.' : 'Tohle jíš často. Klepnutím jídlo zapíšeš.')]
           : h('p', { class: 'empty' }, emptyWords(shown)),
         notFitting(shown),
         h('p', { class: 'hint' }, leftOutWords(isSaid ? { ...shown.left_out, meal_fat: 0 } : shown.left_out)),

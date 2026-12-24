@@ -5,7 +5,7 @@
 import * as api from '../api.js';
 import { cancel, fill, h, sheet } from '../dom.js';
 import { gramsLeft, now } from '../format.js';
-import { holds, noJudgement } from '../holding.js';
+import { holds, noJudgement, uncountedWords } from '../holding.js';
 import { status } from '../parts.js';
 import { MEAL_JOBS, unsent } from '../queue.js';
 import { withJobs } from '../reckoning.js';
@@ -78,7 +78,9 @@ export function usualRow(date, redraw, signal) {
     if (!meal) return null;
     const isDoubted = isDoubtful(meal, null);
     const answer = isDoubted ? verdictOf(meal) : null;
-    const shape = JSON.stringify([meal, isDoubted, answer?.verdict]);
+    // Which one it is stands on the same screen.
+    const isPartial = uncountedWords(date) !== null;
+    const shape = JSON.stringify([meal, isDoubted, answer?.verdict, isPartial]);
     // The same element: a tap may be just happening.
     if (drawn?.shape === shape) return drawn.element;
     const element = h('div', { class: 'usual' },
@@ -86,7 +88,7 @@ export function usualRow(date, redraw, signal) {
         h('small', {}, 'Jako obvykle'),
         h('strong', {}, meal.title),
         h('small', {}, about(meal)),
-        isDoubted && (answer?.verdict ? shortAdvice({ verdict: answer.verdict, flags: answer.flags ?? answer.meal?.flags ?? null }) : h('small', {}, doubt(meal)))),
+        isDoubted && (answer?.verdict ? shortAdvice({ verdict: answer.verdict, flags: answer.flags ?? answer.meal?.flags ?? null }, isPartial) : h('small', {}, doubt(meal)))),
       h('button', { type: 'button', 'aria-label': `${isDoubted ? 'Ukázat' : 'Zapsat'} ${meal.title}`, 'data-focus': 'usual', onclick: () => (isDoubted ? show(meal) : eat(meal)) }, isDoubted ? 'Ukázat' : 'Zapsat'));
     drawn = { shape, element };
     return element;
@@ -113,9 +115,12 @@ function look(meal) {
     const { date } = now();
     const verdict = answer && holds(at, date) ? answer.verdict : null;
     const left = verdict && answer.after.fat;
+    const partial = uncountedWords(date);
     fill(body,
-      verdict ? (isOnlyAsking(verdict) ? askingAdvice() : advice(answer))
+      verdict ? (isOnlyAsking(verdict) ? askingAdvice(partial !== null) : advice(answer, partial !== null))
         : h('div', { class: 'advice' }, status('waiting', noJudgement({ at: undefined, date, offline }))),
+      // The way there is only to close this.
+      partial && status('missing', partial.what),
       h('p', {}, h('strong', {}, about(meal))),
       answer && withoutWords(answer.unknown) && h('p', {}, withoutWords(answer.unknown)),
       verdict && leftNow(answer.diet) && h('p', {}, leftNow(answer.diet)),

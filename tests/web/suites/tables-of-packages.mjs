@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { codePhoto } from '../lib/barcode-pictures.mjs';
 import { unknownCode } from '../lib/codes.mjs';
 import { day, sleep, until, untilTrue } from '../lib/time.mjs';
-import { start } from '../lib/world.mjs';
+import { newKey, start } from '../lib/world.mjs';
 
 const {
   page, network, test, end, api, entries, photo, startOver, fresh, button, link, reads, text, settled, online, typeCode, choosePhoto, addMeal,
@@ -214,6 +214,23 @@ await testTable('a correction said without a signal: nothing calms until the ser
   await button('Sedí, zapsat').waitFor();
   await send({ kind: 'correct', entry: { id }, sentence: 'bylo to smažené' });
   await neverCalm();
+  network.clear();
+});
+
+await testTable('another scan that is not written, and a deleted trouble, are no food: the verdict stays', async () => {
+  readsWithFat(6);
+  const { id } = await api('POST', '/troubles', { key: newKey(), date: day(0), time: '07:00', strength: 1 });
+  network.rule('GET', /^\/api\/barcodes\/8590000000022/, 'cut', 99);
+  network.rule('DELETE', /^\/api\/troubles/, 'cut', 99);
+  await page.evaluate(async ({ trouble, date }) => {
+    const { startScan } = await import('/js/scans.js');
+    const { removeTrouble } = await import('/js/troubles.js');
+    await startScan({ barcode: '8590000000022', moment: { date, time: '08:00', meal: 'breakfast' } });
+    await removeTrouble({ id: trouble, date, time: '07:00' });
+  }, { trouble: id, date: day(0) });
+  await photographTable();
+  await button('Sedí, zapsat').waitFor();
+  await reads(/Tuk se vejde/);
   network.clear();
 });
 
