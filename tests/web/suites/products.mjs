@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { day, sleep, until } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, entries, settled, go, startOver, button, link, text, typeCode } = await start();
+const { page, network, test, end, api, entries, settled, go, leaveBy, startOver, button, link, text, typeCode } = await start();
 
 const last = async () => (await entries()).at(-1);
 const count = async () => (await entries()).length;
@@ -158,7 +158,7 @@ await test('millilitres', async () => {
   assert.ok(!/500 g/.test(x));
   await button('250 ml').click();
   await until(() => assert.match(network.lastUrl, /amount=250/));
-  await button('Zapsat').click();
+  await leaveBy(button('Zapsat'));
   const e = await until(async () => {
     const e = await last();
     assert.equal(e.items[0].unit, 'ml');

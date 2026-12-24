@@ -7,7 +7,7 @@ import { day, until, untilTrue } from '../lib/time.mjs';
 import { item, newKey, start } from '../lib/world.mjs';
 
 const {
-  page, network, test, end, api, entries, photo, go, button, link, dialogButton, reads, text, settled, online, choosePhoto,
+  page, network, test, end, api, entries, photo, go, leaveBy, button, link, dialogButton, reads, text, settled, online, choosePhoto,
 } = await start({ beforeEach: 'startOver' });
 
 const meals = () => api('GET', '/meals');
@@ -129,7 +129,7 @@ await test('a weighed pot is eaten by grams, and never more is offered than ther
   await page.getByLabel('Podle váhy').fill('150');
   await reads(/Až 13 g tuku/);
   assert.doesNotMatch(await text(), /Vejde se nejvýš/);
-  await button('Zapsat', { exact: true }).click();
+  await leaveBy(button('Zapsat', { exact: true }));
   assert.equal((await count(1))[0].portion, 0.5);
 
   const light = { title: 'Polévka', items: [item('zelenina', 400, 200, 8, 40, 2)], flags: [], portions: 2, cooked_grams: 500 };

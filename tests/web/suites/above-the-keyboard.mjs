@@ -6,7 +6,7 @@ import { codePhoto } from '../lib/barcode-pictures.mjs';
 import { sleep, until } from '../lib/time.mjs';
 import { BISCUITS, start } from '../lib/world.mjs';
 
-const { page, test, end, entries, wipe, settled, go, fresh, button, link, choosePhoto, typeCode } = await start();
+const { page, test, end, entries, wipe, settled, go, leaveBy, fresh, button, link, choosePhoto, typeCode } = await start();
 
 await test('Zapsat stays above the keyboard', async () => {
   const keyboard = (h, top = 0) =>
@@ -59,7 +59,7 @@ await test('Zapsat stays above the keyboard', async () => {
     await sleep(800);
     await page.locator('#product-amount').tap();
     check(await keyboard(w === 320 ? 253 : 336));
-    await button('Zapsat výrobek').click();
+    await leaveBy(button('Zapsat výrobek'));
     await until(async () => assert.equal((await entries()).length, 1));
     await wipe();
     await fresh();
