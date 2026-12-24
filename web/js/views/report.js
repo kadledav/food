@@ -23,7 +23,7 @@ const signed = (kg) => `${kg > 0 ? '+' : kg < 0 ? '−' : ''}${kilograms(Math.ab
 const diaryPart = ({ diary: { days, written, complete, missing } }) => h('section', {}, h('h3', {}, 'Zápisy'),
   h('p', {}, `Zapsáno ${written} z\u00a0${plural(days, 'dne', 'dnů', 'dnů')}, z\u00a0toho celých ${complete}.`),
   missing > 0 && h('p', {}, `Bez hodnot: ${plural(missing, 'jídlo', 'jídla', 'jídel')}. V\u00a0součtech chybí.`),
-  h('p', { class: 'fine' }, 'Hodnoty jsou odhad z\u00a0fotek a\u00a0popisů, ne měření. Do průměrů se počítají jen celé dny: ty, kde jsou aspoň dvě různá jídla, třeba oběd a\u00a0večeře, a\u00a0všechna mají hodnoty.'));
+  h('p', { class: 'fine' }, 'Hodnoty jsou odhad z\u00a0fotek a\u00a0popisů, ne měření. Do průměrů se počítají jen celé dny: ty, kde jsou zapsaná aspoň dvě hlavní jídla (snídaně, oběd, večeře) a\u00a0všechno má hodnoty.'));
 
 /** The upper estimate where a limit is watched, as everywhere in the app. */
 const fatOf = (one, limited) => (limited ? one.fat_high : one.fat);
@@ -31,14 +31,17 @@ const fatOf = (one, limited) => (limited ? one.fat_high : one.fat);
 /** What stands at a day that no average counts. */
 const PARTLY = '\u00a0*';
 const NOT_OVER = '\u00a0**';
-const markOf = ({ finished, complete }) => (!finished ? NOT_OVER : complete ? '' : PARTLY);
+/** The averages count it, but something is likely missing. */
+const LOW = '\u00a0***';
+const markOf = ({ finished, complete, low }) => (!finished ? NOT_OVER : !complete ? PARTLY : low ? LOW : '');
 
-function fatPart({ limits, fat: { limit, over, average, days }, diary: { complete } }) {
-  const limited = limits !== null;
+function fatPart({ limits, fat: { limit, over, average, days = [] }, diary }) {
+  const limited = Boolean(limits);
+  const complete = diary?.complete ?? 0;
   return h('section', {}, h('h3', {}, 'Tuk'),
     limited && h('p', {}, `Limit ${number(limits.day)}\u00a0g na den a\u00a0${number(limits.meal)}\u00a0g na jídlo. Uvedený je horní odhad.`),
-    !limited && limit !== null && h('p', {}, `Cíl ${number(limit)}\u00a0g na den. Uvedený je pravděpodobný odhad.`),
-    average !== null && h('p', {}, `Průměr celých dnů ${grams(average)}.${over === null ? '' : ` Nad ${limited ? 'limitem' : 'cílem'} ${over} z\u00a0${plural(complete, 'celého dne', 'celých dnů', 'celých dnů')}.`}`),
+    !limited && limit != null && h('p', {}, `Cíl ${number(limit)}\u00a0g na den. Uvedený je pravděpodobný odhad.`),
+    average != null && h('p', {}, `Průměr celých dnů ${grams(average)}.${over == null || complete === 0 ? '' : ` Nad ${limited ? 'limitem' : 'cílem'} ${over} z\u00a0${plural(complete, 'celého dne', 'celých dnů', 'celých dnů')}.`}`),
     days.length > 0 && [
       h('ul', { class: 'paper-days' }, days.map((one) => h('li', {},
         h('span', {}, tight(shortDay(one.date))),
@@ -48,11 +51,12 @@ function fatPart({ limits, fat: { limit, over, average, days }, diary: { complet
           : h('span', {}, `bez hodnot${markOf(one)}`)))),
       days.some((one) => markOf(one) === PARTLY) && h('p', { class: 'fine' }, '* Neúplný den, skutečné hodnoty jsou nejspíš vyšší.'),
       days.some((one) => markOf(one) === NOT_OVER) && h('p', { class: 'fine' }, '** Dnešek ještě neskončil.'),
+      days.some((one) => markOf(one) === LOW) && h('p', { class: 'fine' }, '*** Velmi málo energie, možná není zapsané všechno.'),
     ]);
 }
 
 const weightPart = ({ weight: { points, change } }) => points.length > 0 && h('section', {}, h('h3', {}, 'Váha'),
-  change !== null && h('p', {}, `Vyhlazená váha od ${kilograms(points[0].trend)} do ${kilograms(points.at(-1).trend)}, změna ${signed(change)}.`),
+  change != null && h('p', {}, `Vyhlazená váha od ${kilograms(points[0].trend)} do ${kilograms(points.at(-1).trend)}, změna ${signed(change)}.`),
   h('ul', { class: 'paper-days weights' }, points.map(({ date, kg }) => h('li', {}, h('span', {}, tight(shortDay(date))), h('span', {}, kilograms(kg))))));
 
 const mealWords = ({ title, fat, fat_high: high, flags }, limited) => [title, `${grams(limited ? high : fat)} tuku`, ...flagNames(flags)].join(', ');
@@ -60,7 +64,7 @@ const mealWords = ({ title, fat, fat_high: high, flags }, limited) => [title, `$
 const afterWords = (hours) => (hours === 0 ? 'hned po jídle' : `${number(hours)}\u00a0h po jídle`);
 
 function troublesPart({ troubles, patterns, limits }) {
-  const limited = limits !== null;
+  const limited = Boolean(limits);
   return h('section', {}, h('h3', {}, 'Potíže'),
     troubles.length === 0 ? h('p', {}, 'V\u00a0tomhle období žádné zapsané nejsou.') : [
       h('ul', { class: 'paper-list' }, troubles.map(({ entry_id: marked, date, time, strength, hours, note, meals }) => h('li', {},
@@ -69,23 +73,24 @@ function troublesPart({ troubles, patterns, limits }) {
         meals.length > 0
           ? h('p', { class: 'fine' }, `${marked === null ? 'Šest hodin předtím' : 'Po jídle'}: ${meals.map((meal) => `${marked === null ? `${clock(meal.time)} ` : ''}${mealWords(meal, limited)}`).join('; ')}`)
           : h('p', { class: 'fine' }, 'Šest hodin předtím není nic zapsané.')))),
-      patterns.troubles > troubles.length && h('p', { class: 'fine' }, `Vypsaných je prvních ${troubles.length} z\u00a0${patterns.troubles}.`),
+      patterns?.troubles > troubles.length && h('p', { class: 'fine' }, `Vypsaných je prvních ${troubles.length} z\u00a0${patterns.troubles}.`),
     ]);
 }
 
 const fattiestPart = ({ fattiest, limits }) => fattiest.length > 0 && h('section', {}, h('h3', {}, 'Jídla s nejvíc tuku'),
   h('ul', { class: 'paper-list' }, fattiest.map(({ trouble, date, ...meal }) => h('li', {},
-    h('p', {}, h('strong', {}, `${tight(shortDay(date))} `), mealWords(meal, limits !== null), trouble && ', potom potíže')))));
+    h('p', {}, h('strong', {}, `${tight(shortDay(date))} `), mealWords(meal, Boolean(limits)), trouble && ', potom potíže')))));
 
 const paper = (data) => h('article', { class: 'paper' },
   h('h2', {}, 'Jídelníček a potíže'),
   h('p', {}, between(data.from, data.to)),
-  data.diary.written === 0 && data.troubles.length === 0 && data.weight.points.length === 0
+  !data.diary?.written && !data.troubles?.length && !data.weight?.points.length
     ? h('p', {}, 'V\u00a0tomhle období není nic zapsané.')
     : [
-      diaryPart(data), fatPart(data), weightPart(data), troublesPart(data),
-      data.troubles.length > 0 && h('section', {}, h('h3', {}, 'Co se opakuje před potížemi'), patternWords(data.patterns, { numbers: true })),
-      fattiestPart(data),
+      // What the server leaves out of a thin diary is not on the paper.
+      data.diary && diaryPart(data), data.fat && fatPart(data), data.weight && weightPart(data), data.troubles && troublesPart(data),
+      data.patterns && data.troubles?.length > 0 && h('section', {}, h('h3', {}, 'Co se opakuje před potížemi'), patternWords(data.patterns, { numbers: true })),
+      data.fattiest && fattiestPart(data),
     ]);
 
 /** The name of the page becomes the name of the PDF. */

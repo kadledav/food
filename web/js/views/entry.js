@@ -1,6 +1,7 @@
 // One meal: what the model found in it and the few things to change.
 
 import { dayAddress } from '../address.js';
+import { takeCorrectionBack } from '../amending.js';
 import * as api from '../api.js';
 import * as diary from '../diary.js';
 import { announce, confirmed, fill, h, notice, sheet } from '../dom.js';
@@ -16,7 +17,7 @@ import { orGone } from '../saved.js';
 import { troubleOf } from '../troubles.js';
 import { fitting, fullVerdict, mealSoFar } from '../verdict.js';
 import { changeWhen } from '../when.js';
-import { corrected, correcting, correctionState, forgetCorrection } from './correcting.js';
+import { cameLate, corrected, correcting, correctionState, forgetCorrection, LATE, mayCome } from './correcting.js';
 import { feeling } from './feeling.js';
 import { remembered } from './remembered.js';
 import { reusing } from './reusing.js';
@@ -48,7 +49,7 @@ export async function entry({ date, id, session, signal }) {
   const consists = h('div', {});
   const reuse = h('div', {});
   const felt = feeling();
-  const correction = correcting({ sent: () => scrollTo({ top: 0, behavior: 'instant' }), refused: () => refresh() });
+  const correction = correcting({ sent: () => scrollTo({ top: 0, behavior: 'instant' }), stopped: () => refresh(), refused: () => refresh() });
   const again = repeating((request) => analyse(request), {
     title: 'Nový rozbor', hint: 'Důkladnější rozbor začne znovu od začátku a nahradí i tvoje opravy.',
   });
@@ -67,6 +68,8 @@ export async function entry({ date, id, session, signal }) {
     try {
       fresh = await diary.change(work);
     } catch (problem) {
+      // Only the entry itself knows whether it was done.
+      if (problem.unreachable) refresh();
       if (!(problem instanceof api.Conflict)) throw problem;
       await refresh();
       throw new api.ApiError('Záznam se mezitím změnil. Tady je, jak vypadá teď.', problem.status);
@@ -136,7 +139,7 @@ export async function entry({ date, id, session, signal }) {
         : known ? 'Počítá se znovu, zatím platí původní hodnoty.' : 'Čeká se na hodnoty. Můžeš to zavřít, doplní se samy.'),
       analysis?.state === 'failed' && status('missing', correctionState(shown) ? analysis.failure.message
         : `${known ? 'Nový rozbor se nepovedl, platí původní hodnoty.' : 'Bez hodnot.'} ${analysis.failure.message}`),
-      corrected(shown, day.diet?.limits, () => change(() => api.undoCorrection(id, shown.revision))),
+      corrected(shown, day.diet?.limits, () => change(() => takeCorrectionBack(shown))),
       analysis?.state === 'failed' && !known && h('a', { class: 'button', href: `${here}/upravit` }, 'Zapsat hodnoty ručně'),
       shown.verdict && fullVerdict(shown),
       shown.verdict && mealSoFar(shown.verdict, true) && h('p', { class: 'hint' }, mealSoFar(shown.verdict, true)));
@@ -247,15 +250,15 @@ export async function entry({ date, id, session, signal }) {
       return 'settled';
     }
     if (JSON.stringify(fresh) !== JSON.stringify(shown) || !top.hasChildNodes()) {
-      const wasCorrected = diary.isWaiting(shown) && correctionState(shown);
+      const wasCorrected = (diary.isWaiting(shown) && correctionState(shown)) || (cameLate(fresh) && !cameLate(shown));
       shown = fresh;
       draw();
-      if (wasCorrected && !diary.isWaiting(shown)) announce(shown.analysis?.failure?.message ?? `Opraveno. Teď ${fatRange(shown.totals)} tuku, ${kcal(shown.totals.kcal)}.`);
+      if (wasCorrected && !diary.isWaiting(shown)) announce(shown.analysis?.failure?.message ?? `${cameLate(shown) ? LATE : 'Opraveno.'} Teď ${fatRange(shown.totals)} tuku, ${kcal(shown.totals.kcal)}.`);
     } else {
       drawTop();
       felt.update(shown);
     }
-    return diary.isWaiting(shown) ? 'waiting' : 'settled';
+    return diary.isWaiting(shown) || mayCome(shown) ? 'waiting' : 'settled';
   }, signal);
 
   queue.addEventListener('change', () => { felt.update(shown); drawCorrection(); }, { signal });

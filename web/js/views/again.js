@@ -11,9 +11,9 @@ import { refreshing } from '../refresh.js';
 import { changeWhen } from '../when.js';
 import { writeAgain } from '../written.js';
 
-/** Writes a meal of the list, as this `kind` of meal if it has one; on another day it asks when it was. */
+/** Writes a meal of the list, as this `kind` of meal if it has one; on another day it asks when it was. `date` null is now. */
 async function write({ source, title, totals, kind = null }, date) {
-  let moment = date === now().date ? { ...now(), ...(kind && { meal: kind }) } : null;
+  let moment = date === null || date === now().date ? { ...now(), ...(kind && { meal: kind }) } : null;
   if (!moment) await changeWhen({ date }, (chosen) => { moment = chosen; });
   if (!moment) return;
   const safe = await writeAgain({ source, title, totals, moment });

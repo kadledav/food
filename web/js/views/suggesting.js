@@ -13,9 +13,16 @@ import { againRow } from './again.js';
 
 /** What is left; `sure` when all of today is known. */
 function leftWords({ fat, kcal: energy }, sure) {
-  const parts = [fat !== null && (fat > 0 ? `${gramsLeft(fat)} tuku` : 'žádný tuk'), energy !== null && (energy > 0 ? kcal(energy) : 'žádná energie')].filter(Boolean);
-  if (parts.length === 0) return null;
-  return h('p', {}, `Dnes zbývá ${sure ? '' : 'nejvýš '}`, h('strong', {}, parts.join(' a ')), '.');
+  // Each with its words for when there is some, and for when there is none.
+  const all = [
+    fat !== null && [fat > 0 && `${gramsLeft(fat)} tuku`, 'žádný tuk', 'tuk už žádný'],
+    energy !== null && [energy > 0 && kcal(energy), 'žádná energie', 'energie už žádná'],
+  ].filter(Boolean);
+  if (all.length === 0) return null;
+  const some = all.filter(([amount]) => amount);
+  if (some.length === 0) return h('p', {}, 'Na dnešek už nezbývá ', h('strong', {}, all.length === 2 ? 'žádný tuk ani energie' : all[0][1]), '.');
+  const gone = all.find(([amount]) => !amount);
+  return h('p', {}, `Dnes zbývá ${sure ? '' : 'nejvýš '}`, h('strong', {}, some.map(([amount]) => amount).join(' a\u00a0')), gone && `, ${gone[2]}`, '.');
 }
 
 /** Why some of the usual meals are not here, empty when all are. */
@@ -29,9 +36,14 @@ function leftOutWords({ fat, energy, today, troubles }) {
   return reasons.length > 0 ? `Z častých jídel tu chybí: ${reasons.join('; ')}.` : '';
 }
 
+/** Is there a limit or a target for the food to fit into? */
+const isBound = ({ fat, kcal: energy }) => fat !== null || energy !== null;
+const isAnyLeft = ({ fat, kcal: energy }) => fat > 0 || energy > 0;
+
 function emptyWords({ left, left_out: out }) {
   if (left.fat === 0) return 'Dnešní tuk je vyčerpaný, takže se celé nevejde žádné z častých jídel.';
-  if (Object.values(out).some((count) => count > 0)) return 'Celé se teď nevejde žádné z častých jídel.';
+  if (out.fat > 0 || out.energy > 0) return 'Celé se teď nevejde žádné z častých jídel.';
+  if (out.today > 0 || out.troubles > 0) return 'Z\u00a0častých jídel teď žádné další nezbývá.';
   return 'Zatím není z čeho vybírat. Až nějaké jídlo zapíšeš víckrát, najdeš ho tady.';
 }
 
@@ -45,7 +57,7 @@ export function suggesting({ session, signal }) {
   const body = h('div', { class: 'plain-page-part', role: 'status' });
 
   const row = ({ meal_id: own, entry_id: past, title, totals, flags, verdict, why }) => h('li', {}, againRow(
-    { source: own === null ? { entry: past } : { meal: own }, title, totals, kind: chosen }, session().today, () => {},
+    { source: own === null ? { entry: past } : { meal: own }, title, totals, kind: chosen }, null, () => {},
     [
       verdict && verdict.level !== 'ok' && shortAdvice({ verdict, flags }),
       why.troubles > 0 && h('small', {}, `${why.troubles}krát po něm byly potíže`),
@@ -62,11 +74,11 @@ export function suggesting({ session, signal }) {
       !shown && !problem && h('p', { class: 'hint loading' }, 'Načítá se…'),
       shown && [
         leftWords(shown.left, unknown === 0),
-        unknown > 0 && status('missing', `${plural(unknown, 'dnešní jídlo tu není započítané', 'dnešní jídla tu nejsou započítaná', 'dnešních jídel tu není započítaných')}, takže ve skutečnosti zbývá míň.`),
+        unknown > 0 && status('missing', `${plural(unknown, 'dnešní jídlo tu není započítané', 'dnešní jídla tu nejsou započítaná', 'dnešních jídel tu není započítaných')}${isAnyLeft(shown.left) ? ', takže ve skutečnosti zbývá míň' : ''}.`),
         shown.suggestions.length > 0
           ? h('ul', { class: 'again-list' }, shown.suggestions.map(row))
           : h('p', { class: 'empty' }, emptyWords(shown)),
-        h('p', { class: 'hint' }, [shown.suggestions.length > 0 && 'Každé z nich se vejde celé, klepnutím ho zapíšeš.', leftOutWords(shown.left_out)].filter(Boolean).join(' ')),
+        h('p', { class: 'hint' }, [shown.suggestions.length > 0 && (isBound(shown.left) ? 'Každé z nich se vejde celé, klepnutím ho zapíšeš.' : 'Tohle v\u00a0tuhle dobu jíš často. Klepnutím jídlo zapíšeš.'), leftOutWords(shown.left_out)].filter(Boolean).join(' ')),
       ]);
   };
 

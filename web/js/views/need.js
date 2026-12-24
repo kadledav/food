@@ -14,6 +14,7 @@ const BOUNDS = {
   step: ({ wanted }) => `Cíl by proto měl být asi ${kcal(wanted)}, najednou se ale mění nejvýš o\u00a0150.`,
   floor: () => 'Níž cíl nejde, bylo by to málo. Hubnutí proto půjde pomaleji než zvolené tempo.',
   resting: () => 'Níž cíl nejde, tolik potřebuje tělo i\u00a0v\u00a0klidu. Hubnutí proto půjde pomaleji než zvolené tempo.',
+  too_little: () => 'Níž cíl nejde, bylo by to málo.',
   target_weight: () => 'Cílová váha už je blízko nebo na ní jsi, proto se skoro nic neubírá.',
   underweight: () => 'Váha je na spodní hranici zdravého rozmezí, proto se neubírá.',
   under_healthy: () => 'Váha je pod zdravým rozmezím, proto se nic neubírá. Nejlíp ti s\u00a0tím poradí lékař.',

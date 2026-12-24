@@ -8,6 +8,23 @@ import { kcal } from '../format.js';
 import { fatRange, status } from '../parts.js';
 import { discard, send, tryAgain, unsent } from '../queue.js';
 
+/** So long after it was cancelled a correction may still come to the server. */
+const LATE_MS = 2 * 60_000;
+/** Those that were cancelled when they could be on their way: {revision, sentence, at} by the entry. */
+const cancelled = new Map();
+async function cancel({ key, tried, entry: { id, revision }, sentence }) {
+  if (tried) cancelled.set(id, { revision, sentence, at: Date.now() });
+  await discard(key);
+}
+/** Was the last correction used although it was cancelled? */
+export function cameLate({ id, revision, analysis }) {
+  const one = cancelled.get(id);
+  return one !== undefined && revision !== one.revision && analysis?.correction === one.sentence;
+}
+/** May a cancelled one still come, so that the entry is worth watching? */
+export const mayCome = (entry) => cancelled.has(entry.id) && !cameLate(entry) && Date.now() - cancelled.get(entry.id).at < LATE_MS;
+export const LATE = 'Oprava už byla na cestě, takže se použila.';
+
 const SENTENCE_CHARS = 200;
 
 const correctionOf = ({ id }) => unsent('correct').find(({ entry }) => entry.id === id);
@@ -34,28 +51,28 @@ export function corrected(entry, limits, undo) {
   if (!before || isWaiting(entry)) return null;
   const sentence = correctionState(entry) === 'done' ? `Opraveno: ${entry.analysis.correction}` : 'Opraveno podle tvé věty';
   return h('div', { class: 'written' },
-    h('p', {}, h('span', {}, h('strong', {}, sentence), h('small', {}, `Předtím ${fatRange(before.totals, limits)} tuku, ${kcal(before.totals.kcal)}`))),
+    h('p', {}, h('span', {}, h('strong', {}, sentence), cameLate(entry) && h('small', {}, LATE), h('small', {}, `Předtím ${fatRange(before.totals, limits)} tuku, ${kcal(before.totals.kcal)}`))),
     h('span', { class: 'written-actions' }, h('button', { type: 'button', class: 'link', 'data-focus': 'undo-correction', onclick: undo }, 'Vrátit')));
 }
 
 /**
  * Returns {element, update}: `update` takes the entry, or null when it cannot
  * be corrected now. `sent` is called once the sentence is on its way,
- * `refused` when the server did not take it: the entry may be another one now.
+ * `stopped` when it was cancelled, `refused` when the server did not take it: the entry may be another one now.
  */
-export function correcting({ sent, refused }) {
+export function correcting({ sent, stopped, refused }) {
   const element = h('div', {});
   let drawn = null;
   /** The entry as it is shown now: the sentence is about this one. */
   let shown = null;
 
-  const onWay = ({ key, sentence, state, slow, problem }) => h('section', {},
+  const onWay = ({ sentence, state, slow, problem, ...job }) => h('section', {},
     h('h2', {}, 'Oprava'),
     h('p', {}, sentence),
     status('sending', problem ?? (state !== 'sending' ? 'Čeká na odeslání' : slow ? 'Odesílá se dlouho, asi je slabý signál' : 'Odesílá se')),
     (problem || slow || state !== 'sending') && h('div', { class: 'actions' },
-      (problem || slow) && h('button', { type: 'button', onclick: () => tryAgain(key) }, 'Odeslat teď'),
-      h('button', { type: 'button', class: 'link', onclick: () => discard(key) }, 'Zrušit opravu')));
+      (problem || slow) && h('button', { type: 'button', onclick: () => tryAgain(job.key) }, 'Odeslat teď'),
+      h('button', { type: 'button', class: 'link', onclick: async () => { await cancel({ sentence, ...job }); stopped(); } }, 'Zrušit opravu')));
 
   /** `last` is the job that the server did not take, if any. */
   const writing = (last, sentence) => {
@@ -67,6 +84,7 @@ export function correcting({ sent, refused }) {
         return;
       }
       const { id, revision, analysis } = shown;
+      cancelled.delete(id);
       // In the place of the refused one, so that there is always just one sentence.
       const { safe } = await send({ kind: 'correct', entry: { id, revision, correction: analysis?.correction ?? null }, sentence: words }, last && { key: last.key });
       if (!safe) notice('Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se oprava odešle.');

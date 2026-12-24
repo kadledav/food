@@ -351,8 +351,10 @@ async function deliver(job) {
   } catch (problem) {
     if (isReplaced()) return 'done';
     if (!(problem instanceof ApiError)) {
-      settle('waiting', null);
-      throw problem;
+      // A mistake of the page; it must not hold the jobs behind it.
+      console.error(problem);
+      settle('waiting', 'V\u00a0aplikaci nastala chyba, zkusí se to znovu.');
+      return 'done';
     }
     if (stopped && problem.unreachable) {
       settle('waiting', job.problem);

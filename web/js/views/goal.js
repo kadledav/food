@@ -24,6 +24,7 @@ const VALUES = [
 const ENERGY_WHY = {
   floor: 'Míň aplikace nenavrhne, bylo by to málo. Hubnutí proto půjde pomaleji než zvolené tempo.',
   resting: 'Tolik potřebuje tělo i v klidu, míň aplikace nenavrhne. Hubnutí proto půjde pomaleji než zvolené tempo.',
+  too_little: 'Rychleji to nejde, jídla by bylo málo. Hubnutí proto půjde o něco pomaleji.',
   target_weight: 'Cílová váha už je blízko nebo na ní jsi, proto se počítá skoro tolik, aby váha zůstala.',
   underweight: 'Váha je na spodní hranici zdravého rozmezí, proto se dál neubírá.',
   under_healthy: 'Váha je pod zdravým rozmezím, proto se nic neubírá. Nejlíp ti s tím poradí lékař.',

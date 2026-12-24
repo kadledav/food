@@ -30,7 +30,7 @@ function weekWords({ days, energy, fat, low_days: low, low_under: least }, onDie
   if (low > 0) {
     return [h('p', {}, `Už ${plural(low, 'den', 'dny', 'dní')} po sobě je zapsáno míň než ${kcal(least)}. Možná se jen něco nezapsalo. Jestli ne, klidně si dopřej víc, jídla má být dost.`)];
   }
-  if (days === 0) return [h('p', { class: 'hint' }, 'Souhrn se ukáže, až bude některý den zapsaný celý, třeba oběd i večeře.')];
+  if (days === 0) return [h('p', { class: 'hint' }, 'Souhrn se ukáže, až bude některý den zapsaný celý, aspoň dvě hlavní jídla, třeba oběd i\u00a0večeře.')];
   const compare = ({ eaten, target, difference }, write, aim = 'cíl') => {
     if (Math.abs(difference) <= target * EVEN) return `${write(eaten)}, to je tak akorát`;
     return `${write(eaten)}, o ${write(Math.abs(difference))} ${difference > 0 ? 'víc' : 'míň'} než ${aim}`;
@@ -289,10 +289,12 @@ export async function overview({ session, signal }) {
           h('button', { type: 'button', class: 'again', onclick: () => write({ date, kg }) }, h('strong', {}, kilograms(kg)), h('small', {}, dayName(date, today))))))));
   };
 
+  /** Does the notice about too little food in the last days hold? */
+  const isLittle = () => known['last-7']?.week?.low_days > 0;
   /** What does not depend on the chosen days: over them and under them. */
   const drawRest = () => {
     const { summary, energy, patterns } = known;
-    fill(top, needProposal(energy, load), weekSummary(summary, onDiet()));
+    fill(top, needProposal(energy, load), weekSummary(summary, onDiet(), isLittle()));
     fill(end,
       needWords(energy),
       patterns && h('section', {}, h('h2', {}, 'Co se opakuje před potížemi'), patternWords(patterns)),
@@ -310,7 +312,7 @@ export async function overview({ session, signal }) {
       drawSwitcher();
       drawBody();
     }
-    const rest = JSON.stringify([known.summary, known.energy, known.patterns, isLosing(), onDiet()]);
+    const rest = JSON.stringify([known.summary, known.energy, known.patterns, isLosing(), onDiet(), isLittle()]);
     if (rest !== drawnRest) {
       drawnRest = rest;
       drawRest();

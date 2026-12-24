@@ -22,10 +22,11 @@ const lists = ({ meals, items, flags }) => [
 
 const stands = (patterns) => patterns.fat?.stands_out || lists(patterns).length > 0;
 
+/** Empty when there is nothing to compare: "0 z 0" says nothing. */
 function fatWords({ limit, over, within, average_before: before, average_others: others }) {
   return [
-    `Jídla nad ${grams(limit)} tuku byla před potížemi ${share(over)}, ostatní ${share(within)}.`,
-    before !== null && others !== null && `Před potížemi mělo jídlo v\u00a0průměru ${grams(before)} tuku, jinak ${grams(others)}.`,
+    over?.times > 0 && within?.times > 0 && `Jídla nad ${grams(limit)} tuku byla před potížemi ${share(over)}, ostatní ${share(within)}.`,
+    before != null && others != null && `Před potížemi mělo jídlo v\u00a0průměru ${grams(before)} tuku, jinak ${grams(others)}.`,
   ].filter(Boolean).join(' ');
 }
 
@@ -48,7 +49,7 @@ function alwaysWords({ always = null }) {
 export function patternWords(patterns, { numbers = false } = {}) {
   const { troubles, minimum, window_hours: hours, fat } = patterns;
   const always = alwaysWords(patterns);
-  const plain = numbers && fat && !fat.stands_out && h('p', {}, fatWords(fat));
+  const plain = numbers && fat && !fat.stands_out && fatWords(fat) && h('p', {}, fatWords(fat));
   if (!stands(patterns)) {
     return [
       always.length > 0 ? always.map((words) => h('p', {}, words)) : h('p', {}, 'Zatím nic nevyčnívá.'),
