@@ -65,6 +65,33 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - O8 „Odkud byl tuk“: za týden a měsíc jídla, která ho přinesla nejvíc.
 - O9 Bez odznaků, upoutávek a kroků navíc. Nová funkce nesmí prodloužit zápis jídla.
 
+## Štíhlá linie (L)
+
+Druhý cíl vedle tuku, zapíná se záměrem „zhubnout“. Tuk zůstává na obrazovce první.
+
+- L1 Tempo si člověk vybere: 0,25 nebo 0,5 kg týdně (výchozí 0,25), rychlejší aplikace nenabízí. Energie nikdy neklesne pod bezpečné minimum a tuk se kvůli hubnutí nesnižuje pod nejnižší rozumné množství.
+- L2 Váha jako trend: vyhlazená křivka a změna za týden, ne skok ze dne na den. Cílová váha a odhad, kdy na ni člověk dojde, jako rozmezí.
+- L3 Na obrazovce dne je hned pod tukem „zbývá X kcal“. „Můžu tohle?“ řekne i dopad na energii.
+- L4 Týdenní bilance: vydatnější den se posuzuje v rámci týdne, aplikace nekárá a nevyzývá k hladovění. Příliš málo jídla několik dní po sobě připomene.
+- L5 Dost bílkovin a vlákniny: při hubnutí vyšší cíl bílkovin podle váhy.
+- L6 „Co si dát“: z vlastních častých jídel ta, která se dnes vejdou do tuku i energie. Bez volání modelu.
+- L7 Skutečná potřeba energie: po třech týdnech zápisů a vážení aplikace navrhne upravený cíl podle toho, co se s váhou opravdu děje. Změnu potvrzuje člověk.
+- L8 Týdenní shrnutí: kolik dní se vešlo do tuku a energie, trend váhy, odkud byl tuk a jedna konkrétní výměna.
+- L9 Potíže po jídle: jedním klepnutím „nesedlo mi to“. Po čase je vidět, která jídla se opakují, a je to i v exportu pro lékaře.
+
+## Méně práce (M)
+
+- M1 „Moje jídlo“: jídlo z deníku si jde uložit a příště zapsat jedním klepnutím, i po částech („zbylo na zítra“). Kopie i na víc dní najednou.
+- M2 Pamatuje si opravy: opravené hodnoty stejného jídla nabídne příště server. Model nic navíc nedostává, každý rozbor zůstává samostatný.
+- M3 Oprava jednou větou („bylo to na másle, snědl jsem půl“) u zapsaného jídla, nepovinná.
+- M4 Podezřelá jídla k potížím (L9): co se opakuje, s počtem případů a bez tvrzení o diagnóze.
+- M5 Tisknutelná zpráva pro lékaře: tuk, váha a potíže za zvolené období.
+- M6 Připomínka: nejvýš jedna denně, vypnutá, dokud ji člověk nezapne, jen u ikony na ploše.
+- M7 Čárový kód ve stejném foťáku, hodnoty z Open Food Facts nebo z vlastních potravin.
+- M8 Volitelně nasycené tuky, cukry a sůl.
+
+Nechceme: odznaky a série, skóre člověka, půst, fotky a odhady postavy, chat s modelem nad historií, reklamy.
+
 ## Provoz (N)
 
 - N1 Co nejmenší spotřeba RAM, změřená; podle ní limit kontejneru.
@@ -78,5 +105,5 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 
 ## Další verze
 
-- 0.2: recepty ze surovin, hledání v Open Food Facts (data držet odděleně kvůli ODbL), čárové kódy.
-- 0.3: podrobnější statistiky. Pitný režim a aktivity jen když se ukáže, že chybí; s hlídáním tuku nesouvisí.
+- 0.2: štíhlá linie L6 až L9, méně práce M1 až M5, recepty ze surovin, hledání v Open Food Facts (data držet odděleně kvůli ODbL), čárové kódy.
+- 0.3: připomínka a nasycené tuky, cukry a sůl (M6, M8), podrobnější statistiky. Pitný režim a aktivity jen když se ukáže, že chybí; s hlídáním tuku nesouvisí.
