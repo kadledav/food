@@ -2,11 +2,11 @@
 """Fails if anything pinned in the repository was released less than --days
 (default 5) ago, is not pinned, or cannot be dated.
 
-Checked: crates of Cargo.lock (transitive ones included), the Rust release of
-rust-toolchain.toml, `FROM` and `COPY --from` images, apt packages and the
-Debian snapshot of the Dockerfile, and in .github/workflows every `uses:`
-(commit SHA with its tag), `runs-on:`, `image:` and `container:`; `image:` lines
-of deploy/*.yml.
+Checked: crates of Cargo.lock and npm packages of tests/web/package-lock.json
+(transitive ones included), the Rust release of rust-toolchain.toml, `FROM` and
+`COPY --from` images, apt packages and the Debian snapshot of the Dockerfile,
+and in .github/workflows every `uses:` (commit SHA with its tag), `runs-on:`,
+`image:` and `container:`; `image:` lines of deploy/*.yml.
 
 In `run:` steps and the Dockerfile it also recognizes the usual ways to install
 something (cargo, pip, npm, docker, podman, apt, curl and a few more), by simple
@@ -134,11 +134,16 @@ def image_date(name: str, digest: str) -> dt.datetime:
     if first == "gcr.io":
         info = json.loads(fetch(f"https://gcr.io/v2/{rest}/tags/list"))["manifest"][digest]
         return dt.datetime.fromtimestamp(int(info["timeUploadedMs"]) / 1000, dt.timezone.utc)
-    if "." in first:
+    headers = {"Accept": MANIFEST_TYPES, "User-Agent": "dep-age-check/1.0"}
+    if first == "mcr.microsoft.com":  # asks for no token
+        registry, repo = f"https://{first}", rest
+    elif "." in first:
         raise Unknown(f"registry {first} is not supported")
-    repo = name if "/" in name else f"library/{name}"
-    token = json.loads(fetch(
-        f"https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repo}:pull"))["token"]
+    else:
+        registry, repo = "https://registry-1.docker.io", name if "/" in name else f"library/{name}"
+        token = json.loads(fetch(
+            f"https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repo}:pull"))["token"]
+        headers["Authorization"] = f"Bearer {token}"
 
     def get(path: str) -> dict:
         class NoForward(urllib.request.HTTPRedirectHandler):
@@ -146,10 +151,7 @@ def image_date(name: str, digest: str) -> dt.datetime:
             def redirect_request(self, req, fp, code, msg, headers, newurl):
                 return urllib.request.Request(newurl, headers={"User-Agent": "dep-age-check/1.0"})
 
-        request = urllib.request.Request(
-            f"https://registry-1.docker.io/v2/{repo}/{path}",
-            headers={"Authorization": f"Bearer {token}", "Accept": MANIFEST_TYPES, "User-Agent": "dep-age-check/1.0"},
-        )
+        request = urllib.request.Request(f"{registry}/v2/{repo}/{path}", headers=headers)
         with urllib.request.build_opener(NoForward).open(request, timeout=60) as response:
             return json.loads(response.read())
 
@@ -275,6 +277,17 @@ def collect(problems: list[str]) -> dict[str, object]:
         elif source is not None or name != "food":
             problems.append(f"Cargo.lock: {name} {version} does not come from crates.io")
 
+    lock = json.loads((ROOT / "tests" / "web" / "package-lock.json").read_text())
+    for path, package in lock["packages"].items():
+        if not path:  # the folder itself
+            continue
+        name, version = path.rpartition("node_modules/")[2], package["version"]
+        if package.get("resolved", "").startswith(f"https://registry.npmjs.org/{name}/-/"):
+            pins[f"npm package {name} {version}"] = lambda n=name, v=version: npm_date(n, v)
+        else:
+            problems.append(f"package-lock.json: {name} {version} does not come from registry.npmjs.org")
+    playwright = lock["packages"]["node_modules/playwright-core"]["version"]
+
     rust = tomllib.loads((ROOT / "rust-toolchain.toml").read_text())["toolchain"]["channel"]
     if re.fullmatch(r"\d+\.\d+\.\d+", rust):
         pins[f"Rust {rust}"] = lambda: rust_date(rust)
@@ -334,6 +347,9 @@ def collect(problems: list[str]) -> dict[str, object]:
             line = "" if line.lstrip().startswith("#") else line
             for match in IMAGE_REF.finditer(line):
                 image(match)
+                # Another image would not have the browsers that the package looks for.
+                if match["name"] == "mcr.microsoft.com/playwright" and not match["tag"].startswith(f"v{playwright}-"):
+                    problems.append(f"{where}: {match['tag']} is not Playwright {playwright} of package-lock.json")
             if match := re.match(r"\s*(?:-\s+)?(?:image|container):\s+[\"']?([^\s\"'#]+)", line):
                 own = match[1].startswith((OWN_IMAGE, "${{"))
                 if not own and not IMAGE_REF.fullmatch(match[1]):

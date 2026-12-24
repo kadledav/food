@@ -9,3 +9,5 @@
 *.db-*
 .env
 /.claude/
+/tests/web/node_modules/
+/tests/web/output/
