@@ -2,6 +2,10 @@
 """Makes the list of basic foods from USDA FoodData Central.
 
     python3 -I tools/basic-foods/build.py SR_LEGACY.zip FOUNDATION.zip
+    python3 -I tools/basic-foods/build.py --flags
+
+The second one needs no files of USDA: it only puts the flags of the tables
+into the list that is there.
 
 `foods.txt` says which row a food is, `recipes.txt` what is counted from more
 rows, `plain-words.txt` which words may not lead to the leanest food of its
@@ -37,6 +41,9 @@ PROTEIN, FAT, CARBS, ALCOHOL, SATURATED = "1003", "1004", "1005", "1018", "1258"
 WITHOUT_FIBER = {"1", "4", "5", "7", "10", "13", "15", "17"}
 
 FLAGS = {"f": "fried", "m": "fatty_meat", "c": "cream", "a": "alcohol", "s": "spicy", "b": "bloating"}
+# In the tables and on the pages: somebody has looked and none of them applies.
+# An empty column says that it depends, so the person is asked.
+NONE_MARK, NONE = "-", "none"
 NUMBERS = ("kcal", "protein", "carbs", "fat", "fat_high", "saturated", "fiber")
 COLUMNS = ("name", "others", "grams", *NUMBERS, "flags", "kind", "rows", "weight", "usda", "source", "reason")
 
@@ -143,16 +150,25 @@ def checked(name, values, reason):
     return f"rozdíl jen {off:.1f} kcal"
 
 
+def flags_of(name, letters):
+    """The column `flags` of the list: names of them, NONE, or nothing when it is not clear."""
+    letters = [letter.strip() for letter in letters.split(",") if letter.strip()]
+    if letters == [NONE_MARK]:
+        return NONE
+    if unknown := [letter for letter in letters if letter not in FLAGS]:
+        raise Wrong(f"{name}: no flag {', '.join(unknown)}")
+    return " ".join(FLAGS[letter] for letter in letters)
+
+
 def food(name, others, grams, flags, values, **about):
     grams = int(grams)
     if not 1 <= grams <= 500:
         raise Wrong(f"{name}: a portion of {grams} g")
     if not 1 <= len(name) <= 100:
         raise Wrong(f"{name}: too long")
-    known = [FLAGS[flag.strip()] for flag in flags.split(",") if flag.strip()]
     others = [other.strip() for other in others.split(",") if other.strip()]
     rounded = {key: "" if value is None else round(value) if key == "kcal" else round(value, 1) for key, value in values.items()}
-    return {"name": name, "others": ", ".join(others), "grams": grams, **rounded, "flags": " ".join(known), **about}
+    return {"name": name, "others": ", ".join(others), "grams": grams, **rounded, "flags": flags_of(name, flags), **about}
 
 
 def of_plain_word(foods, word, name, leaner):
@@ -217,7 +233,7 @@ def for_pages(foods):
 
     def line(one):
         high = "" if one["fat_high"] == one["fat"] else one["fat_high"]
-        flags = "".join(letters[flag] for flag in one["flags"].split())
+        flags = NONE_MARK if one["flags"] == NONE else "".join(letters[flag] for flag in one["flags"].split())
         numbers = (one["grams"], one["kcal"], one["protein"], one["carbs"], one["fat"], high, one["fiber"])
         texts = (f"{number:g}" if number != "" else "" for number in numbers)
         return "|".join([one["name"], one["others"], *texts, flags, "o" if one["kind"] == "odhad" else ""])
@@ -228,16 +244,31 @@ def for_pages(foods):
     return (
         "// Made by tools/basic-foods/build.py, do not change by hand. Values of 100 g from\n"
         "// USDA FoodData Central (public domain, CC0); docs/zakladni-potraviny.md.\n"
-        "// name|other names|usual grams|kcal|protein|carbs|fat|upper fat if higher|fiber|flags|o for an estimate\n"
+        "// name|other names|usual grams|kcal|protein|carbs|fat|upper fat if higher|fiber|flags, - for none of them|o for an estimate\n"
         f"export const LIST = `{text}`;\n"
     )
 
 
+def with_new_flags():
+    """The foods of the list as it is, with the flags that the tables have now."""
+    flags = {parts[0]: parts[4] for parts in lines("foods.txt", 6)} | {parts[0]: parts[3] for parts in lines("recipes.txt", 7)}
+    with LIST.open(encoding="utf-8", newline="") as file:
+        foods = list(csv.DictReader(file, delimiter="\t", quoting=csv.QUOTE_NONE))
+    if [one["name"] for one in foods] != list(flags):
+        raise Wrong("The tables have other foods than the list, so the files of USDA are needed.")
+    for one in foods:
+        numbers = {key: float(one[key]) for key in ("grams", *NUMBERS) if one[key] != ""}
+        one |= {key: int(value) if key in ("grams", "kcal") else value for key, value in numbers.items()}
+        one["flags"] = flags_of(one["name"], flags[one["name"]])
+    return foods
+
+
 def main():
-    if len(sys.argv) != 1 + len(SOURCES):
+    is_only_flags = sys.argv[1:] == ["--flags"]
+    if not is_only_flags and len(sys.argv) != 1 + len(SOURCES):
         sys.exit(__doc__)
     try:
-        foods = basic_foods(usda(sys.argv[1:]))
+        foods = with_new_flags() if is_only_flags else basic_foods(usda(sys.argv[1:]))
         pages = for_pages(foods)
     except Wrong as wrong:
         sys.exit(f"Nothing was written:\n{wrong}")

@@ -27,7 +27,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - Z10 Ručně: vlastní potraviny (hodnoty na 100 g), naposledy použité, kopie dřívějšího jídla.
 - Z11 Záznam má den, čas a druh jídla. Ten se předvyplní podle hodiny, čas u fotky podle okamžiku odeslání.
 - Z12 Záznam nese vlastní kopii hodnot, pozdější změna potraviny historii nemění.
-- Z13 Základní potraviny: vestavěný seznam běžných potravin s hodnotami z USDA FoodData Central ([zakladni-potraviny.md](zakladni-potraviny.md)). Hledá se v něm bez diakritiky a s jakoukoli koncovkou, i bez signálu. Vlastní potraviny a výrobky jsou první, vlastní potravina stejného názvu má přednost. U jídla je vidět, odkud hodnoty jsou.
+- Z13 Základní potraviny: vestavěný seznam běžných potravin s hodnotami z USDA FoodData Central ([zakladni-potraviny.md](zakladni-potraviny.md)). Hledá se v něm bez diakritiky a s jakoukoli koncovkou, i bez signálu. Vlastní potraviny a výrobky jsou první, vlastní potravina stejného názvu má přednost. U jídla je vidět, odkud hodnoty jsou. Seznam u většiny z nich ví i to, jestli jsou smažené, tučné nebo smetanové, takže se na to nikdo neptá.
 
 ## Dotaz před jídlem (Q)
 

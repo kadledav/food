@@ -99,6 +99,45 @@ fn each_food_says_where_it_is_from() {
 }
 
 #[test]
+fn flags_are_known_only_where_they_are_clear() {
+    let foods = foods();
+    let flags_of = |name: &str| {
+        let found = foods.iter().find(|food| food["name"] == name);
+        found.unwrap_or_else(|| panic!("no {name}"))["flags"]
+    };
+    for clear in ["Jablko", "Rýže vařená", "Brambory vařené", "Rohlík"] {
+        assert_eq!(flags_of(clear), "none", "{clear}");
+    }
+    for fried in ["Hranolky smažené", "Smažená rýže bez masa"] {
+        assert_eq!(flags_of(fried), "fried", "{fried}");
+    }
+    // It depends on the pan, or on the person.
+    for unclear in ["Vejce sázené", "Hovězí guláš", "Česnek", "Losos pečený"] {
+        assert_eq!(flags_of(unclear), "", "{unclear}");
+    }
+    for food in &foods {
+        if food["name"].to_lowercase().contains("smažen") {
+            assert!(food["flags"].contains("fried"), "{}", food["name"]);
+        }
+    }
+}
+
+/// The letters by which the pages know the flags.
+fn letters(flags: &str) -> String {
+    let letter = |flag| match flag {
+        "none" => '-',
+        "fried" => 'f',
+        "fatty_meat" => 'm',
+        "cream" => 'c',
+        "alcohol" => 'a',
+        "spicy" => 's',
+        "bloating" => 'b',
+        other => panic!("{other}"),
+    };
+    flags.split_whitespace().map(letter).collect()
+}
+
+#[test]
 fn the_pages_have_the_same_values() {
     let (_, list) = PAGES.split_once('`').expect("the list");
     let (list, _) = list.split_once('`').expect("its end");
@@ -127,6 +166,7 @@ fn the_pages_have_the_same_values() {
                 "{line}: {column}"
             );
         }
+        assert_eq!(cells[9], letters(food["flags"]), "{line}");
         assert_eq!(cells[10] == "o", food["kind"] == "odhad", "{line}");
     }
 }

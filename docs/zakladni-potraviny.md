@@ -30,6 +30,7 @@ v aplikaci a rukou se nemění.
 - **Sacharidy jsou bez vlákniny**, jako na zdejších obalech. USDA je uvádí i s ní, skript ji odečítá.
 - **Energie** je z USDA. Když nesedí na 15 % s výpočtem (bílkoviny a sacharidy 4, tuky 9, vláknina 2, alkohol 7 kcal na gram) a rozdíl je přes 5 kcal, musí mít řádek důvod: alkohol, kyselina, koření, energie vlákniny.
 - **Odhad**: jídla z `recipes.txt` (guláš, knedlík, český chléb, polotučný tvaroh) jsou jen spočítaná a aplikace to u nich píše. Každý vaří jinak, proto má tuk i horní odhad o čtvrtinu vyšší; pouhé směsi (mléko 1,5 %) ho nemají.
+- **Příznaky** (smažené, tučné maso, smetana…) jsou jisté jen tam, kde je napsal člověk do tabulek. `-` znamená „podíval se, nic z toho v tom není“ (jablko, rýže, vařené brambory). Prázdné znamená, že záleží na úpravě nebo na člověku (sázené vejce, guláš, česnek, losos): aplikace se pak zeptá. Jídlo ze samých jistých potravin se na nic neptá, jedna nejistá stačí, aby se nevědělo. Kdo potravinu přejmenuje nebo jí přepíše hodnoty, o té už se neví nic.
 - **Obyčejné slovo nevede k nejlibovější potravině.** Kdo napíše „tvaroh“, „mleté maso“, „uzené“ nebo „ryba“, nesmí dostat tu s nejmenším tukem, jinak by o tuku navíc nevěděl. Když není jisté, co se u nás pod slovem myslí, vede k té obvyklé tučnější, nebo k žádné. Libová má v názvu „libové“, „light“ nebo „bez kůže“. Slova hlídá `plain-words.txt`: skript skončí chybou, když slovo vede jinam nebo k potravině, která nemá víc tuku než libovější vedle ní. U druhů, které se tukem liší o desetiny gramu (šunka, zelenina, treska), se nehlídá nic.
 - **Co se u nás liší, je vynechané**: tlačenka, jitrnice, tavený sýr, eidam 30 %, žervé, pomazánkové máslo, brynza, tvarůžky, uzený losos, kuřecí paštika, treska v majonéze, zavináč, škvarky (USDA má jen vepřové kůže), langoš, nealkoholické a silné pivo, ovesný nápoj, sladkokyselé okurky. Lepší je hodnota z obalu.
 - Nejbližší, ne stejné: špekáček je klobáska knackwurst, koleno je pečená přední noha s tukem. Uzená makrela je odhad ze syrové, která uzením ztratí vodu.
@@ -47,6 +48,12 @@ Stáhnout do prázdné složky mimo repozitář (klíč ani účet není potřeb
 python3 -I tools/basic-foods/build.py SR_LEGACY.zip FOUNDATION.zip
 cargo test --test basic_foods
 cargo build && node tests/web/run.mjs --only basic-foods
+```
+
+Když se mění jen příznaky, soubory USDA nejsou potřeba:
+
+```sh
+python3 -I tools/basic-foods/build.py --flags
 ```
 
 Skript bere jen tahle vydání (kontroluje SHA-256). Na novější se přechází, až když je

@@ -7,7 +7,7 @@ import * as api from '../api.js';
 import * as diary from '../diary.js';
 import { confirmed, fill, h, notice, onLeaving } from '../dom.js';
 import { asStored, rewrite } from '../eating.js';
-import { flagsField } from '../flags.js';
+import { flagsField, flagsOfAll } from '../flags.js';
 import { field, form } from '../form.js';
 import { kcal, named, now, onDay } from '../format.js';
 import { itemsField } from '../items.js';
@@ -65,6 +65,7 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
     isPartly: () => unknown.read().length > 0,
     offer: (item, settle) => remembered({ items: [item], proposals: [{ ...item.better, position: 0 }] }, 0, null, settle),
     redrawn: () => {
+      flags?.suggest(following());
       if (!cooked) return;
       if (items.isAnother()) cooked.forgetWeight();
       const words = potWords(items.parts(), cooked.portions(), unknown.read());
@@ -72,14 +73,18 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
       fill(about, words);
     },
   });
-  const state = () => JSON.stringify([title.value.trim(), flags?.read(), unknown.read(), cooked?.state()]);
+  /** The flags that follow from the food: what was said about it before, and what is known about what was added since. */
+  const following = () => (food.flags ? flagsOfAll([food.flags, ...items.flags({ added: true })]) : flagsOfAll(items.flags()));
+  /** What the person said; when that is nothing, the server lets them follow from the items, so that they are not taken for an answer. */
+  const flagsSaid = () => (flags?.isSaid() ? flags.read() : food.flags && following());
+  const state = () => JSON.stringify([title.value.trim(), flagsSaid(), unknown.read(), cooked?.state()]);
   const before = state();
   guard(async () => (!unsaved && !items.changed() && state() === before)
     || confirmed('Odejít bez uložení?', 'Změny ještě nejsou uložené.', 'Odejít', 'Zůstat'));
   const element = form({ button: 'Uložit', busy: 'Ukládám…', back: h('a', { class: 'button', href: back }, 'Zpět'), onsubmit: async () => {
     const consists = items.read();
     const address = await save({
-      title: title.value.trim() || items.names()[0], flags: flags ? flags.read() : food.flags, items: consists, unknown: unknown.read(), ...cooked?.read(),
+      title: title.value.trim() || items.names()[0], flags: flagsSaid(), items: consists, unknown: unknown.read(), ...cooked?.read(),
     });
     guard(null);
     location.replace(address);
@@ -95,7 +100,7 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
   return {
     choose: items.choose,
     put: items.put,
-    content: () => ({ title: title.value, flags: flags ? flags.read() : food.flags, items: items.state(), unknown: unknown.read(), ...cooked?.state() }),
+    content: () => ({ title: title.value, flags: flagsSaid(), items: items.state(), unknown: unknown.read(), ...cooked?.state() }),
     element: h('section', { class: 'plain-page' }, h('h1', {}, heading), intro, pot && about, element, end),
   };
 }

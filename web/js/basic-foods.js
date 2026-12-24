@@ -6,6 +6,8 @@ import { grams, inHundred, kcal } from './format.js';
 import { ofPortion } from './portion.js';
 import { plain, stem, wordsOf } from './words.js';
 
+/** What nobody has to be asked about: the list says that there is nothing of it. */
+const NONE = '-';
 const FLAGS = { f: 'fried', m: 'fatty_meat', c: 'cream', a: 'alcohol', s: 'spicy', b: 'bloating' };
 /** What a list of hits may have at most: nobody reads more. */
 const MOST = 20;
@@ -14,13 +16,16 @@ const SAME = { kcal: 1.1, protein: 0.11, carbs: 0.11, fat: 0.11, fat_high: 0.11,
 
 const written = (text) => text.trim().toLocaleLowerCase('cs').normalize('NFC');
 
+/** Flags from their letters, null when the list does not know them. */
+const flagsOf = (letters) => (letters === '' ? null : letters === NONE ? [] : [...letters].map((letter) => FLAGS[letter]));
+
 /** A line as tools/basic-foods/build.py writes it. */
 function read(line) {
   const [name, others, usual, ...rest] = line.split('|');
   const [energy, protein, carbs, fat, high, fiber] = rest.slice(0, 6).map(Number);
   const [flags, estimated] = rest.slice(6);
   return {
-    name, usual: Number(usual), flags: [...flags].map((letter) => FLAGS[letter]), isEstimate: estimated === 'o',
+    name, usual: Number(usual), flags: flagsOf(flags), isEstimate: estimated === 'o',
     values: { kcal: energy, protein, carbs, fat, fat_high: rest[4] === '' ? fat : high, fiber },
     names: [name, ...others.split(', ').filter(Boolean)].map((text) => {
       const words = wordsOf(text);

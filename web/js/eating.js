@@ -79,7 +79,7 @@ export async function eatAgain({ key, source, factor, food = null, flags, moment
  */
 export const asStored = ({ items, ...content }) => ({
   ...Object.fromEntries(Object.entries(content).filter(([, value]) => value !== null && value !== undefined)),
-  items: items.map(({ source, code, ...item }) => (item.food_id ? { name: ownFoods().find(({ id }) => id === item.food_id)?.name ?? '', grams: item.grams } : item)),
+  items: items.map(({ source, code, flags, ...item }) => (item.food_id ? { name: ownFoods().find(({ id }) => id === item.food_id)?.name ?? '', grams: item.grams } : item)),
 });
 
 /**

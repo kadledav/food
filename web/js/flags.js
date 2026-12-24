@@ -12,13 +12,22 @@ export const flagWordsOf = (flags) => (flags.length > 0 ? `Je v\u00a0tom ${liste
  * anything yet, which is not the same as "nothing". `changed` is called after
  * each tap; with `settled` what was said once can be changed, but not left open
  * again.
- * Returns {element, read, add}: `add` puts in the flags of a food that was added.
+ * Returns {element, read, isSaid, add, suggest}: `add` puts in the flags of a food
+ * that was added, `suggest` those that follow from the food, as long as the
+ * person has not tapped anything: that is what `isSaid` tells.
  */
+/** Flags of food made of `parts`, as the server counts them: when nothing is known about one, never "none". */
+export function flagsOfAll(parts) {
+  const all = [...new Set(parts.flatMap((flags) => flags ?? []))];
+  return all.length > 0 || (parts.length > 0 && parts.every(Boolean)) ? all : null;
+}
+
 export function flagsField(chosen, { changed = () => {}, settled = false } = {}) {
   let state = chosen && new Set(chosen);
+  let isSaid = false;
   const element = h('div', { class: 'choices', role: 'group', 'aria-label': 'Co v tom je' });
   const button = (name, label, pressed, press) => h('button', {
-    type: 'button', class: 'chip', 'aria-pressed': String(pressed), 'data-focus': `flag-${name}`, onclick: () => { press(); draw(); changed(); },
+    type: 'button', class: 'chip', 'aria-pressed': String(pressed), 'data-focus': `flag-${name}`, onclick: () => { isSaid = true; press(); draw(); changed(); },
   }, label);
   const none = () => button('none', 'nic z toho', state?.size === 0, () => { state = state?.size === 0 && !(settled && chosen) ? null : new Set(); });
   const draw = () => fill(element,
@@ -31,6 +40,12 @@ export function flagsField(chosen, { changed = () => {}, settled = false } = {})
   return {
     element,
     read: () => state && [...state],
+    isSaid: () => isSaid,
+    suggest: (flags) => {
+      if (isSaid || String(flags) === String(state && [...state])) return;
+      state = flags && new Set(flags);
+      draw();
+    },
     add: (flags) => {
       if (!flags?.length) return;
       state = new Set([...(state ?? []), ...flags]);
