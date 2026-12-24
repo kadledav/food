@@ -14,11 +14,11 @@ const USUAL = [2, 3, 4, 5, 6];
  * `weighing` is the field that nobody has to fill in, for a place further down.
  */
 export function potField({ portions, cooked_grams: cooked }, { changed, isRead = false }) {
-  const count = amount('pot-portions', portions, { maxlength: 3, inputmode: 'numeric' });
-  const weight = amount('pot-grams', cooked);
+  const count = amount('pot-portions', portions, { unit: 'portions', maxlength: 3, inputmode: 'numeric' });
+  const weight = amount('pot-grams', cooked, { unit: 'g' });
   const buttons = USUAL.map((size) => h('button', { type: 'button', onclick: () => { count.value = String(size); draw(); changed(); } }, String(size)));
   const read = () => {
-    const value = numberOf(count.value);
+    const value = numberOf(count);
     return Number.isInteger(value) && value > 0 ? value : null;
   };
   const draw = () => buttons.forEach((button, index) => button.setAttribute('aria-pressed', String(USUAL[index] === read())));
@@ -44,7 +44,7 @@ export function potField({ portions, cooked_grams: cooked }, { changed, isRead =
       weight.value = '';
       weight.placeholder = 'zvaž znovu';
     },
-    state: () => ({ portions: read(), cooked_grams: numberOf(weight.value) > 0 ? numberOf(weight.value) : null }),
+    state: () => ({ portions: read(), cooked_grams: numberOf(weight) > 0 ? numberOf(weight) : null }),
     /** As the server takes it; throws an ApiError when something is missing. */
     read: () => {
       if (read() === null) {
@@ -53,7 +53,7 @@ export function potField({ portions, cooked_grams: cooked }, { changed, isRead =
         else count.focus();
         throw new ApiError('Napiš, na kolik porcí to je. Stačí odhad.', 422);
       }
-      const heavy = numberOf(weight.value);
+      const heavy = numberOf(weight);
       if (weight.value.trim() !== '' && !(heavy > 0)) {
         weight.focus();
         throw new ApiError('Kolik váží hotové jídlo, zadej jako číslo, nebo to nech prázdné.', 422);

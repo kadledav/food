@@ -85,14 +85,14 @@ export async function goal({ guard }) {
   let stored = await loadPerson();
   const { profile } = stored;
   const lone = (id, value, more) => amount(id, value ?? NaN, more);
-  const height = lone('height', profile.height_cm);
+  const height = lone('height', profile.height_cm, { unit: 'cm' });
   const born = lone('born', profile.birth_year, { inputmode: 'numeric', maxlength: 4, placeholder: 'třeba 1985' });
-  const weight = stored.weight_kg === null ? lone('goal-weight', null) : null;
-  const wished = lone('wished', profile.target_weight_kg);
+  const weight = stored.weight_kg === null ? lone('goal-weight', null, { unit: 'kg' }) : null;
+  const wished = lone('wished', profile.target_weight_kg, { unit: 'kg' });
   const activity = select('activity', ACTIVITIES, profile.activity);
   const sex = choice('sex', 'Pohlaví pro výpočet', SEXES, profile.sex);
   const pace = choice('pace', 'Jak rychle', PACES, String(profile.pace ?? 0.25));
-  const manual = Object.fromEntries(VALUES.map(([name]) => [name, lone(`manual-${name}`, profile.manual[name])]));
+  const manual = Object.fromEntries(VALUES.map(([name]) => [name, lone(`manual-${name}`, profile.manual[name], { unit: name === 'kcal' ? 'kcal' : 'g' })]));
 
   const paceBox = h('div', { class: 'part' }, pace.element,
     h('p', { class: 'hint' }, 'Pomalé tempo se dá vydržet a jídla při něm zůstane dost. Rychlejší aplikace nenabízí.'));
@@ -138,7 +138,7 @@ export async function goal({ guard }) {
 
   const asNumber = (input, words) => {
     if (input.value.trim() === '') return null;
-    const value = numberOf(input.value);
+    const value = numberOf(input);
     if (Number.isFinite(value)) return value;
     throw Object.assign(new ApiError(words, 422), { input });
   };

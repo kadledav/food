@@ -17,7 +17,7 @@ export const { unsent: unsentWaists, drop: dropWaist, againWords, resend: resend
 /** Resolves to true when something changed. `stored` {date, cm} is one to correct; the server does not have it when `isRefused`. */
 export const askWaist = (stored = null, isRefused = false) => askNumber({
   stored,
-  input: amount('waist', stored?.cm, { required: true, autofocus: true, placeholder: 'třeba 82,5' }),
+  input: amount('waist', stored?.cm, { unit: 'cm', required: true, autofocus: true, placeholder: 'třeba 82,5' }),
   words: {
     add: 'Zapsat pas', change: 'Opravit pas', label: 'Pas (cm)', stored: 'Pas je zapsaný.', waiting: 'Pas čeká v telefonu, odešle se sám.',
     deleted: 'Pas je smazaný.', going: 'Pas se smaže, až bude signál.',

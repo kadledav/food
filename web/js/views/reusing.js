@@ -128,10 +128,10 @@ export function reusing(shown, title, signal) {
   };
   const keep = () => sheet('Uložit mezi moje jídla', (close) => {
     const name = h('input', { id: 'own-title', maxlength: 100, required: true, autocomplete: 'off', value: title() });
-    const portions = amount('own-portions', 1, { maxlength: 3, inputmode: 'numeric' });
+    const portions = amount('own-portions', 1, { unit: 'portions', maxlength: 3, inputmode: 'numeric' });
     return [
       form({ button: 'Uložit', onsubmit: async () => {
-        const count = numberOf(portions.value);
+        const count = numberOf(portions);
         if (!Number.isInteger(count) || count < 1) throw new api.ApiError('Počet porcí zadej jako celé číslo.', 422);
         const id = await saveMeal(name.value.trim(), count);
         close();

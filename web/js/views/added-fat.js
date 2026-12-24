@@ -19,10 +19,10 @@ const gramsText = (grams) => `${number(grams)}\u00a0g`;
 async function askGrams(before) {
   let chosen = null;
   await sheet(NAME, (close) => {
-    const input = amount('fat-grams', before ?? NaN, { autofocus: true });
+    const input = amount('fat-grams', before ?? NaN, { unit: 'g', autofocus: true });
     return [
       form({ button: before === null ? 'Přidat' : 'Uložit', onsubmit: () => {
-        const written = numberOf(input.value);
+        const written = numberOf(input);
         if (!(written >= 1 && written <= MOST_GRAMS)) throw new ApiError(`Napiš 1 až ${gramsText(MOST_GRAMS)}.`, 422);
         chosen = written;
         close();
