@@ -16,7 +16,6 @@ const jobs = () =>
   page.evaluate(async () => (await (await import('/js/device.js')).storedJobs()).map(({ kind, state }) => ({ kind, state })));
 
 await test('a refused product: not counted, said, put right', async () => {
-  await wipe();
   await go('/');
   await button('Jinak').click();
   await button('Čárový kód').click();
@@ -40,7 +39,6 @@ await test('a refused product: not counted, said, put right', async () => {
   await sleep(900);
   await button('Zapsat').click();
   await until(async () => assert.equal((await entries())[0]?.items[0].grams, 30));
-  await wipe();
 });
 
 await test('a refused meal seen by the model: back to the form with the photo', async () => {
@@ -63,7 +61,6 @@ await test('a refused meal seen by the model: back to the form with the photo', 
   assert.ok(!/Nezapsalo/.test(await text('.day')));
   await formButton('Zapsat').click();
   await until(async () => assert.equal((await entries()).length, 1));
-  await wipe();
 });
 
 await test('a refused copy of a meal: the editor with its values, leaving keeps it', async () => {
@@ -111,7 +108,6 @@ await test('a refused copy of a meal: the editor with its values, leaving keeps 
       ['med', 10, 0],
     ],
   );
-  await wipe();
 });
 
 await test('a refused meal whose origin is gone, and Smazat', async () => {

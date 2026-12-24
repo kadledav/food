@@ -2,37 +2,20 @@
 
 import assert from 'node:assert/strict';
 
-import { codePhoto, moduleOf } from '../lib/barcode-pictures.mjs';
+import { slantedPhoto } from '../lib/barcode-pictures.mjs';
 import { sleep, until } from '../lib/time.mjs';
 import { BISCUITS, start, YOGURT } from '../lib/world.mjs';
 
-const {
-  page,
-  network,
-  test,
-  end,
-  entries,
-  wipe,
-  settled,
-  go,
-  button,
-  link,
-  text,
-  choosePhoto,
-  openProduct,
-  formButton,
-  throwAway,
-} = await start({ beforeEach: 'startOver' });
+const { page, network, test, end, entries, settled, go, button, link, text, choosePhoto, openProduct, formButton, throwAway } =
+  await start({ beforeEach: 'startOver' });
 
-const share = (part, options = {}) => codePhoto(BISCUITS, { module: moduleOf(part), angle: 3, ...options });
 const photograph = async (file, opener = 'Vyfotit') => {
   await go('/');
   await choosePhoto(file, opener);
 };
 
 await test('Vrátit after Zapsat výrobek: the form with its note, time and photo, also after a reload', async () => {
-  await wipe();
-  await photograph(share(0.2));
+  await photograph(slantedPhoto(BISCUITS, 0.2));
   await page.locator('#note').fill('s čajem');
   await button('Ukázat výrobek').click();
   await page.locator('.advice').waitFor();
@@ -61,8 +44,7 @@ await test('Vrátit after Zapsat výrobek: the form with its note, time and phot
 });
 
 await test('the same without a signal', async () => {
-  await wipe();
-  await photograph(share(0.45));
+  await photograph(slantedPhoto(BISCUITS, 0.45));
   await page.locator('.advice').waitFor();
   network.down = true;
   await button('Zapsat výrobek').click();
@@ -83,8 +65,7 @@ await test('the same without a signal', async () => {
 });
 
 await test('undone while the answer of the server is lost', async () => {
-  await wipe();
-  await photograph(share(0.45));
+  await photograph(slantedPhoto(BISCUITS, 0.45));
   await page.locator('.advice').waitFor();
   network.rule('POST', /entries$/, 'lose', 1);
   await button('Zapsat výrobek').click();
@@ -96,8 +77,7 @@ await test('undone while the answer of the server is lost', async () => {
 });
 
 await test('a question: Vrátit gives the question back', async () => {
-  await wipe();
-  await photograph(share(0.45), 'Můžu tohle?');
+  await photograph(slantedPhoto(BISCUITS, 0.45), 'Můžu tohle?');
   await page.locator('.advice').waitFor();
   await button('Zapsat výrobek').click();
   await until(async () => assert.equal((await entries()).length, 1));
@@ -127,7 +107,6 @@ await test('without a photo Vrátit opens nothing and the bar has one row', asyn
 });
 
 await test('a newer meal replaces the way back of the older one', async () => {
-  await wipe();
   await openProduct(YOGURT);
   await button('Zapsat').click();
   await button(/Vrátit.*jogurt/).waitFor();
@@ -151,7 +130,6 @@ await test('a newer meal replaces the way back of the older one', async () => {
     assert.equal(l.length, 3);
     assert.ok(!l.some((e) => /sušenky/.test(e.items[0]?.name)));
   });
-  await wipe();
 });
 
 await end();

@@ -50,7 +50,6 @@ await test('Zapsat stays above the keyboard', async () => {
     await settled();
     await page.locator('#product-amount').tap();
     check(await keyboard(w === 320 ? 253 : 336));
-    if (w === 402);
     check(await keyboard(w === 320 ? 253 : 336, 60));
     await keyboard(0);
     const bar = await page.locator('.bar').boundingBox();

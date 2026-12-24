@@ -2,12 +2,10 @@
 
 import assert from 'node:assert/strict';
 
-import { codePhoto, moduleOf } from '../lib/barcode-pictures.mjs';
+import { codePhoto, moduleOf, slantedPhoto } from '../lib/barcode-pictures.mjs';
 import { BISCUITS, start } from '../lib/world.mjs';
 
 const { context, page, network, newPhone, test, end, settled, go, startOver, button, formButton, throwAway } = await start();
-
-const share = (part, options = {}) => codePhoto(BISCUITS, { module: moduleOf(part), angle: 3, ...options });
 
 for (const [w, h] of [
   [320, 568],
@@ -21,7 +19,7 @@ for (const [w, h] of [
     await go('/');
     const at = async (s) => {
       const [ch] = await Promise.all([page.waitForEvent('filechooser'), button('Vyfotit').click()]);
-      await ch.setFiles(share(s));
+      await ch.setFiles(slantedPhoto(BISCUITS, s));
     };
     await at(0.2);
     await page.getByText('Na fotce je čárový kód').waitFor();
@@ -67,14 +65,14 @@ await test('the place at 320 with large text, whatever the time says', async () 
             );
             if (s) s.textContent = s.textContent.replace(/\d+:\d+/, t);
           }, time);
-          await q.waitForTimeout(500);
+          await settled(q);
           const f = await q.locator('.capture .primary').boundingBox();
           await q.locator('.capture').getByRole('button', { name: 'Zahodit' }).click();
           await q.locator('dialog').last().getByRole('button', { name: 'Zahodit' }).click();
-          await q.waitForTimeout(300);
+          await settled(q);
           await pic(0.45);
           await q.locator('.advice').waitFor();
-          await q.waitForTimeout(300);
+          await settled(q);
           const o = await button('Rozebrat fotku', {}, q).boundingBox(),
             z = await button('Zapsat výrobek', {}, q).boundingBox();
           assert.ok(f.y + f.height <= h);

@@ -151,6 +151,11 @@ export async function start({
     await where.goto(`${network.url}/#${hash}`);
     await settled(where);
   };
+  /** The screen as after a start: only a new page forgets what was typed. */
+  const goAnew = async (hash) => {
+    await page.goto('about:blank');
+    await go(hash);
+  };
   /** The app opened from nothing, on today. */
   const fresh = async (where = page) => {
     await where.goto('about:blank');
@@ -360,7 +365,7 @@ export async function start({
   return {
     browser, context, page, network, newPhone, test, end,
     api, entries, troubles, questions, addEntry, addMeal, addPhotoEntry, analysed, addQuestion, answered, askedAbout, changeProfile, wipe, photo, asJpeg,
-    settled, go, fresh, startOver, button, link, dialogButton, text, reads, isGone, noDialog, online, setHidden,
+    settled, go, goAnew, fresh, startOver, button, link, dialogButton, text, reads, isGone, noDialog, online, setHidden,
     choosePhoto, takePhoto, pickPhoto, typeCode, openProduct, openWords, ask, eat,
     formButton, throwAway, openEntry, backToDay, onAnotherPhone, logIn, logInFirstTime, logOut,
   };

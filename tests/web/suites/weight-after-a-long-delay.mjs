@@ -2,20 +2,14 @@
 
 import assert from 'node:assert/strict';
 
-import { day, sleep, until } from '../lib/time.mjs';
+import { sleep, until } from '../lib/time.mjs';
+import { weighing } from '../lib/weighing.mjs';
 import { start } from '../lib/world.mjs';
 
 const { page, network, test, end, api, go, button, dialogButton } = await start();
 
 const PUT = /\/weights\//;
-const kgs = async (offset = 0) => (await api('GET', `/weights?from=${day(offset)}&to=${day(offset)}`)).map(({ kg }) => kg).join();
-const weigh = async (kg) => {
-  await button('Zapsat váhu').click();
-  await page.locator('#weight').fill(kg);
-  await dialogButton('Uložit').click();
-};
-/** Until no weight waits in the phone. */
-const none = () => until(async () => assert.equal(await page.locator('.unsent-weight').count(), 0), 40_000);
+const { kgs, weigh, allSent } = weighing({ page, api, button, dialogButton });
 
 await test('a request that the network held after the phone gave it up: refused by the server', async () => {
   await go('/prehled');
@@ -25,7 +19,7 @@ await test('a request that the network held after the phone gave it up: refused 
   assert.equal(late.hits, 1);
   await weigh('76,9');
   await until(async () => assert.equal(await kgs(), '76.9'), 30000);
-  await none();
+  await allSent();
   await sleep(7000);
   assert.equal(await kgs(), '76.9');
   assert.equal(await page.locator('.unsent-weight').count(), 0);

@@ -100,7 +100,6 @@ await test('two codes in a photo of a meal: a line, then a choice', async () => 
   await settled();
   await button('8 590000 000022').click();
   await until(async () => assert.match(await text('.product h1'), /Máslové/));
-  await startOver();
 });
 
 await test('Zapsat just as the code is found: once, and the form stays closed', async () => {
@@ -133,8 +132,6 @@ await test('Zapsat just as the code is found: once, and the form stays closed', 
     await settled();
     assert.equal(await page.locator('.capture').count(), 0, `${at}: opened again`);
   }
-  await wipe();
-  await startOver();
 });
 
 await test('a photo from the gallery with a code keeps the offer of its time', async () => {
@@ -161,7 +158,6 @@ await test('a photo from the gallery with a code keeps the offer of its time', a
     return l[0];
   });
   assert.equal(e.time, '08:05');
-  await wipe();
 });
 
 await test('a product from a photo thrown away comes back with the photo', async () => {

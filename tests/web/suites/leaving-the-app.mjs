@@ -11,7 +11,6 @@ const {
   test,
   end,
   entries,
-  wipe,
   settled,
   go,
   fresh,
@@ -133,8 +132,6 @@ const fire = (n) =>
   }, n);
 
 await test('the store hangs while leaving, the page lives on, the meal is confirmed: it stays confirmed', async () => {
-  await wipe();
-  await fresh();
   await button('Jinak').click();
   await button('Napsat').first().click();
   await page.locator('#note').fill('večeře');
@@ -162,11 +159,9 @@ await test('the store hangs while leaving, the page lives on, the meal is confir
   await settled();
   assert.equal(await page.locator('#note').count(), 0);
   assert.equal((await entries()).length, 1);
-  await wipe();
 });
 
 await test('whatever happens later forgets the copy at once, also with a dead database', async () => {
-  await fresh();
   network.down = true;
   const r = await page.evaluate(async () => {
     const q = await import('/js/queue.js');
@@ -204,7 +199,6 @@ await test('whatever happens later forgets the copy at once, also with a dead da
 });
 
 await test('at the start a copy never wins over a newer job or one in another state', async () => {
-  await fresh();
   const r = await page.evaluate(async () => {
     const d = await import('/js/device.js');
     const out = {};
@@ -273,7 +267,6 @@ await test('a full phone: not said to be stored, and what helps', async () => {
   await button('Najít').click();
   await until(async () => assert.match(await text('.product'), /Kód je uložený/));
   network.down = false;
-  await startOver();
 });
 
 await end();

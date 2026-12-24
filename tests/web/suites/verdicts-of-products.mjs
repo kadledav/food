@@ -2,8 +2,9 @@
 
 import assert from 'node:assert/strict';
 
-import { codePhoto } from '../lib/barcode-pictures.mjs';
+import { codePhoto, moduleOf } from '../lib/barcode-pictures.mjs';
 import { day, sleep, until } from '../lib/time.mjs';
+import { twoHoursLater, VERDICT } from '../lib/verdicts.mjs';
 import { BISCUITS, item, start, YOGURT } from '../lib/world.mjs';
 
 const {
@@ -15,10 +16,8 @@ const {
   test,
   end,
   addEntry,
-  wipe,
   settled,
   go,
-  fresh,
   button,
   text,
   online,
@@ -27,33 +26,9 @@ const {
   ask,
 } = await start({ beforeEach: 'startOver' });
 
-/** What only a verdict says. */
-const NONE = /Tuk se vejde|Vejde se|V pohodě|Opatrně|zbude|Klidně|Radši ne|Můžeš|Do limitu/;
-/** Another page of the same person with a clock that can be moved: two hours pass, then there is no signal. */
-const later = async (prepare, check) => {
-  const phone = await newPhone({ storageState: await context.storageState() });
-  const q = await phone.newPage();
-  try {
-    await q.clock.install();
-    await q.goto(network.url);
-    await q.locator('.left').waitFor();
-    await q.clock.resume();
-    await prepare(q);
-    network.down = true;
-    await setHidden(true, q);
-    await q.clock.fastForward('02:00:00');
-    await setHidden(false, q);
-    const at = await text('#screen', q);
-    await sleep(1500);
-    await check(q, at);
-  } finally {
-    network.down = false;
-    await phone.close();
-  }
-};
+const later = (prepare, check) => twoHoursLater({ context, network, newPhone, setHidden, text }, prepare, check);
 
 await test('a meal waiting here: the next product says no verdict, then it does', async () => {
-  await wipe();
   await addEntry(0, '00:01', 'late_snack', 'Ráno', [item('x', 100, 100, 1, 1, 2)]);
   network.down = true;
   const A = await typeCode(BISCUITS);
@@ -75,7 +50,7 @@ await test('a meal waiting here: the next product says no verdict, then it does'
   await page.locator('#product-amount').waitFor();
   await settled();
   const x = await text();
-  assert.ok(!NONE.test(x));
+  assert.ok(!VERDICT.test(x));
   assert.match(x, /přijde se signálem/);
   assert.match(x, /5 g tuku/);
   network.down = false;
@@ -85,11 +60,9 @@ await test('a meal waiting here: the next product says no verdict, then it does'
   await button('Zahodit')
     .click()
     .catch(() => {});
-  await wipe();
 });
 
 await test('a write that ends while the product is open: asked again', async () => {
-  await wipe();
   network.rule('POST', /entries$/, 'slow', 1, 2500);
   await typeCode(BISCUITS);
   await page.locator('.advice').waitFor();
@@ -100,13 +73,11 @@ await test('a write that ends while the product is open: asked again', async () 
   await page.locator('#product-amount').waitFor();
   await settled();
   const x = await text();
-  assert.ok(!NONE.test(x), x);
+  assert.ok(!VERDICT.test(x), x);
   await until(async () => assert.match(await text(), /Radši ne/));
-  await wipe();
 });
 
 await test('one deleted here without a signal: no verdict either', async () => {
-  await wipe();
   await typeCode(YOGURT);
   await page.locator('.advice').waitFor();
   await settled();
@@ -126,7 +97,7 @@ await test('one deleted here without a signal: no verdict either', async () => {
     },
     [1, day()],
   );
-  await until(async () => assert.ok(!NONE.test(await text())), 3000);
+  await until(async () => assert.ok(!VERDICT.test(await text())), 3000);
   await page.evaluate(async () => {
     const q = await import('/js/queue.js');
     for (const j of q.unsent('again')) await q.discard(j.key);
@@ -137,7 +108,6 @@ await test('one deleted here without a signal: no verdict either', async () => {
 });
 
 await test('a product left open for two hours without a signal', async () => {
-  await wipe();
   await later(
     async (q) => {
       await typeCode(YOGURT, q);
@@ -146,9 +116,9 @@ await test('a product left open for two hours without a signal', async () => {
       assert.match(await text('#screen', q), /Tuk se vejde/);
     },
     async (q, at) => {
-      assert.ok(!NONE.test(at));
+      assert.ok(!VERDICT.test(at));
       const x = await text('#screen', q);
-      assert.ok(!NONE.test(x));
+      assert.ok(!VERDICT.test(x));
       assert.match(x, /Naposledy posouzeno/);
       assert.match(x, /5 g tuku/);
       network.down = false;
@@ -181,7 +151,7 @@ await test('without any event the timer notices, with a signal it stays fresh', 
     await q.clock.runFor(31000);
     await q.clock.runFor(31000);
     await settled();
-    assert.ok(!NONE.test(await text('#screen', q)), await text('#screen', q));
+    assert.ok(!VERDICT.test(await text('#screen', q)), await text('#screen', q));
   } finally {
     network.clear();
     await x.close();
@@ -202,10 +172,8 @@ const askAnew = async (note, where = page) => {
 };
 
 await test('the limits were changed: no screen says the old verdict', async () => {
-  await wipe();
-  await fresh();
   const [ch] = await Promise.all([page.waitForEvent('filechooser'), button('Vyfotit').click()]);
-  await ch.setFiles(codePhoto(YOGURT, { module: (0.45 * 1200) / 95 }));
+  await ch.setFiles(codePhoto(YOGURT, { module: moduleOf(0.45) }));
   await page.waitForURL(/#\/kod\//);
   const u = page.url().split('#')[1];
   await until(async () => assert.match(await text('.advice'), /Tuk se vejde/));

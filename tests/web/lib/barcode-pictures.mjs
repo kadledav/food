@@ -132,6 +132,9 @@ const once = (key, make) => {
 export const codePhoto = (code, options = {}) => once(JSON.stringify([code, options]), () =>
   png(draw({ code, module: 5.6, angle: 6, sigma: 1, noise: 5, ...options }, 5)));
 
+/** A photo with the code a bit askew and as wide as this share of the photo. */
+export const slantedPhoto = (code, share, options = {}) => codePhoto(code, { module: moduleOf(share), angle: 3, ...options });
+
 /** A photo with two codes beside each other, each {code, share}. */
 export const twoCodesPhoto = (first, second) => once(JSON.stringify([first, second]), () => {
   const [a, b] = [first, second].map(({ code, share }, at) => draw({ code, module: moduleOf(share), angle: 3, sigma: 0.8, noise: 4 }, 5 + at));

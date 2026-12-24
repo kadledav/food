@@ -3,16 +3,12 @@
 import assert from 'node:assert/strict';
 
 import { day, untilTrue } from '../lib/time.mjs';
+import { weighing } from '../lib/weighing.mjs';
 import { start } from '../lib/world.mjs';
 
 const { page, network, test, end, api, settled, button, dialogButton, reads } = await start();
 
-const kgs = async (offset = 0) => (await api('GET', `/weights?from=${day(offset)}&to=${day(offset)}`)).map(({ kg }) => kg).join();
-const weigh = async (kg) => {
-  await button('Zapsat váhu').click();
-  await page.locator('#weight').fill(kg);
-  await dialogButton('Uložit').click();
-};
+const { kgs, weigh } = weighing({ page, api, button, dialogButton });
 
 await test('kept over a reload, sent once', async () => {
   await page.goto(network.url + '/#/prehled');

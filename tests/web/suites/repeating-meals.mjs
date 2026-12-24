@@ -18,6 +18,7 @@ const {
   addPhotoEntry,
   settled,
   go,
+  goAnew,
   fresh,
   startOver,
   button,
@@ -160,11 +161,6 @@ await test('offline: written later, once, portion before sending', async () => {
 
 await startOver();
 
-const goClean = async (hash) => {
-  await page.goto('about:blank');
-  await go(hash);
-};
-
 await test('Znovu says the portion without asking for the entries', async () => {
   const m = await addEntry(-1, '12:00', 'lunch', 'Rizoto', [item('rizoto', 300, 500, 20, 60, 10, 12)]);
   await addEntry(-1, '18:00', 'dinner', 'Polévka', [item('polévka', 300, 200, 8, 20, 5, 6)]);
@@ -180,7 +176,7 @@ await test('Znovu says the portion without asking for the entries', async () => 
     items: items.map((i) => ({ ...i, grams: 150, kcal: 250, protein: 10, carbs: 30, fat: 5, fat_high: 6 })),
   });
   network.seen = [];
-  await goClean('/znovu/' + day());
+  await goAnew('/znovu/' + day());
   await button(/Rizoto/).waitFor();
   await settled();
   const x = await text('.again-list');

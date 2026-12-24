@@ -3,19 +3,13 @@
 import assert from 'node:assert/strict';
 
 import { day, until } from '../lib/time.mjs';
+import { weighing } from '../lib/weighing.mjs';
 import { start } from '../lib/world.mjs';
 
 const { page, network, test, end, api, settled, go, button, link, dialogButton } = await start();
 
 const PUT = /\/weights\//;
-const kgs = async (offset = 0) => (await api('GET', `/weights?from=${day(offset)}&to=${day(offset)}`)).map(({ kg }) => kg).join();
-const weigh = async (kg) => {
-  await button('Zapsat váhu').click();
-  await page.locator('#weight').fill(kg);
-  await dialogButton('Uložit').click();
-};
-/** Until no weight waits in the phone. */
-const none = () => until(async () => assert.equal(await page.locator('.unsent-weight').count(), 0), 40_000);
+const { kgs, weigh, allSent } = weighing({ page, api, button, dialogButton });
 
 for (const d of [-4, -3, -2, -1]) await api('PUT', '/weights/' + day(d), { kg: 77.5 });
 
@@ -37,7 +31,7 @@ await test('an unusual one that waited: the day leads to it', async () => {
   });
   assert.ok(box.y > 0 && box.y < 500, box.y);
   await button('Zahodit').click();
-  await none();
+  await allSent();
   assert.equal(await kgs(), '');
   await go('/');
   assert.equal(await page.locator('.day-line').count(), 0);
@@ -59,7 +53,7 @@ await test('another device wrote meanwhile: asked, not overwritten; both answers
       await page.reload();
       await button('Ano, přepsat').click();
     } else await button('Zahodit').click();
-    await none();
+    await allSent();
     await until(async () => assert.equal(await kgs(), yes ? '77.1' : '76.9'));
   }
 });
@@ -81,7 +75,7 @@ await test('with a signal: asked at once, no question about what the person has 
   network.rule('PUT', PUT, 'lose', 1);
   await weigh('77,4');
   await page.getByRole('dialog').waitFor({ state: 'detached' });
-  await none();
+  await allSent();
   assert.equal(await kgs(), '77.4');
 });
 

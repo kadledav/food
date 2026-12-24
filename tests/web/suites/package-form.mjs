@@ -13,7 +13,6 @@ const {
   end,
   api,
   entries,
-  wipe,
   settled,
   go,
   fresh,
@@ -103,11 +102,9 @@ await test('after the photo of a table the day says what is left to do', async (
   await go('/');
   assert.ok(!/Zkontroluj/.test(await text('.day')));
   for (const f of await api('GET', '/foods')) await api('DELETE', '/foods/' + f.id);
-  await wipe();
 });
 
 await test('the same words before writing and after', async () => {
-  await wipe();
   await openProduct(YOGURT);
   assert.match(await text('.advice'), /^Tuk se vejde/);
   await button('Zapsat').click();
@@ -119,11 +116,9 @@ await test('the same words before writing and after', async () => {
   await page.locator('.meals .meal').first().click();
   await page.locator('.entry .verdict').first().waitFor();
   assert.match(await text('.entry .verdict'), /Tuk se vejde/);
-  await wipe();
 });
 
 await test('the rows on today', async () => {
-  await wipe();
   network.down = true;
   await typeCode(YOGURT);
   await go('/');
@@ -134,7 +129,6 @@ await test('the rows on today', async () => {
   await page.locator('.advice').waitFor();
   await button('Zapsat', { exact: true }).click();
   await until(async () => assert.match(await text('.day'), /Tuk se vejde, neví se, jestli je smažené, tučné nebo ostré/));
-  await wipe();
 });
 
 await end();

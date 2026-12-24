@@ -150,8 +150,6 @@ await test('time changed while it is being looked up: it holds', async () => {
 });
 
 await test('another amount gives up the judgement asked for before', async () => {
-  await wipe();
-  await fresh();
   await typeCode(YOGURT);
   await page.locator('.advice').waitFor();
   await settled();
@@ -185,7 +183,6 @@ await test('the chosen amount survives the way to the package form and a reload'
 });
 
 await test('nothing left of the day or the meal: no offer; g left: an offer', async () => {
-  await wipe();
   const now = new Date(),
     time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const eat = (fat, at, meal) =>
@@ -211,7 +208,6 @@ await test('nothing left of the day or the meal: no offer; g left: an offer', as
   await openProduct(YOGURT);
   assert.ok(!/Vejde se nejvýš|Vzít tolik/.test(await text('.product')));
   await link('Zpět').click();
-  await wipe();
 });
 
 await test('sentences', async () => {

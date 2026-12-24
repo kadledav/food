@@ -45,7 +45,6 @@ await test('prepared, nobody knows how much: the person types it, nothing is wri
   await typeCode('8590000000152');
   await page.locator('.doubts').waitFor();
   await settled();
-  const x = await text('.product');
   assert.equal(await page.getByLabel('Kolik toho bylo').inputValue(), '');
   assert.equal(await page.locator('.amounts button').count(), 0);
   await button('Zapsat').click();
@@ -69,9 +68,11 @@ await test('a doubt stands at the verdict', async () => {
   assert.equal(await page.locator('.doubts').count(), 1);
 });
 
-await test('values of a serving for 100 g: doubt, both numbers of the fat', async () => {
+await test('the same values for a serving and for 100 g: doubt, and still the fat of the 300 g', async () => {
   await typeCode('8590000000077');
   await page.locator('.doubts').waitFor();
+  assert.match(await text('.doubts'), /Porce i 100 g mají stejné hodnoty/);
+  assert.match(await text('.product'), /Opatrně[\s\S]*5 g tuku/);
 });
 
 await test('milk converted from kJ: the doubt is at the verdict, it can be written', async () => {

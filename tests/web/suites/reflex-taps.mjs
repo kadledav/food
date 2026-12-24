@@ -2,13 +2,12 @@
 
 import assert from 'node:assert/strict';
 
-import { codePhoto, moduleOf } from '../lib/barcode-pictures.mjs';
+import { codePhoto, slantedPhoto } from '../lib/barcode-pictures.mjs';
 import { sleep, until } from '../lib/time.mjs';
 import { BISCUITS, start } from '../lib/world.mjs';
 
 const { page, test, end, entries, wipe, settled, go, startOver, button, choosePhoto, formButton, throwAway } = await start();
 
-const share = (part, options = {}) => codePhoto(BISCUITS, { module: moduleOf(part), angle: 3, ...options });
 const photograph = async (file, opener = 'Vyfotit') => {
   await go('/');
   await choosePhoto(file, opener);
@@ -25,7 +24,7 @@ await test('where Zapsat of the photo form stands', async () => {
 });
 
 await test('a large code: the product, and the whole old place belongs to Rozebrat fotku', async () => {
-  await photograph(share(0.45));
+  await photograph(slantedPhoto(BISCUITS, 0.45));
   await page.locator('.advice').waitFor();
   const o = await button('Rozebrat fotku').boundingBox(),
     w = await button('Zapsat výrobek').boundingBox();
@@ -35,7 +34,7 @@ await test('a large code: the product, and the whole old place belongs to Rozebr
 });
 
 await test('a small code: only a line, and nothing moves under the finger', async () => {
-  await photograph(share(0.2));
+  await photograph(slantedPhoto(BISCUITS, 0.2));
   await page.locator('.capture img').waitFor();
   await page.getByText('Na fotce je čárový kód').waitFor();
   await settled();
@@ -64,7 +63,7 @@ for (const [name, s] of [
       ].filter((_, index) => index !== turn % 3);
       for (const [dx, dy] of places) {
         await wipe();
-        await photograph(share(s, name.includes('sl') ? { angle: 18 } : {}));
+        await photograph(slantedPhoto(BISCUITS, s, name.includes('sl') ? { angle: 18 } : {}));
         await sleep(at);
         const before = await page.evaluate(() =>
           document.querySelector('.capture') ? 'form' : document.querySelector('.product') ? 'product' : 'day',

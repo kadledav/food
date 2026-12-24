@@ -112,11 +112,9 @@ await test('a slip in the grams, put right later, changes no value either; saved
   assert.match(await sum(), /350 kcal, 10 g/);
   await go('/');
   if (await page.locator('dialog[open]').count()) await page.locator('dialog').last().getByRole('button').last().click();
-  await wipe();
 });
 
 await test('a refused copy of a deleted meal keeps all that is known', async () => {
-  await wipe();
   for (const [totals, known] of [
     [{ kcal: 320, protein: 12, carbs: 41, fat: 9, fat_high: 11, fiber: 6 }, true],
     [{ kcal: 320, fat_high: 11 }, false],
