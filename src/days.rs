@@ -9,6 +9,8 @@ use crate::store::DayValues;
 /// Of breakfast, lunch and dinner: with only one of them the rest was most
 /// likely not written, whatever snacks there are. Many people leave one out.
 const MAIN_MEALS_OF_WHOLE_DAY: u32 = 2;
+/// With fewer complete days a period says little.
+pub const ENOUGH: usize = 3;
 
 /// Today is not over: it would look like too little, whatever is written.
 pub fn last_finished(today: Date) -> Date {

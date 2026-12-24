@@ -21,6 +21,7 @@ mod http;
 mod lookup;
 mod meal;
 mod need;
+mod nourishment;
 mod nutrition;
 mod open_food_facts;
 mod overview;

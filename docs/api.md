@@ -756,6 +756,7 @@ draft is open again. A draft is deleted with its photo after 30 days, saved or n
 | `GET /weeks/{date}` | the balance of the last 7 days, see below |
 | `GET /statistics?from=&to=` | see below, at most 366 days |
 | `GET /summary?date=` | the last finished week, see below |
+| `GET /nourishment?from=&to=` | fiber, protein and regular meals, at most 366 days, see below |
 | `GET /suggestions?meal=` | what to eat now, see below |
 | `GET /report?from=&to=` | everything for a printed report, at most 92 days, see below |
 | `GET /recent` | `{items, meals}`, see below |
@@ -937,6 +938,52 @@ averages as incomplete.
   to 120 %), no troubles and, with the diet on, within the limit of a meal and its flags. When
   there is nothing for the fattest meal, it is about the next one. `null` when there is none. An offer, not a rule.
 
+### Fiber, protein and regular meals
+
+`GET /nourishment?from=&to=`: what there should be enough of, only numbers of whole days.
+
+```json
+{ "from": "2026-02-23", "to": "2026-03-01", "days": 6, "enough": true,
+  "fiber": { "average": 18.5, "target": 29, "maybe_missing": 2,
+             "sources": [{ "title": "Ovesná kaše", "fiber": 24, "count": 3, "entry": { "id": 12, "date": "2026-02-26" } }] },
+  "protein": { "average": 84, "target": 111 },
+  "breakfast": { "days": 4 },
+  "night": { "usual_hours": 12.5, "counted": 5, "over_12": 3 },
+  "pause": { "hours": 7.5, "date": "2026-02-25", "from": "12:10", "to": "19:40" },
+  "too_little": false,
+  "idea": { "meal_id": 5, "entry_id": 12, "title": "Ovesná kaše s malinami", "fiber": 9, "fat_high": 6 } }
+```
+
+- Everything is of the `days` complete ones (as in the last 7 days), so never of today. `enough`: at
+  least 3 of them. Without it `average`, `night`, `pause` and `idea` are `null`: say that
+  more whole days are needed, not that there is little of anything.
+- `target` is that of the profile, `null` without one: then say only the average.
+- **Unknown fiber is not zero.** The law does not ask for it on a package, so products come without it and it
+  is stored as 0. `maybe_missing` is how many different products from packages or among own foods have no
+  fiber although they have at least 5 g of carbohydrates in what was eaten, unless Open Food Facts says that
+  it really is zero. When it is not 0 the average is only the least there was: say "aspoň 19 g" and
+  why. What was written by hand without fiber looks the same as an estimate of zero and is not in this number.
+- `sources`: at most 5 titles with the most fiber, `entry` is the one with the most of it.
+- Meals here are entries over 50 kcal, so tea neither is a breakfast nor ends a night. `breakfast.days`: complete
+  days with a breakfast or a late one (`morning_snack`) written. Say "zapsaná": the others may only not be written.
+- `night`: hours from a dinner or a late snack to the first meal of the next day, only when that is a
+  breakfast (or a late one) and both days are complete. So neither a day without entries nor a
+  dinner or a breakfast that nobody wrote down makes a long night. A late snack until 4:00 belongs to
+  the evening before. `usual_hours` is the median of the `counted` nights, so that one journey over
+  time zones or the change of time does not move it; `null` with fewer than 3 nights. `over_12`: how
+  many were longer than 12 hours. It is a number, never a warning, and a long night is no success.
+- `pause`: the longest time between two meals of one day, only of days with all three main meals. `null` when there
+  is none. All these times are what is written: say "podle časů v zápisu".
+- `too_little`: a notice about too little food holds now (`low_days` of the last 7 days, `too_little` of the
+  last finished week) or held on a day of the period. Say nothing about the night then; `idea` is `null`.
+- `idea`: at most one, `null` when there is none. Only when fiber is under 80 % of the target on average, and
+  also on the days without anything `maybe_missing` (at least 3). From own meals and from what
+  was eaten at least twice in 90 days: at least 5 g of fiber, never before a trouble, nothing bloating,
+  unknown or incomplete, not what brought the most fat in the period. With the diet at most a half of the limit
+  of a meal by the upper estimate and no flags at all. The most fiber first, then less fat; the same
+  diary gives the same idea. Write it like a suggestion, with `meal_id` or `entry_id`. Next to it say to
+  add fiber slowly and to drink (sources in the requirements, L12).
+
 ### Report for a doctor
 
 `GET /report?from=&to=` has all of a printed page in one answer:
@@ -947,6 +994,7 @@ averages as incomplete.
   "limits": { "meal": 15, "day": 50 }, "target": {},
   "fat": { "limit": 50, "over": 9, "average": 44.5,
            "days": [{ "date": "2026-01-01", "fat": 38, "fat_high": 47, "kcal": 1750, "finished": true, "complete": true, "low": false }] },
+  "nourishment": {},
   "weight": { "points": [{ "date": "2026-01-01", "kg": 65.4, "trend": 64.91 }], "change": -1.8 },
   "troubles": [{ "id": 4, "entry_id": null, "date": "2026-02-03", "time": "21:00", "strength": 2, "hours": null, "note": "",
                  "meals": [{ "entry_id": 31, "date": "2026-02-03", "time": "18:30", "title": "Smažený sýr", "fat": 31, "fat_high": 38, "flags": ["fried"], "doubted": false, "incomplete": false }] }],
@@ -964,6 +1012,8 @@ averages as incomplete.
   end of the period. It is in the averages, but something is likely missing, so mark it as well:
   "Velmi málo energie, možná není zapsané všechno." `average` is
   `null` without one, `fat.limit` and `over` when there is nothing to compare with.
+- `nourishment` is that of `GET /nourishment` for the same period, without `too_little` and `idea`; its
+  `days` are always `diary.complete`.
 - `weight.change`: from the first trend of the period to the last one, `null` with fewer than two
   weights.
 - `troubles` from the earliest, at most 200 (`patterns.troubles` is the number of all), with the

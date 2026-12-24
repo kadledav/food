@@ -8,6 +8,7 @@ mod columns;
 mod corrections;
 mod drafts;
 mod entries;
+mod fiber;
 mod foods;
 mod keys;
 mod meals;

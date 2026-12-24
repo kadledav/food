@@ -237,6 +237,7 @@ pub fn router(
         .route("/days/{date}", get(diary::day))
         .route("/weeks/{date}", get(diary::week))
         .route("/statistics", get(diary::statistics))
+        .route("/nourishment", get(diary::nourishment))
         .route("/recent", get(diary::recent))
         .route("/export/{format}", get(diary::export))
         .route("/entries", post(entries::add))

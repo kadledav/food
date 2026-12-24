@@ -17,6 +17,7 @@ use crate::error::AppError;
 use crate::export::{Export, Format};
 use crate::habits::{self, Recent};
 use crate::meal::Meal;
+use crate::nourishment::{self, Advised};
 use crate::overview::{self, DayView, Statistics};
 use crate::report::{self, Report};
 use crate::suggestions::{self, Suggestions};
@@ -45,6 +46,22 @@ pub async fn statistics(
         me.account.id,
         period.from,
         period.to,
+        app.today(),
+    )?))
+}
+
+pub async fn nourishment(
+    State(app): Shared,
+    Extension(me): Me,
+    Query(period): Query<Period>,
+) -> Answer<Advised> {
+    let Period { from, to } = period.checked()?;
+    let store = app.store.lock()?;
+    Ok(Json(nourishment::nourishment(
+        &store,
+        me.account.id,
+        from,
+        to,
         app.today(),
     )?))
 }

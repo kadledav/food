@@ -78,6 +78,17 @@ Druhý cíl vedle tuku, zapíná se záměrem „zhubnout“. Tuk zůstává na 
 - L7 Skutečná potřeba energie: po třech týdnech zápisů a vážení aplikace navrhne upravený cíl podle toho, co se s váhou opravdu děje. Změnu potvrzuje člověk.
 - L8 Týdenní shrnutí: kolik dní se vešlo do tuku a energie, trend váhy, odkud byl tuk a jedna konkrétní výměna.
 - L9 Potíže po jídle: jedním klepnutím „nesedlo mi to“. Po čase je vidět, která jídla se opakují, a je to i v exportu pro lékaře.
+- L10 Přehled ukáže za týden a měsíc průměr vlákniny a bílkovin proti cíli a jídla, která vlákniny přinesla nejvíc. Počítají se jen celé zapsané dny. Když některý výrobek vlákninu neuvádí, průměr je „aspoň“ a aplikace řekne proč.
+- L11 Vedle toho pravidelnost: kolik dní mělo zapsanou snídani, obvyklá délka noci bez jídla a nejdelší pauza přes den. Jen čísla, bez známek a bez řady dní za sebou. Co není zapsané, není hladovění: noc se počítá jen mezi zapsanou večeří a snídaní, pauza jen ve dnech se třemi hlavními jídly.
+- L12 Nejvýš jeden nápad, kde vlákninu přidat, vždy z vlastních jídel, která se vejdou do limitu tuku. Nikdy jídlo, po kterém bylo zle, nadýmavé, nebo s neznámými příznaky. Nikdy zároveň s upozorněním na málo jídla. U nápadu stojí, že se má vláknina přidávat postupně a pít k ní.
+- L13 Vláknina a pravidelnost jsou i ve zprávě pro lékaře. Na dnešku nic nepřibývá a nic neupozorňuje.
+- L14 U silných potíží („hodně“) stojí hned stejná klidná věta, kdy nečekat a volat lékaře, s čísly 155 a 112, na která jde klepnout. Funguje i bez signálu, zápis nezdrží, není to okno a aplikace sama nic nevyhodnocuje.
+
+Zdroje k L10 až L14 (čteno 24. 12. 2026), aplikace z nich neodvozuje, co člověku je:
+
+- Vláknina: 25 g denně dospělým stačí (EFSA, <https://www.efsa.europa.eu/en/press/news/nda100326>), asi 30 g, přidávat postupně a hodně pít (britští dietologové, <https://www.bda.uk.com/resource/fibre.html>), víc vlákniny při žlučových kamenech (NIDDK, <https://www.niddk.nih.gov/health-information/digestive-diseases/gallstones/eating-diet-nutrition>).
+- Pravidelná jídla: nemocnice Cambridge, <https://www.cuh.nhs.uk/patient-information/dietary-advice-for-patients-with-gallstones/>.
+- Kdy nečekat: NHS, <https://www.nhs.uk/conditions/gallstones/symptoms/> (náhlá prudká bolest, bolest do zad se zvracením, horečka nebo zimnice, žlutá kůže nebo oči: záchranka či pohotovost; bolest přes 30 minut: rychle lékař), NIDDK, <https://www.niddk.nih.gov/health-information/digestive-diseases/gallstones/symptoms-causes> (hned k lékaři i s bolestí na několik hodin, zvracením a mírnou horečkou). Čísla: 155 záchranná služba, 112 tísňová linka (<https://hzscr.gov.cz/soubor/tisnova-linka-112-kdy-a-jakou-pomoc-privolat-pdf.aspx>).
 
 ## Méně práce (M)
 

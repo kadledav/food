@@ -9,6 +9,7 @@ use crate::days::{complete, is_complete, is_finished};
 use crate::diet::Limits;
 use crate::error::AppError;
 use crate::meal::Clock;
+use crate::nourishment::{self, Nourishment};
 use crate::nutrition::{Flags, Values, tenths};
 use crate::patterns::{Patterns, patterns};
 use crate::store::{Eaten, Store, Trouble};
@@ -33,6 +34,7 @@ pub struct Report {
     limits: Option<Limits>,
     target: Option<Target>,
     fat: Fat,
+    nourishment: Nourishment,
     weight: Weight,
     troubles: Vec<TroubleView>,
     patterns: Patterns,
@@ -213,6 +215,7 @@ pub fn report(
         limits: allowance.limits,
         target: allowance.target,
         fat,
+        nourishment: nourishment::numbers(store, user, from, to, today)?,
         weight: Weight {
             change: ends.map(|(first, last)| tenths(last.trend - first.trend)),
             points,
