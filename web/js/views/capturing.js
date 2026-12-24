@@ -2,7 +2,7 @@
 // question. The other ways are behind "Jinak".
 
 import { dayAddress, shownDay } from '../address.js';
-import { captureLabel, capturePhoto, captureText, finishDraft, pickPhoto } from '../capture.js';
+import { capturePhoto, captureText, finishDraft, pickPhoto } from '../capture.js';
 import { h, icon, sheet } from '../dom.js';
 import { now } from '../format.js';
 import { likely } from '../repertoire.js';
@@ -27,13 +27,12 @@ function follow(taken) {
 export const continueDraft = (analyses) => finishDraft(analyses).then(follow);
 
 /**
- * A photo instead of the scan on whose screen it was asked for: of the table of
- * values, `labelled` {code, unit} says of what, or of the meal itself. `done` is
- * called when it was handed over, then comes the day where it stands.
+ * A photo of the meal instead of the scan on whose screen it was asked for.
+ * `done` is called when it was handed over, then comes the day where it stands.
  */
-export async function photographInstead(date, labelled, done) {
+export async function photographInstead(date, done) {
   const file = await pickPhoto({ camera: true });
-  const taken = await (labelled ? captureLabel(file, { date, labelled }) : capturePhoto(file, { kind: 'meal', date, camera: true }));
+  const taken = await capturePhoto(file, { kind: 'meal', date, camera: true });
   if (!taken) return;
   await done();
   if (taken.kind === 'scan') follow(taken);

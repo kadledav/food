@@ -25,13 +25,19 @@ export async function eat({ key, question, dish, factor, moment }, sending) {
   return entry;
 }
 
-/** A product by its barcode; the server takes its own values, or `item` when it does not know the code any more. */
+/**
+ * A product by its barcode; the server takes its own values, or `item` when it
+ * does not know the code any more. What only this phone knew when it was
+ * written, an `own` one, has the values that the person has seen.
+ */
 const eatProduct = ({ key, item, flags, moment }, sending) => {
+  const { own, ...whole } = item;
   const { code, grams, source } = item;
   const write = (what) => api.addEntry({ key, ...moment, ...(flags && { flags }), items: [what] }, sending);
+  if (own) return write(whole);
   return write({ code, grams, source }).catch((problem) => {
     if (problem.status !== 422) throw problem;
-    return write(item);
+    return write(whole);
   });
 };
 

@@ -25,9 +25,8 @@ export function holds(there, sent, name = null) {
 
 /** Somebody else changed it: `stored` is how it is now, over which the next try may save. */
 export class Changed extends Conflict {
-  constructor(stored) {
-    super('Mezitím se to změnilo jinde. Když uložíš znovu, bude platit to, co je tady.', 409);
-    this.stored = stored;
+  constructor(stored, { message = 'Mezitím se to změnilo jinde. Když uložíš znovu, bude platit to, co je tady.', code = null } = {}) {
+    super(message, 409, code, stored);
   }
 }
 

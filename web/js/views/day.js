@@ -5,7 +5,8 @@ import { ApiError } from '../api.js';
 import * as diary from '../diary.js';
 import { energyLine, watched } from '../energy.js';
 import { holds, watchHolding } from '../holding.js';
-import { scanName, scans } from '../scans.js';
+import { answerOf, scanName, scans } from '../scans.js';
+import { followTables, tableState } from '../tables.js';
 import { announce, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
 import { backToForm, mendAddress } from '../mending.js';
@@ -15,7 +16,6 @@ import { isLosing, meetPerson } from '../person.js';
 import { portionName } from '../portion.js';
 import { nextOffer } from '../offering.js';
 import * as questions from '../questions.js';
-import { labelledAs } from '../labels.js';
 import { discard, MEAL_JOBS, onItsWay, queue, tryAgain, unsent } from '../queue.js';
 import { withJobs } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
@@ -65,14 +65,13 @@ export function day({ date, session, signal }) {
     const { day: present, left } = shown ? withJobs(shown, jobs) : { day: null, left: jobs };
     const elsewhere = date === today ? jobs.filter(({ kind, moment }) => kind !== 'takeback' && moment.date !== date) : [];
     const troubles = unsent('trouble').filter((job) => job.moment.date === date && (job.problem || job.slow));
-    const waiting = [...left.filter((job) => (job.kind === 'takeback' ? job.problem || job.slow : job.moment.date === date)), ...elsewhere, ...troubles];
+    const foods = date === today ? unsent('food').filter(({ state, barcode, problem: why, slow }) => state === 'refused' || ((why || slow) && !isShown(barcode, jobs))) : [];
+    const waiting = [...left.filter((job) => (job.kind === 'takeback' ? job.problem || job.slow : job.moment.date === date)), ...elsewhere, ...troubles, ...foods];
     // What each row says about its entry, also when it is only on its way.
     const entries = [...present?.entries ?? []].reverse().map((entry) => ({
       entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry),
-      // The code finds it only once its values are saved.
-      unsaved: Boolean(entry.label) && !diary.isWaiting(entry) && labelledAs(entry.id) !== null,
     }));
-    const shape = JSON.stringify([shown, entries.map(({ upset, unmarked, correction }) => [upset, unmarked, correction]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, isJudged }) => [key, state, why, slow, id, analysis, dishes, isJudged]), scanned().map(({ key, state, problem: why, slow, answer, typed }) => [key, state, why, slow, answer, typed !== null])]);
+    const shape = JSON.stringify([shown, entries.map(({ upset, unmarked, correction }) => [upset, unmarked, correction]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, isJudged }) => [key, state, why, slow, id, analysis, dishes, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null])]);
     if (shape === drawn) return;
     drawn = shape;
     fill(top,
@@ -84,8 +83,8 @@ export function day({ date, session, signal }) {
       problem && h('p', { class: 'stale', role: 'status' }, icon('missing'), h('span', {}, shown ? `${problem} Tohle je poslední známý stav.` : problem)),
       present && summary(present, { today: date === today, past: date < today }));
     drawStrip();
-    const queued = waiting.map(({ key, kind, state, slow, tried, code, what, note = what?.note, dish = what?.dish, title: again = what?.title, problem: why, moment = what?.moment, source = null }) => ({
-      key, kind, state, slow, tried, code, source: source?.item ? source : null, name: dish?.title ?? again ?? note, moment,
+    const queued = waiting.map(({ key, kind, state, slow, tried, code, what, note = what?.note, dish = what?.dish, title: again = what?.title, problem: why, moment = what?.moment, source = null, barcode }) => ({
+      key, kind, state, slow, tried, code, source: source?.item ? source : null, barcode, name: dish?.title ?? again ?? note, moment,
       problem: why ?? (state === 'waiting' && waiting.some((one) => one.kind === kind && one.state === 'sending') ? 'Čeká, až se odešle předchozí.' : null),
     })).reverse();
     const rows = queuedRows(queued);
@@ -104,7 +103,8 @@ export function day({ date, session, signal }) {
 
   /** What the server did not take goes back to where it came from. */
   const mend = async (job) => {
-    if (job.kind === 'trouble') await askTrouble(job.moment.date, null, unsent('trouble').find(({ key }) => key === job.key));
+    if (job.kind === 'food') location.hash = `#/obal/${job.key}`;
+    else if (job.kind === 'trouble') await askTrouble(job.moment.date, null, unsent('trouble').find(({ key }) => key === job.key));
     else if (job.kind !== 'meal') location.hash = mendAddress(job);
     else {
       await backToForm(job.key);
@@ -181,6 +181,7 @@ export function day({ date, session, signal }) {
     }
   };
 
+  let areTablesRead = true;
   const load = async () => {
     const at = Date.now();
     try {
@@ -192,6 +193,7 @@ export function day({ date, session, signal }) {
       const pending = questions.unseen().filter(questions.isWaiting).map(({ id }) => id);
       try {
         [shown] = await Promise.all([diary.loadDay(date, today), diary.loadLastDays(today), date === today && questions.loadUnseen()]);
+        areTablesRead = !await followTables();
       } finally {
         clearTimeout(slow);
       }
@@ -207,7 +209,7 @@ export function day({ date, session, signal }) {
       lookForOffer(at);
     }
     if (problem) return 'offline';
-    return shown.entries.some(diary.isWaiting) || (date === today && questions.unseen().some(questions.isWaiting)) ? 'waiting' : 'settled';
+    return !areTablesRead || shown.entries.some(diary.isWaiting) || (date === today && questions.unseen().some(questions.isWaiting)) ? 'waiting' : 'settled';
   };
   const refresh = refreshing(load, signal);
 
@@ -355,7 +357,7 @@ function groups(day, rows) {
 }
 
 /** The number at the side is what the day is about: fat, or energy without the diet. */
-function entryRow({ entry, limits, upset, unmarked, correction, unsaved }) {
+function entryRow({ entry, limits, upset, unmarked, correction }) {
   const { analysis } = entry;
   const waiting = diary.isWaiting(entry);
   const known = entry.items.length > 0;
@@ -368,7 +370,6 @@ function entryRow({ entry, limits, upset, unmarked, correction, unsaved }) {
       analysis?.state === 'failed' && status('missing', correctionState(entry) ? 'Oprava se nepovedla' : known ? 'Nový rozbor se nepovedl' : `Bez hodnot, čeká na tebe. ${analysis.failure.message}`),
       !waiting && entry.verdict && shortVerdict(entry),
       upset && (unmarked ? status('missing', 'Potíže se nezapsaly, otevři jídlo') : status('feeling', 'Nesedlo mi to')),
-      unsaved && status('missing', 'Zkontroluj hodnoty z obalu, pak ho příště poznám'),
       analysis?.question && !waiting && h('span', { class: 'meal-question' }, 'Jedna otázka na upřesnění')),
     h('span', { class: 'meal-side' },
       h('strong', {}, known ? (limits ? grams(entry.totals.fat_high, limits.meal) : kcal(entry.totals.kcal)) : '?',
@@ -376,17 +377,21 @@ function entryRow({ entry, limits, upset, unmarked, correction, unsaved }) {
       h('time', {}, clock(entry.time)))));
 }
 
-/** A meal that the server does not have yet. */
-function queuedRow({ key, kind, source, state, slow, tried, name, problem, code, moment }, today, mend) {
+/** Does a scan or one of the `jobs` say that this product waits? */
+const isShown = (barcode, jobs) => scans().some((scan) => scan.barcode === barcode) || jobs.some(({ source }) => source?.item?.code === barcode);
+
+/** A meal that the server does not have yet, or the values of a product. */
+function queuedRow({ key, kind, source, barcode, state, slow, tried, name, problem, code, moment }, today, mend) {
   const remove = async () => {
-    if (await confirmed(kind === 'trouble' ? 'Smazat potíže?' : 'Smazat jídlo?', tried && state !== 'refused' ? 'Možná už na server dorazilo, pak se smaže i tam.' : 'Ještě není na serveru, takže se nedá vrátit.', 'Smazat', 'Nechat')) await discard(key);
+    if (await confirmed(kind === 'trouble' ? 'Smazat potíže?' : kind === 'food' ? 'Smazat hodnoty z\u00a0obalu?' : 'Smazat jídlo?', tried && state !== 'refused' ? 'Možná už na server dorazilo, pak se smaže i tam.' : 'Ještě není na serveru, takže se nedá vrátit.', 'Smazat', 'Nechat')) await discard(key);
   };
   const back = kind === 'takeback';
   const present = state !== 'sending' ? (problem ?? 'Čeká na odeslání') : slow ? 'Odesílá se dlouho, asi je slabý signál' : 'Odesílá se';
   return h('li', { class: 'meal queued' },
-    unsentThumbnail(unsent(...MEAL_JOBS).find((job) => job.key === key) ?? { key }),
+    unsentThumbnail(unsent(...MEAL_JOBS).find((job) => job.key === key) ?? { key, barcode }),
     h('span', { class: 'meal-text' },
       h('strong', { class: 'meal-title' }, brief(name) || 'Jídlo z fotky'),
+      kind === 'food' && h('span', { class: 'dish-fat' }, 'Hodnoty z\u00a0obalu do vlastních potravin'),
       state === 'refused' ? status('avoid', problem) : status('sending', back ? 'Smaže se, až bude signál' : present),
       (state !== 'sending' || slow) && h('span', { class: 'actions' },
         // Sent once more as it is it would be refused again.
@@ -424,16 +429,21 @@ function askedRow({ id, key, state, problem, slow, note, small, analysis, dishes
 }
 
 /** A barcode that waits for a signal, or for the person to say how much of it. */
+/** What is said about the photo of its table. */
+const TABLE = { waiting: 'Fotka tabulky čeká na signál', reading: 'Čte se tabulka', failed: 'Tabulku se nepodařilo přečíst' };
 function scannedRow(job) {
-  const { key, state, problem, slow, answer, created, typed } = job;
+  const { key, state, problem, slow, created, typed } = job;
+  const answer = answerOf(job);
+  const table = tableState(job.barcode);
   // Whether it is all right depends on what is eaten until then, so that is not said here.
   return h('li', {}, h('a', { class: 'meal', href: `#/kod/${key}${typed ? '/obal' : ''}`, 'data-focus': `scan-${key}` },
     unsentThumbnail(job),
     h('span', { class: 'meal-text' },
       h('strong', { class: 'meal-title' }, scanName(job)),
-      state === 'refused' ? status('avoid', problem)
-        : state !== 'answered' ? status('sending', problem ? 'Čeká na signál, zjistí se samo' : slow ? 'Hledá se dlouho' : 'Hledá se')
-          : status('missing', typed ? 'Rozepsané hodnoty z obalu' : answer.message ?? 'Ještě nezapsané, vyber, kolik')),
+      table && table.state !== 'read' ? status(table.state === 'failed' ? 'missing' : 'sending', TABLE[table.state])
+        : state === 'refused' ? status('avoid', problem)
+        : !answer ? status('sending', problem ? 'Čeká na signál, zjistí se samo' : slow ? 'Hledá se dlouho' : 'Hledá se')
+          : status('missing', typed ? 'Rozepsané hodnoty z obalu' : answer.message ?? (answer.unchecked ? 'Tabulka je přečtená, zkontroluj ji' : 'Ještě nezapsané, vyber, kolik'))),
     h('span', { class: 'meal-side' }, h('time', {}, clock(momentOf(created).time)))));
 }
 
