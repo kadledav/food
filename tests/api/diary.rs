@@ -254,7 +254,7 @@ async fn what_is_eaten_often_comes_first() {
             .iter()
             .map(|one| (one[name].as_str().expect("a name"), &one["count"]))
             .collect();
-        let expected = [("chléb", 3), ("polévka", 1), ("rýže", 1), ("kaše", 0)];
+        let expected = [("chléb", 3), ("polévka", 1), ("rýže", 1), ("kaše", 1)];
         let expected = expected.map(|(name, count)| (name, json!(count)));
         assert_eq!(shown.len(), 4);
         for (shown, expected) in shown.iter().zip(&expected) {
@@ -270,7 +270,9 @@ async fn what_is_eaten_often_is_found_behind_newer_names() {
     let today = admin.get("/api/session").await.ok()["today"].clone();
     let today = today.as_str().expect("a date");
     let names = ["kaše", "kaše"].map(str::to_owned).into_iter();
-    let names = names.chain((0..35).map(|n| format!("novinka {n}")));
+    let new = |n: u8| ["novinka ", &"x".repeat(n.into()), "q"].concat();
+    // Numbers do not make another meal.
+    let names = names.chain((0..32).map(new));
     for (n, name) in names.enumerate() {
         let items = json!([item(&name, 100.0, 100.0, 1.0)]);
         write(&admin, &format!("behind-{n:03}"), today, "12:00", items).await;
@@ -283,8 +285,8 @@ async fn what_is_eaten_often_is_found_behind_newer_names() {
             (&shown[0][name], &shown[0]["count"]),
             (&json!("kaše"), &json!(2))
         );
-        assert_eq!(shown[1][name], "novinka 34");
-        assert_eq!(shown[29][name], "novinka 6");
+        assert_eq!(shown[1][name], new(31));
+        assert_eq!(shown[29][name], new(3));
     }
 }
 
@@ -447,6 +449,7 @@ async fn statistics_say_where_the_fat_came_from() {
     };
     eat(&admin, "2026-03-01", "sýr", 20.0).await;
     eat(&admin, "2026-03-05", "sýr", 25.5).await;
+    let fattest = 2;
     eat(&admin, "2026-03-02", "řízek", 40.0).await;
     for (name, fat) in [
         ("a", 5.0),
@@ -464,7 +467,8 @@ async fn statistics_say_where_the_fat_came_from() {
     assert_eq!(sources.as_array().map(Vec::len), Some(5));
     assert_eq!(
         sources[0],
-        json!({ "title": "sýr", "fat": 45.5, "fat_high": 45.5, "count": 2 })
+        json!({ "title": "sýr", "fat": 45.5, "fat_high": 45.5, "count": 2,
+                "entry": { "id": fattest, "date": "2026-03-05" } })
     );
     assert_eq!(sources[1]["title"], "řízek");
     assert_eq!(sources[4]["title"], "c");
@@ -587,7 +591,7 @@ async fn the_export_is_safe_and_whole() {
     let safe = "\"'=HYPERLINK(\"\"http://evil.example.com\"\";\"\"x\"\")\"";
     assert_eq!(
         lines[1],
-        format!("2026-03-01;08:00;Snídaně;{safe};{safe};60;150;1;1;1,5;1,5;0")
+        format!("2026-03-01;08:00;Snídaně;{safe};{safe};60;150;1;1;1,5;1,5;0;;;;")
     );
     assert!(
         lines[2..122]

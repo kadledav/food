@@ -95,7 +95,7 @@ follow the state.
 
 ```json
 { "state": "pending", "precise": false, "note": "dva rohlíky", "failure": null,
-  "question": null, "answer": null, "photo": { "id": 7, "version": "0a1b2c3d4e5f6071", "large": true } }
+  "question": null, "answer": null, "correction": null, "photo": { "id": 7, "version": "0a1b2c3d4e5f6071", "large": true } }
 ```
 
 | State | Meaning |
@@ -118,16 +118,27 @@ thumbnail is left and the analysis cannot be repeated.
 with a query). It is optional: the entry is valid without an answer.
 
 `POST /entries/{id}/analyse` and `POST /queries/{id}/analyse` with
-`{revision, precise?, answer?, note?}` run it again, always as one more analysis of
-the daily limit:
+`{revision, precise?, answer?, note?, correction?}` run it again, always as one more
+analysis of the daily limit:
 
 - `precise: true` uses the stronger model. Without `precise` it is the usual one, but
   an `answer` goes to the model that asked.
 - `answer` (at most 100 characters) to the question.
 - `note` replaces the old one, an empty one deletes it. Without it the old one stays.
+- `correction` (only of an entry, 1 to 200 characters, without `answer` and `note`): what is
+  wrong in one sentence, "bylo to na másle, snědl jsem půl". The model gets this sentence and
+  the present title, items and flags of the entry, no photo and no note, and changes only what
+  the sentence says. So it works for every entry with values: also by hand, for a copy, and
+  when the photo is gone. It never asks a question.
+
+`analysis.correction` is the sentence of the last run, `null` when that was not a correction.
+When a correction failed, the values are as before: offer the same sentence again. A new run
+**without** `correction` starts from the photo and the note and forgets all changes. An entry
+that got its `analysis` only by a correction has neither: `422` for such a run, do not offer it
+(`photo` is `null` and `note` is empty).
 
 `409` when it already runs. `422` with a message, and nothing changes, over the daily
-limit, when the large photo is gone, and for a query with a dish that is already in
+limit, when the large photo is gone (except for a correction), and for a query with a dish that is already in
 the diary (some `entry_id` is set): do not offer it then.
 
 ## Undo by key
@@ -136,7 +147,7 @@ the diary (some `entry_id` is set): do not offer it then.
 arrive and no id is known.
 
 - What the request made is deleted: the entry with its photo, all copies, the query (entries made
-  from it stay), the own meal. Then the key is used up: a later request with it gets the `409`
+  from it stay), the own meal, the trouble. Then the key is used up: a later request with it gets the `409`
   "Tohle už bylo smazané." and does nothing.
 - It works before the request arrives too, also when its upload is on the way or its analysis
   runs. Repeated, it is `204` again.
@@ -155,7 +166,7 @@ arrive and no id is known.
   "totals": { "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1 },
   "portion": 1, "flags": ["fried"], "confidence": "medium", "label": null,
   "verdict": { "level": "careful", "reason": "Smažené.", "causes": ["flags"], "portion": null, "meal_so_far": null },
-  "after": { "fat": 18.5, "kcal": 620 }, "analysis": null }
+  "after": { "fat": 18.5, "kcal": 620 }, "analysis": null, "trouble": null, "proposals": [] }
 ```
 
 - `meal`: `breakfast`, `morning_snack`, `lunch`, `afternoon_snack`, `dinner`, `late_snack`.
@@ -193,6 +204,8 @@ arrive and no id is known.
   all of `after` without items. Energy never changes a verdict.
 - `analysis` is `null` for an entry by hand or a copy.
 - `label: {name, per_100: Values}`: a product read from its package, waits for a decision.
+- `trouble`: the meal did not agree with the user, see [Troubles](#troubles-after-a-meal).
+- `proposals`: better values for estimated items, see [Remembered values](#remembered-values).
 
 | Request | Body | Answer |
 |---|---|---|
@@ -203,6 +216,8 @@ arrive and no id is known.
 | `POST /entries/{id}/copy` | `{key, date?, time?, meal?}` | the new `Entry` |
 | `POST /entries/{id}/copies` | `{key, dates, time?, meal?}` | the new `[Entry]` in the order of dates |
 | `POST /entries/{id}/skip-question` | `{revision}` | `Entry` |
+| `POST /entries/{id}/trouble` | `{strength?, hours?, note?}` | `Trouble`; marked already: the one there is, unchanged |
+| `POST /entries/{id}/proposal` | `{revision, position, apply}` | `Entry`, the item replaced or left, the proposal gone |
 | `POST /entries/{id}/label` | `{revision, save}` | `{food: Food or null, entry}`; saving replaces a food of the same name |
 
 `date` may be at the latest tomorrow of the server's day (the phone's time zone may be
@@ -228,6 +243,81 @@ from `time`, as with a new entry. Changing the
 title, portion, flags or items while the analysis
 is `pending` or `running` cancels it: what the user wrote wins. Changing only the
 date, time or meal does not (send the content as it was, also empty).
+
+### Remembered values
+
+When the user changes the values of an estimated item (not only how much of it there is), the
+server remembers them in 100 g under its name. When a later estimate has an item of the same
+or nearly the same name (without regard to case, accents, order of words and endings like
+rohlík/rohlíky) and noticeably different values, the entry has a proposal. Own foods are
+looked at first. Nothing is ever replaced silently and the model is told nothing.
+
+```json
+"proposals": [{ "position": 0, "source": "correction",
+                "item": { "name": "rýže", "grams": 180, "kcal": 210, "protein": 5, "carbs": 46, "fat": 0.5, "fat_high": 1, "fiber": 1 } }]
+```
+
+- `position` is the place in `items` (from 0), `item` what would be there: the same weight, other
+  values. `source`: `correction` or `food` (an own food, the item takes its name too).
+- `POST /entries/{id}/proposal` with `apply: true` puts it there, `false` refuses it. Changing
+  only the portion or other items keeps a proposal.
+
+| Request | Answer |
+|---|---|
+| `GET /corrections` | `[{id, name, per_100: Values}]` by name, at most 500; the oldest go first |
+| `DELETE /corrections/{id}` | `204`, not offered again; entries stay |
+
+## Troubles after a meal
+
+"Nesedlo mi to." Never sent to the model, never a diagnosis.
+
+```json
+{ "id": 4, "revision": 1, "entry_id": 12, "date": "2026-03-01", "time": "14:10",
+  "strength": 2, "hours": 2, "note": "tlak vpravo" }
+```
+
+- With `entry_id` it belongs to a meal, one to each at most, and is in its entry as `trouble`.
+  Without one (`null`) it only has a time and is in the day under `troubles`.
+- `strength`: 1 to 3 or `null`. `hours`: how long after the meal it came, 0 to 48 or `null`,
+  always `null` without a meal. `note`: at most 200 characters, may be empty.
+- `date` and `time`: when it came. With a meal it is the time of the meal plus `hours`, so it
+  moves with the entry.
+
+| Request | Body | Answer |
+|---|---|---|
+| `POST /entries/{id}/trouble` | `{strength?, hours?, note?}`, `{}` for one tap | `Trouble` |
+| `POST /troubles` | `{key, date?, time?, strength?, note?}` | `Trouble`; at most 20 a day |
+| `GET /troubles?from=&to=` | | `[Trouble]` of both kinds from the latest, at most 366 days |
+| `PUT /troubles/{id}` | `{revision, date?, time?, strength, hours, note}` | `Trouble`; `date` and `time` only without a meal, missing ones stay |
+| `DELETE /troubles/{id}` | | `204`, also to undo the tap |
+
+Marking does not change the `revision` of the entry. Deleting the entry deletes its trouble too:
+say so before. A copy of an entry has none.
+
+### What repeats before troubles
+
+`GET /troubles/patterns?from=&to=` (at most 366 days):
+
+```json
+{ "from": "2026-01-01", "to": "2026-03-01", "troubles": 5, "window_hours": 6, "minimum": 3,
+  "all": { "times": 160, "before": 9 },
+  "meals": [{ "name": "Smažený sýr", "times": 5, "before": 3, "others": { "times": 155, "before": 6 } }],
+  "items": [{ "name": "majonéza", "times": 6, "before": 4, "others": { "times": 154, "before": 5 } }],
+  "flags": [{ "flag": "fried", "times": 8, "before": 5, "others": { "times": 140, "before": 4 } }],
+  "fat": { "limit": 15, "over": { "times": 20, "before": 6 }, "within": { "times": 140, "before": 3 },
+           "average_before": 22.4, "average_others": 9.8 } }
+```
+
+- A meal is *before a trouble* when it was marked itself, or eaten at most `window_hours` before a
+  trouble without a meal. `times`: how often it was eaten, `before`: how many of these times
+  before a trouble. Say "3 z 5", and "ostatní jídla 6 ze 155" from `others`.
+- Listed is only what was before at least `minimum` different troubles and at least twice as
+  often (by share) as the other meals; at most 10 of each, from the highest share. With fewer
+  `troubles` than `minimum` all lists are empty and `fat` is `null`: say that more records are
+  needed.
+- `fat` compares meals by the upper estimate with the limit of a meal of the profile (also with
+  the diet off, then its usual value). The averages are in grams a meal, `null` without a meal.
+- It is a count, not a cause: other food of the same time gets into it as well. Say so.
 
 ## Queries
 
@@ -293,7 +383,7 @@ values: neither side changes the other later.
 
 | Request | Body | Answer |
 |---|---|---|
-| `GET /meals` | | `[Meal]` by title, at most 200 |
+| `GET /meals` | | `[Meal]` by title, at most 200, each with `kinds` as in `/recent` |
 | `POST /meals` | `{key, entry_id, title?}` | `Meal` with the items and flags the entry has now, and its title when `title` is missing or blank; `409` when the title exists |
 | `PUT /meals/{id}` | `{revision, title, flags, items}`, items as in an entry | `Meal`; to rename it send the rest as it was |
 | `DELETE /meals/{id}` | | `204`; entries made from it stay |
@@ -305,9 +395,12 @@ Portion 1 is the meal as it was saved. An entry without values cannot be saved (
 
 | Request | Answer |
 |---|---|
-| `GET /days/{date}` | `{date, target, totals, missing, diet, energy, meals, entries}`, entries in the order of time |
+| `GET /days/{date}` | `{date, target, totals, missing, diet, energy, meals, entries, troubles}`, entries in the order of time |
 | `GET /weeks/{date}` | the balance of the last 7 days, see below |
 | `GET /statistics?from=&to=` | see below, at most 366 days |
+| `GET /summary?date=` | the last finished week, see below |
+| `GET /suggestions?meal=` | what to eat now, see below |
+| `GET /report?from=&to=` | everything for a printed report, at most 92 days, see below |
 | `GET /recent` | `{items, meals}`, see below |
 | `GET /export/csv?from=&to=`, `GET /export/json?from=&to=` | a file to download, use a plain link |
 
@@ -328,6 +421,13 @@ This `verdict` compares only the fat of all of it with the limit of a meal: no f
 no limit of the day. It is `null` with the diet off and when no entry of that kind has
 values.
 
+`troubles` of a day are those without a meal; the others are in their entries.
+
+The exports have the troubles too: in JSON `trouble: {strength, hours, note}` or `null` in each
+entry and those without a meal in `troubles` at the end; in CSV in the four last columns ("Potíže" has
+"ano"), in every row of the entry like its title, and those without a meal in rows of their own at
+the end.
+
 **`missing`** is the number of entries without values (analysis waiting or failed).
 Their fat is not zero but unknown: with `missing` above 0 show the totals, `left` and
 averages as incomplete.
@@ -336,12 +436,14 @@ averages as incomplete.
 { "days": [{ "date": "2026-03-01", "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20, "missing": 1 }],
   "average": { "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20 },
   "missing": 1, "target": null, "fat_limit": 50,
-  "fat_sources": [{ "title": "Smažený sýr", "fat": 62, "fat_high": 75, "count": 2 }] }
+  "fat_sources": [{ "title": "Smažený sýr", "fat": 62, "fat_high": 75, "count": 2,
+                    "entry": { "id": 31, "date": "2026-03-01" } }] }
 ```
 
 - `days` has only days with an entry. A day whose entries are all without values has
   zeros and is not counted in `average` (`null` when no day has values).
-- `fat_sources`: up to five titles that brought the most fat (`fat`) in the period,
+- `fat_sources`: up to five titles that brought the most fat (`fat`) in the period, with the
+  `entry` that had the most of it,
   `count` is how many times. Empty when nothing had any fat.
 
 ### The last 7 days
@@ -370,14 +472,108 @@ averages as incomplete.
   keep the weight, never under 800. A target set by hand does not lower it; it is only used when
   the profile does not tell the need. `800` without both.
 
-`/recent` has 30 different items and meals: those eaten most often in the last 60 days
-first, and when there are fewer of them, older ones from the latest:
+### What to eat now
+
+`GET /suggestions`, with `?meal=dinner` for another kind of meal than the present time says:
+
+```json
+{ "meal": "dinner", "left": { "fat": 18.5, "kcal": 620 }, "missing": 0,
+  "suggestions": [
+    { "meal_id": 5, "entry_id": 12, "title": "Kuře s rýží", "totals": {}, "flags": [],
+      "verdict": { "level": "ok", "reason": "Nejvýš 8 g tuku.", "causes": [], "portion": null },
+      "after": { "fat": 10.5, "kcal": 185 },
+      "why": { "count": 4, "at_this_meal": 3, "last": "2026-02-26", "troubles": 0 } }],
+  "left_out": { "fat": 3, "energy": 1, "today": 2, "troubles": 1 } }
+```
+
+- At most 5, the best first, from own meals and from what was eaten at least twice in the last
+  90 days up to the last entry. Without the model, so the same question has the same answer.
+- Each fits the energy that is left (with a target) and, with the diet on, by the upper estimate
+  the rest of the fat of today and of that meal: `verdict.portion` is always `null` (see an entry,
+  also for food with next to no fat). Never what was eaten today.
+- Only what the user eats at that kind of meal (lunch and dinner count as one, all snacks too) or
+  an own meal that was not eaten in that time. No two have the same main item.
+- `meal_id`: write it with `POST /meals/{id}/eat`. When it is `null`, copy the entry:
+  `POST /entries/{entry_id}/copy`. `entry_id` is the last time, `null` for a meal never eaten.
+- `why` is what the order comes from: without troubles first, then by the verdict, not eaten
+  yesterday, usual at this very meal, often eaten. What was before a trouble half of the times
+  or more is left out.
+- `left_out`: how many were left out and why, for an empty list: "všechno běžné má víc tuku, než
+  dnes zbývá".
+
+### The last finished week
+
+`GET /summary`, with `?date=` as of an earlier day. Always from Monday to Sunday:
+
+```json
+{ "from": "2026-02-23", "to": "2026-03-01", "written": 7, "complete": 6, "enough": true,
+  "fat": { "limit": 50, "days": 4, "average": 47.5 },
+  "energy": { "target": 1800, "days": 5, "low": 0, "average": 1790 },
+  "weight": { "trend": 64.9, "per_week": -0.3 },
+  "fat_sources": [{ "title": "Smažený sýr", "fat": 31, "fat_high": 38, "count": 1,
+                    "entry": { "id": 31, "date": "2026-02-26" } }],
+  "change": { "fat": -4.5, "energy": -60 },
+  "swap": { "meal": "dinner", "from": { "entry_id": 31, "title": "Smažený sýr", "fat": 38, "kcal": 780 },
+            "to": { "entry_id": 12, "title": "Kuře s rýží", "fat": 8, "kcal": 535 }, "saves": 30 } }
+```
+
+- `written`: days with an entry, `complete`: days that count (as in the last 7 days). `days` are
+  complete days within: fat at most `limit`, energy at most 5 % over `target` and not far too
+  little (those are `low`). Say "4 z 6 zapsaných dní".
+- `fat` is the upper estimate against the limit of a day with the diet, else the likely fat
+  against the target. `average` is of the complete days. Both parts are `null` without a complete
+  day or without anything to compare with.
+- `enough`: at least 3 complete days. Without them say that there is little to tell; `change`
+  and `swap` are `null` then.
+- `weight`: the trend on the last weighing of the week, `null` without one; `per_week` as in the
+  trend.
+- `change`: the averages less those of the week before, `null` when that one has fewer than 3
+  complete days.
+- `swap`: the meal that brought the most fat and one of the same kind that the user ate in the
+  last 90 days, with at most 60 % of the fat, at least 5 g less, a similar amount of energy (half
+  to 120 %) and no troubles. `null` when there is none. An offer, not a rule.
+
+### Report for a doctor
+
+`GET /report?from=&to=` has all of a printed page in one answer:
+
+```json
+{ "from": "2026-01-01", "to": "2026-03-01",
+  "diary": { "days": 60, "written": 52, "complete": 47, "missing": 2 },
+  "limits": { "meal": 15, "day": 50 }, "target": {},
+  "fat": { "limit": 50, "over": 9, "average": 44.5,
+           "days": [{ "date": "2026-01-01", "fat": 38, "fat_high": 47, "kcal": 1750, "complete": true }] },
+  "weight": { "points": [{ "date": "2026-01-01", "kg": 65.4, "trend": 64.91 }], "change": -1.8 },
+  "troubles": [{ "id": 4, "entry_id": null, "date": "2026-02-03", "time": "21:00", "strength": 2, "hours": null, "note": "",
+                 "meals": [{ "entry_id": 31, "date": "2026-02-03", "time": "18:30", "title": "Smažený sýr", "fat": 31, "fat_high": 38, "flags": ["fried"] }] }],
+  "patterns": {},
+  "fattiest": [{ "entry_id": 31, "date": "2026-02-03", "time": "18:30", "title": "Smažený sýr", "fat": 31, "fat_high": 38, "flags": ["fried"], "trouble": false }] }
+```
+
+- `diary`: the days of the period, those with an entry, the complete ones and the entries without
+  values. Print it at the top: the rest is only as good as the diary.
+- `limits` are `null` with the diet off; `fat.limit`, `over` and `average` are then about the fat
+  of the target and the likely fat. `over` and `average` count complete days only. `average` is
+  `null` without one, `fat.limit` and `over` when there is nothing to compare with.
+- `weight.change`: from the first trend of the period to the last one, `null` with fewer than two
+  weights.
+- `troubles` from the earliest, at most 200 (`patterns.troubles` is the number of all), with the
+  marked meal or, without one, the meals of the 6 hours before (at most 10).
+- `patterns` as above for the same period. `fattiest`: 10 entries with the most fat.
+
+`/recent` has up to 30 different items and meals of the last 90 days up to the last entry, those
+eaten most often first:
 
 ```json
 { "items": [{ "name": "rýže", "grams": 180, "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1,
               "flags": [], "count": 4 }],
-  "meals": [{ "entry_id": 12, "date": "2026-03-01", "title": "Kuře s rýží", "kcal": 435, "count": 3 }] }
+  "meals": [{ "entry_id": 12, "date": "2026-03-01", "title": "Kuře s rýží", "kcal": 435, "fat_high": 8,
+              "photo": { "id": 7, "version": "0a1b2c3d4e5f6071", "large": false }, "count": 3,
+              "kinds": { "lunch": 2, "dinner": 1 } }] }
 ```
+
+Meals of nearly the same title ("rohlík", "2 rohlíky") are one, as it was the last time; `photo` is
+`null` when that entry has none. `kinds`: how many times it was eaten at which kind of meal.
 
 An item can be put into `items` of a new entry as it is, with its `flags`. A meal is
 written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
@@ -389,7 +585,7 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
   "target": { "kcal": 1610, "protein": 91, "carbs": 190, "fat": 54, "fiber": 25,
               "bounds": { "kcal": null, "protein": null, "fat": null } },
   "profile": { "height_cm": 170, "birth_year": 1990, "sex": "female", "activity": "light", "goal": "lose",
-               "pace": 0.25, "target_weight_kg": 60,
+               "pace": 0.25, "target_weight_kg": 60, "adjustment_kcal": 0,
                "manual": { "kcal": null, "protein": null, "carbs": null, "fat": null, "fiber": null },
                "hand_cm": null, "diet": { "enabled": false, "limits": { "meal": 15, "day": 50 } } } }
 ```
@@ -401,6 +597,9 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
 - `target_weight_kg` may be `null`. It needs a height and a BMI of at least 18.5, else `422`
   with a kind message that says the lowest weight.
 - `birth_year`: not in the future and an age of at most 120, else `422`.
+- `adjustment_kcal`: how much the real need differs from the computed one, -1000 to 1000. Set by
+  accepting a proposal (below); offer only to put it back to `0`. The server puts it there when
+  the `activity` changes. It has no effect with a manual energy.
 - The target needs sex, height, birth year, activity, goal and a weight; each value of
   `manual` replaces the computed one. `weight_kg` is the last weight, saved through
   `/weights`; the target follows from the trend, so one weight hardly moves it.
@@ -477,3 +676,38 @@ from its package starts with `null`.
 | `other_way` | the trend goes away from it or stands still |
 | `unclear` | it goes there, but so unevenly that it may as well stand still |
 | `too_far` | later than in two years |
+
+### Energy by what really happens
+
+After some weeks the diary and the weight tell how much the user really needs. `GET /energy`:
+
+```json
+{ "proposal": { "kcal": 1720, "present": 1610, "need": 2010, "eaten": 1650, "per_week": -0.33, "bound": null },
+  "reason": null,
+  "data": { "days": 41, "complete": 32, "weights": 15, "needed": { "days": 21, "complete": 14, "weights": 6 } } }
+```
+
+- `eaten`: the average of the complete days in the last 42 finished ones, `per_week`: the change
+  of the trend, `need`: what would keep the weight, in the way this user writes things down.
+  `kcal` is the proposed target for the goal and pace: at most 150 kcal from the present one at
+  once and never under the floors of the profile (`bound`: `floor`, `resting`, `underweight`).
+- Nothing changes until the user confirms. Show both numbers.
+- `data`: from the first to the last complete day there must be at least 21 days, at least 14
+  complete ones, and at least 6 weights over at least 21 days.
+
+`proposal` is `null` when `reason` = `{code, message}` says why, in Czech:
+
+| Code | Meaning |
+|---|---|
+| `no_profile` | sex, height, year of birth, activity, goal or a weight is missing |
+| `few_data` | see `data` |
+| `unclear` | the weight jumps too much |
+| `fits` | the present target is about right |
+| `waiting` | one was refused in the last 21 days or accepted in the last 14; `until` in `reason` has the day |
+
+| Request | Body | Answer |
+|---|---|---|
+| `POST /energy/accept` | `{revision, kcal}`: of the profile, and of the proposal | as `GET /profile`; `409` when the proposal is another one meanwhile |
+| `POST /energy/refuse` | `{}` | `204`, quiet for 21 days |
+
+Accepting changes `adjustment_kcal`, or `manual.kcal` when the energy is manual.

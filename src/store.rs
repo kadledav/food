@@ -4,6 +4,7 @@
 mod analyses;
 mod cleanup;
 mod columns;
+mod corrections;
 mod entries;
 mod foods;
 mod keys;
@@ -11,6 +12,7 @@ mod meals;
 mod photos;
 mod profiles;
 mod queries;
+mod troubles;
 mod users;
 
 use std::fs::OpenOptions;
@@ -24,21 +26,24 @@ use rusqlite::{Connection, ErrorCode, Transaction, TransactionBehavior};
 
 use crate::error::AppError;
 
-pub use analyses::{AnalysisView, Budget, Input, Job, JobId, Restart};
-pub use entries::{Content, DayValues, Days, Entry, FatSource, Recent, When};
+pub use analyses::{AnalysisView, Budget, Input, Job, JobId, PhotoView, Restart};
+pub use corrections::{Correction, Source};
+pub use entries::{Content, DayValues, Days, Eaten, Entry, FatSource, RecentItem, When};
 pub use foods::{Food, NewFood};
 pub use meals::OwnMeal;
 pub use profiles::Weight;
 pub use queries::{Dish, Query};
+pub use troubles::{About, Trouble};
 pub use users::{Account, Credentials, Role, Session, name_key};
 
 /// Each step makes the next version of the schema from the one before it, the
 /// first one from nothing. A released step never changes: whatever the schema
 /// needs later is a new step, which must take every database of the version
 /// before.
-const STEPS: [&str; 2] = [
+const STEPS: [&str; 3] = [
     include_str!("store/schema.sql"),
     include_str!("store/schema-2.sql"),
+    include_str!("store/schema-3.sql"),
 ];
 /// How long to wait for another process that has the database locked. Short,
 /// because the only thread waits with it.
@@ -207,7 +212,7 @@ mod tests {
         store.make_schema().expect("nothing to do");
         store
             .db
-            .execute_batch("PRAGMA user_version = 3")
+            .execute_batch("PRAGMA user_version = 4")
             .expect("another version");
         assert!(store.make_schema().is_err());
     }

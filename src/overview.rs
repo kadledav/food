@@ -11,7 +11,9 @@ use crate::error::AppError;
 use crate::estimate::{Confidence, Label};
 use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flags, Item, Values, tenths, total};
-use crate::store::{AnalysisView, DayValues, Dish, Entry, FatSource, Query, Store, When};
+use crate::store::{
+    AnalysisView, DayValues, Dish, Entry, FatSource, Query, Source, Store, Trouble, When,
+};
 use crate::target::Target;
 
 /// More entries than anybody eats in a day.
@@ -36,6 +38,16 @@ pub struct EntryView {
     /// Only with something to count.
     after: Option<Left>,
     analysis: Option<AnalysisView>,
+    trouble: Option<Trouble>,
+    proposals: Vec<ProposalView>,
+}
+
+/// Better values for the item at `position`.
+#[derive(Debug, Serialize)]
+struct ProposalView {
+    position: usize,
+    source: Source,
+    item: Item,
 }
 
 #[derive(Debug, Serialize)]
@@ -50,6 +62,8 @@ pub struct DayView {
     /// Kinds that have an entry, in the order of the day.
     meals: Vec<MealView>,
     entries: Vec<EntryView>,
+    /// Those without a meal.
+    troubles: Vec<Trouble>,
 }
 
 /// All entries of one kind of meal together.
@@ -154,6 +168,7 @@ pub fn day(store: &Store, user: i64, date: Date) -> Result<DayView, AppError> {
         energy: allowance.energy(&eaten, missing),
         meals: meals(&entries, limits),
         entries,
+        troubles: store.troubles_without_meal(user, date, date, None, MAX_ENTRIES)?,
     })
 }
 
@@ -198,7 +213,15 @@ fn view(entry: Entry, limits: Option<Limits>, before: &Before) -> EntryView {
     let verdict = limits
         .filter(|_| !entry.items.is_empty())
         .map(|limits| verdict(&limits, &totals, entry.flags.as_ref(), before));
+    let proposals = entry.proposals.iter().filter_map(|proposal| {
+        Some(ProposalView {
+            position: proposal.position,
+            source: proposal.source,
+            item: proposal.item(&entry.items)?,
+        })
+    });
     EntryView {
+        proposals: proposals.collect(),
         id: entry.id,
         revision: entry.revision,
         date: entry.when.date(),
@@ -214,6 +237,7 @@ fn view(entry: Entry, limits: Option<Limits>, before: &Before) -> EntryView {
         verdict,
         after: None,
         analysis: entry.analysis,
+        trouble: entry.trouble,
     }
 }
 

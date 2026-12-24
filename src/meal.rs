@@ -3,6 +3,8 @@
 use std::fmt;
 use std::str::FromStr;
 
+use jiff::ToSpan;
+use jiff::civil::{Date, DateTime};
 use serde::{Deserialize, Serialize};
 
 /// Hours and minutes, written `HH:MM`.
@@ -30,6 +32,13 @@ impl From<jiff::civil::Time> for Clock {
             minutes: u16::from(time.hour().unsigned_abs()) * 60
                 + u16::from(time.minute().unsigned_abs()),
         }
+    }
+}
+
+impl Clock {
+    pub fn on(self, date: Date) -> DateTime {
+        date.at(0, 0, 0, 0)
+            .saturating_add(i64::from(self.minutes).minutes())
     }
 }
 
@@ -81,6 +90,13 @@ impl Meal {
         }
     }
 
+    /// Do people eat the same food at both?
+    pub fn is_like(self, other: Self) -> bool {
+        let main = |meal| matches!(meal, Self::Lunch | Self::Dinner);
+        let breakfast = |meal| meal == Self::Breakfast;
+        main(self) == main(other) && breakfast(self) == breakfast(other)
+    }
+
     pub fn czech(self) -> &'static str {
         match self {
             Self::Breakfast => "Snídaně",
@@ -118,6 +134,15 @@ mod tests {
         for wrong in ["24:00", "7:05", "07:60", "0705", "+7:05", "", "07:05:00"] {
             assert!(wrong.parse::<Clock>().is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn main_meals_and_snacks_are_alike() {
+        assert!(Meal::Lunch.is_like(Meal::Dinner));
+        assert!(Meal::MorningSnack.is_like(Meal::LateSnack));
+        assert!(!Meal::Breakfast.is_like(Meal::MorningSnack));
+        assert!(!Meal::Breakfast.is_like(Meal::Dinner));
+        assert!(!Meal::Lunch.is_like(Meal::LateSnack));
     }
 
     #[test]

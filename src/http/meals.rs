@@ -7,11 +7,13 @@ use serde::Deserialize;
 
 use super::{Answer, Body, Me, Moment, Shared, entries, now};
 use crate::error::AppError;
+use crate::habits::{self, UsualMeal};
 use crate::overview::EntryView;
 use crate::store::{Content, OwnMeal};
 
-pub async fn list(State(app): Shared, Extension(me): Me) -> Answer<Vec<OwnMeal>> {
-    Ok(Json(app.store.lock()?.meals(me.account.id)?))
+pub async fn list(State(app): Shared, Extension(me): Me) -> Answer<Vec<UsualMeal>> {
+    let store = app.store.lock()?;
+    Ok(Json(habits::own_meals(&store, me.account.id, app.today())?))
 }
 
 #[derive(Deserialize)]

@@ -10,7 +10,7 @@ const PROTEIN_SHARE: f64 = 0.2;
 const FAT_SHARE: f64 = 0.3;
 const FIBER_PER_1000_KCAL: f64 = 14.0;
 /// Body mass in a kilogram of lost weight.
-const KCAL_PER_KG: f64 = 7700.0;
+pub const KCAL_PER_KG: f64 = 7700.0;
 /// Within the usual 1.2 to 1.6 g per kg of weight when losing, which keeps
 /// muscles.
 const PROTEIN_PER_KG: f64 = 1.4;
@@ -96,6 +96,18 @@ pub struct Body {
     pub pace: Pace,
     /// Where losing or gaining ends.
     pub target_weight_kg: Option<f64>,
+    /// How much more is really needed than what follows from the rest.
+    pub adjustment: f64,
+}
+
+/// Energy for a day.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Energy {
+    pub kcal: f64,
+    /// It never goes under this.
+    pub least: f64,
+    /// What kept it from being what the goal alone would give.
+    pub bound: Option<Bound>,
 }
 
 /// Values set by hand; each one that is set replaces the computed one.
@@ -183,6 +195,11 @@ impl Body {
 
     /// Energy that keeps the weight.
     pub fn need(&self) -> f64 {
+        self.usual_need() + self.adjustment
+    }
+
+    /// The same for most people like this one.
+    fn usual_need(&self) -> f64 {
         let factor = match self.activity {
             Activity::Sedentary => 1.2,
             Activity::Light => 1.375,
@@ -218,13 +235,26 @@ impl Body {
         }
     }
 
-    /// Energy for a day and what bounded it.
     fn kcal(&self) -> (f64, Option<Bound>) {
+        let energy = self.energy(self.need());
+        (energy.kcal, energy.bound)
+    }
+
+    /// The target for the goal when `need` keeps the weight.
+    pub fn energy(&self, need: f64) -> Energy {
         let (change, bound) = self.change();
-        let kcal = self.need() + change;
+        let kcal = need + change;
         let (least, by) = self.least();
-        let bound = if kcal < least { Some(by) } else { bound };
-        ((kcal / 10.0).round().max(least / 10.0) * 10.0, bound)
+        Energy {
+            kcal: (kcal / 10.0).round().max(least / 10.0) * 10.0,
+            least,
+            bound: if kcal < least { Some(by) } else { bound },
+        }
+    }
+
+    /// The adjustment that makes the target `kcal`.
+    pub fn adjustment_for(&self, kcal: f64) -> f64 {
+        kcal - self.usual_need() - self.change().0
     }
 
     /// What the goal adds to the need, and what made it less.
@@ -337,6 +367,7 @@ mod tests {
         goal: Goal::Keep,
         pace: Pace::Quarter,
         target_weight_kg: None,
+        adjustment: 0.0,
     };
 
     const NOTHING: Manual = Manual {
@@ -449,6 +480,7 @@ mod tests {
             goal: Goal::Lose,
             pace: Pace::Quarter,
             target_weight_kg: None,
+            adjustment: 0.0,
         };
         // Rest 876.5 kcal.
         let target = of(small);
@@ -472,6 +504,24 @@ mod tests {
         }
         assert_eq!(serde_json::from_str::<Pace>("0.5").ok(), Some(Pace::Half));
         assert!(serde_json::from_str::<Pace>("1").is_err());
+    }
+
+    #[test]
+    fn the_real_need_moves_the_target_but_not_the_floors() {
+        let losing = Body {
+            goal: Goal::Lose,
+            ..BODY
+        };
+        let adjusted = |kcal| {
+            let adjustment = losing.adjustment_for(kcal);
+            of(Body {
+                adjustment,
+                ..losing
+            })
+        };
+        assert_eq!(adjusted(2250.0).kcal, 2250.0);
+        let low = adjusted(1500.0);
+        assert_eq!((low.kcal, low.bounds.kcal), (1730.0, Some(Bound::Resting)));
     }
 
     #[test]

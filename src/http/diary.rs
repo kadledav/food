@@ -10,12 +10,17 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use hyper::body::{Body as HttpBody, Frame};
 use jiff::civil::Date;
+use serde::Deserialize;
 
-use super::{Answer, Me, Period, Shared};
+use super::{Answer, Me, Moment, Period, Shared};
 use crate::error::AppError;
 use crate::export::{Export, Format};
+use crate::habits::{self, Recent};
+use crate::meal::Meal;
 use crate::overview::{self, DayView, Statistics};
-use crate::store::Recent;
+use crate::report::{self, Report};
+use crate::suggestions::{self, Suggestions};
+use crate::summary::{self, Summary};
 use crate::week::{self, Week};
 
 pub async fn day(State(app): Shared, Extension(me): Me, Path(date): Path<Date>) -> Answer<DayView> {
@@ -44,8 +49,60 @@ pub async fn statistics(
 }
 
 pub async fn recent(State(app): Shared, Extension(me): Me) -> Answer<Recent> {
+    let store = app.store.lock()?;
+    Ok(Json(habits::recent(&store, me.account.id, app.today())?))
+}
+
+#[derive(Deserialize)]
+pub struct Kind {
+    /// Without it what is usual now.
+    meal: Option<Meal>,
+}
+
+pub async fn suggestions(
+    State(app): Shared,
+    Extension(me): Me,
+    Query(kind): Query<Kind>,
+) -> Answer<Suggestions> {
+    let now = Moment::present(&app.now())?;
+    let meal = kind.meal.unwrap_or(now.meal());
+    let store = app.store.lock()?;
+    let user = me.account.id;
+    Ok(Json(suggestions::suggestions(
+        &store,
+        user,
+        now.date(),
+        meal,
+    )?))
+}
+
+#[derive(Deserialize)]
+pub struct AsOf {
+    date: Option<Date>,
+}
+
+pub async fn summary(
+    State(app): Shared,
+    Extension(me): Me,
+    Query(as_of): Query<AsOf>,
+) -> Answer<Summary> {
     let today = app.today();
-    Ok(Json(app.store.lock()?.recent(me.account.id, today)?))
+    let date = as_of.date.unwrap_or(today);
+    let store = app.store.lock()?;
+    Ok(Json(summary::summary(&store, me.account.id, date, today)?))
+}
+
+/// Longest period of a report: what fits on a few printed pages.
+const REPORT_DAYS: i32 = 92;
+
+pub async fn report(
+    State(app): Shared,
+    Extension(me): Me,
+    Query(period): Query<Period>,
+) -> Answer<Report> {
+    let Period { from, to } = period.within(REPORT_DAYS)?;
+    let store = app.store.lock()?;
+    Ok(Json(report::report(&store, me.account.id, from, to)?))
 }
 
 pub async fn export(

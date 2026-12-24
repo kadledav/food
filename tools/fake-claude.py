@@ -8,7 +8,8 @@ the request asks for: one meal, or the dishes of a menu. Words in the note
 choose special answers: `otazka` asks a question, `obal` returns a product from
 a package, `odmitni` declines, `nesmysl` returns impossible values. A question
 "Můžu tohle?" gets one dish, `listek` a menu of eight, `dlouhy listek` one of
-twenty with some long names. It logs only sizes. Standard library only.
+twenty with some long names. A correction by a sentence halves the meal when it
+has `pul` or `půl` in it, else it adds butter. It logs only sizes. Standard library only.
 """
 
 from __future__ import annotations
@@ -47,6 +48,18 @@ def meal(note: str, diet: bool) -> dict:
             "kcal": 452, "protein": 7.5, "carbs": 62, "fat": 18, "fiber": 6}}
     if "nesmysl" in note:
         answer["items"] = [item("zlato", 100, 99999, -5, 1, 1, 1)]
+    return answer
+
+
+def corrected(present: dict, sentence: str, diet: bool) -> dict:
+    items = present["items"]
+    if "půl" in sentence or "pul" in sentence:
+        items = [{key: value if key == "name" else value / 2 for key, value in part.items()} for part in items]
+    else:
+        items = [*items, item("máslo", 10, 75, 0, 0, 8, 8.5) | {"fiber": 0}]
+    answer = {"title": present["title"], "items": items, "confidence": "medium"}
+    if diet:
+        answer["flags"] = present.get("flags", [])
     return answer
 
 
@@ -105,11 +118,15 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(self.options.fail, {"type": "error", "error": {"type": "api_error", "message": "fake"}})
             return
         content = request["messages"][0]["content"]
-        note = json.loads(content[-1]["text"]).get("note", "")
+        data = json.loads(content[-1]["text"])
+        note = data.get("note", "")
         schema = request["output_config"]["format"]["schema"]
         wants_menu = "dishes" in schema["properties"]
         if wants_menu:
             answer = menu(note, "flags" in json.dumps(schema), len(content) > 1)
+        elif "correction" in data:
+            note = data["correction"]
+            answer = corrected(data["present"], note, "flags" in schema["properties"])
         else:
             answer = meal(note, "flags" in schema["properties"])
         print(f"{request['model']}: {length} bytes, {'menu' if wants_menu else 'meal'}", flush=True)

@@ -7,13 +7,14 @@ use serde_json::json;
 use crate::error::AppError;
 use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flags, Item, Values, total};
-use crate::store::{Entry, SharedStore};
+use crate::store::{About, Entry, SharedStore, Trouble};
 
-/// How many entries are in memory at once.
-const PART_ENTRIES: u32 = 50;
+/// How many entries or troubles are in memory at once.
+const PART: u32 = 50;
 
 const HEADER: &str = "Den;Čas;Druh jídla;Jídlo;Položka;Množství (g);Energie (kcal);\
-    Bílkoviny (g);Sacharidy (g);Tuky (g);Tuky – horní odhad (g);Vláknina (g)\r\n";
+    Bílkoviny (g);Sacharidy (g);Tuky (g);Tuky – horní odhad (g);Vláknina (g);\
+    Potíže;Síla potíží;Potíže po (h);Poznámka k potížím\r\n";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -35,6 +36,8 @@ enum Progress {
     Beginning,
     /// After the entry that was written last.
     After(Box<Entry>),
+    /// In the troubles without a meal, after the last one that was written.
+    Troubles(Option<Trouble>),
     End,
 }
 
@@ -49,6 +52,15 @@ struct JsonEntry<'a> {
     totals: Values,
     /// `null` when nobody knows.
     flags: Option<&'a Flags>,
+    trouble: Option<&'a About>,
+}
+
+#[derive(Serialize)]
+struct JsonTrouble<'a> {
+    date: Date,
+    time: Clock,
+    strength: Option<u8>,
+    note: &'a str,
 }
 
 impl Export {
@@ -72,13 +84,17 @@ impl Export {
         let (mut part, after) = match &self.progress {
             Progress::Beginning => (self.beginning(), None),
             Progress::After(entry) => (String::new(), Some(&**entry)),
+            Progress::Troubles(after) => {
+                let after = after.clone();
+                return self.next_troubles(after.as_ref()).map(Some);
+            }
             Progress::End => return Ok(None),
         };
         let mut first = after.is_none();
-        let mut entries =
-            self.store
-                .lock()?
-                .entries(self.user, self.from, self.to, after, PART_ENTRIES)?;
+        let mut entries = self
+            .store
+            .lock()?
+            .entries(self.user, self.from, self.to, after, PART)?;
         for entry in &entries {
             match self.format {
                 Format::Csv => write_rows(&mut part, entry),
@@ -89,9 +105,48 @@ impl Export {
             }
             first = false;
         }
-        let full = entries.len() == PART_ENTRIES as usize;
+        let full = entries.len() == PART as usize;
         self.progress = match entries.pop() {
             Some(last) if full => Progress::After(Box::new(last)),
+            _ => {
+                if self.format == Format::Json {
+                    part.push_str("\n],\"troubles\":[");
+                }
+                Progress::Troubles(None)
+            }
+        };
+        Ok(Some(part))
+    }
+
+    fn next_troubles(&mut self, after: Option<&Trouble>) -> Result<String, AppError> {
+        let mut part = String::new();
+        let mut first = after.is_none();
+        let mut troubles = self
+            .store
+            .lock()?
+            .troubles_without_meal(self.user, self.from, self.to, after, PART)?;
+        for trouble in &troubles {
+            match self.format {
+                Format::Csv => {
+                    part.push_str(&format!("{};{};;;;;;;;;;", trouble.date, trouble.time));
+                    part.push_str(&trouble_cells(Some(&trouble.about)));
+                }
+                Format::Json => {
+                    part.push_str(if first { "\n" } else { ",\n" });
+                    let trouble = JsonTrouble {
+                        date: trouble.date,
+                        time: trouble.time,
+                        strength: trouble.about.strength,
+                        note: &trouble.about.note,
+                    };
+                    part.push_str(&serde_json::to_string(&trouble).map_err(AppError::internal)?);
+                }
+            }
+            first = false;
+        }
+        let full = troubles.len() == PART as usize;
+        self.progress = match troubles.pop() {
+            Some(last) if full => Progress::Troubles(Some(last)),
             _ => {
                 if self.format == Format::Json {
                     part.push_str("\n]}\n");
@@ -99,7 +154,7 @@ impl Export {
                 Progress::End
             }
         };
-        Ok(Some(part))
+        Ok(part)
     }
 
     fn beginning(&self) -> String {
@@ -129,6 +184,7 @@ fn to_json(entry: &Entry) -> Result<String, AppError> {
         items: &entry.items,
         totals: total(&entry.items),
         flags: entry.flags.as_ref(),
+        trouble: entry.trouble.as_ref().map(|trouble| &trouble.about),
     })
     .map_err(AppError::internal)
 }
@@ -144,9 +200,11 @@ fn write_rows(out: &mut String, entry: &Entry) {
         cell(&entry.title),
     ]
     .join(";");
+    let trouble = trouble_cells(entry.trouble.as_ref().map(|trouble| &trouble.about));
     if entry.items.is_empty() {
         out.push_str(&start);
-        out.push_str(";;;;;;;;\r\n");
+        out.push_str(";;;;;;;;");
+        out.push_str(&trouble);
     }
     for item in &entry.items {
         let values = &item.values;
@@ -165,8 +223,19 @@ fn write_rows(out: &mut String, entry: &Entry) {
             out.push(';');
             out.push_str(&number.to_string().replace('.', ","));
         }
-        out.push_str("\r\n");
+        out.push_str(&trouble);
     }
+}
+
+/// The last cells of a row, with the separator before them.
+fn trouble_cells(trouble: Option<&About>) -> String {
+    let Some(about) = trouble else {
+        return ";;;;\r\n".to_owned();
+    };
+    let strength = about.strength.map(|n| n.to_string()).unwrap_or_default();
+    let hours = about.hours.map(|h| h.to_string().replace('.', ","));
+    let hours = hours.unwrap_or_default();
+    format!(";ano;{strength};{hours};{}\r\n", cell(&about.note))
 }
 
 /// A text that no spreadsheet takes for a formula.

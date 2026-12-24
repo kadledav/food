@@ -2,16 +2,16 @@
 
 use std::collections::BTreeSet;
 
-use jiff::ToSpan;
-use jiff::civil::Date;
+use jiff::civil::{Date, DateTime};
 use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use super::columns::{Json, VALUES, Word, read_item, read_values};
+use super::corrections::{Proposal, still_valid};
 use super::keys::{Made, key_taken};
-use super::{AnalysisView, Budget, Food, Input, Restart, Store};
+use super::{AnalysisView, Budget, Food, Input, PhotoView, Restart, Store, Trouble};
 use crate::error::AppError;
-use crate::estimate::{Confidence, Label, MAX_TITLE_CHARS, MealEstimate, Task};
+use crate::estimate::{Amendment, Confidence, Label, MAX_TITLE_CHARS, MealEstimate, Task};
 use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flags, Item, MAX_ITEMS, RawValues, Values, flags_of_all, tenths};
 use crate::text::{fits, tidy};
@@ -86,6 +86,22 @@ pub struct Entry {
     pub label: Option<Label>,
     /// `None` for an entry made by hand.
     pub analysis: Option<AnalysisView>,
+    pub trouble: Option<Trouble>,
+    pub proposals: Vec<Proposal>,
+}
+
+/// An entry with values, as short as sums and comparisons need it.
+#[derive(Debug)]
+pub struct Eaten {
+    pub id: i64,
+    pub when: When,
+    pub title: String,
+    pub flags: Option<Flags>,
+    pub values: Values,
+    /// Names of the items, from the one with the most energy.
+    pub names: Vec<String>,
+    /// The trouble it was marked with.
+    pub trouble: Option<i64>,
 }
 
 /// What one day contained.
@@ -111,13 +127,14 @@ pub struct FatSource {
     pub fat: f64,
     pub fat_high: f64,
     pub count: u32,
+    /// The one with the most of it.
+    pub entry: Fattest,
 }
 
-/// Lately eaten, for writing it again.
 #[derive(Debug, Serialize)]
-pub struct Recent {
-    pub items: Vec<RecentItem>,
-    pub meals: Vec<RecentMeal>,
+pub struct Fattest {
+    pub id: i64,
+    pub date: Date,
 }
 
 #[derive(Debug, Serialize)]
@@ -128,19 +145,6 @@ pub struct RecentItem {
     pub count: u32,
 }
 
-#[derive(Debug, Serialize)]
-pub struct RecentMeal {
-    pub entry_id: i64,
-    pub date: Date,
-    pub title: String,
-    pub kcal: f64,
-    pub count: u32,
-}
-
-/// How many of each are offered again.
-const RECENT: i64 = 30;
-/// How far back it counts how often something is eaten.
-const HABIT_DAYS: i64 = 60;
 const FAT_SOURCES: i64 = 5;
 const MAX_PORTION: f64 = 20.0;
 /// An older date is a mistake.
@@ -150,7 +154,8 @@ const MAX_COPIES: usize = 14;
 
 /// What `read_entry` reads, without items.
 const ENTRY: &str =
-    "id, revision, date, time, meal, title, flags, confidence, label, portion, analysis_id";
+    "id, revision, date, time, meal, title, flags, confidence, label, portion, analysis_id,
+        proposals";
 
 /// What the columns of an entry hold; the rest is in other tables.
 struct EntryRow {
@@ -175,6 +180,11 @@ fn read_entry(row: &Row<'_>) -> rusqlite::Result<EntryRow> {
             label: row.get::<_, Option<Json<_>>>(8)?.map(|Json(label)| label),
             portion: row.get(9)?,
             analysis: None,
+            trouble: None,
+            proposals: row
+                .get::<_, Option<Json<_>>>(11)?
+                .map(|Json(proposals)| proposals)
+                .unwrap_or_default(),
         },
         analysis: row.get(10)?,
     })
@@ -230,6 +240,10 @@ impl When {
 
     pub fn meal(&self) -> Meal {
         self.meal
+    }
+
+    pub fn at(&self) -> DateTime {
+        self.time.on(self.date)
     }
 }
 
@@ -287,6 +301,7 @@ impl Store {
             .query_map([entry.id], read_item)?
             .collect::<Result<_, _>>()?;
         entry.analysis = row.analysis.map(|id| self.analysis(id)).transpose()?;
+        entry.trouble = self.trouble_of_entry(entry.id)?;
         Ok(entry)
     }
 
@@ -571,7 +586,10 @@ impl Store {
         )?;
         self.set_items(id, &new.items)?;
         self.set_portion(id, portion)?;
+        let proposals = still_valid(stored.proposals, &stored.items, &new.items);
+        self.set_proposals(id, &proposals)?;
         if let Some(analysis) = analysis {
+            self.remember_corrections(user, &stored.items, &new.items)?;
             self.settle_analysis(analysis)?;
         }
         Ok(())
@@ -601,9 +619,20 @@ impl Store {
         budget: Budget,
         now: i64,
     ) -> Result<(), AppError> {
-        let analysis = self
-            .touch_entry(user, id, revision)?
-            .ok_or_else(|| AppError::invalid("Tenhle záznam je zapsaný ručně."))?;
+        let analysis = match self.touch_entry(user, id, revision)? {
+            Some(analysis) => analysis,
+            None => {
+                let analysis = self.add_empty_analysis(user, now)?;
+                self.db.execute(
+                    "UPDATE entry SET analysis_id = ?2 WHERE id = ?1",
+                    [id, analysis],
+                )?;
+                analysis
+            }
+        };
+        if restart.correction.is_some() && self.entry(user, id)?.items.is_empty() {
+            return Err(AppError::invalid("Tenhle záznam ještě nemá hodnoty."));
+        }
         self.restart_analysis(user, analysis, restart, budget, now)
     }
 
@@ -630,22 +659,144 @@ impl Store {
         save.then(|| self.save_label(user, &label)).transpose()
     }
 
+    fn set_proposals(&self, entry: i64, proposals: &[Proposal]) -> Result<(), AppError> {
+        let proposals = (!proposals.is_empty()).then_some(Json(proposals));
+        self.db.execute(
+            "UPDATE entry SET proposals = ?2 WHERE id = ?1",
+            params![entry, proposals],
+        )?;
+        Ok(())
+    }
+
+    /// Puts the better values of the item at `position` in the entry, or
+    /// refuses them. They are not proposed for it again.
+    pub fn decide_proposal(
+        &self,
+        user: i64,
+        id: i64,
+        revision: i64,
+        position: usize,
+        apply: bool,
+    ) -> Result<(), AppError> {
+        self.touch_entry(user, id, revision)?;
+        let Entry {
+            mut items,
+            mut proposals,
+            ..
+        } = self.entry(user, id)?;
+        let place = proposals
+            .iter()
+            .position(|proposal| proposal.position == position)
+            .ok_or_else(AppError::stale)?;
+        let item = proposals.remove(place).item(&items);
+        if let Some((stored, better)) = items.get_mut(position).zip(item.filter(|_| apply)) {
+            *stored = better;
+            self.set_items(id, &items)?;
+        }
+        self.set_proposals(id, &proposals)
+    }
+
+    /// The entry of a request to the model, for a correction of it.
+    pub(super) fn amendment(&self, analysis: i64, sentence: String) -> Result<Amendment, AppError> {
+        let entry = self.entry_of_analysis(analysis)?;
+        Ok(Amendment {
+            sentence,
+            title: entry.title,
+            items: entry.items,
+            flags: entry.flags,
+        })
+    }
+
+    fn entry_of_analysis(&self, analysis: i64) -> Result<Entry, AppError> {
+        let (user, id) = self.db.query_row(
+            "SELECT user_id, id FROM entry WHERE analysis_id = ?1",
+            [analysis],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        self.entry(user, id)
+    }
+
     /// Stores an estimate in the entry that waits for it.
-    pub(super) fn fill_entry(&self, analysis: i64, meal: &MealEstimate) -> Result<(), AppError> {
-        let id: i64 = self.db.query_row(
+    pub(super) fn fill_entry(
+        &self,
+        user: i64,
+        analysis: i64,
+        meal: &MealEstimate,
+    ) -> Result<(), AppError> {
+        let id = self.entry_of_analysis(analysis)?.id;
+        self.set_estimate(id, meal, meal.flags.as_ref(), meal.label.as_ref())?;
+        self.set_proposals(id, &self.proposals_for(user, &meal.items)?)
+    }
+
+    /// Stores the entry as the model corrected it. What it was not asked
+    /// about stays.
+    pub(super) fn amend_entry(&self, analysis: i64, meal: &MealEstimate) -> Result<(), AppError> {
+        let old = self.entry_of_analysis(analysis)?;
+        let flags = meal.flags.as_ref().or(old.flags.as_ref());
+        self.set_estimate(old.id, meal, flags, old.label.as_ref())?;
+        self.set_proposals(old.id, &still_valid(old.proposals, &old.items, &meal.items))
+    }
+
+    fn set_estimate(
+        &self,
+        id: i64,
+        meal: &MealEstimate,
+        flags: Option<&Flags>,
+        label: Option<&Label>,
+    ) -> Result<(), AppError> {
+        self.db.execute(
             "UPDATE entry SET revision = revision + 1, title = ?2, flags = ?3, confidence = ?4,
                 label = ?5, portion = 1
-             WHERE analysis_id = ?1 RETURNING id",
+             WHERE id = ?1",
             params![
-                analysis,
+                id,
                 meal.title,
-                Json(&meal.flags),
+                Json(flags),
                 Word(meal.confidence),
-                meal.label.as_ref().map(Json)
+                label.map(Json)
             ],
-            |row| row.get(0),
         )?;
         self.set_items(id, &meal.items)
+    }
+
+    /// Goes through the entries with values in the order they were eaten,
+    /// keeping none of them.
+    pub fn each_eaten(
+        &self,
+        user: i64,
+        from: Date,
+        to: Date,
+        mut with: impl FnMut(Eaten),
+    ) -> Result<(), AppError> {
+        let mut entries = self.db.prepare_cached(
+            "SELECT entry.id, entry.date, entry.time, meal, title, flags, total(kcal),
+                total(protein), total(carbs), total(fat), total(fat_high), total(fiber),
+                json_group_array(name ORDER BY kcal DESC, position), trouble.id
+             FROM entry JOIN item ON item.entry_id = entry.id
+                LEFT JOIN trouble ON trouble.entry_id = entry.id
+             WHERE entry.user_id = ?1 AND entry.date BETWEEN ?2 AND ?3
+             GROUP BY entry.date, entry.time, entry.id
+             ORDER BY entry.date, entry.time, entry.id",
+        )?;
+        let entries = entries.query_map(params![user, Word(from), Word(to)], |row| {
+            Ok(Eaten {
+                id: row.get(0)?,
+                when: When {
+                    date: row.get::<_, Word<_>>(1)?.0,
+                    time: row.get::<_, Word<_>>(2)?.0,
+                    meal: row.get::<_, Word<_>>(3)?.0,
+                },
+                title: row.get(4)?,
+                flags: row.get::<_, Json<_>>(5)?.0,
+                values: read_values(row, 6)?.rounded(),
+                names: row.get::<_, Json<_>>(12)?.0,
+                trouble: row.get(13)?,
+            })
+        })?;
+        for entry in entries {
+            with(entry?);
+        }
+        Ok(())
     }
 
     // ── sums ───────────────────────────────────────────────────────────────
@@ -677,13 +828,17 @@ impl Store {
 
     /// The titles that brought the most fat.
     pub fn fat_sources(&self, user: i64, from: Date, to: Date) -> Result<Vec<FatSource>, AppError> {
+        // With max() SQLite takes the id and the day from the row it is in.
         let sources = self
             .db
             .prepare_cached(
-                "SELECT title, sum(fat) AS fat, sum(fat_high), count(DISTINCT id)
-                 FROM entry JOIN item ON entry_id = id
-                 WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3
-                 GROUP BY title HAVING sum(item.fat) > 0 ORDER BY 2 DESC, title LIMIT ?4",
+                "SELECT title, sum(fat), sum(fat_high), count(*), id, date, max(fat_high)
+                 FROM (
+                    SELECT id, date, title, sum(fat) AS fat, sum(fat_high) AS fat_high
+                    FROM entry JOIN item ON entry_id = id
+                    WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY id
+                 )
+                 GROUP BY title HAVING sum(fat) > 0 ORDER BY 2 DESC, title LIMIT ?4",
             )?
             .query_map(params![user, Word(from), Word(to), FAT_SOURCES], |row| {
                 Ok(FatSource {
@@ -691,32 +846,60 @@ impl Store {
                     fat: tenths(row.get(1)?),
                     fat_high: tenths(row.get(2)?),
                     count: row.get(3)?,
+                    entry: Fattest {
+                        id: row.get(4)?,
+                        date: row.get::<_, Word<_>>(5)?.0,
+                    },
                 })
             })?
             .collect::<Result<_, _>>()?;
         Ok(sources)
     }
 
-    /// What was eaten most often lately, and after it the latest.
-    pub fn recent(&self, user: i64, today: Date) -> Result<Recent, AppError> {
-        let since = today
-            .checked_sub(HABIT_DAYS.days())
-            .map_err(AppError::internal)?;
+    /// The last day up to `today` with an entry.
+    pub fn last_day(&self, user: i64, today: Date) -> Result<Option<Date>, AppError> {
+        let last: Option<Word<_>> = self
+            .db
+            .prepare_cached("SELECT max(date) FROM entry WHERE user_id = ?1 AND date <= ?2")?
+            .query_row(params![user, Word(today)], |row| row.get(0))?;
+        Ok(last.map(|day| day.0))
+    }
+
+    pub fn photo_of_entry(&self, id: i64) -> Result<Option<PhotoView>, AppError> {
+        let analysis: Option<i64> = self
+            .db
+            .prepare_cached("SELECT analysis_id FROM entry WHERE id = ?1")?
+            .query_row([id], |row| row.get(0))?;
+        Ok(match analysis {
+            Some(analysis) => self.analysis(analysis)?.photo,
+            None => None,
+        })
+    }
+
+    /// What was eaten most often in these days, of the same count the latest
+    /// first.
+    pub fn recent_items(
+        &self,
+        user: i64,
+        from: Date,
+        to: Date,
+        limit: u32,
+    ) -> Result<Vec<RecentItem>, AppError> {
         // With max() SQLite takes the other columns from the row it is in.
-        let items = self
+        Ok(self
             .db
             .prepare_cached(&format!(
                 "SELECT name, grams, {VALUES}, count, flags,
                     (SELECT count(*) FROM item WHERE entry_id = last)
                  FROM (
                     SELECT item.*, flags, max(entry_id) AS last, position AS place,
-                        count(DISTINCT entry_id) FILTER (WHERE date > ?3) AS count
+                        count(DISTINCT entry_id) AS count
                     FROM item JOIN entry ON id = entry_id
-                    WHERE user_id = ?1 GROUP BY name
-                    ORDER BY count DESC, last DESC, place LIMIT ?2
+                    WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY name
+                    ORDER BY count DESC, last DESC, place LIMIT ?4
                  ) ORDER BY count DESC, last DESC, place"
             ))?
-            .query_map(params![user, RECENT, Word(since)], |row| {
+            .query_map(params![user, Word(from), Word(to), limit], |row| {
                 let flags = row.get::<_, Json<Option<Flags>>>(9)?.0;
                 let alone = row.get::<_, i64>(10)? == 1;
                 Ok(RecentItem {
@@ -726,29 +909,6 @@ impl Store {
                     count: row.get(8)?,
                 })
             })?
-            .collect::<Result<_, _>>()?;
-        let meals = self
-            .db
-            .prepare_cached(
-                "SELECT last, date, title, (SELECT sum(kcal) FROM item WHERE entry_id = last), count
-                 FROM (
-                    SELECT max(id) AS last, date, title,
-                        count(*) FILTER (WHERE date > ?3) AS count
-                    FROM entry
-                    WHERE user_id = ?1 AND EXISTS (SELECT 1 FROM item WHERE entry_id = id)
-                    GROUP BY title ORDER BY count DESC, last DESC LIMIT ?2
-                 ) ORDER BY count DESC, last DESC",
-            )?
-            .query_map(params![user, RECENT, Word(since)], |row| {
-                Ok(RecentMeal {
-                    entry_id: row.get(0)?,
-                    date: row.get::<_, Word<_>>(1)?.0,
-                    title: row.get(2)?,
-                    kcal: row.get(3)?,
-                    count: row.get(4)?,
-                })
-            })?
-            .collect::<Result<_, _>>()?;
-        Ok(Recent { items, meals })
+            .collect::<Result<_, _>>()?)
     }
 }

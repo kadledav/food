@@ -10,8 +10,9 @@ use serde_json::{Value, json};
 use super::{Answer, App, Body, Me, Period, Shared};
 use crate::allowance::Allowance;
 use crate::error::AppError;
+use crate::need::{self, Need};
 use crate::profile::Profile;
-use crate::store::{Food, NewFood, Weight};
+use crate::store::{Correction, Food, NewFood, Weight};
 use crate::trend::{self, Trend};
 
 fn show_profile(app: &App, user: i64) -> Answer<Value> {
@@ -157,5 +158,47 @@ pub async fn remove_food(
     Path(id): Path<i64>,
 ) -> Result<StatusCode, AppError> {
     app.store.lock()?.remove_food(me.account.id, id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn corrections(State(app): Shared, Extension(me): Me) -> Answer<Vec<Correction>> {
+    Ok(Json(app.store.lock()?.corrections(me.account.id)?))
+}
+
+pub async fn remove_correction(
+    State(app): Shared,
+    Extension(me): Me,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, AppError> {
+    app.store.lock()?.remove_correction(me.account.id, id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn energy(State(app): Shared, Extension(me): Me) -> Answer<Need> {
+    let store = app.store.lock()?;
+    Ok(Json(need::need(&store, me.account.id, app.today())?))
+}
+
+#[derive(Deserialize)]
+pub struct Accepted {
+    /// Of the profile.
+    revision: i64,
+    kcal: f64,
+}
+
+pub async fn accept_energy(
+    State(app): Shared,
+    Extension(me): Me,
+    Body(Accepted { revision, kcal }): Body<Accepted>,
+) -> Answer<Value> {
+    let (user, today) = (me.account.id, app.today());
+    app.store
+        .lock()?
+        .atomically(|store| need::accept(store, user, revision, kcal, today))?;
+    show_profile(&app, user)
+}
+
+pub async fn refuse_energy(State(app): Shared, Extension(me): Me) -> Result<StatusCode, AppError> {
+    need::refuse(&*app.store.lock()?, me.account.id, app.today())?;
     Ok(StatusCode::NO_CONTENT)
 }

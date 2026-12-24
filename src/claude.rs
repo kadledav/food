@@ -76,8 +76,8 @@ impl Claude {
             Task::Meal => 8_000,
             Task::Dishes => 16_000,
         };
-        let system = prompt::system(request.task, request.diet);
-        let schema = prompt::schema(request.task, request.diet);
+        let system = prompt::system(&request);
+        let schema = prompt::schema(&request);
         let data = prompt::data(&request);
         let mut content: Vec<BetaContentBlockParam> = Vec::with_capacity(2);
         if let Some(photo) = request.photo {

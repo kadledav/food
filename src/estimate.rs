@@ -9,6 +9,7 @@ pub const MAX_DISHES: usize = 20;
 pub const MAX_TITLE_CHARS: usize = 100;
 pub const MAX_NOTE_CHARS: usize = 500;
 pub const MAX_ANSWER_CHARS: usize = 100;
+pub const MAX_CORRECTION_CHARS: usize = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -31,6 +32,17 @@ pub struct Request {
     /// Are the flags for the diet wanted?
     pub diet: bool,
     pub answered: Option<Answered>,
+    /// With it nothing is estimated anew: neither a photo nor a note is sent.
+    pub amendment: Option<Amendment>,
+}
+
+/// What is wrong with a meal, in the user's words, and the meal as it is.
+#[derive(Debug, Clone)]
+pub struct Amendment {
+    pub sentence: String,
+    pub title: String,
+    pub items: Vec<Item>,
+    pub flags: Option<Flags>,
 }
 
 /// The question of an earlier estimate and what the user said to it.

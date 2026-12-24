@@ -21,6 +21,8 @@ pub enum Made {
     Query(i64),
     /// An own meal.
     Meal(i64),
+    /// A trouble without a meal.
+    Trouble(i64),
 }
 
 /// What became of the request with a key.
@@ -46,14 +48,15 @@ impl Store {
         let made = self
             .db
             .prepare_cached(
-                "SELECT entry_id, query_id, meal_id FROM request_key
+                "SELECT entry_id, query_id, meal_id, trouble_id FROM request_key
                  WHERE user_id = ?1 AND key = ?2",
             )?
             .query_row(params![user, key], |row| {
                 let entry = row.get::<_, Option<i64>>(0)?.map(Made::Entry);
                 let query = row.get::<_, Option<i64>>(1)?.map(Made::Query);
                 let meal = row.get::<_, Option<i64>>(2)?.map(Made::Meal);
-                Ok(entry.or(query).or(meal))
+                let trouble = row.get::<_, Option<i64>>(3)?.map(Made::Trouble);
+                Ok(entry.or(query).or(meal).or(trouble))
             })
             .optional()?;
         match made {
@@ -105,6 +108,7 @@ impl Store {
                 .try_for_each(|id| self.remove_entry(user, id)),
             Fate::Done(Made::Query(id)) => self.remove_query(user, id),
             Fate::Done(Made::Meal(id)) => self.remove_meal(user, id),
+            Fate::Done(Made::Trouble(id)) => self.remove_trouble(user, id),
         }
     }
 
@@ -144,16 +148,20 @@ impl Store {
         made: Made,
         now: i64,
     ) -> Result<(), AppError> {
-        let (entry, query, meal, copies) = match made {
-            Made::Entry(id) => (Some(id), None, None, Vec::new()),
-            Made::Query(id) => (None, Some(id), None, Vec::new()),
-            Made::Meal(id) => (None, None, Some(id), Vec::new()),
-            Made::Entries(ids) => (None, None, None, ids),
-        };
+        let (mut entry, mut query, mut meal, mut trouble) = (None, None, None, None);
+        let mut copies = Vec::new();
+        match made {
+            Made::Entry(id) => entry = Some(id),
+            Made::Query(id) => query = Some(id),
+            Made::Meal(id) => meal = Some(id),
+            Made::Trouble(id) => trouble = Some(id),
+            Made::Entries(ids) => copies = ids,
+        }
         self.db.execute(
-            "INSERT INTO request_key (user_id, key, created, entry_id, query_id, meal_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![user, key, now, entry, query, meal],
+            "INSERT INTO request_key
+                (user_id, key, created, entry_id, query_id, meal_id, trouble_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![user, key, now, entry, query, meal, trouble],
         )?;
         for copy in copies {
             self.db.execute(

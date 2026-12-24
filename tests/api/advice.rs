@@ -1,0 +1,416 @@
+//! What follows from the diary: what to eat now, the last week, the energy
+//! that is really needed, a report for a doctor.
+
+use jiff::ToSpan;
+use jiff::civil::Date;
+use serde_json::{Value, json};
+
+use crate::world::{User, World, item};
+
+async fn today(user: &User) -> Date {
+    let session = user.get("/api/session").await.ok();
+    let today = session["today"].as_str().expect("a day");
+    today.parse().expect("a date")
+}
+
+fn before(day: Date, days: i32) -> Date {
+    day.checked_sub(days.days()).expect("a date")
+}
+
+async fn eat(user: &User, day: Date, time: &str, title: &str, kcal: f64, fat: f64) -> Value {
+    let entry = json!({
+        "key": format!("{day}-{}", time.replace(':', "-")), "date": day, "time": time,
+        "title": title, "flags": [], "items": [item(title, 300.0, kcal, fat)],
+    });
+    user.post("/api/entries", entry).await.ok()
+}
+
+/// 1800 kcal a day, with the diet 15 g of fat in a meal and 50 g a day.
+async fn set_target(user: &User) {
+    let profile = json!({ "manual": { "kcal": 1800 }, "diet": { "enabled": true } });
+    let change = json!({ "revision": 0, "profile": profile });
+    user.put("/api/profile", change).await.ok();
+}
+
+fn titles(answer: &Value) -> Vec<&str> {
+    let suggestions = answer["suggestions"].as_array().expect("suggestions");
+    let titles = suggestions.iter().map(|one| one["title"].as_str());
+    titles.map(|title| title.expect("a title")).collect()
+}
+
+#[tokio::test]
+async fn suggestions_are_usual_meals_that_fit() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    set_target(&admin).await;
+    let today = today(&admin).await;
+    let path = "/api/suggestions?meal=lunch";
+    assert_eq!(titles(&admin.get(path).await.ok()), Vec::<&str>::new());
+
+    for (title, days, time, kcal, fat) in [
+        ("Kuře s rýží", &[3, 5, 7][..], "12:00", 500.0, 8.0),
+        ("Čočka", &[4, 6], "18:00", 450.0, 6.0),
+        ("Ryba", &[1, 8, 9, 10], "12:00", 400.0, 9.0),
+        ("Smažený sýr", &[11, 12], "12:00", 700.0, 35.0),
+        ("Pečené koleno", &[13, 14], "12:00", 1810.0, 12.0),
+        ("Fazole", &[15, 16], "12:00", 400.0, 5.0),
+        ("Těstoviny", &[17], "12:00", 500.0, 5.0),
+        ("Kaše", &[2, 3, 4], "07:00", 300.0, 5.0),
+        ("Gulášovka", &[18, 19], "12:00", 300.0, 9.0),
+        ("Dávno", &[200, 201], "12:00", 300.0, 2.0),
+    ] {
+        for days in days {
+            let entry = eat(&admin, before(today, *days), time, title, kcal, fat).await;
+            if title == "Fazole" && *days == 15 {
+                let path = format!("/api/entries/{}/trouble", entry["id"]);
+                admin.post(&path, json!({})).await.ok();
+            }
+        }
+    }
+    let answer = admin.get(path).await.ok();
+    // Not what was before a trouble, once only, in the morning or long ago; what
+    // was yesterday is the last one.
+    assert_eq!(
+        titles(&answer),
+        ["Kuře s rýží", "Gulášovka", "Čočka", "Ryba"],
+        "{answer}"
+    );
+    assert_eq!(
+        answer["left_out"],
+        json!({ "fat": 1, "energy": 1, "today": 0, "troubles": 1 })
+    );
+    let first = &answer["suggestions"][0];
+    assert_eq!(
+        first["why"],
+        json!({ "count": 3, "at_this_meal": 3, "last": before(today, 3), "troubles": 0 })
+    );
+    assert_eq!(first["verdict"]["portion"], Value::Null);
+    assert_eq!(first["after"], json!({ "fat": 42.0, "kcal": 1300.0 }));
+    assert_eq!(admin.get(path).await.ok(), answer, "the same every time");
+    assert_eq!(titles(&eva.get(path).await.ok()), Vec::<&str>::new());
+
+    // Today's meals take away from the energy, the fat and the choice.
+    eat(&admin, today, "00:05", "Čočka", 1400.0, 1.0).await;
+    let later = admin.get(path).await.ok();
+    assert_eq!(titles(&later), ["Gulášovka", "Ryba"]);
+    assert_eq!(
+        later["left_out"],
+        json!({ "fat": 1, "energy": 2, "today": 1, "troubles": 1 })
+    );
+    let kinds = &admin.get("/api/recent").await.ok()["meals"];
+    let lentils = kinds.as_array().expect("meals").iter();
+    let lentils = lentils.clone().find(|meal| meal["title"] == "Čočka");
+    let lentils = lentils.expect("eaten three times");
+    assert_eq!(
+        (&lentils["kinds"], &lentils["fat_high"], &lentils["photo"]),
+        (
+            &json!({ "dinner": 2, "late_snack": 1 }),
+            &json!(1.0),
+            &Value::Null
+        )
+    );
+}
+
+#[tokio::test]
+async fn an_own_meal_is_suggested_once_and_not_what_was_eaten_today() {
+    let (_world, admin) = World::new().await;
+    let today = today(&admin).await;
+    let own = async |title: &str, key: &str| {
+        let items = json!([item(title, 100.0, 200.0, 2.0)]);
+        let entry = json!({ "key": format!("{key}-e"), "date": before(today, 100), "time": "12:00",
+                            "title": title, "items": items, "flags": [] });
+        let entry = admin.post("/api/entries", entry).await.ok();
+        let meal = json!({ "key": key, "entry_id": entry["id"] });
+        admin.post("/api/meals", meal).await.ok()
+    };
+    let salad = own("Salát", "own-meal-1").await;
+    own("Rohlík", "own-meal-2").await;
+    own("2 rohlíky", "own-meal-3").await;
+    eat(&admin, before(today, 2), "12:00", "salat", 210.0, 3.0).await;
+    let path = "/api/suggestions?meal=dinner";
+    let answer = admin.get(path).await.ok();
+    assert_eq!(titles(&answer).len(), 2, "one of the rolls: {answer}");
+    let found = &answer["suggestions"][0];
+    assert_eq!(
+        (&found["title"], &found["meal_id"], &found["why"]["count"]),
+        (&json!("Salát"), &salad["id"], &json!(1))
+    );
+    assert_eq!(found["totals"]["kcal"], 200.0, "as it was saved");
+    let meals = admin.get("/api/meals").await.ok();
+    let meals = meals.as_array().expect("meals");
+    let kinds = meals.iter().find(|meal| meal["title"] == "Salát");
+    assert_eq!(kinds.expect("a meal")["kinds"], json!({ "lunch": 1 }));
+    eat(&admin, today, "00:01", "rohlík", 210.0, 3.0).await;
+    let answer = admin.get(path).await.ok();
+    assert_eq!(titles(&answer), ["Salát"], "both rolls are gone");
+}
+
+#[tokio::test]
+async fn the_last_week_is_summed_up() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    set_target(&admin).await;
+    let monday: Date = "2026-03-02".parse().expect("a Monday");
+    let day = |n: i32| monday.checked_add(n.days()).expect("a date");
+    let path = "/api/summary?date=2026-03-11";
+    let empty = admin.get(path).await.ok();
+    assert_eq!(
+        (&empty["from"], &empty["to"], &empty["enough"]),
+        (&json!("2026-03-02"), &json!("2026-03-08"), &json!(false))
+    );
+    assert_eq!(
+        (&empty["fat"], &empty["swap"]),
+        (&Value::Null, &Value::Null)
+    );
+
+    // The week before: 40 g and 1700 kcal a day.
+    for n in -7..-3 {
+        eat(&admin, day(n), "12:00", "Těstoviny", 900.0, 10.0).await;
+        eat(&admin, day(n), "18:00", "Rizoto", 800.0, 30.0).await;
+    }
+    for (n, dinner, kcal, fat) in [
+        (0, "Smažený sýr", 1000.0, 45.0),
+        (1, "Smažený sýr", 1100.0, 55.0),
+        (2, "Kuře s rýží", 800.0, 10.0),
+        (3, "Kuře s rýží", 800.0, 10.0),
+    ] {
+        eat(&admin, day(n), "12:00", "Těstoviny", 900.0, 10.0).await;
+        eat(&admin, day(n), "18:00", dinner, kcal, fat).await;
+    }
+    // One meal is not a whole day, and Monday is another week.
+    eat(&admin, day(4), "12:00", "Těstoviny", 900.0, 10.0).await;
+    eat(&admin, day(7), "12:00", "Husa", 900.0, 90.0).await;
+    for (n, kg) in [(-7, 70.0), (0, 69.8), (6, 69.6)] {
+        let path = format!("/api/weights/{}", day(n));
+        admin.put(&path, json!({ "kg": kg })).await;
+    }
+    let shown = admin.get(path).await.ok();
+    assert_eq!(
+        (&shown["written"], &shown["complete"], &shown["enough"]),
+        (&json!(5), &json!(4), &json!(true))
+    );
+    assert_eq!(
+        shown["fat"],
+        json!({ "limit": 50.0, "days": 2, "average": 40.0 })
+    );
+    assert_eq!(
+        shown["energy"],
+        json!({ "target": 1800.0, "days": 2, "low": 0, "average": 1825.0 }),
+        "1900 and 2000 are over by more than 5 %"
+    );
+    assert_eq!(shown["change"], json!({ "fat": 0.0, "energy": 125.0 }));
+    assert_eq!(shown["fat_sources"][0]["title"], "Smažený sýr");
+    assert_eq!(
+        shown["fat_sources"][0]["entry"]["date"],
+        json!(day(1)),
+        "the one with the most"
+    );
+    assert!(shown["weight"]["trend"].is_f64());
+    let swap = &shown["swap"];
+    assert_eq!(
+        (&swap["from"]["fat"], &swap["from"]["kcal"]),
+        (&json!(50.0), &json!(1050.0)),
+        "on average"
+    );
+    assert_eq!(swap["to"]["title"], "Těstoviny");
+    assert_eq!(eva.get(path).await.ok()["written"], 0);
+}
+
+#[tokio::test]
+async fn a_leaner_meal_of_the_same_kind_is_offered() {
+    let (_world, admin) = World::new().await;
+    let today = today(&admin).await;
+    let monday = i32::from(today.weekday().to_monday_zero_offset());
+    let sunday = before(today, monday + 1);
+    for n in 0..3 {
+        let day = before(sunday, n);
+        eat(&admin, day, "12:00", "Smažený sýr", 800.0, 40.0).await;
+        eat(&admin, day, "18:00", "Rizoto", 700.0, 12.0).await;
+        // Too little to replace a lunch, and never a lunch.
+        eat(&admin, day, "15:00", "Jablko", 80.0, 0.5).await;
+        eat(&admin, day, "07:00", "Kaše", 700.0, 5.0).await;
+    }
+    let shown = admin.get("/api/summary").await.ok();
+    assert_eq!(
+        (&shown["to"], &shown["enough"]),
+        (&json!(sunday), &json!(true))
+    );
+    let swap = &shown["swap"];
+    assert_eq!(
+        (&swap["meal"], &swap["saves"]),
+        (&json!("lunch"), &json!(28.0)),
+        "{shown}"
+    );
+    assert_eq!(
+        (&swap["from"]["title"], &swap["to"]["title"]),
+        (&json!("Smažený sýr"), &json!("Rizoto"))
+    );
+}
+
+#[tokio::test]
+async fn the_energy_follows_what_really_happens() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    let code = async |user: &User| user.get("/api/energy").await.ok()["reason"]["code"].clone();
+    assert_eq!(code(&admin).await, "no_profile");
+    let today = today(&admin).await;
+    let mut profile = json!({ "height_cm": 180, "birth_year": 1985, "sex": "male",
+                              "activity": "light", "goal": "lose", "pace": 0.25 });
+    let change = json!({ "revision": 0, "profile": profile });
+    admin.put("/api/profile", change).await.ok();
+    admin
+        .put(&format!("/api/weights/{today}"), json!({ "kg": 85 }))
+        .await;
+    assert_eq!(code(&admin).await, "few_data");
+
+    // Eats 1900 kcal and the weight stands still: needs less than computed.
+    for n in 1..=28 {
+        let day = before(today, n);
+        eat(&admin, day, "12:00", "Oběd", 1100.0, 20.0).await;
+        eat(&admin, day, "18:00", "Večeře", 800.0, 20.0).await;
+        if n % 3 == 0 {
+            let path = format!("/api/weights/{day}");
+            let kg = if n % 2 == 0 { 85.1 } else { 84.9 };
+            admin.put(&path, json!({ "kg": kg })).await;
+        }
+    }
+    let present = admin.get("/api/profile").await.ok()["target"]["kcal"].clone();
+    let shown = admin.get("/api/energy").await.ok();
+    let proposal = &shown["proposal"];
+    assert_eq!(proposal["eaten"], 1900.0, "{shown}");
+    assert_eq!(proposal["present"], present);
+    let kcal = |value: &Value| value.as_f64().expect("a number");
+    assert_eq!(
+        kcal(&proposal["kcal"]),
+        kcal(&present) - 150.0,
+        "a small step"
+    );
+    assert_eq!(
+        (&shown["data"]["days"], &shown["data"]["complete"]),
+        (&json!(28), &json!(28))
+    );
+
+    // Nothing changed yet. A wrong number or an old profile is not accepted.
+    let accept = |revision: i64, kcal: f64| {
+        let body = json!({ "revision": revision, "kcal": kcal });
+        admin.post("/api/energy/accept", body)
+    };
+    let wanted = kcal(&proposal["kcal"]);
+    assert_eq!(accept(1, wanted - 100.0).await.status, 409);
+    assert_eq!(accept(0, wanted).await.status, 409);
+    assert_eq!(code(&eva).await, "no_profile");
+    let accepted = accept(1, wanted).await.ok();
+    assert_eq!(accepted["target"]["kcal"], json!(wanted));
+    assert!(kcal(&accepted["profile"]["adjustment_kcal"]) < -100.0);
+    let waiting = admin.get("/api/energy").await.ok();
+    assert_eq!(waiting["proposal"], Value::Null);
+    assert_eq!(
+        (&waiting["reason"]["code"], &waiting["reason"]["until"]),
+        (&json!("waiting"), &json!(before(today, -14)))
+    );
+    assert_eq!(accept(2, wanted).await.status, 409);
+
+    // What was learned with another activity does not hold.
+    profile = accepted["profile"].clone();
+    profile["activity"] = json!("moderate");
+    let change = json!({ "revision": 2, "profile": profile });
+    let changed = admin.put("/api/profile", change).await.ok();
+    assert_eq!(changed["profile"]["adjustment_kcal"], 0.0);
+    profile["adjustment_kcal"] = json!(5000);
+    let change = json!({ "revision": 3, "profile": profile });
+    assert_eq!(admin.put("/api/profile", change).await.status, 422);
+}
+
+#[tokio::test]
+async fn a_refused_energy_is_not_proposed_for_weeks() {
+    let (_world, admin) = World::new().await;
+    let today = today(&admin).await;
+    let profile = json!({ "height_cm": 180, "birth_year": 1985, "sex": "male",
+                          "activity": "light", "goal": "keep" });
+    let change = json!({ "revision": 0, "profile": profile });
+    admin.put("/api/profile", change).await.ok();
+    let path = format!("/api/weights/{today}");
+    admin.put(&path, json!({ "kg": 85 })).await;
+    let refused = admin.post("/api/energy/refuse", json!({})).await;
+    assert_eq!(refused.status, 204);
+    let shown = admin.get("/api/energy").await.ok();
+    assert_eq!(
+        (&shown["reason"]["code"], &shown["reason"]["until"]),
+        (&json!("waiting"), &json!(before(today, -21)))
+    );
+}
+
+#[tokio::test]
+async fn a_report_has_all_for_a_doctor() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    set_target(&admin).await;
+    let first: Date = "2026-03-01".parse().expect("a date");
+    let day = |n: i32| first.checked_add(n.days()).expect("a date");
+    for n in 0..12 {
+        eat(&admin, day(n), "12:00", "Oběd", 900.0, 10.0 + f64::from(n)).await;
+        eat(&admin, day(n), "18:00", "Večeře", 800.0, 35.0).await;
+    }
+    eat(&admin, day(20), "12:00", "Jen oběd", 800.0, 15.0).await;
+    let trouble = json!({ "key": "trouble-01", "date": day(3), "time": "20:00", "strength": 3 });
+    admin.post("/api/troubles", trouble).await.ok();
+    // Marked a day before the period, came in it.
+    let before = eat(&admin, before(first, 1), "22:00", "Řízek", 800.0, 40.0).await;
+    let path = format!("/api/entries/{}/trouble", before["id"]);
+    admin.post(&path, json!({ "hours": 4 })).await.ok();
+    for (n, kg) in [(0, 80.0), (10, 79.0), (25, 78.5)] {
+        let path = format!("/api/weights/{}", day(n));
+        admin.put(&path, json!({ "kg": kg })).await;
+    }
+
+    let path = "/api/report?from=2026-03-01&to=2026-03-31";
+    let report = admin.get(path).await.ok();
+    assert_eq!(
+        report["diary"],
+        json!({ "days": 31, "written": 13, "complete": 12, "missing": 0 })
+    );
+    let fat = &report["fat"];
+    assert_eq!(
+        (&fat["limit"], &fat["over"], &fat["average"]),
+        (&json!(50.0), &json!(6), &json!(50.5))
+    );
+    assert_eq!(fat["days"].as_array().map(Vec::len), Some(13));
+    assert_eq!(fat["days"][12]["complete"], false);
+    let troubles = report["troubles"].as_array().expect("troubles");
+    let meals = |n: usize| {
+        let meals = troubles[n]["meals"].as_array().expect("meals");
+        let titles = meals.iter().map(|meal| meal["title"].as_str());
+        titles.map(Option::unwrap).collect::<Vec<_>>()
+    };
+    assert_eq!(troubles.len(), 2);
+    assert_eq!((meals(0), meals(1)), (vec!["Řízek"], vec!["Večeře"]));
+    assert_eq!(troubles[0]["date"], "2026-03-01");
+    let fattiest = report["fattiest"].as_array().expect("meals");
+    assert_eq!(fattiest.len(), 10);
+    assert_eq!(
+        (&fattiest[0]["title"], &fattiest[0]["date"]),
+        (&json!("Večeře"), &json!("2026-03-01"))
+    );
+    assert_eq!(report["weight"]["points"].as_array().map(Vec::len), Some(3));
+    assert!(
+        report["weight"]["change"]
+            .as_f64()
+            .is_some_and(|kg| kg < 0.0)
+    );
+    assert_eq!(report["patterns"]["troubles"], 2);
+
+    let of = |to: &str| format!("/api/report?from=2026-03-01&to={to}");
+    assert_eq!(admin.get(&of("2026-05-31")).await.status, 200, "92 days");
+    let long = admin.get(&of("2026-06-01")).await;
+    assert_eq!(long.status, 422);
+    assert!(long.message().contains("92"), "{}", long.text);
+    let hers = eva.get(path).await.ok();
+    assert_eq!(
+        (
+            &hers["diary"]["written"],
+            &hers["troubles"],
+            &hers["fattiest"]
+        ),
+        (&json!(0), &json!([]), &json!([]))
+    );
+}

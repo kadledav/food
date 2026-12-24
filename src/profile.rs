@@ -6,11 +6,13 @@ use serde::{Deserialize, Serialize};
 use crate::diet::Limits;
 use crate::error::AppError;
 use crate::target::{
-    self, Activity, Body, Goal, Manual, Pace, Sex, Target, lowest_energy, lowest_healthy_weight,
+    self, Activity, Body, Energy, Goal, Manual, Pace, Sex, Target, lowest_energy,
+    lowest_healthy_weight,
 };
 use crate::text::decimal;
 
 const MAX_WEIGHT_KG: f64 = 400.0;
+const MAX_ADJUSTMENT: f64 = 1000.0;
 const MAX_AGE: i16 = 120;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -23,6 +25,9 @@ pub struct Profile {
     pub goal: Option<Goal>,
     pub pace: Pace,
     pub target_weight_kg: Option<f64>,
+    /// How much more energy is needed than computed, as weeks of the diary
+    /// and of weights showed.
+    pub adjustment_kcal: f64,
     /// Targets set by hand.
     pub manual: Manual,
     /// From the wrist to the tip of the middle finger, a scale for photos.
@@ -55,6 +60,10 @@ impl Profile {
             (
                 within(self.hand_cm, 10.0, 30.0),
                 "Délka ruky musí být 10 až 30 cm.",
+            ),
+            (
+                within(Some(self.adjustment_kcal), -MAX_ADJUSTMENT, MAX_ADJUSTMENT),
+                "Úprava energie může být nejvýš 1000 kcal na obě strany.",
             ),
             (
                 within(manual.kcal, 500.0, 10_000.0),
@@ -158,6 +167,38 @@ impl Profile {
         body.map_or_else(|| lowest_energy(self.sex), |body| body.least_by_hand())
     }
 
+    /// Tells the energy for the goal from a real need. `None` when something
+    /// is not filled in.
+    pub fn energy(&self, weight_kg: Option<f64>, day: Date) -> Option<impl Fn(f64) -> Energy> {
+        let body = self.body(weight_kg, day)?;
+        Some(move |need| body.energy(need))
+    }
+
+    /// Makes `kcal` the target. One that is set by hand stays set by hand.
+    pub fn set_energy(&mut self, weight_kg: Option<f64>, day: Date, kcal: f64) {
+        if self.manual.kcal.is_some() {
+            self.manual.kcal = Some(kcal);
+        } else if let Some(body) = self.body(weight_kg, day) {
+            let adjustment = body.adjustment_for(kcal).round();
+            self.adjustment_kcal = adjustment.clamp(-MAX_ADJUSTMENT, MAX_ADJUSTMENT);
+        }
+    }
+
+    /// The profile that replaces `old`: what was learned with another activity
+    /// does not hold any more.
+    pub fn instead_of(&self, old: &Self) -> Self {
+        let learned = self.adjustment_kcal == old.adjustment_kcal;
+        let adjustment_kcal = if learned && self.activity != old.activity {
+            0.0
+        } else {
+            self.adjustment_kcal
+        };
+        Self {
+            adjustment_kcal,
+            ..self.clone()
+        }
+    }
+
     fn body(&self, weight_kg: Option<f64>, day: Date) -> Option<Body> {
         Some(Body {
             sex: self.sex?,
@@ -168,6 +209,7 @@ impl Profile {
             goal: self.goal?,
             pace: self.pace,
             target_weight_kg: self.target_weight_kg,
+            adjustment: self.adjustment_kcal,
         })
     }
 }

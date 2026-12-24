@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 use crate::world::{PASSWORD, User, World};
 
 const RELEASE_1: &str = include_str!("release-0.1.0.sql");
+const RELEASE_2: &str = include_str!("release-0.2.0.sql");
+const PRESENT: u32 = 3;
 
 fn version(world: &World) -> u32 {
     let database = Connection::open(world.database()).expect("the database");
@@ -36,7 +38,7 @@ async fn a_database_of_0_1_0_keeps_all_it_had() {
     };
     let mut world = World::over(dump, |_| {}).await;
     assert!(world.setup_code.is_none(), "there are accounts");
-    assert_eq!(version(&world), 2);
+    assert_eq!(version(&world), PRESENT);
     // The second start has nothing to do.
     world.restart().await;
     let eva = log_in(&world, "eva").await;
@@ -95,6 +97,58 @@ async fn a_database_of_0_1_0_keeps_all_it_had() {
         eva.post(&path, copies).await.ok().as_array().map(Vec::len),
         Some(2)
     );
+}
+
+#[tokio::test]
+async fn a_database_of_0_2_0_keeps_all_it_had() {
+    let dump = |path: &std::path::Path| {
+        let database = Connection::open(path).expect("a database");
+        database.execute_batch(RELEASE_2).expect("the dump");
+    };
+    let mut world = World::over(dump, |_| {}).await;
+    assert_eq!(version(&world), PRESENT);
+    world.restart().await;
+    let eva = log_in(&world, "eva").await;
+
+    let first = eva.get("/api/days/2026-03-01").await.ok();
+    assert_eq!(titles(&first), ["Tvaroh s rohlíkem", "Kuřecí prsa s rýží"]);
+    assert_eq!(first["troubles"], json!([]));
+    for entry in first["entries"].as_array().expect("entries") {
+        assert_eq!(
+            (&entry["trouble"], &entry["proposals"]),
+            (&Value::Null, &json!([]))
+        );
+    }
+    let eaten = eva.get("/api/days/2026-03-03").await.ok();
+    assert_eq!(titles(&eaten), ["Moje snídaně"]);
+    let meals = eva.get("/api/meals").await.ok();
+    assert_eq!(meals[0]["title"], "Moje snídaně");
+    let shown = eva.get("/api/profile").await.ok();
+    assert_eq!(
+        (
+            &shown["profile"]["pace"],
+            &shown["profile"]["adjustment_kcal"]
+        ),
+        (&json!(0.5), &json!(0.0))
+    );
+
+    // Repeated requests still find what they made, also after a new kind of
+    // key was written.
+    let trouble = json!({ "key": "trouble-01", "date": "2026-03-03", "time": "10:00" });
+    eva.post("/api/troubles", trouble.clone()).await.ok();
+    let meal = json!({ "key": "own-meal-1", "entry_id": first["entries"][0]["id"] });
+    let repeated = eva.post("/api/meals", meal).await.ok();
+    assert_eq!(repeated["id"], meals[0]["id"]);
+    let path = format!("/api/meals/{}/eat", meals[0]["id"]);
+    let again = eva.post(&path, json!({ "key": "eat-meal-1" })).await.ok();
+    assert_eq!(again["id"], eaten["entries"][0]["id"]);
+    eva.delete("/api/keys/copies-001").await;
+    let copies = eva.get("/api/days/2026-03-04").await.ok();
+    assert_eq!(titles(&copies), Vec::<&str>::new());
+    eva.delete("/api/keys/trouble-01").await;
+    assert_eq!(eva.post("/api/troubles", trouble).await.status, 409);
+    let day = eva.get("/api/days/2026-03-03").await.ok();
+    assert_eq!(day["troubles"], json!([]));
 }
 
 #[tokio::test]

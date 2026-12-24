@@ -68,14 +68,25 @@ pub struct Trend {
 }
 
 #[derive(Debug, Serialize)]
-struct Point {
+pub struct Point {
     date: Date,
     kg: f64,
-    trend: f64,
+    pub trend: f64,
+}
+
+/// Where the weight goes over some weeks.
+#[derive(Debug, Clone, Copy)]
+pub struct Course {
+    /// In kg, and how much of it may well be wrong.
+    pub per_day: f64,
+    pub error: f64,
+    /// How many weights it follows from, and from the first to the last.
+    pub weights: usize,
+    pub days: i32,
 }
 
 #[derive(Debug, Serialize)]
-struct Now {
+pub struct Now {
     trend: f64,
     /// In kg, `None` with too few weights.
     per_week: Option<f64>,
@@ -136,10 +147,12 @@ impl Code {
 struct Line {
     kg: f64,
     per_day: f64,
-    /// How much `per_day` may be wrong.
+    /// How much `per_day` may well be wrong.
     error: f64,
     /// Is it enough to tell `per_day`?
     enough: bool,
+    weights: usize,
+    span_days: f64,
 }
 
 /// `date` is one of the `weights`, which are in the order of days.
@@ -171,12 +184,21 @@ fn line(weights: &[Weight], date: Date, reach: &Reach) -> Line {
     Line {
         kg: kg - per_day * day,
         per_day,
-        error: ERRORS * jumps * (count / tens.len() as f64).sqrt() / spread.sqrt(),
+        error: jumps * (count / tens.len() as f64).sqrt() / spread.sqrt(),
         enough: window.len() >= reach.min_weights && span >= reach.min_span_days,
+        weights: window.len(),
+        span_days: span,
     }
 }
 
 impl Line {
+    fn now(&self) -> Now {
+        Now {
+            trend: hundredths(self.kg),
+            per_week: self.enough.then(|| hundredths(self.per_day * 7.0)),
+        }
+    }
+
     /// When it comes from `kg` to `target`, `day` being the day of the line.
     fn reaches(
         &self,
@@ -201,7 +223,8 @@ impl Line {
         if speed <= 0.0 {
             return Err(Code::OtherWay);
         }
-        let slowest = speed - self.error;
+        let error = ERRORS * self.error;
+        let slowest = speed - error;
         if slowest <= 0.0 {
             return Err(Code::Unclear);
         }
@@ -210,7 +233,7 @@ impl Line {
         if latest > MAX_DAYS {
             return Err(Code::TooFar);
         }
-        let earliest = (way.abs() / (speed + self.error)).floor();
+        let earliest = (way.abs() / (speed + error)).floor();
         // Both are whole numbers from 0 to `MAX_DAYS`.
         let after = |days: f64| day.saturating_add((days as i32).days());
         Ok(Estimate {
@@ -234,6 +257,49 @@ fn lately(store: &Store, user: i64, day: Date) -> Result<Vec<Weight>, AppError> 
         weights.clear();
     }
     Ok(weights)
+}
+
+/// The trend at the last weight up to `day`, with the day of that weight.
+pub fn now(store: &Store, user: i64, day: Date) -> Result<Option<(Date, Now)>, AppError> {
+    let weights = lately(store, user, day)?;
+    let last = weights.last().map(|last| last.date);
+    Ok(last.map(|last| (last, line(&weights, last, &LATELY).now())))
+}
+
+/// `None` without a weight in the last weeks.
+pub fn course(
+    store: &Store,
+    user: i64,
+    day: Date,
+    window_days: i32,
+) -> Result<Option<Course>, AppError> {
+    let reach = Reach {
+        window_days,
+        min_weights: 0,
+        min_span_days: 0.0,
+    };
+    let weights = store.weights(user, since(day, &reach).saturating_add(1.day()), day)?;
+    Ok(weights.last().map(|last| {
+        let line = line(&weights, last.date, &reach);
+        Course {
+            per_day: line.per_day,
+            error: line.error,
+            weights: line.weights,
+            days: line.span_days as i32,
+        }
+    }))
+}
+
+/// The weights of a period with their trend.
+pub fn points(store: &Store, user: i64, from: Date, to: Date) -> Result<Vec<Point>, AppError> {
+    let weights = store.weights(user, since(from, &LATELY), to)?;
+    let shown = weights.iter().filter(|weight| weight.date >= from);
+    let points = shown.map(|weight| Point {
+        date: weight.date,
+        kg: weight.kg,
+        trend: hundredths(line(&weights, weight.date, &LATELY).kg),
+    });
+    Ok(points.collect())
 }
 
 /// The weight to count with on that day: the trend, or without one the
@@ -278,15 +344,6 @@ pub fn trend(
     to: Date,
     today: Date,
 ) -> Result<Trend, AppError> {
-    let shown = store.weights(user, since(from, &LATELY), to)?;
-    let points = shown.iter().filter(|weight| weight.date >= from);
-    let points = points.map(|weight| Point {
-        date: weight.date,
-        kg: weight.kg,
-        trend: hundredths(line(&shown, weight.date, &LATELY).kg),
-    });
-    let points = points.collect();
-
     let lately = lately(store, user, today)?;
     let last = lately.last().map(|last| {
         let of = |reach| line(&lately, last.date, reach);
@@ -312,11 +369,8 @@ pub fn trend(
         }
     });
     Ok(Trend {
-        points,
-        now: last.map(|(_, line, _)| Now {
-            trend: hundredths(line.kg),
-            per_week: line.enough.then(|| hundredths(line.per_day * 7.0)),
-        }),
+        points: points(store, user, from, to)?,
+        now: last.map(|(_, line, _)| line.now()),
         goal,
     })
 }

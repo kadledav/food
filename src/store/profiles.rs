@@ -29,16 +29,37 @@ impl Store {
 
     pub fn set_profile(&self, user: i64, revision: i64, profile: &Profile) -> Result<(), AppError> {
         profile.check()?;
+        let profile = profile.instead_of(&self.profile(user)?.1);
         let changed = self.db.execute(
             "INSERT INTO profile (user_id, revision, data) SELECT ?1, 1, ?3 WHERE ?2 = 0
                 OR EXISTS (SELECT 1 FROM profile WHERE user_id = ?1)
              ON CONFLICT DO UPDATE SET revision = revision + 1, data = excluded.data
                 WHERE revision = ?2",
-            params![user, revision, Json(profile)],
+            params![user, revision, Json(&profile)],
         )?;
         if changed == 0 {
             return Err(AppError::stale());
         }
+        Ok(())
+    }
+
+    /// Until when no other energy is proposed.
+    pub fn energy_pause(&self, user: i64) -> Result<Option<Date>, AppError> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT until FROM energy_pause WHERE user_id = ?1",
+                [user],
+                |row| Ok(row.get::<_, Word<_>>(0)?.0),
+            )
+            .optional()?)
+    }
+
+    pub fn pause_energy(&self, user: i64, until: Date) -> Result<(), AppError> {
+        self.db.execute(
+            "INSERT OR REPLACE INTO energy_pause (user_id, until) VALUES (?1, ?2)",
+            params![user, Word(until)],
+        )?;
         Ok(())
     }
 

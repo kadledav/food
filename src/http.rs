@@ -7,6 +7,7 @@ mod meals;
 mod personal;
 mod photos;
 mod queries;
+mod troubles;
 mod upload;
 
 use std::sync::Arc;
@@ -121,11 +122,17 @@ const MAX_DAYS: i32 = 366;
 
 impl Period {
     fn checked(self) -> Result<Self, AppError> {
+        self.within(MAX_DAYS)
+    }
+
+    fn within(self, days: i32) -> Result<Self, AppError> {
         let length = self.from.until(self.to).map_err(AppError::internal)?;
-        if (0..MAX_DAYS).contains(&length.get_days()) {
+        if (0..days).contains(&length.get_days()) {
             Ok(self)
         } else {
-            Err(AppError::invalid("Období musí mít 1 až 366 dní."))
+            Err(AppError::invalid(format!(
+                "Období musí mít 1 až {days} dní."
+            )))
         }
     }
 }
@@ -212,6 +219,22 @@ pub fn router(config: Config, store: SharedStore, auth: Auth, analyst: Bell) -> 
         .route("/queries/{id}", delete(queries::remove))
         .route("/queries/{id}/analyse", post(queries::analyse_again))
         .route("/queries/{id}/dishes/{position}/eat", post(queries::eat))
+        .route("/entries/{id}/trouble", post(troubles::mark))
+        .route("/entries/{id}/proposal", post(entries::decide_proposal))
+        .route("/troubles", get(troubles::list).post(troubles::add))
+        .route("/troubles/patterns", get(troubles::patterns))
+        .route(
+            "/troubles/{id}",
+            put(troubles::change).delete(troubles::remove),
+        )
+        .route("/corrections", get(personal::corrections))
+        .route("/corrections/{id}", delete(personal::remove_correction))
+        .route("/suggestions", get(diary::suggestions))
+        .route("/summary", get(diary::summary))
+        .route("/report", get(diary::report))
+        .route("/energy", get(personal::energy))
+        .route("/energy/accept", post(personal::accept_energy))
+        .route("/energy/refuse", post(personal::refuse_energy))
         .route("/keys/{key}", delete(entries::take_back))
         .route("/photos/{id}/{size}/{version}", get(photos::show))
         .merge(admin)

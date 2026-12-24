@@ -56,7 +56,7 @@ pub fn week(store: &Store, user: i64, date: Date, today: Date) -> Result<Week, A
     let from = to.saturating_sub((DAYS - 1).days());
     let allowance = Allowance::new(store, user, to)?;
     let days = store.days(user, from, to)?;
-    let complete: Vec<_> = days.iter().filter(|day| is_complete(day)).collect();
+    let complete = complete(&days);
     let count = complete.len();
     let of_all = |a_day: f64| a_day * count as f64;
     let sum: Values = complete.iter().map(|day| day.values).sum();
@@ -78,7 +78,12 @@ pub fn week(store: &Store, user: i64, date: Date, today: Date) -> Result<Week, A
     })
 }
 
-fn is_complete(day: &DayValues) -> bool {
+/// Days that were written down as a whole; only they may be compared.
+pub fn complete(days: &[DayValues]) -> Vec<&DayValues> {
+    days.iter().filter(|day| is_complete(day)).collect()
+}
+
+pub fn is_complete(day: &DayValues) -> bool {
     day.known && day.missing == 0 && day.kinds >= KINDS_OF_WHOLE_DAY
 }
 

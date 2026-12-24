@@ -1,0 +1,215 @@
+//! What to eat now: from what the user eats anyway, without the model.
+
+use std::cmp::Reverse;
+use std::collections::BTreeSet;
+
+use jiff::ToSpan;
+use jiff::civil::Date;
+use serde::Serialize;
+
+use crate::allowance::{Allowance, Left};
+use crate::diet::{Before, Level, MealSoFar, Verdict, verdict};
+use crate::error::AppError;
+use crate::habits::{Habit, habits, key};
+use crate::meal::Meal;
+use crate::nutrition::{Flags, Values};
+use crate::store::{OwnMeal, Store};
+use crate::text::food_key;
+
+const SUGGESTIONS: usize = 5;
+/// Eaten once is no habit yet.
+const MIN_COUNT: u32 = 2;
+
+#[derive(Debug, Serialize)]
+pub struct Suggestions {
+    meal: Meal,
+    left: Left,
+    /// Entries of today without values.
+    missing: u32,
+    suggestions: Vec<Suggestion>,
+    left_out: LeftOut,
+}
+
+#[derive(Debug, Serialize)]
+struct Suggestion {
+    meal_id: Option<i64>,
+    entry_id: Option<i64>,
+    title: String,
+    totals: Values,
+    flags: Option<Flags>,
+    verdict: Option<Verdict>,
+    after: Left,
+    why: Why,
+}
+
+#[derive(Debug, Serialize)]
+struct Why {
+    count: u32,
+    at_this_meal: u32,
+    last: Option<Date>,
+    troubles: u32,
+}
+
+/// Why something usual at this meal is not offered.
+#[derive(Debug, Default, Serialize)]
+struct LeftOut {
+    fat: u32,
+    energy: u32,
+    today: u32,
+    troubles: u32,
+}
+
+/// Something that could be eaten.
+struct Candidate {
+    own: Option<i64>,
+    title: String,
+    values: Values,
+    flags: Option<Flags>,
+    main: String,
+    /// Unknown for an own meal that was not eaten lately.
+    habit: Option<Habit>,
+}
+
+impl Candidate {
+    fn own(meal: &OwnMeal, habit: Option<Habit>) -> Self {
+        let kcal = |a: f64, b: f64| b.total_cmp(&a);
+        let main = meal
+            .items
+            .iter()
+            .min_by(|a, b| kcal(a.values.kcal, b.values.kcal));
+        Self {
+            own: Some(meal.id),
+            main: main.map_or_else(String::new, |item| food_key(&item.name)),
+            title: meal.title.clone(),
+            values: meal.totals,
+            flags: meal.flags.clone(),
+            habit,
+        }
+    }
+
+    fn eaten(habit: Habit) -> Self {
+        Self {
+            own: None,
+            title: habit.title.clone(),
+            values: habit.values,
+            flags: habit.flags.clone(),
+            main: habit.main.clone(),
+            habit: Some(habit),
+        }
+    }
+}
+
+pub fn suggestions(
+    store: &Store,
+    user: i64,
+    today: Date,
+    meal: Meal,
+) -> Result<Suggestions, AppError> {
+    let allowance = Allowance::new(store, user, today)?;
+    let day = store.days(user, today, today)?.pop();
+    let missing = day.as_ref().map_or(0, |day| day.missing);
+    let eaten = day.map(|day| day.values).unwrap_or_default();
+    let left = allowance.left(&eaten);
+    let mut before = Before {
+        day: eaten.fat_high,
+        meal: MealSoFar::nothing(meal),
+    };
+    store.each_eaten(user, today, today, |entry| {
+        if entry.when.meal() == meal {
+            before.meal.add(Some(&entry.values));
+        }
+    })?;
+
+    let mut left_out = LeftOut::default();
+    let mut fitting = Vec::new();
+    for candidate in candidates(store, user, today, meal)? {
+        let flags = candidate.flags.as_ref();
+        let judge = |limits| verdict(&limits, &candidate.values, flags, &before);
+        let verdict = allowance.limits.map(judge);
+        // All of it, or only a part?
+        let fits = verdict
+            .as_ref()
+            .is_none_or(|verdict| verdict.portion.is_none());
+        let habit = candidate.habit.as_ref();
+        if habit.is_some_and(|habit| habit.last == today) {
+            left_out.today += 1;
+        } else if habit.is_some_and(Habit::disagrees) {
+            left_out.troubles += 1;
+        } else if !fits {
+            left_out.fat += 1;
+        } else if left.kcal.is_some_and(|left| candidate.values.kcal > left) {
+            left_out.energy += 1;
+        } else {
+            fitting.push((candidate, verdict));
+        }
+    }
+    let yesterday = today.saturating_sub(1.day());
+    fitting.sort_by_cached_key(|(candidate, verdict)| {
+        let habit = candidate.habit.as_ref();
+        (
+            habit.is_some_and(|habit| habit.troubles > 0),
+            verdict.as_ref().map_or(Level::Ok, |verdict| verdict.level),
+            habit.is_some_and(|habit| habit.last == yesterday),
+            habit.is_none_or(|habit| habit.count_at(meal) == 0),
+            Reverse(habit.map_or(0, |habit| habit.count)),
+            candidate.title.clone(),
+        )
+    });
+    let mut mains = BTreeSet::new();
+    let varied = fitting
+        .into_iter()
+        .filter(|(candidate, _)| mains.insert(candidate.main.clone()));
+    let suggestions = varied.take(SUGGESTIONS).map(|(candidate, verdict)| {
+        let habit = candidate.habit.as_ref();
+        Suggestion {
+            meal_id: candidate.own,
+            entry_id: habit.map(|habit| habit.entry),
+            totals: candidate.values,
+            verdict,
+            after: allowance.left(&(eaten + candidate.values)),
+            why: Why {
+                count: habit.map_or(0, |habit| habit.count),
+                at_this_meal: habit.map_or(0, |habit| habit.count_at(meal)),
+                last: habit.map(|habit| habit.last),
+                troubles: habit.map_or(0, |habit| habit.troubles),
+            },
+            title: candidate.title,
+            flags: candidate.flags,
+        }
+    });
+    Ok(Suggestions {
+        meal,
+        left,
+        missing,
+        suggestions: suggestions.collect(),
+        left_out,
+    })
+}
+
+/// Own meals and habits that suit this kind of meal, each title once.
+fn candidates(
+    store: &Store,
+    user: i64,
+    today: Date,
+    meal: Meal,
+) -> Result<Vec<Candidate>, AppError> {
+    let mut habits = habits(store, user, today)?;
+    let own = store.meals(user)?;
+    let mut candidates = Vec::with_capacity(own.len());
+    for own in &own {
+        let habit = habits.get(&key(&own.title)).cloned();
+        candidates.push(Candidate::own(own, habit));
+    }
+    for own in &own {
+        habits.remove(&key(&own.title));
+    }
+    let usual = habits
+        .into_values()
+        .filter(|habit| habit.count >= MIN_COUNT);
+    candidates.extend(usual.map(Candidate::eaten));
+    candidates.retain(|candidate| {
+        let habit = candidate.habit.as_ref();
+        habit.is_none_or(|habit| habit.suits(meal))
+    });
+    Ok(candidates)
+}

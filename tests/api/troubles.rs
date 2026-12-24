@@ -1,0 +1,267 @@
+//! Troubles after a meal and what repeats before them.
+
+use serde_json::{Value, json};
+
+use crate::world::{User, World, item};
+
+/// Written with an own key, eaten in March 2026.
+async fn eat(user: &User, day: u8, time: &str, title: &str, fat: f64, flags: Value) -> Value {
+    let entry = json!({
+        "key": format!("meal-{day:02}-{}", time.replace(':', "-")), "date": format!("2026-03-{day:02}"),
+        "time": time, "title": title, "flags": flags, "items": [item(title, 100.0, 300.0, fat)],
+    });
+    user.post("/api/entries", entry).await.ok()
+}
+
+async fn mark(user: &User, entry: &Value, about: Value) -> Value {
+    let path = format!("/api/entries/{}/trouble", entry["id"]);
+    user.post(&path, about).await.ok()
+}
+
+#[tokio::test]
+async fn a_meal_is_marked_and_unmarked() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    let meal = eat(&admin, 1, "22:30", "Řízek", 25.0, json!(["fried"])).await;
+    let path = format!("/api/entries/{}/trouble", meal["id"]);
+
+    let marked = mark(&admin, &meal, json!({})).await;
+    assert_eq!(
+        marked,
+        json!({ "id": 1, "revision": 1, "entry_id": meal["id"], "date": "2026-03-01",
+                "time": "22:30", "strength": null, "hours": null, "note": "" })
+    );
+    // Tapped twice.
+    let again = mark(&admin, &meal, json!({ "strength": 3 })).await;
+    assert_eq!(again, marked);
+    // Neither the entry nor its revision changed.
+    let shown = admin.get("/api/days/2026-03-01").await.ok()["entries"][0].clone();
+    assert_eq!(
+        (&shown["trouble"], &shown["revision"]),
+        (&marked, &meal["revision"])
+    );
+
+    let about = json!({ "revision": 1, "strength": 2, "hours": 3.04, "note": " pravý  bok " });
+    let changed = admin.put("/api/troubles/1", about.clone()).await.ok();
+    assert_eq!(
+        (&changed["date"], &changed["time"], &changed["hours"]),
+        (&json!("2026-03-02"), &json!("01:30"), &json!(3.0)),
+        "it came after midnight"
+    );
+    assert_eq!(changed["note"], "pravý bok");
+    assert_eq!(admin.put("/api/troubles/1", about).await.status, 409);
+    for (field, wrong) in [
+        ("strength", json!(4)),
+        ("strength", json!(0)),
+        ("hours", json!(49)),
+        ("hours", json!(-1)),
+        ("note", json!("ř".repeat(201))),
+    ] {
+        let mut change = json!({ "revision": 2 });
+        change[field] = wrong;
+        let answer = admin.put("/api/troubles/1", change).await;
+        assert_eq!(answer.status, 422, "{field}: {}", answer.text);
+    }
+    let on = |day: &str| format!("/api/troubles?from={day}&to={day}");
+    let listed = admin.get(&on("2026-03-02")).await.ok();
+    assert_eq!(listed, json!([changed]));
+    assert_eq!(admin.get(&on("2026-03-01")).await.ok(), json!([]));
+
+    // Nobody else sees or touches it.
+    assert_eq!(eva.post(&path, json!({})).await.status, 404);
+    let theft = json!({ "revision": 2 });
+    assert_eq!(eva.put("/api/troubles/1", theft).await.status, 404);
+    assert_eq!(eva.delete("/api/troubles/1").await.status, 404);
+    assert_eq!(eva.get(&on("2026-03-02")).await.ok(), json!([]));
+
+    assert_eq!(admin.delete("/api/troubles/1").await.status, 204);
+    assert_eq!(admin.delete("/api/troubles/1").await.status, 404);
+    // It goes with the meal.
+    mark(&admin, &meal, json!({})).await;
+    admin.delete(&format!("/api/entries/{}", meal["id"])).await;
+    assert_eq!(admin.get(&on("2026-03-01")).await.ok(), json!([]));
+}
+
+#[tokio::test]
+async fn a_trouble_without_a_meal_is_in_its_day() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    let new = json!({ "key": "trouble-01", "date": "2026-03-01", "time": "16:00", "strength": 1,
+                      "hours": 5, "note": "po obědě" });
+    let made = admin.post("/api/troubles", new.clone()).await.ok();
+    assert_eq!(
+        (&made["entry_id"], &made["hours"], &made["time"]),
+        (&Value::Null, &Value::Null, &json!("16:00"))
+    );
+    assert_eq!(admin.post("/api/troubles", new.clone()).await.ok(), made);
+    // The same key of another user is another request.
+    let hers = eva.post("/api/troubles", new).await.ok();
+    assert_ne!(hers["id"], made["id"]);
+    let day = admin.get("/api/days/2026-03-01").await.ok();
+    assert_eq!(day["troubles"], json!([made]));
+
+    // Without a time it is now.
+    let now = admin
+        .post("/api/troubles", json!({ "key": "trouble-02" }))
+        .await
+        .ok();
+    let today = admin.get("/api/session").await.ok()["today"].clone();
+    assert_eq!(now["date"], today);
+
+    let path = format!("/api/troubles/{}", made["id"]);
+    let moved = json!({ "revision": 1, "date": "2026-03-02", "note": "" });
+    let moved = admin.put(&path, moved).await.ok();
+    assert_eq!(
+        (&moved["date"], &moved["time"], &moved["strength"]),
+        (&json!("2026-03-02"), &json!("16:00"), &Value::Null)
+    );
+    let future = json!({ "revision": 2, "date": "2999-01-01" });
+    assert_eq!(admin.put(&path, future).await.status, 422);
+    assert_eq!(admin.delete("/api/keys/trouble-01").await.status, 204);
+    assert_eq!(admin.delete(&path).await.status, 404, "taken back");
+}
+
+#[tokio::test]
+async fn a_day_has_room_for_twenty_troubles() {
+    let (_world, admin) = World::new().await;
+    let add = |n: u8, day: &str| {
+        let new = json!({ "key": format!("trouble-{day}-{n:02}"), "date": day, "time": "10:00" });
+        admin.post("/api/troubles", new)
+    };
+    for n in 0..20 {
+        add(n, "2026-03-01").await.ok();
+    }
+    assert_eq!(add(20, "2026-03-01").await.status, 422);
+    let other = add(0, "2026-03-02").await.ok();
+    let there = json!({ "revision": 1, "date": "2026-03-01" });
+    let path = format!("/api/troubles/{}", other["id"]);
+    assert_eq!(admin.put(&path, there).await.status, 422);
+}
+
+#[tokio::test]
+async fn what_repeats_before_troubles_is_counted() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    admin.start_diet().await;
+    let read = async |user: &User| {
+        let path = "/api/troubles/patterns?from=2026-03-01&to=2026-03-31";
+        user.get(path).await.ok()
+    };
+    let nothing = read(&admin).await;
+    assert_eq!(
+        (&nothing["troubles"], &nothing["meals"], &nothing["fat"]),
+        (&json!(0), &json!([]), &Value::Null)
+    );
+
+    // Something fried five times, three times before a trouble: marked, or some
+    // hours before one without a meal. Porridge every day, never before one.
+    for day in 1..=10 {
+        eat(&admin, day, "07:00", "Kaše", 5.0, json!([])).await;
+    }
+    for (day, title) in [
+        (1, "Řízek"),
+        (3, "řízek"),
+        (5, "2 řízek"),
+        (7, "Řízek"),
+        (9, "Řízek"),
+    ] {
+        let meal = eat(&admin, day, "18:00", title, 25.0, json!(["fried"])).await;
+        if day == 1 {
+            mark(&admin, &meal, json!({ "hours": 2 })).await;
+        }
+    }
+    let trouble = async |day: u8, time: &str| {
+        let new = json!({ "key": format!("came-{day}-{}", time.replace(':', "-")), "date": format!("2026-03-{day:02}"),
+                          "time": time });
+        admin.post("/api/troubles", new).await.ok();
+    };
+    trouble(3, "23:59").await;
+    let two = read(&admin).await;
+    assert_eq!(two["troubles"], 2);
+    assert_eq!(
+        (&two["meals"], &two["fat"]),
+        (&json!([]), &Value::Null),
+        "too few"
+    );
+    trouble(6, "00:00").await;
+    // Too long after the dinner.
+    trouble(8, "00:01").await;
+
+    let found = read(&admin).await;
+    assert_eq!(
+        (
+            &found["troubles"],
+            &found["window_hours"],
+            &found["minimum"]
+        ),
+        (&json!(4), &json!(6), &json!(3))
+    );
+    assert_eq!(found["all"], json!({ "times": 15, "before": 3 }));
+    let expected = json!({ "name": "Řízek", "times": 5, "before": 3,
+                           "others": { "times": 10, "before": 0 } });
+    assert_eq!(found["meals"], json!([expected]), "{found}");
+    assert_eq!(found["items"], json!([expected]));
+    assert_eq!(
+        found["flags"],
+        json!([{ "flag": "fried", "times": 5, "before": 3, "others": { "times": 10, "before": 0 } }])
+    );
+    assert_eq!(
+        found["fat"],
+        json!({ "limit": 15.0, "over": { "times": 5, "before": 3 },
+                "within": { "times": 10, "before": 0 },
+                "average_before": 25.0, "average_others": 8.3 })
+    );
+    assert_eq!(read(&eva).await["all"], json!({ "times": 0, "before": 0 }));
+}
+
+#[tokio::test]
+async fn troubles_are_in_the_export() {
+    let (_world, admin) = World::new().await;
+    let meal = eat(&admin, 1, "12:00", "Řízek", 25.0, json!(["fried"])).await;
+    eat(&admin, 2, "12:00", "Rýže", 1.0, json!([])).await;
+    let about = json!({ "strength": 2, "hours": 1.5, "note": "=1+1;\"x\"" });
+    mark(&admin, &meal, about).await;
+    // More than one part of the export.
+    for n in 0..130 {
+        let new = json!({ "key": format!("many-{n:05}"), "date": format!("2026-03-{:02}", n / 20 + 1),
+                          "time": "20:00", "note": format!("č. {n}") });
+        admin.post("/api/troubles", new).await.ok();
+    }
+    let period = "?from=2026-03-01&to=2026-03-31";
+    let json = admin.get(&format!("/api/export/json{period}")).await.ok();
+    assert_eq!(
+        json["entries"][0]["trouble"],
+        json!({ "strength": 2, "hours": 1.5, "note": "=1+1;\"x\"" })
+    );
+    assert_eq!(json["entries"][1]["trouble"], Value::Null);
+    let troubles = json["troubles"].as_array().expect("troubles");
+    let notes: Vec<_> = troubles.iter().map(|one| one["note"].clone()).collect();
+    let expected: Vec<_> = (0..130).map(|n| json!(format!("č. {n}"))).collect();
+    assert_eq!(notes, expected, "each once, in order");
+    assert_eq!(
+        troubles[0],
+        json!({ "date": "2026-03-01", "time": "20:00", "strength": null, "note": "č. 0" })
+    );
+
+    let csv = admin.get(&format!("/api/export/csv{period}")).await.text;
+    let lines: Vec<_> = csv.trim_end().split("\r\n").collect();
+    assert_eq!(lines.len(), 1 + 2 + 130);
+    assert!(
+        lines[1].ends_with(";0;ano;2;1,5;\"'=1+1;\"\"x\"\"\""),
+        "{}",
+        lines[1]
+    );
+    assert!(lines[2].ends_with(";0;;;;"), "{}", lines[2]);
+    assert_eq!(lines[3], "2026-03-01;20:00;;;;;;;;;;;ano;;;č. 0");
+    // The same number of cells everywhere; the note of the first has a `;`.
+    let cells = |line: &str| line.matches(';').count();
+    assert_eq!(cells(lines[0]), 15);
+    assert_eq!(
+        (cells(lines[1]), cells(lines[2]), cells(lines[3])),
+        (16, 15, 15)
+    );
+
+    let without = "?from=2025-03-01&to=2025-03-31";
+    let empty = admin.get(&format!("/api/export/json{without}")).await.ok();
+    assert_eq!(empty["troubles"], json!([]));
+}

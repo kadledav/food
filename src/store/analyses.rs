@@ -10,7 +10,8 @@ use super::Store;
 use super::columns::{Json, Word};
 use crate::error::AppError;
 use crate::estimate::{
-    Answered, Estimate, Failure, MAX_ANSWER_CHARS, MAX_NOTE_CHARS, Question, Request, Task,
+    Answered, Estimate, Failure, MAX_ANSWER_CHARS, MAX_CORRECTION_CHARS, MAX_NOTE_CHARS, Question,
+    Request, Task,
 };
 use crate::photo::Photo;
 use crate::text::{fits, tidy};
@@ -49,6 +50,27 @@ pub struct Restart {
     pub answer: Option<String>,
     /// Instead of the old one.
     pub note: Option<String>,
+    /// What is wrong with the entry as it is, in one sentence. Then only this
+    /// is changed and nothing is estimated from the photo and the note.
+    pub correction: Option<String>,
+}
+
+impl Restart {
+    fn checked_correction(&self) -> Result<Option<String>, AppError> {
+        let Some(sentence) = &self.correction else {
+            return Ok(None);
+        };
+        if self.answer.is_some() || self.note.is_some() {
+            return Err(AppError::invalid("Požadavek nemá správný tvar."));
+        }
+        let sentence = tidy(sentence);
+        if sentence.is_empty() || !fits(&sentence, MAX_CORRECTION_CHARS) {
+            return Err(AppError::invalid(format!(
+                "Oprava musí mít 1 až {MAX_CORRECTION_CHARS} znaků."
+            )));
+        }
+        Ok(Some(sentence))
+    }
 }
 
 /// One request to be sent.
@@ -74,10 +96,25 @@ pub struct AnalysisView {
     pub question: Option<Question>,
     /// What the user said to an earlier question.
     pub answer: Option<String>,
+    /// The sentence of the last run, when it was a correction.
+    pub correction: Option<String>,
     pub photo: Option<PhotoView>,
 }
 
 impl AnalysisView {
+    /// Is there anything to estimate from again?
+    fn check_input(&self) -> Result<(), AppError> {
+        match &self.photo {
+            Some(photo) if !photo.large => Err(AppError::invalid(
+                "Původní fotka už je smazaná, hodnoty jde jen opravit.",
+            )),
+            None if self.note.is_empty() => Err(AppError::invalid(
+                "Tenhle záznam je zapsaný ručně, hodnoty jde jen opravit.",
+            )),
+            _ => Ok(()),
+        }
+    }
+
     /// Will there be another estimate?
     pub fn is_under_way(&self) -> bool {
         matches!(self.state, State::Pending | State::Running)
@@ -176,10 +213,9 @@ impl Store {
         if view.is_under_way() {
             return Err(AppError::conflict("Rozbor už běží."));
         }
-        if view.photo.as_ref().is_some_and(|photo| !photo.large) {
-            return Err(AppError::invalid(
-                "Původní fotka už je smazaná, hodnoty jde jen opravit ručně.",
-            ));
+        let correction = restart.checked_correction()?;
+        if correction.is_none() {
+            view.check_input()?;
         }
         let note = match &restart.note {
             None => view.note,
@@ -208,11 +244,22 @@ impl Store {
         self.db.execute(
             "UPDATE analysis SET state = 'pending', attempt = attempt + 1, precise = ?2,
                 failure = NULL, question = NULL, queued = ?3,
-                asked = coalesce(?4, asked), answer = coalesce(?5, answer), note = ?6
+                asked = coalesce(?4, asked), answer = coalesce(?5, answer), note = ?6,
+                correction = ?7
              WHERE id = ?1",
-            params![id, precise, now, asked, answer, note],
+            params![id, precise, now, asked, answer, note, correction],
         )?;
         Ok(())
+    }
+
+    /// Something to correct an entry by that was written without the model.
+    pub(super) fn add_empty_analysis(&self, user: i64, now: i64) -> Result<i64, AppError> {
+        self.db.execute(
+            "INSERT INTO analysis (user_id, task, state, note, queued)
+             VALUES (?1, ?2, ?3, '', ?4)",
+            params![user, Word(Task::Meal), Word(State::Done), now],
+        )?;
+        Ok(self.db.last_insert_rowid())
     }
 
     /// The user gave the values by hand: an answer on its way is not wanted
@@ -245,7 +292,7 @@ impl Store {
             .db
             .prepare_cached(
                 "SELECT state, precise, note, failure, question, answer, version,
-                    large IS NOT NULL
+                    large IS NOT NULL, correction
                  FROM analysis LEFT JOIN photo ON analysis_id = id WHERE id = ?1",
             )?
             .query_row([id], |row| {
@@ -264,6 +311,7 @@ impl Store {
                         .get::<_, Option<Json<_>>>(4)?
                         .map(|Json(question)| question),
                     answer: row.get(5)?,
+                    correction: row.get(8)?,
                     photo: version.map(|version| PhotoView { id, version, large }),
                 })
             })?)
@@ -288,12 +336,14 @@ impl Store {
                 .prepare_cached(
                     "UPDATE analysis SET state = 'running' WHERE id = (
                         SELECT id FROM analysis WHERE state = 'pending' ORDER BY queued, id LIMIT 1
-                     ) RETURNING id, attempt, user_id, task, precise, note, asked, answer",
+                     ) RETURNING id, attempt, user_id, task, precise, note, asked, answer,
+                        correction",
                 )?
                 .query_row([], |row| {
                     let answered = row.get::<_, Option<String>>(6)?.zip(row.get(7)?);
                     Ok((
                         row.get::<_, i64>(2)?,
+                        row.get::<_, Option<String>>(8)?,
                         Job {
                             id: JobId {
                                 id: row.get(0)?,
@@ -308,18 +358,24 @@ impl Store {
                                 diet: false,
                                 answered: answered
                                     .map(|(question, answer)| Answered { question, answer }),
+                                amendment: None,
                             },
                         },
                     ))
                 })
                 .optional()?;
-            let Some((user, mut job)) = claimed else {
+            let Some((user, correction, mut job)) = claimed else {
                 return Ok(None);
             };
             let (_, profile) = store.profile(user)?;
             job.request.hand_cm = profile.hand_cm;
             job.request.diet = profile.diet.enabled;
-            job.request.photo = store.photo_to_send(job.id.id)?;
+            match correction {
+                Some(sentence) => {
+                    job.request.amendment = Some(store.amendment(job.id.id, sentence)?);
+                }
+                None => job.request.photo = store.photo_to_send(job.id.id)?,
+            }
             Ok(Some(job))
         })
     }
@@ -337,22 +393,28 @@ impl Store {
                 Ok(_) => (State::Done, None),
                 Err(failure) => (State::Failed, Some(Word(*failure))),
             };
-            let wanted = store.db.execute(
-                "UPDATE analysis SET state = ?3, failure = ?4
-                 WHERE id = ?1 AND attempt = ?2 AND state = 'running'",
-                params![id.id, id.attempt, Word(state), failure],
-            )?;
-            if wanted == 0 {
+            let waiting = store
+                .db
+                .query_row(
+                    "UPDATE analysis SET state = ?3, failure = ?4
+                     WHERE id = ?1 AND attempt = ?2 AND state = 'running'
+                     RETURNING user_id, correction IS NOT NULL",
+                    params![id.id, id.attempt, Word(state), failure],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()?;
+            let Some((user, is_correction)) = waiting else {
                 return Ok(false);
-            }
+            };
             match outcome {
+                Ok(Estimate::Meal(meal)) if is_correction => store.amend_entry(id.id, meal)?,
                 Ok(Estimate::Meal(meal)) => {
                     // One question at most.
                     store.db.execute(
                         "UPDATE analysis SET question = ?2 WHERE id = ?1 AND answer IS NULL",
                         params![id.id, meal.question.as_ref().map(Json)],
                     )?;
-                    store.fill_entry(id.id, meal)?;
+                    store.fill_entry(user, id.id, meal)?;
                 }
                 Ok(Estimate::Dishes(dishes)) => store.fill_query(id.id, dishes)?,
                 Err(_) => {}

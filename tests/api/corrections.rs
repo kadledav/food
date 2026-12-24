@@ -1,0 +1,208 @@
+//! What the user made of an estimate: remembered values and corrections by
+//! a sentence.
+
+use serde_json::{Value, json};
+
+use crate::world::{Reply, User, World, item, soup};
+
+/// An estimate with bread of 250 kcal and 3 g of fat in 100 g.
+fn bread(name: &str, grams: f64) -> Value {
+    let mut meal = soup();
+    meal["title"] = json!(name);
+    meal["items"][0] = json!({
+        "name": name, "grams": grams, "kcal": 2.5 * grams, "protein": 0.08 * grams,
+        "carbs": 0.5 * grams, "fat": 0.03 * grams, "fat_high": 0.03 * grams, "fiber": 3,
+    });
+    meal
+}
+
+async fn estimate(world: &World, user: &User, key: &str, meal: Value) -> Value {
+    world.fake.set(Reply::Json(meal));
+    let entry = user.eat(key, "chleba").await;
+    user.finished("entries", &entry["id"]).await
+}
+
+async fn change(user: &User, entry: &Value) -> Value {
+    let path = format!("/api/entries/{}", entry["id"]);
+    user.put(&path, entry.clone()).await.ok()
+}
+
+async fn decide(user: &User, entry: &Value, apply: bool) -> crate::world::Answer {
+    let path = format!("/api/entries/{}/proposal", entry["id"]);
+    let decision = json!({ "revision": entry["revision"], "position": 0, "apply": apply });
+    user.post(&path, decision).await
+}
+
+#[tokio::test]
+async fn corrected_values_are_offered_the_next_time() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    let mut first = estimate(&world, &admin, "bread-0001", bread("Domácí chléb", 100.0)).await;
+    assert_eq!(first["proposals"], json!([]));
+    // Only the amount is no correction.
+    let twice = json!({ "revision": first["revision"], "portion": 2.0 });
+    first["portion"] = twice["portion"].clone();
+    for field in [
+        "grams", "kcal", "protein", "carbs", "fat", "fat_high", "fiber",
+    ] {
+        let value = first["items"][0][field].as_f64().expect("a number");
+        first["items"][0][field] = json!(value * 2.0);
+    }
+    first = change(&admin, &first).await;
+    assert_eq!(admin.get("/api/corrections").await.ok(), json!([]));
+    first["items"][0]["fat"] = json!(20.0);
+    first["items"][0]["fat_high"] = json!(20.0);
+    change(&admin, &first).await;
+    let known = admin.get("/api/corrections").await.ok();
+    assert_eq!(
+        (&known[0]["name"], &known[0]["per_100"]["fat"]),
+        (&json!("Domácí chléb"), &json!(10.0))
+    );
+
+    let next = estimate(&world, &admin, "bread-0002", bread("chleb domaci", 50.0)).await;
+    assert_eq!(next["items"][0]["fat"], 1.5, "never silently");
+    let proposal = &next["proposals"][0];
+    assert_eq!(
+        (&proposal["position"], &proposal["source"]),
+        (&json!(0), &json!("correction"))
+    );
+    assert_eq!(
+        (&proposal["item"]["grams"], &proposal["item"]["fat"]),
+        (&json!(50.0), &json!(5.0)),
+        "for this weight"
+    );
+    let applied = decide(&admin, &next, true).await.ok();
+    assert_eq!(applied["items"][0], proposal["item"]);
+    assert_eq!(applied["proposals"], json!([]));
+    assert_eq!(decide(&admin, &next, true).await.status, 409);
+    assert_eq!(decide(&admin, &applied, true).await.status, 409);
+
+    // An own food goes first; refused, the estimate stays.
+    let per_100 = json!({ "kcal": 240, "protein": 8, "carbs": 50, "fat": 14, "fiber": 3 });
+    let food = json!({ "name": "Chléb domácí", "per_100": per_100, "flags": [] });
+    admin.post("/api/foods", food).await.ok();
+    let third = estimate(&world, &admin, "bread-0003", bread("Domácí chléb", 100.0)).await;
+    assert_eq!(third["proposals"][0]["source"], "food");
+    assert_eq!(third["proposals"][0]["item"]["name"], "Chléb domácí");
+    let refused = decide(&admin, &third, false).await.ok();
+    assert_eq!(
+        (&refused["items"], &refused["proposals"]),
+        (&third["items"], &json!([]))
+    );
+
+    // Others get none of it, the model neither.
+    let hers = estimate(&world, &eva, "bread-0004", bread("Domácí chléb", 100.0)).await;
+    assert_eq!(hers["proposals"], json!([]));
+    assert_eq!(eva.get("/api/corrections").await.ok(), json!([]));
+    let id = format!("/api/corrections/{}", known[0]["id"]);
+    assert_eq!(eva.delete(&id).await.status, 404);
+    assert_eq!(decide(&eva, &third, true).await.status, 404);
+    let sent = world.fake.requests();
+    let (_, last) = &sent[2];
+    assert!(!last.to_string().contains("Domácí"));
+    assert_eq!(admin.delete(&id).await.status, 204);
+    assert_eq!(admin.get("/api/corrections").await.ok(), json!([]));
+}
+
+#[tokio::test]
+async fn a_proposal_lives_as_long_as_its_item() {
+    let (world, admin) = World::new().await;
+    let mut first = estimate(&world, &admin, "bread-0001", bread("chléb", 100.0)).await;
+    first["items"][0]["kcal"] = json!(400);
+    change(&admin, &first).await;
+    let mut next = estimate(&world, &admin, "bread-0002", bread("chléb", 60.0)).await;
+    // Another item and another time change nothing about it.
+    next["time"] = json!("10:00");
+    let butter = item("máslo", 10.0, 75.0, 8.0);
+    next["items"].as_array_mut().expect("items").push(butter);
+    let kept = change(&admin, &next).await;
+    assert_eq!(kept["proposals"][0]["item"]["kcal"], 240.0);
+    let mut renamed = kept.clone();
+    renamed["items"][0]["name"] = json!("houska");
+    let renamed = change(&admin, &renamed).await;
+    assert_eq!(renamed["proposals"], json!([]));
+
+    // What nobody estimated is not corrected.
+    let mut by_hand = json!({ "key": "by-hand-01", "date": "2026-03-01", "time": "10:00",
+                              "items": [item("sýr", 100.0, 300.0, 20.0)] });
+    let written = admin.post("/api/entries", by_hand.clone()).await.ok();
+    by_hand["revision"] = written["revision"].clone();
+    by_hand["items"] = json!([item("sýr", 100.0, 300.0, 30.0)]);
+    let path = format!("/api/entries/{}", written["id"]);
+    admin.put(&path, by_hand).await.ok();
+    let known = admin.get("/api/corrections").await.ok();
+    assert_eq!(known.as_array().map(Vec::len), Some(1), "{known}");
+}
+
+#[tokio::test]
+async fn a_sentence_corrects_an_entry() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    let entry = estimate(&world, &admin, "soup-00001", soup()).await;
+    let path = format!("/api/entries/{}/analyse", entry["id"]);
+    let ask = |revision: &Value, sentence: &str| {
+        let body = json!({ "revision": revision, "correction": sentence });
+        admin.post(&path, body)
+    };
+    for wrong in ["", "  ", &"ř".repeat(201)] {
+        assert_eq!(ask(&entry["revision"], wrong).await.status, 422);
+    }
+    let mixed = json!({ "revision": entry["revision"], "correction": "x", "note": "y" });
+    assert_eq!(admin.post(&path, mixed).await.status, 422);
+    let theft = json!({ "revision": entry["revision"], "correction": "x" });
+    assert_eq!(eva.post(&path, theft).await.status, 404);
+
+    let mut with_cream = soup();
+    with_cream["items"][0]["fat"] = json!(15);
+    with_cream["items"][0]["fat_high"] = json!(20);
+    world.fake.set(Reply::Json(with_cream));
+    let running = ask(&entry["revision"], "byla v ní smetana").await.ok();
+    assert_eq!(running["analysis"]["correction"], "byla v ní smetana");
+    let corrected = admin.finished("entries", &entry["id"]).await;
+    assert_eq!(corrected["totals"]["fat_high"], 20.0);
+    let sent = world.fake.requests();
+    let (_, last) = sent.last().expect("a request");
+    let content = last["messages"][0]["content"].as_array().expect("content");
+    assert_eq!(content.len(), 1, "no photo");
+    let text = content[0]["text"].as_str().expect("a text");
+    let data: Value = serde_json::from_str(text).expect("JSON");
+    assert_eq!(data["correction"], "byla v ní smetana");
+    assert_eq!(data["present"]["title"], entry["title"]);
+    assert_eq!(data["present"]["items"], entry["items"]);
+    assert!(!text.contains("chleba"), "no note: {text}");
+
+    // Only a meal of the diary can be corrected.
+    let query = admin.ask("query-0001", "můžu?").await;
+    let query = admin.finished("queries", &query["id"]).await;
+    let body = json!({ "revision": query["revision"], "correction": "x" });
+    let path = format!("/api/queries/{}/analyse", query["id"]);
+    assert_eq!(admin.post(&path, body).await.status, 422);
+
+    // A failure leaves the values.
+    world.fake.set(Reply::Status(400));
+    ask(&corrected["revision"], "bez smetany").await.ok();
+    let failed = admin.finished("entries", &entry["id"]).await;
+    assert_eq!(failed["analysis"]["state"], "failed");
+    assert_eq!(failed["items"], corrected["items"]);
+}
+
+#[tokio::test]
+async fn an_entry_by_hand_can_be_corrected_too() {
+    let (world, admin) = World::new().await;
+    let written = json!({ "key": "by-hand-01", "date": "2026-03-01", "time": "10:00",
+                          "title": "Chléb", "items": [item("chléb", 60.0, 150.0, 1.0)] });
+    let entry = admin.post("/api/entries", written).await.ok();
+    world.fake.set(Reply::Json(bread("Chléb s máslem", 70.0)));
+    let path = format!("/api/entries/{}/analyse", entry["id"]);
+    let change = json!({ "revision": entry["revision"], "correction": "bylo na něm máslo" });
+    admin.post(&path, change).await.ok();
+    let corrected = admin.finished("entries", &entry["id"]).await;
+    assert_eq!(corrected["title"], "Chléb s máslem");
+    assert_eq!(
+        (&corrected["date"], &corrected["time"]),
+        (&entry["date"], &entry["time"])
+    );
+    // There is neither a photo nor a note to start from again.
+    let again = json!({ "revision": corrected["revision"] });
+    assert_eq!(admin.post(&path, again).await.status, 422);
+}

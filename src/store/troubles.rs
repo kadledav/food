@@ -1,0 +1,276 @@
+//! Troubles after a meal, or without one.
+
+use jiff::ToSpan;
+use jiff::civil::{Date, DateTime};
+use rusqlite::{OptionalExtension, Row, ToSql, params, params_from_iter};
+use serde::{Deserialize, Serialize};
+
+use super::Store;
+use super::columns::Word;
+use super::entries::When;
+use super::keys::{Made, key_taken};
+use crate::error::AppError;
+use crate::meal::Clock;
+use crate::nutrition::tenths;
+use crate::text::{fits, tidy};
+
+const MAX_NOTE_CHARS: usize = 200;
+const MAX_HOURS: f64 = 48.0;
+/// Without a meal, in one day.
+const MAX_A_DAY: i64 = 20;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Trouble {
+    pub id: i64,
+    pub revision: i64,
+    /// The meal that was marked, if any.
+    pub entry_id: Option<i64>,
+    /// When it came: with a meal so many hours after it.
+    pub date: Date,
+    pub time: Clock,
+    #[serde(flatten)]
+    pub about: About,
+}
+
+/// What the user says about a trouble.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct About {
+    pub strength: Option<u8>,
+    /// After the meal; `None` without one.
+    pub hours: Option<f64>,
+    pub note: String,
+}
+
+impl Trouble {
+    pub fn at(&self) -> DateTime {
+        self.time.on(self.date)
+    }
+}
+
+impl About {
+    fn checked(&self, with_meal: bool) -> Result<Self, AppError> {
+        let note = tidy(&self.note);
+        if !fits(&note, MAX_NOTE_CHARS) {
+            return Err(AppError::invalid(format!(
+                "Poznámka může mít nejvýš {MAX_NOTE_CHARS} znaků."
+            )));
+        }
+        if self.strength.is_some_and(|n| !(1..=3).contains(&n)) {
+            return Err(AppError::invalid("Síla potíží musí být 1 až 3."));
+        }
+        let hours = self.hours.filter(|_| with_meal);
+        if hours.is_some_and(|hours| !(0.0..=MAX_HOURS).contains(&hours)) {
+            return Err(AppError::invalid(format!(
+                "Potíže můžou přijít 0 až {MAX_HOURS} hodin po jídle."
+            )));
+        }
+        Ok(Self {
+            strength: self.strength,
+            hours: hours.map(tenths),
+            note,
+        })
+    }
+}
+
+/// What `read_trouble` reads; the day and the time are those of the meal when
+/// there is one.
+const TROUBLE: &str = "SELECT trouble.id, trouble.revision, entry_id, strength, hours, note,
+        coalesce(trouble.date, entry.date) AS day, coalesce(trouble.time, entry.time) AS clock
+     FROM trouble LEFT JOIN entry ON entry.id = entry_id";
+
+fn read_trouble(row: &Row<'_>) -> rusqlite::Result<Trouble> {
+    let hours: Option<f64> = row.get(4)?;
+    let date = row.get::<_, Word<Date>>(6)?.0;
+    let time = row.get::<_, Word<Clock>>(7)?.0;
+    // At most two days, in minutes.
+    let after = (hours.unwrap_or(0.0) * 60.0).round() as i64;
+    let at = time.on(date).saturating_add(after.minutes());
+    Ok(Trouble {
+        id: row.get(0)?,
+        revision: row.get(1)?,
+        entry_id: row.get(2)?,
+        date: at.date(),
+        time: at.time().into(),
+        about: About {
+            strength: row.get(3)?,
+            hours,
+            note: row.get(5)?,
+        },
+    })
+}
+
+impl Store {
+    pub fn trouble(&self, user: i64, id: i64) -> Result<Trouble, AppError> {
+        self.one_trouble("trouble.id = ?1 AND trouble.user_id = ?2", [id, user])?
+            .ok_or(AppError::NotFound)
+    }
+
+    pub(super) fn trouble_of_entry(&self, entry: i64) -> Result<Option<Trouble>, AppError> {
+        self.one_trouble("entry_id = ?1", [entry])
+    }
+
+    fn one_trouble<const N: usize>(
+        &self,
+        condition: &str,
+        ids: [i64; N],
+    ) -> Result<Option<Trouble>, AppError> {
+        Ok(self
+            .db
+            .prepare_cached(&format!("{TROUBLE} WHERE {condition}"))?
+            .query_row(params_from_iter(ids), read_trouble)
+            .optional()?)
+    }
+
+    fn many_troubles(
+        &self,
+        condition: &str,
+        values: &[&dyn ToSql],
+    ) -> Result<Vec<Trouble>, AppError> {
+        Ok(self
+            .db
+            .prepare_cached(&format!("{TROUBLE} WHERE {condition}"))?
+            .query_map(values, read_trouble)?
+            .collect::<Result<_, _>>()?)
+    }
+
+    /// Of both kinds, by the time they came.
+    pub fn troubles(&self, user: i64, from: Date, to: Date) -> Result<Vec<Trouble>, AppError> {
+        // Those of a meal may have come two days after it.
+        let since = from.saturating_sub(2.days());
+        let mut troubles = self.many_troubles(
+            "trouble.user_id = ?1 AND day BETWEEN ?2 AND ?3",
+            &[&user, &Word(since), &Word(to)],
+        )?;
+        troubles.retain(|trouble| (from..=to).contains(&trouble.date));
+        troubles.sort_by_key(|trouble| (trouble.at(), trouble.id));
+        Ok(troubles)
+    }
+
+    /// Those without a meal in the order they came, at most `limit` of them,
+    /// after the trouble `after`.
+    pub fn troubles_without_meal(
+        &self,
+        user: i64,
+        from: Date,
+        to: Date,
+        after: Option<&Trouble>,
+        limit: u32,
+    ) -> Result<Vec<Trouble>, AppError> {
+        let id = after.map_or(0, |trouble| trouble.id);
+        let time = after.map(|trouble| Word(trouble.time));
+        let since = Word(after.map_or(from, |trouble| trouble.date));
+        self.many_troubles(
+            "trouble.user_id = ?1 AND trouble.date BETWEEN ?2 AND ?3
+                AND (?4 IS NULL OR (trouble.date, trouble.time, trouble.id) > (?2, ?4, ?5))
+             ORDER BY trouble.date, trouble.time, trouble.id LIMIT ?6",
+            &[&user, &since, &Word(to), &time, &id, &limit],
+        )
+    }
+
+    /// Marks an entry, once: one that is marked already stays as it is. To be
+    /// run atomically, like all that follow.
+    pub fn mark_entry(&self, user: i64, entry: i64, about: &About) -> Result<Trouble, AppError> {
+        // Whose it is.
+        self.entry(user, entry)?;
+        if let Some(trouble) = self.trouble_of_entry(entry)? {
+            return Ok(trouble);
+        }
+        let about = about.checked(true)?;
+        self.db.execute(
+            "INSERT INTO trouble (user_id, entry_id, strength, hours, note)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![user, entry, about.strength, about.hours, about.note],
+        )?;
+        self.trouble(user, self.db.last_insert_rowid())
+    }
+
+    /// Writes a trouble that nobody knows the meal of.
+    pub fn add_trouble(
+        &self,
+        user: i64,
+        key: &str,
+        when: When,
+        about: &About,
+        now: i64,
+    ) -> Result<Trouble, AppError> {
+        match self.made_by(user, key)? {
+            None => {}
+            Some(Made::Trouble(id)) => return self.trouble(user, id),
+            Some(_) => return Err(key_taken()),
+        }
+        let about = about.checked(false)?;
+        self.check_room(user, when.date())?;
+        self.db.execute(
+            "INSERT INTO trouble (user_id, date, time, strength, note)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                user,
+                Word(when.date()),
+                Word(when.time()),
+                about.strength,
+                about.note
+            ],
+        )?;
+        let id = self.db.last_insert_rowid();
+        self.remember_key(user, key, Made::Trouble(id), now)?;
+        self.trouble(user, id)
+    }
+
+    fn check_room(&self, user: i64, date: Date) -> Result<(), AppError> {
+        let count: i64 = self.db.query_row(
+            "SELECT count(*) FROM trouble WHERE user_id = ?1 AND date = ?2",
+            params![user, Word(date)],
+            |row| row.get(0),
+        )?;
+        if count >= MAX_A_DAY {
+            return Err(AppError::invalid(format!(
+                "Na jeden den jde zapsat nejvýš {MAX_A_DAY} potíží."
+            )));
+        }
+        Ok(())
+    }
+
+    /// `when` counts only for a trouble without a meal.
+    pub fn change_trouble(
+        &self,
+        user: i64,
+        id: i64,
+        revision: i64,
+        when: When,
+        about: &About,
+    ) -> Result<Trouble, AppError> {
+        let stored = self.trouble(user, id)?;
+        if stored.revision != revision {
+            return Err(AppError::stale());
+        }
+        let with_meal = stored.entry_id.is_some();
+        let about = about.checked(with_meal)?;
+        self.db.execute(
+            "UPDATE trouble SET revision = revision + 1, strength = ?2, hours = ?3, note = ?4
+             WHERE id = ?1",
+            params![id, about.strength, about.hours, about.note],
+        )?;
+        if !with_meal {
+            if when.date() != stored.date {
+                self.check_room(user, when.date())?;
+            }
+            self.db.execute(
+                "UPDATE trouble SET date = ?2, time = ?3 WHERE id = ?1",
+                params![id, Word(when.date()), Word(when.time())],
+            )?;
+        }
+        self.trouble(user, id)
+    }
+
+    pub fn remove_trouble(&self, user: i64, id: i64) -> Result<(), AppError> {
+        let removed = self.db.execute(
+            "DELETE FROM trouble WHERE id = ?1 AND user_id = ?2",
+            [id, user],
+        )?;
+        if removed == 0 {
+            return Err(AppError::NotFound);
+        }
+        Ok(())
+    }
+}

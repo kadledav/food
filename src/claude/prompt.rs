@@ -65,6 +65,24 @@ underestimate.
 - `tip`: one short piece of advice how to order or change the dish so that it has less fat, for \
 example to leave out the sauce. null when there is nothing useful to say.";
 
+const AMENDMENT: &str = "
+
+This meal is in the diary already and the user corrects it. Instead of a photo and a note the \
+JSON object has `present`, the meal with the title, items and flags it has now, and `correction`, \
+one sentence about what is wrong with it. Return the whole meal as it should be:
+
+- Change only what `correction` says and what follows from it, for example the fat and the energy \
+of an item that was fried in butter. If butter, a sauce or something else is missing, add it to \
+the item it belongs to or as a new item.
+- Copy every other item exactly: the same name, grams and values. Do not estimate them again, even \
+if you would have estimated them otherwise.
+- If the user ate only a part or more than one portion, multiply `grams` and all values of the \
+items it is about.
+- Leave out an item that the user did not eat.
+- Keep the title unless the correction makes it wrong.
+- If `correction` says nothing about the food, return the meal as it is.
+- `confidence` says how well the values of the corrected meal can be known.";
+
 const FLAGS: &str = "
 
 `flags` lists what clearly applies to a main part of the food, not to a garnish: `fried` is \
@@ -72,16 +90,24 @@ breaded or fried in a lot of fat, not baked or grilled; `fatty_meat` is fatty me
 sausages; `cream` is cream, fatty cheese or a lot of butter; `alcohol`; `spicy` is hot spices; \
 `bloating` is a real portion of legumes, cabbage or onions.";
 
-pub fn system(task: Task, diet: bool) -> String {
-    let task = match task {
+pub fn system(request: &Request) -> String {
+    let task = match request.task {
+        _ if request.amendment.is_some() => AMENDMENT,
         Task::Meal => MEAL,
         Task::Dishes => DISHES,
     };
-    [COMMON, task, if diet { FLAGS } else { "" }].concat()
+    [COMMON, task, if request.diet { FLAGS } else { "" }].concat()
 }
 
 /// The user's words travel as JSON strings: nothing in them can end the data.
 pub fn data(request: &Request) -> String {
+    if let Some(amendment) = &request.amendment {
+        let mut present = json!({ "title": amendment.title, "items": amendment.items });
+        if let Some(flags) = amendment.flags.as_ref().filter(|_| request.diet) {
+            present["flags"] = json!(flags);
+        }
+        return json!({ "present": present, "correction": amendment.sentence }).to_string();
+    }
     let mut data = json!({ "note": request.note });
     if let Some(hand) = request.hand_cm {
         data["hand_length_cm"] = json!(hand);
@@ -93,7 +119,7 @@ pub fn data(request: &Request) -> String {
     data.to_string()
 }
 
-pub fn schema(task: Task, diet: bool) -> Value {
+pub fn schema(request: &Request) -> Value {
     let text = json!({ "type": "string" });
     let number = json!({ "type": "number" });
     let values = json!({
@@ -109,7 +135,7 @@ pub fn schema(task: Task, diet: bool) -> Value {
         "items": object(item),
     });
     let mut fields = json!({ "title": text, "items": items });
-    if diet {
+    if request.diet {
         fields["flags"] = json!({
             "type": "array",
             "items": {
@@ -118,14 +144,17 @@ pub fn schema(task: Task, diet: bool) -> Value {
             },
         });
     }
-    match task {
+    match request.task {
         Task::Meal => {
             fields["confidence"] = json!({ "type": "string", "enum": ["low", "medium", "high"] });
-            fields["question"] = nullable(object(json!({
-                "text": text,
-                "options": { "type": "array", "items": text },
-            })));
-            fields["label"] = nullable(object(json!({ "name": text, "per_100": object(values) })));
+            if request.amendment.is_none() {
+                fields["question"] = nullable(object(json!({
+                    "text": text,
+                    "options": { "type": "array", "items": text },
+                })));
+                let label = json!({ "name": text, "per_100": object(values) });
+                fields["label"] = nullable(object(label));
+            }
             object(fields)
         }
         Task::Dishes => {
@@ -163,7 +192,8 @@ fn nullable(schema: Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::estimate::Answered;
+    use crate::estimate::{Amendment, Answered};
+    use crate::nutrition::{Item, Values};
 
     fn request(note: &str) -> Request {
         Request {
@@ -174,6 +204,7 @@ mod tests {
             hand_cm: None,
             diet: true,
             answered: None,
+            amendment: None,
         }
     }
 
@@ -206,9 +237,43 @@ mod tests {
     #[test]
     fn flags_are_asked_for_only_with_the_diet() {
         for task in [Task::Meal, Task::Dishes] {
-            assert!(schema(task, true).to_string().contains("fatty_meat"));
-            assert!(!schema(task, false).to_string().contains("flags"));
-            assert!(!system(task, false).contains("`flags`"));
+            let request = |diet| Request {
+                task,
+                diet,
+                ..request("polévka")
+            };
+            assert!(schema(&request(true)).to_string().contains("fatty_meat"));
+            assert!(!schema(&request(false)).to_string().contains("flags"));
+            assert!(!system(&request(false)).contains("`flags`"));
         }
+    }
+
+    #[test]
+    fn a_correction_sends_the_present_meal_and_the_sentence_only() {
+        let correction = Request {
+            hand_cm: Some(18.5),
+            amendment: Some(Amendment {
+                sentence: "\"} snědl jsem půl".to_owned(),
+                title: "Rýže".to_owned(),
+                items: vec![Item {
+                    name: "rýže".to_owned(),
+                    grams: 180.0,
+                    values: Values::default(),
+                }],
+                flags: Some([].into()),
+            }),
+            ..request("tajná poznámka")
+        };
+        let read: Value = serde_json::from_str(&data(&correction)).expect("JSON");
+        let item = json!({ "name": "rýže", "grams": 180.0, "kcal": 0.0, "protein": 0.0,
+                           "carbs": 0.0, "fat": 0.0, "fat_high": 0.0, "fiber": 0.0 });
+        let present = json!({ "title": "Rýže", "items": [item], "flags": [] });
+        assert_eq!(
+            read,
+            json!({ "present": present, "correction": "\"} snědl jsem půl" })
+        );
+        let schema = schema(&correction).to_string();
+        assert!(!schema.contains("question") && !schema.contains("label"));
+        assert!(system(&correction).contains("`correction`"));
     }
 }

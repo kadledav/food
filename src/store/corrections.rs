@@ -1,0 +1,183 @@
+//! Values that the user corrected, to be offered when the same food is
+//! estimated again.
+
+use rusqlite::{OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+
+use super::Store;
+use super::columns::Json;
+use crate::error::AppError;
+use crate::nutrition::{Item, Values};
+use crate::text::food_key;
+
+/// Of one user. The oldest make room for new ones.
+const MAX_CORRECTIONS: i64 = 500;
+
+#[derive(Debug, Serialize)]
+pub struct Correction {
+    pub id: i64,
+    pub name: String,
+    pub per_100: Values,
+}
+
+/// Better values for one item of an entry.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Proposal {
+    /// Of the item in its entry.
+    pub position: usize,
+    pub source: Source,
+    /// What the item would be called.
+    name: String,
+    per_100: Values,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Source {
+    /// An own food.
+    Food,
+    Correction,
+}
+
+impl Proposal {
+    /// The item as it would be, with the weight it has now.
+    pub fn item(&self, items: &[Item]) -> Option<Item> {
+        let grams = items.get(self.position)?.grams;
+        Item::checked(&self.name, grams, &self.per_100.of_grams(grams)).ok()
+    }
+}
+
+/// Proposals that still make sense when `old` items became `new`.
+pub(super) fn still_valid(
+    mut proposals: Vec<Proposal>,
+    old: &[Item],
+    new: &[Item],
+) -> Vec<Proposal> {
+    proposals.retain(|proposal| {
+        let place = proposal.position;
+        let pair = old.get(place).zip(new.get(place));
+        pair.is_some_and(|(old, new)| old.name == new.name && new.is_same_food_as(old))
+    });
+    proposals
+}
+
+impl Store {
+    pub fn corrections(&self, user: i64) -> Result<Vec<Correction>, AppError> {
+        Ok(self
+            .db
+            .prepare_cached(
+                "SELECT id, name, per_100 FROM correction WHERE user_id = ?1 ORDER BY name_key",
+            )?
+            .query_map([user], |row| {
+                Ok(Correction {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    per_100: row.get::<_, Json<_>>(2)?.0,
+                })
+            })?
+            .collect::<Result<_, _>>()?)
+    }
+
+    pub fn remove_correction(&self, user: i64, id: i64) -> Result<(), AppError> {
+        let removed = self.db.execute(
+            "DELETE FROM correction WHERE id = ?1 AND user_id = ?2",
+            [id, user],
+        )?;
+        if removed == 0 {
+            return Err(AppError::NotFound);
+        }
+        Ok(())
+    }
+
+    /// Remembers items whose values, not only their amount, the user changed.
+    pub(super) fn remember_corrections(
+        &self,
+        user: i64,
+        old: &[Item],
+        new: &[Item],
+    ) -> Result<(), AppError> {
+        for item in new {
+            let key = food_key(&item.name);
+            let same = |old: &&Item| food_key(&old.name) == key;
+            let mut before = old.iter().filter(same).peekable();
+            // With two of the same name nobody knows which one it was.
+            if key.is_empty()
+                || before.peek().is_none()
+                || before.any(|old| item.is_same_food_as(old))
+            {
+                continue;
+            }
+            if let Ok(per_100) = item.per_100() {
+                self.remember_correction(user, &item.name, &key, &per_100)?;
+            }
+        }
+        self.db.execute(
+            "DELETE FROM correction WHERE user_id = ?1 AND id <= (
+                SELECT id FROM correction WHERE user_id = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)",
+            [user, MAX_CORRECTIONS],
+        )?;
+        Ok(())
+    }
+
+    fn remember_correction(
+        &self,
+        user: i64,
+        name: &str,
+        key: &str,
+        per_100: &Values,
+    ) -> Result<(), AppError> {
+        // Always a new id: the smallest one is the oldest.
+        self.db.execute(
+            "INSERT OR REPLACE INTO correction (user_id, name, name_key, per_100)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![user, name, key, Json(per_100)],
+        )?;
+        Ok(())
+    }
+
+    /// What is known better about estimated items: from own foods, then from
+    /// earlier corrections.
+    pub(super) fn proposals_for(
+        &self,
+        user: i64,
+        items: &[Item],
+    ) -> Result<Vec<Proposal>, AppError> {
+        let foods = self.foods(user)?;
+        let mut proposals = Vec::new();
+        for (position, item) in items.iter().enumerate() {
+            let key = food_key(&item.name);
+            if key.is_empty() {
+                continue;
+            }
+            let food = foods.iter().find(|food| food_key(&food.name) == key);
+            let known = match food {
+                Some(food) => Some((Source::Food, food.name.clone(), food.per_100)),
+                None => self
+                    .corrected(user, &key)?
+                    .map(|per_100| (Source::Correction, item.name.clone(), per_100)),
+            };
+            let Some((source, name, per_100)) = known else {
+                continue;
+            };
+            let proposal = Proposal {
+                position,
+                source,
+                name,
+                per_100,
+            };
+            let better = proposal.item(items);
+            if better.is_some_and(|better| better.values.differ_noticeably(&item.values)) {
+                proposals.push(proposal);
+            }
+        }
+        Ok(proposals)
+    }
+
+    fn corrected(&self, user: i64, key: &str) -> Result<Option<Values>, AppError> {
+        Ok(self
+            .db
+            .prepare_cached("SELECT per_100 FROM correction WHERE user_id = ?1 AND name_key = ?2")?
+            .query_row(params![user, key], |row| Ok(row.get::<_, Json<_>>(0)?.0))
+            .optional()?)
+    }
+}

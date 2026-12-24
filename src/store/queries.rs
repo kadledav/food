@@ -149,6 +149,9 @@ impl Store {
             [id],
             |row| row.get(0),
         )?;
+        if restart.correction.is_some() {
+            return Err(AppError::invalid("Opravit jde jen jídlo v jídelníčku."));
+        }
         if eaten {
             return Err(AppError::invalid(
                 "Jídlo z tohohle dotazu už je v jídelníčku. Polož nový dotaz.",

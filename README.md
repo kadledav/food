@@ -140,7 +140,9 @@ Vše se nastavuje proměnnými prostředí.
 | `FOOD_ANTHROPIC_BASE_URL` | (prázdné) | Jiná adresa API, pro testy a vývoj. |
 
 K rozboru se posílá jen fotka bez metadat, poznámka, případně délka ruky a to,
-zda se hodnotí dieta. Jméno, profil ani historie ne.
+zda se hodnotí dieta. Jméno, profil ani historie ne. Při opravě jednou větou jde
+místo fotky a poznámky ta věta a současný obsah opravovaného jídla. Potíže po
+jídle se neposílají nikdy.
 
 ## Vydání
 

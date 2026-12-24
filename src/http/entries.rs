@@ -207,6 +207,31 @@ pub async fn decide_label(
     Ok(Json(json!({ "food": food, "entry": entry })))
 }
 
+#[derive(Deserialize)]
+pub struct Decision {
+    revision: i64,
+    position: usize,
+    apply: bool,
+}
+
+pub async fn decide_proposal(
+    State(app): Shared,
+    Extension(me): Me,
+    Path(id): Path<i64>,
+    Body(decision): Body<Decision>,
+) -> Answer<EntryView> {
+    let user = me.account.id;
+    changed(&app, user, |store| {
+        let Decision {
+            revision,
+            position,
+            apply,
+        } = decision;
+        store.decide_proposal(user, id, revision, position, apply)?;
+        Ok(id)
+    })
+}
+
 /// Undoes a request whose answer did not arrive.
 pub async fn take_back(
     State(app): Shared,

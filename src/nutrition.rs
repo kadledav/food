@@ -119,6 +119,23 @@ impl Values {
         }
     }
 
+    fn grams(&self) -> [f64; 5] {
+        [
+            self.protein,
+            self.carbs,
+            self.fat,
+            self.fat_high,
+            self.fiber,
+        ]
+    }
+
+    /// Is it worth telling the user? Not for a crumb nor for a tenth.
+    pub fn differ_noticeably(&self, other: &Self) -> bool {
+        let differ = |a: f64, b: f64, least: f64| (a - b).abs() > least.max(a.max(b) * 0.1);
+        let grams = self.grams().into_iter().zip(other.grams());
+        differ(self.kcal, other.kcal, 5.0) || grams.into_iter().any(|(a, b)| differ(a, b, 1.0))
+    }
+
     /// For showing: sums of tenths are not exact tenths.
     pub fn rounded(&self) -> Self {
         Self {
@@ -139,6 +156,25 @@ impl Item {
             values: Values::checked(raw, grams)?,
             grams: tenths(grams).max(0.1),
         })
+    }
+
+    pub fn per_100(&self) -> Result<Values, String> {
+        // `of_grams` divides by a hundred.
+        Values::checked(&self.values.of_grams(10_000.0 / self.grams), 100.0)
+    }
+
+    /// Do both have the same values in a gram? Either may have been multiplied
+    /// and rounded.
+    pub fn is_same_food_as(&self, other: &Self) -> bool {
+        let times = self.grams / other.grams;
+        let near = |a: f64, b: f64, unit: f64| {
+            // The last digit of both, and a little for that of the weight.
+            let rounding = unit * (times + 1.0) + b * times * 0.02;
+            (a - b * times).abs() <= rounding + 1e-9
+        };
+        let grams = self.values.grams().into_iter().zip(other.values.grams());
+        near(self.values.kcal, other.values.kcal, 1.0)
+            && grams.into_iter().all(|(a, b)| near(a, b, 0.1))
     }
 
     /// The same food, `portion` times as much of it.
@@ -260,6 +296,33 @@ mod tests {
         assert_eq!(flags_of_all(&[spicy(), None]), spicy());
         assert_eq!(flags_of_all(&[none(), spicy()]), spicy());
         assert_eq!(flags_of_all(&[]), None);
+    }
+
+    #[test]
+    fn a_portion_is_the_same_food_and_a_correction_is_not() {
+        let item = |grams: f64, values: &RawValues| {
+            Item::checked("rohlík", grams, values).expect("an item")
+        };
+        let bun = item(43.0, &raw(125.0, 3.9, 24.6, 1.0));
+        for times in [0.1, 0.33, 0.5, 1.5, 7.0] {
+            let portion = bun.times(times).expect("a portion");
+            assert!(portion.is_same_food_as(&bun), "{portion:?}");
+            assert!(bun.is_same_food_as(&portion), "{portion:?}");
+        }
+        let fatter = item(43.0, &raw(125.0, 3.9, 24.6, 2.0));
+        assert!(!fatter.is_same_food_as(&bun));
+        assert!(!item(86.0, &raw(125.0, 3.9, 24.6, 1.0)).is_same_food_as(&bun));
+        assert_eq!(bun.per_100().expect("values").kcal, 291.0);
+    }
+
+    #[test]
+    fn small_differences_are_not_told() {
+        let values = |kcal, fat| Values::checked(&raw(kcal, 0.0, 0.0, fat), 100.0).expect("values");
+        let base = values(200.0, 10.0);
+        assert!(!base.differ_noticeably(&values(215.0, 10.9)));
+        assert!(base.differ_noticeably(&values(230.0, 10.0)));
+        assert!(base.differ_noticeably(&values(200.0, 11.5)));
+        assert!(!values(3.0, 0.0).differ_noticeably(&values(7.0, 0.9)));
     }
 
     #[test]
