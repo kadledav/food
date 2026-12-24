@@ -14,11 +14,18 @@ user (messages, reasons) are Czech, everything else is English.
 - **Errors** have a status and `{ "message": "Czech sentence" }` to show as it is:
   `401` logged out, `403` administrators only, `404` not there (also for things of
   others), `409` the page is stale or the thing exists (reload, show the message),
-  `422` refused input, `429` too many attempts or uploads, `500` failure, `507` no space on the disk of the server (nothing was written, try it later). Without this JSON
-  come: `400` with plain text for addresses that do not parse (`/entries/x`, a
+  `422` refused input, `429` too many attempts, uploads or large answers at once, `500` failure, `507` no space on the disk of the server (nothing was written, try it later). Without this JSON
+  come: `429`, `502` and others from a proxy in front of the server, `400` with plain text for addresses that do not parse (`/entries/x`, a
   wrong date), an empty `404` for a path that is no part of the API. So read the
   message only when there is one, and have a general sentence for the rest. Requests of shortcuts
   under `/quick` are refused with `200`, see there.
+- **Large answers**, over 64 kB (an export, a report, a day of an older version): a user gets one at a
+  time and all users together two, the next one waits for up to 15 s and then gets `429`. A reader who
+  takes nothing for 40 s, or for 5 s while somebody waits, loses the connection. Photos do not count.
+- **Writes** with an `Origin` that is not this very host get an empty `403`. With `FOOD_PUBLIC_HOST` it
+  must be `https`, without it plain `http` is fine too.
+- **Caches**: everything has `Cache-Control: private, no-store`, only photos may be kept
+  (`private, max-age=2592000, immutable`, their address changes with them).
 - **JSON bodies** need `Content-Type: application/json`, otherwise `422`.
 - **`revision`** comes with everything that can be edited. Send the one the page
   showed; `409` when it changed meanwhile, before the values are looked at. The answer has the
@@ -45,9 +52,11 @@ user (messages, reasons) are Czech, everything else is English.
 | `GET /users` ᴬ | | `[Account]` |
 | `POST /users` ᴬ | `{name, password, role}` | `Account` |
 | `PUT /users/{id}` ᴬ | `{revision, role, blocked}` | `Account`; `422` for the last active administrator |
-| `PUT /users/{id}/password` ᴬ | `{password}` | `204`, the account is logged out |
+| `PUT /users/{id}/password` ᴬ | `{password}` | `204`, the account is logged out; `422` for the own one, which needs the old password (`PUT /password`) |
 
-ᴬ administrators only. Passwords have 8 to 200 characters, names 1 to 40.
+ᴬ administrators only. Names have 1 to 40 characters, new passwords 12 to 200. `422` also for one of the
+common passwords and for the name itself, whatever the case, accents, spaces and digits around. Say the
+rule at the field. Older passwords of 8 characters go on working, and a login never says that one is weak.
 `Account` = `{id, revision, name, role: "admin" | "user", blocked}`.
 
 `GET /session` is the first request of the page:
@@ -228,8 +237,8 @@ answer of any other. A shortcut shows `message` and needs nothing else.
 
 A refusal has only `ok`, `code` and `message`, unless the table says otherwise. Other statuses come
 only when no shortcut that was made right can cause them: `404` with a `message` for a wrong address
-or method, `421` a foreign host, `403` a foreign origin. The log of the server has a line for each
-wrong key that is not in a pause.
+or method, `421` a foreign host, `403` a foreign origin. The log of the server counts a wrong key
+among the failed logins, at most one line in ten seconds.
 
 The server reads the body also when it refuses it (up to 8 MB), so that the phone gets the sentence
 and not a broken connection.
@@ -376,13 +385,17 @@ arrive and no id is known.
 | `POST /entries/{id}/label` | `{revision, save, code?, unit?}` | `{food: Food or null, entry}`; saving replaces a food of the same name, which keeps its codes; `code` is remembered with it; `unit: "ml"` when the table on the package is for 100 ml |
 
 `date` may be at the latest tomorrow of the server's day (the phone's time zone may be
-ahead) and not before the year 2000, else `422`. A day has at most 500 entries, one more is `422`. This holds wherever an entry gets its
+ahead) and not before the year 2000, else `422`. A day takes at most 60 entries, one more is `422`
+(days of older versions may have more, they are shown and exported whole). This holds wherever an entry gets its
 date: here, in `/entries/analyse`, and when a dish of a query or an own meal is eaten.
 
 `copies` writes the entry to 1 to 14 days, once to each (a repeated date counts once). It
 writes either all or none. Without `time` and `meal` they are those of the copied entry, not
 of the present. One `key` stands for all copies: repeated, it returns those that were not
 deleted since, `409` when all were.
+
+All names in one entry, of items and `unknown`, have together at most 4000 bytes in UTF-8, which 30 names
+of 100 Czech letters fit in; more is `422`.
 
 `items` (1 to 30) are either whole, `{name, grams, kcal, protein, carbs, fat,
 fat_high?, fiber?, flags?, unit?, source?, code?}`, or a portion of an own food, `{food_id, grams}`,

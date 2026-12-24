@@ -4,6 +4,10 @@ import { ApiError, LoginNeeded } from './api.js';
 import { h } from './dom.js';
 import { parsed, plural, typed } from './format.js';
 
+/** For a field where a password is made; one made before may be shorter. */
+export const NEW_PASSWORD = { minlength: 12, maxlength: 200 };
+export const PASSWORD_RULE = 'Aspoň 12 znaků, třeba čtyři slova za sebou. Ne jméno ani běžné heslo.';
+
 /** A labelled field; `hint` stands under it. */
 export function field(label, input, hint) {
   const id = input.id || `field-${label}`;

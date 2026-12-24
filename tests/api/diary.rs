@@ -700,7 +700,7 @@ async fn a_full_day_says_so() {
         assert_eq!(refused.status, 422, "{}", refused.text);
         assert_eq!(
             refused.message(),
-            "Na jeden den jde zapsat nejvýš 500 jídel."
+            "Na jeden den jde zapsat nejvýš 60 jídel."
         );
     }
     assert_eq!(day().await.as_array().map(Vec::len), Some(500));
@@ -710,6 +710,134 @@ async fn a_full_day_says_so() {
     let mut change = when;
     change["revision"] = first["revision"].clone();
     admin.put(&path(&first["id"], ""), change).await.ok();
+    // So is what the phone sends again because the answer was lost.
+    let again = write(&admin, "first-001", "2026-03-01", "12:00", rice()).await;
+    assert_eq!(again["id"], first["id"]);
+    let export = "/api/export/csv?from=2026-03-01&to=2026-03-01";
+    let rows = admin.get(export).await.text.lines().count();
+    assert_eq!(rows, 501);
+}
+
+#[tokio::test]
+async fn a_day_has_room_for_sixty_new_entries() {
+    let (_world, admin) = World::new().await;
+    let entry = |n: usize| {
+        json!({ "key": format!("one-of-many-{n}"), "date": "2026-03-01", "time": "12:00",
+                "items": [item("rýže", 100.0, 130.0, 0.3)] })
+    };
+    for n in 0..60 {
+        admin.post("/api/entries", entry(n)).await.ok();
+    }
+    let refused = admin.post("/api/entries", entry(60)).await;
+    assert_eq!(refused.status, 422, "{}", refused.text);
+    admin.post("/api/entries", entry(59)).await.ok();
+}
+
+#[tokio::test]
+async fn no_other_way_writes_more_to_a_full_day() {
+    let (world, admin) = World::new().await;
+    let full = "2026-03-01";
+    let rice = || json!([item("rýže", 100.0, 130.0, 0.3)]);
+    let other = write(&admin, "other-001", "2026-03-02", "08:00", rice()).await;
+    let id = other["id"].clone();
+    let meal = json!({ "key": "meal-0001", "entry_id": id });
+    let meal = admin.post("/api/meals", meal).await.ok();
+    let recipe = json!({ "key": "recipe-01", "title": "Rizoto", "items": rice(),
+                         "unknown": [], "portions": 4 });
+    let recipe = admin.post("/api/meals", recipe).await.ok();
+    world.fake.set(Reply::Json(
+        json!({ "dishes": [dish("Polévka", 5.0, &[])] }),
+    ));
+    let query = admin.ask("asked-0001", "polévka").await;
+    let query = admin.finished("queries", &query["id"]).await;
+    for n in 0..60 {
+        write(&admin, &format!("one-of-{n}"), full, "12:00", rice()).await;
+    }
+
+    let when = |key: &str| json!({ "key": key, "date": full, "time": "13:00" });
+    let photo = jpeg("", 100);
+    let photos = async |key: &str| {
+        let when = when(key);
+        let sent = admin.upload("/api/entries/analyse", &when, Some((&photo, &photo)));
+        sent.await
+    };
+    let dish = json!({ "key": "dish-0001", "revision": query["revision"], "date": full });
+    let several = json!({ "key": "copies-01", "dates": ["2026-03-03", full] });
+    let mut moved = other.clone();
+    moved["date"] = json!(full);
+    for refused in [
+        admin
+            .post(&format!("/api/entries/{id}/copy"), when("copy-0001"))
+            .await,
+        admin
+            .post(&format!("/api/entries/{id}/copies"), several)
+            .await,
+        admin
+            .post(&format!("/api/meals/{}/eat", meal["id"]), when("meal-0002"))
+            .await,
+        admin
+            .post(
+                &format!("/api/meals/{}/eat", recipe["id"]),
+                when("recipe-02"),
+            )
+            .await,
+        admin
+            .post(&format!("/api/queries/{}/dishes/0/eat", query["id"]), dish)
+            .await,
+        // More photos at once come one after another.
+        photos("photo-0001").await,
+        photos("photo-0002").await,
+        admin.put(&format!("/api/entries/{id}"), moved).await,
+    ] {
+        assert_eq!(refused.status, 422, "{}", refused.text);
+        assert_eq!(
+            refused.message(),
+            "Na jeden den jde zapsat nejvýš 60 jídel."
+        );
+    }
+    let day = admin.get(&format!("/api/days/{full}")).await.ok();
+    assert_eq!(day["entries"].as_array().map(Vec::len), Some(60));
+    let day = admin.get("/api/days/2026-03-03").await.ok();
+    assert_eq!(day["entries"], json!([]), "all copies or none");
+}
+
+#[tokio::test]
+async fn names_of_one_entry_are_not_too_long_together() {
+    let (world, admin) = World::new().await;
+    let entry = |key: &str, name: &str| {
+        let name = |n| format!("{n:02}{}", name.repeat(98));
+        let items: Vec<_> = (0..30).map(|n| item(&name(n), 10.0, 13.0, 0.1)).collect();
+        json!({ "key": key, "date": "2026-03-01", "time": "12:00", "items": items })
+    };
+    // Names of a hundred letters pass, also when some have two bytes.
+    let mut czech = entry("long-name-1", "a");
+    czech["items"][0]["name"] = json!("ž".repeat(100));
+    let written = admin.post("/api/entries", czech).await.ok();
+    let refused = admin.post("/api/entries", entry("long-name-2", "🍞")).await;
+    assert_eq!(refused.status, 422);
+    assert!(refused.message().contains("Zkrať"), "{}", refused.text);
+    let unknown: Vec<_> = (0..30)
+        .map(|n| format!("{n:02}{}", "🍞".repeat(98)))
+        .collect();
+    let mut more = entry("long-name-3", "a");
+    more["unknown"] = json!(unknown);
+    assert_eq!(admin.post("/api/entries", more).await.status, 422);
+    let mut recipe = entry("long-name-4", "🍞");
+    recipe["title"] = json!("Chleba");
+    recipe["unknown"] = json!([]);
+    recipe["portions"] = json!(4);
+    let refused = admin.post("/api/meals", recipe).await;
+    assert!(refused.message().contains("Zkrať"), "{}", refused.text);
+
+    // One of an older version still goes to another time.
+    let old = "UPDATE item SET name = printf('%02d', position) || replace(printf('%98c', ' '), ' ', '🍞')";
+    let database = rusqlite::Connection::open(world.database()).expect("the database");
+    assert_eq!(database.execute(old, []), Ok(30));
+    let path = format!("/api/entries/{}", written["id"]);
+    let mut shown = admin.get(&path).await.ok();
+    shown["time"] = json!("13:00");
+    let moved = admin.put(&path, shown).await.ok();
+    assert_eq!(moved["time"], "13:00");
 }
 
 #[tokio::test]
@@ -931,7 +1059,7 @@ async fn an_export_that_breaks_off_does_not_look_whole() {
         write(
             &admin,
             &format!("broken-{n:04}"),
-            "2026-03-01",
+            ["2026-03-01", "2026-03-02", "2026-03-03"][n / 40],
             "12:00",
             items,
         )
@@ -941,7 +1069,7 @@ async fn an_export_that_breaks_off_does_not_look_whole() {
     let download = async || {
         let mut stream = TcpStream::connect(address).await.expect("connected");
         let request = format!(
-            "GET /api/export/csv?from=2026-03-01&to=2026-03-01 HTTP/1.1\r\nHost: test\r\n\
+            "GET /api/export/csv?from=2026-03-01&to=2026-03-03 HTTP/1.1\r\nHost: test\r\n\
              Connection: close\r\nCookie: {}\r\n\r\n",
             admin.cookies
         );

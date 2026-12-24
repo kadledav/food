@@ -175,7 +175,115 @@ docker compose exec food /food reset-password JMÉNO
 ```
 
 Když se nové zařízení nemůže přihlásit, protože někdo pořád hádá heslo, zastavte ho na proxy
-nebo ve VPN; už přihlášených zařízení se to netýká.
+nebo ve VPN (viz [Provoz z internetu](#provoz-z-internetu)); už přihlášených zařízení se to netýká.
+
+Nové heslo má aspoň 12 znaků a nesmí to být jméno ani běžné heslo.
+
+## Provoz z internetu
+
+Aplikace je napsaná tak, aby otevřená stránka přihlášení nevadila. Co z ní vidět není
+nebo co sama neumí, musí udělat proxy a správce serveru:
+
+1. **Nejdřív se přihlaste na všech zařízeních, teprve pak aplikaci otevřete ven.** Kdo zvenku
+   hádá hesla, může dočasně zabránit přihlášení na *novém* zařízení. Přihlášené to neomezí a přihlášení
+   na něm se prodlužuje samo.
+2. **Hesla.** Nové musí mít aspoň 12 znaků a nesmí to být jméno ani běžné heslo. Dřívější kratší
+   platí dál a aplikace o nich nic neřekne, takže je před otevřením změňte.
+3. **Vlastní klíč ke Claude API** jen pro tuhle aplikaci, ve vlastním pracovním prostoru (workspace)
+   s měsíčním limitem útraty. `FOOD_DAILY_ANALYSES` hlídá jen počet rozborů na uživatele.
+4. **Vlastní síť** jen pro aplikaci a proxy, bez zveřejněného portu. V síti s dalšími kontejnery by
+   na aplikaci dosáhly i ony, mimo proxy a její limity. Aplikace potřebuje ven (Claude, Open Food Facts), síť tedy
+   nesmí být `internal`.
+5. **Filtr zemí**, když se aplikace používá jen z domova: na firewallu nebo routeru pustit na port 443
+   jen adresy vlastní země. Ubere hodně náhodných pokusů, ale cílený útok nezastaví, a v zahraničí
+   aplikace nepůjde. Kdo může, ať ji místo otevření nechá za VPN.
+
+Pro Traefik 3 stačí zaměnit `food.example.com` (také ve `FOOD_PUBLIC_HOST`) a jméno `letsencrypt`:
+
+```yaml
+services:
+  food:
+    # Místo `ports`; ostatní zůstane jako v deploy/docker-compose.example.yml.
+    networks: [food-proxy]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=food-proxy
+      # HTTP/1.1, nic jiného aplikace neumí. Nedávejte sem h2c.
+      - traefik.http.services.food.loadbalancer.server.scheme=http
+      - traefik.http.services.food.loadbalancer.server.port=8080
+
+      # Přihlášení: 10 pokusů, pak jeden za 10 s z jedné adresy.
+      - traefik.http.routers.food-login.rule=Host(`food.example.com`) && (Path(`/api/login`) || Path(`/api/setup`))
+      - traefik.http.routers.food-login.entrypoints=websecure
+      - traefik.http.routers.food-login.tls.certresolver=letsencrypt
+      - traefik.http.routers.food-login.service=food
+      - traefik.http.routers.food-login.priority=30
+      - traefik.http.routers.food-login.middlewares=food-login-rate,food-inflight,food-hsts
+      - traefik.http.middlewares.food-login-rate.ratelimit.average=6
+      - traefik.http.middlewares.food-login-rate.ratelimit.period=1m
+      - traefik.http.middlewares.food-login-rate.ratelimit.burst=10
+      - traefik.http.middlewares.food-login-rate.ratelimit.sourcecriterion.ipstrategy.ipv6subnet=64
+
+      # Data a fotky: nejvýš 20 rozdělaných požadavků z jedné adresy.
+      - traefik.http.routers.food-api.rule=Host(`food.example.com`) && PathPrefix(`/api/`)
+      - traefik.http.routers.food-api.entrypoints=websecure
+      - traefik.http.routers.food-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.food-api.service=food
+      - traefik.http.routers.food-api.priority=20
+      - traefik.http.routers.food-api.middlewares=food-rate,food-inflight,food-hsts
+      - traefik.http.middlewares.food-inflight.inflightreq.amount=20
+      - traefik.http.middlewares.food-inflight.inflightreq.sourcecriterion.ipstrategy.ipv6subnet=64
+
+      # Stránky mají asi sto souborů a nová verze je stahuje všechny; za jednou adresou může být víc telefonů.
+      - traefik.http.routers.food.rule=Host(`food.example.com`) && (Method(`GET`) || Method(`HEAD`))
+      - traefik.http.routers.food.entrypoints=websecure
+      - traefik.http.routers.food.tls.certresolver=letsencrypt
+      - traefik.http.routers.food.service=food
+      - traefik.http.routers.food.priority=10
+      - traefik.http.routers.food.middlewares=food-rate,food-hsts
+      - traefik.http.middlewares.food-rate.ratelimit.average=50
+      - traefik.http.middlewares.food-rate.ratelimit.burst=500
+      - traefik.http.middlewares.food-rate.ratelimit.sourcecriterion.ipstrategy.ipv6subnet=64
+
+      # Prohlížeč pak rok nepůjde na nešifrovanou adresu.
+      - traefik.http.middlewares.food-hsts.headers.stsseconds=31536000
+
+networks:
+  food-proxy:
+    external: true   # docker network create food-proxy; připojte k ní i Traefik
+```
+
+Samotný Traefik potřebuje v příkazové řádce (nebo totéž v souboru):
+
+```
+--entryPoints.web.address=:80
+--entryPoints.web.http.redirections.entryPoint.to=websecure
+--entryPoints.web.http.redirections.entryPoint.scheme=https
+--entryPoints.websecure.address=:443
+--entryPoints.websecure.transport.respondingTimeouts.readTimeout=180s
+--providers.docker.exposedByDefault=false
+--accessLog=true
+--accessLog.format=json
+--accessLog.filePath=/logs/access.log
+```
+
+Limity platí na adresu, kterou vidí Traefik. Ověřte v jeho logu, že jako `ClientHost` má adresy návštěvníků, a ne
+adresu Dockeru nebo routeru: to by limit platil pro všechny dohromady. `forwardedHeaders.insecure` nezapínejte, adresa by se
+dala podvrhnout.
+
+**Neúspěšná přihlášení.** Aplikace o nich píše do svého logu řádek `WARN food::refusals: login failed count=3`: kolik jich
+bylo od minulého řádku, nejvýš jeden řádek za 10 s, bez zadaného jména a hesla. Patří k nim i špatný klíč pro Zkratky v iPhonu; ten
+v přístupovém logu proxy nepoznáte, protože zkratka dostává vždy odpověď `200`. **Adresu návštěvníka nezná,** vidí jen proxy, takže
+se z tohohle řádku nikdo zablokovat nedá, hodí se jen k upozornění. Adresy má přístupový log Traefiku. Pro fail2ban (odpověď `422` je
+špatné heslo, `429` příliš mnoho pokusů):
+
+```ini
+[Definition]
+failregex = "ClientHost":"<HOST>".*"DownstreamStatus":4(?:22|29),.*"RequestPath":"/api/login"
+datepattern = "time":"%%Y-%%m-%%dT%%H:%%M:%%S%%z
+```
+
+Na vlastním logu ji předem vyzkoušejte příkazem `fail2ban-regex`.
 
 ## Nastavení
 

@@ -133,7 +133,7 @@ async fn a_key_is_shown_once_and_can_be_cancelled() {
     let answer = eva
         .post("/api/shortcut-keys", json!({ "name": "  Můj  telefon " }))
         .await;
-    assert_eq!(answer.headers[header::CACHE_CONTROL], "no-store");
+    assert_eq!(answer.headers[header::CACHE_CONTROL], "private, no-store");
     let made = answer.ok();
     let secret = made["secret"].as_str().expect("a secret").to_owned();
     assert_eq!(
@@ -178,6 +178,26 @@ async fn a_key_is_shown_once_and_can_be_cancelled() {
 }
 
 #[tokio::test]
+async fn a_full_day_takes_no_meal_of_a_phone_either() {
+    let (world, admin) = World::new().await;
+    let phone = phone(&world, &admin).await;
+    for n in 0..60 {
+        let entry = json!({ "key": format!("one-of-many-{n}"),
+                            "items": [item("rýže", 100.0, 130.0, 0.3)] });
+        admin.post("/api/entries", entry).await.ok();
+    }
+    let full = "Na jeden den jde zapsat nejvýš 60 jídel.";
+    assert_refused(&phone.eat(photo("polévka")).await, "refused", full);
+    assert_refused(
+        &phone.eat(json!({ "note": "polévka" })).await,
+        "refused",
+        full,
+    );
+    assert_eq!(eaten_today(&admin).await.len(), 60);
+    assert!(world.fake.requests().is_empty());
+}
+
+#[tokio::test]
 async fn five_keys_are_the_most_also_when_made_at_once() {
     let (world, admin) = World::new().await;
     let eva = world.user(&admin, "eva").await;
@@ -210,7 +230,7 @@ async fn a_new_password_or_a_blocked_account_ends_the_keys() {
     let id = admin.get("/api/users").await.ok()[0]["id"].clone();
 
     let first = phone(&world, &eva).await;
-    let change = json!({ "old": PASSWORD, "new": "nove heslo 1" });
+    let change = json!({ "old": PASSWORD, "new": "modra lampa 1" });
     assert_eq!(eva.put("/api/password", change).await.status, 204);
     assert_refused(&first.today().await, "wrong_key", INVALID);
     assert_eq!(eva.get("/api/shortcut-keys").await.ok(), json!([]));
@@ -254,7 +274,7 @@ async fn a_key_asked_for_before_a_new_password_is_not_made_after_it() {
     let late = tokio::spawn(async move { thief.send(request).await.status });
     sleep(Duration::from_millis(50)).await;
     let path = format!("/api/users/{id}/password");
-    let reset = json!({ "password": "nove heslo 1" });
+    let reset = json!({ "password": "modra lampa 1" });
     assert_eq!(admin.put(&path, reset).await.status, 204);
     send.send(Bytes::from_static(b"{\"name\":\"Telefon\"}"))
         .expect("waiting");
@@ -1190,8 +1210,8 @@ async fn the_key_is_in_no_log_error_or_export() {
         ..phone.clone()
     };
     // Another test may have come to this line of the log first, and without a
-    // log: that is remembered until the cache is rebuilt.
-    stranger.today().await;
+    // log: that is remembered until the cache is rebuilt. The next wrong key
+    // would be silent for ten seconds.
     tracing::callsite::rebuild_interest_cache();
     answers += &stranger.today().await.text;
     answers += &phone.eat(json!({ "photo": "*" })).await.text;
@@ -1205,7 +1225,7 @@ async fn the_key_is_in_no_log_error_or_export() {
     let logged = String::from_utf8(log.0.lock().expect("the log").clone()).expect("a text");
     assert!(logged.contains("request failed"), "{logged}");
     // The status of the answer says nothing about it.
-    assert!(logged.contains("a wrong key of a shortcut"), "{logged}");
+    assert!(logged.contains("login failed"), "{logged}");
     assert!(!logged.contains(&stranger.secret), "{logged}");
     for text in [&logged, &answers] {
         assert!(!text.contains(&phone.secret), "{text}");

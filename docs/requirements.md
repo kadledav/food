@@ -9,7 +9,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - U1 Přihlášení jménem a heslem, zařízení zůstává přihlášené. Bez veřejné registrace.
 - U2 Prvního správce založí jednorázový kód, který aplikace při prázdné databázi vypíše do logu.
 - U3 Správce zakládá účty, nastavuje nové heslo, blokuje a odblokuje. Poslední aktivní správce se nedá zablokovat ani zbavit role.
-- U4 Každý si mění vlastní heslo. Změna, reset i zablokování odhlásí ostatní zařízení toho účtu.
+- U4 Každý si mění vlastní heslo, správce taky jen se znalostí toho současného. Nové má aspoň 12 znaků a není to jméno ani běžné heslo, dřívější kratší platí dál. Změna, reset i zablokování odhlásí ostatní zařízení toho účtu.
 - U5 Jídelníček, fotky, váha, profil a export vidí jen vlastník, ani správce ne.
 
 ## Zápis jídla (Z)
@@ -154,6 +154,7 @@ Nechceme: odznaky a série, skóre člověka, půst, fotky a odhady postavy, cha
 - N6 Velká fotka se po 30 dnech smaže, náhled zůstává.
 - N7 Obrazovky se navrhují a zkoušejí pro iPhone 16 Pro a iPhone 18 Pro (402 × 874 bodů, Safari i ikona na ploše): výřez nahoře a lišta dole nic nezakrývají, ovládá se palcem, klávesnice nezakryje pole ani tlačítko, psaní do pole stránku nepřiblíží. Žádná funkce přitom nesmí selhat na jiném telefonu ani na počítači.
 - N8 Je to webová stránka. Na iPhonu jde ze Safari přidat na plochu a pak se chová jako aplikace: vlastní ikona a název, celá obrazovka bez lišty prohlížeče, přihlášení vydrží, focení otevře fotoaparát. Nic z toho nesmí být podmínkou, v běžném Safari funguje vše také.
+- N9 Provoz z internetu: ani přihlášený člověk nesmí vyčerpat paměť kontejneru. Nejvýš 60 nových jídel na den, omezená délka názvů v jednom záznamu a nejvýš dvě velké odpovědi najednou, jedna na člověka. Neúspěšné přihlášení je v logu, bez jména a hesla.
 
 ## Další verze
 

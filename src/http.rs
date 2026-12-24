@@ -8,6 +8,7 @@ mod doubts;
 mod drafts;
 mod entries;
 mod figure;
+mod large;
 mod meals;
 mod personal;
 mod photos;
@@ -64,6 +65,7 @@ struct App {
     waiting: Crowd,
     shortcut_wait: Duration,
     doubts: Doubts,
+    large: large::Places,
     time_zone: TimeZone,
     public_hosts: Vec<String>,
     /// Is there a key to the API?
@@ -221,6 +223,7 @@ pub fn router(
         waiting: Crowd::new(WAITING_OF_USER, WAITING_OF_ALL),
         shortcut_wait: config.shortcut_wait,
         doubts: Doubts::default(),
+        large: large::Places::default(),
         time_zone: config.time_zone,
         public_hosts: config.public_hosts,
         analyses: config.analysis.is_some(),
@@ -327,6 +330,7 @@ pub fn router(
         .route("/shortcut-keys/{id}", delete(shortcuts::remove))
         .route("/photos/{id}/{size}/{version}", get(photos::show))
         .merge(admin)
+        .route_layer(from_fn_with_state(app.clone(), large::few_at_once))
         .route_layer(from_fn_with_state(app.clone(), require_login));
     Router::new()
         // Of the two ways in each opens only its own part.
@@ -352,13 +356,21 @@ async fn check_request(State(app): Shared, request: Request, next: Next) -> Resp
     if !app.public_hosts.is_empty() && !app.public_hosts.contains(&host) {
         return StatusCode::MISDIRECTED_REQUEST.into_response();
     }
-    // Another public host is another origin too.
+    // Another public host is another origin too, and so is the same one
+    // without encryption. Only a home without a public host has plain HTTP.
+    let is_own = |origin: &str| match origin.split_once("://") {
+        Some((scheme, origin)) => {
+            origin == host && (scheme == "https" || app.public_hosts.is_empty())
+        }
+        None => false,
+    };
     if !matches!(*request.method(), Method::GET | Method::HEAD)
         && let Some(origin) = text(header::ORIGIN)
-        && origin.split_once("://").map(|(_, origin)| origin) != Some(host.as_str())
+        && !is_own(origin)
     {
         return StatusCode::FORBIDDEN.into_response();
     }
+    let is_data = request.uri().path().starts_with("/api/");
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
     for (name, value) in [
@@ -374,9 +386,14 @@ async fn check_request(State(app): Shared, request: Request, next: Next) -> Resp
     ] {
         headers.insert(name, HeaderValue::from_static(value));
     }
+    // Whose data it is depends on the login. Photos say what they allow.
     headers
         .entry(header::CACHE_CONTROL)
-        .or_insert(HeaderValue::from_static("no-cache"));
+        .or_insert(HeaderValue::from_static(if is_data {
+            "private, no-store"
+        } else {
+            "no-cache"
+        }));
     response
 }
 

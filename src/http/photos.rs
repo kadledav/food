@@ -10,6 +10,7 @@ use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use hyper::body::{Body as HttpBody, Frame, SizeHint};
 
+use super::large::InParts;
 use super::{Me, Shared};
 use crate::error::AppError;
 use crate::photo::Size;
@@ -48,7 +49,7 @@ pub async fn show(
         sent: 0,
         bytes: stored.bytes,
     });
-    Ok((headers, body).into_response())
+    Ok((headers, Extension(InParts), body).into_response())
 }
 
 /// A photo on its way, read part by part as the phone takes it. However many

@@ -129,10 +129,10 @@ const CHANGES = [
   // The server.
   [/^src\/(barcode|product|scan|lookup|open_food_facts)\.rs$|^src\/(http\/barcodes|store\/products)\.rs$|^tools\/fake-products\.py$/, ['barcodes']],
   [/^src\/suggestions\.rs$/, ['suggestions']],
-  [/^src\/(patterns|chance|report|week|overview|summary|habits)\.rs$/, ['overview', 'troubles', 'suggestions']],
+  [/^src\/(patterns|chance|report|week|overview|summary|habits|http\/large)\.rs$/, ['overview', 'troubles', 'suggestions']],
   [/^src\/(trend|need|target|keeping|waist)\.rs$|^src\/(http\/figure|store\/(waists|keepings|known))\.rs$/, ['goal', 'weight', 'overview']],
   [/^src\/(trouble|http\/troubles|store\/troubles)\.rs$/, ['troubles', 'overview']],
-  [/^src\/(password|throttle|auth|export|http\/accounts|store\/users)\.rs$/, ['people']],
+  [/^src\/(password|refusals|throttle|auth|export|http\/accounts|store\/users)\.rs$/, ['people']],
   [/^src\/(http\/queries|store\/queries)\.rs$/, ['questions']],
   [/^src\/recipe\.rs$|^src\/(http|store)\/(drafts|meals)\.rs$/, ['recipes', 'repeating']],
   [/^src\/store\/corrections\.rs$/, ['corrections']],

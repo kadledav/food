@@ -1,8 +1,7 @@
 //! The keys for shortcuts, as their owner sees them.
 
 use axum::extract::{Path, State};
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::http::StatusCode;
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 
@@ -20,24 +19,18 @@ pub struct NewKey {
 }
 
 #[derive(Serialize)]
-struct Made {
+pub struct Made {
     #[serde(flatten)]
     key: ShortcutKey,
     secret: String,
 }
 
-pub async fn add(
-    State(app): Shared,
-    Extension(me): Me,
-    Body(new): Body<NewKey>,
-) -> Result<Response, AppError> {
+pub async fn add(State(app): Shared, Extension(me): Me, Body(new): Body<NewKey>) -> Answer<Made> {
     let made = app.auth.add_shortcut_key(&me, &new.name, now())?;
-    let made = Made {
+    Ok(Json(Made {
         key: made.key,
         secret: made.secret,
-    };
-    let not_kept = [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))];
-    Ok((not_kept, Json(made)).into_response())
+    }))
 }
 
 pub async fn remove(

@@ -1,8 +1,9 @@
 use axum::body::Body;
 use axum::http::Request;
+use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use crate::world::{PASSWORD, World};
+use crate::world::{Answer, PASSWORD, World};
 
 fn code_form(code: &str, name: &str) -> Value {
     json!({ "code": code, "name": name, "password": PASSWORD })
@@ -137,6 +138,10 @@ async fn only_an_administrator_manages_accounts() {
     assert_eq!(admin.post("/api/users", again).await.status, 409);
     let short = json!({ "name": "jan", "password": "kratke1", "role": "user" });
     assert_eq!(admin.post("/api/users", short).await.status, 422);
+    let common = json!({ "name": "jan", "password": "Heslo1234567", "role": "user" });
+    assert_eq!(admin.post("/api/users", common).await.status, 422);
+    let same = json!({ "name": "Jan Novák", "password": "jan novak 1970", "role": "user" });
+    assert_eq!(admin.post("/api/users", same).await.status, 422);
     let list = admin.get("/api/users").await.text;
     assert!(!list.contains("argon2"), "{list}");
 }
@@ -149,9 +154,9 @@ async fn blocking_and_new_passwords_log_out() {
         .visitor()
         .logged_in(&world.log_in("eva", PASSWORD).await);
     // The own change keeps this device only.
-    let wrong = json!({ "old": "neni to ono", "new": "nove heslo 1" });
+    let wrong = json!({ "old": "neni to ono", "new": "modra lampa 1" });
     assert_eq!(eva.put("/api/password", wrong).await.status, 422);
-    let change = json!({ "old": PASSWORD, "new": "nove heslo 1" });
+    let change = json!({ "old": PASSWORD, "new": "modra lampa 1" });
     assert_eq!(eva.put("/api/password", change).await.status, 204);
     assert_eq!(eva.get("/api/profile").await.status, 200);
     assert_eq!(phone.get("/api/profile").await.status, 401);
@@ -207,6 +212,46 @@ async fn a_forgotten_password_is_reset_on_the_server() {
 }
 
 #[tokio::test]
+async fn new_passwords_are_long_and_old_ones_go_on() {
+    let (world, admin) = World::new().await;
+    world.user(&admin, "eva").await;
+    let short = "heslo123";
+    let refused = |answer: Answer| {
+        assert_eq!(answer.status, 422, "{}", answer.text);
+        assert!(!answer.message().is_empty());
+    };
+    for bad in [short, "jen 11 znak", "heslo1234567", "eva123456789"] {
+        let change = json!({ "password": bad });
+        refused(admin.put("/api/users/2/password", change).await);
+        let new = json!({ "name": "Eva 2", "password": bad, "role": "user" });
+        refused(admin.post("/api/users", new).await);
+    }
+    let own = json!({ "old": PASSWORD, "new": "sprava123456" });
+    refused(admin.put("/api/password", own).await);
+    // One of an older version, made when 8 characters were enough.
+    let database = Connection::open(world.database()).expect("the database");
+    let hash = "$argon2id$v=19$m=19456,t=2,p=1$9mo5h1wgt63w1yX9AkOtVQ$dNsuZ0k1Wm3Ka/ajnyFA8jPMhQj5Sbt9HyWmCDqgkJM";
+    let stored = "UPDATE user SET password = ?1 WHERE id = 2";
+    assert_eq!(database.execute(stored, [hash]), Ok(1));
+    let answer = world.log_in("eva", short).await;
+    assert_eq!(answer.status, 204, "{}", answer.text);
+    let eva = world.visitor().logged_in(&answer);
+    let change = json!({ "old": short, "new": "modrá lampa svítí" });
+    assert_eq!(eva.put("/api/password", change).await.status, 204);
+}
+
+#[tokio::test]
+async fn an_administrator_needs_the_old_password_for_the_own_one() {
+    let (world, admin) = World::new().await;
+    let new = json!({ "password": "jine zkusebni heslo" });
+    let refused = admin.put("/api/users/1/password", new.clone()).await;
+    assert_eq!(refused.status, 422, "{}", refused.text);
+    assert!(refused.message().contains("Nastavení"), "{}", refused.text);
+    assert_eq!(admin.put("/api/users/9/password", new).await.status, 404);
+    assert_eq!(world.log_in("sprava", PASSWORD).await.status, 204);
+}
+
+#[tokio::test]
 async fn foreign_hosts_and_pages_are_refused() {
     let world = World::empty(|config| {
         config.public_hosts = vec!["food.example.com".to_owned()];
@@ -251,6 +296,56 @@ async fn foreign_hosts_and_pages_are_refused() {
         ))
         .await;
     assert_eq!(origin.status, 403);
+    // Somebody on the way could make a page of the same name without TLS.
+    let plain = request("POST", "food.example.com", "http://food.example.com");
+    assert_eq!(visitor.send(plain).await.status, 403);
+}
+
+#[tokio::test]
+async fn a_home_without_a_public_host_works_over_plain_http() {
+    let (_world, admin) = World::new().await;
+    for (origin, status) in [
+        ("http://192.168.1.5:8080", 204),
+        ("https://192.168.1.5:8080", 204),
+        ("http://192.168.1.6:8080", 403),
+        ("null", 403),
+    ] {
+        let mut request = admin.bare("DELETE", "/api/keys/never-used-1");
+        let headers = request.headers_mut();
+        headers.insert("host", "192.168.1.5:8080".parse().expect("a host"));
+        headers.insert("origin", origin.parse().expect("an origin"));
+        assert_eq!(admin.send(request).await.status, status, "{origin}");
+    }
+}
+
+#[tokio::test]
+async fn no_cache_keeps_data() {
+    let (world, admin) = World::new().await;
+    let photo = crate::world::jpeg("", 100);
+    let meta = json!({ "key": "photo-0001", "note": "" });
+    let sent = admin.upload("/api/entries/analyse", &meta, Some((&photo, &photo)));
+    let shown = sent.await.ok()["analysis"]["photo"].clone();
+    let version = shown["version"].as_str().expect("a version");
+    let small = format!("/api/photos/{}/small/{version}", shown["id"]);
+    let day = "from=2026-03-01&to=2026-03-01";
+    for (path, kept) in [
+        ("/api/session", "private, no-store"),
+        ("/api/profile", "private, no-store"),
+        ("/api/days/2026-03-01", "private, no-store"),
+        (&format!("/api/export/csv?{day}"), "private, no-store"),
+        ("/api/entries/999", "private, no-store"),
+        ("/api/nothing", "private, no-store"),
+        // Its address changes with it, and logging out clears it.
+        (&small, "private, max-age=2592000, immutable"),
+        ("/", "no-cache"),
+        ("/sw.js", "no-cache"),
+    ] {
+        let answer = admin.get(path).await;
+        assert_eq!(answer.headers["cache-control"], kept, "{path}");
+    }
+    let stranger = world.visitor().get("/api/profile").await;
+    assert_eq!(stranger.status, 401);
+    assert_eq!(stranger.headers["cache-control"], "private, no-store");
 }
 
 #[tokio::test]
@@ -356,12 +451,9 @@ async fn a_device_that_changed_its_password_stays_known() {
     let changed = admin.put("/api/password", own).await;
     assert_eq!(changed.status, 204, "{}", changed.text);
     let device = world.visitor().logged_in(&changed);
-    // The administrator may do the same in the list of accounts.
-    let reset = admin
-        .put("/api/users/1/password", json!({ "password": new }))
-        .await;
-    assert_eq!(reset.status, 204);
-    let newer = world.visitor().logged_in(&reset);
+    let again = json!({ "old": new, "new": new });
+    let newer = admin.put("/api/password", again).await;
+    let newer = world.visitor().logged_in(&newer);
     assert_eq!(admin.get("/api/session").await.ok()["state"], "in");
     for _ in 0..6 {
         world.log_in("sprava", "hadam heslo").await;

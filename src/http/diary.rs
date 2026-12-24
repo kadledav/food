@@ -144,7 +144,6 @@ pub async fn export(
     let headers = [
         (header::CONTENT_TYPE, content_type.to_owned()),
         (header::CONTENT_DISPOSITION, name),
-        (header::CACHE_CONTROL, "no-store".to_owned()),
     ];
     Ok((headers, Body::new(Sending::new(export))).into_response())
 }
@@ -203,6 +202,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use http_body_util::BodyExt;
+    use jiff::ToSpan;
     use serde_json::json;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::UnixStream;
@@ -210,19 +210,23 @@ mod tests {
     use super::*;
     use crate::store::{SharedStore, Store, When};
 
-    /// Entries of one day.
     const ENTRIES: usize = 400;
+    const FIRST: Date = Date::constant(2026, 3, 1);
+    const LAST: Date = Date::constant(2026, 3, 10);
 
-    fn write_day(store: &Store, day: Date) -> i64 {
+    /// The same number of entries every day.
+    fn write_diary(store: &Store) -> i64 {
         let user = store.add_first_admin("eva", "-", 0).expect("a user");
         let noon = "12:00".parse().expect("a time");
-        let when = When::new(day, noon, Meal::Lunch, day).expect("a moment");
         let item = json!({ "name": "rýže", "grams": 100, "kcal": 130, "protein": 3,
                            "carbs": 28, "fat": 0.3, "fiber": 0 });
         let content = serde_json::from_value(json!({ "items": [item] })).expect("an entry");
         let written = store.atomically(|store| {
-            (0..ENTRIES).try_for_each(|n| {
+            let days = FIRST.series(1.day()).take_while(|day| *day <= LAST);
+            let days = days.flat_map(|day| std::iter::repeat_n(day, ENTRIES / 10));
+            days.enumerate().try_for_each(|(n, day)| {
                 let key = format!("entry-{n:05}");
+                let when = When::new(day, noon, Meal::Lunch, LAST)?;
                 store.add_entry(user, &key, when, &content, 0).map(drop)
             })
         });
@@ -250,14 +254,13 @@ mod tests {
         let file = format!("food-broken-{}.sqlite", std::process::id());
         let path = std::env::temp_dir().join(file);
         let store = Store::open(&path).expect("a store");
-        let day = Date::constant(2026, 3, 1);
-        let user = write_day(&store, day);
+        let user = write_diary(&store);
         let other = rusqlite::Connection::open(&path).expect("the database");
         let spoil = "UPDATE entry SET flags = '[\"tajemství\"]' WHERE id = 300";
         assert_eq!(other.execute(spoil, []), Ok(1));
         drop(other);
         let store = SharedStore::new(store);
-        let mut body = Sending::new(Export::new(store, user, day, day, Format::Csv));
+        let mut body = Sending::new(Export::new(store, user, FIRST, LAST, Format::Csv));
 
         let log = Log::default();
         let writer = log.clone();
@@ -292,10 +295,9 @@ mod tests {
         let file = format!("food-export-{}.sqlite", std::process::id());
         let path = std::env::temp_dir().join(file);
         let store = Store::open(&path).expect("a store");
-        let day = Date::constant(2026, 3, 1);
-        let user = write_day(&store, day);
+        let user = write_diary(&store);
         let store = SharedStore::new(store);
-        let mut body = Sending::new(Export::new(store, user, day, day, Format::Json));
+        let mut body = Sending::new(Export::new(store, user, FIRST, LAST, Format::Json));
 
         // Somebody whose every request comes through the runtime's sockets.
         let (mut client, mut server) = UnixStream::pair().expect("sockets");
