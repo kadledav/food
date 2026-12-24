@@ -193,6 +193,41 @@ async fn a_week_counts_only_complete_days() {
     assert_eq!(foreign["days"], 0);
 }
 
+/// Pages of 0.3.0 read both ends of an estimate that is there, and print the
+/// message when it is not.
+#[tokio::test]
+async fn an_estimate_is_whole_or_none() {
+    let (_world, admin) = World::new().await;
+    let today = today(&admin).await;
+    let profile = json!({ "height_cm": 168, "birth_year": 1988, "sex": "female",
+                          "activity": "light", "goal": "lose", "pace": 0.25,
+                          "target_weight_kg": 62 });
+    let change = json!({ "revision": 0, "profile": profile });
+    admin.put("/api/profile", change).await.ok();
+    // Loses 0.2 kg a week, with water that stays for days.
+    for ago in 0..56 {
+        let water = if ago / 9 % 2 == 1 { 0.43 } else { -0.43 };
+        let jump = if ago % 2 == 1 { 0.5 } else { -0.5 };
+        let kg = 66.5 + f64::from(ago) * 0.2 / 7.0 + water + jump;
+        let path = format!("/api/weights/{}", today - ago.days());
+        assert_eq!(admin.put(&path, json!({ "kg": kg })).await.status, 204);
+    }
+    let path = format!("/api/weights/trend?from={today}&to={today}");
+    let goal = admin.get(&path).await.ok()["goal"].clone();
+    assert_eq!(goal["estimate"], Value::Null, "{goal}");
+    assert_eq!(goal["reason"]["code"], "not_before", "{goal}");
+    let earliest: Date = goal["earliest"]
+        .as_str()
+        .expect("a day")
+        .parse()
+        .expect("a date");
+    assert!(earliest > today + 28_i32.days(), "{goal}");
+    let message = goal["reason"]["message"].as_str().expect("a message");
+    let year = earliest.year().to_string();
+    assert!(message.starts_with("Na 62 kg to při stejném tempu vychází nejdřív asi na "));
+    assert!(message.contains(&year) && message.ends_with("přesněji to zatím nejde říct."));
+}
+
 #[tokio::test]
 async fn the_trend_of_the_weight_leads_to_an_estimate() {
     let (world, admin) = World::new().await;

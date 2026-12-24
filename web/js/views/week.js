@@ -2,14 +2,16 @@
 // little is never a success here, only asked about.
 
 import { h } from '../dom.js';
-import { grams, kcal, kilograms, plural, shortDay, tied } from '../format.js';
+import { grams, kcal, kilograms, outOf, plural, shortDay, tied } from '../format.js';
 import { isLosing } from '../person.js';
 import { toMeal } from '../verdict.js';
 
 /** A smaller difference of the averages is not worth a word, in grams. */
 const NOTABLE_FAT = 2;
+/** So near to the lowest target, in kcal, less food is no advice. */
+const NEAR_LOWEST = 150;
 
-const ofDays = (days, complete) => (days === complete ? `každý z\u00a0${complete} celých zapsaných dní` : `${days} z\u00a0${complete} celých zapsaných dní`);
+const ofDays = (days, complete) => (days === complete ? `každý ${outOf(complete)} celých zapsaných dní` : `${days} ${outOf(complete)} celých zapsaných dní`);
 
 const writtenDays = (count) => (count >= 2 && count <= 4 ? `Zapsané jsou ${count}\u00a0dny` : count === 1 ? 'Zapsaný je 1\u00a0den' : `Zapsáno je ${count}\u00a0dní`);
 
@@ -36,10 +38,10 @@ const isThin = ({ low, too_little: isTooLittle }) => low > 0 || isTooLittle === 
 /** Does the summary say to eat more? Then nothing else on the screen has to. */
 export const advisesMore = (summary) => Boolean(summary?.written > 0 && summary.enough && summary.too_little);
 
-function toTry({ complete, fat, energy, swap, fat_sources: [source] }) {
+function toTry({ complete, fat, energy, swap, fat_sources: [source] }, isLowest) {
   if (swap) return `${toMeal(swap.meal)} třeba ${tied(swap.to.title)} (${grams(swap.to.fat)} tuku) místo ${tied(swap.from.title)} (${grams(swap.from.fat)}). Obojí už v\u00a0jídelníčku máš.`;
   if (fat && fat.days < complete && source) return `Nejvíc tuku přineslo ${tied(source.title)}, ${grams(source.fat_high)}. Zkus menší porci nebo lehčí úpravu.`;
-  if (isLosing() && energy && energy.days < complete) return `Energie byla v\u00a0průměru ${kcal(energy.average)} na den, cíl je ${kcal(energy.target)}.`;
+  if (isLosing() && energy && energy.days < complete && !(isLowest && energy.average - energy.target < NEAR_LOWEST)) return `Energie byla v\u00a0průměru ${kcal(energy.average)} na den, cíl je ${kcal(energy.target)}.`;
   return null;
 }
 
@@ -53,14 +55,15 @@ function weightLine({ weight }) {
 /**
  * Null when nothing was written that week. `isLittle` says that the last days
  * have too little food: then no day is praised, neither for its fat nor for
- * being written, and nothing lighter is advised.
+ * being written, and nothing lighter is advised. `isLowest` says that the target
+ * of energy cannot go lower and the weight does not either.
  */
-export function weekSummary(summary, onDiet, isLittle) {
+export function weekSummary(summary, onDiet, isLittle, isLowest) {
   if (!summary || summary.written === 0) return null;
   const { from, to, enough, complete, written } = summary;
   const isUnsure = isLittle || isThin(summary);
   // Nothing lighter is advised after too little food.
-  const advice = isThin(summary) ? littleWords(summary) : !isLittle && toTry(summary);
+  const advice = isThin(summary) ? littleWords(summary) : !isLittle && toTry(summary, isLowest);
   const weight = weightLine(summary);
   return h('section', { class: 'week' },
     h('div', { class: 'heading' }, h('h2', {}, 'Minulý týden'), h('span', { class: 'hint' }, [from, to].map((day) => shortDay(day).replaceAll(' ', '\u00a0')).join(' až '))),

@@ -791,7 +791,7 @@ from its package starts with `null`.
 ```json
 { "points": [{ "date": "2026-03-01", "kg": 65.4, "trend": 64.91 }],
   "now": { "trend": 64.91, "per_week": -0.31 },
-  "goal": { "kg": 60, "estimate": { "from": "2026-05-24", "to": "2026-08-10" }, "reason": null } }
+  "goal": { "kg": 60, "estimate": { "from": "2026-05-24", "to": "2026-08-10" }, "earliest": null, "reason": null } }
 ```
 
 - `points`: the days of the period with a weight. `trend` is the smoothed weight: a line
@@ -803,9 +803,7 @@ from its package starts with `null`.
   reaches it if it goes on like this, from the weights of the last 56 days. It is wide on
   purpose: in simulations with water that comes and goes for days it held in at least 7 cases
   of 10. Say "asi" and rather months than days. `per_week` comes much earlier: show it until
-  there is an estimate. `to` is `null` when the likely day is within two years but the careful end is
-  not: say only the near end and that the rest is not known, "nejdřív asi na květen, přesněji to
-  zatím nejde říct". Without an estimate it is `null` and `reason` = `{code, message}` says why, the
+  there is an estimate. Else it is `null` and `reason` = `{code, message}` says why, the
   message is Czech:
 
 | Code | Meaning |
@@ -814,6 +812,7 @@ from its package starts with `null`.
 | `few_data` | at least 6 weights are needed in the last 56 days, the first and the last at least 42 days apart |
 | `other_way` | the trend goes away from it or stands still |
 | `unclear` | it goes there, but so unevenly that it may as well stand still |
+| `not_before` | the likely day is within two years, but it may be later: only the near end is known, it is in `earliest` (else `null`). `message`: "Na 63 kg to při stejném tempu vychází nejdřív asi na duben 2027, přesněji to zatím nejde říct." |
 | `too_far` | at the likely pace later than in two years |
 
 ### Energy by what really happens
@@ -892,9 +891,10 @@ jistě."
 `message` of `lowest` is one of these; the advice on movement is missing near the lowest healthy weight:
 
 - "Níž už cíl jít nemůže, jídla by bylo málo. Při současném pohybu se váha nejspíš skoro nezmění,
-  pomůže spíš víc pohybu než míň jídla." The target is less than 150 kcal under the need.
+  pomůže spíš víc pohybu než míň jídla. Zkontroluj i velikost porcí v zápisech." The target is less than 150 kcal under the need.
 - "Níž už cíl jít nemůže, jídla by bylo málo. Hubnutí proto půjde pomaleji, pomůže spíš víc pohybu
-  než míň jídla." It is more, but the diary clearly asks for less.
+  než míň jídla. Zkontroluj i velikost porcí v zápisech." It is more, but the diary clearly asks
+  for less. Who writes every portion too small looks the same as one with a small need.
 - "Buď v zápisech něco chybí, nebo už cíl níž jít nemůže a pomůže spíš víc pohybu než míň jídla."
   The need may look small only because of days under `low_under`.
 

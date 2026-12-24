@@ -609,12 +609,12 @@ fn the_lowest_target_is_told_in_plain_words() {
     assert_eq!(
         words(true, false, true),
         "Níž už cíl jít nemůže, jídla by bylo málo. Při současném pohybu se váha nejspíš skoro \
-         nezmění, pomůže spíš víc pohybu než míň jídla."
+         nezmění, pomůže spíš víc pohybu než míň jídla. Zkontroluj i velikost porcí v zápisech."
     );
     assert_eq!(
         words(false, false, true),
         "Níž už cíl jít nemůže, jídla by bylo málo. Hubnutí proto půjde pomaleji, pomůže spíš \
-         víc pohybu než míň jídla."
+         víc pohybu než míň jídla. Zkontroluj i velikost porcí v zápisech."
     );
     assert_eq!(
         words(true, true, true),

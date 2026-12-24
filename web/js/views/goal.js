@@ -6,6 +6,7 @@ import { amount, field, form, numberOf } from '../form.js';
 import { grams, kcal, kilograms, listed, now, typed } from '../format.js';
 import { changePerson, loadPerson } from '../person.js';
 import { storeWeight } from '../weight.js';
+import { cannotGoLower } from './need.js';
 
 const GOALS = [['lose', 'Zhubnout'], ['keep', 'Držet váhu'], ['gain', 'Přibrat'], ['', 'Bez cíle']];
 const PACES = [['0.25', '0,25 kg týdně'], ['0.5', '0,5 kg týdně']];
@@ -68,7 +69,7 @@ const LOWEST = ['floor', 'resting', 'too_little'];
 async function lowestWords({ target, profile }) {
   if (profile.goal !== 'lose' || !LOWEST.includes(target?.bounds?.kcal)) return null;
   const { reason } = await energy().catch(() => ({}));
-  return reason?.code === 'lowest' ? reason.message : null;
+  return cannotGoLower({ reason }) ? reason.message : null;
 }
 
 /** What the server counted, and why it is so. `lowest` are words that say more than the bound of the energy. */

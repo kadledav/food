@@ -6,13 +6,13 @@ import * as api from '../api.js';
 import { columns, course } from '../chart.js';
 import { remember, remembered } from '../device.js';
 import { fill, h, icon } from '../dom.js';
-import { addDays, dayName, dayOfMonth, grams, gramsOf, kcal, kilograms, longDay, monthName, number, plural, shortDay, shortWeekday } from '../format.js';
+import { addDays, dayName, dayOfMonth, grams, gramsOf, kcal, kilograms, longDay, monthName, number, outOf, plural, shortDay, shortWeekday } from '../format.js';
 import { isLosing, loadPerson, onDiet } from '../person.js';
 import { status } from '../parts.js';
 import { refreshing } from '../refresh.js';
 import { queue } from '../queue.js';
 import { againWords, askWeight, doubtfulWeights, dropWeight, resendWeight, unsentWeights } from '../weight.js';
-import { needProposal, needWords } from './need.js';
+import { cannotGoLower, needProposal, needWords } from './need.js';
 import { patternWords } from './patterns.js';
 import { advisesMore, weekSummary } from './week.js';
 
@@ -56,8 +56,6 @@ function weightWords({ now, goal }) {
 }
 /** A wide range on purpose, so months are exact enough. */
 function whenWords({ from, to }) {
-  // The far end may be later than anybody can tell.
-  if (to === null) return `nejdřív asi na ${monthName(from)}, přesněji to zatím nejde říct`;
   const [first, last] = [monthName(from), monthName(to)];
   if (first === last) return `asi na ${first}`;
   return `asi na období ${from.slice(0, 4) === to.slice(0, 4) ? first.replace(/ \d+$/, '') : first} až ${last}`;
@@ -108,7 +106,7 @@ function periodWords({ days, average, fat_limit: limit, target }, week) {
   const known = finished.filter(isKnown).length;
   const over = finished.filter(isOver).length;
   const overWords = over === 0 ? 'Do limitu se vešel každý den.'
-    : `Přes limit ${over === 1 ? 'byl' : over < 5 ? 'byly' : 'bylo'} ${plural(over, 'den', 'dny', 'dní')} z\u00a0${known}.`;
+    : `Přes limit ${over === 1 ? 'byl' : over < 5 ? 'byly' : 'bylo'} ${plural(over, 'den', 'dny', 'dní')} ${outOf(known)}.`;
   return {
     fat: [
       !isSummed('fat') && mean(grams(fatOf(average, limit)), aim?.text),
@@ -296,7 +294,7 @@ export async function overview({ session, signal }) {
   /** What does not depend on the chosen days: over them and under them. */
   const drawRest = () => {
     const { summary, energy, patterns } = known;
-    fill(top, needProposal(energy, load), weekSummary(summary, onDiet(), isLittle()));
+    fill(top, needProposal(energy, load), weekSummary(summary, onDiet(), isLittle(), cannotGoLower(energy)));
     fill(end,
       needWords(energy),
       patterns && h('section', {}, h('h2', {}, 'Co se opakuje před potížemi'), patternWords(patterns)),

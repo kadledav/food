@@ -78,6 +78,9 @@ const otherReason = ({ message }) => message || 'Teď k\u00a0tomu není co říc
 /** What is written against the target; no fault, only a fact. */
 const overWords = ({ eaten, target }) => `Podle zápisů jíš v\u00a0průměru ${kcal(eaten)} na den, cíl je ${kcal(target)}.`;
 
+/** Is the target the lowest one already, while the weight does not get down? */
+export const cannotGoLower = (energy) => energy?.reason?.code === 'lowest';
+
 /** One quiet sentence about the present target, null when there is nothing to say. */
 export function needWords({ proposal, reason, data } = {}) {
   const words = !proposal && reason && (REASONS[reason.code] ?? otherReason)(reason, data);

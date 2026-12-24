@@ -4,7 +4,7 @@
 import { ApiError, LoginNeeded, OtherUser, report } from '../api.js';
 import { fill, h } from '../dom.js';
 import { field } from '../form.js';
-import { addDays, clock, fullDay, grams, kcal, kilograms, number, plural, shortDay } from '../format.js';
+import { addDays, clock, fullDay, grams, kcal, kilograms, number, outOf, plural, shortDay } from '../format.js';
 import { status } from '../parts.js';
 import { telling } from '../refresh.js';
 import { strengthName } from '../troubles.js';
@@ -21,7 +21,7 @@ const signed = (kg) => `${kg > 0 ? '+' : kg < 0 ? '−' : ''}${kilograms(Math.ab
 
 /** What the whole paper stands on. */
 const diaryPart = ({ diary: { days, written, complete, missing } }) => h('section', {}, h('h3', {}, 'Zápisy'),
-  h('p', {}, `Zapsáno ${written} z\u00a0${plural(days, 'dne', 'dnů', 'dnů')}, z\u00a0toho celých ${complete}.`),
+  h('p', {}, `Zapsáno ${written} ${outOf(plural(days, 'dne', 'dnů', 'dnů'))}, z\u00a0toho celých ${complete}.`),
   missing > 0 && h('p', {}, `Bez hodnot: ${plural(missing, 'jídlo', 'jídla', 'jídel')}. V\u00a0součtech chybí.`),
   h('p', { class: 'fine' }, 'Hodnoty jsou odhad z\u00a0fotek a\u00a0popisů, ne měření. Do průměrů se počítají jen celé dny: ty, kde jsou zapsaná aspoň dvě hlavní jídla (snídaně, oběd, večeře) a\u00a0všechno má hodnoty.'));
 
@@ -41,7 +41,7 @@ function fatPart({ limits, fat: { limit, over, average, days = [] }, diary }) {
   return h('section', {}, h('h3', {}, 'Tuk'),
     limited && h('p', {}, `Limit ${number(limits.day)}\u00a0g na den a\u00a0${number(limits.meal)}\u00a0g na jídlo. Uvedený je horní odhad.`),
     !limited && limit != null && h('p', {}, `Cíl ${number(limit)}\u00a0g na den. Uvedený je pravděpodobný odhad.`),
-    average != null && h('p', {}, `Průměr celých dnů ${grams(average)}.${over == null || complete === 0 ? '' : ` Nad ${limited ? 'limitem' : 'cílem'} ${over} z\u00a0${plural(complete, 'celého dne', 'celých dnů', 'celých dnů')}.`}`),
+    average != null && h('p', {}, `Průměr celých dnů ${grams(average)}.${over == null || complete === 0 ? '' : ` Nad ${limited ? 'limitem' : 'cílem'} ${over} ${outOf(plural(complete, 'celého dne', 'celých dnů', 'celých dnů'))}.`}`),
     days.length > 0 && [
       h('ul', { class: 'paper-days' }, days.map((one) => h('li', {},
         h('span', {}, tight(shortDay(one.date))),
@@ -73,7 +73,7 @@ function troublesPart({ troubles, patterns, limits }) {
         meals.length > 0
           ? h('p', { class: 'fine' }, `${marked === null ? 'Šest hodin předtím' : 'Po jídle'}: ${meals.map((meal) => `${marked === null ? `${clock(meal.time)} ` : ''}${mealWords(meal, limited)}`).join('; ')}`)
           : h('p', { class: 'fine' }, 'Šest hodin předtím není nic zapsané.')))),
-      patterns?.troubles > troubles.length && h('p', { class: 'fine' }, `Vypsaných je prvních ${troubles.length} z\u00a0${patterns.troubles}.`),
+      patterns?.troubles > troubles.length && h('p', { class: 'fine' }, `Vypsaných je prvních ${troubles.length} ${outOf(patterns.troubles)}.`),
     ]);
 }
 

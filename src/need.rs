@@ -124,6 +124,9 @@ struct Lowest {
     may_lose: bool,
 }
 
+/// Who writes every portion too small looks like one with a small need.
+const PORTIONS: &str = "Zkontroluj i velikost porcí v zápisech.";
+
 impl Lowest {
     fn message(self) -> String {
         let begin = if self.doubt {
@@ -137,8 +140,10 @@ impl Lowest {
             "Hubnutí proto půjde pomaleji"
         };
         match (self.doubt, self.may_lose) {
-            (false, false) => format!("{begin}. {then}."),
-            (false, true) => format!("{begin}. {then}, pomůže spíš víc pohybu než míň jídla."),
+            (false, false) => format!("{begin}. {then}. {PORTIONS}"),
+            (false, true) => {
+                format!("{begin}. {then}, pomůže spíš víc pohybu než míň jídla. {PORTIONS}")
+            }
             (true, false) => format!("{begin}."),
             (true, true) => format!("{begin} a pomůže spíš víc pohybu než míň jídla."),
         }
