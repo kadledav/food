@@ -155,6 +155,28 @@ async fn suggestions_are_usual_meals_that_fit() {
 }
 
 #[tokio::test]
+async fn what_is_left_out_has_a_few_examples_by_the_upper_fat() {
+    let (_world, admin) = World::new().await;
+    set_target(&admin).await;
+    let today = today(&admin).await;
+    for (days, title) in [(3, "Husa"), (4, "Kachna"), (5, "Koleno"), (6, "Řízek")] {
+        let mut much = item(title, 300.0, 600.0, 10.0);
+        much["fat_high"] = json!(60.0);
+        for (key, days) in [("a", days), ("b", days + 7)] {
+            let entry = json!({ "key": format!("much-{key}-{days}"), "date": before(today, days),
+                                "time": "12:00", "title": title, "flags": [], "items": [much] });
+            admin.post("/api/entries", entry).await.ok();
+        }
+    }
+    let answer = admin.get("/api/suggestions?meal=lunch").await.ok();
+    let left_out = &answer["left_out"];
+    assert_eq!(left_out["fat"], 4, "{answer}");
+    let example = |title: &str| json!({ "title": title, "fat_high": 60.0, "why": "fat" });
+    let few = ["Husa", "Kachna", "Koleno"].map(example);
+    assert_eq!(left_out["examples"], json!(few));
+}
+
+#[tokio::test]
 async fn an_own_meal_is_suggested_once_and_not_what_was_eaten_today() {
     let (_world, admin) = World::new().await;
     let today = today(&admin).await;

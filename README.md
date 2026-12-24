@@ -113,8 +113,12 @@ proxy nasměrujte na `http://food:8080`.
 
 Adresář může patřit i někomu jinému, stačí, když do něj uživatel aplikace smí
 zapisovat. Vlastníka adresáře aplikace nikdy nemění a cizích souborů si nevšímá.
-Sahá jen na `food.sqlite` a soubory `food.sqlite-wal` a `food.sqlite-shm` vedle něj,
-které vytváří čitelné jen pro sebe. Další možnosti:
+Sahá jen na `food.sqlite` a soubory `food.sqlite-wal`, `food.sqlite-shm`,
+`food.sqlite-lock` a `food.sqlite-cleaned` vedle něj, které vytváří čitelné jen pro sebe. Nad jednou databází smí
+běžet jen jeden server: druhý se nespustí a do logu napíše proč. Hlídá to zámek, který
+systém uvolní i po pádu, takže soubor `food.sqlite-lock`, který zůstane, ničemu nevadí. V `food.sqlite-cleaned` je čas posledního úklidu starých
+fotek a dotazů: když je od něj na hodinách serveru víc než 14 dní, mohou jít špatně, a úklid
+proto počká, než server poběží celkem 24 hodin. Po delší přestávce se tedy jen opozdí. Další možnosti:
 
 ```sh
 # Sdílený adresář, do kterého smí skupina 3103
@@ -147,6 +151,13 @@ kopie nepovede, takže si přečtěte, jestli příkaz nevypsal chybu:
 docker compose stop && sudo sh -c 'umask 077; to=/zaloha/food-$(date +%F-%H%M); mkdir $to && cp /srv/food/food.sqlite* $to/'; docker compose start
 ```
 
+Každou zálohu hned zkontrolujte, poškozenou poznáte jinak až při obnovení. Správná vypíše
+jen `ok` (u kopie složky je soubor `food.sqlite` v ní):
+
+```sh
+sudo sqlite3 /zaloha/food-DATUM.sqlite "PRAGMA integrity_check"
+```
+
 Obnovení: zastavte aplikaci, smažte `food.sqlite*`, vraťte soubory ze zálohy (jeden
 soubor ze `sqlite3` pod jménem `food.sqlite`), nastavte jim vlastníka `3103:3103` a
 aplikaci spusťte. V záloze jsou fotky, údaje a otisky hesel všech uživatelů. Číst ji
@@ -162,6 +173,9 @@ Když správce zapomene heslo, nové mu vypíše tento příkaz a odhlásí ho v
 ```sh
 docker compose exec food /food reset-password JMÉNO
 ```
+
+Když se nové zařízení nemůže přihlásit, protože někdo pořád hádá heslo, zastavte ho na proxy
+nebo ve VPN; už přihlášených zařízení se to netýká.
 
 ## Nastavení
 

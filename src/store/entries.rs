@@ -238,6 +238,8 @@ pub struct RecentItem {
 }
 
 const FAT_SOURCES: i64 = 5;
+/// More entries than anybody eats in a day. A day is always shown whole.
+pub const MAX_ENTRIES_A_DAY: u32 = 500;
 /// An older date is a mistake.
 const FIRST_YEAR: i16 = 2000;
 /// Of one request.
@@ -520,6 +522,20 @@ impl Store {
         Ok(id)
     }
 
+    /// Is there a place for one more entry?
+    fn check_day(&self, user: i64, date: Date) -> Result<(), AppError> {
+        let count: u32 = self
+            .db
+            .prepare_cached("SELECT count(*) FROM entry WHERE user_id = ?1 AND date = ?2")?
+            .query_row(params![user, Word(date)], |row| row.get(0))?;
+        if count >= MAX_ENTRIES_A_DAY {
+            return Err(AppError::invalid(format!(
+                "Na jeden den jde zapsat nejvýš {MAX_ENTRIES_A_DAY} jídel."
+            )));
+        }
+        Ok(())
+    }
+
     /// Writes a new entry, as one whole portion.
     fn insert_entry(
         &self,
@@ -529,6 +545,7 @@ impl Store {
         flags: Option<&Flags>,
         items: &[Item],
     ) -> Result<i64, AppError> {
+        self.check_day(user, when.date)?;
         self.db.execute(
             "INSERT INTO entry (user_id, date, time, meal, title, flags)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -724,11 +741,14 @@ impl Store {
         content: &Content,
     ) -> Result<(), AppError> {
         let analysis = self.touch_entry(user, id, revision)?;
+        let stored = self.entry(user, id)?;
+        if stored.when.date != when.date {
+            self.check_day(user, when.date)?;
+        }
         self.db.execute(
             "UPDATE entry SET date = ?2, time = ?3, meal = ?4 WHERE id = ?1",
             params![id, Word(when.date), Word(when.time), Word(when.meal)],
         )?;
-        let stored = self.entry(user, id)?;
         let new = self.checked_content(user, content, &stored.items, &stored.unknown)?;
         let portion = new.portion.unwrap_or(stored.portion);
         // These say nothing while there is nothing they could be about.

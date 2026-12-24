@@ -7,6 +7,7 @@ use serde::Deserialize;
 
 use super::entries::Again;
 use super::{Answer, App, Body, Me, Shared, now};
+use crate::auth::check_session;
 use crate::error::AppError;
 use crate::store::{Draft, Store};
 
@@ -38,6 +39,7 @@ pub async fn add(State(app): Shared, Extension(me): Me, request: Request) -> Ans
     let (new, input) = app.uploads.receive::<NewDraft>(user, request).await?;
     let budget = app.budget();
     let answer = changed(&app, user, |store| {
+        check_session(store, &me, now())?;
         store.add_draft(user, &new.key, &input, budget, now())
     });
     app.analyst.ring();

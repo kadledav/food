@@ -17,6 +17,25 @@ const MAX_PRODUCTS: u32 = 5000;
 /// it too.
 const EARLIER: u32 = 20;
 
+/// The last ones of the same name and source, from the newest.
+fn same_food() -> String {
+    format!(
+        "SELECT {ITEM_START}, {VALUES}, {ITEM_END} FROM item CROSS JOIN entry ON id = entry_id
+         WHERE user_id = ?1 AND name = ?2 AND source = ?3 AND code IS ?4
+         ORDER BY id DESC LIMIT ?5"
+    )
+}
+
+/// The last ones with a code. CROSS makes SQLite begin with its few items: it
+/// would go through all of the diary to spare itself the sorting.
+const LAST_EATEN: &str = "SELECT name, grams FROM item CROSS JOIN entry ON id = entry_id
+     WHERE code = ?2 AND user_id = ?1 AND unit = ?3
+     ORDER BY date DESC, time DESC, id DESC LIMIT 1";
+const LAST_FLAGS: &str = "SELECT flags FROM item CROSS JOIN entry ON id = entry_id
+     WHERE code = ?2 AND user_id = ?1 AND flags_said
+        AND (SELECT count(*) FROM item WHERE entry_id = id) = 1
+     ORDER BY date DESC, time DESC, id DESC LIMIT 1";
+
 /// A product as Open Food Facts had it.
 #[derive(Debug, Clone)]
 pub struct StoredProduct {
@@ -99,11 +118,7 @@ impl Store {
     ) -> Result<Option<(String, f64)>, AppError> {
         Ok(self
             .db
-            .prepare_cached(
-                "SELECT name, grams FROM item JOIN entry ON id = entry_id
-                 WHERE code = ?2 AND user_id = ?1 AND unit = ?3
-                 ORDER BY date DESC, time DESC, id DESC LIMIT 1",
-            )?
+            .prepare_cached(LAST_EATEN)?
             .query_row(params![user, code.as_str(), Word(unit)], |row| {
                 Ok((row.get(0)?, row.get(1)?))
             })
@@ -125,12 +140,7 @@ impl Store {
         // With more items nobody knows which of them the flags are about.
         let last: Option<Json<Flags>> = self
             .db
-            .prepare_cached(
-                "SELECT flags FROM item JOIN entry ON id = entry_id
-                 WHERE code = ?2 AND user_id = ?1 AND flags_said
-                    AND (SELECT count(*) FROM item WHERE entry_id = id) = 1
-                 ORDER BY date DESC, time DESC, id DESC LIMIT 1",
-            )?
+            .prepare_cached(LAST_FLAGS)?
             .query_row(params![user, code.as_str()], |row| row.get(0))
             .optional()?;
         if let Some(Json(flags)) = last {
@@ -140,7 +150,7 @@ impl Store {
             Some(_) => None,
             None => self.product(code)?,
         };
-        let flags = product.and_then(|known| known.product.flags);
+        let flags = product.and_then(|known| known.product.settled_flags().cloned());
         Ok(flags.map(|flags| (flags, FlagsFrom::Product)))
     }
 
@@ -209,11 +219,7 @@ impl Store {
         item: &Item,
         is_same: impl Fn(&Item) -> bool,
     ) -> Result<bool, AppError> {
-        let mut earlier = self.db.prepare_cached(&format!(
-            "SELECT {ITEM_START}, {VALUES}, {ITEM_END} FROM item JOIN entry ON id = entry_id
-             WHERE user_id = ?1 AND name = ?2 AND source = ?3 AND code IS ?4
-             ORDER BY id DESC LIMIT ?5"
-        ))?;
+        let mut earlier = self.db.prepare_cached(&same_food())?;
         let code = item.code.as_ref().map(Barcode::as_str);
         let earlier = earlier.query_map(
             params![user, item.name, item.source.map(Word), code, EARLIER],
@@ -232,6 +238,36 @@ impl Store {
 mod tests {
     use super::*;
     use crate::product::Declared;
+
+    /// How SQLite finds the rows of a query.
+    fn plan(store: &Store, query: &str) -> String {
+        let explained = format!("EXPLAIN QUERY PLAN {query}");
+        let mut steps = store.db.prepare(&explained).expect("a query");
+        let nothing = vec![rusqlite::types::Null; steps.parameter_count()];
+        let steps = steps
+            .query_map(rusqlite::params_from_iter(nothing), |row| {
+                row.get::<_, String>(3)
+            })
+            .expect("a plan");
+        let steps: Result<Vec<_>, _> = steps.collect();
+        steps.expect("steps").join("\n")
+    }
+
+    #[test]
+    fn nothing_goes_through_all_of_the_diary() {
+        let store = Store::in_memory().expect("a store");
+        for (query, index) in [
+            (LAST_EATEN, "item_code (code=?)"),
+            (LAST_FLAGS, "item_code (code=?)"),
+            (&same_food(), "item_known (name=?)"),
+        ] {
+            let plan = plan(&store, query);
+            let first = plan.lines().next().expect("a step");
+            assert!(first.starts_with("SEARCH item USING"), "{plan}");
+            assert!(first.ends_with(index), "{plan}");
+            assert!(!plan.contains("entry_day"), "{plan}");
+        }
+    }
 
     #[test]
     fn the_oldest_products_make_room() {

@@ -11,6 +11,7 @@ use tokio::time::sleep;
 use crate::analyst::Analyst;
 use crate::auth::{self, Auth};
 use crate::claude::Claude;
+use crate::cleaning::{self, Cleaning};
 use crate::config::Config;
 use crate::error::AppError;
 use crate::http;
@@ -18,8 +19,6 @@ use crate::lookup::Lookup;
 use crate::open_food_facts::OpenFoodFacts;
 use crate::password;
 use crate::store::{SharedStore, Store};
-
-const CLEANING: Duration = Duration::from_secs(3600);
 
 /// A ready app. Nothing runs until its parts are used.
 pub struct Service {
@@ -33,6 +32,7 @@ pub struct Service {
 pub struct Background {
     analyst: Analyst,
     store: SharedStore,
+    cleaning: Cleaning,
     time_zone: TimeZone,
 }
 
@@ -53,6 +53,7 @@ impl Service {
         let lookup = Lookup::new(store.clone(), products.map_err(AppError::Internal)?);
         let background = Background {
             analyst,
+            cleaning: Cleaning::new(&config.database),
             store: store.clone(),
             time_zone: config.time_zone.clone(),
         };
@@ -66,19 +67,21 @@ impl Service {
 
 impl Background {
     /// Works until `stop` resolves, and a little longer to finish.
-    pub async fn run(self, stop: impl Future<Output = ()>) {
+    pub async fn run(mut self, stop: impl Future<Output = ()>) {
         let clean = async {
+            let mut has_run = false;
             loop {
                 let now = Timestamp::now();
-                let today = now.to_zoned(self.time_zone.clone()).date();
-                let cleaned = self
-                    .store
-                    .lock()
-                    .and_then(|store| store.clean_up(now.as_second(), today));
-                if let Err(error) = cleaned {
-                    tracing::error!(%error, "old data were not deleted");
+                if self.cleaning.is_due(now.as_second(), has_run) {
+                    let today = now.to_zoned(self.time_zone.clone()).date();
+                    let store = self.store.lock();
+                    match store.and_then(|store| store.clean_up(now.as_second(), today)) {
+                        Ok(()) => self.cleaning.done(now.as_second()),
+                        Err(error) => tracing::error!(%error, "old data were not deleted"),
+                    }
                 }
-                sleep(CLEANING).await;
+                sleep(Duration::from_secs(cleaning::EVERY)).await;
+                has_run = true;
             }
         };
         tokio::select! {

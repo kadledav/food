@@ -3,6 +3,7 @@
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use rusqlite::ErrorCode;
 use serde_json::json;
 
 use crate::diet::at_most;
@@ -64,6 +65,18 @@ impl AppError {
         Self::conflict("Mezitím se to změnilo. Načti to znovu.")
     }
 
+    /// What to log where the message might tell what is in the diary: one about
+    /// a value that cannot be read quotes it.
+    pub fn kind(&self) -> String {
+        match self {
+            Self::Db(error) => error.sqlite_error().map_or_else(
+                || "a stored value cannot be read".to_owned(),
+                ToString::to_string,
+            ),
+            _ => "an internal error".to_owned(),
+        }
+    }
+
     pub fn internal(error: impl std::fmt::Display) -> Self {
         Self::Internal(error.to_string())
     }
@@ -110,6 +123,13 @@ impl IntoResponse for AppError {
                 StatusCode::TOO_MANY_REQUESTS,
                 format!("Příliš mnoho pokusů. Zkus to znovu za {seconds} s."),
             ),
+            Self::Db(error) if error.sqlite_error_code() == Some(ErrorCode::DiskFull) => {
+                tracing::error!("the disk of the database is full, nothing can be written");
+                (
+                    StatusCode::INSUFFICIENT_STORAGE,
+                    "Na serveru došlo místo na disku. Zápis se neuložil.".to_owned(),
+                )
+            }
             Self::Db(_) | Self::Internal(_) => {
                 tracing::error!(error = %self, "request failed");
                 (

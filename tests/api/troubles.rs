@@ -300,7 +300,7 @@ async fn troubles_are_in_the_export() {
         lines[1]
     );
     assert!(lines[2].ends_with(";0;;;;;g;;"), "{}", lines[2]);
-    assert_eq!(lines[3], "2026-03-01;20:00;;;;;;;;;;;ano;;;č. 0;;;");
+    assert_eq!(lines[3], "2026-03-01;20:00;;;;;;;;;;;ano;;;\"č. 0\";;;");
     // The same number of cells everywhere; the note of the first has a `;`.
     let cells = |line: &str| line.matches(';').count();
     assert_eq!(cells(lines[0]), 18);

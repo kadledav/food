@@ -8,6 +8,7 @@ mod auth;
 mod barcode;
 mod chance;
 mod claude;
+mod cleaning;
 pub mod config;
 mod days;
 #[cfg(test)]
@@ -47,3 +48,4 @@ mod unknown;
 mod week;
 
 pub use app::{Background, Service, reset_password};
+pub use store::Claim;

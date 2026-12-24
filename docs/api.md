@@ -4,7 +4,8 @@ JSON over HTTP, same origin only. Every path starts with `/api`. Texts for the
 user (messages, reasons) are Czech, everything else is English.
 
 - **Login** is an `HttpOnly` cookie, nothing to handle in scripts. `401` means
-  logged out: go to the login page.
+  logged out: go to the login page. With `FOOD_PUBLIC_HOST` it is `__Host-food_session`, which no
+  other host can set; without it, over plain HTTP, `food_session`.
 - **`Food-User: ID`**, an optional header: the user the page belongs to. When somebody else is
   logged in meanwhile, the answer is `401` with `"code": "other_user"` next to `message`, before
   the body is read, and nothing is done. A `401` without `code` is an expired login. Only
@@ -12,7 +13,7 @@ user (messages, reasons) are Czech, everything else is English.
 - **Errors** have a status and `{ "message": "Czech sentence" }` to show as it is:
   `401` logged out, `403` administrators only, `404` not there (also for things of
   others), `409` the page is stale or the thing exists (reload, show the message),
-  `422` refused input, `429` too many attempts or uploads, `500` failure. Without this JSON
+  `422` refused input, `429` too many attempts or uploads, `500` failure, `507` no space on the disk of the server (nothing was written, try it later). Without this JSON
   come: `400` with plain text for addresses that do not parse (`/entries/x`, a
   wrong date), an empty `404` for a path that is no part of the API. So read the
   message only when there is one, and have a general sentence for the rest.
@@ -82,7 +83,9 @@ as now, one older than 7 days as 7 days ago. What is missing of `date`, `time` a
 `meal` follows from the present moment. The answer comes at once, with
 `analysis.state` `pending`; ask for the entry or the query again (every 1 to 2
 seconds) until it is `done` or `failed`. Over the daily limit the thing is
-stored too, as `failed` with `daily_limit`.
+stored too, as `failed` with `daily_limit`. When the limit is used up and 200 of them were
+stored in the last 24 hours, the next one gets `429` with a message and nothing is stored: keep it
+and send it again later.
 
 **Slow networks.** The body may pause for 40 s and take 3 minutes. Two uploads are
 received at once; while another one waits for them, they may pause for 5 s and take
@@ -94,7 +97,8 @@ or waiting); the next one gets `429` with a message, so send them one after anot
 for a body that is too large or without a key on the server, `429`), and the browser then
 often reports only a network error. After such an error call `GET /session`: when
 its `state` is `in` and `analyses.available` is `true`, repeat the upload, otherwise
-follow the state.
+follow the state. The login is looked at again when the whole body has come: when it ended
+meanwhile, the answer is `401` and nothing is stored.
 
 ### Analysis
 
@@ -247,7 +251,7 @@ arrive and no id is known.
 | `POST /entries/{id}/label` | `{revision, save, code?, unit?}` | `{food: Food or null, entry}`; saving replaces a food of the same name, which keeps its codes; `code` is remembered with it; `unit: "ml"` when the table on the package is for 100 ml |
 
 `date` may be at the latest tomorrow of the server's day (the phone's time zone may be
-ahead) and not before the year 2000, else `422`. This holds wherever an entry gets its
+ahead) and not before the year 2000, else `422`. A day has at most 500 entries, one more is `422`. This holds wherever an entry gets its
 date: here, in `/entries/analyse`, and when a dish of a query or an own meal is eaten.
 
 `copies` writes the entry to 1 to 14 days, once to each (a repeated date counts once). It
@@ -475,7 +479,7 @@ word in `reads` is `422`; without it, it is `dishes`. `dishes` is always `[]`, a
 
 - `per_100` (in 100 of `unit`, `g` or `ml`), `missing` and `doubts` are as in the `product` of a barcode, made by
   the same checks: energy in kJ is converted, values of a portion are computed for 100, and what cannot be is
-  `null` with a doubt. **`null` is unknown, not zero**: fill in the form with what is known and let the user add
+  `null` with a doubt. A table of nothing but zeros is true here (water), so there is no `empty`. **`null` is unknown, not zero**: fill in the form with what is known and let the user add
   the rest. Show the sentences of `doubts` by the form. `name` is `null` when it is not on the photo.
 - Save it by `POST /foods` (or `PUT /foods/{id}`) with the `codes`, after the user looked at it.
 - `label` is `null` until then, and of a query about dishes. `failed` with `no_label`: no table that can be read.
@@ -564,10 +568,13 @@ without a name: who scans the same can tell from `fetched` or the speed that som
   - `last`: the user, the last time: the flags of the latest entry with nothing but this code in it, where
     the user said them (sent as `flags`; what followed from something else or was guessed by the model
     does not count). Show them as chosen ("jako minule") and let them be changed. An empty list is an answer too.
-  - `product`: nobody, but its categories in Open Food Facts settle them: plain yogurt, milk, water, lemonade,
-    fruit juice, fresh fruit and common fresh vegetables, plain rice and flour have none (`[]`), beer and wine
-    have `alcohol`, crisps `fried`, cream `cream`. Only when every category is one that is known to belong to such
-    food and the fat is what it usually has; anything else stays `null`. Do not ask then, but let them be changed.
+  - `product`: nobody, but its categories in Open Food Facts settle them: plain yogurt, milk, water, lemonade, fruit
+    juice, fresh fruit and common fresh vegetables, plain rice and flour have none (`[]`), beer and wine have
+    `alcohol`, cream `cream`. Never crisps: they are fried, but maybe spicy too, so it stays `null`. Only when every
+    category is one that is known to belong to such food, the fat is what it usually has, nothing is missing and there
+    is no doubt (besides `prepared`); anything else stays `null`. Declared alcohol counts more than the category:
+    above 1.2 % `alcohol` is added, from 0.5 to 1.2 %, unclear, or under that in a beer, they stay `null`. Do not ask
+    when they are settled, but let them be changed.
   - `null`, and `flags` are `null` as well: nobody, so the best verdict is `careful` with the cause
     `unknown_flags`. Ask "Je v tom něco z tohohle?" and send the answer as `flags` of the entry, `[]` for
     "Nic z toho": the next scan has them.
@@ -581,11 +588,12 @@ without a name: who scans the same can tell from `fetched` or the speed that som
 | `impossible` | a value that cannot be was thrown away, it is `null` now |
 | `kj_as_kcal` | the energy was given in kJ as if it were kcal, it is converted: the kJ of the label prove it, or it cannot be otherwise |
 | `unclear_energy` | the energy is in kJ, or some fat is missing, and nobody can tell which: `kcal` is `null` now, and `fat` too when it was given as 0 |
+| `two_energies` | the kJ and the kcal on the label are not the same energy; the higher one counts and is in `kcal` |
 | `more_energy` | more energy than the nutrients have; `fat_high` is the fat that would explain it. Not for alcoholic drinks, by their category in Open Food Facts, unless no such drink has so much alcohol. The sentence mentions alcohol only for something in `ml` whose category is not known |
 | `energy` | less energy than the nutrients have (also right with sweeteners) |
 | `saturated_fat` | more saturated fat than fat: the fat is wrong, it is `null` now |
 | `parts` | more sugars than carbohydrates |
-| `per_serving` | a serving and 100 g have the same values; `fat_high` is the fat if they are of the serving |
+| `per_serving` | a serving and 100 g have the same values, or the same energy on a photo of a label; `fat_high` is the fat if they are of the serving |
 | `prepared` | the values are true, but of the food as prepared, not as sold; see below |
 | `empty` | all is zero, nobody filled it in: all is `null` now (water: save it as an own food) |
 | `not_per_100` | the values are not said to be of 100 g or 100 ml: all is `null` now |
@@ -785,6 +793,9 @@ by the level and then by `fat_high`.
 The JSON export has `weights: [{date, kg}]` of the period too, and at its end `own_meals`: all own meals and
 recipes whatever the period is, `[{title, flags, items, unknown, totals, portions, cooked_grams, per_portion, per_100}]`. What is `unknown` in an
 entry has its names in the JSON and in the CSV a row with a name and empty numbers.
+When something goes wrong on the way, the connection breaks off without the end of the answer, so the browser
+reports a failed download and not a whole file.
+
 Neither export has the photos, questions to the model, drafts of recipes, the profile with its targets, own foods
 or remembered values; the CSV has no own meals either.
 The CSV has no weights and no notes of the entries: say so next to the links, and that a backup
@@ -793,7 +804,9 @@ is made otherwise.
 The exports have the troubles too: in JSON `trouble: {strength, hours, note}` or `null` in each
 entry and those without a meal in `troubles` at the end; in CSV in four columns ("Potíže" has
 "ano"), in every row of the entry like its title, and those without a meal in rows of their own at
-the end.
+the end. Texts of the user are always in quotes, and `=`, `+`, `-` and `@` where a cell could begin
+(also after a comma inside the text) have an apostrophe before them, so that no spreadsheet runs
+them as a formula.
 
 Values from Open Food Facts are marked in both, as their licence wants: in JSON by `source`, `code`
 and `unit` of the items and by one sentence in `open_food_facts` at the top, in CSV by the three last

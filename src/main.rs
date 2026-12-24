@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use food::config::{Config, database_from_env};
 use food::server::{self, Limits};
-use food::{Service, reset_password};
+use food::{Claim, Service, reset_password};
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
 use tracing_subscriber::filter::{LevelFilter, Targets};
@@ -53,6 +53,8 @@ fn serve() -> Outcome {
         tracing::warn!("FOOD_ANTHROPIC_API_KEY is not set: meals are not estimated");
     }
     let listen = config.listen;
+    // Until the end of the process.
+    let _claim = Claim::take(&config.database)?;
     let service = Service::new(config)?;
     if let Some(code) = &service.setup_code {
         tracing::info!("no account yet; the code to create the administrator: {code}");
