@@ -1,6 +1,6 @@
 //! Entries of the diary.
 
-use axum::extract::{Path, Request, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use serde::Deserialize;
@@ -104,14 +104,20 @@ pub async fn change(
     })
 }
 
+#[derive(Deserialize)]
+pub struct Deleted {
+    revision: Option<i64>,
+}
+
 pub async fn remove(
     State(app): Shared,
     Extension(me): Me,
     Path(id): Path<i64>,
+    Query(shown): Query<Deleted>,
 ) -> Result<StatusCode, AppError> {
     app.store
         .lock()?
-        .atomically(|store| store.remove_entry(me.account.id, id))?;
+        .atomically(|store| store.remove_entry(me.account.id, id, shown.revision))?;
     Ok(StatusCode::NO_CONTENT)
 }
 

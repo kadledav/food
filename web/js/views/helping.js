@@ -14,7 +14,7 @@ import { withFood } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { helpingOf, isRecipe, lastPortion, learnMeal, loadRepertoire, ownMeal, portionGrams } from '../repertoire.js';
 import { withoutWords } from '../unknowns.js';
-import { advice, askingAdvice, fitting, isOnlyAsking, mealSoFar } from '../verdict.js';
+import { advice, askingAdvice, fitting, isOnlyAsking, leftNow } from '../verdict.js';
 import { write } from './again.js';
 
 const PAUSE_MS = 500;
@@ -156,7 +156,7 @@ export async function helping({ id, from, session, signal }) {
       answer?.verdict && (isOnlyAsking(answer.verdict) ? askingAdvice() : advice(answer)),
       onDiet() && !answer && isToday() && h('div', { class: 'advice' }, status('waiting', noJudgement({ at: answers.get(portion)?.at, date: today(), offline }))),
       withoutWords(meal.unknown) && h('p', { class: 'fitting' }, withoutWords(meal.unknown)),
-      answer?.verdict && mealSoFar(answer.verdict) && h('p', { class: 'fitting' }, mealSoFar(answer.verdict)));
+      answer?.verdict && leftNow(answer.diet) && h('p', { class: 'fitting' }, leftNow(answer.diet)));
     drawEffect(answer?.totals ?? ofPortion(meal.per_portion, portion), answer);
     drawLighter(answer);
   };
