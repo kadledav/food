@@ -641,8 +641,13 @@ async fn nobody_is_asked_about_what_the_fat_and_the_name_make_clear() {
     let own = |name: &str, fat: f64, code: &str| {
         let mut own = food(name, fat, &[code]);
         own["flags"] = Value::Null;
+        own["per_100"]["carbs"] = json!(12);
         own
     };
+    // Energy that nothing explains may be alcohol, whatever it is called.
+    let mut spirit = own("Bylinná z hor", 0.0, "8590000000039");
+    spirit["per_100"] = json!({ "kcal": 220, "protein": 0, "carbs": 0, "fat": 0 });
+    spirit["unit"] = json!("ml");
     for (food, code, flags) in [
         (
             own("Rýžové chlebíčky", 0.4, "8590000000084"),
@@ -652,8 +657,9 @@ async fn nobody_is_asked_about_what_the_fat_and_the_name_make_clear() {
         (
             own("Tvarohový dezert", 4.0, "8590000000022"),
             "8590000000022",
-            unknown,
+            unknown.clone(),
         ),
+        (spirit, "8590000000039", unknown),
     ] {
         admin.post("/api/foods", food).await.ok();
         assert_eq!(known(code).await, flags, "{code}");

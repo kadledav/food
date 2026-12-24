@@ -3,7 +3,8 @@
 //! fatty meat or of cream; crisps are fried. The rest of the flags the fat does
 //! not tell, so any word that hints at them leaves the question open.
 
-use crate::nutrition::{Flag, Flags};
+use crate::nutrition::{Flag, Flags, Unit, Values};
+use crate::product::{Declared, Nutrients, Product};
 use crate::text::letters_and_digits;
 
 /// With at most so much in 100 there is nothing fried or creamy in it.
@@ -112,8 +113,8 @@ fn words(texts: &[&str]) -> Vec<String> {
         .collect()
 }
 
-fn is_hint(word: &String) -> bool {
-    WHOLE_HINTS.contains(&word.as_str()) || HINTS.iter().any(|hint| word.starts_with(hint))
+fn is_hint(word: &str) -> bool {
+    WHOLE_HINTS.contains(&word) || HINTS.iter().any(|hint| word.starts_with(hint))
 }
 
 fn are_crisps(words: &[String]) -> bool {
@@ -130,13 +131,37 @@ pub fn flags(texts: &[&str], fat: Option<f64>, alcohol: Option<f64>) -> Option<F
     let fat = fat?;
     let words = words(texts);
     let has_alcohol = alcohol.is_some_and(|percent| !(0.0..NO_ALCOHOL).contains(&percent));
-    if words.is_empty() || has_alcohol || words.iter().any(is_hint) {
+    if words.is_empty() || has_alcohol || words.iter().any(|word| is_hint(word)) {
         return None;
     }
     if (0.0..=NO_FAT).contains(&fat) {
         return Some(Flags::new());
     }
     (FAT_OF_CRISPS.contains(&fat) && are_crisps(&words)).then(|| Flags::from([Flag::Fried]))
+}
+
+/// The same of an own food, by its values in 100 of `unit`. When they do not
+/// fit together, as with a spirit whose energy nothing explains, they tell
+/// nothing, just as with a product.
+pub fn flags_of_own(name: &str, values: &Values, unit: Unit) -> Option<Flags> {
+    let per_100 = Nutrients {
+        kcal: Some(values.kcal),
+        protein: Some(values.protein),
+        carbs: Some(values.carbs),
+        fat: Some(values.fat_high),
+        // An own food does not tell none from unknown.
+        fiber: Some(values.fiber).filter(|fiber| *fiber > 0.0),
+        ..Nutrients::default()
+    };
+    let declared = Declared {
+        name: name.to_owned(),
+        unit,
+        per_100,
+        are_zeros_true: true,
+        flags: flags(&[name], per_100.fat, None),
+        ..Declared::default()
+    };
+    Product::new(declared).settled_flags().cloned()
 }
 
 #[cfg(test)]

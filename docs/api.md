@@ -850,7 +850,7 @@ without a name: who scans the same can tell from `fetched` or the speed that som
   - `product`: nobody, but it is evident. Either from the fat and the words about it: with at most 0.5 g in 100 it is
     not fried, of fatty meat or of cream, so it has none, unless its name or a category hints at something spicy,
     bloating or alcoholic; crisps with their usual fat (20 to 45 g) are `fried`. An own food without `flags` is told the
-    same way. Or its categories in Open Food Facts settle them: plain yogurt, milk, water, lemonade, fruit
+    same way. Values that do not fit together, as the energy of a spirit, tell nothing. Or its categories in Open Food Facts settle them: plain yogurt, milk, water, lemonade, fruit
     juice, fresh fruit and common fresh vegetables, plain rice and flour have none (`[]`), beer and wine have
     `alcohol`, cream `cream`. Only when every
     category is one that is known to belong to such food, the fat is what it usually has, nothing is missing and there
