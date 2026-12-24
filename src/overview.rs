@@ -202,7 +202,7 @@ struct LabelView {
 impl From<Product> for LabelView {
     fn from(product: Product) -> Self {
         Self {
-            is_open: product.name().is_none_or(|name| evident::is_open(&name)),
+            is_open: product.name().is_some_and(|name| evident::is_open(&name)),
             name: product.name(),
             unit: product.unit,
             per_100: product.per_100,

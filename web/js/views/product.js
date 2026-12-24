@@ -13,14 +13,14 @@ import { holds, noJudgement, watchHolding } from '../holding.js';
 import { fullDay, grams, inHundred, kcal, measure, momentOf, now, number, roundedDown, said, tied } from '../format.js';
 import { foodOnWay, isRewritten, itemOf, savePackage } from '../packages.js';
 import { balance, doubtedFat, impact, status } from '../parts.js';
-import { meetPerson, onDiet } from '../person.js';
+import { fatLimits, meetPerson, onDiet } from '../person.js';
 import { queue, ready, tryAgain } from '../queue.js';
 import { withFood } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { answerOf, forgetScan, isKept, judge, keepAnswer, keepWish, leaveScan, lookAgain, moveScan, reopen, scanName, scanOf, throwScan, toCapture, writeScan } from '../scans.js';
 import { followTables, readAgain, readTable, tableState } from '../tables.js';
 import { unsentThumbnail } from '../unsent.js';
-import { advice, adviceAtOnce, askingAdvice, isOnlyAsking, leftNow } from '../verdict.js';
+import { advice, adviceAtOnce, againstAtOnce, askingAdvice, isOnlyAsking, leftNow } from '../verdict.js';
 import { changeWhen, takenOffer } from '../when.js';
 import { pickPhoto } from '../capture.js';
 import { photographInstead } from './capturing.js';
@@ -117,8 +117,10 @@ export async function product({ key, session, signal }) {
   const isToJudge = (known) => {
     if (!known.unchecked) return false;
     if (job().from === 'question') return true;
-    return isWatched(known) && isEatable() && atOnce(item(), job().moment.date) === null;
+    return isWatched(known) && isEatable() && atOnce(item(), job().moment) === null;
   };
+  /** What the phone itself knows of the flags, null when nobody has said them. */
+  const flagsNow = (known) => wish.flags ?? known.product.flags;
   /** What would be written: for another amount than the server has judged it is only counted. */
   const item = (amount = wish.amount) => {
     const { item: offered, product: shown, own: isOwn } = answer();
@@ -129,7 +131,7 @@ export async function product({ key, session, signal }) {
   /** The person has looked at what was read from the photo: from now on the code finds it. Resolves to whether it is saved. */
   const remember = async () => {
     const { barcode } = job();
-    const { food, unit, per_100: values, flags: known, ...shown } = answer().product;
+    const { food, unit, per_100: values, flags: known, flags_from: from, ...shown } = answer().product;
     const name = check.nameOf(shown);
     if (!name) notice('Napiš ještě, jak se to jmenuje.');
     if (!name || isSaving) return false;
@@ -139,7 +141,8 @@ export async function product({ key, session, signal }) {
       const { kcal: energy, protein, carbs, fat, fiber } = values;
       const { job: left, safe } = await savePackage(barcode, {
         stored: food,
-        content: { name, unit, flags: wish?.flags ?? known ?? null, per_100: { kcal: energy, protein, carbs, fat, fat_high: fat, fiber: fiber ?? 0 }, codes: [...new Set([...food?.codes ?? [], barcode])] },
+        // Only what a person has said stays; what is evident is told anew each time.
+        content: { name, unit, flags: wish?.flags ?? (from === 'product' ? null : known) ?? null, per_100: { kcal: energy, protein, carbs, fat, fat_high: fat, fiber: fiber ?? 0 }, codes: [...new Set([...food?.codes ?? [], barcode])] },
       });
       if (!safe) notice(NO_ROOM);
       return left?.state !== 'refused';
@@ -167,9 +170,11 @@ export async function product({ key, session, signal }) {
     }
     if (!moment || !job()) return;
     const { amount, flags: chosen } = wish;
+    // They go with the item, so that nobody takes them for what the person said.
+    const { flags: evident, flags_from: from } = answer().unchecked && !chosen ? answer().product : {};
     if (answer().unchecked && (!await remember() || !job())) return;
     const said = chosen ?? (answer().own ? answer().product.flags ?? undefined : undefined);
-    const safe = await writeScan(job(), { item: item(amount), flags: said, moment });
+    const safe = await writeScan(job(), { item: { ...item(amount), ...(from === 'product' && { flags: evident }) }, flags: said, moment });
     // The day shows what was written, with the way back.
     location.replace(dayAddress(moment.date));
     if (!safe) notice(NO_ROOM);
@@ -304,7 +309,7 @@ export async function product({ key, session, signal }) {
     if (isAsking && !flagsPart.hidden && flagsPart.previousElementSibling !== verdict) verdict.after(flagsPart);
     fill(verdict,
       isAsking ? askingAdvice()
-        : known.unchecked && !isToJudge(known) ? adviceAtOnce(atOnce(eaten, job().moment.date), eaten, wish.flags ?? known.product.flags)
+        : known.unchecked && !isToJudge(known) ? adviceAtOnce(atOnce(eaten, job().moment), eaten, fatLimits(), flagsNow(known))
           : isJudged && judged ? advice({ verdict: judged }) : h('div', { class: 'advice' }, status('waiting', known.unchecked ? 'Posoudí se, až hodnoty potvrdíš.' : noJudgement({ at: known.asked?.at, date: job().moment.date, offline: isOffline(known) }))),
       warning,
       isJudged && judged && leftNow(diet) && h('p', { class: 'fitting' }, leftNow(diet)));
@@ -491,11 +496,13 @@ export async function product({ key, session, signal }) {
         facts.hidden = true;
       }
       const isAsked = isToJudge(known);
-      // The warning may be under the edge of a small screen, the button never is.
-      const isAgainst = known.unchecked && !isAsked && isWatched(known) && isEatable()
-        && (!atOnce(item(), shown.moment.date).fits || (wish.flags ?? known.product.flags ?? []).length > 0);
+      const isSaid = known.unchecked && !isAsked && isWatched(known) && isEatable();
+      // What speaks against it stands before the table, and the button repeats it.
+      const against = isSaid && againstAtOnce(atOnce(item(), shown.moment), item(), fatLimits(), flagsNow(known));
+      const before = isSaid ? top : quantity;
+      if (before.nextElementSibling !== verdict) before.after(verdict);
       drawBar(h('button', { type: 'button', class: 'primary', 'data-focus': 'write', 'aria-busy': String(isSaving), onclick: isAsked ? judgeIt : write },
-        isSaving ? 'Ukládám…' : isAsked ? 'Sedí, posoudit' : known.unchecked ? `Sedí, ${isAgainst ? 'i\u00a0tak ' : ''}zapsat` : toPhoto() ? 'Zapsat výrobek' : 'Zapsat'));
+        isSaving ? 'Ukládám…' : isAsked ? 'Sedí, posoudit' : against ? `${against[0].toUpperCase()}${against.slice(1)}, i\u00a0tak zapsat` : known.unchecked ? 'Sedí, zapsat' : toPhoto() ? 'Zapsat výrobek' : 'Zapsat'));
     } else {
       wish = null;
       flags = null;

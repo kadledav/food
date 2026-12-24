@@ -9,7 +9,7 @@ import { day, until, untilTrue } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
 const {
-  page, network, test, end, api, entries, photo, startOver, fresh, button, link, reads, text, settled, online, typeCode, choosePhoto,
+  page, network, test, end, api, entries, photo, startOver, fresh, button, link, reads, text, settled, online, typeCode, choosePhoto, addMeal,
 } = await start({ analysisDelay: 1 });
 
 const foods = () => api('GET', '/foods');
@@ -59,26 +59,27 @@ await testTable('it is right: one tap saves the food and writes it', async () =>
 
 await testTable('too much fat for the meal is said by the phone, and one tap still does all', async () => {
   await photographTable();
-  await reads(/Radši ne \| Je v tom 18 g tuku, vejde se nejvýš 15 g/);
+  await reads(/Radši ne \| Je v tom 18 g tuku, vejde se nejvýš 15 g.*Sedí to s obalem/);
   // It is what has to be read from the package.
   assert.match(await page.locator('.package-values .main').innerText(), /Tuky\s+18\sg/);
   assert.equal(await button('Sedí, posoudit').count(), 0);
   assert.equal((await foods()).length, 0, 'nothing counts before the tap');
-  // The words may be under the edge of a small screen, the button never is.
-  await button('Sedí, i tak zapsat').click();
+  await button('18 g tuku, i tak zapsat').click();
   const { items: [item] } = await theEntry();
   assert.deepEqual([item.fat, (await foods()).length], [18, 1]);
 });
 
 await testTable('nobody is asked whether jam is fried; crisps are', async () => {
-  readsAs((label) => { Object.assign(label, { name: 'Meruňkový džem', flags: [] }); Object.assign(label.per_100, { fat: 0.1, fat_high: 0.1, saturated_fat: 0 }); });
+  readsAs((label) => { Object.assign(label, { name: 'Meruňkový džem', flags: [] }); Object.assign(label.per_100, { kcal: 290, fat: 0.1, fat_high: 0.1, saturated_fat: 0 }); });
   await photographTable();
   await reads(/Tuk se vejde/);
   await reads(/Nic smaženého, tučného ani ostrého, podle údajů o výrobku/);
   assert.doesNotMatch(await text(), /Je v tom něco z tohohle/);
   await confirm();
   const { flags } = await theEntry();
-  assert.deepEqual([flags, (await foods())[0].flags], [[], []]);
+  assert.equal((await api('GET', `/barcodes/${code}`)).product.flags_from, 'product');
+  // Nobody has said it, so the food does not say it either and it is told anew.
+  assert.deepEqual([flags, (await foods())[0].flags], [[], null]);
 
   await startOver();
   code = unknownCode();
@@ -89,7 +90,76 @@ await testTable('nobody is asked whether jam is fried; crisps are', async () => 
   // A few of them have little fat, but fried they stay.
   await page.getByLabel('Jiné množství').fill('10');
   await reads(/Opatrně \| Pozor: smažené/);
-  await button('Sedí, i tak zapsat').waitFor();
+  await button('Smažené, i tak zapsat').waitFor();
+  // What the person says stays.
+  await button('Změnit', { exact: true }).click();
+  await page.locator('[data-focus="flag-spicy"]').click();
+  await button(/i tak zapsat/).click();
+  await theEntry();
+  assert.deepEqual([...(await foods())[0].flags].sort(), ['fried', 'spicy']);
+});
+
+/** The day with `fat` at the present meal, already on the phone. */
+const eatenNow = async (fat) => {
+  await addMeal('Polévka', fat, 'lunch', { time: '12:30' });
+  await fresh();
+};
+await testTable('the phone is never milder than the server: two thirds, and what the meal has had', async () => {
+  await photographTable();
+  await reads(/Sedí to s obalem/);
+  await page.getByLabel('Jiné množství').fill('80');
+  await reads(/Opatrně \| Je v tom 14 g tuku z 15 g na jídlo/);
+  await button('14 g tuku, i tak zapsat').waitFor();
+  await page.getByLabel('Jiné množství').fill('55');
+  await reads(/Tuk se vejde/);
+  await button('Sedí, zapsat').waitFor();
+
+  await startOver();
+  await eatenNow(6);
+  await photographTable();
+  await reads(/Sedí to s obalem/);
+  await page.getByLabel('Jiné množství').fill('40');
+  await reads(/Opatrně \| S tím, co už bylo, je to 13 g tuku z 15 g na jídlo/);
+  await button('Celkem 13 g tuku, i tak zapsat').waitFor();
+  await page.getByLabel('Jiné množství').fill('60');
+  await reads(/Radši ne \| Je v tom 11 g tuku, vejde se nejvýš 9 g/);
+});
+
+await testTable('at another meal, or with one on its way, only the server can judge it', async () => {
+  await photographTable();
+  await reads(/Sedí to s obalem/);
+  await button('Změnit čas').click();
+  await page.locator('#when-meal').selectOption('late_snack');
+  await page.locator('dialog').getByRole('button', { name: 'Uložit' }).click();
+  await button('Sedí, posoudit').waitFor();
+
+  await startOver();
+  await fresh();
+  await photographTable();
+  await reads(/Sedí to s obalem/);
+  await button(/i tak zapsat/).waitFor();
+  network.rule('POST', /^\/api\/entries/, 'cut', 99);
+  await page.evaluate(async (moment) => {
+    const { send } = await import('/js/queue.js');
+    await send({ kind: 'again', source: { item: { name: 'Rohlík', grams: 50 } }, title: 'Rohlík', totals: { fat: 1, fat_high: 1 }, factor: null, flags: [], moment });
+  }, { date: day(0), time: '13:00' });
+  await button('Sedí, posoudit').waitFor();
+  network.clear();
+});
+
+await testTable('what the person said comes first, and either name may hint at more', async () => {
+  const jam = (label) => { Object.assign(label, { name: 'Džem', flags: [], is_open: false }); Object.assign(label.per_100, { fat: 0.1, fat_high: 0.1, saturated_fat: 0 }); };
+  const said = async (about, change) => page.evaluate(async ([known, read]) => {
+    const { flagsRead } = await import('/js/flags.js');
+    return flagsRead(read, known);
+  }, [about, (() => { const label = { per_100: {} }; jam(label); change?.(label); return label; })()]);
+  const none = { flags: null, flags_from: null };
+  assert.deepEqual(await said(null), { flags: [], flags_from: 'product' });
+  assert.deepEqual(await said({ flags: ['spicy'], flags_from: 'own_food', is_open: false }), { flags: ['spicy'], flags_from: 'own_food' });
+  assert.deepEqual(await said({ flags: ['spicy'], flags_from: 'last', is_open: true }), { flags: ['spicy'], flags_from: 'last' });
+  assert.deepEqual(await said({ flags: null, flags_from: null, is_open: true }), none);
+  assert.deepEqual(await said({ flags: [], flags_from: 'product', is_open: false }, (label) => { label.flags = null; label.is_open = true; }), none);
+  assert.deepEqual(await said({ flags: ['cream'], flags_from: 'product', is_open: true }, (label) => { label.flags = null; }), { flags: ['cream'], flags_from: 'product' });
 });
 
 await testTable('on another day only the server knows what is left, so it is asked first', async () => {

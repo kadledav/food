@@ -3,6 +3,7 @@
 // without a signal.
 
 import { remember, remembered } from './device.js';
+import { flagsRead } from './flags.js';
 import { queue, revise, send, unsent } from './queue.js';
 import { lastAmount, learnFood, ownFoods } from './repertoire.js';
 import { forgetTable, tableState } from './tables.js';
@@ -22,15 +23,15 @@ const readFrom = (barcode) => tableState(barcode)?.values ?? null;
 export const isRewritten = (barcode) => foodOnWay(barcode) !== null || readFrom(barcode) !== null;
 
 /**
- * {name, per_100, unit, flags} with the `food` that is stored; null when this
- * phone knows nothing. What was read from a photo is `unchecked`, with its
- * `missing` and `doubts`, `evident` when it also says the flags; `about` is what else is known about the product.
+ * {name, per_100, unit, flags, flags_from} with the `food` that is stored; null
+ * when this phone knows nothing. What was read from a photo is `unchecked`, with its
+ * `missing` and `doubts`; `about` is what else is known about the product.
  */
 function known(barcode, about) {
   const waiting = foodOnWay(barcode);
   if (waiting) return { ...waiting.content, food: waiting.stored };
   const read = readFrom(barcode);
-  if (read) return { ...read, name: read.name ?? about?.name ?? null, flags: read.flags ?? about?.flags ?? null, food: about?.food ?? null, unchecked: true, evident: Boolean(read.flags) };
+  if (read) return { ...read, name: read.name ?? about?.name ?? null, ...flagsRead(read, about), food: about?.food ?? null, unchecked: true };
   const food = ownFoods().find(({ codes }) => codes?.includes(barcode));
   return food ? { ...food, food } : null;
 }
@@ -60,14 +61,14 @@ export function ownAnswer(barcode, about = null) {
   if (!product) return null;
   // Printed on the package, so other values change nothing about it.
   const { serving = null, package: whole = null } = about?.unit === product.unit ? about : {};
-  const { name, per_100, unit, flags, food, missing = [], doubts = [], unchecked = false, evident = false } = product;
+  const { name, per_100, unit, flags, food, missing = [], doubts = [], unchecked = false, flags_from: from = flags ? 'own_food' : null } = product;
   const last = lastAmount(barcode, unit);
   const amount = { value: last ?? USUAL, unit, from: last === null ? 'usual' : 'last' };
   return {
     code: barcode, state: 'found', message: null, own: true, unchecked,
     product: {
       source: 'own_food', food, name, brand: null, quantity: null, unit, per_100, missing, serving, package: whole,
-      flags, flags_from: evident ? 'product' : unchecked ? about?.flags_from ?? null : flags ? 'own_food' : null, doubts, credit: null,
+      flags, flags_from: from, doubts, credit: null,
     },
     amount, item: ownItem(product, barcode, amount.value), verdict: null, after: null, most: null, diet: null, energy: null, asked: {},
   };
