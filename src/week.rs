@@ -52,7 +52,7 @@ impl Balance {
 /// The 7 days up to `date`. Today is not over, so it is never one of them.
 pub fn week(store: &Store, user: i64, date: Date, today: Date) -> Result<Week, AppError> {
     let to = date.min(last_finished(today));
-    let from = to.saturating_sub((DAYS - 1).days());
+    let from = first_day(to);
     let allowance = Allowance::new(store, user, to)?;
     let days = store.days(user, from, to)?;
     let complete = complete(&days, today);
@@ -74,6 +74,19 @@ pub fn week(store: &Store, user: i64, date: Date, today: Date) -> Result<Week, A
             .map(|a_day| Balance::new(allowance.fat_of(&sum), of_all(a_day))),
         low_days: low_days(&days, low_under),
         low_under,
+    })
+}
+
+fn first_day(to: Date) -> Date {
+    to.saturating_sub((DAYS - 1).days())
+}
+
+/// Did the notice about too little food, `low_days`, hold on any of `days`
+/// from `since` on? `days` are in their order.
+pub fn was_low(days: &[DayValues], since: Date, little: f64) -> bool {
+    days.iter().enumerate().any(|(last, day)| {
+        let first = days.partition_point(|other| other.date < first_day(day.date));
+        day.date >= since && low_days(&days[first..=last], little) > 0
     })
 }
 
@@ -123,6 +136,21 @@ mod tests {
         assert_eq!(low_days(&row[2..], 1200.0), 0, "only two");
         let enough = [day(3, 900.0), day(4, 900.0), day(5, 1300.0), day(6, 900.0)];
         assert_eq!(low_days(&enough, 1200.0), 0);
+    }
+
+    #[test]
+    fn a_row_of_low_days_is_remembered() {
+        let low = [2, 3, 4].map(|n| day(n, 900.0));
+        let days: Vec<_> = low
+            .into_iter()
+            .chain((5..20).map(|n| day(n, 1900.0)))
+            .collect();
+        let since = |n| was_low(&days, Date::constant(2026, 3, n), 1200.0);
+        assert!(since(1) && since(4) && !since(5));
+        // Two and one, with more than a week between them, are no row.
+        let apart = [1, 2, 12].map(|n| day(n, 900.0));
+        assert!(!was_low(&apart, apart[0].date, 1200.0));
+        assert!(!was_low(&[], days[0].date, 1200.0));
     }
 
     #[test]

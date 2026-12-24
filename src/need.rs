@@ -11,8 +11,9 @@ use crate::error::AppError;
 use crate::nutrition::Values;
 use crate::profile::Profile;
 use crate::store::{DayValues, Store, Weight};
-use crate::target::{Body, Bound, KCAL_PER_KG};
+use crate::target::{Body, Bound, Energy, KCAL_PER_KG, is_over_target};
 use crate::trend;
+use crate::week::was_low;
 
 /// How far back it looks. Over fewer weeks water in the body hides the change,
 /// over more of them the need itself changes.
@@ -34,6 +35,13 @@ const MIN_CHANGE: f64 = 50.0;
 /// sooner or later chance gets over two. Over three it gets once in more than
 /// a year, see the simulation in the tests.
 const ERRORS: f64 = 3.0;
+/// Errors that the need may well be off by. The target fits only when it
+/// would be right within `CLOSE` even then, in kcal: that is a quarter of a
+/// kilogram a week.
+const FIT_ERRORS: f64 = 1.5;
+const CLOSE: f64 = 250.0;
+/// Fewer days of waiting are not worth a word.
+const WORTH_WAITING: i32 = 7;
 /// At once, so that a wrong estimate does no harm.
 const MAX_STEP: f64 = 150.0;
 /// Days without another proposal. Weight follows energy slowly.
@@ -50,9 +58,14 @@ pub struct Need {
 struct Proposal {
     kcal: f64,
     present: f64,
+    /// What keeps the weight; without a bound `kcal` is this and what the goal
+    /// takes or adds.
     need: f64,
     eaten: f64,
     per_week: f64,
+    /// Where the need and the goal lead in the end.
+    wanted: f64,
+    /// Why `kcal` is not just the need with what the goal takes or adds.
     bound: Option<Bound>,
 }
 
@@ -63,6 +76,20 @@ struct Reason {
     message: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     until: Option<Date>,
+    /// With `NotSure`: for so many more days of writing and weighing it gets
+    /// surer. That it will be sure then nobody can promise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    days: Option<i32>,
+    /// When clearly more is eaten than the target.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    over: Option<Over>,
+}
+
+/// A day on average against the present target.
+#[derive(Debug, PartialEq, Serialize)]
+struct Over {
+    eaten: f64,
+    target: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -70,6 +97,7 @@ struct Reason {
 enum Code {
     NoProfile,
     FewData,
+    NotSure,
     Unclear,
     Fits,
     NotLess,
@@ -104,7 +132,8 @@ impl Code {
                  a občas se zvážit."
             }
             Self::Unclear => "Váha teď moc kolísá, potřeba energie z ní nejde poznat.",
-            Self::Fits => "Zápisy a váha nic jasně jiného než současný cíl neříkají.",
+            Self::NotSure => "Ze zápisů a váhy to zatím nejde říct jistě.",
+            Self::Fits => "Podle zápisů a váhy cíl zhruba sedí.",
             // Not that less would come out: nobody is to be led there.
             Self::NotLess => {
                 "Ze zápisů a váhy nový cíl navrhnout nejde. Zkontroluj, jestli v zápisech nic \
@@ -118,6 +147,8 @@ impl Code {
 /// What the user wrote lately.
 struct Evidence {
     data: Data,
+    /// The first day that counts.
+    since: Option<Date>,
     /// A day on average, in kcal.
     eaten: f64,
     /// What the body took from its stores or put there, in kcal a day, and
@@ -127,9 +158,11 @@ struct Evidence {
 }
 
 impl Evidence {
-    /// `days` and `weights` in their order, up to yesterday and today.
-    fn new(days: &[DayValues], weights: &[Weight], today: Date) -> Self {
-        let whole = complete(days, today);
+    /// `days` and `weights` in their order, up to yesterday and today. Days
+    /// with less energy than `least` do not count.
+    fn new(days: &[DayValues], weights: &[Weight], today: Date, least: f64) -> Self {
+        let mut whole = complete(days, today);
+        whole.retain(|day| day.values.kcal >= least);
         let mut next = today;
         let gapless = whole.iter().rev().take_while(|day| {
             let near = (next - day.date).get_days() <= MAX_GAP;
@@ -155,6 +188,7 @@ impl Evidence {
         let eaten: Vec<_> = whole.iter().filter(explains).collect();
         let sum: Values = eaten.iter().map(|day| day.values).sum();
         Self {
+            since: span.map(|(first, _)| first.date),
             data: Data {
                 days: course.map_or(0, |course| course.days),
                 complete: eaten.len(),
@@ -185,10 +219,98 @@ impl Evidence {
         self.eaten - self.stored
     }
 
+    /// For how many days more of writing and weighing the answer gets surer:
+    /// until they are as many as count. `None` when it is about that already.
+    fn days_left(&self, today: Date) -> Option<i32> {
+        let left = DAYS - (today - self.since?).get_days();
+        (left >= WORTH_WAITING).then_some(left)
+    }
+
     /// Less than now is proposed only to who eats enough and does not get
-    /// where they want: a diary with holes looks like a small need.
-    fn allows_less(&self, body: &Body, low_energy: f64) -> bool {
-        body.may_eat_less() && self.eaten >= low_energy && self.stored > body.wanted_change()
+    /// where they want: a diary with holes looks like a small need. Nobody
+    /// needs less than the `least` that is safe, which is what the body takes
+    /// at rest or more.
+    fn allows_less(&self, body: &Body, least: f64, low_energy: f64) -> bool {
+        body.may_eat_less()
+            && self.eaten >= low_energy
+            && self.need() >= least
+            && self.stored > body.wanted_change()
+    }
+}
+
+/// The proposal and what it comes from. Days with far too little energy are
+/// more likely holes in the diary than a small need, but nobody can tell. So
+/// they count where that is careful: always when more is proposed, as without
+/// them who really eats little on some days would seem to need more. Less is
+/// proposed only when it follows from the other days too, and never when the
+/// notice about too little food held in that time: nobody is to read both.
+fn decide(
+    days: &[DayValues],
+    weights: &[Weight],
+    profile: &Profile,
+    weight_kg: Option<f64>,
+    low_energy: f64,
+    today: Date,
+) -> (Evidence, Result<Proposal, Code>) {
+    let of = |least| {
+        let evidence = Evidence::new(days, weights, today, least);
+        let proposal = propose(&evidence, profile, weight_kg, low_energy, today);
+        (evidence, proposal)
+    };
+    let is_less = |proposal: &Result<Proposal, Code>| {
+        let proposal = proposal.as_ref();
+        proposal.is_ok_and(|proposal| proposal.kcal < proposal.present)
+    };
+    let (all, proposal) = of(0.0);
+    if !is_less(&proposal) {
+        return (all, proposal);
+    }
+    let since = all.since.unwrap_or(today);
+    let (enough, less) = of(low_energy);
+    if is_less(&less) && !was_low(days, since, low_energy) {
+        (enough, less)
+    } else {
+        (all, Err(Code::NotLess))
+    }
+}
+
+/// What the evidence says against the present target.
+struct Compared {
+    body: Body,
+    present: f64,
+    wanted: Energy,
+    /// From the present target to the wanted one.
+    change: f64,
+}
+
+impl Compared {
+    /// `None` with a profile that is not filled in.
+    fn new(
+        evidence: &Evidence,
+        profile: &Profile,
+        weight_kg: Option<f64>,
+        today: Date,
+    ) -> Option<Self> {
+        let body = profile.body(weight_kg, today)?;
+        let present = profile.target(weight_kg, today)?.kcal;
+        let wanted = body.energy(evidence.need());
+        Some(Self {
+            body,
+            present,
+            wanted,
+            change: wanted.kcal - present,
+        })
+    }
+
+    /// Why nothing is proposed for a change that is not clear.
+    fn unproven(&self, evidence: &Evidence, clear: f64) -> Code {
+        if self.change - self.wanted.ignored <= -clear || evidence.need() < self.wanted.least {
+            Code::NotLess
+        } else if self.change.abs() + evidence.error * FIT_ERRORS <= CLOSE {
+            Code::Fits
+        } else {
+            Code::NotSure
+        }
     }
 }
 
@@ -200,24 +322,31 @@ fn propose(
     low_energy: f64,
     today: Date,
 ) -> Result<Proposal, Code> {
-    let target = |profile: &Profile| profile.target(weight_kg, today).map(|target| target.kcal);
-    let known = profile.body(weight_kg, today).zip(target(profile));
-    let (body, present) = known.ok_or(Code::NoProfile)?;
+    let compared = Compared::new(evidence, profile, weight_kg, today).ok_or(Code::NoProfile)?;
     if !evidence.is_enough() {
         return Err(Code::FewData);
     }
     if evidence.error > MAX_ERROR {
-        return Err(Code::Unclear);
+        // After three weeks it always is; in the end only when the weight jumps.
+        let is_early = evidence.days_left(today).is_some();
+        return Err(if is_early {
+            Code::NotSure
+        } else {
+            Code::Unclear
+        });
+    }
+    let clear = MIN_CHANGE.max(evidence.error * ERRORS);
+    if compared.change.abs() < clear {
+        return Err(compared.unproven(evidence, clear));
     }
     let need = evidence.need();
-    let wanted = body.energy(need);
-    let change = wanted.kcal - present;
-    let clear = MIN_CHANGE.max(evidence.error * ERRORS);
-    if change.abs() < clear {
-        let is_less = change - wanted.ignored <= -clear;
-        return Err(if is_less { Code::NotLess } else { Code::Fits });
-    }
-    if change < 0.0 && !evidence.allows_less(&body, low_energy) {
+    let Compared {
+        body,
+        present,
+        wanted,
+        change,
+    } = compared;
+    if change < 0.0 && !evidence.allows_less(&body, wanted.least, low_energy) {
         return Err(Code::NotLess);
     }
     let step = present + change.clamp(-MAX_STEP, MAX_STEP);
@@ -225,9 +354,14 @@ fn propose(
     // What accepting will really give.
     let mut next = profile.clone();
     next.set_energy(weight_kg, today, step);
-    let kcal = target(&next).unwrap_or(present);
+    let target = next.target(weight_kg, today);
+    let kcal = target.map_or(present, |target| target.kcal);
     if (kcal - present).abs() < MIN_CHANGE {
-        return Err(Code::Fits);
+        return Err(Code::NotLess);
+    }
+    // Who keeps to it must not be told that it is too little.
+    if kcal < present && kcal < low_energy {
+        return Err(Code::NotLess);
     }
     Ok(Proposal {
         kcal,
@@ -235,7 +369,12 @@ fn propose(
         need: (need / 10.0).round() * 10.0,
         eaten: evidence.eaten,
         per_week: (evidence.stored / KCAL_PER_KG * 700.0).round() / 100.0,
-        bound: wanted.bound.filter(|_| kcal == wanted.kcal),
+        wanted: wanted.kcal,
+        bound: if kcal == wanted.kcal {
+            wanted.bound
+        } else {
+            Some(Bound::Step)
+        },
     })
 }
 
@@ -244,26 +383,37 @@ pub fn need(store: &Store, user: i64, today: Date) -> Result<Need, AppError> {
     let yesterday = last_finished(today);
     let from = yesterday.saturating_sub((DAYS - 1).days());
     let from = choice.counts_from.map_or(from, |since| from.max(since));
-    let evidence = Evidence::new(
-        &store.days(user, from, yesterday)?,
-        &store.weights(user, from, today)?,
-        today,
-    );
+    let days = store.days(user, from, yesterday)?;
+    let weights = store.weights(user, from, today)?;
     let (_, profile) = store.profile(user)?;
     let weight = trend::weight_on(store, user, today)?;
-    let low_energy = Allowance::new(store, user, today)?.low_energy();
+    // As in the last 7 days, which end yesterday.
+    let low_energy = Allowance::new(store, user, yesterday)?.low_energy();
     let until = choice.quiet_until.filter(|until| *until > today);
-    let proposal = match propose(&evidence, &profile, weight, low_energy, today) {
+    let (evidence, proposal) = decide(&days, &weights, &profile, weight, low_energy, today);
+    let proposal = match proposal {
         Err(Code::NoProfile) => Err(Code::NoProfile),
         _ if until.is_some() => Err(Code::Waiting),
         proposal => proposal,
     };
+    let compared = Compared::new(&evidence, &profile, weight, today);
+    let reason = proposal.as_ref().err().map(|code| Reason {
+        code: *code,
+        message: code.message(),
+        until: until.filter(|_| *code == Code::Waiting),
+        days: evidence.days_left(today).filter(|_| *code == Code::NotSure),
+        // Not to who was told in that time to eat more.
+        over: compared
+            .filter(|_| matches!(code, Code::NotSure | Code::Unclear | Code::Fits))
+            .filter(|compared| is_over_target(evidence.eaten, compared.present))
+            .filter(|_| !was_low(&days, evidence.since.unwrap_or(today), low_energy))
+            .map(|compared| Over {
+                eaten: evidence.eaten,
+                target: compared.present,
+            }),
+    });
     Ok(Need {
-        reason: proposal.as_ref().err().map(|code| Reason {
-            code: *code,
-            message: code.message(),
-            until: until.filter(|_| *code == Code::Waiting),
-        }),
+        reason,
         proposal: proposal.ok(),
         data: evidence.data,
     })
