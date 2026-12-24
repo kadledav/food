@@ -574,7 +574,7 @@ const isShown = (barcode, jobs) => scans().some((scan) => scan.barcode === barco
 function queuedRow({ key, kind, source, barcode, state, slow, tried, name, said, problem, code, moment }, today, mend) {
   const remove = async () => {
     // What never left the phone can be brought back whole.
-    if (!tried && MEAL_JOBS.includes(kind)) await undoJob(key, { title: brief(name) || 'Jídlo z\u00a0fotky', date: moment.date });
+    if (!tried && MEAL_JOBS.includes(kind)) await undoJob(key, { title: brief(name ?? '') || 'Jídlo z\u00a0fotky', date: moment.date });
     else if (await confirmed(kind === 'trouble' ? 'Smazat potíže?' : kind === 'food' ? 'Smazat hodnoty z\u00a0obalu?' : 'Smazat jídlo?', tried && state !== 'refused' ? 'Možná už na server dorazilo, pak se smaže i tam.' : 'Ještě není na serveru, takže se nedá vrátit.', 'Smazat', 'Nechat')) await discard(key);
   };
   const back = kind === 'takeback';
@@ -582,7 +582,7 @@ function queuedRow({ key, kind, source, barcode, state, slow, tried, name, said,
   return h('li', { class: 'meal queued' },
     unsentThumbnail(unsent(...MEAL_JOBS).find((job) => job.key === key) ?? { key, barcode }),
     h('span', { class: 'meal-text' },
-      h('strong', { class: 'meal-title' }, brief(name) || 'Jídlo z fotky'),
+      h('strong', { class: 'meal-title' }, brief(name ?? '') || (back ? 'Jídlo' : 'Jídlo z fotky')),
       kind === 'food' && h('span', { class: 'dish-fat' }, 'Hodnoty z\u00a0obalu do vlastních potravin'),
       said && h('span', {}, said),
       state === 'refused' ? status('avoid', problem) : status('sending', back ? 'Smaže se, až bude signál' : present),

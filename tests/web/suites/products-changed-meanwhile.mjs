@@ -8,6 +8,10 @@ import { newKey, start, YOGURT } from '../lib/world.mjs';
 const { page, network, test, end, api, entries, wipe, settled, go, leaveBy, startOver, button, link, text, typeCode, openProduct } =
   await start();
 
+/** Which entries the page wanted to delete. */
+const deletions = [];
+page.on('request', (request) => { if (request.method() === 'DELETE') deletions.push(request.url()); });
+
 await test('another product meanwhile: nothing is written until the person says so again', async () => {
   const n = (await entries()).length;
   let bodies = [];
@@ -61,6 +65,34 @@ await test('another product meanwhile: nothing is written until the person says 
   assert.equal(bodies[1].items[0].source, 'own_food');
   // The server has it before the day is drawn again.
   await until(async () => assert.doesNotMatch(await text('.meals'), /Čeká na odeslání/));
+});
+
+await test('what was only shown again is no meal to delete, and nothing breaks the day', async () => {
+  // A deletion waits for a few seconds before it is sent.
+  await go('/');
+  await sleep(8000);
+  assert.deepEqual(deletions, []);
+  await page.locator('.meals').waitFor();
+  assert.doesNotMatch(await text(), /odmítl|nastala chyba/);
+});
+/** Puts jobs into the phone as an older version of the app has left them. */
+const leaveInPhone = (left) => page.evaluate((all) => new Promise((resolve, reject) => {
+  const opening = indexedDB.open('food');
+  opening.onerror = () => reject(opening.error);
+  opening.onsuccess = () => {
+    const store = opening.result.transaction(opening.result.objectStoreNames[0], 'readwrite').objectStore(opening.result.objectStoreNames[0]);
+    for (const job of all) store.put(job);
+    store.transaction.oncomplete = () => { opening.result.close(); resolve(); };
+  };
+}), left);
+await test('a deletion of nothing left by an older version goes away, and one without a name has a plain word', async () => {
+  const { user } = await api('GET', '/session');
+  const refused = { user: user.id, created: Date.now(), kind: 'takeback', state: 'refused', problem: 'Server požadavek odmítl (400).', tried: true, small: null, large: null, what: { kind: 'meal' } };
+  await leaveInPhone([{ ...refused, key: newKey(), entry: { revision: null } }, { ...refused, key: newKey(), entry: { id: 999999, revision: null } }]);
+  await page.reload();
+  await page.locator('.meal.queued').first().waitFor();
+  assert.equal(await page.locator('.meal.queued').count(), 1);
+  assert.match(await text('.meal.queued'), /^Jídlo \| Server požadavek odmítl/);
 });
 
 await startOver();

@@ -114,7 +114,11 @@ const running = new Map();
 const loaded = storedJobs().then(withLeft).then(
   // Older versions of the app did not write down whether it was tried.
   (stored) => {
-    for (const job of stored) jobs.set(job.key, { kind: 'meal', tried: true, ...job, kept: true, slow: false });
+    for (const job of stored) {
+      // Versions 0.6 and 0.7 could make a deletion of no entry, which is refused for ever.
+      if (job.kind === 'takeback' && job.entry && job.entry.id === undefined) forgetJob(job.key).catch(() => {});
+      else jobs.set(job.key, { kind: 'meal', tried: true, ...job, kept: true, slow: false });
+    }
     // The page was closed in between, so the way back is offered once more.
     for (const job of jobs.values()) if (job.until && !job.tried) job.until = Date.now() + HOLD_MS;
   },
