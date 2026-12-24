@@ -5,7 +5,8 @@ import { dayAddress } from '../address.js';
 import * as api from '../api.js';
 import { fill, h, notice } from '../dom.js';
 import { energyEffect, watched } from '../energy.js';
-import { atOnce } from '../fitting.js';
+import { doubt, loadDay } from '../diary.js';
+import { atOnce, byItselfAtOnce } from '../fitting.js';
 import { flagsField, flagWordsOf } from '../flags.js';
 import { amount as amountInput, numberOf } from '../form.js';
 import { isAbout, isOfMoment } from '../looking.js';
@@ -309,7 +310,10 @@ export async function product({ key, session, signal }) {
     const isAsking = isJudged && judged && isOnlyAsking(judged);
     // The question stands right under what it is about, and stays there.
     if (isAsking && !flagsPart.hidden && flagsPart.previousElementSibling !== verdict) verdict.after(flagsPart);
+    // What is sure without the day is said at once, but it never calms.
+    const itself = known.unchecked && isToJudge(known) && byItselfAtOnce(eaten);
     fill(verdict,
+      itself && againstAtOnce(itself, eaten, fatLimits(), flagsNow(known)) && adviceAtOnce(itself, eaten, fatLimits(), flagsNow(known)),
       isAsking ? askingAdvice()
         : known.unchecked && !isToJudge(known) ? adviceAtOnce(atOnce(eaten, job().moment), eaten, fatLimits(), flagsNow(known))
           : isJudged && judged ? advice({ verdict: judged }) : h('div', { class: 'advice' }, status('waiting', known.unchecked ? 'Posoudí se, až hodnoty potvrdíš.' : noJudgement({ at: known.asked?.at, date: job().moment.date, offline: isOffline(known) }))),
@@ -500,6 +504,8 @@ export async function product({ key, session, signal }) {
     }
     return Date.now() - pendingSince < PATIENCE_MS ? 'soon' : 'late';
   };
+  /** Was today loaded for the values from the photo? */
+  let isDayAsked = false;
   let drawn = '';
   const draw = () => {
     const shown = job();
@@ -512,9 +518,16 @@ export async function product({ key, session, signal }) {
     }
     if (complete) lookAt(known);
     const waits = complete ? pending(known) : 'no';
+    if (known?.unchecked && !isDayAsked) {
+      // It was loaded for another screen, and what was eaten since is not in it.
+      isDayAsked = true;
+      doubt();
+      queueMicrotask(followDay);
+    }
+    const today = complete && known.unchecked && isEatable() && atOnce(item(), shown.moment);
     const food = foodOnWay(shown.barcode);
     const table = isPreparing ? { state: 'reading' } : tableState(shown.barcode);
-    const shape = JSON.stringify([shown, known, waits, table, isPreparing, isSaving, food && [food.state, food.problem], wish, refusal, offline, complete && isFresh(known), complete && noJudgement({ at: known.asked?.at, date: shown.moment.date, offline })]);
+    const shape = JSON.stringify([shown, known, waits, today, table, isPreparing, isSaving, food && [food.state, food.problem], wish, refusal, offline, complete && isFresh(known), complete && noJudgement({ at: known.asked?.at, date: shown.moment.date, offline })]);
     if (shape === drawn) return;
     drawn = shape;
     drawTop(shown);
@@ -588,6 +601,31 @@ export async function product({ key, session, signal }) {
     return offline ? 'offline' : 'settled';
   }, signal);
 
+  /** Are values from the photo on the screen, which the phone judges by itself? */
+  const isByPhone = () => !signal.aborted && job() !== null && Boolean(answer()?.unchecked);
+  /** Today as the server has it now, for as long as the phone judges by it: something may be written elsewhere, or still be analysed. */
+  const followDay = refreshing(async () => {
+    const { today } = session();
+    if (!isByPhone() || job().moment.date !== today) return 'settled';
+    try {
+      await loadDay(today, today);
+      return isByPhone() ? 'waiting' : 'settled';
+    } catch (problem) {
+      if (!(problem instanceof api.ApiError) || problem instanceof api.LoginNeeded) throw problem;
+      return 'offline';
+    } finally {
+      if (isByPhone()) draw();
+    }
+  }, signal);
+  document.addEventListener('visibilitychange', () => {
+    if (!isByPhone()) return;
+    doubt();
+    draw();
+    if (!document.hidden) followDay();
+  }, { signal });
+  // A day that does not come gets old too.
+  const aging = setInterval(() => { if (isByPhone()) draw(); }, 2000);
+
   // The photo of the table is read by the model, which takes a while.
   const follow = refreshing(async () => (await followTables() ? 'waiting' : 'settled'), signal);
   queue.addEventListener('sent', ({ detail: { job: done } }) => { if (done.kind === 'table') follow(); }, { signal });
@@ -595,6 +633,7 @@ export async function product({ key, session, signal }) {
   signal.addEventListener('abort', () => {
     clearTimeout(typing);
     clearTimeout(patience);
+    clearInterval(aging);
     asking?.abort();
     if (!location.hash.startsWith(`#/kod/${key}`)) leaveScan(key);
   });
