@@ -18,7 +18,8 @@ user (messages, reasons) are Czech, everything else is English.
   message only when there is one, and have a general sentence for the rest.
 - **JSON bodies** need `Content-Type: application/json`, otherwise `422`.
 - **`revision`** comes with everything that can be edited. Send the one the page
-  showed; `409` when it changed meanwhile. The answer has the new state.
+  showed; `409` when it changed meanwhile, before the values are looked at. The answer has the
+  new state.
 - **`key`** makes creating safe to repeat: a random UUID made once for each thing
   the user does and used again when the request is repeated. A repetition
   returns what the first request made, `409` when that was deleted since. All keys of a user
@@ -644,11 +645,13 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
 - `target_weight_kg` may be `null`. It needs a height and a BMI of at least 18.5, else `422`
   with a kind message that says the lowest weight. With `lose` it may not be over the present
   weight and with `gain` not under it: `422` "Cílová váha je vyšší než současná, …", judged when
-  the goal or this value is changed. A weight that crosses it later is fine, `reached` says so.
+  the goal or this value is changed, and only by a weight of the last 28 days. A weight that crosses it later is fine, `reached` says so.
 - `birth_year`: not in the future and an age of at most 120, else `422`.
 - `adjustment_kcal`: how much the real need differs from the computed one, -1000 to 1000. Set by
   accepting a proposal (below); offer only to put it back to `0`. The server puts it there when
-  the `activity` changes. It has no effect with a manual energy.
+  the `activity` changes. It has no effect with a manual energy. When losing, a negative one does
+  not count for a minor and under BMI 18.5, and only in part in the last kilogram above it: where
+  nothing is taken off, a small need from a diary with holes must not do it either.
 - The target needs sex, height, birth year, activity, goal and a weight; each value of
   `manual` replaces the computed one. `weight_kg` is the last weight, saved through
   `/weights`; the target follows from the trend, so one weight hardly moves it.
@@ -683,7 +686,8 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
     but `minor`. Say "Váha je pod zdravým rozmezím, proto se nic neubírá. Nejlíp ti s tím poradí
     lékař."), `minor` (nothing is taken off up to the year of the 18th birthday).
     `under_minimum`: the manual value is under the higher of `floor` and `resting` (losing as a
-    `minor` or `under_healthy`: under the need): warn, a doctor should know about it.
+    `minor` or `under_healthy`: under the need, the usual or the real one, whichever is higher):
+    warn, a doctor should know about it. What the app computes is never under it.
   - `protein`: `reference_weight` when losing with a BMI over 25: it follows from the weight
     that BMI 25 gives, not from all of it.
   - `fat`: `diet` (the limit of a day), `minimum` (never under 40 g, except for the diet).
@@ -698,7 +702,7 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
 | `GET /weights?from=&to=` | | `[{date, kg}]` |
 | `GET /weights/trend?from=&to=` | | see below, at most 366 days |
 | `PUT /weights/{date}` | `{kg, sure?, known?}`, one a day | `204`; `409` with `code`: `weight_changed` or `unusual_weight`, see below |
-| `DELETE /weights/{date}` | none or `{known?}` | `204`, also when there is none; `409` with `code: "weight_changed"` |
+| `DELETE /weights/{date}` | none or `{known?}`, nothing else in it | `204`, also when there is none; `409` with `code: "weight_changed"` |
 | `GET /foods` | | `[Food]` by name |
 | `POST /foods` | `{name, per_100: Values, flags?}` | `Food`; `409` when the name exists |
 | `PUT /foods/{id}` | `{revision, name, per_100, flags?}` | `Food`; entries keep their values |

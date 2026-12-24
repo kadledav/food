@@ -444,7 +444,7 @@ impl User {
     }
 
     pub async fn delete(&self, path: &str) -> Answer {
-        self.call("DELETE", path, Value::Null).await
+        self.send(self.bare("DELETE", path)).await
     }
 
     pub async fn log_in(&self, name: &str, password: &str) -> Answer {

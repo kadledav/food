@@ -145,7 +145,7 @@ impl Store {
         self.food(user, self.db.last_insert_rowid())
     }
 
-    /// Entries keep the values they were written with.
+    /// Entries keep the values they were written with. To be run atomically.
     pub fn change_food(
         &self,
         user: i64,
@@ -153,18 +153,17 @@ impl Store {
         revision: i64,
         food: &NewFood,
     ) -> Result<Food, AppError> {
+        if self.food(user, id)?.revision != revision {
+            return Err(AppError::stale());
+        }
         let (name, values) = checked(food)?;
-        let changed = self
-            .db
+        self.db
             .execute(
-                "UPDATE food SET revision = revision + 1, name = ?4, name_key = ?5, kcal = ?6,
-                    protein = ?7, carbs = ?8, fat = ?9, fat_high = ?10, fiber = ?11,
-                    flags = ?12
-                 WHERE id = ?1 AND user_id = ?2 AND revision = ?3",
+                "UPDATE food SET revision = revision + 1, name = ?2, name_key = ?3, kcal = ?4,
+                    protein = ?5, carbs = ?6, fat = ?7, fat_high = ?8, fiber = ?9, flags = ?10
+                 WHERE id = ?1",
                 params![
                     id,
-                    user,
-                    revision,
                     name,
                     name.to_lowercase(),
                     values.kcal,
@@ -177,11 +176,7 @@ impl Store {
                 ],
             )
             .map_err(name_taken)?;
-        let food = self.food(user, id)?;
-        if changed == 0 {
-            return Err(AppError::stale());
-        }
-        Ok(food)
+        self.food(user, id)
     }
 
     pub fn remove_food(&self, user: i64, id: i64) -> Result<(), AppError> {

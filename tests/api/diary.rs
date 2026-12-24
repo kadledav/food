@@ -771,3 +771,76 @@ async fn an_entry_is_not_from_the_far_future_or_past() {
     let day = admin.get(&format!("/api/days/{tomorrow}")).await.ok();
     assert_eq!(day["entries"].as_array().map(Vec::len), Some(5));
 }
+
+/// Another phone may have changed what the wrong value is about.
+#[tokio::test]
+async fn an_old_page_is_told_so_before_its_values_are_judged() {
+    let (world, admin) = World::new().await;
+    let per_100 = json!({ "kcal": 300, "protein": 20, "carbs": 1, "fat": 24 });
+    let food = json!({ "name": "Sýr", "per_100": per_100 });
+    admin.post("/api/foods", food).await.ok();
+    let items = json!([item("rohlík", 60.0, 170.0, 2.0)]);
+    let entry = write(&admin, "old-page-1", "2026-03-01", "08:00", items).await;
+    let meal = json!({ "key": "old-page-2", "entry_id": entry["id"] });
+    let meal = admin.post("/api/meals", meal).await.ok();
+    let trouble = json!({ "key": "old-page-3" });
+    let trouble = admin.post("/api/troubles", trouble).await.ok();
+    let menu = json!({ "dishes": [dish("Salát", 6.0, &[])] });
+    world.fake.set(Reply::Json(menu));
+    let query = admin.ask("old-page-4", "menu").await;
+    let query = admin.finished("queries", &query["id"]).await;
+
+    let bad_item = json!([item("", 1.0, 1.0, 1.0)]);
+    let far = "2199-01-01";
+    for (method, path, body, revision) in [
+        (
+            "PUT",
+            "/api/profile".to_owned(),
+            json!({ "profile": { "height_cm": 5 } }),
+            0,
+        ),
+        (
+            "PUT",
+            "/api/profile".to_owned(),
+            json!({ "profile": { "birth_year": 2099 } }),
+            0,
+        ),
+        (
+            "PUT",
+            "/api/foods/1".to_owned(),
+            json!({ "name": "", "per_100": per_100 }),
+            1,
+        ),
+        (
+            "PUT",
+            format!("/api/entries/{}", entry["id"]),
+            json!({ "title": "x", "date": far, "time": "08:00", "items": bad_item, "flags": [] }),
+            1,
+        ),
+        (
+            "PUT",
+            format!("/api/meals/{}", meal["id"]),
+            json!({ "title": "x", "items": bad_item, "flags": [] }),
+            1,
+        ),
+        (
+            "PUT",
+            format!("/api/troubles/{}", trouble["id"]),
+            json!({ "date": far, "strength": 9, "hours": null, "note": "" }),
+            1,
+        ),
+        (
+            "POST",
+            format!("/api/queries/{}/dishes/0/eat", query["id"]),
+            json!({ "date": far, "portion": -1 }),
+            query["revision"].as_i64().expect("a revision"),
+        ),
+    ] {
+        for (revision, status) in [(revision + 1, 409), (revision, 422)] {
+            let mut body = body.clone();
+            body["revision"] = json!(revision);
+            let answer = admin.call(method, &path, body).await;
+            assert_eq!(answer.status, status, "{path}: {}", answer.text);
+        }
+    }
+}

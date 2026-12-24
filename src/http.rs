@@ -12,7 +12,7 @@ mod upload;
 
 use std::sync::Arc;
 
-use axum::body::Body as HttpBody;
+use axum::body::{Body as HttpBody, Bytes};
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{DefaultBodyLimit, FromRequest, OptionalFromRequest, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
@@ -151,22 +151,35 @@ impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for Body<T> {
     }
 }
 
-/// For requests that may come without a body, or with `null`.
+/// For requests that may come without a body. One that is there must be an
+/// object: an empty list would be one with nothing in it for serde.
 impl<T: DeserializeOwned, S: Send + Sync> OptionalFromRequest<S> for Body<T> {
     type Rejection = AppError;
 
     async fn from_request(request: Request, state: &S) -> Result<Option<Self>, AppError> {
-        let body = <Json<Option<T>> as OptionalFromRequest<S>>::from_request(request, state)
+        let (parts, body) = request.into_parts();
+        let bytes = Bytes::from_request(Request::from_parts(parts.clone(), body), state)
             .await
-            .map_err(bad_body)?;
-        Ok(body.and_then(|Json(body)| body).map(Self))
+            .map_err(|error| bad_body(error.into()))?;
+        match bytes.trim_ascii_start().first() {
+            None => Ok(None),
+            Some(b'{') => {
+                let request = Request::from_parts(parts, HttpBody::from(bytes));
+                <Self as FromRequest<S>>::from_request(request, state)
+                    .await
+                    .map(Some)
+            }
+            Some(_) => Err(AppError::invalid(BAD_SHAPE)),
+        }
     }
 }
+
+const BAD_SHAPE: &str = "Požadavek nemá správný tvar.";
 
 fn bad_body(error: JsonRejection) -> AppError {
     AppError::invalid(match error {
         JsonRejection::BytesRejection(_) => "Požadavek je příliš velký.",
-        _ => "Požadavek nemá správný tvar.",
+        _ => BAD_SHAPE,
     })
 }
 

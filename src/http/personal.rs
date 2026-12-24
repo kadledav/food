@@ -45,11 +45,13 @@ pub async fn set_profile(
 ) -> Answer<Value> {
     let (user, today) = (me.account.id, app.today());
     app.store.lock()?.atomically(|store| {
-        let (_, old) = store.profile(user)?;
-        let trend = trend::weight_on(store, user, today)?;
-        let last = store.weight_on(user, today)?;
-        let weight = trend.zip(last).map(|(trend, last)| Weighed { trend, last });
-        change.profile.check_change(&old, weight, today)?;
+        let old = store.profile_at(user, change.revision)?;
+        let weight = trend::weight_on(store, user, today)?;
+        let last = trend::last_weight(store, user, today)?;
+        let lately = weight
+            .zip(last)
+            .map(|(trend, last)| Weighed { trend, last });
+        change.profile.check_change(&old, weight, lately, today)?;
         store.set_profile(user, change.revision, &change.profile)?;
         if old.activity.is_some() && change.profile.activity != old.activity {
             need::activity_changed(store, user, today)?;
@@ -116,6 +118,7 @@ pub async fn set_weight(
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Removal {
     #[serde(default)]
     known: KnownWeight,
@@ -162,12 +165,9 @@ pub async fn change_food(
     Body(change): Body<FoodChange>,
 ) -> Answer<Food> {
     let store = app.store.lock()?;
-    Ok(Json(store.change_food(
-        me.account.id,
-        id,
-        change.revision,
-        &change.food,
-    )?))
+    let food = store
+        .atomically(|store| store.change_food(me.account.id, id, change.revision, &change.food))?;
+    Ok(Json(food))
 }
 
 pub async fn remove_food(

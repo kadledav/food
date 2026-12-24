@@ -301,6 +301,11 @@ pub fn weight_on(store: &Store, user: i64, day: Date) -> Result<Option<f64>, App
     }
 }
 
+/// What the scales showed last, unless it is too old for the trend.
+pub fn last_weight(store: &Store, user: i64, day: Date) -> Result<Option<f64>, AppError> {
+    Ok(lately(store, user, day)?.last().map(|weight| weight.kg))
+}
+
 /// A question to ask before `kg` is stored, when it is far from the weights
 /// around that day.
 pub fn doubt(store: &Store, user: i64, date: Date, kg: f64) -> Result<Option<String>, AppError> {

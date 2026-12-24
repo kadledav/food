@@ -546,22 +546,27 @@ impl Store {
         id: i64,
         revision: i64,
     ) -> Result<Option<i64>, AppError> {
-        let (stored, analysis) = self
+        self.check_entry(user, id, revision)?;
+        Ok(self.db.query_row(
+            "UPDATE entry SET revision = revision + 1 WHERE id = ?1 RETURNING analysis_id",
+            [id],
+            |row| row.get(0),
+        )?)
+    }
+
+    /// An error when the entry is not the one that the page showed.
+    pub fn check_entry(&self, user: i64, id: i64, revision: i64) -> Result<(), AppError> {
+        let stored: i64 = self
             .db
-            .prepare_cached(
-                "SELECT revision, analysis_id FROM entry WHERE id = ?1 AND user_id = ?2",
-            )?
-            .query_row([id, user], |row| Ok((row.get::<_, i64>(0)?, row.get(1)?)))
+            .prepare_cached("SELECT revision FROM entry WHERE id = ?1 AND user_id = ?2")?
+            .query_row([id, user], |row| row.get(0))
             .optional()?
             .ok_or(AppError::NotFound)?;
-        if stored != revision {
-            return Err(AppError::stale());
+        if stored == revision {
+            Ok(())
+        } else {
+            Err(AppError::stale())
         }
-        self.db.execute(
-            "UPDATE entry SET revision = revision + 1 WHERE id = ?1",
-            [id],
-        )?;
-        Ok(analysis)
     }
 
     /// Changes an entry. When its content changes, an estimate that is still

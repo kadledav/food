@@ -379,6 +379,43 @@ async fn the_target_weight_is_where_the_goal_leads() {
         wish(goal, kg, 180).await.ok();
     }
     assert_eq!(wish("lose", 90.0, 180).await.status, 422, "another goal");
+
+    // A weight of long ago says nothing about the present one.
+    let path = format!("/api/weights/{today}");
+    assert_eq!(admin.delete(&path).await.status, 204);
+    weigh(&admin, today - 28_i32.days(), json!({ "kg": 60 })).await;
+    wish("lose", 65.0, 180).await.ok();
+    weigh(&admin, today - 27_i32.days(), json!({ "kg": 60 })).await;
+    assert_eq!(wish("lose", 66.0, 180).await.status, 422);
+}
+
+#[tokio::test]
+async fn the_computed_energy_may_be_set_by_hand() {
+    let (_world, admin) = World::new().await;
+    let today = today(&admin).await;
+    weigh(&admin, today, json!({ "kg": 52 })).await;
+    let year = today.year();
+    for (born, bound) in [(year - 40, "under_healthy"), (year - 16, "minor")] {
+        let profile = |more: Value| {
+            let mut profile = losing(json!({
+                "sex": "female", "height_cm": 170, "birth_year": born, "adjustment_kcal": -200,
+            }));
+            let all = profile.as_object_mut().expect("an object");
+            all.extend(more.as_object().expect("an object").clone());
+            profile
+        };
+        let usual = put_profile(&admin, profile(json!({ "adjustment_kcal": 0 }))).await;
+        let usual = usual.ok()["target"]["kcal"].clone();
+        let computed = put_profile(&admin, profile(json!({}))).await.ok();
+        let target = &computed["target"];
+        assert_eq!(
+            (&target["kcal"], &target["bounds"]["kcal"]),
+            (&usual, &json!(bound))
+        );
+        let by_hand = profile(json!({ "manual": { "kcal": usual } }));
+        let by_hand = put_profile(&admin, by_hand).await.ok();
+        assert_eq!(by_hand["target"]["bounds"]["kcal"], Value::Null);
+    }
 }
 
 #[tokio::test]
@@ -558,6 +595,21 @@ async fn a_late_request_does_not_change_a_newer_weight() {
 
     // Nonsense in the request must not pass as saying nothing.
     assert_eq!(delete(json!("81")).await.status, 422);
+    for wrong in [
+        json!([]),
+        json!([81]),
+        json!({ "Known": 1 }),
+        json!({ "known": 81, "sure": true }),
+        json!(81),
+        Value::Null,
+    ] {
+        let answer = admin.call("DELETE", &path, wrong.clone()).await;
+        assert_eq!(answer.status, 422, "{wrong}");
+        assert_eq!(stored().await, 81.0);
+    }
+    let mut untyped = admin.bare("DELETE", &path);
+    *untyped.body_mut() = axum::body::Body::from(r#"{"known":80}"#);
+    assert_eq!(admin.send(untyped).await.status, 422);
     assert_eq!(delete(json!(81)).await.status, 204);
     assert_eq!(delete(json!(81)).await.status, 204);
     assert_eq!(stored().await, Value::Null);
@@ -569,8 +621,8 @@ async fn a_late_request_does_not_change_a_newer_weight() {
     }
     assert_eq!(admin.delete(&path).await.status, 204);
     weigh(&admin, day, json!({ "kg": 80 })).await;
-    let bare = admin.bare("DELETE", &path);
-    assert_eq!(admin.send(bare).await.status, 204);
+    let empty = admin.call("DELETE", &path, json!({})).await;
+    assert_eq!(empty.status, 204);
     assert_eq!(stored().await, Value::Null);
 }
 

@@ -93,8 +93,10 @@ pub async fn change(
 ) -> Answer<EntryView> {
     let user = me.account.id;
     let meal = new.meal.unwrap_or_else(|| Meal::usual_at(new.time));
-    let when = When::new(new.date, new.time, meal, app.today())?;
+    let today = app.today();
     changed(&app, user, |store| {
+        store.check_entry(user, id, new.revision)?;
+        let when = When::new(new.date, new.time, meal, today)?;
         store.change_entry(user, id, new.revision, when, &new.content)?;
         Ok(id)
     })
