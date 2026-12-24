@@ -28,7 +28,12 @@ const MAX_ANSWER_BYTES: usize = 128 * 1024;
 
 /// They allow 15 a minute from one address, and block those who ask more.
 const CALLS: usize = 10;
+/// Of one user: the others can always scan something too.
+const SHARE: usize = 6;
 const PERIOD: Duration = Duration::from_secs(60);
+
+/// In 100 ml with one percent of alcohol.
+const ALCOHOL_GRAMS: f64 = 0.789;
 
 /// Why there is no answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,30 +55,32 @@ pub struct OpenFoodFacts {
 /// The right to ask one question.
 pub struct Turn<'a> {
     source: &'a OpenFoodFacts,
+    user: i64,
     pace: MutexGuard<'a, Pace>,
 }
 
 #[derive(Default)]
 struct Pace {
-    /// Calls of the last `PERIOD`, the oldest first.
-    calls: VecDeque<Instant>,
+    /// Calls of the last `PERIOD` and who wanted them, the oldest first.
+    calls: VecDeque<(Instant, i64)>,
     /// They said that it was too many.
     quiet_until: Option<Instant>,
 }
 
 impl Pace {
     /// Counts a call, or refuses it.
-    fn call(&mut self, now: Instant) -> Result<(), Refusal> {
-        while let Some(first) = self.calls.front()
+    fn call(&mut self, user: i64, now: Instant) -> Result<(), Refusal> {
+        while let Some((first, _)) = self.calls.front()
             && now.duration_since(*first) >= PERIOD
         {
             self.calls.pop_front();
         }
         let quiet = self.quiet_until.is_some_and(|until| now < until);
-        if quiet || self.calls.len() >= CALLS {
+        let own = self.calls.iter().filter(|(_, who)| *who == user).count();
+        if quiet || self.calls.len() >= CALLS || own >= SHARE {
             return Err(Refusal::Busy);
         }
-        self.calls.push_back(now);
+        self.calls.push_back((now, user));
         Ok(())
     }
 }
@@ -102,10 +109,11 @@ impl OpenFoodFacts {
 
     /// Waits until nobody else asks. Somebody may have asked about the same
     /// product meanwhile.
-    pub async fn turn(&self) -> Result<Turn<'_>, Refusal> {
+    pub async fn turn(&self, user: i64) -> Result<Turn<'_>, Refusal> {
         let pace = timeout(self.patience, self.pace.lock()).await;
         Ok(Turn {
             source: self,
+            user,
             pace: pace.map_err(|_| Refusal::Busy)?,
         })
     }
@@ -114,7 +122,7 @@ impl OpenFoodFacts {
 impl Turn<'_> {
     /// `None` when they do not know the code. Asked only once.
     pub async fn ask(mut self, code: &Barcode) -> Result<Option<Product>, Refusal> {
-        self.pace.call(Instant::now())?;
+        self.pace.call(self.user, Instant::now())?;
         let url = format!("{}{PATH}{code}?fields={FIELDS}", self.source.base_url);
         let answer = self.source.client.get(url).send().await;
         // Errors have the address with the code in them, which is nobody's
@@ -196,12 +204,17 @@ fn is(value: Option<&Value>, word: &str) -> bool {
     value.and_then(Value::as_str) == Some(word)
 }
 
+fn modifier<'a>(set: &'a Value, name: &str) -> Option<&'a str> {
+    let nutrient = set.get("nutrients")?.get(name)?;
+    nutrient.get("modifier")?.as_str()
+}
+
 /// A value of a set. What they only estimate from the ingredients is not
 /// known, nor is "more than".
 fn nutrient(set: &Value, name: &str) -> Option<f64> {
-    let nutrient = set.pointer("/nutrients")?.get(name)?;
-    let modifier = nutrient.get("modifier").and_then(Value::as_str);
-    let known = !is(nutrient.get("source"), "estimate") && !matches!(modifier, Some(">" | "≥"));
+    let nutrient = set.get("nutrients")?.get(name)?;
+    let is_least = matches!(modifier(set, name), Some(">" | ">=" | "≥"));
+    let known = !is(nutrient.get("source"), "estimate") && !is_least;
     number(nutrient.get("value")).filter(|_| known)
 }
 
@@ -232,6 +245,9 @@ fn declared(product: &Value) -> Declared {
     };
     let in_unit = |size: Option<(f64, Unit)>| size.filter(|size| size.1 == unit).map(|size| size.0);
     let value = |name: &str| nutrient(set, name);
+    let is_about = |name: &str| modifier(set, name) == Some("~");
+    let has_values = set.get("nutrients").is_some_and(Value::is_object);
+    let is_per_100 = is(set.get("per"), "100g") || is(set.get("per"), "100ml");
     Declared {
         name: name.unwrap_or_default().to_owned(),
         brand: text("brands").to_owned(),
@@ -242,6 +258,7 @@ fn declared(product: &Value) -> Declared {
             protein: value("proteins"),
             carbs: value("carbohydrates"),
             fat: value("fat"),
+            fat_high: None,
             fiber: value("fiber"),
             saturated_fat: value("saturated-fat"),
             sugars: value("sugars"),
@@ -250,31 +267,33 @@ fn declared(product: &Value) -> Declared {
         kj: value("energy-kj"),
         serving: in_unit(serving),
         package: in_unit(package),
-        same_in_serving: is_same_in_serving(product, set),
+        same_in_serving: same_in_serving(product, set),
+        not_per_100: has_values && !is_per_100,
+        about_fat: is_about("fat"),
+        about_others: ["energy-kcal", "proteins", "carbohydrates"]
+            .into_iter()
+            .any(is_about),
+        alcohol: value("alcohol").map(|percent| percent * ALCOHOL_GRAMS),
         prepared: is(set.get("preparation"), "prepared"),
     }
 }
 
-/// Was the same typed in for 100 g and for a serving of another size?
-fn is_same_in_serving(product: &Value, set: &Value) -> bool {
-    let sets = product.pointer("/nutrition/input_sets");
+/// The size of a serving for which the same was typed in as for 100 g,
+/// unless it is about as much.
+fn same_in_serving(product: &Value, set: &Value) -> Option<f64> {
+    let sets = product.pointer("/nutrition/input_sets")?.as_array()?;
     let nutrients = ["proteins", "carbohydrates", "fat"];
     let in_100: Option<Vec<_>> = nutrients.iter().map(|name| nutrient(set, name)).collect();
-    let Some(in_100) = in_100.filter(|values| values.iter().any(|value| *value > 0.0)) else {
-        return false;
-    };
-    let same = |serving: &Value| {
+    let in_100 = in_100.filter(|values| values.iter().any(|value| *value > 0.0))?;
+    let same = |serving: &&Value| {
         let values = nutrients.iter().map(|name| nutrient(serving, name));
-        let other_size =
-            number(serving.get("per_quantity")).is_some_and(|size| !(90.0..=110.0).contains(&size));
         is(serving.get("per"), "serving")
             && !is(serving.get("source"), "estimate")
             && serving.get("preparation") == set.get("preparation")
-            && other_size
             && values.eq(in_100.iter().copied().map(Some))
     };
-    sets.and_then(Value::as_array)
-        .is_some_and(|sets| sets.iter().any(same))
+    let size = number(sets.iter().find(same)?.get("per_quantity"))?;
+    (size > 0.0 && !(90.0..=110.0).contains(&size)).then_some(size)
 }
 
 #[cfg(test)]
@@ -332,6 +351,7 @@ mod tests {
         for unknown in [
             json!({ "value": 3, "source": "estimate", "modifier": "~" }),
             json!({ "value": 3, "modifier": ">" }),
+            json!({ "value": 3, "modifier": ">=" }),
             json!({ "value_computed": 3 }),
             json!({ "value": "stopy" }),
             json!(null),
@@ -349,6 +369,41 @@ mod tests {
         let set = json!({ "aggregated_set": set("100ml", json!({ "value": 3 })) });
         let sauce = read(|product| product["nutrition"] = set);
         assert_eq!((sauce.unit, sauce.package), (Unit::Ml, None));
+    }
+
+    #[test]
+    fn only_values_of_a_hundred_count() {
+        let with = |change: fn(&mut Value)| {
+            let mut set = set("100g", json!({ "value": 3 }));
+            change(&mut set);
+            read(|p| p["nutrition"] = json!({ "aggregated_set": set }))
+        };
+        for change in [
+            |set: &mut Value| set["per"] = json!("serving"),
+            |set: &mut Value| set["per"] = json!(null),
+            |set: &mut Value| set["per"] = json!("1kg"),
+        ] {
+            let product = with(change);
+            assert_eq!(product.doubts, [Doubt::NotPer100]);
+            assert_eq!(product.missing().len(), 4);
+        }
+        let prepared = with(|set| set["preparation"] = json!("prepared"));
+        assert_eq!(prepared.doubts, [Doubt::Prepared]);
+        // About so much, and less than so much.
+        let about = with(|set| set["nutrients"]["fat"]["modifier"] = json!("~"));
+        assert_eq!(about.doubts, [Doubt::Approximate]);
+        assert_eq!(about.per_100.fat_high, Some(4.5));
+        let about = with(|set| set["nutrients"]["proteins"]["modifier"] = json!("~"));
+        assert_eq!(about.doubts, [Doubt::Approximate]);
+        assert_eq!(about.per_100.fat_high, Some(3.0));
+        let less = with(|set| set["nutrients"]["fat"]["modifier"] = json!("<"));
+        assert_eq!((less.doubts, less.per_100.fat), (vec![], Some(3.0)));
+        // Beer: 5 % of alcohol explain 28 kcal.
+        let beer = with(|set| {
+            set["nutrients"]["energy-kcal"]["value"] = json!(94);
+            set["nutrients"]["alcohol"] = json!({ "value": 5, "unit": "% vol" });
+        });
+        assert_eq!(beer.doubts, []);
     }
 
     #[test]
@@ -381,13 +436,18 @@ mod tests {
     #[tokio::test]
     async fn the_pace_is_limited() {
         let (mut pace, now) = (Pace::default(), Instant::now());
-        for _ in 0..CALLS {
-            assert_eq!(pace.call(now), Ok(()));
+        let (eva, jan) = (1, 2);
+        for _ in 0..SHARE {
+            assert_eq!(pace.call(eva, now), Ok(()));
         }
-        assert_eq!(pace.call(now + PERIOD / 2), Err(Refusal::Busy));
-        assert_eq!(pace.call(now + PERIOD), Ok(()));
+        assert_eq!(pace.call(eva, now), Err(Refusal::Busy), "the rest is jan's");
+        for _ in SHARE..CALLS {
+            assert_eq!(pace.call(jan, now), Ok(()));
+        }
+        assert_eq!(pace.call(jan, now + PERIOD / 2), Err(Refusal::Busy));
+        assert_eq!(pace.call(jan, now + PERIOD), Ok(()));
         pace.quiet_until = Some(now + PERIOD * 3);
-        assert_eq!(pace.call(now + PERIOD * 2), Err(Refusal::Busy));
-        assert_eq!(pace.call(now + PERIOD * 3), Ok(()));
+        assert_eq!(pace.call(eva, now + PERIOD * 2), Err(Refusal::Busy));
+        assert_eq!(pace.call(eva, now + PERIOD * 3), Ok(()));
     }
 }

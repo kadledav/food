@@ -62,7 +62,9 @@ pub(super) fn still_valid(
     proposals.retain(|proposal| {
         let place = proposal.position;
         let pair = old.get(place).zip(new.get(place));
-        pair.is_some_and(|(old, new)| old.name == new.name && new.is_same_food_as(old))
+        pair.is_some_and(|(old, new)| {
+            (&old.name, old.unit) == (&new.name, new.unit) && new.is_same_food_as(old)
+        })
     });
     proposals
 }
@@ -200,5 +202,40 @@ impl Store {
                 Ok(row.get::<_, Json<_>>(0)?.0)
             })
             .optional()?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_proposal_keeps_the_unit_and_goes_with_it() {
+        let values = Values {
+            kcal: 40.0,
+            carbs: 10.0,
+            ..Values::default()
+        };
+        let item = |unit| {
+            let item = Item::checked("limonáda", 200.0, &values.of_grams(200.0));
+            Item {
+                unit,
+                ..item.expect("an item")
+            }
+        };
+        let proposal = Proposal {
+            position: 0,
+            source: Source::Food,
+            name: "Limonáda".to_owned(),
+            per_100: values,
+        };
+        let [g, ml] = [Unit::G, Unit::Ml].map(item);
+        let better = proposal.item(std::slice::from_ref(&ml)).expect("an item");
+        assert_eq!((better.unit, better.grams), (Unit::Ml, 200.0));
+        let valid = |old: &Item, new: &Item| {
+            let (old, new) = (std::slice::from_ref(old), std::slice::from_ref(new));
+            still_valid(vec![proposal.clone()], old, new).len()
+        };
+        assert_eq!((valid(&ml, &ml), valid(&g, &ml)), (1, 0));
     }
 }

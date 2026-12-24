@@ -208,7 +208,7 @@ arrive and no id is known.
   `meal` (its own fat against the limit of a meal, or two thirds of it) or `meal_so_far` (it is
   so bad only together with what was eaten before; the sentence then says the sum: "S tím, co
   už bylo k obědu, asi 19 g tuku, limit na jídlo je 15 g."), `flags`, `unknown_flags`,
-  `day` (over what was left of the day).
+  `day` (over what was left of the day), `doubt` (only for a [barcode](#barcodes): some value is doubtful).
 - `verdict.portion`: how much of it fits by the upper estimate both what was left of the limit
   of the meal and what was left of the day. `null`: all of it. Else one of the numbers `0.75`,
   `0.67`, `0.5`, `0.33`, `0.25`, or `0` when not even a quarter fits. The server counts
@@ -502,41 +502,53 @@ After `not_found`, `unavailable`, `busy` and `disabled` offer two ways, both rem
   `POST /entries/{id}/label` with `save: true` and the `code`.
 
 **Order.** Own foods first, then what the server got from Open Food Facts before, then Open Food Facts,
-once for each product. After 30 days a scan asks again; when that fails, the older values stay and
-`fetched` says how old they are. The answer may take up to 15 seconds then, usually about one: show that
-it is looking. Only the digits are sent there, only by the server, nothing about the user.
+once for each product. A code that they do not know is not asked about again for 10 minutes. After 30
+days a scan asks again; when that fails or takes over 2 seconds, the older values stay and `fetched` says how
+old they are. A new product may take up to 15 seconds, usually about one: show that it is looking. All users
+have 10 questions a minute together and each at most 6 of them, then it is `busy`. Only the digits are
+sent there, only by the server, nothing about the user. What was found is kept for all users of the server
+without a name: who scans the same can tell from `fetched` or the speed that somebody scanned it before.
 
 **`product`**
 
 - `source`: `own_food` (then `food` is the whole `Food`, to be changed by `PUT /foods/{id}`) or
   `open_food_facts` (then `credit` must be on the page: its `name` as a link to `url`, and `licence` linked
   to `licence_url`). The other one of the two is `null`.
-- `per_100`: in 100 of `unit`. **`null` is unknown, not zero.** `missing`: which of `kcal`, `protein`,
-  `carbs` and `fat` are unknown. With any of them there is nothing to compute with: `item`, `verdict`,
+- `per_100`: in 100 of `unit`. `fat_high` is more than `fat` when the fat is doubted: then say both ("0 g,
+  možná až 3,2 g"), never only `fat`. It is written into the entry as with an estimate, so the doubt also
+  counts in the day, in copies, suggestions and the export. **`null` is unknown, not zero.**
+  `missing`: which of `kcal`, `protein`, `carbs` and `fat` are unknown. With any of them there is nothing to compute with: `item`, `verdict`,
   `after` and `most` are `null` and writing it by its code is `422`. Offer "Doplnit podle obalu": a form
   filled with what is known, saved by `POST /foods` with the code. An unknown `fiber` counts as 0, as
   everywhere. `saturated_fat`, `sugars` and `salt` are only to be shown, entries do not have them.
 - `serving` and `package`: in `unit`, `null` when unknown or in the other unit.
 - `flags`, by which the `verdict` is, and `flags_from`, who said them:
   - `own_food`: the user, in the own food; these win.
-  - `last`: the user, the last time: the flags of the latest entry with a known list and nothing but this
-    code in it. Show them as chosen ("jako minule") and let them be changed. An empty list is an answer too.
+  - `last`: the user, the last time: the flags of the latest entry with nothing but this code in it, where
+    the user said them (sent as `flags`; what followed from something else or was guessed by the model
+    does not count). Show them as chosen ("jako minule") and let them be changed. An empty list is an answer too.
   - `null`, and `flags` are `null` as well: nobody. Open Food Facts does not know them, so the best verdict
     is `careful`. Ask "Je v tom něco z tohohle?" and send the answer as `flags` of the entry, `[]` for
     "Nic z toho": the next scan has them.
   - `asked`: the parameter. So after a tap on "Nic z toho" ask again with `flags=` to show the right verdict.
 - `doubts`: `[{code, message}]`, why the values may be wrong. Show the sentences and say "Zkontroluj to
-  podle obalu", with the same form as above. Never for own foods.
+  podle obalu", with the same form as above. Never for own foods. With any of them the `verdict` is at best
+  `careful`, with the cause `doubt`.
 
 | Doubt | Meaning |
 |---|---|
 | `impossible` | a value that cannot be was thrown away, it is `null` now |
 | `kj_as_kcal` | the energy was given in kJ as if it were kcal, it is converted |
-| `energy` | the energy does not fit the nutrients (also right with alcohol or sweeteners) |
-| `parts` | more saturated fat than fat, or more sugars than carbohydrates |
-| `per_serving` | a serving and 100 g have the same values, one of them is wrong |
-| `prepared` | the values are of the food as prepared, not as sold |
-| `empty` | all is zero, perhaps nobody filled it in |
+| `more_energy` | more energy than the nutrients have; `fat_high` is the fat that would explain it |
+| `energy` | less energy than the nutrients have (also right with sweeteners) |
+| `saturated_fat` | more saturated fat than fat: the fat is wrong, it is `null` now |
+| `parts` | more sugars than carbohydrates |
+| `per_serving` | a serving and 100 g have the same values; `fat_high` is the fat if they are of the serving |
+| `prepared` | the values are of the food as prepared, not as sold; `fat_high` is the fat of the food without any water, and `most` is always `null` |
+| `empty` | all is zero, nobody filled it in: all is `null` now (water: save it as an own food) |
+| `not_per_100` | the values are not said to be of 100 g or 100 ml: all is `null` now |
+| `approximate` | a value is only "about"; `fat_high` has what labels may be wrong by when it is the fat |
+| `fat_fell` | the fat was higher when it was asked for the last time; that is `fat_high` now |
 
 **`amount`** is what to offer first, `from` says why: `last` (what this user had the last time with this
 code), `serving` (of the package), `package` (all of it, when it is at most 250 g or 500 ml), `usual`
@@ -546,14 +558,21 @@ code), `serving` (of the package), `package` (all of it, when it is at most 250 
   what was eaten before; `diet` and `energy` too, they are there with every state.
 - `most`: the largest whole amount that fits both what is left of the limit of the meal and what is left
   of the day ("vejde se nejvýš 180 g"). `0`: not even one gram. `null`: there is no such limit (diet off,
-  no fat, more than 5 kg) or the fat is not known. It is only about fat, flags do not change it. Of that amount `verdict.portion` is `null`.
+  no fat, more than 5 kg), or nobody can tell (the fat is not known, or the doubt `prepared`). It is
+  computed from `fat_high`, only about fat, flags do not change it.
+  Of that amount `verdict.portion` is `null`.
 
 **Writing it down** is a usual entry: `POST /entries` with `{key, date?, time?, meal?, flags?, items:
-[{code, grams}]}`. So everything that holds for entries holds: repeating with the same `key`, undo by key,
+[{code, grams, source?}]}`. So everything that holds for entries holds: repeating with the same `key`, undo by key,
 copies, own meals, `/recent`. The code can also be one of more items or be added by `PUT`. The entry has
 its own copy of the values. Own foods win here too. Without `flags` the entry gets those that the scan
-shows; send `flags` when the user changed them, that is what the next scan has. Nobody outside is asked: `422` for a code that
-the server does not know, so scan it first.
+shows; send `flags` when the user said or changed them, that is what the next scan has. Nobody outside is
+asked: `422` for a code that the server does not know, so scan it first.
+
+Send the `source` of the scanned `product`. When the code stands for something else by now (an own food
+was made or deleted meanwhile), nothing is written: `409` with `code: "other_product"` and `item`, what would be
+written now. Show it and ask; repeat with the same `key` and `item.source`. Without `source` it is
+written as it is now.
 
 **Correcting a product**: `POST /foods` with the right values and the code. From then on the scan finds
 the own food; entries stay as they were. Deleting that food brings Open Food Facts back.
@@ -718,9 +737,9 @@ averages as incomplete.
 `GET /summary`, with `?date=` as of an earlier day. Always from Monday to Sunday:
 
 ```json
-{ "from": "2026-02-23", "to": "2026-03-01", "written": 7, "complete": 6, "enough": true,
+{ "from": "2026-02-23", "to": "2026-03-01", "written": 7, "complete": 6, "enough": true, "low": 0, "too_little": false,
   "fat": { "limit": 50, "days": 4, "average": 47.5 },
-  "energy": { "target": 1800, "days": 5, "low": 0, "too_little": false, "average": 1790 },
+  "energy": { "target": 1800, "days": 5, "average": 1790 },
   "weight": { "trend": 64.9, "per_week": -0.3 },
   "fat_sources": [{ "title": "Smažený sýr", "fat": 31, "fat_high": 38, "count": 1,
                     "entry": { "id": 31, "date": "2026-02-26" } }],
@@ -735,7 +754,9 @@ averages as incomplete.
 - `fat` is the upper estimate against the limit of a day with the diet, else the likely fat
   against the target. `average` is of the complete days. Both parts are `null` without a complete
   day or without anything to compare with.
-- `energy.too_little`: whether to tell the user to eat more. `true` with `low` of 3 or more, in a row
+- `low`: complete days under `low_under`, `too_little`: whether to tell the user to eat more. Both
+  come also without a target, when `energy` is `null`. While either says something, praise nothing,
+  not the fat either. `too_little` is `true` with `low` of 3 or more, in a row
   or not, and when the notice about too little food (`low_days` of the last 7 days) held on a day of
   the week. That one also counts days that are not complete or are before the week, so `low` may be
   0 to 2 then: do not say the number under 3. `GET /energy` never proposes less while it is `true`.
@@ -743,6 +764,7 @@ averages as incomplete.
     dopřej víc, jídla má být dost."
   - `false` and `low` 1 or 2: no advice, only "2 dny mají zapsaného hodně málo jídla, možná se něco
     nezapsalo."
+  - When `low_days` of the last 7 days stands next to it, give the advice to eat more only once.
 - `enough`: at least 3 complete days. Without them say that there is little to tell; `change`
   and `swap` are `null` then.
 - `weight`: the trend on the last weighing of the week, `null` without one; `per_week` as in the
@@ -923,7 +945,7 @@ barcodes it is found by, at most 20; sent, they replace all it had. A code is ch
 ```json
 { "points": [{ "date": "2026-03-01", "kg": 65.4, "trend": 64.91 }],
   "now": { "trend": 64.91, "per_week": -0.31 },
-  "goal": { "kg": 60, "estimate": { "from": "2026-05-24", "to": "2026-08-10" }, "reason": null } }
+  "goal": { "kg": 60, "estimate": { "from": "2026-05-24", "to": "2026-08-10" }, "earliest": null, "reason": null } }
 ```
 
 - `points`: the days of the period with a weight. `trend` is the smoothed weight: a line
@@ -944,14 +966,15 @@ barcodes it is found by, at most 20; sent, they replace all it had. A code is ch
 | `few_data` | at least 6 weights are needed in the last 56 days, the first and the last at least 42 days apart |
 | `other_way` | the trend goes away from it or stands still |
 | `unclear` | it goes there, but so unevenly that it may as well stand still |
-| `too_far` | later than in two years |
+| `not_before` | the likely day is within two years, but it may be later: only the near end is known, it is in `earliest` (else `null`). `message`: "Na 63 kg to při stejném tempu vychází nejdřív asi na duben 2027, přesněji to zatím nejde říct." |
+| `too_far` | at the likely pace later than in two years |
 
 ### Energy by what really happens
 
 After some weeks the diary and the weight tell how much the user really needs. `GET /energy`:
 
 ```json
-{ "proposal": { "kcal": 1740, "present": 1610, "need": 2010, "eaten": 1650, "per_week": -0.33, "wanted": 1740, "bound": null },
+{ "proposal": { "kcal": 1740, "present": 1610, "need": 2010, "eaten": 1650, "per_week": -0.33, "wanted": 1740, "bound": null, "still": false },
   "reason": null,
   "data": { "days": 54, "complete": 45, "weights": 15, "needed": { "days": 21, "complete": 14, "weights": 6 } } }
 ```
@@ -970,6 +993,10 @@ After some weeks the diary and the weight tell how much the user really needs. `
     `underweight`, `under_healthy`, `minor`: as in `target.bounds`.
   - `too_little`: less would be too near to `low_under`. `wanted` is never under it either: "Níž cíl
     nejde, bylo by to málo."
+  - `still`: `true` when the user wants to lose, `bound` is the lowest target that there is (`floor`,
+    `resting`, `too_little`) and `kcal` is less than 150 under the `need`. Then do not say that
+    losing is slower: "Při současném pohybu se váha nejspíš skoro nezmění, pomůže spíš víc pohybu
+    než míň jídla."
   Never call `kcal` what keeps the weight; that is only `need`. Without `step` `wanted` = `kcal`.
 - It comes only on a clear signal, so for most people never or a few times a year.
 - Less than now is never proposed
@@ -981,7 +1008,7 @@ After some weeks the diary and the weight tell how much the user really needs. `
     a small need. Less must come out also without them, and then the numbers are without them,
   - when the `need` would be under `floor` or `resting`: nobody lives on so little, something is
     not written,
-  - when `energy.too_little` of the summary of the last finished week is `true`,
+  - when `too_little` of the summary of the last finished week is `true`,
   - near `low_under`: under 1.15 times as much, in whole tens. Food differs from day to day, so who
     kept to a target just above it would soon read that they eat too little. The step is smaller
     then, or there is none.
@@ -1007,6 +1034,7 @@ After some weeks the diary and the weight tell how much the user really needs. `
 | `not_sure` | the target may be right or not, nobody can tell yet: never say that it fits. `days`: for so many more days of writing and weighing the answer gets surer (up to 8 weeks), missing when it is about as sure as it can be. No promise that it will be clear then |
 | `unclear` | not even 8 weeks help, the weight jumps too much |
 | `fits` | the right target is within about 250 kcal of the present one, also with the likely error |
+| `lowest` | the user wants to lose, but the target cannot go lower (`floor`, `resting`, `too_little`): it is near the need, so the weight hardly changes, or the diary asks for less. Never say that it fits. Show the `message`, also on the page of the goal instead of "Hubnutí proto půjde pomaleji", see below |
 | `not_less` | there is no proposal, for a reason above; show only the message |
 | `waiting` | one was refused or accepted in the last 21 days; `until` in `reason` has the day |
 
@@ -1014,9 +1042,19 @@ For `not_sure` say: "Zatím to nejde říct jistě. Čím déle budeš zapisovat
 odpověď bude, nejlepší po osmi týdnech, tedy asi za 14 dní." Without `days` only: "Zatím to nejde říct
 jistě."
 
-`over` = `{eaten, target}` comes with `not_sure`, `unclear` and `fits` when the average of the counted
+`message` of `lowest` is one of these; the advice on movement is missing near the lowest healthy weight:
+
+- "Níž už cíl jít nemůže, jídla by bylo málo. Při současném pohybu se váha nejspíš skoro nezmění,
+  pomůže spíš víc pohybu než míň jídla. Zkontroluj i velikost porcí v zápisech." The target is less than 150 kcal under the need.
+- "Níž už cíl jít nemůže, jídla by bylo málo. Hubnutí proto půjde pomaleji, pomůže spíš víc pohybu
+  než míň jídla. Zkontroluj i velikost porcí v zápisech." It is more, but the diary clearly asks
+  for less. Who writes every portion too small looks the same as one with a small need.
+- "Buď v zápisech něco chybí, nebo už cíl níž jít nemůže a pomůže spíš víc pohybu než míň jídla."
+  The need may look small only because of days under `low_under`.
+
+`over` = `{eaten, target}` comes with `not_sure`, `unclear`, `fits` and `lowest` when the average of the counted
 days is more than 5 % over the present target; missing otherwise, and when the notice about too little
-food held in that time or `energy.too_little` of the last summary is `true`. It is only what is written, no fault: "Podle zápisů jíš v průměru 2 200 kcal
+food held in that time or `too_little` of the last summary is `true`. It is only what is written, no fault: "Podle zápisů jíš v průměru 2 200 kcal
 na den, cíl je 1 610."
 
 | Request | Body | Answer |

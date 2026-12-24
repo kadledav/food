@@ -2,7 +2,7 @@
 // after the fat, and more than the target is never a fault.
 
 import { h } from './dom.js';
-import { kcal } from './format.js';
+import { kcal, outOf } from './format.js';
 import { isLosing } from './person.js';
 
 /** What is left of the target, or how much is over it. `bound` as with the fat. */
@@ -18,7 +18,7 @@ export const watched = (day) => (isLosing() ? day?.energy ?? null : null);
 export function energyLine(energy, when) {
   const { over, text, bound } = balance(energy);
   if (over) return h('p', { class: 'left-energy' }, `Energie ${bound}o `, h('strong', {}, text), ' nad cíl');
-  return h('p', { class: 'left-energy' }, `${when.past ? 'Zbývalo' : 'Zbývá'} ${bound}`, h('strong', {}, text), ` z ${kcal(energy.target).replace(/\D+$/, '')}`);
+  return h('p', { class: 'left-energy' }, `${when.past ? 'Zbývalo' : 'Zbývá'} ${bound}`, h('strong', {}, text), ` ${outOf(kcal(energy.target).replace(/\D+$/, ''))}`);
 }
 
 /** What a meal means for the energy, in one sentence; `energy` is of the day with it. */

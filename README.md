@@ -181,7 +181,7 @@ jídle se neposílají nikdy.
 
 Neznámý čárový kód hledá server v databázi [Open Food Facts](https://openfoodfacts.org).
 Pošle jen číslice kódu a jméno s verzí aplikace, nic o člověku ani o deníku, a nic
-tam nenahrává. Ptá se nejvýš desetkrát za minutu a jen po načtení kódu, nalezený
+tam nenahrává. Ptá se nejvýš desetkrát za minutu (jeden člověk šestkrát) a jen po načtení kódu, nalezený
 výrobek si pamatuje a obnoví ho nejdřív za 30 dní. Kódy, které tiskne obchod na
 vážené zboží, nehledá. Data tvoří dobrovolníci a bývají neúplná nebo chybná, zjevné
 nesmysly aplikace označí a chybějící hodnotu nebere jako nulu.

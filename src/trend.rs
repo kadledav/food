@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::error::AppError;
 use crate::store::{Store, Weight};
 use crate::target::{FADE_KG, Goal};
-use crate::text::decimal;
+use crate::text::{decimal, month_and_year};
 
 /// Which weights a line goes through and when they are enough to tell where
 /// it goes. Weighing once a week is enough for both.
@@ -95,7 +95,10 @@ pub struct Now {
 #[derive(Debug, PartialEq, Serialize)]
 struct Way {
     kg: f64,
+    /// Whole or none: pages of 0.3.0 rely on both ends.
     estimate: Option<Estimate>,
+    /// The near end when nobody can tell the far one.
+    earliest: Option<Date>,
     /// Why there is no estimate.
     reason: Option<Reason>,
 }
@@ -109,7 +112,7 @@ struct Estimate {
 #[derive(Debug, PartialEq, Serialize)]
 struct Reason {
     code: Code,
-    message: &'static str,
+    message: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -119,12 +122,23 @@ enum Code {
     FewData,
     OtherWay,
     Unclear,
+    /// It may be later than anybody can tell, though the likely day is not.
+    NotBefore(#[serde(skip)] Date),
     TooFar,
 }
 
 impl Code {
-    fn message(self) -> &'static str {
-        match self {
+    /// About the way to `kg`.
+    fn message(self, kg: f64) -> String {
+        let message = match self {
+            Self::NotBefore(day) => {
+                return format!(
+                    "Na {} kg to při stejném tempu vychází nejdřív asi na {}, přesněji to zatím \
+                     nejde říct.",
+                    decimal(kg),
+                    month_and_year(day)
+                );
+            }
             Self::Reached => "Na cílové váze už jsi.",
             Self::FewData => {
                 "Na odhad je potřeba aspoň 6 vážení za posledních 8 týdnů a mezi prvním \
@@ -137,7 +151,8 @@ impl Code {
             Self::TooFar => {
                 "Tímhle tempem by to trvalo déle než dva roky, tak daleko odhad nesahá."
             }
-        }
+        };
+        message.to_owned()
     }
 }
 
@@ -225,14 +240,17 @@ impl Line {
         if slowest <= 0.0 {
             return Err(Code::Unclear);
         }
-        // The last kilogram takes longer, see `FADE_KG`.
-        let latest = ((way.abs() + FADE_KG) / slowest).ceil();
-        if latest > MAX_DAYS {
+        if way.abs() / speed > MAX_DAYS {
             return Err(Code::TooFar);
         }
+        // The last kilogram takes longer, see `FADE_KG`.
+        let latest = ((way.abs() + FADE_KG) / slowest).ceil();
         let earliest = (way.abs() / (speed + error)).floor();
         // Both are whole numbers from 0 to `MAX_DAYS`.
         let after = |days: f64| day.saturating_add((days as i32).days());
+        if latest > MAX_DAYS {
+            return Err(Code::NotBefore(after(earliest)));
+        }
         Ok(Estimate {
             from: after(earliest),
             to: after(latest),
@@ -349,17 +367,26 @@ pub fn trend(
             Some((day, now, ahead)) => ahead.reaches(now.kg, kg, profile.goal, day),
             None => Err(Code::FewData),
         };
+        // The last weight may be some days old.
+        let estimate = estimate.map(|Estimate { from, to }| Estimate {
+            from: from.max(today),
+            to: to.max(today),
+        });
+        let estimate = estimate.map_err(|code| match code {
+            Code::NotBefore(day) => Code::NotBefore(day.max(today)),
+            code => code,
+        });
         Way {
             kg,
+            earliest: match estimate {
+                Err(Code::NotBefore(day)) => Some(day),
+                _ => None,
+            },
             reason: estimate.as_ref().err().map(|code| Reason {
                 code: *code,
-                message: code.message(),
+                message: code.message(kg),
             }),
-            // The last weight may be some days old.
-            estimate: estimate.ok().map(|Estimate { from, to }| Estimate {
-                from: from.max(today),
-                to: to.max(today),
-            }),
+            estimate: estimate.ok(),
         }
     });
     Ok(Trend {
@@ -461,7 +488,7 @@ mod tests {
         );
 
         assert_eq!(reach(&line, line.kg - 0.1), Err(Code::Reached));
-        assert_eq!(reach(&line, 30.0), Err(Code::TooFar));
+        assert_eq!(reach(&line, 20.0), Err(Code::TooFar));
         let to = |kg, goal| line.reaches(line.kg, kg, goal, START);
         assert_eq!(to(85.0, Some(Goal::Gain)), Err(Code::OtherWay));
         assert_eq!(to(line.kg - 0.4, None), Err(Code::Reached));
@@ -473,6 +500,33 @@ mod tests {
         for few in [&long[..42], &long[..3], &long[20..]] {
             assert_eq!(reach(&ahead(few), 70.0), Err(Code::FewData));
         }
+    }
+
+    #[test]
+    fn it_is_too_far_only_when_the_likely_day_is() {
+        // Loses 0.2 kg a week with 4.5 kg to go: about 22 weeks.
+        let line = |a_week: f64, error: f64| Line {
+            kg: 70.0,
+            per_day: -a_week / 7.0,
+            error: error / 7.0 / ERRORS,
+            enough: true,
+            span_days: 55.0,
+        };
+        let reach = |line: Line, kg: f64| line.reaches(70.0, 70.0 - kg, Some(Goal::Lose), START);
+        assert!(reach(line(0.2, 0.1), 4.5).is_ok());
+        // The slowest pace is 0.03 kg a week.
+        let day = START + 85.days();
+        assert_eq!(reach(line(0.2, 0.17), 4.5), Err(Code::NotBefore(day)));
+        assert_eq!(
+            Code::NotBefore(day).message(65.5),
+            "Na 65,5 kg to při stejném tempu vychází nejdřív asi na květen 2026, přesněji to \
+             zatím nejde říct."
+        );
+        // It may as well not lose at all.
+        assert_eq!(reach(line(0.2, 0.2), 4.5), Err(Code::Unclear));
+        // 21 kg are 105 weeks, 20 kg are 100.
+        assert_eq!(reach(line(0.2, 0.01), 21.0), Err(Code::TooFar));
+        assert_ne!(reach(line(0.2, 0.01), 20.0), Err(Code::TooFar));
     }
 
     /// The same numbers in every run, evenly between 0 and 1.

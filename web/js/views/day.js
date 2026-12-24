@@ -7,7 +7,7 @@ import { energyLine, watched } from '../energy.js';
 import { scanName, scans } from '../scans.js';
 import { announce, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
-import { brief, addDays, clock, dayName, dayOfMonth, grams, gramsOf, kcal, kilograms, longDay, mealName, momentOf, now, plural, shortDay, shortWeekday } from '../format.js';
+import { brief, addDays, clock, dayName, dayOfMonth, grams, gramsOf, kcal, kilograms, longDay, mealName, momentOf, now, outOf, plural, shortDay, shortWeekday } from '../format.js';
 import { askPortion, balance, butter, fatRange, questionTitle, status, thumbnail, title } from '../parts.js';
 import { isLosing, meetPerson } from '../person.js';
 import { portionName } from '../portion.js';
@@ -250,7 +250,7 @@ const energyLeft = (energy, totals, when) => h('div', { class: 'left' },
 function values({ totals, target, diet }, energy) {
   const one = (label, name, write) => h('div', {},
     h('dt', {}, label),
-    h('dd', {}, write(totals[name]), target && h('small', {}, `z ${write(target[name])}`)));
+    h('dd', {}, write(totals[name]), target && h('small', {}, outOf(write(target[name])))));
   return h('dl', { class: 'values' },
     energy && one('Energie', 'kcal', kcal),
     !diet && one('Tuky', 'fat', grams),

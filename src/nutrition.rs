@@ -17,6 +17,8 @@ pub const MAX_NAME_CHARS: usize = 100;
 pub const MAX_GRAMS: f64 = 5000.0;
 /// Pure fat has 9 kcal/g; a little more allows for rounding.
 const MAX_KCAL_PER_GRAM: f64 = 9.5;
+/// Values of less than this are rounded too much to tell what food it was.
+const TELLING_GRAMS: f64 = 20.0;
 /// Rounding of values on a label.
 const ROUNDING_GRAMS: f64 = 1.0;
 
@@ -207,17 +209,46 @@ impl Item {
         })
     }
 
-    /// The unit that an item of this name has among `items`.
-    pub fn unit_among(items: &[Self], name: &str) -> Unit {
-        let named = items.iter().find(|item| item.name == name);
-        named.map_or(Unit::G, |item| item.unit)
+    /// Which unit each of `new` items had when it was one of `old` ones, for
+    /// those that come without a unit. `None` for one that was not there.
+    /// Renamed items count as well.
+    pub fn units_among(old: &[Self], new: &[(&Self, Option<Unit>)]) -> Vec<Option<Unit>> {
+        type Rule = fn(&Item, &Item, bool) -> bool;
+        // From the surest one; every old item is one new item at most.
+        let rules: [Rule; 6] = [
+            |new, old, _| new.code.is_some() && new.code == old.code,
+            |new, old, same_place| same_place && new.name == old.name,
+            |new, old, _| new.name == old.name && new.is_same_food_as(old),
+            |new, old, _| new.name == old.name,
+            |new, old, _| new.is_same_food_as(old),
+            |new, old, same_place| same_place && new.grams == old.grams,
+        ];
+        let mut units = vec![None; new.len()];
+        let mut left: Vec<_> = old.iter().enumerate().collect();
+        for rule in rules {
+            for (at, (item, said)) in new.iter().enumerate() {
+                if units[at].is_some() {
+                    continue;
+                }
+                let found = left.iter().position(|(place, old)| {
+                    said.is_none_or(|unit| unit == old.unit) && rule(item, old, *place == at)
+                });
+                units[at] = found.map(|found| left.remove(found).1.unit);
+            }
+        }
+        // One of two that were one before.
+        for (unit, (item, _)) in units.iter_mut().zip(new) {
+            let named = || old.iter().find(|old| old.name == item.name);
+            *unit = unit.or_else(|| named().map(|old| old.unit));
+        }
+        units
     }
 
     /// Without a source takes over the one of the same food in `old`.
     pub fn inherit_source(&mut self, old: &[Self]) {
-        let same = old.iter().find(|old| {
-            old.name == self.name && old.unit == self.unit && self.is_same_food_as(old)
-        });
+        let same = old
+            .iter()
+            .find(|old| old.name == self.name && old.unit == self.unit && self.is_surely_as(old));
         if let Some(same) = same.filter(|_| self.source.is_none()) {
             (self.source, self.code) = (same.source, same.code.clone());
         }
@@ -240,6 +271,13 @@ impl Item {
         let grams = self.values.grams().into_iter().zip(other.values.grams());
         near(self.values.kcal, other.values.kcal, 1.0)
             && grams.into_iter().all(|(a, b)| near(a, b, 0.1))
+    }
+
+    /// The same when `other` is what the values must be from: a crumb of it
+    /// has no fat either way.
+    pub fn is_surely_as(&self, other: &Self) -> bool {
+        let tells = other.grams >= TELLING_GRAMS || self.grams <= other.grams;
+        tells && self.is_same_food_as(other)
     }
 
     /// The same food, `portion` times as much of it.
@@ -401,5 +439,74 @@ mod tests {
         let per_100 = Values::checked(&raw(200.0, 10.0, 20.0, 5.0), 100.0).expect("values");
         let portion = Values::checked(&per_100.of_grams(250.0), 250.0).expect("values");
         assert_eq!((portion.kcal, portion.fat), (500.0, 12.5));
+    }
+
+    #[test]
+    fn a_crumb_does_not_tell_what_food_it_was() {
+        let item = |grams: f64, fat: f64| {
+            let values = raw(grams * 3.3, grams * 0.15, 0.0, fat);
+            Item::checked("klobása", grams, &values).expect("an item")
+        };
+        let (crumb, sausage) = (item(0.5, 0.2), item(200.0, 60.0));
+        assert!(!sausage.is_surely_as(&crumb));
+        assert!(!item(200.0, 0.0).is_surely_as(&crumb));
+        assert!(crumb.is_surely_as(&sausage), "a crumb of it");
+        assert!(item(100.0, 30.0).is_surely_as(&item(20.0, 6.0)));
+        assert!(!item(5000.0, 1400.0).is_surely_as(&item(20.0, 6.0)));
+    }
+
+    #[test]
+    fn units_stay_with_their_items() {
+        let item = |name: &str, grams: f64, kcal: f64| {
+            Item::checked(name, grams, &raw(kcal, 0.0, 0.0, 0.0)).expect("an item")
+        };
+        let ml = |item: Item| Item {
+            unit: Unit::Ml,
+            ..item
+        };
+        let old = [
+            item("mléko", 200.0, 100.0),
+            ml(item("mléko", 200.0, 90.0)),
+            ml(item("smetana", 50.0, 103.0)),
+        ];
+        let units = |new: &[Item]| {
+            let new: Vec<_> = new.iter().map(|item| (item, None)).collect();
+            Item::units_among(&old, &new)
+        };
+        let [milk, drink, cream] = old.clone().map(|item| Item {
+            unit: Unit::G,
+            ..item
+        });
+        let (g, millilitres) = (Some(Unit::G), Some(Unit::Ml));
+        let as_it_was = [milk.clone(), drink.clone(), cream.clone()];
+        assert_eq!(units(&as_it_was), [g, millilitres, millilitres]);
+        // In another order, the values tell which milk it is.
+        let turned = [cream.clone(), drink.clone(), milk.clone()];
+        assert_eq!(units(&turned), [millilitres, millilitres, g]);
+        // Renamed, also with another amount or other values.
+        let renamed = [
+            milk.clone(),
+            drink.clone(),
+            item("smetana do kávy", 100.0, 206.0),
+        ];
+        assert_eq!(units(&renamed)[2], millilitres);
+        let renamed = [milk.clone(), drink.clone(), item("šlehačka", 50.0, 170.0)];
+        assert_eq!(units(&renamed)[2], millilitres);
+        // By its code wherever it is.
+        let code: Option<Barcode> = "4006381333931".parse().ok();
+        let with_code = |item: Item| Item {
+            code: code.clone(),
+            ..item
+        };
+        let coded = [milk.clone(), with_code(old[2].clone())];
+        let new = with_code(item("něco", 70.0, 1.0));
+        assert_eq!(Item::units_among(&coded, &[(&new, None)]), [millilitres]);
+        // Something new.
+        let new = [milk, drink, item("rohlík", 43.0, 125.0)];
+        assert_eq!(units(&new)[2], None);
+        // The place counts more than what the page says of another one.
+        let new = item("mléko", 200.0, 90.0);
+        let said = Item::units_among(&old, &[(&new, Some(Unit::Ml)), (&new, None)]);
+        assert_eq!(said[1], millilitres);
     }
 }

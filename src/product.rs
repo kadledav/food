@@ -14,6 +14,8 @@ pub struct Nutrients {
     pub protein: Option<f64>,
     pub carbs: Option<f64>,
     pub fat: Option<f64>,
+    /// How much it may be when the fat is doubted, else the same.
+    pub fat_high: Option<f64>,
     pub fiber: Option<f64>,
     pub saturated_fat: Option<f64>,
     pub sugars: Option<f64>,
@@ -26,11 +28,19 @@ pub struct Nutrients {
 pub enum Doubt {
     Impossible,
     KjAsKcal,
+    /// More than the nutrients have.
+    MoreEnergy,
+    /// Less than that.
     Energy,
+    SaturatedFat,
     Parts,
     PerServing,
     Prepared,
     Empty,
+    #[serde(rename = "not_per_100")]
+    NotPer100,
+    Approximate,
+    FatFell,
 }
 
 /// Values without which nothing can be computed.
@@ -55,8 +65,16 @@ pub struct Declared {
     pub kj: Option<f64>,
     pub serving: Option<f64>,
     pub package: Option<f64>,
-    /// The same values are given for a serving of another size.
-    pub same_in_serving: bool,
+    /// The size of a serving that has the same values as 100.
+    pub same_in_serving: Option<f64>,
+    /// Which 100 the values are of is not said, or it is something else.
+    pub not_per_100: bool,
+    /// The fat is only "about" this.
+    pub about_fat: bool,
+    /// So is another value.
+    pub about_others: bool,
+    /// Grams in 100: it has energy and is no nutrient of a label.
+    pub alcohol: Option<f64>,
     /// The values are of the food as it is prepared.
     pub prepared: bool,
 }
@@ -76,23 +94,44 @@ pub struct Product {
 }
 
 const KJ_IN_KCAL: f64 = 4.184;
+/// Kcal in a gram.
+const FAT_KCAL: f64 = 9.0;
+const ALCOHOL_KCAL: f64 = 7.0;
 /// Pure fat has 900 kcal.
 const MAX_KCAL: f64 = 950.0;
 /// Rounding on labels, in grams.
 const ROUNDING: f64 = 0.5;
+/// What nutrients may not explain besides rounding, in kcal: acids of sour
+/// food, and labels that take means of many batches.
+const ACIDS_KCAL: f64 = 3.0;
+const MEANS: f64 = 0.02;
+/// Fibre that nobody wrote down, of the carbohydrates and at most in grams.
+const SILENT_FIBER: f64 = 0.15;
+const MOST_SILENT_FIBER: f64 = 8.0;
 
 impl Doubt {
     pub fn message(self) -> &'static str {
         match self {
             Self::Impossible => "Některá hodnota nebyla možná, proto tu chybí.",
             Self::KjAsKcal => "Energie byla nejspíš v kJ místo v kcal, je přepočítaná.",
-            Self::Energy => {
-                "Energie nesedí k živinám. U alkoholu a sladidel to tak být může, jinak je něco špatně."
+            Self::MoreEnergy => {
+                "Energie je na uvedené živiny moc, tuku může být víc. Jen u alkoholu to tak být může."
             }
-            Self::Parts => "Nasycených tuků nebo cukrů je víc než všech tuků nebo sacharidů.",
+            Self::Energy => {
+                "Energie je na uvedené živiny málo. U sladidel to tak být může, jinak je něco špatně."
+            }
+            Self::SaturatedFat => "Nasycených tuků je víc než všech tuků, proto tu tuk chybí.",
+            Self::Parts => "Cukrů je víc než všech sacharidů.",
             Self::PerServing => "Porce i 100 g mají stejné hodnoty, jedno z toho je špatně.",
-            Self::Prepared => "Hodnoty jsou pro připravené jídlo, ne pro to, co je v obalu.",
-            Self::Empty => "Všechny hodnoty jsou nulové, možná je nikdo nevyplnil.",
+            Self::Prepared => {
+                "Hodnoty jsou pro připravené jídlo. To, co je v obalu, může mít tuku mnohem víc."
+            }
+            Self::Empty => {
+                "Všechny hodnoty byly nulové, nejspíš je nikdo nevyplnil, proto tu chybí."
+            }
+            Self::NotPer100 => "Hodnoty nejspíš nejsou na 100 g ani 100 ml, proto tu chybí.",
+            Self::Approximate => "Některá hodnota je jen přibližná.",
+            Self::FatFell => "Dřív tu bylo tuku víc, možná ho někdo opsal špatně.",
         }
     }
 }
@@ -108,11 +147,66 @@ impl Needed {
     }
 }
 
+/// How much more than the number on a label there may be, by the usual way of
+/// rounding: to a tenth, from ten to a gram, and up to half a gram is nothing.
+fn rounded_off(grams: f64) -> f64 {
+    let whole = grams.fract() == 0.0;
+    if grams == 0.0 || (grams >= 10.0 && whole) {
+        0.5
+    } else {
+        0.05
+    }
+}
+
+/// How much more fat than it says a label may have by the rules of the EU.
+fn tolerated(fat: f64) -> f64 {
+    match fat {
+        ..10.0 => 1.5,
+        10.0..40.0 => fat * 0.2,
+        _ => 8.0,
+    }
+}
+
 impl Nutrients {
     /// Energy that the nutrients have, when all are known.
     fn energy(&self) -> Option<f64> {
-        let certain = self.protein? * 4.0 + self.carbs? * 4.0 + self.fat? * 9.0;
+        let certain = self.protein? * 4.0 + self.carbs? * 4.0 + self.fat? * FAT_KCAL;
         Some(certain + self.fiber.unwrap_or(0.0) * 2.0)
+    }
+
+    /// The energy that not even rounding explains, with the energy that the
+    /// nutrients and `others` have. Fat has the most of it in a gram and
+    /// little is written easily, so it may be that.
+    fn unexplained(&self, others: f64) -> Option<f64> {
+        let (protein, carbs, fat) = (self.protein?, self.carbs?, self.fat?);
+        let fiber = self.fiber.map_or_else(
+            || (carbs * SILENT_FIBER).min(MOST_SILENT_FIBER),
+            rounded_off,
+        );
+        let off = (rounded_off(protein) + rounded_off(carbs)) * 4.0
+            + rounded_off(fat) * FAT_KCAL
+            + fiber * 2.0;
+        let kcal = self.kcal?;
+        let more = kcal - self.energy()? - others;
+        (more > off + ACIDS_KCAL + kcal * MEANS).then_some(more)
+    }
+
+    /// Was nothing filled in but zeros?
+    fn is_empty(&self) -> bool {
+        let needed = [self.kcal, self.protein, self.carbs, self.fat];
+        let more = [self.fiber, self.saturated_fat, self.sugars, self.salt];
+        needed.iter().all(|value| *value == Some(0.0))
+            && more.iter().flatten().all(|value| *value == 0.0)
+    }
+
+    /// There may be so much fat, if that is possible.
+    fn suspect_fat(&mut self, grams: f64) {
+        let others = [self.protein, self.carbs]
+            .into_iter()
+            .flatten()
+            .sum::<f64>();
+        let most = (100.0 - others).max(0.0);
+        self.fat_high = self.fat_high.map(|high| high.max(grams.min(most)));
     }
 
     /// Throws away what no food can have. Returns whether there was any.
@@ -153,6 +247,7 @@ impl Nutrients {
             protein: tenth(self.protein),
             carbs: tenth(self.carbs),
             fat: tenth(self.fat),
+            fat_high: tenth(self.fat_high),
             fiber: tenth(self.fiber),
             saturated_fat: tenth(self.saturated_fat),
             sugars: tenth(self.sugars),
@@ -162,13 +257,16 @@ impl Nutrients {
 }
 
 /// The energy in kcal, when it was given in kJ by mistake: the nutrients tell
-/// which of the two it is. Not in a drink, where alcohol has energy too.
+/// which of the two it is. Hardly in a drink, where alcohol has energy too.
 fn kj_as_kcal(declared: &Declared) -> Option<f64> {
     let kcal = declared.per_100.kcal?;
     let energy = declared.per_100.energy()?;
     let confirmed = |kj: f64| (kj / KJ_IN_KCAL - kcal).abs() <= kcal * 0.1;
-    let mistaken = declared.unit == Unit::G
-        && energy >= 40.0
+    let least = match declared.unit {
+        Unit::G => 40.0,
+        Unit::Ml => 100.0,
+    };
+    let mistaken = energy >= least
         && (3.4..=5.0).contains(&(kcal / energy))
         && !declared.kj.is_some_and(confirmed);
     mistaken.then_some(kcal / KJ_IN_KCAL)
@@ -177,6 +275,43 @@ fn kj_as_kcal(declared: &Declared) -> Option<f64> {
 fn is_over(part: Option<f64>, whole: Option<f64>) -> bool {
     part.zip(whole)
         .is_some_and(|(part, whole)| part > whole + ROUNDING)
+}
+
+/// Raises `fat_high` to what the fat may be, and says why.
+fn doubted_fat(per_100: &mut Nutrients, declared: &Declared) -> Vec<Doubt> {
+    let mut doubts = Vec::new();
+    let alcohol = declared.alcohol.unwrap_or(0.0) * ALCOHOL_KCAL;
+    if let Some((more, fat)) = per_100.unexplained(alcohol).zip(per_100.fat) {
+        per_100.suspect_fat(fat + more / FAT_KCAL);
+        doubts.push(Doubt::MoreEnergy);
+    }
+    if declared.about_fat || declared.about_others {
+        if let Some(fat) = per_100.fat.filter(|_| declared.about_fat) {
+            per_100.suspect_fat(fat + tolerated(fat));
+        }
+        doubts.push(Doubt::Approximate);
+    }
+    if let Some(serving) = declared.same_in_serving {
+        let known = [per_100.protein, per_100.carbs, per_100.fat];
+        let all: f64 = known.into_iter().flatten().sum();
+        // They cannot be of the serving when 100 would weigh more than that.
+        if let Some(fat) = per_100.fat.filter(|_| all <= serving) {
+            per_100.suspect_fat(fat * 100.0 / serving);
+        }
+        doubts.push(Doubt::PerServing);
+    }
+    if declared.prepared {
+        // Nobody knows how much water was added. What is in the package has
+        // at most as much fat as the dry matter of the prepared food.
+        let others = [per_100.protein, per_100.carbs, per_100.fiber];
+        let others: f64 = others.into_iter().flatten().sum();
+        if let Some(fat) = per_100.fat_high {
+            let fat = fat + rounded_off(fat);
+            per_100.suspect_fat(fat * 100.0 / (fat + others));
+        }
+        doubts.push(Doubt::Prepared);
+    }
+    doubts
 }
 
 /// A text of a package, if it says anything.
@@ -190,31 +325,34 @@ impl Product {
         let mut doubts = Vec::new();
         let mut per_100 = declared.per_100;
         per_100.kcal = per_100.kcal.or(declared.kj.map(|kj| kj / KJ_IN_KCAL));
-        if let Some(kcal) = kj_as_kcal(&declared) {
+        if declared.not_per_100 {
+            per_100 = Nutrients::default();
+            doubts.push(Doubt::NotPer100);
+        }
+        if per_100.is_empty() {
+            per_100 = Nutrients::default();
+            doubts.push(Doubt::Empty);
+        }
+        if let Some(kcal) = kj_as_kcal(&declared).filter(|_| per_100.kcal.is_some()) {
             per_100.kcal = Some(kcal);
             doubts.push(Doubt::KjAsKcal);
         }
         if per_100.drop_impossible() {
             doubts.push(Doubt::Impossible);
         }
+        if is_over(per_100.saturated_fat, per_100.fat) {
+            per_100.fat = None;
+            doubts.push(Doubt::SaturatedFat);
+        }
+        per_100.fat_high = per_100.fat;
+        doubts.extend(doubted_fat(&mut per_100, &declared));
         if let Some((kcal, energy)) = per_100.kcal.zip(per_100.energy())
-            && (kcal - energy).abs() > f64::max(30.0, kcal.max(energy) * 0.2)
+            && energy - kcal > f64::max(30.0, energy * 0.2)
         {
             doubts.push(Doubt::Energy);
         }
-        if is_over(per_100.saturated_fat, per_100.fat) || is_over(per_100.sugars, per_100.carbs) {
+        if is_over(per_100.sugars, per_100.carbs) {
             doubts.push(Doubt::Parts);
-        }
-        if declared.same_in_serving {
-            doubts.push(Doubt::PerServing);
-        }
-        if declared.prepared {
-            doubts.push(Doubt::Prepared);
-        }
-        // Water has nothing in it, but it is measured in millilitres.
-        let nothing = per_100.kcal == Some(0.0) && per_100.energy() == Some(0.0);
-        if nothing && declared.unit == Unit::G {
-            doubts.push(Doubt::Empty);
         }
         let size = |size: Option<f64>| size.filter(|size| (1.0..=MAX_GRAMS).contains(size));
         let package = size(declared.package);
@@ -231,6 +369,30 @@ impl Product {
             package: package.map(tenths),
             doubts,
         }
+    }
+
+    /// The same product after it was asked for again. When its fat is much
+    /// lower than in `old`, either may be the mistake.
+    pub fn after(mut self, old: &Self) -> Self {
+        // A mistake does not get true by staying.
+        let still = old.doubts.contains(&Doubt::FatFell);
+        let before = if still {
+            old.per_100.fat_high
+        } else {
+            old.per_100.fat
+        };
+        if let Some((fat, before)) = self.per_100.fat.zip(before)
+            && before - fat > f64::max(0.5, before * 0.2)
+        {
+            self.per_100.suspect_fat(before);
+            self.doubts.push(Doubt::FatFell);
+        }
+        self
+    }
+
+    /// Can anybody tell how much of it is fine?
+    pub fn has_known_limit(&self) -> bool {
+        !self.doubts.contains(&Doubt::Prepared)
     }
 
     /// The name with the brand, unless that is in it: two yogurts of the same
@@ -277,7 +439,7 @@ impl Product {
             protein: part(protein),
             carbs: part(carbs),
             fat: part(fat),
-            fat_high: None,
+            fat_high: values.fat_high.map(part),
             fiber: part(values.fiber.unwrap_or(0.0)),
         };
         Ok(Item {
@@ -306,6 +468,19 @@ impl Product {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dice::Dice;
+
+    const ZEROS: Nutrients = Nutrients {
+        kcal: Some(0.0),
+        protein: Some(0.0),
+        carbs: Some(0.0),
+        fat: Some(0.0),
+        fat_high: None,
+        fiber: None,
+        saturated_fat: None,
+        sugars: None,
+        salt: None,
+    };
 
     fn yogurt() -> Declared {
         Declared {
@@ -341,19 +516,21 @@ mod tests {
         let item = yogurt.item(&code(), 150.0).expect("an item");
         assert_eq!((item.values.kcal, item.values.fat), (99.0, 4.5));
         assert_eq!(item.source, Some(Origin::OpenFoodFacts));
-        // Water.
-        let water = with(|water| {
-            let zero = Some(0.0);
-            water.unit = Unit::Ml;
-            water.per_100 = Nutrients {
-                kcal: zero,
-                protein: zero,
-                carbs: zero,
-                fat: zero,
-                ..Nutrients::default()
-            };
-        });
-        assert_eq!(water.doubts, []);
+        // A drink with a sweetener: its salt says that somebody filled it in.
+        let zeros = |salt: Option<f64>| {
+            with(|drink| {
+                drink.unit = Unit::Ml;
+                drink.per_100 = Nutrients { salt, ..ZEROS };
+            })
+        };
+        let drink = zeros(Some(0.02));
+        assert_eq!((&drink.doubts, drink.missing()), (&vec![], vec![]));
+        for empty in [zeros(None), zeros(Some(0.0))] {
+            assert_eq!(
+                (&empty.doubts, empty.missing().len()),
+                (&vec![Doubt::Empty], 4)
+            );
+        }
     }
 
     #[test]
@@ -380,41 +557,250 @@ mod tests {
     #[test]
     fn nonsense_is_doubted() {
         type Change = fn(&mut Declared);
-        let cases: [(Change, &[Doubt]); 10] = [
+        let cases: [(Change, &[Doubt]); 14] = [
             (|p| p.per_100.fat = Some(300.0), &[Doubt::Impossible]),
             (|p| p.per_100.fat = Some(-1.0), &[Doubt::Impossible]),
             (|p| p.per_100.fat = Some(f64::NAN), &[Doubt::Impossible]),
             (|p| p.per_100.carbs = Some(99.0), &[Doubt::Impossible]),
             (|p| p.per_100.kcal = Some(276.0), &[Doubt::KjAsKcal]),
-            (|p| p.per_100.kcal = Some(160.0), &[Doubt::Energy]),
-            (|p| p.per_100.saturated_fat = Some(5.0), &[Doubt::Parts]),
+            (|p| p.per_100.kcal = Some(160.0), &[Doubt::MoreEnergy]),
+            (|p| p.per_100.kcal = Some(30.0), &[Doubt::Energy]),
+            (
+                |p| p.per_100.saturated_fat = Some(5.0),
+                &[Doubt::SaturatedFat],
+            ),
             (|p| p.per_100.sugars = Some(8.0), &[Doubt::Parts]),
-            (|p| p.same_in_serving = true, &[Doubt::PerServing]),
+            (|p| p.same_in_serving = Some(30.0), &[Doubt::PerServing]),
             (|p| p.prepared = true, &[Doubt::Prepared]),
+            (|p| p.not_per_100 = true, &[Doubt::NotPer100]),
+            (|p| p.about_fat = true, &[Doubt::Approximate]),
+            (|p| p.about_others = true, &[Doubt::Approximate]),
         ];
         for (at, (change, doubts)) in cases.into_iter().enumerate() {
             assert_eq!(with(change).doubts, doubts, "case {at}");
         }
-        assert_eq!(with(|p| p.per_100.fat = Some(300.0)).per_100.fat, None);
-        assert_eq!(with(|p| p.per_100.carbs = Some(99.0)).per_100.fat, None);
         assert_eq!(
             with(|p| p.per_100.kcal = Some(276.0)).per_100.kcal,
             Some(66.0)
         );
-        // Sweet wine, and energy that was typed in both ways.
-        let wine = with(|p| (p.unit, p.per_100.kcal) = (Unit::Ml, Some(276.0)));
-        assert_eq!(
-            (wine.doubts, wine.per_100.kcal),
-            (vec![Doubt::Energy], Some(276.0))
-        );
+        // Energy that was typed in both ways is no mistake of the unit.
         let both = with(|p| (p.kj, p.per_100.kcal) = (Some(1155.0), Some(276.0)));
-        assert_eq!(both.doubts, [Doubt::Energy]);
-        let empty = with(|p| {
-            let zero = Some(0.0);
-            (p.per_100.kcal, p.per_100.fat) = (zero, zero);
-            (p.per_100.protein, p.per_100.carbs) = (zero, zero);
-        });
-        assert_eq!(empty.doubts, [Doubt::Empty]);
+        assert_eq!(both.doubts, [Doubt::MoreEnergy]);
+        // Port wine, and cream in millilitres with kJ.
+        let drink = |values: [f64; 4], alcohol: Option<f64>| {
+            with(|p| {
+                let [kcal, protein, carbs, fat] = values.map(Some);
+                (p.unit, p.alcohol) = (Unit::Ml, alcohol);
+                p.per_100 = Nutrients {
+                    kcal,
+                    protein,
+                    carbs,
+                    fat,
+                    ..Nutrients::default()
+                };
+            })
+        };
+        assert_eq!(drink([160.0, 0.1, 12.0, 0.0], Some(15.8)).doubts, []);
+        assert_eq!(
+            drink([862.0, 2.5, 4.0, 20.0], None).doubts,
+            [Doubt::KjAsKcal]
+        );
+    }
+
+    #[test]
+    fn doubted_fat_is_unknown_or_has_an_upper_estimate() {
+        let fat = |change: fn(&mut Declared)| {
+            let per_100 = with(change).per_100;
+            (per_100.fat, per_100.fat_high)
+        };
+        type Change = fn(&mut Declared);
+        let cases: [(Change, Option<f64>, Option<f64>); 15] = [
+            (|_| {}, Some(3.0), Some(3.0)),
+            (|p| p.per_100.fat = Some(300.0), None, None),
+            (|p| p.per_100.carbs = Some(99.0), None, None),
+            (|p| p.per_100.saturated_fat = Some(4.0), None, None),
+            (
+                |p| p.per_100.saturated_fat = Some(3.4),
+                Some(3.0),
+                Some(3.0),
+            ),
+            (|p| p.per_100 = ZEROS, None, None),
+            (|p| p.not_per_100 = true, None, None),
+            // The energy of the yogurt is of 3 g.
+            (|p| p.per_100.fat = Some(0.0), Some(0.0), Some(3.2)),
+            (|p| p.per_100.fat = Some(1.0), Some(1.0), Some(3.2)),
+            (|p| p.same_in_serving = Some(30.0), Some(3.0), Some(10.0)),
+            // A larger serving, and one that would weigh less than its parts.
+            (|p| p.same_in_serving = Some(300.0), Some(3.0), Some(3.0)),
+            (|p| p.same_in_serving = Some(12.0), Some(3.0), Some(3.0)),
+            // 3 of 12.3 g without water.
+            (|p| p.prepared = true, Some(3.0), Some(24.7)),
+            (|p| p.about_fat = true, Some(3.0), Some(4.5)),
+            (|p| p.about_others = true, Some(3.0), Some(3.0)),
+        ];
+        for (at, (change, likely, high)) in cases.into_iter().enumerate() {
+            assert_eq!(fat(change), (likely, high), "case {at}");
+        }
+        // Never more than fits, and it gets to the item.
+        let bun = with(|p| (p.per_100.kcal, p.per_100.fat) = (Some(900.0), Some(0.0)));
+        assert_eq!(bun.per_100.fat_high, Some(90.7));
+        let item = with(|p| p.per_100.fat = Some(0.0)).item(&code(), 500.0);
+        let values = item.expect("an item").values;
+        assert_eq!((values.fat, values.fat_high), (0.0, 16.0));
+    }
+
+    #[test]
+    fn fat_that_fell_is_not_believed_at_once() {
+        let yogurt = |fat: f64| {
+            // Consistent, so nothing else speaks against it.
+            with(|p| (p.per_100.fat, p.per_100.kcal) = (Some(fat), Some(39.0 + fat * 9.0)))
+        };
+        let seen = |product: &Product| (product.per_100.fat_high, product.doubts.clone());
+        let fell = (Some(3.0), vec![Doubt::FatFell]);
+        let first = yogurt(3.0);
+        assert_eq!(seen(&yogurt(2.5).after(&first)), (Some(2.5), vec![]));
+        assert_eq!(seen(&yogurt(4.0).after(&first)), (Some(4.0), vec![]));
+        let second = yogurt(0.0).after(&first);
+        assert_eq!(seen(&second), fell);
+        let third = yogurt(0.0).after(&second);
+        assert_eq!(seen(&third), fell, "not even the next time");
+        assert_eq!(seen(&yogurt(3.0).after(&third)), (Some(3.0), vec![]));
+    }
+
+    /// Food as it is: protein, carbohydrates, fat and fibre from and to.
+    const KINDS: [(&str, [(f64, f64); 4]); 14] = [
+        (
+            "milk and yogurt",
+            [(2.8, 5.5), (3.8, 14.0), (0.0, 4.0), (0.0, 0.0)],
+        ),
+        (
+            "quark and skyr",
+            [(8.0, 13.0), (3.0, 12.0), (0.0, 9.0), (0.0, 0.0)],
+        ),
+        (
+            "cheese",
+            [(12.0, 30.0), (0.0, 3.0), (8.0, 35.0), (0.0, 0.0)],
+        ),
+        (
+            "ham and sausages",
+            [(12.0, 24.0), (0.2, 3.0), (1.0, 32.0), (0.0, 0.0)],
+        ),
+        ("bread", [(6.0, 11.0), (40.0, 56.0), (0.6, 6.0), (2.0, 9.0)]),
+        (
+            "biscuits",
+            [(4.0, 9.0), (52.0, 74.0), (8.0, 28.0), (1.0, 7.0)],
+        ),
+        (
+            "muesli and flakes",
+            [(7.0, 14.0), (54.0, 72.0), (1.0, 18.0), (4.0, 11.0)],
+        ),
+        (
+            "chocolate",
+            [(4.0, 9.0), (30.0, 60.0), (28.0, 44.0), (1.0, 11.0)],
+        ),
+        ("sweets", [(0.0, 5.0), (75.0, 95.0), (0.0, 1.0), (0.0, 0.5)]),
+        (
+            "vegetables",
+            [(0.5, 3.5), (1.5, 9.0), (0.0, 0.5), (0.8, 3.5)],
+        ),
+        (
+            "pulses in a can",
+            [(4.5, 8.0), (9.0, 17.0), (0.3, 2.0), (4.0, 7.5)],
+        ),
+        (
+            "ready meals",
+            [(4.0, 9.0), (8.0, 20.0), (1.0, 11.0), (0.5, 3.0)],
+        ),
+        (
+            "sweet drinks",
+            [(0.0, 0.5), (3.0, 12.0), (0.0, 0.1), (0.0, 0.3)],
+        ),
+        (
+            "spreads and nuts",
+            [(3.0, 26.0), (5.0, 30.0), (25.0, 60.0), (1.0, 9.0)],
+        ),
+    ];
+
+    fn printed(grams: f64) -> f64 {
+        match grams {
+            ..=0.5 => 0.0,
+            10.0.. => grams.round(),
+            _ => tenths(grams),
+        }
+    }
+
+    /// Labels of invented food with the usual rounding, some without fibre.
+    fn labels(count: usize) -> impl Iterator<Item = (&'static str, Declared)> {
+        let mut dice = Dice::new(7);
+        (0..count).map(move |at| {
+            let (kind, ranges) = KINDS[at % KINDS.len()];
+            let [protein, carbs, fat, fiber] =
+                ranges.map(|(from, to)| from + (to - from) * dice.share());
+            let acids = if at % KINDS.len() == 0 { 0.9 } else { 0.0 };
+            let kcal = protein * 4.0 + carbs * 4.0 + fat * 9.0 + fiber * 2.0 + acids * 3.0;
+            // Makers take means of batches for the energy too.
+            let kcal = kcal * (1.0 + dice.normal() * 0.005);
+            let tells_fiber = dice.share() < 0.6;
+            // A third of labels has tenths everywhere.
+            let print = if dice.share() < 0.33 { tenths } else { printed };
+            let per_100 = Nutrients {
+                kcal: Some(kcal.round()),
+                protein: Some(print(protein)),
+                carbs: Some(print(carbs)),
+                fat: Some(print(fat)),
+                fiber: tells_fiber.then(|| print(fiber)),
+                ..Nutrients::default()
+            };
+            (
+                kind,
+                Declared {
+                    per_100,
+                    ..Declared::default()
+                },
+            )
+        })
+    }
+
+    #[test]
+    fn right_labels_are_seldom_doubted() {
+        let count = KINDS.len() * 2000;
+        let mut wrong = std::collections::BTreeMap::new();
+        let mut most = 0.0_f64;
+        for (kind, label) in labels(count) {
+            let fat = label.per_100.fat.unwrap_or_default();
+            let product = Product::new(label);
+            if product.doubts.contains(&Doubt::MoreEnergy) {
+                *wrong.entry(kind).or_insert(0_usize) += 1;
+                most = most.max(product.per_100.fat_high.unwrap_or_default() - fat);
+            }
+        }
+        let all: usize = wrong.values().sum();
+        let rate = all as f64 / count as f64;
+        println!(
+            "{:.2} % of {count}, by at most {most:.1} g: {wrong:?}",
+            rate * 100.0
+        );
+        assert!(rate < 0.02, "{rate}");
+        assert!(most < 3.0, "{most}");
+    }
+
+    #[test]
+    fn fat_left_out_of_a_label_is_noticed() {
+        // Rounding hides a little, fibre that is not told some more.
+        let mut hidden = std::collections::BTreeMap::new();
+        for (kind, mut label) in labels(KINDS.len() * 2000) {
+            let Some(fat) = label.per_100.fat.replace(0.0) else {
+                continue;
+            };
+            let product = Product::new(label);
+            if product.doubts.is_empty() {
+                let most = hidden.entry(kind).or_insert(0.0_f64);
+                *most = most.max(fat);
+            }
+        }
+        println!("these go unnoticed: {hidden:?}");
+        assert!(hidden["milk and yogurt"] < 1.6, "{hidden:?}");
+        assert!(hidden.values().all(|fat| *fat < 3.0), "{hidden:?}");
     }
 
     #[test]

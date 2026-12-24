@@ -17,7 +17,12 @@ the app with FOOD_OPEN_FOOD_FACTS_URL=http://127.0.0.1:8191. The codes:
     8590000000091  the server fails (500)
     8590000000107  too many questions (429), then nobody is asked for a minute
     8590000000114  no answer in time
+    8590000000121  yogurt with 0 g of fat and the energy of 3 g
+    8590000000138  soup with the values of the prepared food
+    8590000000145  spread with more saturated fat than fat: the fat is missing
     20000011       a chocolate bar with a short code
+
+The app asks at most 6 times a minute for one user and 10 times for all.
 
 Any other code is not known. Standard library only.
 """
@@ -72,6 +77,12 @@ PRODUCTS = {
     "8590000000077": product("Hrášková polévka", "Hrnek", 300, "g", nutrient_set("100g", *SOUP), serving=300,
                              others=[nutrient_set("serving", *SOUP) | {"per_quantity": 300, "per_unit": "g"}]),
     "8590000000084": product("Rýžové chlebíčky", "Mlýnek", 130, "g", None),
+    "8590000000121": product("Jogurt bez viny", "Luční", 500, "g",
+                             nutrient_set("100g", 66, 4.1, 5.2, 0, None, 5.2, 0.1)),
+    "8590000000138": product("Instantní polévka", "Hrnek", 60, "g",
+                             nutrient_set("100g", 40, 1, 6, 1.4, 0.7, 0.8, 0.9) | {"preparation": "prepared"}),
+    "8590000000145": product("Kakaový krém", "Oříšek", 350, "g",
+                             nutrient_set("100g", 300, 5, 20, 0, 15, 18, 0.1), serving=15),
     "20000011": product("Hořká čokoláda", "Kakaovka", 40, "g",
                         nutrient_set("100g", 566, 7.8, 42, 38, 23, 38, 0.02, 11)),
 }

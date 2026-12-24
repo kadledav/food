@@ -1,11 +1,12 @@
 // "Můj cíl": what the person wants, and what follows from it for a day.
 
-import { ApiError } from '../api.js';
+import { ApiError, energy } from '../api.js';
 import { confirmed, fill, h, icon, notice } from '../dom.js';
 import { amount, field, form, numberOf } from '../form.js';
 import { grams, kcal, kilograms, listed, now, typed } from '../format.js';
 import { changePerson, loadPerson } from '../person.js';
 import { storeWeight } from '../weight.js';
+import { cannotGoLower } from './need.js';
 
 const GOALS = [['lose', 'Zhubnout'], ['keep', 'Držet váhu'], ['gain', 'Přibrat'], ['', 'Bez cíle']];
 const PACES = [['0.25', '0,25 kg týdně'], ['0.5', '0,5 kg týdně']];
@@ -51,11 +52,21 @@ const select = (id, options, value) => {
   return element;
 };
 
-/** What the server counted, and why it is so. */
-function targets({ target, profile }) {
+/** The bounds under which the target cannot go. */
+const LOWEST = ['floor', 'resting', 'too_little'];
+
+/** What the diary and the weight say to a target that cannot go lower; null also when it is not known. */
+async function lowestWords({ target, profile }) {
+  if (profile.goal !== 'lose' || !LOWEST.includes(target?.bounds?.kcal)) return null;
+  const { reason } = await energy().catch(() => ({}));
+  return cannotGoLower({ reason }) ? reason.message : null;
+}
+
+/** What the server counted, and why it is so. `lowest` are words that say more than the bound of the energy. */
+function targets({ target, profile }, lowest) {
   if (!target) return profile.goal && h('p', { class: 'hint' }, 'Denní cíl se spočítá, až bude vyplněná výška, váha, rok narození, pohlaví a pohyb.');
   const bounds = target.bounds ?? {};
-  const why = [ENERGY_WHY[bounds.kcal], PROTEIN_WHY[bounds.protein], FAT_WHY[bounds.fat]].filter(Boolean);
+  const why = [lowest ?? ENERGY_WHY[bounds.kcal], PROTEIN_WHY[bounds.protein], FAT_WHY[bounds.fat]].filter(Boolean);
   const warnings = Object.entries(BY_HAND_WHY).map(([bound, words]) => {
     const names = VALUES.filter(([name]) => bounds[name] === bound).map(([, , , said]) => said);
     return names.length > 0 && words(listed(names));
@@ -103,19 +114,25 @@ export async function goal({ guard }) {
   /** Back to the energy that the form gives, after a proposal of the overview was accepted. */
   const asComputed = async () => {
     stored = await changePerson({ adjustment_kcal: 0 });
-    drawResult();
+    showResult();
     notice('Cíl se zase počítá jen z údajů nahoře.');
   };
   const adjusted = ({ target, profile: { adjustment_kcal: more, manual: { kcal: own } } }) => target && more !== 0 && own === null && h('div', { class: 'part' },
     h('p', { class: 'hint' }, `Energie je upravená o\u00a0${kcal(Math.abs(more))} ${more > 0 ? 'nahoru' : 'dolů'} podle zápisů a\u00a0váhy.`),
     h('button', { type: 'button', onclick: asComputed }, 'Zrušit úpravu'));
-  const drawResult = () => {
-    fill(result, targets(stored), adjusted(stored));
+  const drawResult = (lowest = null) => {
+    fill(result, targets(stored, lowest), adjusted(stored));
     result.hidden = result.childElementCount === 0;
     // An empty field is the computed value, so it shows which one it is.
     for (const [name] of VALUES) manual[name].placeholder = stored.target ? typed(stored.target[name]) : '';
   };
-  drawResult();
+  /** Nobody waits for what the diary says to it. */
+  const showResult = () => {
+    drawResult();
+    const about = stored;
+    lowestWords(about).then((words) => words && about === stored && drawResult(words));
+  };
+  showResult();
 
   const asNumber = (input, words) => {
     if (input.value.trim() === '') return null;
@@ -164,7 +181,7 @@ export async function goal({ guard }) {
     if (kg !== null && await storeWeight(now().date, kg) === 'refused') return;
     stored = await changePerson(changes);
     saved = state();
-    drawResult();
+    showResult();
     notice('Uloženo.');
     if (!result.hidden) result.scrollIntoView({ block: 'center' });
   };
