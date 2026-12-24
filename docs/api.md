@@ -13,7 +13,7 @@ user (messages, reasons) are Czech, everything else is English.
 - **Errors** have a status and `{ "message": "Czech sentence" }` to show as it is:
   `401` logged out, `403` administrators only, `404` not there (also for things of
   others), `409` the page is stale or the thing exists (reload, show the message),
-  `422` refused input, `429` too many attempts or uploads, `500` failure. Without this JSON
+  `422` refused input, `429` too many attempts or uploads, `500` failure, `507` no space on the disk of the server (nothing was written, try it later). Without this JSON
   come: `400` with plain text for addresses that do not parse (`/entries/x`, a
   wrong date), an empty `404` for a path that is no part of the API. So read the
   message only when there is one, and have a general sentence for the rest.

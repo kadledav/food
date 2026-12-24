@@ -3,6 +3,7 @@
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use rusqlite::ErrorCode;
 use serde_json::json;
 
 use crate::diet::at_most;
@@ -122,6 +123,13 @@ impl IntoResponse for AppError {
                 StatusCode::TOO_MANY_REQUESTS,
                 format!("Příliš mnoho pokusů. Zkus to znovu za {seconds} s."),
             ),
+            Self::Db(error) if error.sqlite_error_code() == Some(ErrorCode::DiskFull) => {
+                tracing::error!("the disk of the database is full, nothing can be written");
+                (
+                    StatusCode::INSUFFICIENT_STORAGE,
+                    "Na serveru došlo místo na disku. Zápis se neuložil.".to_owned(),
+                )
+            }
             Self::Db(_) | Self::Internal(_) => {
                 tracing::error!(error = %self, "request failed");
                 (

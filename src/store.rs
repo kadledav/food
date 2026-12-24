@@ -230,6 +230,39 @@ mod tests {
         assert!(store.make_schema().is_err());
     }
 
+    #[tokio::test]
+    async fn a_full_disk_is_said_and_loses_nothing() {
+        use axum::response::IntoResponse;
+        use http_body_util::BodyExt;
+
+        let store = Store::in_memory().expect("a store");
+        let user = store.add_first_admin("eva", "-", 0).expect("a user");
+        let pages = |most: &str| {
+            let limit = format!("PRAGMA max_page_count = {most}");
+            let set = store.db.query_row(&limit, [], |row| row.get::<_, i64>(0));
+            set.expect("a limit");
+        };
+        // No page may be added.
+        pages("1");
+        let day = jiff::civil::Date::constant(2026, 3, 1);
+        let written = |note: String| {
+            let input = Input { note, photo: None };
+            let budget = Budget { day, limit: 1000 };
+            store.atomically(|store| {
+                store.add_analysis(user, crate::estimate::Task::Meal, &input, budget, 0)
+            })
+        };
+        let error = (0..1000).find_map(|n| written(format!("{n} {}", "x".repeat(400))).err());
+        let answer = error.expect("a full disk").into_response();
+        assert_eq!(answer.status(), 507);
+        let body = answer.into_body().collect().await.expect("a body");
+        let body = String::from_utf8(body.to_bytes().to_vec()).expect("a text");
+        assert!(body.contains("Na serveru došlo místo na disku."), "{body}");
+        // It goes on where it stopped as soon as there is some.
+        pages("100000");
+        assert!(written("polévka".to_owned()).is_ok());
+    }
+
     #[test]
     fn says_which_directory_cannot_be_written() {
         let directory = std::env::temp_dir().join(format!("food-closed-{}", std::process::id()));
