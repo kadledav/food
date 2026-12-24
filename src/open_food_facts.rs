@@ -497,7 +497,11 @@ mod tests {
         let of_alcohol = |tags: Value| {
             let drink = read(|p| {
                 (p["product_quantity_unit"], p["categories_tags"]) = (json!("ml"), tags);
-                p["nutrition"]["aggregated_set"]["nutrients"]["energy-kcal"]["value"] = json!(94);
+                let values = &mut p["nutrition"]["aggregated_set"]["nutrients"];
+                for (name, value) in [("energy-kcal", 70.0), ("proteins", 0.5), ("fat", 0.0)] {
+                    values[name]["value"] = json!(value);
+                }
+                values["saturated-fat"]["value"] = json!(0);
             });
             let said = serde_json::to_string(&drink.doubts_said()).expect("JSON");
             said.contains("alkohol")
