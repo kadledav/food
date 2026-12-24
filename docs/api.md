@@ -751,8 +751,9 @@ recipe yet**: the user looks at it, changes what is wrong and saves it.
 | `POST /drafts/{id}/analyse` | `{revision, precise?, note?}` | `Draft`, one more analysis; `422` for a saved one |
 | `DELETE /drafts/{id}` | | `204`; the recipe saved from it stays |
 
-**Saving** is `POST /meals` with `draft_id`, `items`, `title`, `flags`, `portions` and `cooked_grams` as the user
-confirmed them; send the unchanged ones too. `unknown` missing means that of the draft, without what is among the items now. `portions` are needed here (`422` "Napiš, na kolik porcí recept je."). `409` while its analysis runs and when it was
+**Saving** is `POST /meals` with `draft_id`, `items`, `unknown`, `title`, `flags`, `portions` and `cooked_grams` as the user
+confirmed them; send the unchanged ones too. `unknown` (`[]` when there is nothing) and `portions` are needed here, else
+`422`: the draft may have been read again meanwhile, so it says nothing for them. `409` while its analysis runs and when it was
 saved already, also from another phone (`meal_id` says as what). When that recipe is deleted or taken back, the
 draft is open again. A draft is deleted with its photo after 30 days, saved or not.
 
