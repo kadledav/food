@@ -214,7 +214,7 @@ export async function question({ name, session, signal }) {
   const single = (dish) => {
     const done = written(dish);
     return [
-      !dish.verdict ? energy(done ?? dish) : unjudged(dish) ? h('div', { class: 'advice' }, status('waiting', unjudged(dish))) : isEaten(dish) ? eatenAdvice(dish) : advice(dish),
+      !dish.verdict ? energy(done ?? dish) : unjudged(dish) ? h('div', { class: 'advice' }, status('waiting', unjudged(dish))) : isEaten(dish) ? eatenAdvice(dish, shown.diet.limits) : advice(dish),
       dish.typical && !done && h('p', { class: 'hint' }, 'Obvyklé hodnoty takového jídla, tahle porce může být jiná.'),
       before(dish.verdict, done !== null),
       dish.verdict ? effect(dish) : energyOf(dish),

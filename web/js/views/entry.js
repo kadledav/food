@@ -142,7 +142,7 @@ export async function entry({ date, id, session, signal }) {
         : `${known ? 'Nový rozbor se nepovedl, platí původní hodnoty.' : 'Bez hodnot.'} ${analysis.failure.message}`),
       corrected(shown, day.diet?.limits, () => change(() => takeCorrectionBack(shown))),
       analysis?.state === 'failed' && !known && h('a', { class: 'button', href: `${here}/upravit` }, 'Zapsat hodnoty ručně'),
-      shown.verdict && fullVerdict(shown),
+      shown.verdict && day.diet && fullVerdict(shown, day.diet.limits),
       shown.verdict && mealSoFar(shown.verdict, true) && h('p', { class: 'hint' }, mealSoFar(shown.verdict, true)));
     fill(effect, known && day.diet && effectOnDay(), known && energyOnDay());
   };
@@ -191,7 +191,7 @@ export async function entry({ date, id, session, signal }) {
     const possible = shown.items.length > 0 && !diary.isWaiting(shown);
     const { factor } = portionOf(shown);
     // Over the limit of the day it is too late for advice.
-    const hint = possible && shown.verdict && day.diet && !balance(day.diet).over && fitting(shown.verdict, factor);
+    const hint = possible && shown.verdict && !shown.verdict.alone && day.diet && !balance(day.diet).over && fitting(shown.verdict, factor);
     fill(portions, possible && h('section', {},
       h('h2', {}, 'Kolik z toho bylo'),
       hint && h('p', { class: 'fitting' }, hint),
