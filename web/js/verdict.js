@@ -47,7 +47,7 @@ export const shortVerdict = (entry) => (isOnlyAsking(own(entry.verdict)) ? short
   : short(own(entry.verdict).level, diaryWord(entry), flagWords(entry.flags)));
 
 /** In a few words, when neither the part that fits nor the flags say it. */
-const CAUSES = { meal: 'dost\u00a0tuku', meal_so_far: 'dost\u00a0tuku s\u00a0tím, co\u00a0už\u00a0bylo', day: 'na\u00a0dnešek moc\u00a0tuku', incomplete: 'něco v\u00a0tom není započítané', unknown_flags: 'neví\u00a0se, jestli je smažené, tučné nebo ostré', doubt: 'hodnoty jsou nejisté' };
+const CAUSES = { meal: 'dost\u00a0tuku', meal_so_far: 'dost\u00a0tuku s\u00a0tím, co\u00a0už\u00a0bylo', day: 'na\u00a0dnešek moc\u00a0tuku', incomplete: 'něco v\u00a0tom není započítané', unknown_flags: 'zkontroluj, jestli to\u00a0není smažené nebo ostré', doubt: 'hodnoty jsou nejisté' };
 const why = ({ level, causes, portion }, flags) => shortFitting(portion) || flagWords(flags)
   || (level !== 'ok' && causes.map((cause) => CAUSES[cause]).filter(Boolean).slice(0, 1).map((text) => `, ${text}`).join('')) || '';
 

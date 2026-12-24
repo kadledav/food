@@ -615,7 +615,7 @@ mod tests {
                 0.0,
                 format!(
                     "Tuk se vejde: Sýr, 4 až 8 g tuku. \
-                     Neví se, jestli je smažené, tučné nebo ostré. {after}"
+                     Zkontroluj, jestli to není smažené nebo ostré. {after}"
                 ),
             ),
             (

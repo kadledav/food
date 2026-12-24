@@ -48,7 +48,7 @@ async fn energy_without_fat_is_told_and_counted() {
     // Why the values are doubted is said once, by the doubts.
     assert_eq!(little["verdict"]["reason"], "Nejvýš 3,2 g tuku.");
     let message = little["product"]["doubts"][0]["message"].as_str();
-    assert!(message.is_some_and(|message| message.contains("tuku může být víc")));
+    assert!(message.is_some_and(|message| message.contains("tuku tedy může být víc")));
     assert_eq!(little["most"], 470.0);
     let most = judged(&admin, 470.0).await;
     assert_eq!(most["verdict"]["portion"], Value::Null);

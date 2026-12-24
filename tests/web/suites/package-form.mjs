@@ -86,7 +86,7 @@ await test('the same words before writing and after', async () => {
   assert.match(await text('.advice'), /^Tuk se vejde/);
   await button('Zapsat').click();
   await until(async () =>
-    assert.match(await text('.entries, .meals'), /Tuk se vejde, neví se, jestli je smažené, tučné nebo ostré/),
+    assert.match(await text('.entries, .meals'), /Tuk se vejde, zkontroluj, jestli to není smažené nebo ostré/),
   );
   const d = await text('.day');
   assert.ok(!/Nejisté/.test(d));
@@ -105,7 +105,7 @@ await test('the rows on today', async () => {
   await page.locator('.meals .meal').first().click();
   await page.locator('.advice').waitFor();
   await button('Zapsat', { exact: true }).click();
-  await until(async () => assert.match(await text('.day'), /Tuk se vejde, neví se, jestli je smažené, tučné nebo ostré/));
+  await until(async () => assert.match(await text('.day'), /Tuk se vejde, zkontroluj, jestli to není smažené nebo ostré/));
 });
 
 await end();
