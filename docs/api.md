@@ -276,7 +276,7 @@ missing, they follow from the items: from own foods, from `flags` of whole items
 as `/recent` gives them, and for a [barcode](#barcodes) from what the user said the last time. If any of those is unknown and the others have none, they are
 unknown. So ask "nothing of this applies?" only when `flags` is `null`.
 
-`unknown` has names of 1 to 100 characters, with `items` at most 30 together. Missing in a `PUT` it stays, only
+`unknown` has at most 30 names of 1 to 100 characters, nearly the same ones are kept once. Missing in a `PUT` it stays, only
 without those that are among the new items under the same name; `[]` says that nothing is unknown any more.
 Whoever writes an entry again from its items must send its `unknown` too; a copy has it by itself. A new
 estimate empties it, a correction by a sentence treats it as a `PUT` without it.
@@ -679,7 +679,7 @@ when missing). Nothing is written:
   it fits.
 - `most`: the largest whole number of grams that fits both what is left of the limit of the meal and of the
   day, only about fat, as with a [barcode](#barcodes). `0`: nothing fits. `null`: there is no such limit, the food was not
-  weighed, or something in it is unknown; `verdict.portion` says how much of the asked amount fits.
+  weighed, something in it is unknown, or even the most that may be eaten at once fits (5000 g or 20 portions); `verdict.portion` says how much of the asked amount fits.
 - `lighter`: what brings the most fat by the upper estimate, computed, and what the same share of the pot
   would have with `half` of it and `without` it. `fat` and `fat_high` are what it brings into this amount;
   ingredients of nearly the same name are one, `positions` are their places in `items`. `portion` is how much of that would
@@ -695,7 +695,7 @@ daily limit. The text keeps its lines. The answer is a draft; ask for it until i
 recipe yet**: the user looks at it, changes what is wrong and saves it.
 
 ```json
-{ "id": 3, "revision": 2, "created": 1772360000, "title": "Kuřecí rizoto", "flags": [], "items": [], "unknown": ["koření podle chuti"],
+{ "id": 3, "revision": 2, "created": 1772360000, "title": "Kuřecí rizoto", "flags": [], "items": [], "unknown": ["chilli pasta"],
   "totals": {}, "portions": 4, "cooked_grams": null, "per_portion": {}, "per_100": null, "confidence": "medium",
   "proposals": [], "meal_id": null, "analysis": {} }
 ```
