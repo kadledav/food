@@ -1,0 +1,83 @@
+// A day with something counted in or out by the phone, for the time before the
+// server says its own sums. Everything here is pure.
+
+import { isSame } from './portion.js';
+
+const tenths = (value) => Math.round(value * 10) / 10;
+
+/** The day with `food` {totals, meal} counted `sign` times, 1 or -1. */
+function counted(day, { totals, meal }, sign) {
+  const { diet, energy } = day;
+  const sum = (before, more) => Math.max(0, tenths(before + sign * more));
+  const fat = diet && sum(diet.eaten, totals.fat_high);
+  const kcal = energy && Math.round(sum(energy.eaten, totals.kcal));
+  // Of a job it is not known yet which meal the server will put it to.
+  const known = meal === null || day.meals.some((one) => one.meal === meal);
+  const meals = known ? day.meals : [...day.meals, { meal, fat_high: 0, missing: 0 }];
+  return {
+    ...day,
+    totals: Object.fromEntries(Object.entries(day.totals).map(([name, value]) => [name, sum(value, totals[name])])),
+    diet: diet && { ...diet, eaten: fat, left: Math.max(0, tenths(diet.limits.day - fat)) },
+    energy: energy && { ...energy, eaten: kcal, left: Math.max(0, energy.target - kcal) },
+    meals: meals.map((one) => (one.meal === meal ? { ...one, fat_high: sum(one.fat_high, totals.fat_high) } : one)),
+  };
+}
+
+/** The day with `count` more meals of which nobody knows the values. */
+function unknown(day, count) {
+  const more = (part) => part && { ...part, missing: part.missing + count };
+  return { ...more(day), diet: more(day.diet), energy: more(day.energy) };
+}
+
+const reckon = (day, entry, sign) => (entry.items.length > 0 ? counted(day, entry, sign) : unknown(day, sign));
+
+export function withEntry(day, entry) {
+  const entries = [...day.entries, entry].sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
+  return { ...reckon(day, entry, 1), entries };
+}
+
+export const withoutEntry = (day, entry) => ({ ...reckon(day, entry, -1), entries: day.entries.filter(({ id }) => id !== entry.id) });
+
+const partOf = (totals, factor) => Object.fromEntries(Object.entries(totals).map(([name, value]) => [name, value * factor]));
+
+/** The day if `food` {totals} was eaten too. */
+export const withFood = (day, { totals }) => counted(day, { totals, meal: null }, 1);
+
+/** Did the server get this job although its answer was lost? Then its entry is on the day. */
+const arrived = (job, entries) => (job.tried
+  ? entries.find(({ time, title, portion, analysis }) => time === job.moment.time && (job.kind === 'dish'
+    ? title === job.dish.title && isSame(portion, job.factor)
+    : analysis !== null && (analysis.note ?? '') === job.note))
+  : undefined);
+
+/**
+ * The day as it will be when `jobs` get to the server: those that write a
+ * meal, and `takeback`. Returns {day, left}: `left` are the jobs that are not
+ * on the day yet.
+ */
+export function withJobs(day, jobs) {
+  let result = day;
+  /** Each entry stands for one job at most. */
+  let free = day.entries;
+  const left = [];
+  for (const job of jobs) {
+    const { kind, what, entry } = job;
+    if (kind === 'takeback') {
+      const gone = entry ? free.find(({ id }) => id === entry.id) : what.moment && arrived(what, free);
+      if (gone) {
+        free = free.filter((one) => one !== gone);
+        result = withoutEntry(result, gone);
+      }
+      left.push(job);
+      continue;
+    }
+    if (job.moment.date !== day.date) continue;
+    const there = arrived(job, free);
+    if (there) free = free.filter((one) => one !== there);
+    else {
+      left.push(job);
+      result = job.dish?.totals ? withFood(result, { totals: partOf(job.dish.totals, job.factor) }) : unknown(result, 1);
+    }
+  }
+  return { day: result, left };
+}

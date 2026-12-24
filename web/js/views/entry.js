@@ -6,10 +6,10 @@ import * as diary from '../diary.js';
 import { confirmed, fill, h, notice, sheet } from '../dom.js';
 import { mealName, said } from '../format.js';
 import { balance, contents, fatRange, impact, status, title } from '../parts.js';
-import { PORTIONS, portionOf, rememberPortion, scaled } from '../portion.js';
+import { isSame, portionChoices, portionOf, rememberPortion, scaled } from '../portion.js';
 import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
-import { fitting, fullVerdict } from '../verdict.js';
+import { fitting, fullVerdict, mealSoFar } from '../verdict.js';
 import { changeWhen } from '../when.js';
 
 export async function entry({ date, id, session, signal }) {
@@ -117,7 +117,8 @@ export async function entry({ date, id, session, signal }) {
         h('button', { type: 'button', class: 'link', 'data-focus': 'when', onclick: move }, 'Změnit')),
       diary.isWaiting(shown) && status('waiting', known ? 'Počítá se znovu, zatím platí původní hodnoty.' : 'Čeká se na hodnoty. Můžeš to zavřít, doplní se samy.'),
       analysis?.state === 'failed' && status('missing', `${known ? 'Nový rozbor se nepovedl, platí původní hodnoty.' : 'Bez hodnot.'} ${analysis.failure.message}`),
-      shown.verdict && fullVerdict(shown));
+      shown.verdict && fullVerdict(shown),
+      shown.verdict && mealSoFar(shown.verdict, true) && h('p', { class: 'hint' }, mealSoFar(shown.verdict, true)));
     fill(effect, known && day.diet && effectOnDay());
   };
 
@@ -147,9 +148,9 @@ export async function entry({ date, id, session, signal }) {
       h('h2', {}, 'Kolik z toho bylo'),
       hint && h('p', { class: 'fitting' }, hint),
       h('div', { class: 'choices portions', role: 'group', 'aria-label': 'Porce' },
-        PORTIONS.map(([size, label]) => h('button', {
-          type: 'button', 'aria-pressed': String(size === factor), 'data-focus': `portion-${size}`,
-          onclick: () => size !== factor && pick(size),
+        portionChoices(factor, hint && shown.verdict.portion * factor).map(({ size, label, name }) => h('button', {
+          type: 'button', 'aria-label': name, 'aria-pressed': String(isSame(size, factor)), 'data-focus': `portion-${size}`,
+          onclick: () => !isSame(size, factor) && pick(size),
         }, label)))));
   };
 

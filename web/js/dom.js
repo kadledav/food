@@ -45,13 +45,16 @@ function build(element, attrs, children) {
 
 /**
  * Replaces the content of `parent`. The keyboard focus stays on the control
- * with the same `data-focus`.
+ * with the same `data-focus`, and the page where it was scrolled to: Safari
+ * goes to the top when most of the page is replaced.
  */
 export function fill(parent, ...children) {
   const active = document.activeElement;
   const key = parent.contains(active) ? active.dataset.focus : undefined;
+  const top = parent.isConnected ? scrollY : 0;
   parent.replaceChildren(...children.flat(3).filter((child) => child != null && child !== false));
   if (key) parent.querySelector(`[data-focus="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+  if (top > 0 && scrollY !== top) scrollTo({ top, behavior: 'instant' });
 }
 
 /**
@@ -176,6 +179,9 @@ export async function confirmed(title, text, yes, no) {
   ]);
   return agreed;
 }
+
+/** Tells a screen reader what has just appeared by itself. */
+export const announce = (text) => { document.getElementById('announced').textContent = text; };
 
 let noticeTimer = 0;
 

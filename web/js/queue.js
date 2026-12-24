@@ -1,52 +1,71 @@
-// Things on their way to the server: meals, questions and chosen dishes. Each
-// is kept in the phone with its key until the server confirms it, so it
-// survives a lost signal, a reload and a closed app, and never counts twice.
+// Things on their way to the server: meals, questions, chosen dishes and what
+// is taken back. Each is kept in the phone with its key until the server
+// confirms it, so it survives a lost signal, a reload and a closed app, and
+// never counts twice.
 //
-// A job: {kind, key, user, state, created, problem} and what its kind needs:
-// `meal` {note, moment, small, large}, `question` {note, small, large}, `dish`
-// {question, dish, factor, moment}. `state` is `draft` (not confirmed by the
-// person yet, so something may still be missing), `waiting`, `sending` or
-// `refused` (the server will not take it as it is). `problem` says why it waits. The pictures are kept as ArrayBuffers, which every Safari can
-// store.
+// A job: {kind, key, user, state, created, problem, tried, slow} and what its
+// kind needs: `meal` {note, moment, small, large}, `question` {note, small,
+// large}, `dish` {question, dish, factor, moment}, `takeback` {what, entry}:
+// the job that is taken back, and its entry when it is known. `state` is
+// `draft` (not confirmed by the person yet, so something may still be
+// missing), `waiting`, `sending` or `refused` (the server will not take it as
+// it is). `problem` says why it waits, `tried` that the server may already
+// have it, `slow` that it is being sent for too long, `kept` that the phone has
+// stored it. The pictures are ArrayBuffers, which every Safari can store.
 
-import { ApiError, Conflict, LoginNeeded, sendMeal, sendQuestion, session } from './api.js';
-import { forgetJob, storeJob, storedJobs } from './device.js';
+import { ApiError, Conflict, LoginNeeded, OtherUser, removeEntry, removeMade, sendMeal, sendQuestion, session } from './api.js';
+import { forgetJob, storeJob, storedJob, storedJobs } from './device.js';
 import { eat } from './eating.js';
 
 const FIRST_PAUSE_MS = 3000;
 const LONGEST_PAUSE_MS = 30_000;
+/** After this long the person may try again without waiting for the end. */
+const SLOW_MS = 10_000;
+/** What was being sent when the signal came back belongs to the old one. */
+const FRESH_MS = 3000;
 
-const pictures = ({ small, large }) => (small ? [new Blob([small]), new Blob([large])] : []);
+/** The server does not take an older time of asking, then it is the time of sending. */
+const OLDEST_ASKED_MS = 6.9 * 86_400_000;
+const askedAt = ({ created }) => (Date.now() - created < OLDEST_ASKED_MS ? { asked: Math.floor(created / 1000) } : {});
+
+const pictures = ({ small, large }) => (small ? { small: new Blob([small]), large: new Blob([large]) } : {});
 const DELIVERIES = {
-  meal: (job) => sendMeal({ key: job.key, note: job.note, ...job.moment }, ...pictures(job)),
-  question: (job) => sendQuestion({ key: job.key, note: job.note }, ...pictures(job)),
+  meal: (job, cancel) => sendMeal({ key: job.key, note: job.note, ...job.moment }, { ...pictures(job), cancel }),
+  question: (job, cancel) => sendQuestion({ key: job.key, note: job.note, ...askedAt(job) }, { ...pictures(job), cancel }),
   dish: eat,
+  takeback: ({ key, entry }, cancel) => (entry ? removeEntry(entry.id, cancel) : removeMade(key, cancel))
+    .catch((problem) => { if (problem.status !== 404) throw problem; }),
 };
+/**
+ * What is sent one after another. Lanes do not wait for each other: an answer
+ * does not wait for the photos of meals, and nothing at all for a slow photo.
+ */
+const LANES = [['takeback', 'dish'], ['question'], ['meal']].map((kinds) => ({ kinds, busy: false, failures: 0, timer: 0 }));
 
-/** Tells `change`, `sent` (detail: {job, result}) and `logout`. */
+/**
+ * Tells `change`, `sent` (detail: {job, result}), `gone` (detail: {job}, what
+ * was taken back) and `logout`.
+ */
 export const queue = new EventTarget();
 const tell = (type, detail) => queue.dispatchEvent(new CustomEvent(type, { detail }));
 
 const jobs = new Map();
+/** The requests that run: {since, stop} by the key of their job. */
+const running = new Map();
 const loaded = storedJobs().then(
-  (stored) => {
-    // What was being sent when the page went away has to be sent again.
-    for (const job of stored) jobs.set(job.key, { kind: 'meal', ...job, state: job.state === 'sending' ? 'waiting' : job.state });
-  },
+  // Older versions of the app did not write down whether it was tried.
+  (stored) => { for (const job of stored) jobs.set(job.key, { kind: 'meal', tried: true, ...job, kept: true, slow: false }); },
   () => {},
 );
 
 /** Whose jobs these are; the last known one also after the login ran out. */
 let user = null;
 let paused = true;
-let sending = false;
-let failures = 0;
-let timer = 0;
 
-/** From the oldest; a dish is small, so it does not wait for photos. */
+/** From the oldest. */
 const mine = (...states) => [...jobs.values()]
   .filter((job) => job.user === user && states.includes(job.state))
-  .sort((a, b) => (b.kind === 'dish') - (a.kind === 'dish') || a.created - b.created);
+  .sort((a, b) => a.created - b.created);
 
 /** Resolves when `unsent` knows also what was kept from the last time. */
 export const ready = () => loaded;
@@ -57,22 +76,42 @@ export const unsent = (...kinds) => mine('waiting', 'sending', 'refused').filter
 /** How many {meals, questions} of this person wait in this phone. */
 export async function countUnsent() {
   await loaded;
-  const waiting = [...jobs.values()].filter((job) => job.state !== 'draft' && job.user === user);
-  const questions = waiting.filter(({ kind }) => kind === 'question').length;
-  return { meals: waiting.length - questions, questions };
+  return { meals: unsent('meal', 'dish').length, questions: unsent('question').length };
 }
 
 export async function startSending(owner) {
-  await loaded;
+  // At once: what is drawn from now on is for this person.
   user = owner;
   paused = false;
+  await loaded;
+  tell('change');
   sendNow();
 }
 
 /** The jobs stay, also those still being written, until somebody logs in. */
 export function stopSending() {
   paused = true;
-  clearTimeout(timer);
+  for (const lane of LANES) clearTimeout(lane.timer);
+}
+
+const stored = ({ slow, kept, ...job }) => ({ ...job, state: job.state === 'sending' ? 'waiting' : job.state });
+
+/** Resolves to false when the phone could not store it: then it lives only in this page. */
+async function keep(job) {
+  jobs.set(job.key, job);
+  try {
+    await storeJob(stored(job));
+    job.kept = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function drop(key) {
+  // One that stays stored is sent again with the same key, which is harmless.
+  await forgetJob(key).catch(() => {});
+  jobs.delete(key);
 }
 
 /** A key that needs no secure context, unlike crypto.randomUUID. */
@@ -84,24 +123,7 @@ function newKey() {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
 
-/** Resolves to false when the phone could not store it: then it lives only in this page. */
-async function keep(job) {
-  jobs.set(job.key, job);
-  try {
-    await storeJob(job);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function drop(key) {
-  jobs.delete(key);
-  // One that stays stored is sent again with the same key, which is harmless.
-  await forgetJob(key).catch(() => {});
-}
-
-const fresh = () => ({ key: newKey(), user, created: Date.now(), problem: null });
+const fresh = () => ({ key: newKey(), user, created: Date.now(), problem: null, tried: false, slow: false });
 
 /**
  * Keeps what is not confirmed yet, so that the phone cannot lose it. Returns
@@ -137,21 +159,34 @@ export async function send(content, draft = null) {
   const job = { ...fresh(), small: null, large: null, ...draft, ...content, state: 'waiting', created: Date.now() };
   const safe = await keep(job);
   tell('change');
-  sendNow();
+  sendNow({ kind: job.kind });
   return { key: job.key, safe };
 }
 
-/** Resolves to false when it is too late, the server may be just taking it. */
+/**
+ * Takes back a job that was not confirmed. One that the server may already
+ * have is taken back there too, as soon as there is a signal.
+ */
 export async function discard(key) {
-  if (jobs.get(key)?.state === 'sending') return false;
-  await drop(key);
+  const job = jobs.get(key);
+  if (!job) return;
+  if (job.tried) {
+    const { small, large, ...what } = stored(job);
+    await keep({ ...fresh(), key, kind: 'takeback', what, entry: null, state: 'waiting' });
+    running.get(key)?.stop();
+  } else await drop(key);
   tell('change');
-  return true;
+  sendNow({ kind: 'takeback' });
+}
+
+/** Takes back an entry of the diary; `what` is the job that made it. */
+export async function takeBack(entry, what) {
+  await send({ kind: 'takeback', what, entry });
 }
 
 /**
  * One that was refused may pass now, for example after a repair of the server,
- * or with `changes` in what it needs.
+ * or with `changes` in what it needs. One that is being sent starts again.
  */
 export async function tryAgain(key, changes = {}) {
   const job = jobs.get(key);
@@ -160,77 +195,143 @@ export async function tryAgain(key, changes = {}) {
     await keep(job);
     tell('change');
   }
+  running.get(key)?.stop();
+  sendNow({ asked: true });
+}
+
+/** Without waiting for the next planned try; only the lane of `kind`, if any. `asked`: see `pass`. */
+function sendNow({ kind = null, asked = false } = {}) {
+  for (const lane of LANES) {
+    if (kind !== null && !lane.kinds.includes(kind)) continue;
+    lane.failures = 0;
+    pass(lane, asked);
+  }
+}
+
+/** Starts again what is on its way for longer than `age`: its connection is probably gone. */
+function wake(age) {
+  for (const { since, stop } of running.values()) if (Date.now() - since > age) stop();
   sendNow();
 }
 
-/** Without waiting for the next planned try. */
-export function sendNow() {
-  failures = 0;
-  pass();
-}
-
-async function pass() {
-  if (sending || paused) return;
-  sending = true;
-  clearTimeout(timer);
+/** `asked` tries also when the phone says that it has no signal. */
+async function pass(lane, asked = false) {
+  if (lane.busy || paused) return;
+  lane.busy = true;
+  clearTimeout(lane.timer);
+  const waiting = () => mine('waiting').filter(({ kind }) => lane.kinds.includes(kind));
   const tried = new Set();
   try {
     for (;;) {
-      const next = mine('waiting').find((job) => !tried.has(job.key));
-      if (!next) break;
-      tried.add(next.key);
-      if (await deliver(next)) continue;
+      const next = waiting().find((job) => !tried.has(job));
+      if (!next || paused) break;
+      // What has never left the phone can still be dropped for good.
+      const outcome = navigator.onLine || next.tried || asked ? await deliver(next) : unreachable(next);
+      if (outcome === 'stopped') continue;
+      tried.add(next);
+      if (outcome === 'done') continue;
       // What stopped this one holds the others too.
-      for (const job of mine('waiting')) job.problem = next.problem;
+      for (const job of waiting()) job.problem = next.problem;
       tell('change');
       break;
     }
   } finally {
-    sending = false;
+    lane.busy = false;
   }
-  if (!paused && mine('waiting').length > 0) {
-    timer = setTimeout(pass, Math.min(FIRST_PAUSE_MS * 2 ** failures, LONGEST_PAUSE_MS));
-    failures += 1;
+  if (!paused && waiting().length > 0) {
+    lane.timer = setTimeout(pass, Math.min(FIRST_PAUSE_MS * 2 ** lane.failures, LONGEST_PAUSE_MS), lane);
+    lane.failures += 1;
   }
 }
 
-/** Resolves to false when it makes no sense to try the next one now. */
+const NO_SIGNAL = 'Čeká na signál, odešle se samo.';
+function unreachable(job) {
+  job.problem = NO_SIGNAL;
+  return 'held';
+}
+
+/** What another tab made of the job: null when it is gone, the same one when it cannot be read. */
+async function latest(job) {
+  const kept = await storedJob(job.key).catch(() => job);
+  return kept ? { ...job, kind: kept.kind, ...(kept.kind !== job.kind && kept) } : null;
+}
+
+/**
+ * Resolves to `done`, to `held` when it makes no sense to try the next one
+ * now, or to `stopped` when it is to be tried again at once.
+ */
 async function deliver(job) {
-  job.state = 'sending';
+  // Before it is sent, not after: the page may go away in between.
+  const known = job.kept ? await latest(job) : job;
+  if (!known || known.kind !== job.kind) {
+    if (known) jobs.set(job.key, { ...known, state: 'waiting' });
+    else jobs.delete(job.key);
+    tell('change');
+    return 'done';
+  }
+  const canceller = new AbortController();
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    canceller.abort();
+  };
+  Object.assign(job, { state: 'sending', tried: true });
+  running.set(job.key, { since: Date.now(), stop });
   tell('change');
+  const slow = setTimeout(() => {
+    job.slow = true;
+    tell('change');
+  }, SLOW_MS);
   const settle = (state, problem) => {
     Object.assign(job, { state, problem });
     tell('change');
   };
+  const isReplaced = () => jobs.get(job.key) !== job;
   try {
-    const result = await DELIVERIES[job.kind](job);
+    await storeJob(stored(job)).catch(() => {});
+    if (stopped) throw new ApiError('Odesílání se přerušilo.');
+    const result = await DELIVERIES[job.kind](job, canceller.signal);
+    // It was taken back meanwhile, so what was made is going to be deleted.
+    if (isReplaced()) return 'done';
     await drop(job.key);
-    tell('sent', { job, result });
-    return true;
+    if (job.kind === 'takeback') tell('gone', { job });
+    else tell('sent', { job, result });
+    tell('change');
+    return 'done';
   } catch (problem) {
+    if (isReplaced()) return 'done';
     if (!(problem instanceof ApiError)) {
       settle('waiting', null);
       throw problem;
     }
+    if (stopped && problem.unreachable) {
+      settle('waiting', job.problem);
+      return 'stopped';
+    }
     if (problem instanceof Conflict) {
-      // It did arrive once, and was deleted or changed since.
+      // It did arrive once, and was deleted since.
       await drop(job.key);
       tell('change');
-      return true;
+      return 'done';
     }
     const cause = problem.unreachable ? await refusal(job) : problem;
+    if (isReplaced()) return 'done';
     if (cause instanceof LoginNeeded) {
       settle('waiting', null);
       tell('logout');
-      return false;
+      return 'held';
     }
     if (cause && !cause.passing) {
       settle('refused', cause.message);
-      await storeJob(job).catch(() => {});
-      return true;
+      await storeJob(stored(job)).catch(() => {});
+      return 'done';
     }
-    settle('waiting', cause ? cause.message : 'Čeká na signál, odešle se samo.');
-    return !problem.unreachable;
+    settle('waiting', cause ? cause.message : NO_SIGNAL);
+    return problem.unreachable ? 'held' : 'done';
+  } finally {
+    clearTimeout(slow);
+    job.slow = false;
+    if (running.get(job.key)?.stop === stop) running.delete(job.key);
   }
 }
 
@@ -239,12 +340,12 @@ async function deliver(job) {
  * connection. The session tells what really happened; null: the connection.
  */
 async function refusal({ kind }) {
-  const state = await session().catch(() => null);
-  if (!state) return null;
+  const state = await session().catch((problem) => (problem instanceof OtherUser ? problem : null));
+  if (!state || state instanceof OtherUser) return state;
   if (state.state !== 'in' || state.user.id !== user) return new LoginNeeded('Přihlášení vypršelo.', 401);
-  if (!state.analyses.available && kind !== 'dish') return new ApiError('Rozbor není na serveru zapnutý.', 422);
+  if (!state.analyses.available && ['meal', 'question'].includes(kind)) return new ApiError('Rozbor není na serveru zapnutý.', 422);
   return null;
 }
 
-addEventListener('online', sendNow);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) sendNow(); });
+addEventListener('online', () => wake(FRESH_MS));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(SLOW_MS); });

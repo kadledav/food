@@ -1,8 +1,26 @@
 // Which part of the estimated portion was eaten.
 
 import { remember, remembered } from './device.js';
+import { number } from './format.js';
 
-export const PORTIONS = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
+const PORTIONS = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
+/** Offered only when just that much fits. Rounded down, so that it does fit. */
+const PARTS = [[0.25, '¼'], [0.33, '⅓'], [0.66, '⅔'], [0.75, '¾']];
+const NAMES = { 0.25: 'čtvrtka porce', 0.33: 'třetina porce', 0.5: 'půlka porce', 0.66: 'dvě třetiny porce', 0.75: 'tři čtvrtiny porce', 1: 'celá porce', 1.5: 'porce a\u00a0půl', 2: 'dvě porce' };
+
+/** Two numbers for one portion: the server rounds thirds in its way. */
+export const isSame = (one, other) => Math.abs(one - other) < 0.02;
+export const portionName = (factor) => NAMES[Object.keys(NAMES).find((size) => isSame(size, factor))] ?? `${number(factor)}\u00a0porce`;
+
+/**
+ * [{size, label, name}] to choose from: the usual ones and what else
+ * is worth offering, the part that fits or the one that is chosen already.
+ */
+export function portionChoices(...others) {
+  const more = PARTS.filter(([size]) => others.some((other) => other != null && isSame(size, other)));
+  return [...more, ...PORTIONS].sort(([a], [b]) => a - b).map(([size, label]) => ({ size, label, name: portionName(size) }));
+}
+
 
 /** Items of `factor` times the portion; the server rounds them. */
 export const scaled = (items, factor) => items.map((item) => Object.fromEntries(

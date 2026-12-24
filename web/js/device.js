@@ -39,13 +39,39 @@ function transaction(mode, work) {
 }
 
 export const storedJobs = () => transaction('readonly', (store) => store.getAll());
+export const storedJob = (key) => transaction('readonly', (store) => store.get(key));
 export const storeJob = (job) => transaction('readwrite', (store) => store.put(job));
 export const forgetJob = (key) => transaction('readwrite', (store) => store.delete(key));
+
+/** Whose things `remember` works with; two tabs may belong to two people. */
+let owner = null;
+/** Who is logged in is the only thing that belongs to nobody. */
+const SESSION = 'food.session';
+const placeOf = (name) => (name === 'session' ? SESSION : `food.${owner}.${name}`);
+
+export function rememberFor(user) {
+  owner = user;
+  if (user !== null && remembered('session')?.user.id === user) adopt();
+}
+
+/** Version 0.1 kept things without their owner: whoever was logged in. */
+function adopt() {
+  for (const name of ['day', 'strip', 'portions', 'chosen']) {
+    try {
+      const value = localStorage.getItem(`food.${name}`);
+      if (value === null) continue;
+      localStorage.setItem(placeOf(name), value);
+      localStorage.removeItem(`food.${name}`);
+    } catch {
+      // Only a convenience, like everything here.
+    }
+  }
+}
 
 /** `name` is what it is, the value anything that JSON can hold. */
 export function remember(name, value) {
   try {
-    localStorage.setItem(`food.${name}`, JSON.stringify(value));
+    localStorage.setItem(placeOf(name), JSON.stringify(value));
   } catch {
     // Only a convenience: without it the app asks the server.
   }
@@ -53,16 +79,18 @@ export function remember(name, value) {
 
 export function remembered(name) {
   try {
-    return JSON.parse(localStorage.getItem(`food.${name}`));
+    return JSON.parse(localStorage.getItem(placeOf(name)));
   } catch {
     return null;
   }
 }
 
-/** Everything but what was not sent yet. */
-export function forgetAll() {
+/** Everything of the others, and all when nobody is logged in; but not what was not sent yet. */
+export function forgetOthers() {
   try {
-    localStorage.clear();
+    for (const place of Object.keys(localStorage)) {
+      if (owner === null || (place !== SESSION && !place.startsWith(placeOf('')))) localStorage.removeItem(place);
+    }
   } catch {
     // Nothing could be written either.
   }
