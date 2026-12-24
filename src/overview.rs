@@ -194,14 +194,14 @@ struct LabelView {
     doubts: Vec<DoubtSaid>,
     /// `None` when they are not evident.
     flags: Option<Flags>,
-    /// See the one of a product.
+    /// See the one of a product. Without a name it says nothing against one.
     is_open: bool,
 }
 
 impl From<Product> for LabelView {
     fn from(product: Product) -> Self {
         Self {
-            is_open: product.is_open(),
+            is_open: product.name().is_some() && product.is_open(),
             name: product.name(),
             unit: product.unit,
             per_100: product.per_100,

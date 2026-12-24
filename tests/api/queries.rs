@@ -76,13 +76,14 @@ async fn a_menu_is_sorted_by_how_well_it_suits() {
 async fn a_label_is_only_read() {
     let (world, admin) = World::new().await;
     admin.start_diet().await;
-    let table = |fat: f64| {
+    let named = |name: Value, fat: f64| {
         Reply::Json(json!({ "label": {
-            "name": "Mléko krémové", "amount": 100, "unit": "ml", "prepared": false, "kj": 197, "kcal": 47,
+            "name": name, "amount": 100, "unit": "ml", "prepared": false, "kj": 197, "kcal": 47,
             "fat": fat, "saturated_fat": null, "carbs": 4.8, "sugars": 4.8, "fiber": null,
             "protein": 3.4, "salt": 0.1,
         } }))
     };
+    let table = |fat: f64| named(json!("Mléko krémové"), fat);
     let photo = jpeg("", 1000);
     let photo = Some((&photo[..], &photo[..]));
     let send = async |key: &str, reads: &str, photo| {
@@ -143,6 +144,14 @@ async fn a_label_is_only_read() {
     // It is milk, not a drink with alcohol.
     assert!(!message.contains("alkohol"), "{message}");
     assert!(label["per_100"]["fat_high"].as_f64() > Some(1.0), "{label}");
+    // Without a name it says nothing against what is known of the product.
+    world.fake.set(named(Value::Null, 1.5));
+    let query = again(&query).await;
+    let label = &query["label"];
+    assert_eq!(
+        json!([label["name"], label["flags"], label["is_open"]]),
+        json!([null, null, false])
+    );
     world.fake.set(Reply::Json(json!({ "label": null })));
     let query = again(&query).await;
     assert_eq!(query["analysis"]["failure"]["code"], "no_label");

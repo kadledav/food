@@ -236,7 +236,7 @@ const PLAIN_DAIRY: &[&str] = &[
 /// Beginnings of words, in the categories and brands of dairy, by which it is
 /// made of plants, or not only of milk.
 const NO_PLAIN_DAIRY: &[&str] = &[
-    // Of plants, and who makes such.
+    // Of plants.
     "plant",
     "rostlin",
     "vegan",
@@ -255,16 +255,6 @@ const NO_PLAIN_DAIRY: &[&str] = &[
     "ryzov",
     "hazelnut",
     "cashew",
-    "alpro",
-    "joya",
-    "provamel",
-    "valsoia",
-    "berief",
-    "natumi",
-    "ecomil",
-    "isola",
-    "califia",
-    "nemlek",
     // Prepared in another way.
     "fried",
     "smazen",
@@ -281,6 +271,11 @@ const NO_PLAIN_DAIRY: &[&str] = &[
     "slazen",
     "fruit",
     "ovocn",
+];
+/// Who makes such of plants, as whole words: Ecomilk is another brand.
+const PLANT_BRANDS: &[&str] = &[
+    "alpro", "joya", "oatly", "provamel", "valsoia", "berief", "natumi", "ecomil", "isola",
+    "califia", "nemleko",
 ];
 /// The parent of every milk, whatever it says.
 const ANY_MILK: &str = "en:milks-liquid-and-powder";
@@ -484,8 +479,13 @@ fn hints(text: &str) -> bool {
 }
 
 fn is_no_plain_dairy(text: &str) -> bool {
-    let is_hint = |word: &String| NO_PLAIN_DAIRY.iter().any(|hint| word.starts_with(hint));
-    text != ANY_MILK && words(text).iter().any(is_hint)
+    let is_hint = |word: &String| {
+        PLANT_BRANDS.contains(&word.as_str())
+            || NO_PLAIN_DAIRY.iter().any(|hint| word.starts_with(hint))
+    };
+    let words = words(text);
+    let is_non_dairy = words.windows(2).any(|pair| pair == ["non", "dairy"]);
+    text != ANY_MILK && (is_non_dairy || words.iter().any(is_hint))
 }
 
 /// A picture says something too, and nobody knows what. Accents may be
@@ -856,12 +856,14 @@ mod tests {
             "en:flavored-yogurts",
             "en:fruit-yogurts",
             "cs:ochucené-jogurty",
+            "en:non-dairy-yogurts",
         ] {
             assert_eq!(of("Luční", tag), None, "{tag}");
         }
-        for brand in ["Alpro", "Joya", "OATLY!", "Luční, Alpro"] {
+        for brand in ["Alpro", "Joya", "OATLY!", "Luční, Alpro", "Ecomil"] {
             assert_eq!(of(brand, "en:milks"), None, "{brand}");
         }
+        assert_eq!(of("Ecomilk", "en:milks"), Some([].into()));
     }
 
     #[test]
