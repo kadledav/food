@@ -198,7 +198,7 @@ a.incomplete strong { text-decoration: underline; text-underline-offset: .2em; }
 .left-eaten { color: var(--muted); font-size: .95rem; }
 .day-line, .resumed { display: flex; align-items: center; justify-content: space-between; gap: 0 .8rem; color: var(--muted); }
 .day > div > .quiet-link { padding: 1rem var(--side) 0; }
-.quiet-link > .link { padding-inline: 0; }
+.quiet-link > .link { padding-inline: 0; text-align: start; }
 .day-line { padding: 0 var(--side) .5rem; }
 /* Over a screen that could not load the rest; "Načítá se…" would not be true. */
 .unloaded { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; padding: calc(.9rem + env(safe-area-inset-top)) var(--side) .9rem; border-bottom: 1px solid var(--line); background: var(--panel); }
