@@ -35,8 +35,10 @@ const PERIOD: Duration = Duration::from_secs(60);
 /// Most products have under 20 categories.
 const MAX_CATEGORIES: usize = 200;
 /// Every product has also those above its own; the first here counts.
-const GROUPS: [(&str, Group); 3] = [
-    ("en:alcoholic-beverages", Group::AlcoholicDrink),
+const GROUPS: [(&str, Group); 5] = [
+    ("en:beers", Group::AlcoholicDrink(12)),
+    ("en:wines", Group::AlcoholicDrink(18)),
+    ("en:alcoholic-beverages", Group::AlcoholicDrink(63)),
     ("en:vinegars", Group::Vinegar),
     ("en:legumes", Group::Legumes),
 ];
@@ -284,7 +286,9 @@ fn declared(product: &Value) -> Declared {
             sugars: value("sugars"),
             salt: value("salt"),
         },
+        // `energy` is computed from one of the two, so it says nothing more.
         kj: value("energy-kj"),
+        is_kj_computed: is_about("energy-kj"),
         serving: in_unit(serving),
         package: in_unit(package),
         same_in_serving: same_in_serving(product, set),
@@ -292,7 +296,8 @@ fn declared(product: &Value) -> Declared {
         about_fat: is_about("fat"),
         about_others: ["energy-kcal", "proteins", "carbohydrates"]
             .into_iter()
-            .any(is_about),
+            .any(is_about)
+            || (value("energy-kcal").is_none() && is_about("energy-kj")),
         alcohol: value("alcohol").map(|percent| percent * ALCOHOL_GRAMS),
         polyols: value("polyols"),
         group: group(product),

@@ -963,7 +963,9 @@ impl Store {
         Ok(days)
     }
 
-    /// The titles that brought the most fat.
+    /// The titles that brought the most fat. When only the upper estimate is
+    /// high, a third of it counts: so nothing doubtful is left out, and usual
+    /// estimates are in the order of the likely fat.
     pub fn fat_sources(&self, user: i64, from: Date, to: Date) -> Result<Vec<FatSource>, AppError> {
         // With max() SQLite takes the id and the day from the row it is in.
         let sources = self
@@ -975,7 +977,8 @@ impl Store {
                     FROM entry JOIN item ON entry_id = id
                     WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY id
                  )
-                 GROUP BY title HAVING sum(fat) > 0 ORDER BY 2 DESC, title LIMIT ?4",
+                 GROUP BY title HAVING sum(fat) > 0 OR sum(fat_high) > 3
+                 ORDER BY max(sum(fat), sum(fat_high) / 3) DESC, title LIMIT ?4",
             )?
             .query_map(params![user, Word(from), Word(to), FAT_SOURCES], |row| {
                 Ok(FatSource {

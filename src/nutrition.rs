@@ -9,7 +9,7 @@ use serde::de::value::Error as WordError;
 use serde::{Deserialize, Serialize};
 
 use crate::barcode::Barcode;
-use crate::text::{fits, tidy};
+use crate::text::{fits, share_a_word, tidy};
 
 pub const MAX_ITEMS: usize = 30;
 pub const MAX_NAME_CHARS: usize = 100;
@@ -221,7 +221,9 @@ impl Item {
             |new, old, _| new.name == old.name && new.is_same_food_as(old),
             |new, old, _| new.name == old.name,
             |new, old, _| new.is_same_food_as(old),
-            |new, old, same_place| same_place && new.grams == old.grams,
+            |new, old, same_place| {
+                same_place && new.grams == old.grams && share_a_word(&new.name, &old.name)
+            },
         ];
         let mut units = vec![None; new.len()];
         let mut left: Vec<_> = old.iter().enumerate().collect();
@@ -490,8 +492,12 @@ mod tests {
             item("smetana do kávy", 100.0, 206.0),
         ];
         assert_eq!(units(&renamed)[2], millilitres);
-        let renamed = [milk.clone(), drink.clone(), item("šlehačka", 50.0, 170.0)];
+        let sweet = item("sladká smetana", 50.0, 170.0);
+        let renamed = [milk.clone(), drink.clone(), sweet];
         assert_eq!(units(&renamed)[2], millilitres);
+        // Another food of the same weight in its place.
+        let other = [milk.clone(), drink.clone(), item("rohlík", 50.0, 145.0)];
+        assert_eq!(units(&other)[2], None);
         // By its code wherever it is.
         let code: Option<Barcode> = "4006381333931".parse().ok();
         let with_code = |item: Item| Item {

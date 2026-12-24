@@ -460,6 +460,15 @@ async fn statistics_say_where_the_fat_came_from() {
     ] {
         eat(&admin, "2026-03-03", name, fat).await;
     }
+    // Up to 30 g, but likely nothing, and an estimate that is wide as usual.
+    for (key, name, fat, high) in [
+        ("wide-0001", "sušenky", 0.0, 30.0),
+        ("wide-0002", "e", 4.5, 12.0),
+    ] {
+        let mut wide = item(name, 60.0, 330.0, fat);
+        wide["fat_high"] = json!(high);
+        write(&admin, key, "2026-03-04", "12:00", json!([wide])).await;
+    }
     eat(&admin, "2026-04-01", "bůček", 90.0).await;
     eat(&eva, "2026-03-03", "husa", 80.0).await;
     let path = "/api/statistics?from=2026-03-01&to=2026-03-31";
@@ -471,7 +480,18 @@ async fn statistics_say_where_the_fat_came_from() {
                 "entry": { "id": fattest, "date": "2026-03-05" } })
     );
     assert_eq!(sources[1]["title"], "řízek");
-    assert_eq!(sources[4]["title"], "c");
+    assert_eq!(
+        (
+            &sources[2]["title"],
+            &sources[2]["fat"],
+            &sources[2]["fat_high"]
+        ),
+        (&json!("sušenky"), &json!(0.0), &json!(30.0))
+    );
+    assert_eq!(
+        (&sources[3]["title"], &sources[4]["title"]),
+        (&json!("a"), &json!("e"))
+    );
     let empty = "/api/statistics?from=2025-03-01&to=2025-03-31";
     let empty = admin.get(empty).await.ok();
     assert_eq!(
