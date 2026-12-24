@@ -7,6 +7,7 @@
  */
 export const SUITES = {
   'above-the-keyboard': { subjects: ['layout', 'meals'], seconds: 16 },
+  'added-fat': { subjects: ['added-fat', 'meals', 'corrections'], seconds: 30 },
   'capturing-meals': { subjects: ['meals'], seconds: 64 },
   'change-of-person': { subjects: ['people', 'questions'], seconds: 41 },
   'copies-to-other-days': { subjects: ['repeating'], seconds: 50 },
@@ -95,6 +96,7 @@ const CHANGES = [
   [/^web\/js\/(recipes|pot|unknowns)\.js$|^web\/js\/views\/(recipe|helping)\.js$/, ['recipes', 'meals', 'repeating']],
   [/^web\/js\/views\/editor\.js$|^web\/js\/(items|mending)\.js$/, ['meals', 'barcodes', 'repeating', 'recipes']],
   [/^web\/js\/views\/(account|accounts|settings|export)\.js$/, ['people', 'layout', 'meals', 'goal']],
+  [/^web\/js\/(added-fat|fat-item)\.js$|^web\/js\/views\/added-fat\.js$/, ['added-fat']],
   [/^web\/js\/clipboard\.js$|^web\/js\/views\/(shortcuts|shortcut-guide)\.js$/, ['shortcuts']],
   [/^web\/js\/version\.js$|^web\/sw\.js$/, ['version', 'repeating', 'questions']],
   [/^web\/js\/viewport\.js$/, ['layout']],

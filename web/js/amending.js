@@ -2,6 +2,8 @@
 // of an earlier try is recognised, never made twice.
 
 import * as api from './api.js';
+import { fatItem } from './fat-item.js';
+import { portionOf, rememberPortion } from './portion.js';
 import { holds, orGone, tidy } from './saved.js';
 
 /** Between two looks whether the model is ready with a meal, and for how long to look. */
@@ -51,6 +53,30 @@ export async function correct({ entry: { id, revision, correction }, sentence },
     // The sentence was about something else than what is there now, or nobody can tell.
     throw new api.ApiError('Jídlo se mezitím změnilo. Podívej se na něj a pošli opravu znovu.', 422);
   }
+}
+
+/** So often another change may get in the way of one. */
+const TRIES = 3;
+
+/**
+ * So many `grams` of added fat in a whole portion, null for none, whatever was
+ * there before. Resolves to the entry, undefined when it is not there any more.
+ */
+export async function addFat({ entry: { id }, grams }, sending) {
+  for (let tries = 0; tries < TRIES; tries += 1) {
+    const present = await api.entry(id, sending).catch(orGone);
+    if (!present || (present.added_fat?.grams ?? null) === grams) return present;
+    // Its answer would come over it.
+    if (['pending', 'running'].includes(present.analysis?.state)) break;
+    const fresh = await api.setAddedFat(id, { revision: present.revision, grams }, sending)
+      .catch((problem) => { if (!(problem instanceof api.Conflict)) throw problem; });
+    if (fresh) {
+      const others = portionOf(present).items.filter(({ added }) => !added);
+      rememberPortion(fresh, { items: grams === null ? others : [...others, fatItem(grams)] });
+      return fresh;
+    }
+  }
+  throw new api.ApiError('Jídlo se ještě počítá, tuk se přidá potom.', 503);
 }
 
 /**

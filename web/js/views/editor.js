@@ -1,6 +1,7 @@
 // What a meal consists of, rewritten by hand: an entry of the diary, a new
 // one, an own meal, or a recipe that was just read. All look the same.
 
+import { fatAtRest } from '../added-fat.js';
 import { dayAddress } from '../address.js';
 import * as api from '../api.js';
 import * as diary from '../diary.js';
@@ -138,6 +139,8 @@ export const prepare = () => Promise.all([meetPerson(), loadRepertoire()]).catch
 
 export async function editEntry({ date, id, session, guard }) {
   const find = (day) => day?.entries.find((one) => one.id === id);
+  // Added a moment ago, it would come between what is shown and what is saved.
+  await fatAtRest({ id });
   let shown = find(diary.knownDay(date)) ?? find(await diary.loadDay(date, session().today));
   if (!shown) throw new api.ApiError('Tenhle záznam už neexistuje.', 404);
   await prepare();

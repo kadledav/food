@@ -157,6 +157,8 @@ export const settleProposal = (id, request) => call('POST', `/entries/${id}/prop
 export const copyEntry = (id, request, sending) => call('POST', `/entries/${id}/copy`, request, sending);
 /** What was read from a package: `save` keeps it as an own food. */
 export const settleLabel = (id, request) => call('POST', `/entries/${id}/label`, request);
+/** So many `grams` of oil, butter or a dressing in a whole portion, over the estimate; null takes them back. */
+export const setAddedFat = (id, request, sending) => call('POST', `/entries/${id}/added-fat`, request, sending);
 /** A note for an analysis that has not started yet, else a Conflict. */
 export const noteEntry = (id, note, sending) => call('POST', `/entries/${id}/note`, { note }, sending);
 export const skipQuestion = (id, revision) => call('POST', `/entries/${id}/skip-question`, { revision });

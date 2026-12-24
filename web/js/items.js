@@ -77,6 +77,9 @@ function itemRow(item, { changed, remove, open }) {
   let food = item.food_id ?? null;
   /** Goes back as it came: the server knows whether the values are still those of the package. */
   const origin = Object.fromEntries(['unit', 'source', 'code'].filter((name) => item[name] != null).map((name) => [name, item[name]]));
+  /** The added fat of the meal, until it is changed here: then it is food as any other. */
+  let isAdded = item.added === true;
+  const added = () => (isAdded && size() === item.grams && name.value.trim() === item.name ? { added: true } : {});
   const inMillilitres = item.unit === 'ml';
 
   const totals = () => {
@@ -90,6 +93,7 @@ function itemRow(item, { changed, remove, open }) {
     const now = size();
     base = { grams: base.grams !== null && now > 0 ? now : base.grams, values: fresh };
     food = null;
+    isAdded = false;
     draw();
   }, Object.fromEntries((item.unknown ?? []).map((name) => [name, 'Neví se. Zadej aspoň odhad.'])));
   if (item.weight !== undefined) {
@@ -126,7 +130,7 @@ function itemRow(item, { changed, remove, open }) {
     totals,
     name: () => name.value.trim(),
     /** As it is written, to go on with later. */
-    state: () => ({ name: name.value, ...base.values, grams: base.grams, weight: weight.value, food_id: food, ...origin, ...(item.better && { better: item.better }) }),
+    state: () => ({ name: name.value, ...base.values, grams: base.grams, weight: weight.value, food_id: food, ...origin, ...added(), ...(item.better && { better: item.better }) }),
     focus: () => (item.name ? weight : name).focus(),
     /** As the server takes it; throws an ApiError when something is missing. */
     read: () => {
@@ -142,7 +146,7 @@ function itemRow(item, { changed, remove, open }) {
       }
       if (food !== null && title === item.name) return { food_id: food, grams };
       const exact = totals();
-      if (Object.values(exact).every((value) => value >= 0)) return { name: title, grams, ...exact, ...origin };
+      if (Object.values(exact).every((value) => value >= 0)) return { name: title, grams, ...exact, ...origin, ...added() };
       // Something is not filled in, or makes no sense.
       if (detail.hidden) toggle.click();
       const filled = values.read(title);

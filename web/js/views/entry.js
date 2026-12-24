@@ -1,5 +1,6 @@
 // One meal: what the model found in it and the few things to change.
 
+import { asLeft, dayAsLeft, fatAtRest, fatOnWay, isFatUnsent } from '../added-fat.js';
 import { dayAddress } from '../address.js';
 import { takeCorrectionBack } from '../amending.js';
 import * as api from '../api.js';
@@ -8,6 +9,7 @@ import { announce, cancel, confirmed, fill, h, notice, sheet } from '../dom.js';
 import { resize, rewrite } from '../eating.js';
 import { grams, inHundred, kcal, mealName, named, said } from '../format.js';
 import { energyEffect, watched } from '../energy.js';
+import { noJudgement } from '../holding.js';
 import { balance, contents, eatenFat, failureWords, impact, isMeasured, mostFat, status, title } from '../parts.js';
 import { isSame, portionChoices, portionOf, rememberPortion } from '../portion.js';
 import { deleteEntry, queue } from '../queue.js';
@@ -16,6 +18,7 @@ import { repeating } from '../repeating.js';
 import { withoutWords } from '../unknowns.js';
 import { fitting, fullVerdict, mealSoFar } from '../verdict.js';
 import { changeWhen } from '../when.js';
+import { addedFat } from './added-fat.js';
 import { cameLate, corrected, correcting, correctionOnWay, correctionState, forgetCorrection, LATE, mayCome } from './correcting.js';
 import { feeling } from './feeling.js';
 import { remembered } from './remembered.js';
@@ -44,6 +47,7 @@ export async function entry({ date, id, session, signal }) {
   const top = h('div', {});
   const question = h('div', {});
   const portions = h('div', {});
+  const added = addedFat();
   const effect = h('div', {});
   const consists = h('div', {});
   const reuse = h('div', {});
@@ -52,7 +56,7 @@ export async function entry({ date, id, session, signal }) {
   /** On the screen itself only for a meal without values, else it is behind "Opravit". */
   const again = repeating((request) => analyse(request));
   const bar = h('nav', { class: 'bar', 'aria-label': 'Zpět a\u00a0opravit' });
-  const element = h('article', { class: 'entry' }, photo, top, correction.element, question, portions, effect, felt.element, again.element, consists, reuse,
+  const element = h('article', { class: 'entry' }, photo, top, correction.element, question, portions, added.element, effect, felt.element, again.element, consists, reuse,
     h('p', { class: 'entry-remove' }, h('button', { type: 'button', class: 'link danger', onclick: () => remove() }, 'Smazat záznam')),
     bar);
 
@@ -67,6 +71,7 @@ export async function entry({ date, id, session, signal }) {
     element.setAttribute('aria-busy', 'true');
     let fresh;
     try {
+      await fatAtRest(shown);
       fresh = await diary.change(work);
     } catch (problem) {
       // Only the entry itself knows whether it was done.
@@ -113,7 +118,7 @@ export async function entry({ date, id, session, signal }) {
   const remove = async () => {
     const { revision, time, meal } = shown;
     // What still changes by itself is not a change of somebody else.
-    const isStill = !diary.isWaiting(shown) && correctionOnWay(shown) === null;
+    const isStill = !diary.isWaiting(shown) && correctionOnWay(shown) === null && !isFatUnsent(shown);
     const isSafe = await deleteEntry({ id, revision: isStill ? revision : null }, { kind: 'meal', title: title(shown), moment: { date, time, meal } });
     // The way back does not lead to what is gone, on the day it can be undone.
     location.replace(dayAddress(date));
@@ -127,7 +132,8 @@ export async function entry({ date, id, session, signal }) {
 
   const drawTop = () => {
     const { analysis } = shown;
-    const known = shown.items.length > 0;
+    const entry = asLeft(shown);
+    const known = entry.items.length > 0;
     fill(top,
       offline && status('missing', 'Bez signálu. Tohle je poslední známý stav, změny teď uložit nejde.'),
       h('h1', {}, title(shown)),
@@ -140,26 +146,29 @@ export async function entry({ date, id, session, signal }) {
         : `${known ? 'Nový rozbor se nepovedl, platí původní hodnoty.' : 'Bez hodnot.'} ${failureWords(shown, isTried)}`.trim()),
       corrected(shown, day.diet?.limits, () => change(() => takeCorrectionBack(shown))),
       analysis?.state === 'failed' && !known && h('a', { class: 'button', href: `${here}/upravit` }, 'Zapsat hodnoty ručně'),
-      shown.verdict && day.diet && fullVerdict(shown, day.diet.limits),
-      shown.verdict && mealSoFar(shown.verdict) && h('p', { class: 'hint' }, mealSoFar(shown.verdict)),
+      // With the fat that is only in this phone yet it may be another one.
+      entry !== shown && day.diet && status('waiting', noJudgement({ date, offline })),
+      entry.verdict && day.diet && fullVerdict(entry, day.diet.limits),
+      entry.verdict && mealSoFar(entry.verdict) && h('p', { class: 'hint' }, mealSoFar(entry.verdict)),
       withoutWords(shown.unknown) && h('p', { class: 'fitting' }, withoutWords(shown.unknown)));
-    fill(effect, known && day.diet && effectOnDay(), known && energyOnDay());
+    const whole = dayAsLeft(day);
+    fill(effect, known && whole.diet && effectOnDay(entry, whole.diet), known && energyOnDay(entry, whole));
   };
 
-  const effectOnDay = () => {
-    const { over, amount, text, bound } = balance(day.diet);
-    const fat = eatenFat(shown.totals, shown.unknown?.length > 0, day.diet.limits.meal);
+  const effectOnDay = ({ totals, unknown }, diet) => {
+    const { over, amount, text, bound } = balance(diet);
+    const fat = eatenFat(totals, unknown?.length > 0, diet.limits.meal);
     const beyond = `${isToday() ? 'nes jsi' : 'en den je to'} ${bound}${text} přes limit`;
     // It is a part of what is over, not all of it and more.
-    if (over && shown.totals.fat_high < amount) return impact(day.diet, shown.totals.fat_high, `${isToday() ? 'D' : 'T'}${beyond}, z\u00a0toho tímhle ${shown.unknown.length > 0 ? fat : mostFat(shown.totals, day.diet.limits.meal)}.`);
+    if (over && totals.fat_high < amount) return impact(diet, totals.fat_high, `${isToday() ? 'D' : 'T'}${beyond}, z\u00a0toho tímhle ${unknown.length > 0 ? fat : mostFat(totals, diet.limits.meal)}.`);
     const rest = over
       ? `${isToday() ? 'd' : 't'}${beyond}`
       : `${isToday() ? 'pak dnes zbývá' : date > session().today ? 'pak ten den zbývá' : 'pak ten den zbývalo'} ${bound}${text}`;
-    return impact(day.diet, shown.totals.fat_high, `Tímhle ${fat} tuku, ${rest}.`);
+    return impact(diet, totals.fat_high, `Tímhle ${fat} tuku, ${rest}.`);
   };
-  const energyOnDay = () => {
-    const energy = watched(day);
-    return energy && energyEffect(shown.totals, energy, { eaten: true, today: isToday(), isPartly: shown.unknown?.length > 0 });
+  const energyOnDay = ({ totals, unknown }, whole) => {
+    const energy = watched(whole);
+    return energy && energyEffect(totals, energy, { eaten: true, today: isToday(), isPartly: unknown?.length > 0 });
   };
 
   let unit = 'g';
@@ -189,23 +198,38 @@ export async function entry({ date, id, session, signal }) {
   const drawPortions = () => {
     const possible = shown.items.length > 0 && !diary.isWaiting(shown);
     const { factor } = portionOf(shown);
+    const { verdict } = asLeft(shown);
     // Over the limit of the day it is too late for advice.
-    const hint = possible && shown.verdict && !shown.verdict.alone && day.diet && !balance(day.diet).over && fitting(shown.verdict, factor);
+    const hint = possible && verdict && !verdict.alone && day.diet && !balance(day.diet).over && fitting(verdict, factor);
     fill(portions, possible && h('section', {},
       h('h2', {}, 'Kolik z toho bylo'),
       hint && h('p', { class: 'fitting' }, hint),
       h('div', { class: 'choices portions', role: 'group', 'aria-label': 'Porce' },
-        portionChoices(factor, hint && shown.verdict.portion * factor).map(({ size, label, name }) => h('button', {
+        portionChoices(factor, hint && verdict.portion * factor).map(({ size, label, name }) => h('button', {
           type: 'button', 'aria-label': name, 'aria-pressed': String(isSame(size, factor)), 'data-focus': `portion-${size}`,
           onclick: () => !isSame(size, factor) && pick(size),
         }, label)))));
   };
 
-  const drawContents = () => fill(consists, shown.items.length > 0 && contents(shown, day.diet?.limits,
+  /** Another change would meet the fat on its way, and one of them would be refused. */
+  const isFatStuck = () => ['waiting', 'sending'].includes(fatOnWay(shown)?.state);
+
+  const drawContents = () => fill(consists, shown.items.length > 0 && contents(asLeft(shown), day.diet?.limits,
     [isMeasured(shown) ? 'Hodnoty jsou podle obalu.' : shown.confidence === 'low' ? 'Tenhle odhad je hodně nejistý.' : 'Hodnoty jsou odhad.', day.diet && 'Do limitu se počítá vyšší číslo.'].filter(Boolean).join(' '),
-    diary.isWaiting(shown) ? null : `${here}/upravit`,
+    diary.isWaiting(shown) || isFatStuck() ? null : `${here}/upravit`,
     // The server takes no answer while the model works.
     (position) => !diary.isWaiting(shown) && remembered(shown, position, day.diet?.limits, (apply) => change(() => api.settleProposal(id, { revision: shown.revision, position, apply })))));
+
+  const drawAdded = () => {
+    const isPossible = shown.items.length > 0 && !diary.isWaiting(shown) && correctionOnWay(shown) === null;
+    added.update(isPossible ? shown : null, asLeft(shown));
+  };
+  /** What the added fat that waits in this phone changes on the screen, to draw it only then. */
+  const waitingFat = () => {
+    const left = asLeft(shown);
+    return JSON.stringify([left.added_fat, isFatStuck(), left !== shown && noJudgement({ date, offline })]);
+  };
+  let drawnFat = '';
 
   /** While the model works, there is nothing to say about the values yet. */
   const drawCorrection = () => correction.update(analyses.available && shown.items.length > 0 && !diary.isWaiting(shown) ? shown : null);
@@ -248,7 +272,7 @@ export async function entry({ date, id, session, signal }) {
     }, { mayLeave: () => !sentence?.isWritten() || confirmed('Zahodit opravu?', 'Jídlo zůstane, jak je.', 'Zahodit', 'Nechat') });
   };
   const drawBar = () => {
-    const possible = shown.items.length > 0 && !diary.isWaiting(shown) && correctionOnWay(shown) === null;
+    const possible = shown.items.length > 0 && !diary.isWaiting(shown) && correctionOnWay(shown) === null && !isFatStuck();
     fill(bar, h('a', { class: 'button', href: dayAddress(date), 'data-focus': 'back' }, 'Zpět'),
       possible && (analyses.available ? h('button', { type: 'button', class: 'primary', 'data-focus': 'mend', onclick: mend }, 'Opravit')
         : h('a', { class: 'button primary', href: `${here}/upravit`, 'data-focus': 'mend' }, 'Opravit')));
@@ -257,6 +281,7 @@ export async function entry({ date, id, session, signal }) {
   /** Stays the same one, so that what it says about a copy does not vanish. */
   let reuseSection = null;
   const draw = () => {
+    drawnFat = waitingFat();
     const picture = shown.analysis?.photo;
     const address = picture && api.photoAddress(picture, picture.large ? 'large' : 'small');
     if (photo.dataset.address !== String(address)) {
@@ -267,6 +292,7 @@ export async function entry({ date, id, session, signal }) {
     drawTop();
     drawQuestion();
     drawPortions();
+    drawAdded();
     felt.update(shown);
     drawContents();
     drawCorrection();
@@ -309,11 +335,23 @@ export async function entry({ date, id, session, signal }) {
     return diary.isWaiting(shown) || mayCome(shown) ? 'waiting' : 'settled';
   }, signal);
 
-  queue.addEventListener('change', () => { felt.update(shown); drawCorrection(); drawBar(); }, { signal });
+  queue.addEventListener('change', () => {
+    if (waitingFat() !== drawnFat) {
+      drawnFat = waitingFat();
+      drawTop();
+      drawPortions();
+      drawContents();
+    }
+    drawAdded();
+    felt.update(shown);
+    drawCorrection();
+    drawBar();
+  }, { signal });
   queue.addEventListener('sent', ({ detail: { job } }) => {
     if (job.entry?.id !== id) return;
     // The queue has told the diary first.
-    shown = find(diary.knownDay(date)) ?? shown;
+    day = diary.knownDay(date) ?? day;
+    shown = find(day) ?? shown;
     draw();
     refresh();
   }, { signal });

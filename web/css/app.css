@@ -327,6 +327,9 @@ li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }
 .remembered { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 .8rem; margin-top: -.5rem; font-size: .95rem; }
 .remembered > p { flex: 1 1 min(11rem, 100%); }
 .remembered > .written-actions { flex-wrap: wrap; justify-content: flex-end; }
+.added-fat-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 .5rem; }
+.added-fat-open { flex: 1 1 12rem; display: flex; align-items: center; justify-content: space-between; gap: .5rem; border-radius: 1.45rem; text-align: start; }
+.added-fat-open strong { display: block; }
 .upset { padding: 1rem; border-radius: 1.25rem; background: var(--panel); }
 .upset .part, .sheet .part { gap: .5rem; }
 .feeling-note { overflow-wrap: anywhere; }

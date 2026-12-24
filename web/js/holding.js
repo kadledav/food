@@ -14,12 +14,12 @@ const LOOK_MS = 1000;
 /** On which day a job changes what was eaten; null when it does not, undefined when nobody here knows which one. */
 function changedDay({ kind, moment, entry, what }) {
   if (MEAL_JOBS.includes(kind)) return moment.date;
-  if (['correct', 'note'].includes(kind)) return diary.knownEntry(entry.id)?.date;
+  if (['correct', 'fat', 'note'].includes(kind)) return diary.knownEntry(entry.id)?.date;
   if (!MEAL_JOBS.includes(what.kind)) return null;
   return what.moment?.date ?? (entry ? diary.knownEntry(entry.id)?.date : undefined);
 }
 /** What waits in this phone and the server cannot count in yet. */
-const waitingFor = (date, own = null) => onItsWay(...MEAL_JOBS, 'correct', 'note', 'takeback').filter((job) => job.key !== own && [date, undefined].includes(changedDay(job)));
+const waitingFor = (date, own = null) => onItsWay(...MEAL_JOBS, 'correct', 'fat', 'note', 'takeback').filter((job) => job.key !== own && [date, undefined].includes(changedDay(job)));
 
 /** Does it wait for more than a moment? */
 export const isStuck = (date) => waitingFor(date).some(({ problem, slow }) => problem || slow);

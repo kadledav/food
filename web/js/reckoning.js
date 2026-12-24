@@ -46,6 +46,12 @@ export function withEntry(day, entry) {
 
 export const withoutEntry = (day, entry) => ({ ...reckon(day, entry, -1), entries: day.entries.filter(({ id }) => id !== entry.id) });
 
+/** The day with `entry` in the place of the one with its number. */
+export function withChanged(day, entry) {
+  const before = day.entries.find(({ id }) => id === entry.id);
+  return before ? withEntry(withoutEntry(day, before), entry) : day;
+}
+
 const partOf = (totals, factor) => Object.fromEntries(Object.entries(totals).map(([name, value]) => [name, value * factor]));
 
 /** The day if `food` {totals} was eaten too. */

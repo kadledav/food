@@ -7,7 +7,7 @@ import { remember, remembered } from './device.js';
 import { addDays } from './format.js';
 import { lastTime } from './last.js';
 import { MEAL_JOBS, queue } from './queue.js';
-import { withEntry, withoutEntry } from './reckoning.js';
+import { withChanged, withEntry, withoutEntry } from './reckoning.js';
 
 /** How many days back the strip goes. */
 const STRIP_DAYS = 28;
@@ -120,12 +120,14 @@ const MADE = {
   // Its values are the same until the model is ready.
   correct: ({ entry }, fresh) => { if (fresh) replace(entry.id, () => fresh); },
   note: ({ entry }, fresh) => { if (fresh) replace(entry.id, () => fresh); },
+  // The sums of the day are counted here until the server says them.
+  fat: (_, fresh) => { if (fresh && days.has(fresh.date)) know(withChanged(days.get(fresh.date), fresh)); },
   mark: ({ entry }, trouble) => replace(entry.id, (one) => ({ ...one, trouble })),
 };
 queue.addEventListener('sent', ({ detail: { job, result } }) => {
   if (MEAL_JOBS.includes(job.kind)) add(result);
   else {
-    if (['correct', 'note'].includes(job.kind)) noteChange();
+    if (['correct', 'fat', 'note'].includes(job.kind)) noteChange();
     else changes += 1;
     MADE[job.kind]?.(job, result);
   }

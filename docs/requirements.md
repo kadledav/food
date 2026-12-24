@@ -52,7 +52,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - D4 Zbývající tuk na dnešek je vidět na hlavní obrazovce.
 - D6 U jídla nad limit aplikace řekne, jaká část porce se vejde („do limitu asi půlka“), podle limitu na jídlo a zbytku dne.
 - D5 Aplikace nikde netvrdí, že nahrazuje lékaře.
-- D7 Olej, máslo nebo zálivka, o kterých rozbor neví, jdou k zapsanému jídlu přidat jedním klepnutím: lžička, lžíce, dvě lžíce nebo gramy. Je to vlastní položka navíc, co spočítal rozbor, se nemění. Jde změnit i vzít zpět. Nevolá se model, stupeň i zbytek dne se hned přepočtou.
+- D7 Olej, máslo nebo zálivka, o kterých rozbor neví, jdou k zapsanému jídlu přidat v řádku „Olej, máslo, zálivka navíc“, který je zavřený, dokud na něj neklepneš: lžička 5 g, lžíce 10 g nebo jiné množství, vždycky v celé porci. Je to vlastní položka navíc, co spočítal rozbor, se nemění. Jde změnit i vzít zpět, a to i bez signálu. Nevolá se model, součet i zbytek dne se přepočtou hned, stupeň řekne server.
 - D8 Platí pro celou porci a mění se s ní. Neztratí ho nový rozbor ani oprava větou, která o něm nemluví. Nepatří do zapamatovaných oprav, do nedávných položek ani mezi suroviny, které se opakují před potížemi; do součtů a exportu ano. Ve vlastním jídle a v receptu je to obyčejná surovina.
 - D9 Je to nepovinné. Při zápisu se na to aplikace neptá. Tuk, který na fotce není vidět, počítá rozbor sám do opatrného horního odhadu.
 

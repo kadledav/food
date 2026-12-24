@@ -433,9 +433,9 @@ other items stay as they are. Nobody asks for it.
 - `position` is the place of the item in `items`. Only that item has `added: true`.
 - `grams` is what was sent, for one whole portion: choose the marked button by it. The item is of the present `portion`.
 
-`POST /entries/{id}/added-fat` with `{revision, grams}`: `grams` of **one whole portion**, 0 to 100 (a teaspoon of oil 4.5; a
-tablespoon 13.5; two 27), instead of what was added before. `null` or 0 takes it back: the item is gone and all is as
-it was. Its energy is 9 kcal in a gram, and the verdict, the sums and what is left follow. No model is asked and nothing
+`POST /entries/{id}/added-fat` with `{revision, grams}`: `grams` of **one whole portion**, 0 to 100 (the web app
+offers a teaspoon as 5 and a tablespoon as 10), instead of what was added before. `null` or 0 takes it back: the item is
+gone and all is as it was. Its energy is 9 kcal in a gram, and the verdict, the sums and what is left follow. No model is asked and nothing
 of the daily limit is spent. Flags stay. Every entry with items can have it, also one written by hand. `409` for another
 `revision` and while an analysis runs, `422` for an entry without items and for another amount. `before_correction` is
 `null` then.
