@@ -683,7 +683,7 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
     but `minor`. Say "Váha je pod zdravým rozmezím, proto se nic neubírá. Nejlíp ti s tím poradí
     lékař."), `minor` (nothing is taken off up to the year of the 18th birthday).
     `under_minimum`: the manual value is under the higher of `floor` and `resting` (losing as a
-    `minor`: under the need): warn, a doctor should know about it.
+    `minor` or `under_healthy`: under the need): warn, a doctor should know about it.
   - `protein`: `reference_weight` when losing with a BMI over 25: it follows from the weight
     that BMI 25 gives, not from all of it.
   - `fat`: `diet` (the limit of a day), `minimum` (never under 40 g, except for the diet).

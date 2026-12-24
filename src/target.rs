@@ -303,10 +303,11 @@ impl Body {
         ((least / 10.0).ceil() * 10.0, by)
     }
 
-    /// The least that may be set by hand. Losing is not for the young.
+    /// The least that may be set by hand. Losing is not for the young, nor
+    /// for the thin.
     fn least_by_hand(&self) -> f64 {
         let (least, _) = self.least();
-        if self.is_losing() && self.is_minor() {
+        if self.is_losing() && (self.is_minor() || self.is_under_healthy()) {
             least.max((self.usual_need().max(self.need()) / 10.0).floor() * 10.0)
         } else {
             least
@@ -597,6 +598,9 @@ mod tests {
             ..thin(38.0)
         };
         assert_eq!(kcal(tiny), (1200.0, Some(Bound::UnderHealthy)));
+        // By hand not less than what keeps the weight: 1190.5 kcal at rest, times 1.2.
+        assert_eq!(thin(48.9).least_by_hand(), 1420.0);
+        assert_eq!(thin(53.6).least_by_hand(), 1240.0);
         assert_eq!(kcal(thin(53.6)).1, Some(Bound::TargetWeight));
         let without = Body {
             target_weight_kg: None,

@@ -454,6 +454,23 @@ async fn too_little_energy_is_refused_or_told() {
     let under = week["low_under"].as_f64().expect("energy");
     assert!((1500.0..1800.0).contains(&under), "{under}");
 
+    // Under BMI 18.5, which is 89.5 kg here, nothing is taken off by hand either.
+    let tall = |goal: &str, kcal: i32| {
+        losing(json!({ "goal": goal, "height_cm": 220, "manual": { "kcal": kcal } }))
+    };
+    let refused = put_profile(&admin, tall("lose", 2500)).await;
+    assert_eq!(refused.status, 422, "{}", refused.text);
+    assert!(refused.message().starts_with("Tak málo energie"));
+    put_profile(&admin, tall("lose", 2800)).await.ok();
+    // One that was there before the weight went down stays, with the warning.
+    let by_hand =
+        |kcal: i32, hand: i32| losing(json!({ "manual": { "kcal": kcal }, "hand_cm": hand }));
+    put_profile(&admin, by_hand(1800, 18)).await.ok();
+    weigh(&admin, today, json!({ "kg": 59, "sure": true })).await;
+    let kept = put_profile(&admin, by_hand(1800, 19)).await.ok();
+    assert_eq!(kept["target"]["bounds"]["kcal"], "under_minimum");
+    assert_eq!(put_profile(&admin, by_hand(1810, 19)).await.status, 422);
+
     let year = today.year();
     for wrong in [year + 1, year - 121] {
         let answer = put_profile(&admin, losing(json!({ "birth_year": wrong }))).await;
