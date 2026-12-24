@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { day, until } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
-const { page, network, test, end, entries, wipe, settled, go, fresh, button, link, text } = await start({
+const { page, network, test, end, entries, wipe, settled, go, leaveBy, fresh, button, link, text } = await start({
   beforeEach: 'startOver',
 });
 
@@ -96,7 +96,7 @@ await test('a slip in the grams, put right later, changes no value either; saved
   await grams().blur();
   assert.match(await sum(), /700 kcal, 20 g/);
   assert.equal(await value('fat').inputValue(), '20');
-  await button('Uložit').click();
+  await leaveBy(button('Uložit'));
   const e = await saved();
   assert.deepEqual([e.items[0].grams, e.totals.kcal, e.totals.fat_high, e.totals.fiber], [420, 700, 20, 6]);
   await go(`/zaznam/${day()}/${e.id}/upravit`);
@@ -165,7 +165,7 @@ await test('a refused copy of a deleted meal keeps all that is known', async () 
     }
     const grams = page.locator('[id^=item-grams-]');
     if ((await grams.inputValue()) === '') await grams.fill('300');
-    await button('Uložit').click();
+    await leaveBy(button('Uložit'));
     const e = await until(async () => {
       const l = await entries();
       assert.equal(l.length, 1);

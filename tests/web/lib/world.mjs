@@ -163,6 +163,16 @@ export async function start({
     await page.goto('about:blank');
     await go(hash);
   };
+  /**
+   * Taps what ends the screen, and waits until the app has left it. It leaves
+   * only after the answer of the server: a test that saw the entry there and
+   * went on sooner would be taken from where it went.
+   */
+  const leaveBy = async (locator) => {
+    const before = page.url();
+    await locator.click();
+    await page.waitForURL((url) => url.href !== before);
+  };
   /** The app opened from nothing, on today. */
   const fresh = async (where = page) => {
     await where.goto('about:blank');
@@ -393,7 +403,7 @@ export async function start({
   return {
     browser, context, page, network, servers, newPhone, test, end, log: servers.log,
     api, entries, troubles, questions, addEntry, addMeal, addPhotoEntry, analysed, addQuestion, answered, askedAbout, changeProfile, wipe, photo, asJpeg,
-    settled, go, goAnew, fresh, startOver, button, link, dialogButton, text, reads, isGone, noDialog, online, setHidden,
+    settled, go, goAnew, leaveBy, fresh, startOver, button, link, dialogButton, text, reads, isGone, noDialog, online, setHidden,
     choosePhoto, takePhoto, pickPhoto, typeCode, openProduct, openWords, ask, eat,
     formButton, throwAway, openEntry, backToDay, onAnotherPhone, logIn, logInFirstTime, logOut,
   };
