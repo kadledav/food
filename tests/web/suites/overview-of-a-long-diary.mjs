@@ -18,6 +18,7 @@ const {
   changeProfile,
   settled,
   go,
+  leaveBy,
   button,
   text,
   typeCode,
@@ -225,7 +226,7 @@ await test('a doubtful product among the sources of the fat', async () => {
   await page.getByLabel('Jiné množství').fill('2000');
   await until(() => assert.match(network.lastUrl, /amount=2000/));
   await sleep(600);
-  await button('Zapsat').click();
+  await leaveBy(button('Zapsat'));
   await until(async () => assert.equal((await api('GET', '/days/' + day())).entries.length, n + 1));
   const all = (await api('GET', `/statistics?from=${day(-6)}&to=${day()}`)).fat_sources;
   await go('/prehled');

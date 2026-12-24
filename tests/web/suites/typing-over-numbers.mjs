@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { day, sleep, until } from '../lib/time.mjs';
 import { engine, item, newKey, start } from '../lib/world.mjs';
 
-const { page, test, end, api, entries, wipe, settled, go, button, link, dialogButton, text } = await start();
+const { page, test, end, api, entries, wipe, settled, go, leaveBy, button, link, dialogButton, text } = await start();
 
 const blur = () => page.evaluate(() => document.activeElement.blur());
 
@@ -142,7 +142,7 @@ await test('grams and values of an entry', async () => {
   await page.getByLabel('Gramy').waitFor();
   await page.getByLabel('Gramy').tap();
   await page.keyboard.type('300');
-  await button('Uložit').click();
+  await leaveBy(button('Uložit'));
   await until(async () => assert.equal((await entries())[0].totals.kcal, 390));
   await wipe();
 });

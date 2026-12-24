@@ -6,7 +6,7 @@ import { codePhoto } from '../lib/barcode-pictures.mjs';
 import { day, sleep, until } from '../lib/time.mjs';
 import { item, newKey, start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, entries, addEntry, wipe, go, pickPhoto, button, link, dialogButton, text, formButton } = await start({
+const { page, network, test, end, api, entries, addEntry, wipe, go, leaveBy, pickPhoto, button, link, dialogButton, text, formButton } = await start({
   beforeEach: 'startOver',
 });
 
@@ -138,7 +138,7 @@ await test('a refused meal whose origin is gone, and Smazat', async () => {
     const g = page.locator('[id^=item-grams-]');
     if ((await g.inputValue()) === '') await g.fill('300');
   }
-  await button('Uložit').click();
+  await leaveBy(button('Uložit'));
   const n = await until(async () => {
     const l = await entries();
     assert.equal(l.length, 1);
