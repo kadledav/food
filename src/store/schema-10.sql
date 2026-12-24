@@ -8,7 +8,9 @@ CREATE TABLE second_step (
     -- 0 until the first right code; then nobody logs in without one.
     active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)),
     -- The last step of time whose code was used. No older one is taken.
-    used INTEGER NOT NULL DEFAULT 0
+    used INTEGER NOT NULL DEFAULT 0,
+    -- How many sets of recovery codes were made; only the last one holds.
+    recovery_set INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 
 -- Codes for one use, for when the app with the others is lost.

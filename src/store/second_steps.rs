@@ -15,6 +15,8 @@ pub struct SecondStep {
     /// The last step of time whose code was used.
     pub used: i64,
     pub recovery_left: u32,
+    /// The number of the present set of recovery codes.
+    pub recovery_set: u32,
 }
 
 impl Store {
@@ -23,7 +25,7 @@ impl Store {
             .db
             .prepare_cached(
                 "SELECT secret, active, used,
-                        (SELECT count(*) FROM recovery_code WHERE user_id = ?1)
+                        (SELECT count(*) FROM recovery_code WHERE user_id = ?1), recovery_set
                  FROM second_step WHERE user_id = ?1",
             )?
             .query_row([user], |row| {
@@ -32,6 +34,7 @@ impl Store {
                     active: row.get(1)?,
                     used: row.get(2)?,
                     recovery_left: row.get(3)?,
+                    recovery_set: row.get(4)?,
                 })
             })
             .optional()?)
@@ -78,6 +81,10 @@ impl Store {
     pub fn set_recovery_codes(&self, user: i64, digests: &[String]) -> Result<(), AppError> {
         self.db
             .execute("DELETE FROM recovery_code WHERE user_id = ?1", [user])?;
+        self.db.execute(
+            "UPDATE second_step SET recovery_set = recovery_set + 1 WHERE user_id = ?1",
+            [user],
+        )?;
         for digest in digests {
             self.db.execute(
                 "INSERT INTO recovery_code (user_id, digest) VALUES (?1, ?2)",

@@ -38,7 +38,7 @@ export function login(done, { expired }) {
           code.value = '';
           code.focus();
         }
-        throw explained(problem, isRecovery);
+        throw explained(problem, { isRecovery });
       }
       await done();
     } }, isRecovery

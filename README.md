@@ -70,7 +70,7 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
   papíře k vytištění nebo uložení do PDF. Neúplné dny jsou označené.
 - **Nastavení:** dieta s limity, cíl (zhubnout, držet, přibrat) s tempem 0,25 nebo
   0,5 kg týdně a ručními hodnotami, délka ruky, export do CSV a JSON (není
-  to záloha, chybí v něm třeba fotky a profil), heslo, odhlášení. Správce tu
+  to záloha, chybí v něm třeba fotky a profil), heslo, druhý krok přihlášení, odhlášení. Správce tu
   přidává účty, nastavuje nové heslo a blokuje. Účet se nedá smazat, jen
   zablokovat.
 - **Nová verze:** načte se sama při otevření, dokud člověk na nic nesáhne. Jinak
@@ -160,15 +160,16 @@ sudo sqlite3 /zaloha/food-DATUM.sqlite "PRAGMA integrity_check"
 
 Obnovení: zastavte aplikaci, smažte `food.sqlite*`, vraťte soubory ze zálohy (jeden
 soubor ze `sqlite3` pod jménem `food.sqlite`), nastavte jim vlastníka `3103:3103` a
-aplikaci spusťte. V záloze jsou fotky, údaje a otisky hesel všech uživatelů. Číst ji
-smí jen root, nechte to tak.
+aplikaci spusťte. V záloze jsou fotky, údaje, otisky hesel a klíče druhého kroku
+všech uživatelů. Číst ji smí jen root, nechte to tak.
 
 ## První spuštění
 
 Dokud neexistuje žádný účet, aplikace při startu vypíše do logu jednorázový kód.
 S ním se v prohlížeči založí první správce, ten pak zakládá ostatní.
 
-Když správce zapomene heslo, nové mu vypíše tento příkaz a odhlásí ho všude:
+Když správce zapomene heslo, nové mu vypíše tento příkaz, odhlásí ho všude a vypne mu
+druhý krok přihlášení:
 
 ```sh
 docker compose exec food /food reset-password JMÉNO
@@ -176,6 +177,28 @@ docker compose exec food /food reset-password JMÉNO
 
 Když se nové zařízení nemůže přihlásit, protože někdo pořád hádá heslo, zastavte ho na proxy
 nebo ve VPN; už přihlášených zařízení se to netýká.
+
+## Druhý krok přihlášení
+
+Kdo chce, zapne si ho v Nastavení: po hesle se pak aplikace zeptá ještě na šestimístný
+kód z Hesel v iPhonu nebo z jiné aplikace na kódy (TOTP). Hodí se hlavně tehdy, když je
+aplikace dostupná z internetu. Při zapnutí ukáže osm záložních kódů, každý platí jednou.
+Uložte je mimo telefon.
+
+- **Už přihlášená zařízení** zůstanou přihlášená a na kód se neptají. Když si některým nejste
+  jistí, změňte heslo, ostatní zařízení se tím odhlásí.
+- **Ztracený telefon i záložní kódy:** druhý krok vypne jiný správce tím, že účtu nastaví nové
+  heslo, nebo příkaz `reset-password` výše. Změna vlastního hesla ho nevypne.
+- **Hodiny serveru** musí jít přesně, odchylka nad půl minuty kódy znefunkční. Aplikace to při
+  přihlášení pozná a řekne, o kolik minut jdou špatně. Záložní kódy fungují i tak.
+- **Hádání:** kdo nezná heslo, ke kódu se nedostane. Kdo ho zná, smí po pár pokusech zkoušet
+  jeden kód za minutu a v každé chvíli platí tři z milionu. To je šance asi 0,4 % za den,
+  poloviční po 160 dnech nepřetržitého hádání. V logu je pak u každého pokusu
+  `a right password with a wrong code` s číslem účtu: změňte heslo a hádání skončí.
+- **Ukradená záloha nebo databáze** druhý krok obchází. Klíč ke kódům v ní musí být čitelný,
+  jinak by je server nemohl ověřit, takže kdo z ní prolomí i heslo, spočítá si platné kódy.
+  Záložní kódy a přihlášení jsou v ní jen jako otisky. Po krádeži změňte heslo a druhý krok
+  vypněte a znovu zapněte, tím vznikne nový klíč.
 
 ## Nastavení
 

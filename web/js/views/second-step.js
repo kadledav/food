@@ -33,29 +33,28 @@ export async function secondStep({ session, signal, guard }) {
   const passwordInput = (id) => h('input', { type: 'password', id, autocomplete: 'current-password', required: true });
   const part = (...content) => h('section', { class: 'panel' }, content);
 
-  /** Draws how it stands on the server; `isLost` when recovery codes may have got lost on the way. */
-  const drawState = ({ state, recovery_left: left }, isLost = false) => {
+  /** Draws how it stands on the server; `isUnseen` when there are new recovery codes that did not get here. */
+  const drawState = (stands, isUnseen = false) => {
     guard(null);
-    if (state === 'on') drawOn(left, isLost);
-    else if (state === 'started') drawUnfinished();
+    if (stands.state === 'on') drawOn(stands, isUnseen);
+    else if (stands.state === 'started') drawUnfinished();
     else drawOff();
   };
   const load = async () => drawState(await api.secondStep());
   /**
-   * Work of a form that is shown in the state `from`. When its answer gets lost
-   * or somebody was faster, the server says what has become of it; `from` is
-   * null when the state could not tell.
+   * Work of a form that was drawn for the state `from`. An answer may get lost,
+   * and a browser may then send the request again by itself, which is refused:
+   * only the state on the server says whether the first one has done it.
    */
   const settling = (from, work) => async () => {
     try {
       await work();
     } catch (problem) {
-      const isLost = problem.unreachable;
-      if (!isLost && !(problem instanceof api.Conflict)) throw explained(problem);
-      const stands = await api.secondStep().catch(() => { throw problem; });
-      if (isLost && stands.state === from) throw problem;
-      drawState(stands, isLost);
-      if (!isLost) notice(problem.message);
+      const isUnclear = problem.unreachable || problem instanceof api.Conflict || problem.code === 'wrong_code';
+      const stands = isUnclear ? await api.secondStep().catch(() => from) : from;
+      if (stands.state === from.state && stands.recovery_set === from.recovery_set) throw explained(problem, { hasRecovery: from.state === 'on' });
+      drawState(stands, stands.state === 'on');
+      if (stands.state !== 'on' && problem instanceof api.Conflict) notice(problem.message);
     }
   };
 
@@ -71,7 +70,7 @@ export async function secondStep({ session, signal, guard }) {
   const drawOff = () => draw(
     part(
       h('p', {}, h('strong', {}, 'Vypnutý. '), 'K\u00a0přihlášení stačí jméno a\u00a0heslo.'),
-      h('p', {}, 'Když ho zapneš, aplikace chce při přihlášení ještě kód, který ukazuje jen tvůj telefon. Cizí člověk se pak nedostane dovnitř, ani kdyby heslo znal.'),
+      h('p', {}, 'Když ho zapneš, aplikace chce při přihlášení ještě kód, který ukazuje jen tvůj telefon. Samotné heslo pak cizímu člověku nestačí.'),
       h('p', { class: 'hint' }, 'Zařízení, na kterých už účet přihlášený je, se na kód ptát nebudou.')),
     part(startForm('Zapnout')));
 
@@ -79,7 +78,7 @@ export async function secondStep({ session, signal, guard }) {
 
   const confirmForm = () => {
     const code = digitsInput('step-code', () => element.requestSubmit());
-    const element = form({ button: 'Dokončit zapnutí', onsubmit: settling('started', async () => {
+    const element = form({ button: 'Dokončit zapnutí', onsubmit: settling({ state: 'started' }, async () => {
       try {
         const { recovery } = await api.confirmSecondStep(code.value);
         drawRecovery('Druhý krok je zapnutý', recovery);
@@ -153,16 +152,17 @@ export async function secondStep({ session, signal, guard }) {
       field('Heslo', password),
       field('Kód', code, 'Z\u00a0aplikace, nebo záložní.'));
   };
-  const drawOn = (left, isLost) => {
-    const renewing = h('details', { open: isLost || left <= FEW }, h('summary', {}, 'Nové záložní kódy'),
+  const drawOn = (stands, isUnseen) => {
+    const left = stands.recovery_left;
+    const renewing = h('details', { open: isUnseen || left <= FEW }, h('summary', {}, 'Nové záložní kódy'),
       h('p', { class: 'hint' }, 'Dosavadní přestanou platit.'),
-      bothForm('renew', { button: 'Vytvořit nové kódy' }, (read) => settling(null, async () => {
+      bothForm('renew', { button: 'Vytvořit nové kódy' }, (read) => settling(stands, async () => {
         const { recovery } = await api.renewRecoveryCodes(...read());
         drawRecovery('Nové záložní kódy', recovery);
       })));
     const ending = h('details', {}, h('summary', {}, 'Vypnout druhý krok'),
       h('p', { class: 'hint' }, 'K\u00a0přihlášení pak bude stačit heslo. Záložní kódy přestanou platit.'),
-      bothForm('off', { button: 'Vypnout' }, (read) => settling('on', async () => {
+      bothForm('off', { button: 'Vypnout' }, (read) => settling(stands, async () => {
         await api.endSecondStep(...read());
         drawOff();
         notice('Druhý krok je vypnutý. Klíč můžeš z\u00a0aplikace smazat.');
@@ -170,7 +170,7 @@ export async function secondStep({ session, signal, guard }) {
     draw(
       part(
         h('p', {}, h('strong', {}, 'Zapnutý. '), 'Při přihlášení se aplikace po hesle zeptá na kód.'),
-        isLost && h('p', { class: 'error', role: 'alert' }, 'Odpověď nedorazila celá, a\u00a0s\u00a0ní asi nové záložní kódy. Vytvoř si další.'),
+        isUnseen && h('p', { class: 'error', role: 'alert' }, 'Nové záložní kódy vznikly, ale nedorazily sem. Vytvoř si další.'),
         h('p', { class: left <= FEW && 'error' }, left === 0 ? 'Záložní kódy už došly, vytvoř si nové.' : `Zbývá ti ${plural(left, 'záložní kód', 'záložní kódy', 'záložních kódů')}.`)),
       part(renewing, ending));
   };

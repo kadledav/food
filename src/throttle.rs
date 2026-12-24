@@ -174,6 +174,16 @@ mod tests {
         );
     }
 
+    /// What README.md says about guessing codes of the second step counts with it.
+    #[test]
+    fn a_day_of_guessing_has_one_attempt_a_minute() {
+        let mut throttle = Throttle::default();
+        let who = account("alena");
+        let day = START..START + 86_400;
+        let tried = day.filter(|now| throttle.attempt(&who, *now).is_ok());
+        assert_eq!(tried.count(), 1447);
+    }
+
     #[test]
     fn all_accounts_share_a_budget_that_refills() {
         let mut throttle = Throttle::default();

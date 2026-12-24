@@ -32,11 +32,14 @@ function clockWords(serverSeconds) {
   return `${much} ${ahead > 0 ? 'napřed' : 'pozadu'}`;
 }
 
-/** The refusal of a code in words that help; `isRecovery` when it was surely no code of the app. */
-export function explained(problem, isRecovery = false) {
+/**
+ * The refusal of a code in words that help. `isRecovery`: it was surely no code
+ * of the app; `hasRecovery`: there are recovery codes to use instead.
+ */
+export function explained(problem, { isRecovery = false, hasRecovery = true } = {}) {
   if (problem.code !== 'wrong_code') return problem;
   const say = (text) => new ApiError(text, problem.status, problem.code);
   if (isRecovery) return say('Záložní kód nesouhlasí, nebo už byl použitý.');
   const clock = clockWords(problem.stored);
-  return clock ? say(`Kód nesouhlasí, protože hodiny serveru jdou proti tomuhle zařízení ${clock}. Než je někdo srovná, funguje jen záložní kód.`) : problem;
+  return clock ? say(`Kód nesouhlasí, protože hodiny serveru jdou proti tomuhle zařízení ${clock}. Musí se srovnat.${hasRecovery ? ' Do té doby funguje jen záložní kód.' : ''}`) : problem;
 }

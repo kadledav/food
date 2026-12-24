@@ -229,6 +229,9 @@ async fn a_database_of_schema_4_keeps_all_it_had() {
         (&day["missing"], &entry["unknown"]),
         (&json!(0), &json!([]))
     );
+    // Nobody had a second step of logging in before.
+    let step = eva.get("/api/second-step").await.ok();
+    assert_eq!(step, json!({ "state": "off" }));
     let sources: Vec<_> = (0..3).map(|n| &entry["items"][n]["source"]).collect();
     assert_eq!(sources, ["open_food_facts", "open_food_facts", "own_food"]);
     assert_eq!(entry["items"][1]["unit"], "ml");

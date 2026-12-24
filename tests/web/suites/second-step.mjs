@@ -10,6 +10,8 @@ const { page, network, newPhone, test, end, api, settled, go, button, link, dial
   serviceWorkers: 'allow',
 });
 const PATH = '/druhy-krok';
+/** A browser may send a request again by itself when its connection breaks. */
+const SEVERAL = 9;
 /** Everything secret that has been on the screen. */
 const secrets = [];
 let app;
@@ -163,7 +165,7 @@ await test('new recovery codes whose answer got lost are made again', async () =
   await page.locator('#renew-password').fill(PASSWORD);
   await page.locator('#renew-code').fill(recovery[1]);
   await button('Vytvořit nové kódy').click();
-  await reads(/Odpověď nedorazila celá/);
+  await reads(/Nové záložní kódy vznikly, ale nedorazily sem/);
   // Those from before are over.
   await page.locator('#renew-password').fill(PASSWORD);
   await page.locator('#renew-code').fill(recovery[2]);
@@ -183,9 +185,10 @@ await test('turning off needs both, and its lost answer is found out', async () 
   await reads(/Heslo nesouhlasí/);
   await page.locator('#off-password').fill(PASSWORD);
   // It never got there: the form stays as it is.
-  network.rule('POST', /second-step\/off/, 'cut');
+  const cut = network.rule('POST', /second-step\/off/, 'cut', SEVERAL);
   await button('Vypnout', { exact: true }).click();
   await reads(/Server neodpovídá/);
+  cut.times = 0;
   assert.equal(await page.locator('#off-code').inputValue(), recovery[0]);
   network.rule('POST', /second-step\/off/, 'lose');
   await button('Vypnout', { exact: true }).click();
@@ -203,14 +206,15 @@ await test('the page may be loaded again while the key is put into the other app
   assert.equal(await page.locator('code.secret').count(), 0);
   // No signal: what was typed stays.
   const code = await app.next();
-  network.rule('POST', /second-step\/confirm/, 'cut');
+  const cut = network.rule('POST', /second-step\/confirm/, 'cut', SEVERAL);
   await field('Kód z aplikace').fill(code);
   await reads(/Server neodpovídá/);
+  cut.times = 0;
   assert.equal(await field('Kód z aplikace').inputValue(), code);
   // It got there, the recovery codes did not come back.
   network.rule('POST', /second-step\/confirm/, 'lose');
   await button('Dokončit zapnutí').click();
-  await reads(/Zapnutý\..*Odpověď nedorazila celá/);
+  await reads(/Zapnutý\..*Nové záložní kódy vznikly, ale nedorazily sem/);
   await page.locator('#renew-password').fill(PASSWORD);
   await page.locator('#renew-code').fill(await app.next());
   await button('Vytvořit nové kódy').click();

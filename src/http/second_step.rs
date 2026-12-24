@@ -20,8 +20,11 @@ pub async fn show(State(app): Shared, Extension(me): Me) -> Answer<Value> {
     Ok(Json(match app.auth.second_step(&me)? {
         SecondStepState::Off => json!({ "state": "off" }),
         SecondStepState::Started => json!({ "state": "started" }),
-        SecondStepState::On { recovery_left } => {
-            json!({ "state": "on", "recovery_left": recovery_left })
+        SecondStepState::On {
+            recovery_left,
+            recovery_set,
+        } => {
+            json!({ "state": "on", "recovery_left": recovery_left, "recovery_set": recovery_set })
         }
     }))
 }

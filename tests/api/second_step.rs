@@ -100,7 +100,7 @@ async fn it_is_on_only_after_a_right_code() {
     let codes = list(&confirmed.ok());
     assert_eq!(codes.len(), 8);
     assert!(codes.iter().all(|code| code.len() == 19), "{codes:?}");
-    let on = json!({ "state": "on", "recovery_left": 8 });
+    let on = json!({ "state": "on", "recovery_left": 8, "recovery_set": 1 });
     assert_eq!(admin.get(PATH).await.ok(), on);
     // It can neither be confirmed nor begun again.
     assert_eq!(admin.post(&confirm, code).await.status, 409);
@@ -233,6 +233,8 @@ async fn turning_off_and_new_recovery_codes_need_both() {
     assert_eq!(renewed.headers["cache-control"], "no-store");
     let new = list(&renewed.ok());
     assert!(new.iter().all(|code| !old.contains(code)));
+    // So a page knows that there are new ones, also when it did not get them.
+    assert_eq!(admin.get(PATH).await.ok()["recovery_set"], 2);
     let refused = log_in(&admin, "sprava", PASSWORD, &old[1]).await;
     assert_eq!(refused.status, 422);
     let entered = log_in(&admin, "sprava", PASSWORD, &new[1].to_lowercase()).await;

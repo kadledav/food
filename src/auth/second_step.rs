@@ -21,6 +21,8 @@ pub enum State {
     Started,
     On {
         recovery_left: u32,
+        /// Tells a page that new codes were made whose answer it did not get.
+        recovery_set: u32,
     },
 }
 
@@ -32,6 +34,7 @@ impl Auth {
             Some(step) if !step.active => State::Started,
             Some(step) => State::On {
                 recovery_left: step.recovery_left,
+                recovery_set: step.recovery_set,
             },
         })
     }

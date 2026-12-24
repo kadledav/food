@@ -97,7 +97,7 @@ export const logIn = (name, password, code) => call('POST', '/login', { name, pa
 export const logOut = () => call('POST', '/logout');
 export const changePassword = (old, password) => call('PUT', '/password', { old, new: password });
 
-/** The second step of logging in: {state: "off" | "started" | "on", recovery_left}. */
+/** The second step of logging in: {state: "off" | "started" | "on", recovery_left, recovery_set}. */
 export const secondStep = () => call('GET', '/second-step');
 /** The only answer with the `secret` for an authenticator app. */
 export const startSecondStep = (password) => call('POST', '/second-step', { password });
