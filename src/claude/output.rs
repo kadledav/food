@@ -106,6 +106,10 @@ struct RawColumn {
     /// What the values are of.
     amount: Option<f64>,
     unit: Unit,
+    /// The size and the energy of the column of a portion, to notice when that
+    /// one was copied as if it was of 100.
+    portion: Option<f64>,
+    portion_kcal: Option<f64>,
     #[serde(default)]
     prepared: bool,
     kj: Option<f64>,
@@ -423,11 +427,23 @@ fn read_label(raw: &RawLabel) -> Option<Label> {
     })
 }
 
+/// The size of the portion whose energy the column of 100 has too: one of them
+/// was copied in place of the other.
+fn mistaken_portion(raw: &RawColumn) -> Option<f64> {
+    let is_same = |kcal: &f64| *kcal > 0.0 && raw.portion_kcal == Some(*kcal);
+    raw.kcal
+        .filter(|_| raw.amount == Some(100.0))
+        .filter(is_same)?;
+    let is_other = |size: &f64| (1.0..=MAX_GRAMS).contains(size) && !(90.0..=110.0).contains(size);
+    raw.portion.filter(is_other)
+}
+
 /// A product as its table describes it, checked as every other product is.
 /// `None` when nothing of the table is left.
 fn table(raw: RawColumn) -> Option<Product> {
     let amount = raw.amount.filter(|size| (1.0..=MAX_GRAMS).contains(size))?;
     let in_100 = |value: Option<f64>| value.map(|value| value * 100.0 / amount);
+    let same_in_serving = mistaken_portion(&raw);
     let product = Product::new(Declared {
         name: raw
             .name
@@ -446,6 +462,9 @@ fn table(raw: RawColumn) -> Option<Product> {
             salt: in_100(raw.salt),
         },
         kj: in_100(raw.kj),
+        // What cannot be read is null.
+        are_zeros_true: true,
+        same_in_serving,
         prepared: raw.prepared,
         ..Declared::default()
     });
@@ -849,6 +868,7 @@ mod tests {
             (Some(21.0), &vec![])
         );
         assert_eq!(biscuits.per_100.salt, Some(0.8));
+        assert_eq!(biscuits.per_100.saturated_fat, Some(9.0));
 
         // The column of a portion is of 25 g.
         let portion = read_table(|label| {
@@ -861,6 +881,7 @@ mod tests {
                 "sugars",
                 "fiber",
                 "protein",
+                "salt",
             ] {
                 label[name] = json!(label[name].as_f64().map(|value| value / 4.0));
             }
@@ -868,6 +889,7 @@ mod tests {
         });
         let portion = portion.expect("a table");
         assert_eq!(portion.per_100.kcal, Some(478.0));
+        assert_eq!(portion.per_100.salt, Some(0.8));
         assert_eq!(
             (portion.per_100.fat, &portion.doubts),
             (Some(21.0), &vec![])
@@ -888,6 +910,109 @@ mod tests {
         let partly = read_table(|label| (label["fat"], label["name"]) = (json!(null), json!(null)));
         let partly = partly.expect("a table");
         assert_eq!((partly.missing(), partly.name()), (vec![Needed::Fat], None));
+        // Also when nothing else says that it cannot be zero.
+        let unread = read_table(|label| {
+            (label["fat"], label["saturated_fat"]) = (json!(null), json!(null));
+        });
+        assert_eq!(unread.expect("a table").per_100.fat, None);
+        let in_kj = read_table(|label| label["kcal"] = json!(null));
+        assert_eq!(in_kj.expect("a table").per_100.kcal, Some(478.0));
+        let soup = read_table(|label| label["prepared"] = json!(true));
+        assert_eq!(soup.expect("a table").doubts, [Doubt::Prepared]);
+    }
+
+    #[test]
+    fn kj_and_kcal_of_a_table_have_to_be_the_same_energy() {
+        let read = |kcal: Value, fat: f64, carbs: Value| {
+            let table = read_table(|label| {
+                (label["kj"], label["kcal"]) = (json!(1891), kcal);
+                (label["fat"], label["saturated_fat"]) = (json!(fat), json!(null));
+                (label["carbs"], label["sugars"]) = (carbs, json!(null));
+                (label["fiber"], label["protein"]) = (json!(null), json!(7.5));
+            });
+            let table = table.expect("a table");
+            (table.per_100.kcal, table.per_100.fat_high, table.doubts)
+        };
+        let (two, more) = (Doubt::TwoEnergies, Doubt::MoreEnergy);
+        // A fat of 18 read as 9 or 8, with the energy that fits it.
+        for (kcal, fat) in [(365, 9.0), (352, 8.0)] {
+            let doubted = (Some(452.0), Some(19.3), vec![two, more]);
+            assert_eq!(read(json!(kcal), fat, json!(62)), doubted);
+        }
+        let without = read(json!(152), 18.0, json!(null));
+        assert_eq!(without, (Some(452.0), Some(18.0), vec![two]));
+        // One energy alone, or two that agree.
+        let one = read(json!(null), 8.0, json!(62));
+        assert_eq!(one, (Some(452.0), Some(19.3), vec![more]));
+        let right = read(json!(452), 18.0, json!(62));
+        assert_eq!(right, (Some(452.0), Some(18.0), vec![]));
+    }
+
+    #[test]
+    fn a_portion_copied_as_a_hundred_is_doubted() {
+        // A biscuit of 25 g, with everything in it a quarter.
+        let read = |amount: f64, portion: Value, portion_kcal: Value| {
+            let table = read_table(|label| {
+                (label["amount"], label["kj"], label["kcal"]) =
+                    (json!(amount), json!(500), json!(120));
+                (label["fat"], label["saturated_fat"]) = (json!(5.3), json!(2.3));
+                (label["carbs"], label["sugars"]) = (json!(16), json!(5.5));
+                (label["fiber"], label["protein"]) = (json!(0.8), json!(1.5));
+                (label["portion"], label["portion_kcal"]) = (portion, portion_kcal);
+            });
+            let table = table.expect("a table");
+            (table.per_100.fat, table.per_100.fat_high, table.doubts)
+        };
+        let fine = (Some(5.3), Some(5.3), vec![]);
+        let mistaken = (Some(5.3), Some(21.2), vec![Doubt::PerServing]);
+        assert_eq!(read(100.0, json!(25), json!(120)), mistaken);
+        assert_eq!(read(100.0, json!(25), json!(30)), fine);
+        // A portion may be of 100 g, and what is not told says nothing.
+        assert_eq!(read(100.0, json!(100), json!(120)), fine);
+        assert_eq!(read(100.0, json!(null), json!(120)), fine);
+        assert_eq!(read(100.0, json!(25), json!(null)), fine);
+        // The only column is of a portion, and that was said.
+        let portion = read(25.0, json!(25), json!(120));
+        assert_eq!(portion, (Some(21.2), Some(21.2), vec![]));
+    }
+
+    #[test]
+    fn a_table_of_zeros_is_one_of_water() {
+        let water = read_table(|label| {
+            for name in [
+                "kj",
+                "kcal",
+                "fat",
+                "saturated_fat",
+                "carbs",
+                "sugars",
+                "protein",
+                "salt",
+            ] {
+                label[name] = json!(0);
+            }
+            label["fiber"] = json!(null);
+        });
+        let water = water.expect("a table");
+        assert_eq!((water.missing(), &water.doubts), (vec![], &vec![]));
+        let values = water.per_100;
+        assert_eq!((values.kcal, values.fat_high), (Some(0.0), Some(0.0)));
+    }
+
+    #[test]
+    fn a_doubt_about_a_table_speaks_of_no_database() {
+        let unclear = read_table(|label| {
+            (label["kj"], label["kcal"]) = (json!(null), json!(293));
+            (label["protein"], label["carbs"]) = (json!(0.5), json!(17));
+            for name in ["saturated_fat", "sugars", "fiber"] {
+                label[name] = json!(null);
+            }
+            label["fat"] = json!(0);
+        });
+        let unclear = unclear.expect("a table");
+        assert_eq!(unclear.doubts, [Doubt::UnclearEnergy]);
+        let said = serde_json::to_string(&unclear.doubts_said()).expect("JSON");
+        assert!(!said.contains("databáz"), "{said}");
     }
 
     #[test]

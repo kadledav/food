@@ -54,7 +54,9 @@ impl Claude {
             .connect_timeout(CONNECT_TIMEOUT)
             .max_response_bytes(MAX_RESPONSE_BYTES)
             // A repeated request may be paid twice, so only the user repeats.
-            .max_retries(0);
+            .max_retries(0)
+            // Photos and the key go only where the settings say.
+            .max_redirects(0);
         if let Some(url) = settings.base_url {
             client = client.base_url(url);
         }
@@ -194,7 +196,9 @@ fn failure(error: &CallError) -> Failure {
                 ApiErrorKind::RequestTimeout | ApiErrorKind::GatewayTimeout => Failure::Timeout,
                 ApiErrorKind::ContentTooLarge => Failure::BadRequest,
                 ApiErrorKind::BadRequest => bad_request(error.message().unwrap_or_default()),
-                _ if error.status().is_client_error() => Failure::Misconfigured,
+                _ if error.status().is_client_error() || error.status().is_redirection() => {
+                    Failure::Misconfigured
+                }
                 _ => Failure::Unavailable,
             }
         }

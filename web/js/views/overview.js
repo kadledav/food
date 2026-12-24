@@ -8,7 +8,7 @@ import { remember, remembered } from '../device.js';
 import { fill, h, icon } from '../dom.js';
 import { addDays, dayName, dayOfMonth, grams, gramsOf, kcal, kilograms, longDay, monthName, number, outOf, plural, shortDay, shortWeekday } from '../format.js';
 import { isLosing, loadPerson, onDiet } from '../person.js';
-import { doubtedFat, fatRange, status } from '../parts.js';
+import { eatenFat, status } from '../parts.js';
 import { refreshing } from '../refresh.js';
 import { queue } from '../queue.js';
 import { againWords, askWeight, doubtfulWeights, dropWeight, resendWeight, unsentWeights } from '../weight.js';
@@ -226,7 +226,7 @@ export async function overview({ session, signal }) {
         const { title, count, entry } = one;
         const part = h('i', { 'aria-hidden': 'true' });
         part.style.width = `${most > 0 ? (one.fat_high / most) * 100 : 0}%`;
-        const inside = [h('strong', {}, title), h('span', {}, `${one.fat === 0 ? doubtedFat(one) : fatRange(one)} tuku${count > 1 ? `, ${count}krát` : ''}`), part];
+        const inside = [h('strong', {}, title), h('span', {}, `${eatenFat(one, one.incomplete)} tuku${count > 1 ? `, ${count}krát` : ''}`), part];
         return h('li', {}, entry ? h('a', { href: `#/zaznam/${entry.date}/${entry.id}` }, inside) : h('div', {}, inside));
       })));
   };

@@ -79,6 +79,8 @@ export async function acceptEnergy(kcal) {
   }
 }
 
+/** {meal, day} in grams of fat, null when it is not watched. */
+export const fatLimits = () => (known?.profile.diet.enabled ? known.profile.diet.limits : null);
 export const onDiet = () => known?.profile.diet.enabled ?? false;
 /** Is losing weight the second thing to watch? */
 export const isLosing = () => known?.profile.goal === 'lose' && known.target !== null;

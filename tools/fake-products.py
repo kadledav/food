@@ -24,7 +24,7 @@ the app with FOOD_OPEN_FOOD_FACTS_URL=http://127.0.0.1:8191. The codes:
     8590000000176  fruit puree with kJ typed in as kcal and no proof of it: the energy and the fat are missing
     8590000000183  milk with the same number as kJ and kcal: it is converted
     8590000000190  yogurt whose categories settle that it is plain: nothing to ask
-    8590000000206  crisps: the category says that they are fried
+    8590000000206  crisps: fried and maybe spicy too, so the flags are asked for
     8590000000213  yogurt with a wrong category of crisps: the flags stay unknown
     8590000000220  milk with 0 g of fat and too much energy: known to be no alcohol
     8590000000145  spread with more saturated fat than fat: the fat is missing
@@ -158,12 +158,12 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--port", type=int, default=8191)
+    parser.add_argument("--port", type=int, default=8191, help="0 takes a free one and says which")
     parser.add_argument("--delay", type=float, default=0.6, help="seconds before an answer")
     parser.add_argument("--fail", type=int, default=0, help="answer everything with this HTTP status")
     Handler.options = parser.parse_args()
     server = ThreadingHTTPServer(("127.0.0.1", Handler.options.port), Handler)
-    print(f"fake Open Food Facts on http://127.0.0.1:{Handler.options.port}", flush=True)
+    print(f"fake Open Food Facts on http://127.0.0.1:{server.server_port}", flush=True)
     server.serve_forever()
 
 

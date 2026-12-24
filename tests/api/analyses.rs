@@ -263,6 +263,41 @@ async fn the_daily_limit_holds_at_once() {
 }
 
 #[tokio::test]
+async fn what_is_stored_over_the_daily_limit_has_a_bound() {
+    let (world, admin) = World::with(|config| config.daily_analyses = 1).await;
+    for n in 0..200 {
+        admin.eat(&format!("stored-{n:03}"), "polévka").await;
+    }
+    let photo = jpeg("", 100);
+    for path in ["/api/entries/analyse", "/api/queries"] {
+        let meta = json!({ "key": "stored-more" });
+        let refused = admin.upload(path, &meta, Some((&photo, &photo))).await;
+        assert_eq!(refused.status, 429, "{}", refused.text);
+        assert!(refused.message().contains("nejvýš 200"));
+    }
+    // A repeated request finds what it made, and others have their own room.
+    admin.eat("stored-199", "polévka").await;
+    let eva = world.user(&admin, "eva").await;
+    for n in 0..2 {
+        eva.eat(&format!("stored-{n:03}"), "polévka").await;
+    }
+    // What was refused left nothing behind and comes through later.
+    let database = rusqlite::Connection::open(world.database()).expect("the database");
+    let photos = || database.query_row("SELECT count(*) FROM photo", [], |row| row.get(0));
+    assert_eq!(photos(), Ok(0));
+    database
+        .execute("UPDATE analysis SET queued = queued - 86400", [])
+        .expect("a day later");
+    let meta = json!({ "key": "stored-more" });
+    let sent = admin.upload("/api/entries/analyse", &meta, Some((&photo, &photo)));
+    assert_eq!(
+        sent.await.ok()["analysis"]["failure"]["code"],
+        "daily_limit"
+    );
+    assert_eq!(photos(), Ok(1));
+}
+
+#[tokio::test]
 async fn every_failure_is_explained_and_can_be_repeated() {
     let (world, admin) = World::with(|config| {
         config.analysis.as_mut().expect("a key").timeout = Duration::from_millis(400);
@@ -274,6 +309,7 @@ async fn every_failure_is_explained_and_can_be_repeated() {
         json!({ "title": "x", "items": [], "confidence": "low", "question": null, "label": null });
     for (reply, code) in [
         (Reply::Status(400), "misconfigured"),
+        (Reply::Redirect, "misconfigured"),
         (
             Reply::BadRequest("messages.0.content.0.image.source.base64: invalid image"),
             "bad_request",
@@ -633,4 +669,71 @@ async fn an_answer_for_another_task_is_refused() {
     admin.eat("other-task", "kaše").await;
     let entry = admin.finished("entries", &json!(1)).await;
     assert_eq!(entry["analysis"]["failure"]["code"], "unusable");
+}
+
+#[tokio::test]
+async fn a_note_in_time_is_a_part_of_the_one_analysis() {
+    let (world, admin) = World::new().await;
+    world.fake.close();
+    // As many as there are calls at once, so the third one waits.
+    admin.eat("before-001", "polévka").await;
+    admin.eat("before-002", "polévka").await;
+    world.fake.received(2).await;
+    let photo = jpeg("", 1000);
+    let meta = json!({ "key": "photo-0001" });
+    let path = "/api/entries/analyse";
+    let entry = admin.upload(path, &meta, Some((&photo, &photo))).await.ok();
+    assert_eq!(entry["analysis"]["state"], "pending");
+    let id = &entry["id"];
+    let path = format!("/api/entries/{id}/note");
+    let note = |note: &str| json!({ "note": note });
+    let too_long = admin.post(&path, note(&"a".repeat(501))).await;
+    assert_eq!(too_long.status, 422);
+    admin.post(&path, note("celá porce")).await.ok();
+    let noted = admin.post(&path, note(" jen  půlka ")).await.ok();
+    assert_eq!(noted["analysis"]["note"], "jen půlka");
+    assert_eq!(noted["analysis"]["state"], "pending");
+
+    // Too late for one that has started, and not for anybody else.
+    let late = admin.post("/api/entries/1/note", note("jen půlka")).await;
+    assert_eq!(late.status, 409);
+    let running = admin.get("/api/entries/1").await.ok();
+    assert_eq!(running["revision"], 1, "nothing changed");
+    let eva = world.user(&admin, "eva").await;
+    assert_eq!(eva.post(&path, note("moje")).await.status, 404);
+
+    world.fake.open();
+    let done = admin.finished("entries", id).await;
+    assert_eq!(done["analysis"]["note"], "jen půlka");
+    let requests = world.fake.requests();
+    assert_eq!(requests.len(), 3, "paid once each");
+    let sent = requests[2].1.to_string();
+    assert!(
+        sent.contains("jen půlka") && !sent.contains("celá"),
+        "{sent}"
+    );
+    assert_eq!(admin.post(&path, note("pozdě")).await.status, 409);
+    let by_hand = json!({ "key": "by-hand-01", "items": [item("chléb", 60.0, 150.0, 1.0)] });
+    let by_hand = admin.post("/api/entries", by_hand).await.ok();
+    let path = format!("/api/entries/{}/note", by_hand["id"]);
+    assert_eq!(admin.post(&path, note("na másle")).await.status, 409);
+}
+
+#[tokio::test]
+async fn an_analysis_taken_back_before_its_turn_is_not_paid_for() {
+    let (world, admin) = World::new().await;
+    world.fake.close();
+    admin.eat("before-001", "polévka").await;
+    admin.eat("before-002", "polévka").await;
+    world.fake.received(2).await;
+    let entry = admin.eat("waiting-01", "chléb").await;
+    let path = format!("/api/entries/{}", entry["id"]);
+    assert_eq!(admin.delete(&path).await.status, 204);
+    world.fake.open();
+    for id in [1, 2] {
+        admin.finished("entries", &json!(id)).await;
+    }
+    let last = admin.eat("after-0001", "rohlík").await;
+    admin.finished("entries", &last["id"]).await;
+    assert_eq!(world.fake.requests().len(), 3);
 }

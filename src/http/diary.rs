@@ -1,7 +1,7 @@
 //! Days, statistics and the export.
 
 use std::pin::Pin;
-use std::task::{Context, Poll};
+use std::task::{Context, Poll, ready};
 
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, State};
@@ -11,6 +11,7 @@ use axum::{Extension, Json};
 use hyper::body::{Body as HttpBody, Frame};
 use jiff::civil::Date;
 use serde::Deserialize;
+use tokio::task::yield_now;
 
 use super::{Answer, Me, Moment, Period, Shared};
 use crate::error::AppError;
@@ -24,8 +25,9 @@ use crate::summary::{self, Summary};
 use crate::week::{self, Week};
 
 pub async fn day(State(app): Shared, Extension(me): Me, Path(date): Path<Date>) -> Answer<DayView> {
+    let now = Moment::present(&app.now())?;
     let store = app.store.lock()?;
-    Ok(Json(overview::day(&store, me.account.id, date)?))
+    Ok(Json(overview::day_at(&store, me.account.id, date, now)?))
 }
 
 pub async fn week(State(app): Shared, Extension(me): Me, Path(date): Path<Date>) -> Answer<Week> {
@@ -127,11 +129,25 @@ pub async fn export(
         (header::CONTENT_DISPOSITION, name),
         (header::CACHE_CONTROL, "no-store".to_owned()),
     ];
-    Ok((headers, Body::new(Sending(export))).into_response())
+    Ok((headers, Body::new(Sending::new(export))).into_response())
 }
 
-/// An export as the body of an answer.
-struct Sending(Export);
+/// An export as the body of an answer. It is made on the only thread, so
+/// everybody else gets a turn after each part.
+struct Sending {
+    export: Export,
+    /// The turn of the others, until it is over.
+    pause: Option<Pin<Box<dyn Future<Output = ()> + Send>>>,
+}
+
+impl Sending {
+    fn new(export: Export) -> Self {
+        Self {
+            export,
+            pause: None,
+        }
+    }
+}
 
 impl HttpBody for Sending {
     type Data = Bytes;
@@ -139,13 +155,151 @@ impl HttpBody for Sending {
 
     fn poll_frame(
         mut self: Pin<&mut Self>,
-        _: &mut Context<'_>,
+        cx: &mut Context<'_>,
     ) -> Poll<Option<Result<Frame<Bytes>, AppError>>> {
-        let part = self.0.next_part().transpose();
+        if let Some(pause) = &mut self.pause {
+            ready!(pause.as_mut().poll(cx));
+        }
+        // Only `yield_now` lets the runtime look at the sockets first. A task
+        // that just wakes itself is run again many times before that.
+        self.pause = Some(Box::pin(yield_now()));
+        let part = self.export.next_part().transpose();
+        // The server closes the connection then without the end of the answer,
+        // so nobody takes the file for a whole one.
+        if let Some(Err(error)) = &part {
+            tracing::error!(
+                cause = error.kind(),
+                "an export broke off, the file is not whole"
+            );
+        }
         Poll::Ready(part.map(|part| part.map(|text| Frame::data(text.into()))))
     }
 
     fn is_end_stream(&self) -> bool {
-        self.0.is_complete()
+        self.export.is_complete()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    use http_body_util::BodyExt;
+    use serde_json::json;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::UnixStream;
+
+    use super::*;
+    use crate::store::{SharedStore, Store, When};
+
+    /// Entries of one day.
+    const ENTRIES: usize = 400;
+
+    fn write_day(store: &Store, day: Date) -> i64 {
+        let user = store.add_first_admin("eva", "-", 0).expect("a user");
+        let noon = "12:00".parse().expect("a time");
+        let when = When::new(day, noon, Meal::Lunch, day).expect("a moment");
+        let item = json!({ "name": "rýže", "grams": 100, "kcal": 130, "protein": 3,
+                           "carbs": 28, "fat": 0.3, "fiber": 0 });
+        let content = serde_json::from_value(json!({ "items": [item] })).expect("an entry");
+        let written = store.atomically(|store| {
+            (0..ENTRIES).try_for_each(|n| {
+                let key = format!("entry-{n:05}");
+                store.add_entry(user, &key, when, &content, 0).map(drop)
+            })
+        });
+        written.expect("written");
+        user
+    }
+
+    /// Keeps what is logged.
+    #[derive(Clone, Default)]
+    struct Log(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Log {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("the log").extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn an_export_that_breaks_off_is_logged_without_the_diary() {
+        let file = format!("food-broken-{}.sqlite", std::process::id());
+        let path = std::env::temp_dir().join(file);
+        let store = Store::open(&path).expect("a store");
+        let day = Date::constant(2026, 3, 1);
+        let user = write_day(&store, day);
+        let other = rusqlite::Connection::open(&path).expect("the database");
+        let spoil = "UPDATE entry SET flags = '[\"tajemství\"]' WHERE id = 300";
+        assert_eq!(other.execute(spoil, []), Ok(1));
+        drop(other);
+        let store = SharedStore::new(store);
+        let mut body = Sending::new(Export::new(store, user, day, day, Format::Csv));
+
+        let log = Log::default();
+        let writer = log.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .finish();
+        let logged = tracing::subscriber::set_default(subscriber);
+        let mut parts = 0;
+        let error = loop {
+            match body.frame().await.expect("no clean end") {
+                Ok(_) => parts += 1,
+                Err(error) => break error,
+            }
+        };
+        drop(logged);
+        for end in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{end}", path.display()));
+        }
+        assert!(parts > 1 && !body.is_end_stream());
+        assert!(error.to_string().contains("tajemství"), "{error}");
+        let log = String::from_utf8(log.0.lock().expect("the log").clone()).expect("a text");
+        assert_eq!(log.lines().count(), 1, "{log}");
+        assert!(
+            log.contains("ERROR") && log.contains("an export broke off"),
+            "{log}"
+        );
+        assert!(!log.contains("tajemství"), "{log}");
+    }
+
+    #[tokio::test]
+    async fn others_are_served_after_each_part_of_an_export() {
+        let file = format!("food-export-{}.sqlite", std::process::id());
+        let path = std::env::temp_dir().join(file);
+        let store = Store::open(&path).expect("a store");
+        let day = Date::constant(2026, 3, 1);
+        let user = write_day(&store, day);
+        let store = SharedStore::new(store);
+        let mut body = Sending::new(Export::new(store, user, day, day, Format::Json));
+
+        // Somebody whose every request comes through the runtime's sockets.
+        let (mut client, mut server) = UnixStream::pair().expect("sockets");
+        let served = Arc::new(AtomicUsize::new(0));
+        let count = served.clone();
+        let other = tokio::spawn(async move {
+            while client.write_all(b"?").await.is_ok() && server.read_u8().await.is_ok() {
+                count.fetch_add(1, Ordering::Relaxed);
+            }
+        });
+        let mut parts = 0;
+        while let Some(part) = body.frame().await {
+            assert!(part.is_ok());
+            parts += 1;
+        }
+        let served = served.load(Ordering::Relaxed);
+        other.abort();
+        for end in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{end}", path.display()));
+        }
+        assert!(parts > ENTRIES / 100, "{parts}");
+        assert!(served + 2 >= parts, "{served} requests in {parts} parts");
     }
 }

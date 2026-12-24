@@ -4,7 +4,8 @@
 import { ApiError } from './api.js';
 import { fill, h, icon, sheet } from './dom.js';
 import { amount, field, numberOf } from './form.js';
-import { kcal, measure, range, typed } from './format.js';
+import { kcal, measure, typed } from './format.js';
+import { eatenFat, mostFat } from './parts.js';
 import { matches } from './repertoire.js';
 
 const VALUES = [
@@ -99,7 +100,7 @@ function itemRow(item, { changed, remove, open }) {
   } }, 'Hodnoty', icon('open'));
   const draw = () => {
     const { kcal: energy, fat, fat_high: high } = totals();
-    said.textContent = Number.isFinite(energy) && Number.isFinite(fat) ? `${kcal(energy)}, ${range(fat, high)} tuku` : 'Doplň hodnoty';
+    said.textContent = Number.isFinite(energy) && Number.isFinite(fat) ? `${kcal(energy)}, ${mostFat({ fat, fat_high: high })} tuku` : 'Doplň hodnoty';
     changed();
   };
   weight.addEventListener('input', () => {
@@ -121,7 +122,7 @@ function itemRow(item, { changed, remove, open }) {
     totals,
     name: () => name.value.trim(),
     /** As it is written, to go on with later. */
-    state: () => ({ name: name.value, ...base.values, grams: base.grams, weight: weight.value, food_id: food, ...origin }),
+    state: () => ({ name: name.value, ...base.values, grams: base.grams, weight: weight.value, food_id: food, ...origin, ...(item.better && { better: item.better }) }),
     focus: () => (item.name ? weight : name).focus(),
     /** As the server takes it; throws an ApiError when something is missing. */
     read: () => {
@@ -148,21 +149,31 @@ function itemRow(item, { changed, remove, open }) {
 
 /**
  * The list of foods with a sum. `offers` are what can be added: [{name, grams,
- * …values, flags, food_id?, about}]. `added` gets the one that was. Returns
- * {element, read, state, names, changed, choose}, `state` gives `items` for later.
+ * …values, flags, food_id?, about}]. `added` gets the one that was, `redrawn`
+ * is called after each change, `isPartly` says whether there is food that is not in the sum.
+ * One with `better` has better values than its own to be offered: `offer(item,
+ * settle)` draws that. Returns {element, read, state, names, changed, choose,
+ * complete, redraw, parts}, `state` gives `items` for later.
  */
-export function itemsField(items, { offers, added }) {
+export function itemsField(items, { offers, added, redrawn = () => {}, isPartly = () => false, offer = null }) {
   const list = h('ul', { class: 'items-edit' });
   const sum = h('p', { class: 'items-sum', role: 'status' });
   let rows = [];
   let touched = false;
-  const draw = () => {
+  /** What all of it has, null when something is not filled in. */
+  const totals = () => {
     const all = rows.map((row) => row.totals());
     const total = (key) => all.reduce((before, one) => before + one[key], 0);
-    const known = ['kcal', 'fat', 'fat_high'].every((key) => Number.isFinite(total(key)));
-    fill(sum, rows.length > 0 && (known ? ['Celkem ', h('strong', {}, `${kcal(total('kcal'))}, ${range(total('fat'), total('fat_high'))} tuku`)] : 'Celkem: něco ještě chybí'));
+    const [energy, fat, high] = ['kcal', 'fat', 'fat_high'].map(total);
+    return [energy, fat, high].every(Number.isFinite) ? { kcal: energy, fat, fat_high: high } : null;
   };
-  const add = (item, open) => {
+  const draw = () => {
+    const known = totals();
+    fill(sum, rows.length > 0 && (known ? ['Celkem ', h('strong', {}, `${kcal(known.kcal)}, ${eatenFat(known, isPartly())} tuku`)] : 'Celkem: něco ještě chybí'));
+    redrawn();
+  };
+  /** `place` is the row that it replaces. */
+  const add = (item, open, place = null) => {
     const row = itemRow(item, {
       open,
       changed: draw,
@@ -173,24 +184,44 @@ export function itemsField(items, { offers, added }) {
         draw();
       },
     });
-    rows.push(row);
-    list.append(row.element);
+    if (place) {
+      rows = rows.map((one) => (one === place ? row : one));
+      place.element.replaceWith(row.element);
+    } else {
+      rows.push(row);
+      list.append(row.element);
+    }
+    if (offer && item.better) {
+      row.element.append(offer(item, (isBetter) => {
+        touched = true;
+        add(isBetter ? item.better.item : { ...row.state(), better: undefined }, false, row);
+      }));
+    }
     return row;
   };
   items.forEach((item) => add(item, item.unknown?.length > 0));
   list.addEventListener('input', () => { touched = true; });
 
-  const choose = () => {
+  /** Puts in what the person has chosen, a `blank` one to be filled in. */
+  const put = (chosen) => {
+    touched = true;
+    const row = add(chosen, chosen.blank === true);
+    row.element.scrollIntoView({ block: 'center' });
+    row.focus();
+    added(chosen);
+  };
+  /** `wanted` is what to look for. Resolves to whether something was added. */
+  const choose = (wanted = '') => {
     let chosen = null;
     return sheet('Přidat', (close) => {
-      const search = h('input', { type: 'search', id: 'add-search', autocomplete: 'off', enterkeyhint: 'done', placeholder: 'třeba: rohlík' });
+      const search = h('input', { type: 'search', id: 'add-search', autocomplete: 'off', enterkeyhint: 'done', placeholder: 'třeba: rohlík', value: wanted });
       const found = h('ul', { class: 'offers' });
       const pick = (item) => { chosen = item; close(); };
       const show = () => {
         const text = search.value.trim();
         fill(found,
           offers().filter(({ name }) => matches(name, text)).slice(0, 30).map((item) => h('li', {}, h('button', { type: 'button', class: 'offer', onclick: () => pick(item) },
-            h('strong', {}, item.name), h('small', {}, item.about ?? `${measure(item)}, ${kcal(item.kcal)}, ${range(item.fat, item.fat_high)} tuku`)))));
+            h('strong', {}, item.name), h('small', {}, item.about ?? `${measure(item)}, ${kcal(item.kcal)}, ${mostFat(item)} tuku`)))));
       };
       search.addEventListener('input', show);
       show();
@@ -202,17 +233,19 @@ export function itemsField(items, { offers, added }) {
           h('button', { type: 'button', class: 'primary', onclick: () => pick({ name: search.value.trim(), grams: 100, blank: true }) }, 'Nová položka')),
       ];
     }).then(() => {
-      if (!chosen) return;
-      touched = true;
-      const row = add(chosen, chosen.blank === true);
-      row.element.scrollIntoView({ block: 'center' });
-      row.focus();
-      added(chosen);
+      if (chosen) put(chosen);
+      return chosen !== null;
     });
+  };
+  /** For one of which only the name is known: from the foods if there is such, else by hand. Resolves as `choose`. */
+  const complete = async (name) => {
+    if (offers().some((food) => matches(food.name, name))) return choose(name);
+    put({ name, grams: 100, blank: true });
+    return true;
   };
 
   return {
-    element: h('div', { class: 'items-field' }, list, sum, h('button', { type: 'button', onclick: choose }, 'Přidat položku')),
+    element: h('div', { class: 'items-field' }, list, sum, h('button', { type: 'button', onclick: () => choose() }, 'Přidat položku')),
     read: () => {
       if (rows.length === 0) throw new ApiError('Přidej aspoň jednu položku.', 422);
       return rows.map((row) => row.read());
@@ -221,5 +254,9 @@ export function itemsField(items, { offers, added }) {
     names: () => rows.map((row) => row.name()),
     changed: () => touched,
     choose,
+    complete,
+    redraw: draw,
+    /** What each one has: [{name, …values}], NaN for what is not filled in. */
+    parts: () => rows.map((row) => ({ name: row.name(), ...row.totals() })),
   };
 }

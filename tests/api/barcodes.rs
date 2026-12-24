@@ -612,6 +612,138 @@ async fn flags_that_the_categories_settle_are_not_asked_for() {
 }
 
 #[tokio::test]
+async fn a_drink_with_declared_alcohol_is_not_fine() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let drink = |tag: &str, values: [f64; 4], alcohol: Value| {
+        let mut drink = product("Nápoj", (150.0, "ml"), values);
+        drink["categories_tags"] = json!(["en:beverages", tag]);
+        drink["nutrition"]["aggregated_set"]["nutrients"]["alcohol"] = alcohol;
+        Say::Product(drink)
+    };
+    let percent = |value: f64| json!({ "value": value, "unit": "% vol", "source": "packaging" });
+    let more_than = json!({ "value": 0.1, "unit": "% vol", "modifier": ">" });
+    let (settled, open) = (json!([["alcohol"], "product"]), json!([null, null]));
+    for (code, tag, values, alcohol, flags, cause) in [
+        (
+            YOGURT,
+            "en:lemonades",
+            [60.0, 0.0, 8.0, 0.0],
+            percent(4.5),
+            &settled,
+            "flags",
+        ),
+        (
+            COLA,
+            "en:fruit-juices",
+            [80.0, 0.0, 2.0, 0.0],
+            percent(11.0),
+            &settled,
+            "flags",
+        ),
+        (
+            "96385074",
+            "en:sodas",
+            [40.0, 0.0, 8.0, 0.0],
+            percent(1.0),
+            &open,
+            "unknown_flags",
+        ),
+        (
+            "8590000000022",
+            "en:sodas",
+            [32.0, 0.0, 8.0, 0.0],
+            more_than,
+            &open,
+            "unknown_flags",
+        ),
+    ] {
+        world.products.set(code, drink(tag, values, alcohol));
+        let found = scan(&admin, code).await;
+        let product = &found["product"];
+        assert_eq!(
+            &json!([product["flags"], product["flags_from"]]),
+            flags,
+            "{tag}"
+        );
+        assert_eq!(found["verdict"]["level"], "careful", "{tag}");
+        assert_eq!(found["verdict"]["causes"], json!([cause]), "{tag}");
+        let entry = eat(&admin, &format!("drink-{code}"), code, 150.0)
+            .await
+            .ok();
+        assert_eq!(entry["verdict"]["causes"], json!([cause]), "{tag}");
+    }
+}
+
+#[tokio::test]
+async fn doubted_values_settle_no_flags() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let yogurt = ["en:dairies", "en:yogurts", "en:plain-yogurts"];
+    let milk = ["en:dairies", "en:milks"];
+    for (code, tags, values, saturated, doubt, high) in [
+        (
+            YOGURT,
+            &yogurt[..],
+            [66.0, 4.1, 5.2, 3.0],
+            6.0,
+            "saturated_fat",
+            None,
+        ),
+        (
+            COLA,
+            &yogurt,
+            [130.0, 4.1, 5.2, 0.0],
+            0.0,
+            "unclear_energy",
+            None,
+        ),
+        (
+            "96385074",
+            &yogurt,
+            [130.0, 4.1, 5.2, 3.0],
+            1.5,
+            "more_energy",
+            Some(5.2),
+        ),
+        (
+            "8590000000022",
+            &milk,
+            [200.0, 3.4, 4.8, 0.0],
+            0.0,
+            "more_energy",
+            Some(9.3),
+        ),
+    ] {
+        let mut doubted = product("Výrobek", (150.0, "g"), values);
+        doubted["categories_tags"] = json!(tags);
+        doubted["nutrition"]["aggregated_set"]["nutrients"]["saturated-fat"]["value"] =
+            json!(saturated);
+        world.products.set(code, Say::Product(doubted));
+        let found = scan(&admin, code).await;
+        let product = &found["product"];
+        assert_eq!(product["doubts"][0]["code"], doubt);
+        assert_eq!(
+            (&product["flags"], &product["flags_from"]),
+            (&Value::Null, &Value::Null),
+            "{code}"
+        );
+        let entry = eat(&admin, &format!("doubt-{code}"), code, 50.0).await;
+        let Some(high) = high else {
+            assert_eq!(entry.status, 422, "{}", entry.text);
+            continue;
+        };
+        // The entry knows no doubts, but it does not say that all is fine.
+        let entry = entry.ok();
+        assert_eq!(entry["totals"]["fat_high"], high);
+        assert_eq!(entry["flags"], Value::Null);
+        assert_eq!(entry["verdict"]["level"], "careful");
+        let causes = entry["verdict"]["causes"].as_array().expect("causes");
+        assert!(causes.contains(&json!("unknown_flags")), "{causes:?}");
+    }
+}
+
+#[tokio::test]
 async fn flags_of_a_question_are_for_its_answer_only() {
     let (world, admin) = World::new().await;
     admin.start_diet().await;

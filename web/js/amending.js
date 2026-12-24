@@ -2,7 +2,38 @@
 // of an earlier try is recognised, never made twice.
 
 import * as api from './api.js';
-import { holds, orGone } from './saved.js';
+import { holds, orGone, tidy } from './saved.js';
+
+/** Between two looks whether the model is ready with a meal, and for how long to look. */
+const LOOK_MS = 1000;
+const PATIENCE_MS = 25_000;
+
+/**
+ * Says more about a meal that was given to the model: a part of the one
+ * analysis when that still waits for its turn, else a correction by the same
+ * words as soon as it has ended. Resolves to the entry, undefined when it is
+ * not there any more.
+ */
+export async function addNote({ entry: { id }, note }, sending) {
+  const words = tidy(note);
+  const until = Date.now() + PATIENCE_MS;
+  while (Date.now() < until) {
+    const present = await api.entry(id, sending).catch(orGone);
+    const { state, note: known, correction } = present?.analysis ?? {};
+    if (!present || known === words || correction === words) return present;
+    const { revision, items } = present;
+    const step = state === 'running' || (state === 'pending' && correction) ? null
+      : state === 'pending' ? api.noteEntry(id, words, sending)
+        : api.analyseAgain(id, state === 'failed' && items.length === 0 ? { revision, note: words } : { revision, correction: words }, sending);
+    if (!step) await new Promise((resolve) => { setTimeout(resolve, LOOK_MS); });
+    else {
+      // It has just moved on, so what to do is another thing now.
+      const noted = await step.catch((problem) => { if (!(problem instanceof api.Conflict)) throw problem; });
+      if (noted) return noted;
+    }
+  }
+  throw new api.ApiError('Jídlo se ještě počítá, poznámka se přidá potom.', 503);
+}
 
 /**
  * Corrects a meal by a sentence. `entry` is {id, revision, correction} as it

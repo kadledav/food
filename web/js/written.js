@@ -9,14 +9,15 @@ import { Changed } from './saved.js';
 import { removeTrouble, TROUBLE } from './troubles.js';
 
 /**
- * {key, title, date, isMeal, factor, entry, trouble, restore}: `entry` or `trouble`
+ * {key, title, date, isMeal, weighs, factor, entry, trouble, restore}: `weighs` is
+ * what a portion of a pot weighs, null when nobody knows, undefined for what is from no pot, `entry` or `trouble`
  * once the server has confirmed it, `restore` brings back what it was made from.
  * With `thrown` nothing was written, and that is all.
  */
 let last = null;
 
 /**
- * {title, date, factor, entry, isMeal, thrown, waits}, null when there is nothing to take back:
+ * {title, date, factor, entry, isMeal, weighs, thrown, waits}, null when there is nothing to take back:
  * also when the server refused it, then its row on the day says why.
  */
 export function lastWritten() {
@@ -33,18 +34,27 @@ export const noteThrown = ({ title, date, restore }) => {
   last = { key: null, title, date, isMeal: false, factor: null, entry: null, restore, thrown: true };
 };
 
+/** {key, id, isNoted} of the last meal given to the model: `id` of its entry once the server has it. */
+let captured = null;
+export const isJustCaptured = (id) => captured !== null && captured.id === id;
+/** Has the person added a note to it since? */
+export const isNotedSince = (id) => isJustCaptured(id) && captured.isNoted;
+/** `about` is {key, id} of a meal with a new note. */
+export const noteAdded = ({ key, id }) => { if (captured && (captured.key === key || (id !== null && captured.id === id))) captured.isNoted = true; };
+export const forgetCaptured = () => { captured = null; };
+
 /**
  * `source` and `totals` are as in `repertoire`, `flags` what the person said
- * about it now, `job` what it was in the queue before; `restore` is called when
- * it is taken back. Resolves to false when the phone could not store it.
+ * about it now, `factor`, `food` and `weighs` as `helpingOf` gives them, `job` what it
+ * was in the queue before, `unknown` says that something in it is in no sum; `restore` is called when it is taken back. Resolves to false when the phone could not store it.
  */
-export async function writeAgain({ source, title, totals, flags, moment }, job = null, restore = null) {
+export async function writeAgain({ source, title, totals, flags, factor = null, food = null, unknown = false, weighs, moment }, job = null, restore = null) {
   const { key, safe } = await queued.send({
-    kind: 'again', source, title, totals, factor: null, food: null, flags, moment,
+    kind: 'again', source, title, totals, factor, food, flags, unknown, moment,
     // What was tried before was only looking it up.
     tried: false, others: diary.knownEntries(moment.date),
   }, job);
-  last = { key, title, date: moment.date, isMeal: true, factor: null, entry: null, restore };
+  last = { key, title, date: moment.date, isMeal: true, weighs, factor, entry: null, restore };
   return safe;
 }
 
@@ -56,9 +66,11 @@ export async function writeTrouble(about, moment, job = null) {
 }
 
 queued.queue.addEventListener('handed', ({ detail: { job } }) => {
+  if (queued.MEAL_JOBS.includes(job.kind)) captured = job.kind === 'meal' ? { key: job.key, id: null, isNoted: false } : null;
   if ([...queued.MEAL_JOBS, 'trouble'].includes(job.kind)) forgetWritten();
 });
 queued.queue.addEventListener('sent', ({ detail: { job, result } }) => {
+  if (job.key === captured?.key) captured.id = result.id;
   if (job.key === last?.key) last = { ...last, [job.kind === 'trouble' ? 'trouble' : 'entry']: result };
 });
 

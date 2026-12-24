@@ -5,11 +5,12 @@ import { dayAddress } from '../address.js';
 import * as api from '../api.js';
 import { checkCopies, copiesOf, copyTo, takeBackCopies } from '../copies.js';
 import { fill, h, notice, sheet } from '../dom.js';
-import { field, form } from '../form.js';
+import { amount, field, form, numberOf } from '../form.js';
 import { addDays, clock, dayOfMonth, longDay, now, onDay, plural, weekdayNumber } from '../format.js';
 import { newKey } from '../key.js';
 import { askPortion } from '../parts.js';
 import { queue, ready } from '../queue.js';
+import { learnMeal } from '../repertoire.js';
 import { holds } from '../saved.js';
 import { writeAgain } from '../written.js';
 
@@ -56,8 +57,8 @@ export function reusing(shown, title, signal) {
   };
 
   const today = async () => {
-    const { id, totals } = shown();
-    await writeAgain({ source: { entry: id }, title: title(), totals, moment: now() });
+    const { id, totals, unknown } = shown();
+    await writeAgain({ source: { entry: id }, title: title(), totals, unknown: unknown.length > 0, moment: now() });
     location.hash = '#/';
   };
 
@@ -110,27 +111,35 @@ export function reusing(shown, title, signal) {
 
   /** Survives closing the sheet, for a try whose answer was lost. */
   let mealKey = newKey();
-  const saveMeal = async (name) => {
-    const { id, flags, items } = shown();
-    const { id: made, revision, title: called } = await api.saveMeal({ key: mealKey, entry_id: id, title: name }).catch(async (problem) => {
+  const saveMeal = async (name, portions) => {
+    const { id, flags, items, unknown } = shown();
+    const made = await api.saveMeal({ key: mealKey, entry_id: id, title: name, portions }).catch(async (problem) => {
       if (!(problem instanceof api.Conflict)) throw problem;
       // Saved before this page was loaded again.
-      const there = (await api.meals()).find((meal) => holds(meal, { title: name, items }));
+      const there = (await api.meals()).find((meal) => holds(meal, { title: name, items, portions }));
       if (!there) throw problem;
       return there;
     });
     // The earlier try had another name.
-    if (!holds(called, name)) await api.changeMeal(made, { revision, title: name, flags, items });
+    const isAsWanted = holds(made, { title: name, portions });
+    learnMeal(isAsWanted ? made : await api.changeMeal(made.id, { revision: made.revision, title: name, flags, items, unknown, portions }));
     mealKey = newKey();
+    return made.id;
   };
   const keep = () => sheet('Uložit mezi moje jídla', (close) => {
     const name = h('input', { id: 'own-title', maxlength: 100, required: true, autocomplete: 'off', value: title() });
+    const portions = amount('own-portions', 1, { maxlength: 3, inputmode: 'numeric' });
     return [
       form({ button: 'Uložit', onsubmit: async () => {
-        await saveMeal(name.value.trim());
+        const count = numberOf(portions.value);
+        if (!Number.isInteger(count) || count < 1) throw new api.ApiError('Počet porcí zadej jako celé číslo.', 422);
+        const id = await saveMeal(name.value.trim(), count);
         close();
         notice('Uloženo. Příště ho zapíšeš přes Jinak.');
-      } }, field('Název', name, 'S hodnotami, jaké tu teď jsou.')),
+        if (count > 1) location.hash = `#/moje/${id}/kolik/novy`;
+      } },
+      field('Název', name, 'S hodnotami, jaké tu teď jsou.'),
+      field('Na kolik porcí to je', portions, 'Když je tenhle záznam celý hrnec, napiš, na kolik porcí. Pak si půjde dát jen část.')),
       h('button', { type: 'button', class: 'link', onclick: close }, 'Zrušit'),
     ];
   });

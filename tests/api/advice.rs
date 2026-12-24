@@ -155,6 +155,28 @@ async fn suggestions_are_usual_meals_that_fit() {
 }
 
 #[tokio::test]
+async fn what_is_left_out_has_a_few_examples_by_the_upper_fat() {
+    let (_world, admin) = World::new().await;
+    set_target(&admin).await;
+    let today = today(&admin).await;
+    for (days, title) in [(3, "Husa"), (4, "Kachna"), (5, "Koleno"), (6, "Řízek")] {
+        let mut much = item(title, 300.0, 600.0, 10.0);
+        much["fat_high"] = json!(60.0);
+        for (key, days) in [("a", days), ("b", days + 7)] {
+            let entry = json!({ "key": format!("much-{key}-{days}"), "date": before(today, days),
+                                "time": "12:00", "title": title, "flags": [], "items": [much] });
+            admin.post("/api/entries", entry).await.ok();
+        }
+    }
+    let answer = admin.get("/api/suggestions?meal=lunch").await.ok();
+    let left_out = &answer["left_out"];
+    assert_eq!(left_out["fat"], 4, "{answer}");
+    let example = |title: &str| json!({ "title": title, "fat_high": 60.0, "why": "fat" });
+    let few = ["Husa", "Kachna", "Koleno"].map(example);
+    assert_eq!(left_out["examples"], json!(few));
+}
+
+#[tokio::test]
 async fn an_own_meal_is_suggested_once_and_not_what_was_eaten_today() {
     let (_world, admin) = World::new().await;
     let today = today(&admin).await;
@@ -265,7 +287,7 @@ async fn a_leaner_meal_of_the_same_kind_is_offered() {
     let today = today(&admin).await;
     let monday = i32::from(today.weekday().to_monday_zero_offset());
     let sunday = before(today, monday + 1);
-    for n in 0..3 {
+    for n in 0..4 {
         let day = before(sunday, n);
         eat(&admin, day, "12:00", "Smažený sýr", 800.0, 40.0).await;
         eat(&admin, day, "18:00", "Rizoto", 700.0, 12.0).await;
@@ -287,6 +309,20 @@ async fn a_leaner_meal_of_the_same_kind_is_offered() {
     assert_eq!(
         (&swap["from"]["title"], &swap["to"]["title"]),
         (&json!("Smažený sýr"), &json!("Rizoto"))
+    );
+
+    // Not one that may have more fat than is known.
+    let last = admin.get(&format!("/api/days/{sunday}")).await.ok();
+    let entries = last["entries"].as_array().expect("entries").iter();
+    let risotto = entries.clone().find(|entry| entry["title"] == "Rizoto");
+    let mut change = risotto.expect("the last one").clone();
+    change["unknown"] = json!(["chilli olej"]);
+    let path = format!("/api/entries/{}", change["id"]);
+    admin.put(&path, change).await.ok();
+    let shown = admin.get("/api/summary").await.ok();
+    assert_eq!(
+        (&shown["enough"], &shown["swap"]),
+        (&json!(true), &Value::Null)
     );
 }
 

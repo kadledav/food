@@ -4,21 +4,19 @@ import { dayAddress } from '../address.js';
 import { takeCorrectionBack } from '../amending.js';
 import * as api from '../api.js';
 import * as diary from '../diary.js';
-import { announce, confirmed, fill, h, notice, sheet } from '../dom.js';
+import { announce, fill, h, notice, sheet } from '../dom.js';
 import { resize, rewrite } from '../eating.js';
-import { grams, inHundred, kcal, mealName, said } from '../format.js';
+import { grams, inHundred, kcal, mealName, named, said } from '../format.js';
 import { energyEffect, watched } from '../energy.js';
-import { labelledAs } from '../labels.js';
-import { balance, contents, fatRange, impact, isMeasured, status, title } from '../parts.js';
+import { balance, contents, eatenFat, impact, isMeasured, mostFat, status, title } from '../parts.js';
 import { isSame, portionChoices, portionOf, rememberPortion } from '../portion.js';
-import { queue } from '../queue.js';
+import { deleteEntry, queue } from '../queue.js';
 import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
-import { orGone } from '../saved.js';
-import { troubleOf } from '../troubles.js';
+import { withoutWords } from '../unknowns.js';
 import { fitting, fullVerdict, mealSoFar } from '../verdict.js';
 import { changeWhen } from '../when.js';
-import { cameLate, corrected, correcting, correctionState, forgetCorrection, LATE, mayCome } from './correcting.js';
+import { cameLate, corrected, correcting, correctionOnWay, correctionState, forgetCorrection, LATE, mayCome } from './correcting.js';
 import { feeling } from './feeling.js';
 import { remembered } from './remembered.js';
 import { reusing } from './reusing.js';
@@ -110,19 +108,14 @@ export async function entry({ date, id, session, signal }) {
     });
   });
 
-  /** What disappears with the entry. */
-  const gonePart = () => {
-    const parts = [shown.analysis?.photo && 's fotkou', troubleOf(shown) && 's tím, že nesedlo'].filter(Boolean);
-    return parts.length > 0 ? ` i ${parts.join(' a ')}` : '';
-  };
-
   const remove = async () => {
-    if (!await confirmed('Smazat záznam?', `${title(shown)} zmizí z jídelníčku${gonePart()}. Vrátit to nejde.`, 'Smazat', 'Nechat')) return;
-    await diary.change(() => api.removeEntry(id).catch(orGone));
-    await forgetCorrection(shown);
-    // The way back does not lead to what is gone.
+    const { revision, time, meal } = shown;
+    // What still changes by itself is not a change of somebody else.
+    const isStill = !diary.isWaiting(shown) && correctionOnWay(shown) === null;
+    const isSafe = await deleteEntry({ id, revision: isStill ? revision : null }, { kind: 'meal', title: title(shown), moment: { date, time, meal } });
+    // The way back does not lead to what is gone, on the day it can be undone.
     location.replace(dayAddress(date));
-    notice('Záznam je smazaný.');
+    if (!isSafe) notice('Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se jídlo smaže.');
   };
 
   const analyse = (request) => change(() => api.analyseAgain(id, { revision: shown.revision, ...request }));
@@ -142,36 +135,37 @@ export async function entry({ date, id, session, signal }) {
         : `${known ? 'Nový rozbor se nepovedl, platí původní hodnoty.' : 'Bez hodnot.'} ${analysis.failure.message}`),
       corrected(shown, day.diet?.limits, () => change(() => takeCorrectionBack(shown))),
       analysis?.state === 'failed' && !known && h('a', { class: 'button', href: `${here}/upravit` }, 'Zapsat hodnoty ručně'),
-      shown.verdict && fullVerdict(shown),
-      shown.verdict && mealSoFar(shown.verdict, true) && h('p', { class: 'hint' }, mealSoFar(shown.verdict, true)));
+      shown.verdict && day.diet && fullVerdict(shown, day.diet.limits),
+      shown.verdict && mealSoFar(shown.verdict) && h('p', { class: 'hint' }, mealSoFar(shown.verdict)),
+      withoutWords(shown.unknown) && h('p', { class: 'fitting' }, withoutWords(shown.unknown)));
     fill(effect, known && day.diet && effectOnDay(), known && energyOnDay());
   };
 
   const effectOnDay = () => {
-    const { over, text, bound } = balance(day.diet);
+    const { over, amount, text, bound } = balance(day.diet);
+    const fat = eatenFat(shown.totals, shown.unknown?.length > 0, day.diet.limits.meal);
+    const beyond = `${isToday() ? 'nes jsi' : 'en den je to'} ${bound}${text} přes limit`;
+    // It is a part of what is over, not all of it and more.
+    if (over && shown.totals.fat_high < amount) return impact(day.diet, shown.totals.fat_high, `${isToday() ? 'D' : 'T'}${beyond}, z\u00a0toho tímhle ${shown.unknown.length > 0 ? fat : mostFat(shown.totals, day.diet.limits.meal)}.`);
     const rest = over
-      ? `${isToday() ? 'dnes jsi' : 'ten den je to'} ${bound}${text} přes limit`
+      ? `${isToday() ? 'd' : 't'}${beyond}`
       : `${isToday() ? 'pak dnes zbývá' : date > session().today ? 'pak ten den zbývá' : 'pak ten den zbývalo'} ${bound}${text}`;
-    return impact(day.diet, shown.totals.fat_high, `Tímhle ${fatRange(shown.totals, day.diet.limits)} tuku, ${rest}.`);
+    return impact(day.diet, shown.totals.fat_high, `Tímhle ${fat} tuku, ${rest}.`);
   };
   const energyOnDay = () => {
     const energy = watched(day);
-    return energy && energyEffect(shown.totals, energy, { eaten: true, today: isToday() });
+    return energy && energyEffect(shown.totals, energy, { eaten: true, today: isToday(), isPartly: shown.unknown?.length > 0 });
   };
 
-  /** The product the photo was taken for, if it was for one. */
-  const labelled = labelledAs(id);
-  let unit = labelled?.unit ?? 'g';
+  let unit = 'g';
   const settleLabel = async (save) => {
-    const about = save && { unit, ...(labelled && { code: labelled.code }) };
-    await keepingFood(async () => (await api.settleLabel(id, { revision: shown.revision, save, ...about })).entry);
+    await keepingFood(async () => (await api.settleLabel(id, { revision: shown.revision, save, ...(save && { unit }) })).entry);
     if (save) notice('Uloženo mezi vlastní potraviny.');
   };
   /** A product whose package the server has read. */
   const label = ({ name, per_100: values }) => h('section', { class: 'question' },
-    h('h2', {}, `Uložit ${name} mezi vlastní potraviny?`),
+    h('h2', {}, `Uložit výrobek ${named(name)} mezi vlastní potraviny?`),
     h('p', {}, `Podle obalu má ${inHundred(unit)} ${grams(values.fat_high ?? values.fat)} tuku a ${kcal(values.kcal)}.`),
-    labelled && h('p', { class: 'hint' }, 'Příště ho najdeš čárovým kódem.'),
     h('div', { class: 'choices' },
       h('button', { type: 'button', class: 'chip', 'aria-pressed': String(unit === 'ml'), 'data-focus': 'label-unit', onclick: () => { unit = unit === 'ml' ? 'g' : 'ml'; drawQuestion(); } }, 'tabulka je na 100\u00a0ml')),
     h('div', { class: 'choices' },
@@ -191,7 +185,7 @@ export async function entry({ date, id, session, signal }) {
     const possible = shown.items.length > 0 && !diary.isWaiting(shown);
     const { factor } = portionOf(shown);
     // Over the limit of the day it is too late for advice.
-    const hint = possible && shown.verdict && day.diet && !balance(day.diet).over && fitting(shown.verdict, factor);
+    const hint = possible && shown.verdict && !shown.verdict.alone && day.diet && !balance(day.diet).over && fitting(shown.verdict, factor);
     fill(portions, possible && h('section', {},
       h('h2', {}, 'Kolik z toho bylo'),
       hint && h('p', { class: 'fitting' }, hint),
@@ -264,7 +258,7 @@ export async function entry({ date, id, session, signal }) {
       if (wasCorrected && !diary.isWaiting(shown)) {
         // Who has cancelled it stands lower on the page and does not expect it.
         const say = cameLate(shown) ? notice : announce;
-        say(shown.analysis?.failure?.message ?? `${cameLate(shown) ? LATE : 'Opraveno.'} Teď ${fatRange(shown.totals)} tuku, ${kcal(shown.totals.kcal)}.`);
+        say(shown.analysis?.failure?.message ?? `${cameLate(shown) ? LATE : 'Opraveno.'} Teď ${mostFat(shown.totals)} tuku, ${kcal(shown.totals.kcal)}.`);
       }
     } else {
       drawTop();

@@ -1,12 +1,13 @@
 //! Entries of the diary.
 
-use axum::extract::{Path, Request, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Answer, App, Body, Me, Moment, Shared, Shown, now};
+use crate::auth::check_session;
 use crate::error::AppError;
 use crate::meal::{Clock, Meal};
 use crate::overview::{self, EntryView};
@@ -64,6 +65,7 @@ pub async fn add_to_analyse(
     let when = new.moment.when(&app.now())?;
     let budget = app.budget();
     let answer = changed(&app, user, |store| {
+        check_session(store, &me, now())?;
         store.add_entry_to_analyse(user, &new.key, when, &input, budget, now())
     });
     app.analyst.ring();
@@ -102,15 +104,39 @@ pub async fn change(
     })
 }
 
+#[derive(Deserialize)]
+pub struct Deleted {
+    revision: Option<i64>,
+}
+
 pub async fn remove(
     State(app): Shared,
     Extension(me): Me,
     Path(id): Path<i64>,
+    Query(shown): Query<Deleted>,
 ) -> Result<StatusCode, AppError> {
     app.store
         .lock()?
-        .atomically(|store| store.remove_entry(me.account.id, id))?;
+        .atomically(|store| store.remove_entry(me.account.id, id, shown.revision))?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct Note {
+    note: String,
+}
+
+pub async fn note(
+    State(app): Shared,
+    Extension(me): Me,
+    Path(id): Path<i64>,
+    Body(new): Body<Note>,
+) -> Answer<EntryView> {
+    let user = me.account.id;
+    changed(&app, user, |store| {
+        store.note_entry(user, id, &new.note)?;
+        Ok(id)
+    })
 }
 
 pub async fn copy(

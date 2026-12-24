@@ -10,14 +10,11 @@ use crate::diet::{Before, MealSoFar};
 use crate::error::AppError;
 use crate::meal::Meal;
 use crate::nutrition::{Values, total};
-use crate::store::{Store, When};
+use crate::store::{MAX_ENTRIES_A_DAY, Store, When};
 
 /// After a longer pause it is another meal, though of the same kind: a snack
 /// after midnight and one before the next midnight.
 const PAUSE_HOURS: i64 = 4;
-
-/// More entries than anybody eats in a day.
-pub const MAX_ENTRIES: u32 = 500;
 
 /// Numbers the meals of entries that come in the order they were eaten.
 #[derive(Default)]
@@ -72,7 +69,7 @@ impl Today {
     /// The day of `now`, for food at its kind of meal.
     pub fn new(store: &Store, user: i64, now: When) -> Result<Self, AppError> {
         let day = now.date();
-        let entries = store.entries(user, day, day, None, MAX_ENTRIES)?;
+        let entries = store.entries(user, day, day, None, MAX_ENTRIES_A_DAY)?;
         let entries = entries.into_iter().map(|entry| Known {
             id: entry.id,
             when: entry.when,
@@ -179,6 +176,28 @@ mod tests {
         };
         let before = today.before(&[]).meal;
         (before.fat_high, before.missing)
+    }
+
+    #[test]
+    fn what_is_not_whole_is_missing() {
+        let entry = |fat: Option<f64>, incomplete| Known {
+            id: 0,
+            when: at(1, "12:00", Meal::Lunch),
+            values: fat.map(|fat_high| Values {
+                fat_high,
+                ..Values::default()
+            }),
+            incomplete,
+        };
+        let today = Today {
+            now: at(1, "12:00", Meal::Lunch),
+            entries: vec![
+                entry(Some(1.0), false),
+                entry(Some(2.0), true),
+                entry(None, false),
+            ],
+        };
+        assert_eq!((today.eaten().fat_high, today.missing()), (3.0, 2));
     }
 
     #[test]

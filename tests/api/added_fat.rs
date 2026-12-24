@@ -350,7 +350,10 @@ async fn sums_and_exports_have_it() {
     assert_eq!(shown["totals"]["fat"], 29.7);
     let period = format!("from={day}&to={day}");
     let csv = admin.get(&format!("/api/export/csv?{period}")).await.text;
-    assert!(csv.contains(";tuk z přípravy;27;243;0;0;27;27;0;"), "{csv}");
+    assert!(
+        csv.contains(";\"tuk z přípravy\";27;243;0;0;27;27;0;"),
+        "{csv}"
+    );
     let export = admin.get(&format!("/api/export/json?{period}")).await.ok();
     let exported = &export["entries"][0];
     assert_eq!(exported["totals"]["fat"], 29.7);

@@ -40,7 +40,8 @@ pub struct OwnMeal {
 pub struct NewMeal {
     entry_id: Option<i64>,
     items: Option<Vec<Portion>>,
-    /// Only with items, like the next one. They are what the user made of it.
+    /// Only with items, like the next one. They are what the user made of it,
+    /// so `unknown` must be said too: nobody can tell from them what is left.
     draft_id: Option<i64>,
     unknown: Option<Vec<String>>,
     title: Option<String>,
@@ -229,9 +230,15 @@ impl Store {
         items: &[Portion],
         new: &NewMeal,
     ) -> Result<Checked, AppError> {
-        let draft = new.draft_id.map(|id| self.draft_to_save(user, id));
-        // What the model did not know stays unknown until the user says more.
-        let unknown = draft.transpose()?.map(|draft| draft.unknown);
+        if let Some(draft) = new.draft_id {
+            self.check_draft_to_save(user, draft)?;
+            // It may be another reading than the one that the page showed.
+            if new.unknown.is_none() {
+                return Err(AppError::invalid(
+                    "Chybí, které suroviny jsou bez hodnot. Načti aplikaci znovu.",
+                ));
+            }
+        }
         let content = Content {
             title: new.title.clone().unwrap_or_default(),
             flags: new.flags.clone(),
@@ -239,7 +246,7 @@ impl Store {
             items: items.to_vec(),
             unknown: new.unknown.clone(),
         };
-        self.checked_meal(user, &content, &[], &unknown.unwrap_or_default())
+        self.checked_meal(user, &content, &[], &Unknown::default())
     }
 
     fn checked_meal(

@@ -30,14 +30,14 @@ async function copied(id, factor) {
     if (problem instanceof api.ApiError && (problem.passing || problem.status === 404)) return null;
     throw problem;
   });
-  return entry && { flags: entry.flags, items: factor === null ? entry.items : scaled(portionOf(entry).items, factor) };
+  return entry && { flags: entry.flags, unknown: entry.unknown, items: factor === null ? entry.items : scaled(portionOf(entry).items, factor) };
 }
 
 /**
- * The meal of a refused job for the editor: {title, flags, items, moment,
+ * The meal of a refused job for the editor: {title, flags, items, unknown, moment,
  * guessed}, null when there is no such job. `guessed`: only the sum is known,
- * so it is one item without grams, which nobody knows. Its `unknown` are
- * the names of the values that nobody knows even of the sum.
+ * so it is one item without grams, which nobody knows. `unknown` of
+ * that item are the names of the values that nobody knows even of the sum.
  */
 export async function mealToMend(key) {
   const job = refusedOf(key, MEAL_JOBS);
@@ -45,16 +45,16 @@ export async function mealToMend(key) {
   const { title: name, dish, source, factor = null, totals, moment } = job;
   const title = dish?.title ?? name ?? '';
   const food = dish ?? job.food;
-  if (food) return { title, moment, guessed: false, flags: food.flags, items: scaled(food.items, factor ?? 1) };
+  if (food) return { title, moment, guessed: false, flags: food.flags, unknown: food.unknown ?? [], items: scaled(food.items, factor ?? 1) };
   const own = source?.meal ? ownMeal(source.meal) : null;
-  const known = own ? { flags: own.flags, items: scaled(own.items, factor ?? 1) } : source?.entry ? await copied(source.entry, factor) : null;
+  const known = own ? { flags: own.flags, unknown: own.unknown, items: scaled(own.items, (factor ?? 1) / own.portions) } : source?.entry ? await copied(source.entry, factor) : null;
   if (known) return { title, moment, guessed: false, ...known };
   const part = factor ?? 1;
   const items = totals ? scaled([{ name: title, ...summed(totals) }], part).map((item) => ({ ...item, grams: null })) : [];
-  return { title, moment, guessed: items.length > 0, flags: null, items };
+  return { title, moment, guessed: items.length > 0, flags: null, unknown: [], items };
 }
 
-/** Sends it again as `food` {title, flags, items} eaten at `moment`; `totals` as in `reckoning`. Resolves to false when the phone could not store it. */
+/** Sends it again as `food` {title, flags, items, unknown} eaten at `moment`; `totals` as in `reckoning`. Resolves to false when the phone could not store it. */
 export const sendMended = (key, { food, moment, totals }) => revise(key, {
-  kind: 'again', dish: null, question: null, source: {}, title: food.title, totals, food, factor: 1, flags: food.flags, moment, others: diary.knownEntries(moment.date), tried: false,
+  kind: 'again', dish: null, question: null, source: {}, title: food.title, totals, food, unknown: food.unknown?.length > 0, factor: 1, flags: food.flags, moment, others: diary.knownEntries(moment.date), tried: false,
 });

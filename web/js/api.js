@@ -138,7 +138,8 @@ export const entry = (id, sending) => call('GET', `/entries/${id}`, undefined, s
 /** `content` has a `key`, which makes a repetition safe. */
 export const addEntry = (content, sending) => call('POST', '/entries', content, sending);
 export const changeEntry = (id, content, sending) => call('PUT', `/entries/${id}`, content, sending);
-export const removeEntry = (id, sending) => call('DELETE', `/entries/${id}`, undefined, sending);
+/** With `revision` only as it was shown, else a Conflict with the code `entry_changed`. */
+export const removeEntry = ({ id, revision = null }, sending) => call('DELETE', `/entries/${id}${revision === null ? '' : `?revision=${revision}`}`, undefined, sending);
 /** Takes back whatever the request with this key made, or would still make. */
 export const removeMade = (key, sending) => call('DELETE', `/keys/${key}`, undefined, sending);
 export const analyseAgain = (id, request, sending) => call('POST', `/entries/${id}/analyse`, request, sending);
@@ -150,6 +151,8 @@ export const settleProposal = (id, request) => call('POST', `/entries/${id}/prop
 export const copyEntry = (id, request, sending) => call('POST', `/entries/${id}/copy`, request, sending);
 /** What was read from a package: `save` keeps it as an own food. */
 export const settleLabel = (id, request) => call('POST', `/entries/${id}/label`, request);
+/** A note for an analysis that has not started yet, else a Conflict. */
+export const noteEntry = (id, note, sending) => call('POST', `/entries/${id}/note`, { note }, sending);
 export const skipQuestion = (id, revision) => call('POST', `/entries/${id}/skip-question`, { revision });
 
 /** Values that the person corrected once; they are offered at later meals. */
@@ -191,14 +194,20 @@ export const recent = () => call('GET', '/recent');
 /** What fits into the rest of today, for this kind of meal or for that of the present time. */
 export const suggestions = (meal) => call('GET', `/suggestions${meal ? `?meal=${meal}` : ''}`);
 export const meals = () => call('GET', '/meals');
-/** `content` is {key, entry_id, title}. */
+/** `content` is {key, entry_id} or {key, items, draft_id}, and what else is known about it. */
 export const saveMeal = (content) => call('POST', '/meals', content);
 export const changeMeal = (id, content) => call('PUT', `/meals/${id}`, content);
 export const removeMeal = (id) => call('DELETE', `/meals/${id}`);
+/** What `portion` of it, eaten at {date, time}, would have and mean for the day. Nothing is written. */
+export const mealPart = (id, { portion, date, time }, sending) => call('GET', `/meals/${id}?portion=${portion}&date=${date}&time=${time}`, undefined, sending);
 export const eatMeal = (id, request, sending) => call('POST', `/meals/${id}/eat`, request, sending);
-export const foods = () => call('GET', '/foods');
-export const addFood = (content) => call('POST', '/foods', content);
-export const changeFood = (id, content) => call('PUT', `/foods/${id}`, content);
+/** A recipe to be read from a text, a photo or both. It is not among the meals until the person saves it. */
+export const sendRecipe = (meta, { small, large }, sending) => upload('/drafts', meta, small, large, sending);
+export const recipe = (id) => call('GET', `/drafts/${id}`);
+export const readRecipeAgain = (id, request) => call('POST', `/drafts/${id}/analyse`, request);
+export const foods = (sending) => call('GET', '/foods', undefined, sending);
+export const addFood = (content, sending) => call('POST', '/foods', content, sending);
+export const changeFood = (id, content, sending) => call('PUT', `/foods/${id}`, content, sending);
 export const removeFood = (id) => call('DELETE', `/foods/${id}`);
 
 /** A file with everything written in these days; `format` is csv or json. */

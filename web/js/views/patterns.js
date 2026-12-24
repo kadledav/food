@@ -2,7 +2,7 @@
 // no cause and no diagnosis, and it always says so.
 
 import { h } from '../dom.js';
-import { grams, listed, outOf } from '../format.js';
+import { grams, listed, named, outOf } from '../format.js';
 import { FLAGS } from '../verdict.js';
 
 const share = ({ times, before }) => `${before} ${outOf(times)}`;
@@ -12,12 +12,13 @@ const plainName = ({ name }) => name.trim().toLowerCase();
 /** At most so many names in one sentence. */
 const MOST_NAMES = 4;
 
+const KIND = 'Druh jídla';
 /** What is there, each thing once: [[heading, list]]. */
 const lists = ({ meals, items, flags }) => [
   ['Jídla', meals],
   // A meal of one item would be there twice.
   ['Suroviny', items.filter((item) => !meals.some((meal) => plainName(meal) === plainName(item)))],
-  ['Druh jídla', flags.map((one) => ({ ...one, name: FLAGS[one.flag] ?? one.flag }))],
+  [KIND, flags.map((one) => ({ ...one, name: FLAGS[one.flag] ?? one.flag }))],
 ].filter(([, list]) => list.length > 0);
 
 /** Is there anything that repeats before the troubles? */
@@ -34,7 +35,8 @@ function fatWords({ limit, over, within, average_before: before, average_others:
 /** What is eaten nearly always cannot be judged, which is not the same as being innocent. */
 function alwaysWords({ always = null }) {
   if (!always) return [];
-  const names = lists(always).flatMap(([, list]) => list.map(({ name }) => name));
+  // A kind of food is a word, the others are names.
+  const names = lists(always).flatMap(([heading, list]) => list.map(({ name }) => (heading === KIND ? name : named(name))));
   const said = names.length > MOST_NAMES ? [...names.slice(0, MOST_NAMES - 1), 'další'] : names;
   const all = listed(said);
   return [

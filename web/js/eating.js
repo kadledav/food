@@ -25,13 +25,19 @@ export async function eat({ key, question, dish, factor, moment }, sending) {
   return entry;
 }
 
-/** A product by its barcode; the server takes its own values, or `item` when it does not know the code any more. */
+/**
+ * A product by its barcode; the server takes its own values, or `item` when it
+ * does not know the code any more. What only this phone knew when it was
+ * written, an `own` one, has the values that the person has seen.
+ */
 const eatProduct = ({ key, item, flags, moment }, sending) => {
+  const { own, ...whole } = item;
   const { code, grams, source } = item;
   const write = (what) => api.addEntry({ key, ...moment, ...(flags && { flags }), items: [what] }, sending);
+  if (own) return write(whole);
   return write({ code, grams, source }).catch((problem) => {
     if (problem.status !== 422) throw problem;
-    return write(item);
+    return write(whole);
   });
 };
 
@@ -39,13 +45,22 @@ const eatProduct = ({ key, item, flags, moment }, sending) => {
  * Something eaten before: `source` is {meal} of the own meals or {entry} of the
  * diary, by their numbers, or {item} of a scanned product, with what the person
  * said about its `flags`. `factor` is its portion, null as it was. `food`
- * {title, flags, items} is the whole portion when the part is known already:
- * then it is written at once, never as the whole first.
+ * {title, flags, items, unknown} is the whole portion when the part is known already:
+ * then it is written at once, never as the whole first. A meal with its
+ * `revision` is a part of a pot, as the person has seen it.
  */
 export async function eatAgain({ key, source, factor, food = null, flags, moment }, sending) {
   if (food && factor !== null) {
-    const { title, flags, items } = food;
-    const part = await api.addEntry({ key, title, flags, portion: factor, items: scaled(items, factor), ...moment }, sending);
+    const { title, flags, items, unknown = [] } = food;
+    const write = () => api.addEntry({ key, title, flags, portion: factor, items: scaled(items, factor), unknown, ...moment }, sending);
+    // The recipe was changed or deleted meanwhile. What was eaten is still what
+    // the person saw. With the same key an earlier try is not written again.
+    const isOther = (problem) => problem.status === 404 || (problem instanceof api.Conflict && problem.code === null);
+    const part = await (source.revision === undefined ? write()
+      : api.eatMeal(source.meal, { key, ...moment, revision: source.revision, portion: factor }, sending).catch((problem) => {
+        if (!isOther(problem)) throw problem;
+        return write();
+      }));
     rememberPortion(part, food);
     return part;
   }

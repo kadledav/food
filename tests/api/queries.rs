@@ -557,3 +557,71 @@ async fn a_dish_is_eaten_once_with_any_key() {
         assert!(late.message().contains("smazané"));
     }
 }
+
+#[tokio::test]
+async fn with_nothing_left_the_lightest_dish_comes_first() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let session = admin.get("/api/session").await.ok();
+    let day = session["today"].as_str().expect("a date").to_owned();
+    // By the verdict cream would go before the fried one, by grams after it.
+    let dishes = [
+        dish("Rizoto", 21.0, &["cream"]),
+        dish("Placky", 14.0, &["fried"]),
+        dish("Polévka", 5.0, &[]),
+    ];
+    world.fake.set(Reply::Json(json!({ "dishes": dishes })));
+    admin.ask("spent-0001", "menu").await;
+    let query = admin.finished("queries", &json!(1)).await;
+    assert_eq!(query["nothing_left"], Value::Null);
+    let now = &query["diet"]["now"];
+    assert_eq!(now, &json!({ "meal": meal_now(&query), "left": 15.0 }));
+    let day_path = format!("/api/days/{day}");
+    let shown = admin.get(&day_path).await.ok();
+    assert_eq!(shown["now"]["left"], 15.0);
+    let other = admin.get("/api/days/2026-03-01").await.ok();
+    assert_eq!(
+        (&other["now"], &other["diet"]["left"]),
+        (&Value::Null, &json!(50.0))
+    );
+
+    // At another meal, so only the day is spent.
+    let eaten = json!({
+        "key": "spent-0002", "date": day, "meal": another_meal(&query), "flags": [],
+        "items": [item("řízek", 300.0, 900.0, 60.0)],
+    });
+    admin.post("/api/entries", eaten).await.ok();
+    let titles = |query: &Value| -> Vec<String> {
+        let dishes = query["dishes"].as_array().expect("dishes").iter();
+        dishes
+            .map(|dish| dish["title"].as_str().expect("a title").to_owned())
+            .collect()
+    };
+    let query = admin.get("/api/queries/1").await.ok();
+    assert_eq!(titles(&query), ["Polévka", "Placky", "Rizoto"]);
+    let position = |query: &Value, dish: usize| query["dishes"][dish]["position"].clone();
+    let expected = json!({ "limit": "day", "lightest": position(&query, 0) });
+    assert_eq!(query["nothing_left"], expected);
+    let too_fat = |dish: usize| query["dishes"][dish]["verdict"]["too_fat"].clone();
+    assert_eq!([too_fat(0), too_fat(1), too_fat(2)], [false, false, true]);
+    let shown = admin.get(&day_path).await.ok();
+    assert_eq!(shown["now"]["left"], 0.0);
+
+    // Eating one of them moves nothing.
+    let path = format!("/api/queries/1/dishes/{}/eat", position(&query, 0));
+    let form = json!({ "key": "spent-0003", "revision": query["revision"] });
+    admin.post(&path, form).await.ok();
+    let after = admin.get("/api/queries/1").await.ok();
+    assert_eq!(titles(&after), titles(&query));
+    assert_eq!(after["nothing_left"], expected);
+
+    // Nothing light.
+    let menu =
+        json!({ "dishes": [dish("Řízek", 30.0, &["fried"]), dish("Rizoto", 21.0, &["cream"])] });
+    world.fake.set(Reply::Json(menu));
+    admin.ask("spent-0012", "menu").await;
+    let query = admin.finished("queries", &json!(2)).await;
+    assert_eq!(titles(&query), ["Rizoto", "Řízek"]);
+    let nothing = json!({ "limit": "day", "lightest": null });
+    assert_eq!(query["nothing_left"], nothing);
+}

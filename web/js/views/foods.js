@@ -7,7 +7,8 @@ import { choice, field, form } from '../form.js';
 import { grams, inHundred, kcal, printed } from '../format.js';
 import { valueFields } from '../items.js';
 import { meetPerson, onDiet } from '../person.js';
-import { Changed, holds, orGone, pick, saveOver } from '../saved.js';
+import { goesOver, keepFood } from '../keeping.js';
+import { Changed, orGone, pick } from '../saved.js';
 
 /** Values that the person corrected once, offered at the same thing next time; empty when there are none. */
 function rememberedValues(all) {
@@ -66,21 +67,23 @@ export async function food({ id, guard }) {
 /**
  * The form of an own food: `stored` is changed, or a new one is made from
  * `start` {name, per_100, unit, flags} and found by `code`; `doubted` as in
- * `valueFields`. `saved` gets `leave(address, text)`. `typed` is what `keep` got
+ * `valueFields`, `clash` as in `goesOver`. `save` gets what `keepFood` does, then `saved` gets
+ * `leave(address, text)`. `typed` is what `keep` got
  * the last time, when the form was left without an end: then it goes on from
- * there. `keep` gets null when the person throws it away. Returns {element, leave}.
+ * there. `keep` gets null when the person throws it away. Without `asksFlags`
+ * nothing is asked but what stands on the package. Returns {element, leave}.
  */
-export function foodForm({ heading, intro = null, stored = null, start = stored, doubted = {}, code = null, guard, back, saved, typed = null, keep = () => {} }) {
+export function foodForm({ heading, intro = null, stored = null, start = stored, doubted = {}, code = null, clash = null, guard, back, save = keepFood, saved, typed = null, keep = () => {}, asksFlags = true }) {
   const name = h('input', { id: 'food-name', maxlength: 100, required: true, autocomplete: 'off', value: typed?.name ?? start?.name ?? '' });
-  /** Over which state it is saved, null while there is none. */
-  let latest = stored;
+  /** What was in the way of the last try. */
+  let inTheWay = clash;
   let touched = typed !== null;
   /** Who rewrites the fat, knows it; otherwise the upper estimate stays. */
   let exactFat = typed?.exactFat ?? false;
   const values = valueFields(start?.per_100 ?? {}, (which) => { touched = true; if (which === 'fat') exactFat = true; changed(); }, doubted);
   if (typed) values.retype(typed.values);
   const known = typed ? typed.flags : start?.flags ?? null;
-  const flags = onDiet() || known?.length ? flagsField(known, { changed: () => changed() }) : null;
+  const flags = asksFlags && (onDiet() || known?.length) ? flagsField(known, { changed: () => changed() }) : null;
   const unit = choice('food-unit', 'Hodnoty jsou', [['g', inHundred('g')], ['ml', inHundred('ml')]], typed?.unit ?? start?.unit ?? 'g', () => changed());
   const state = () => JSON.stringify([flags?.read(), unit.read()]);
   const before = state();
@@ -98,45 +101,26 @@ export function foodForm({ heading, intro = null, stored = null, start = stored,
     location.replace(address);
     notice(text);
   };
-  const change = async ({ id: which, revision }, content) => {
-    try {
-      await saveOver({
-        revision,
-        sent: content,
-        save: () => api.changeFood(which, { revision, ...content }),
-        load: async () => pick(await api.foods(), which, MISSING),
-      });
-    } catch (problem) {
-      if (problem instanceof Changed) latest = problem.stored;
-      throw problem;
-    }
-  };
-  /** What was sent and whether it arrived nobody knows. A food has no key to tell. */
-  let unsure = null;
-  const add = async (content) => {
-    const find = async (what) => (await api.foods()).find((one) => holds(one, what)) ?? null;
-    if (unsure) latest = await find(unsure);
-    unsure = null;
-    if (latest) return change(latest, content);
-    try {
-      return await api.addFood(content);
-    } catch (problem) {
-      if (problem.unreachable) unsure = content;
-      // Sent before this page was loaded again.
-      if (problem instanceof api.Conflict && await find(content)) return undefined;
-      throw problem;
-    }
-  };
-  const save = async () => {
+  /** Sent without an answer: whether it is there nobody knows. */
+  let former = [];
+  const submit = async () => {
     const read = values.read(name.value.trim());
+    const wanted = { name: name.value.trim(), codes: code ? [code] : [] };
+    const over = goesOver(stored, inTheWay, wanted);
     const content = {
-      name: name.value.trim(),
+      name: wanted.name,
       per_100: { ...read, fat_high: exactFat || !stored ? read.fat : stored.per_100.fat_high },
       flags: flags ? flags.read() : start?.flags ?? null,
       unit: unit.read(),
-      ...(code && { codes: [...new Set([...stored?.codes ?? [], code])] }),
+      ...(code && { codes: [...new Set([...over?.codes ?? [], code])] }),
     };
-    await (latest ? change(latest, content) : add(content));
+    try {
+      await save({ stored: over, former, content });
+    } catch (problem) {
+      if (problem instanceof Changed) inTheWay = problem.stored;
+      else if (problem.unreachable) former = [...former, content];
+      throw problem;
+    }
     await saved(leave);
   };
   return {
@@ -144,7 +128,7 @@ export function foodForm({ heading, intro = null, stored = null, start = stored,
     element: h('section', { class: 'plain-page' },
       h('h1', {}, heading),
       intro,
-      form({ button: 'Uložit', onsubmit: save, back: h('a', { class: 'button', href: back }, 'Zpět') },
+      form({ button: 'Uložit', onsubmit: submit, back: h('a', { class: 'button', href: back }, 'Zpět') },
         field('Název', name),
         h('section', {}, h('h2', {}, 'Hodnoty'), unit.element, values.element),
         flags && h('section', {}, h('h2', {}, 'Je v tom něco z tohohle?'), flags.element)),

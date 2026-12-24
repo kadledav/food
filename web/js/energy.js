@@ -21,11 +21,11 @@ export function energyLine(energy, when) {
   return h('p', { class: 'left-energy' }, `${when.past ? 'Zbývalo' : 'Zbývá'} ${bound}`, h('strong', {}, text), ` ${outOf(kcal(energy.target).replace(/\D+$/, ''))}`);
 }
 
-/** What a meal means for the energy, in one sentence; `energy` is of the day with it. */
-export function energyEffect(totals, energy, { eaten = false, today = true } = {}) {
+/** What a meal means for the energy, in one sentence; `energy` is of the day with it, `isPartly` says that something in it is in no sum. */
+export function energyEffect(totals, energy, { eaten = false, today = true, isPartly = false } = {}) {
   const { over, text, bound } = balance(energy);
   const day = today ? 'dnes' : 'ten den';
-  const rest = over ? `${day} ${eaten ? (today ? 'jsi' : 'to je') : 'budeš'} ${bound}${text} nad cílem`
-    : `${day} ${eaten ? (today ? 'zbývá' : 'zbývalo') : 'zbude'} ${bound}${text}`;
-  return h('p', { class: 'energy-effect' }, `Energie ${kcal(totals.kcal)}, pak ${rest}.`);
+  const rest = over ? `${eaten ? day : `pak ${today ? 'budeš dnes' : 'to ten den je'}`} ${bound}o\u00a0${text} nad cílem`
+    : `${eaten ? '' : 'pak '}${day} ${eaten ? (today ? 'zbývá' : 'zbývalo') : 'zbude'} ${bound}${text}`;
+  return h('p', { class: 'energy-effect' }, `${isPartly ? 'nejméně ' : ''}${kcal(totals.kcal)}, ${rest}.`);
 }

@@ -2,8 +2,8 @@
 // little is never a success here, only asked about.
 
 import { h } from '../dom.js';
-import { grams, kcal, kilograms, outOf, plural, shortDay, tied } from '../format.js';
-import { mostFat } from '../parts.js';
+import { grams, kcal, kilograms, named, outOf, plural, shortDay } from '../format.js';
+import { eatenFat } from '../parts.js';
 import { isLosing } from '../person.js';
 import { toMeal } from '../verdict.js';
 
@@ -37,11 +37,11 @@ function littleWords({ low, too_little: isTooLittle }, isAdvised) {
 const isThin = ({ low, too_little: isTooLittle }) => low > 0 || isTooLittle === true;
 
 function toTry({ complete, fat, energy, swap, fat_sources: [source] }, isLowest) {
-  if (swap) return `${toMeal(swap.meal)} třeba ${tied(swap.to.title)} (${grams(swap.to.fat)} tuku) místo ${tied(swap.from.title)} (${grams(swap.from.fat)}). Obojí už v\u00a0jídelníčku máš.`;
+  if (swap) return `${toMeal(swap.meal)} třeba ${named(swap.to.title)} (${grams(swap.to.fat)} tuku) místo jídla ${named(swap.from.title)} (${grams(swap.from.fat)}). Obojí už v\u00a0jídelníčku máš.`;
   if (fat && fat.days < complete && source) {
     // Written as without fat, but its other values do not agree with that.
-    if (source.fat === 0) return `Nejvíc tuku mohlo být v\u00a0jídle ${tied(source.title)}, možná až ${grams(source.fat_high)}. Zkontroluj jeho hodnoty podle obalu.`;
-    return `Nejvíc tuku přineslo ${tied(source.title)}, ${mostFat(source)}. Zkus menší porci nebo lehčí úpravu.`;
+    if (source.fat === 0 && !source.incomplete) return `Nejvíc tuku mohlo být v\u00a0jídle ${named(source.title)}, možná až ${grams(source.fat_high)}. Zkontroluj jeho hodnoty podle obalu.`;
+    return `Nejvíc tuku přineslo jídlo ${named(source.title)}, ${eatenFat(source, source.incomplete)}. Zkus menší porci nebo lehčí úpravu.`;
   }
   if (isLosing() && energy && energy.days < complete && !(isLowest && energy.average - energy.target < NEAR_LOWEST)) return `Energie byla v\u00a0průměru ${kcal(energy.average)} na den, cíl je ${kcal(energy.target)}.`;
   return null;

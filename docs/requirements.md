@@ -20,7 +20,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - Z4 Rozbor běží na serveru na pozadí. Zamčený telefon, výpadek sítě ani restart serveru nesmí jídlo ztratit ani poslat dvakrát.
 - Z5 Nejvýš jedna doplňující otázka, jen když odpověď výrazně změní výsledek. Dá se přeskočit a záznam platí i bez odpovědi.
 - Z6 „Zkusit přesněji“ pošle stejný vstup silnějšímu modelu.
-- Z7 Fotka obalu s tabulkou hodnot: hodnoty se přečtou a výrobek se nabídne k uložení mezi vlastní potraviny.
+- Z7 Fotka obalu s tabulkou hodnot: hodnoty se přečtou a výrobek se nabídne k uložení mezi vlastní potraviny. U načteného čárového kódu se po vyfocení tabulky přečtené hodnoty jen jednou zkontrolují a jedním klepnutím se výrobek uloží i zapíše. Hodnoty z obalu jde uložit i bez signálu, odešlou se samy před jídlem, které na nich závisí.
 - Z8 Každý rozbor je samostatný dotaz s čistým kontextem. Neposílá se jméno, profil ani historie, jen fotka, poznámka, případná délka ruky a to, zda se hodnotí dieta.
 - Z9 Ruka jako měřítko: v profilu nepovinná délka ruky v cm. Je-li zadaná a ruka na fotce, slouží k odhadu velikosti porce.
 - Z10 Ručně: vlastní potraviny (hodnoty na 100 g), naposledy použité, kopie dřívějšího jídla.
@@ -77,7 +77,7 @@ Druhý cíl vedle tuku, zapíná se záměrem „zhubnout“. Tuk zůstává na 
 - L3 Na obrazovce dne je hned pod tukem „zbývá X kcal“. „Můžu tohle?“ řekne i dopad na energii.
 - L4 Týdenní bilance: vydatnější den se posuzuje v rámci týdne, aplikace nekárá a nevyzývá k hladovění. Příliš málo jídla několik dní po sobě připomene.
 - L5 Dost bílkovin a vlákniny: při hubnutí vyšší cíl bílkovin podle váhy.
-- L6 „Co si dát“: z vlastních častých jídel ta, která se dnes vejdou do tuku i energie. Bez volání modelu.
+- L6 „Co si dát“: z vlastních častých jídel ta, která se dnes vejdou do tuku i energie. U těch, která se nevejdou, řekne proč: limit na jídlo, tuk zbývající na den, nebo energie. Bez volání modelu.
 - L7 Skutečná potřeba energie: po třech týdnech zápisů a vážení aplikace navrhne upravený cíl podle toho, co se s váhou opravdu děje. Změnu potvrzuje člověk.
 - L8 Týdenní shrnutí: kolik dní se vešlo do tuku a energie, trend váhy, odkud byl tuk a jedna konkrétní výměna.
 - L9 Potíže po jídle: jedním klepnutím „nesedlo mi to“. Po čase je vidět, která jídla se opakují, a je to i v exportu pro lékaře.
@@ -101,7 +101,7 @@ Hrnec se uvaří jednou a jí se několikrát. Každý talíř z něj nemá být
 - R2 Hodnoty na porci a na 100 g hotového jídla, včetně horního odhadu tuku. Vyvařená nebo nasáklá voda mění hmotnost, nikdy hodnoty. Bez zvážení hotového jídla se jí jen po porcích, aplikace gramy neodhaduje ani nesčítá ze surovin.
 - R3 Neznámé zůstává neznámé: surovina, u které hodnoty nejde zjistit, zůstane u receptu i u snědeného záznamu pod svým jménem, aby šla doplnit později. Recept ani záznam s ní nikdy nevypadají jako úplné: součty, vhodnost (nejlépe „opatrně“) i lehčí verze říkají, že část chybí, a aplikace netvrdí, že se vejdou. Sůl, koření, bylinky a voda neznámé nejsou, mají nuly.
 - R4 Založení s nejmenší námahou: z věty nebo vloženého textu („300 g kuřecích prsou, 2 lžíce oleje, 200 g rýže, pro 4“), z fotky receptu, nebo ze záznamu v deníku. Rozbor jde stejnou cestou jako jídlo (Z4, Z8, N4). Vznikne návrh, uloží se, až ho člověk potvrdí nebo opraví.
-- R5 Jídlo z receptu: porce, jejich část i násobek, nebo gramy. Před zapsáním je vidět vhodnost a dopad na den jako u dotazu (Q2, O2). Zápis je obyčejný záznam s vlastní kopií hodnot (Z12), opakovaný požadavek ho nezapíše dvakrát.
+- R5 Jídlo z receptu: porce, jejich část i násobek, nebo gramy. Před zapsáním je vidět vhodnost a dopad na den jako u dotazu (Q2, O2). Ze seznamu „Znovu“ se jedním klepnutím zapíše tolik co minule; s neznámou surovinou nebo s tukem nad limit na jídlo se nejdřív ukáže vhodnost. Zápis je obyčejný záznam s vlastní kopií hodnot (Z12), opakovaný požadavek ho nezapíše dvakrát.
 - R6 Lehčí verze: která surovina přináší nejvíc tuku a kolik by měla porce bez ní nebo s polovinou. Počítá aplikace, ne model.
 - R7 Vlastní jídla a recepty jsou v exportu JSON.
 

@@ -4,6 +4,7 @@
 import * as api from './api.js';
 import { remember, remembered } from './device.js';
 import { inHundred, kcal } from './format.js';
+import { ofPortion, scaled } from './portion.js';
 import { kindAt } from './when.js';
 
 /** {meals, recent, items, foods} as the server gives them. */
@@ -11,6 +12,8 @@ let known = null;
 
 export function recall() {
   known = remembered('repertoire');
+  // Of an older version, without portions.
+  if (known?.meals.some(({ per_portion: whole }) => whole === undefined)) known = null;
 }
 
 export function forget() {
@@ -31,26 +34,47 @@ export function matches(name, text) {
 }
 
 /**
- * [{source, title, totals, portion, own, photo, times, kinds}]: `source` and `totals`
- * are for a job of the queue, `totals` has the energy and the upper estimate of
+ * [{source, title, totals, portion, own, helping, unknown, photo, times, kinds}]: `source` and
+ * `totals` are for a job of the queue, `totals` has the energy and the upper estimate of
  * the fat when it is known, `portion` is what they stand for, `own` is the
- * number of the own meal, `kinds` says how many times it was which kind of meal.
+ * number of the own meal, `helping` what `writeAgain` needs for a part of a
+ * recipe, null for others, `kinds` says how many times it was which kind of meal. With `unknown`
+ * something in it is in no sum.
  */
 function all() {
   if (!known) return [];
   const past = new Map(known.recent.map((meal) => [plain(meal.title), meal]));
-  const own = known.meals.map(({ id, title, totals, kinds }) => {
+  const own = known.meals.map((meal) => {
+    const { id, title, unknown, per_portion: whole, kinds } = meal;
     const same = past.get(plain(title));
     past.delete(plain(title));
+    // Of a pot as much as the last time, of a meal all of it.
+    const portion = isRecipe(meal) ? lastPortion(meal) : 1;
     return {
-      source: { meal: id }, title, totals, portion: 1, own: id,
+      source: { meal: id }, title, totals: ofPortion(whole, portion), portion, own: id, unknown: unknown.length > 0,
+      helping: isRecipe(meal) ? helpingOf(meal, portion) : null,
       photo: same?.photo ?? null, times: same?.count ?? 0, kinds: kinds ?? same?.kinds ?? {},
     };
   });
   return [...own, ...[...past.values()].map((meal) => ({
-    source: { entry: meal.entry_id }, title: meal.title, totals: { kcal: meal.kcal, fat_high: meal.fat_high }, portion: meal.portion ?? 1, own: null,
+    source: { entry: meal.entry_id }, title: meal.title, totals: { kcal: meal.kcal, fat_high: meal.fat_high }, portion: meal.portion ?? 1, own: null, helping: null, unknown: meal.incomplete,
     photo: meal.photo ?? null, times: meal.count, kinds: meal.kinds ?? {},
   }))];
+}
+
+/** Is it a pot for more portions, not one plate? */
+export const isRecipe = ({ portions }) => portions > 1;
+
+/** What one portion of a pot weighs, null when nobody has weighed it. */
+export const portionGrams = ({ cooked_grams: cooked, portions }) => (cooked === null ? null : cooked / portions);
+
+/** For `writeAgain`: `portion` portions of an own meal as it is known here, whatever becomes of it until that gets to the server. */
+export function helpingOf(meal, portion) {
+  const { id, revision, title, flags, items, unknown, portions, per_portion: totals } = meal;
+  return {
+    source: { meal: id, revision }, title, totals, unknown: unknown.length > 0, factor: portion, weighs: portionGrams(meal),
+    food: { title, flags, unknown, items: scaled(items, 1 / portions) },
+  };
 }
 
 /** From the most likely one at this time of day. */
@@ -60,8 +84,29 @@ export function likely(time) {
   return all().sort((a, b) => now(b) - now(a) || b.times - a.times || (b.own !== null) - (a.own !== null));
 }
 
+/** How many portions of an own meal it was the last time, 1 when nobody knows. */
+export const lastPortion = ({ title }) => known?.recent.find((meal) => plain(meal.title) === plain(title))?.portion ?? 1;
+
+/** The photo of the last meal with this name, null without one. */
+export const photoOf = (title) => known?.recent.find((meal) => plain(meal.title) === plain(title))?.photo ?? null;
+
 export const ownMeal = (id) => known?.meals.find((meal) => meal.id === id) ?? null;
+/** Puts in an own meal that was just saved. */
+export function learnMeal(meal) {
+  if (!known) return;
+  // How often it is eaten when is only in the list of all.
+  known = { ...known, meals: [...known.meals.filter(({ id }) => id !== meal.id), { ...ownMeal(meal.id), ...meal }].sort((a, b) => a.title.localeCompare(b.title, 'cs')) };
+  remember('repertoire', known);
+}
 export const ownFoods = () => known?.foods ?? [];
+/** Puts in a food that was just saved. */
+export function learnFood(food) {
+  if (!known) return;
+  known = { ...known, foods: [...known.foods.filter(({ id }) => id !== food.id), food].sort((a, b) => a.name.localeCompare(b.name, 'cs')) };
+  remember('repertoire', known);
+}
+/** How much of the product with this barcode it was the last time, in its `unit`; null when nobody knows. */
+export const lastAmount = (barcode, unit) => known?.items.find(({ code, unit: its = 'g' }) => code === barcode && its === unit)?.grams ?? null;
 
 /** Single foods to be put into a meal, own ones first, in the shape for `itemsField`. */
 export const offers = () => [

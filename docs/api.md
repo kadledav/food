@@ -4,7 +4,8 @@ JSON over HTTP, same origin only. Every path starts with `/api`. Texts for the
 user (messages, reasons) are Czech, everything else is English.
 
 - **Login** is an `HttpOnly` cookie, nothing to handle in scripts. `401` means
-  logged out: go to the login page.
+  logged out: go to the login page. With `FOOD_PUBLIC_HOST` it is `__Host-food_session`, which no
+  other host can set; without it, over plain HTTP, `food_session`.
 - **`Food-User: ID`**, an optional header: the user the page belongs to. When somebody else is
   logged in meanwhile, the answer is `401` with `"code": "other_user"` next to `message`, before
   the body is read, and nothing is done. A `401` without `code` is an expired login. Only
@@ -12,7 +13,7 @@ user (messages, reasons) are Czech, everything else is English.
 - **Errors** have a status and `{ "message": "Czech sentence" }` to show as it is:
   `401` logged out, `403` administrators only, `404` not there (also for things of
   others), `409` the page is stale or the thing exists (reload, show the message),
-  `422` refused input, `429` too many attempts or uploads, `500` failure. Without this JSON
+  `422` refused input, `429` too many attempts or uploads, `500` failure, `507` no space on the disk of the server (nothing was written, try it later). Without this JSON
   come: `400` with plain text for addresses that do not parse (`/entries/x`, a
   wrong date), an empty `404` for a path that is no part of the API. So read the
   message only when there is one, and have a general sentence for the rest.
@@ -82,7 +83,9 @@ as now, one older than 7 days as 7 days ago. What is missing of `date`, `time` a
 `meal` follows from the present moment. The answer comes at once, with
 `analysis.state` `pending`; ask for the entry or the query again (every 1 to 2
 seconds) until it is `done` or `failed`. Over the daily limit the thing is
-stored too, as `failed` with `daily_limit`.
+stored too, as `failed` with `daily_limit`. When the limit is used up and 200 of them were
+stored in the last 24 hours, the next one gets `429` with a message and nothing is stored: keep it
+and send it again later.
 
 **Slow networks.** The body may pause for 40 s and take 3 minutes. Two uploads are
 received at once; while another one waits for them, they may pause for 5 s and take
@@ -94,7 +97,8 @@ or waiting); the next one gets `429` with a message, so send them one after anot
 for a body that is too large or without a key on the server, `429`), and the browser then
 often reports only a network error. After such an error call `GET /session`: when
 its `state` is `in` and `analyses.available` is `true`, repeat the upload, otherwise
-follow the state.
+follow the state. The login is looked at again when the whole body has come: when it ended
+meanwhile, the answer is `401` and nothing is stored.
 
 ### Analysis
 
@@ -157,6 +161,17 @@ limit, when the large photo is gone (except for a correction), and for a query w
 the diary (some `entry_id` is set), or a recipe that is saved already (`meal_id` is set): do not offer
 it then.
 
+### A note for an analysis that waits
+
+`POST /entries/{id}/note` with `{note}` → `Entry`: gives an entry whose analysis is still `pending` another note
+(0 to 500 characters, not empty without a photo). The analysis then starts with this one, so it is still one of the
+daily limit. The last note counts and nothing else changes, so no `revision` is needed. `409` as soon as the
+analysis has started, or when there is none: then read the entry and
+
+- while it is `running`, wait for its end,
+- when it is `done`, send the same words as a `correction`,
+- when it `failed`, run it again with this `note`.
+
 ## Undo by key
 
 `DELETE /keys/{key}` → `204`: takes back the request with that key, for when its answer did not
@@ -182,7 +197,8 @@ arrive and no id is known.
   "items": [{ "name": "rýže", "grams": 180, "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1 }],
   "totals": { "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1 }, "unknown": [],
   "portion": 1, "flags": ["fried"], "confidence": "medium", "label": null,
-  "verdict": { "level": "careful", "reason": "Smažené.", "causes": ["flags"], "portion": null, "meal_so_far": null },
+  "verdict": { "level": "careful", "reason": "Smažené.", "causes": ["flags"], "portion": null, "meal_so_far": null,
+               "too_fat": false, "alone": null },
   "after": { "fat": 18.5, "kcal": 620 }, "analysis": null, "trouble": null, "proposals": [],
   "before_correction": null, "added_fat": null }
 ```
@@ -223,6 +239,15 @@ arrive and no id is known.
   `0.67`, `0.5`, `0.33`, `0.25`, or `0` when not even a quarter fits. The server counts
   with exact thirds. With the cause `incomplete` it is about the known part only: `null` does not mean that all
   of it fits, and a number is the most, not what surely fits.
+- `verdict.too_fat`: by the upper estimate it is over the limit of a meal without anything else.
+- `verdict.alone` = `{level, reason, causes}`: the food judged by itself, as if nothing had been eaten
+  before it. Only when its meal was over the limit already without it and it made neither the
+  meal nor the day worse: it does not take the likely fat of the meal over the limit when only the upper
+  estimate was, nor the day over its limit. Never with `too_fat` nor with a doubtful value. Then show this
+  verdict at the food and say that the meal was over the limit before it (`meal_so_far.fat_high` of
+  `limits.meal`). It is the same as for any food: `careful` with a flag, with unknown flags or with more than two
+  thirds of the limit, so only `ok` is fine. `level`, `reason`, `causes` and `portion` next to it stay as they are
+  and are what the meal, the statistics, the report and the exports count with.
 - `after`: what is left of the day with this counted together with everything else eaten
   that day, never below zero. `fat` is `null` with the diet off, `kcal` without a target,
   all of `after` without items. Energy never changes a verdict.
@@ -238,9 +263,10 @@ arrive and no id is known.
 | `POST /entries` | `{key, date?, time?, meal?, title?, portion?, flags?, items, unknown?}` | `Entry` |
 | `GET /entries/{id}` | | `Entry` |
 | `PUT /entries/{id}` | `{revision, date, time, meal?, title, portion?, flags, items, unknown?}` | `Entry` |
-| `DELETE /entries/{id}` | | `204`, with its photo |
+| `DELETE /entries/{id}?revision=` | | `204`, with its photo; with the optional `revision` only the entry that was shown: `409` with `code: "entry_changed"` when it is another one meanwhile |
 | `POST /entries/{id}/copy` | `{key, date?, time?, meal?}` | the new `Entry` |
 | `POST /entries/{id}/copies` | `{key, dates, time?, meal?}` | the new `[Entry]` in the order of dates |
+| `POST /entries/{id}/note` | `{note}` | `Entry`, see [A note for an analysis that waits](#a-note-for-an-analysis-that-waits) |
 | `POST /entries/{id}/skip-question` | `{revision}` | `Entry` |
 | `POST /entries/{id}/trouble` | `{key?, strength?, hours?, note?}` | `Trouble`; marked already: the one there is, unchanged |
 | `POST /entries/{id}/proposal` | `{revision, position, apply}` | `Entry`, the item replaced or left, the proposal gone |
@@ -249,7 +275,7 @@ arrive and no id is known.
 | `POST /entries/{id}/label` | `{revision, save, code?, unit?}` | `{food: Food or null, entry}`; saving replaces a food of the same name, which keeps its codes; `code` is remembered with it; `unit: "ml"` when the table on the package is for 100 ml |
 
 `date` may be at the latest tomorrow of the server's day (the phone's time zone may be
-ahead) and not before the year 2000, else `422`. This holds wherever an entry gets its
+ahead) and not before the year 2000, else `422`. A day has at most 500 entries, one more is `422`. This holds wherever an entry gets its
 date: here, in `/entries/analyse`, and when a dish of a query or an own meal is eaten.
 
 `copies` writes the entry to 1 to 14 days, once to each (a repeated date counts once). It
@@ -434,7 +460,8 @@ say so before. A copy of an entry has none.
   When troubles and the menu both follow the days of the week (troubles on Mondays, the same
   dinner on Sundays), that dinner can be listed: the calendar really connects them.
 - `fat` compares meals by the upper estimate with the limit of a meal of the profile (also with
-  the diet off, then its usual value). It is what to think of first: with `stands_out` show it
+  the diet off, then its usual value). A meal with something `unknown` in it is left out, unless what is known is
+  over the limit already: so `over` and `within` may be fewer than `all`. It is what to think of first: with `stands_out` show it
   above the lists, without it only as numbers, not as a finding. The averages are in grams a meal,
   over the same kinds of meals, `null` when there is nothing to compare. `null` as a whole with
   fewer than `minimum` troubles, and when no meal is over the limit or all are: there is nothing to
@@ -451,15 +478,18 @@ its photo is deleted after 30 days.
 ```json
 { "id": 3, "revision": 2, "created": 1772360000,
   "diet": { "limits": { "meal": 15, "day": 50 }, "eaten": 31.5, "left": 18.5, "missing": 0,
-            "meal_so_far": { "meal": "lunch", "fat": 0, "fat_high": 0, "missing": 0 } },
+            "meal_so_far": { "meal": "lunch", "fat": 0, "fat_high": 0, "missing": 0 },
+            "now": { "meal": "lunch", "left": 15 } },
+  "nothing_left": null,
   "dishes": [{ "position": 1, "title": "Kuře s rýží", "items": [], "totals": {}, "flags": [],
-               "tip": "Bez omáčky.", "typical": true, "verdict": { "level": "ok", "reason": "Nejvýš 8 g tuku.", "causes": [], "portion": null, "meal_so_far": null },
+               "tip": "Bez omáčky.", "typical": true, "verdict": { "level": "ok", "reason": "Nejvýš 8 g tuku.", "causes": [], "portion": null, "meal_so_far": null,
+                                                                  "too_fat": false, "alone": null },
                "after": { "fat": 10.5, "kcal": 480 }, "entry_id": null, "written": null }],
   "energy": { "target": 1800, "eaten": 885, "left": 915, "missing": 0 },
   "reads": "dishes", "label": null, "analysis": {} }
 ```
 
-- 1 to 20 `dishes`, with the diet on from the most suitable one, else in the order
+- 1 to 20 `dishes`, with the diet on from the most suitable one (see also `nothing_left`), else in the order
   of the menu. `position` (from 0) names a dish, it is not its place in the list.
 - Verdicts are made at every reading, from the limits, what was eaten today and what was eaten
   today at the meal that is usual at the present time of the day (without a pause of more than 4
@@ -468,6 +498,13 @@ its photo is deleted after 30 days.
   counts: the food would be a part of it. That is `diet.meal_so_far`, always there with the diet, with zeros when nothing was; in the verdict of a dish it is
   `null` then.
   Without the diet `verdict` and `diet` are `null`.
+- `diet.now` = `{meal, left}`: the most fat, by the upper estimate, that still fits, the smaller of what is left
+  of the present meal and of the day.
+- `nothing_left` = `{limit, lightest}` when nothing at all is left of the limit of the `day` or, with something left of
+  the day, of the `meal`; else `null`. Counted without the dishes of the query that were eaten, like the order.
+  All dishes would be over then, so they come from the one with the least fat by the upper estimate, those without
+  values last. `lightest` is the `position` of the first one, `null` when even that one is `too_fat` or
+  nobody knows its values: then recommend none. Mark the others by their `too_fat`.
 - `typical`: the values are only usual for a dish of that name; say so.
 - `tip` may be `null`; it says how to make the dish lighter, never how much of it to eat (that is
   `verdict.portion`) nor that it is fine then: the verdict holds. `entry_id` is set when the dish was eaten.
@@ -514,7 +551,7 @@ word in `reads` is `422`; without it, it is `dishes`. `dishes` is always `[]`, a
 
 - `per_100` (in 100 of `unit`, `g` or `ml`), `missing` and `doubts` are as in the `product` of a barcode, made by
   the same checks: energy in kJ is converted, values of a portion are computed for 100, and what cannot be is
-  `null` with a doubt. **`null` is unknown, not zero**: fill in the form with what is known and let the user add
+  `null` with a doubt. A table of nothing but zeros is true here (water), so there is no `empty`. **`null` is unknown, not zero**: fill in the form with what is known and let the user add
   the rest. Show the sentences of `doubts` by the form. `name` is `null` when it is not on the photo.
 - Save it by `POST /foods` (or `PUT /foods/{id}`) with the `codes`, after the user looked at it.
 - `label` is `null` until then, and of a query about dishes. `failed` with `no_label`: no table that can be read.
@@ -549,7 +586,7 @@ analyses. All parameters are optional:
   "item": { "name": "Bílý jogurt 3 %, Luční", "grams": 150, "kcal": 99, "protein": 6.2, "carbs": 7.8, "fat": 4.5,
             "fat_high": 4.5, "fiber": 0, "source": "open_food_facts", "code": "8590000000015" },
   "verdict": { "level": "careful", "reason": "Neví se, jestli je smažené, tučné nebo ostré.", "causes": ["unknown_flags"],
-               "portion": null, "meal_so_far": null },
+               "portion": null, "meal_so_far": null, "too_fat": false, "alone": null },
   "after": { "fat": 14, "kcal": 516 }, "most": 501,
   "diet": {}, "energy": {} }
 ```
@@ -603,10 +640,13 @@ without a name: who scans the same can tell from `fetched` or the speed that som
   - `last`: the user, the last time: the flags of the latest entry with nothing but this code in it, where
     the user said them (sent as `flags`; what followed from something else or was guessed by the model
     does not count). Show them as chosen ("jako minule") and let them be changed. An empty list is an answer too.
-  - `product`: nobody, but its categories in Open Food Facts settle them: plain yogurt, milk, water, lemonade,
-    fruit juice, fresh fruit and common fresh vegetables, plain rice and flour have none (`[]`), beer and wine
-    have `alcohol`, crisps `fried`, cream `cream`. Only when every category is one that is known to belong to such
-    food and the fat is what it usually has; anything else stays `null`. Do not ask then, but let them be changed.
+  - `product`: nobody, but its categories in Open Food Facts settle them: plain yogurt, milk, water, lemonade, fruit
+    juice, fresh fruit and common fresh vegetables, plain rice and flour have none (`[]`), beer and wine have
+    `alcohol`, cream `cream`. Never crisps: they are fried, but maybe spicy too, so it stays `null`. Only when every
+    category is one that is known to belong to such food, the fat is what it usually has, nothing is missing and there
+    is no doubt (besides `prepared`); anything else stays `null`. Declared alcohol counts more than the category:
+    above 1.2 % `alcohol` is added, from 0.5 to 1.2 %, unclear, or under that in a beer, they stay `null`. Do not ask
+    when they are settled, but let them be changed.
   - `null`, and `flags` are `null` as well: nobody, so the best verdict is `careful` with the cause
     `unknown_flags`. Ask "Je v tom něco z tohohle?" and send the answer as `flags` of the entry, `[]` for
     "Nic z toho": the next scan has them.
@@ -620,11 +660,12 @@ without a name: who scans the same can tell from `fetched` or the speed that som
 | `impossible` | a value that cannot be was thrown away, it is `null` now |
 | `kj_as_kcal` | the energy was given in kJ as if it were kcal, it is converted: the kJ of the label prove it, or it cannot be otherwise |
 | `unclear_energy` | the energy is in kJ, or some fat is missing, and nobody can tell which: `kcal` is `null` now, and `fat` too when it was given as 0 |
+| `two_energies` | the kJ and the kcal on the label are not the same energy; the higher one counts and is in `kcal` |
 | `more_energy` | more energy than the nutrients have; `fat_high` is the fat that would explain it. Not for alcoholic drinks, by their category in Open Food Facts, unless no such drink has so much alcohol. The sentence mentions alcohol only for something in `ml` whose category is not known |
 | `energy` | less energy than the nutrients have (also right with sweeteners) |
 | `saturated_fat` | more saturated fat than fat: the fat is wrong, it is `null` now |
 | `parts` | more sugars than carbohydrates |
-| `per_serving` | a serving and 100 g have the same values; `fat_high` is the fat if they are of the serving |
+| `per_serving` | a serving and 100 g have the same values, or the same energy on a photo of a label; `fat_high` is the fat if they are of the serving |
 | `prepared` | the values are true, but of the food as prepared, not as sold; see below |
 | `empty` | all is zero, nobody filled it in: all is `null` now (water: save it as an own food) |
 | `not_per_100` | the values are not said to be of 100 g or 100 ml: all is `null` now |
@@ -782,8 +823,9 @@ recipe yet**: the user looks at it, changes what is wrong and saves it.
 | `POST /drafts/{id}/analyse` | `{revision, precise?, note?}` | `Draft`, one more analysis; `422` for a saved one |
 | `DELETE /drafts/{id}` | | `204`; the recipe saved from it stays |
 
-**Saving** is `POST /meals` with `draft_id`, `items`, `title`, `flags`, `portions` and `cooked_grams` as the user
-confirmed them; send the unchanged ones too. `unknown` missing means that of the draft, without what is among the items now. `portions` are needed here (`422` "Napiš, na kolik porcí recept je."). `409` while its analysis runs and when it was
+**Saving** is `POST /meals` with `draft_id`, `items`, `unknown`, `title`, `flags`, `portions` and `cooked_grams` as the user
+confirmed them; send the unchanged ones too. `unknown` (`[]` when there is nothing) and `portions` are needed here, else
+`422`: the draft may have been read again meanwhile, so it says nothing for them. `409` while its analysis runs and when it was
 saved already, also from another phone (`meal_id` says as what). When that recipe is deleted or taken back, the
 draft is open again. A draft is deleted with its photo after 30 days, saved or not.
 
@@ -791,7 +833,7 @@ draft is open again. A draft is deleted with its photo after 30 days, saved or n
 
 | Request | Answer |
 |---|---|
-| `GET /days/{date}` | `{date, target, totals, missing, diet, energy, meals, entries, troubles}`, entries in the order of time |
+| `GET /days/{date}` | `{date, target, totals, missing, diet, now, energy, meals, entries, troubles}`, entries in the order of time |
 | `GET /weeks/{date}` | the balance of the last 7 days, see below |
 | `GET /statistics?from=&to=` | see below, at most 366 days |
 | `GET /summary?date=` | the last finished week, see below |
@@ -801,7 +843,9 @@ draft is open again. A draft is deleted with its photo after 30 days, saved or n
 | `GET /export/csv?from=&to=`, `GET /export/json?from=&to=` | a file to download, use a plain link |
 
 `target` = `{kcal, protein, carbs, fat, fiber, bounds}` or `null` when the profile is not
-filled in, see the profile. `diet` is as in a query, `null` with the diet off. `energy` is
+filled in, see the profile. `diet` is as in a query, without `meal_so_far` and `now`, `null` with the diet
+off. `now` = `{meal, left}` is that of a query, only for today and with the diet, else `null`: "teď nejvýš
+12 g na svačinu". `energy` is
 `{target, eaten, left, missing}` in kcal, `null` without a target; `left` is never below
 zero, when `eaten` is over `target` say by how much, without blame.
 
@@ -824,6 +868,9 @@ by the level and then by `fat_high`.
 The JSON export has `weights: [{date, kg}]` of the period too, and at its end `own_meals`: all own meals and
 recipes whatever the period is, `[{title, flags, items, unknown, totals, portions, cooked_grams, per_portion, per_100}]`. What is `unknown` in an
 entry has its names in the JSON and in the CSV a row with a name and empty numbers.
+When something goes wrong on the way, the connection breaks off without the end of the answer, so the browser
+reports a failed download and not a whole file.
+
 Neither export has the photos, questions to the model, drafts of recipes, the profile with its targets, own foods
 or remembered values; the CSV has no own meals either.
 The CSV has no weights and no notes of the entries: say so next to the links, and that a backup
@@ -832,7 +879,9 @@ is made otherwise.
 The exports have the troubles too: in JSON `trouble: {strength, hours, note}` or `null` in each
 entry and those without a meal in `troubles` at the end; in CSV in four columns ("Potíže" has
 "ano"), in every row of the entry like its title, and those without a meal in rows of their own at
-the end.
+the end. Texts of the user are always in quotes, and `=`, `+`, `-` and `@` where a cell could begin
+(also after a comma inside the text) have an apostrophe before them, so that no spreadsheet runs
+them as a formula.
 
 Values from Open Food Facts are marked in both, as their licence wants: in JSON by `source`, `code`
 and `unit` of the items and by one sentence in `open_food_facts` at the top, in CSV by the three last
@@ -848,7 +897,7 @@ averages as incomplete.
 { "days": [{ "date": "2026-03-01", "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20, "missing": 1, "finished": true }],
   "average": { "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20 },
   "missing": 1, "target": null, "fat_limit": 50,
-  "fat_sources": [{ "title": "Smažený sýr", "fat": 62, "fat_high": 75, "count": 2,
+  "fat_sources": [{ "title": "Smažený sýr", "fat": 62, "fat_high": 75, "count": 2, "incomplete": false,
                     "entry": { "id": 31, "date": "2026-03-01" } }] }
 ```
 
@@ -863,7 +912,8 @@ averages as incomplete.
   period with today.
 - `fat_sources`: up to five titles that brought the most fat in the period, with the `entry` that had
   the most of it, `count` is how many times. They are in the order of `fat`, or of a third of `fat_high`
-  when that is more: so doubtful food is there too, and its `fat` may be 0. Show the range then.
+  when that is more: so doubtful food is there too, and its `fat` may be 0. Show the range then. `incomplete` as in `/recent`: some of
+  them has something `unknown`, so say "nejméně" with the fat.
   Empty when nothing had any fat.
 
 ### The last 7 days
@@ -941,7 +991,7 @@ averages as incomplete.
   "fat": { "limit": 50, "days": 4, "average": 47.5 },
   "energy": { "target": 1800, "days": 5, "average": 1790 },
   "weight": { "trend": 64.9, "per_week": -0.3 },
-  "fat_sources": [{ "title": "Smažený sýr", "fat": 31, "fat_high": 38, "count": 1,
+  "fat_sources": [{ "title": "Smažený sýr", "fat": 31, "fat_high": 38, "count": 1, "incomplete": false,
                     "entry": { "id": 31, "date": "2026-02-26" } }],
   "change": { "fat": -4.5, "energy": -60 },
   "swap": { "meal": "dinner", "from": { "entry_id": 31, "title": "Smažený sýr", "fat": 38, "kcal": 780 },

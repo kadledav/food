@@ -250,6 +250,7 @@ pub fn router(
         .route("/entries/{id}/copy", post(entries::copy))
         .route("/entries/{id}/copies", post(entries::copy_to_days))
         .route("/entries/{id}/analyse", post(entries::analyse_again))
+        .route("/entries/{id}/note", post(entries::note))
         .route("/entries/{id}/skip-question", post(entries::skip_question))
         .route("/entries/{id}/label", post(entries::decide_label))
         .route("/meals", get(meals::list).post(meals::save))
@@ -377,7 +378,7 @@ async fn require_admin(
 }
 
 fn session_of(app: &App, headers: &HeaderMap) -> Result<Option<Session>, AppError> {
-    match accounts::session_token(headers) {
+    match accounts::session_token(app, headers) {
         Some(token) => app.auth.session(token, now()),
         None => Ok(None),
     }

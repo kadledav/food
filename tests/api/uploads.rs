@@ -38,10 +38,14 @@ struct Upload {
 
 impl Upload {
     async fn start(address: SocketAddr, user: &User, key: &str) -> Self {
+        Self::start_at(address, user, "/api/entries/analyse", key).await
+    }
+
+    async fn start_at(address: SocketAddr, user: &User, path: &str, key: &str) -> Self {
         let meta = json!({ "key": key }).to_string();
         let photo = jpeg("", 100);
         let request = format!(
-            "POST /api/entries/analyse?meta={}&thumb={} HTTP/1.1\r\nHost: test\r\n\
+            "POST {path}?meta={}&thumb={} HTTP/1.1\r\nHost: test\r\n\
              Connection: close\r\nCookie: {}\r\nContent-Length: {}\r\n\r\n",
             meta.len(),
             photo.len(),
@@ -69,11 +73,15 @@ impl Upload {
     }
 
     /// Was it received? A connection that ran out of time has no answer.
-    async fn succeeded(mut self) -> bool {
+    async fn succeeded(self) -> bool {
+        self.answer().await.starts_with("HTTP/1.1 200")
+    }
+
+    async fn answer(mut self) -> String {
         let mut answer = Vec::new();
         let end = timeout(UPLOAD * 3, self.stream.read_to_end(&mut answer)).await;
         assert!(end.is_ok(), "the connection stayed open");
-        answer.starts_with(b"HTTP/1.1 200")
+        String::from_utf8_lossy(&answer).into_owned()
     }
 }
 
@@ -162,4 +170,35 @@ async fn slow_uploads_have_a_limited_time_while_others_wait() {
     for upload in slow {
         assert!(!upload.await.expect("an end"));
     }
+}
+
+#[tokio::test]
+async fn an_upload_does_not_outlive_its_session() {
+    let (world, admin, address) = start().await;
+    let eva = world.user(&admin, "eva").await;
+    let mut uploads = Vec::new();
+    for (path, key) in [
+        ("/api/entries/analyse", "late-0001"),
+        ("/api/queries", "late-0002"),
+        ("/api/drafts", "late-0003"),
+    ] {
+        uploads.push(Upload::start_at(address, &eva, path, key).await);
+    }
+    sleep(STALL / 3).await;
+    let reset = json!({ "password": "jine zkusebni heslo" });
+    let reset = admin.put("/api/users/2/password", reset).await;
+    assert_eq!(reset.status, 204, "{}", reset.text);
+    for mut upload in uploads {
+        upload.send(1, Duration::ZERO).await;
+        let answer = upload.answer().await;
+        assert!(answer.starts_with("HTTP/1.1 401"), "{answer}");
+    }
+    let stored = rusqlite::Connection::open(world.database())
+        .expect("the database")
+        .query_row("SELECT count(*) FROM analysis", [], |row| row.get(0));
+    assert_eq!(stored, Ok(0));
+    // The next one is the first that the model gets.
+    admin.eat("after-0001", "polévka").await;
+    admin.finished("entries", &json!(1)).await;
+    assert_eq!(world.fake.requests().len(), 1);
 }

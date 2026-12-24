@@ -60,6 +60,72 @@ jobs:
       - name: THIRD-PARTY-NOTICES.txt matches Cargo.lock
         run: python3 tools/licenses.py --check
 
+  web-app:
+    name: app for the browser suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain of rust-toolchain.toml
+        run: rustup toolchain install
+      - name: cargo build
+        run: cargo build --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: food
+          path: target/debug/food
+          if-no-files-found: error
+          retention-days: 1
+
+  # The image has the browsers of exactly the Playwright in tests/web/package.json
+  # and all the libraries they need: change both together.
+  web:
+    name: ${{ matrix.browser }} suites, part ${{ matrix.shard }} of 3
+    needs: web-app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [webkit, chromium]
+        shard: [1, 2, 3]
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f
+      options: --ipc=host --init
+      # The image has no Python, which the fake servers in tools/ need. The runner
+      # has one of the same Ubuntu.
+      volumes:
+        - /usr/bin/python3.12:/usr/local/bin/python3:ro
+        - /usr/lib/python3.12:/usr/lib/python3.12:ro
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: food
+          path: target/debug
+      - name: What the suites need
+        run: |
+          chmod +x target/debug/food
+          python3 --version && node --version
+          npm ci --ignore-scripts --prefix tests/web
+      - name: Browser suites
+        run: node tests/web/run.mjs --browser ${{ matrix.browser }} --shard ${{ matrix.shard }}/3 --jobs 3 --verbose
+      - name: Logs and screenshots of what failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failed-${{ matrix.browser }}-${{ matrix.shard }}
+          path: tests/web/output
+          if-no-files-found: ignore
+          retention-days: 7
+
   # A release builds both platforms; this shows a broken image before the tag.
   image:
     name: image for amd64, smoke test

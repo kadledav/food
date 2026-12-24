@@ -252,6 +252,9 @@ pub struct FatSource {
     pub fat: f64,
     pub fat_high: f64,
     pub count: u32,
+    /// Is there more in any of them, with unknown values? Then it is at least
+    /// so much fat.
+    pub incomplete: bool,
     /// The one with the most of it.
     pub entry: Fattest,
 }
@@ -271,6 +274,8 @@ pub struct RecentItem {
 }
 
 const FAT_SOURCES: i64 = 5;
+/// More entries than anybody eats in a day. A day is always shown whole.
+pub const MAX_ENTRIES_A_DAY: u32 = 500;
 /// An older date is a mistake.
 const FIRST_YEAR: i16 = 2000;
 /// Of one request.
@@ -559,6 +564,20 @@ impl Store {
         Ok(id)
     }
 
+    /// Is there a place for one more entry?
+    fn check_day(&self, user: i64, date: Date) -> Result<(), AppError> {
+        let count: u32 = self
+            .db
+            .prepare_cached("SELECT count(*) FROM entry WHERE user_id = ?1 AND date = ?2")?
+            .query_row(params![user, Word(date)], |row| row.get(0))?;
+        if count >= MAX_ENTRIES_A_DAY {
+            return Err(AppError::invalid(format!(
+                "Na jeden den jde zapsat nejvýš {MAX_ENTRIES_A_DAY} jídel."
+            )));
+        }
+        Ok(())
+    }
+
     /// Writes a new entry, as one whole portion.
     fn insert_entry(
         &self,
@@ -568,6 +587,7 @@ impl Store {
         flags: Option<&Flags>,
         items: &[Item],
     ) -> Result<i64, AppError> {
+        self.check_day(user, when.date)?;
         self.db.execute(
             "INSERT INTO entry (user_id, date, time, meal, title, flags)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -775,11 +795,14 @@ impl Store {
         content: &Content,
     ) -> Result<(), AppError> {
         let analysis = self.touch_entry(user, id, revision)?;
+        let stored = self.entry(user, id)?;
+        if stored.when.date != when.date {
+            self.check_day(user, when.date)?;
+        }
         self.db.execute(
             "UPDATE entry SET date = ?2, time = ?3, meal = ?4 WHERE id = ?1",
             params![id, Word(when.date), Word(when.time), Word(when.meal)],
         )?;
-        let stored = self.entry(user, id)?;
         let old_items = added_fat::others(&stored.items);
         let (others, keeps_fat) = content.without_added_fat()?;
         let mut new = self.checked_content(user, &others, &old_items, &stored.unknown)?;
@@ -827,16 +850,25 @@ impl Store {
 
     /// Deletes an entry with its photo; an estimate on its way has nowhere to
     /// go then.
-    pub fn remove_entry(&self, user: i64, id: i64) -> Result<(), AppError> {
-        let analysis: Option<i64> = self
+    /// With `shown` only the entry as it was shown: a deletion may wait in a
+    /// phone, and what was changed since must not go with it.
+    pub fn remove_entry(&self, user: i64, id: i64, shown: Option<i64>) -> Result<(), AppError> {
+        let (analysis, revision): (Option<i64>, i64) = self
             .db
             .query_row(
-                "DELETE FROM entry WHERE id = ?1 AND user_id = ?2 RETURNING analysis_id",
+                "DELETE FROM entry WHERE id = ?1 AND user_id = ?2 RETURNING analysis_id, revision",
                 [id, user],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()?
             .ok_or(AppError::NotFound)?;
+        if shown.is_some_and(|shown| shown != revision) {
+            // An error takes the deletion back.
+            return Err(AppError::Doubt {
+                code: "entry_changed",
+                message: "Jídlo se mezitím změnilo, proto se nesmazalo.".to_owned(),
+            });
+        }
         analysis.map_or(Ok(()), |analysis| self.remove_analysis(analysis))
     }
 
@@ -864,6 +896,25 @@ impl Store {
             return Err(AppError::invalid("Tenhle záznam ještě nemá hodnoty."));
         }
         self.restart_analysis(user, analysis, restart, budget, now)
+    }
+
+    /// Tells the model more about an entry before it begins with it.
+    pub fn note_entry(&self, user: i64, id: i64, note: &str) -> Result<(), AppError> {
+        let analysis: Option<i64> = self
+            .db
+            .query_row(
+                "UPDATE entry SET revision = revision + 1 WHERE id = ?1 AND user_id = ?2
+                 RETURNING analysis_id",
+                [id, user],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or(AppError::NotFound)?;
+        let noted = match analysis {
+            Some(analysis) => self.change_note(analysis, note)?,
+            None => None,
+        };
+        noted.ok_or_else(|| AppError::conflict("Rozbor už začal."))
     }
 
     pub fn skip_question(&self, user: i64, id: i64, revision: i64) -> Result<(), AppError> {
@@ -1106,9 +1157,11 @@ impl Store {
         let sources = self
             .db
             .prepare_cached(
-                "SELECT title, sum(fat), sum(fat_high), count(*), id, date, max(fat_high)
+                "SELECT title, sum(fat), sum(fat_high), count(*), id, date, max(fat_high),
+                    total(incomplete) > 0
                  FROM (
-                    SELECT id, date, title, sum(fat) AS fat, sum(fat_high) AS fat_high
+                    SELECT id, date, title, sum(fat) AS fat, sum(fat_high) AS fat_high,
+                        unknown <> '[]' AS incomplete
                     FROM entry JOIN item ON entry_id = id
                     WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY id
                  )
@@ -1121,6 +1174,7 @@ impl Store {
                     fat: tenths(row.get(1)?),
                     fat_high: tenths(row.get(2)?),
                     count: row.get(3)?,
+                    incomplete: row.get(7)?,
                     entry: Fattest {
                         id: row.get(4)?,
                         date: row.get::<_, Word<_>>(5)?.0,

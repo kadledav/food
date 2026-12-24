@@ -231,6 +231,15 @@ fn nutrient(set: &Value, name: &str) -> Option<f64> {
     number(nutrient.get("value")).filter(|_| known)
 }
 
+/// Is a value there that says nothing certain? What they only estimate is as
+/// if it was not there.
+fn is_unclear(set: &Value, name: &str) -> bool {
+    let told = set.get("nutrients").and_then(|all| all.get(name));
+    let told = told.filter(|nutrient| !is(nutrient.get("source"), "estimate"));
+    let is_told = told.is_some_and(|nutrient| nutrient.get("value").is_some_and(|v| !v.is_null()));
+    is_told && nutrient(set, name).is_none()
+}
+
 /// All its categories; none when there are more than any product has.
 fn tags(product: &Value) -> Vec<&str> {
     let tags = product.get("categories_tags").and_then(Value::as_array);
@@ -280,6 +289,12 @@ fn declared(product: &Value) -> Declared {
     let value = |name: &str| nutrient(set, name);
     let is_about = |name: &str| modifier(set, name) == Some("~");
     let tags = tags(product);
+    // Settled only when the alcohol is known or nobody speaks of it.
+    let flags = if is_unclear(set, "alcohol") {
+        None
+    } else {
+        categories::settled_flags(&tags, value("fat"), value("alcohol"))
+    };
     let has_values = set.get("nutrients").is_some_and(Value::is_object);
     let is_per_100 = is(set.get("per"), "100g") || is(set.get("per"), "100ml");
     Declared {
@@ -305,6 +320,7 @@ fn declared(product: &Value) -> Declared {
         package: in_unit(package),
         same_in_serving: same_in_serving(product, set),
         not_per_100: has_values && !is_per_100,
+        are_zeros_true: false,
         about_fat: is_about("fat"),
         about_others: ["energy-kcal", "proteins", "carbohydrates"]
             .into_iter()
@@ -314,7 +330,7 @@ fn declared(product: &Value) -> Declared {
         polyols: value("polyols"),
         group: group(&tags),
         is_category_known: categories::are_known(&tags),
-        flags: categories::settled_flags(&tags, value("fat")),
+        flags,
         prepared,
     }
 }
@@ -478,12 +494,35 @@ mod tests {
         ] {
             assert_eq!(beer(tags), [Doubt::MoreEnergy]);
         }
+        // Only for a drink that nobody told of what kind it is.
+        let of_alcohol = |tags: Value| {
+            let drink = read(|p| {
+                (p["product_quantity_unit"], p["categories_tags"]) = (json!("ml"), tags);
+                p["nutrition"]["aggregated_set"]["nutrients"]["energy-kcal"]["value"] = json!(94);
+            });
+            let said = serde_json::to_string(&drink.doubts_said()).expect("JSON");
+            said.contains("alkohol")
+        };
+        assert!(of_alcohol(json!(["en:beverages"])));
+        assert!(!of_alcohol(json!(["en:beverages", "en:milks"])));
         let gum = with(|set| {
             set["nutrients"]["carbohydrates"]["value"] = json!(65);
             set["nutrients"]["energy-kcal"]["value"] = json!(198);
             set["nutrients"]["polyols"] = json!({ "value": 64 });
         });
         assert_eq!(gum.doubts, []);
+    }
+
+    #[test]
+    fn a_category_that_is_no_text_settles_nothing() {
+        let flags = |tags: Value| {
+            let milk = read(|product| product["categories_tags"] = tags);
+            milk.settled_flags().cloned()
+        };
+        assert_eq!(flags(json!(["en:milks"])), Some([].into()));
+        for unknown in [json!(null), json!(7), json!(["en:crisps"])] {
+            assert_eq!(flags(json!(["en:milks", unknown])), None, "{unknown}");
+        }
     }
 
     #[test]
