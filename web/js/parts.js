@@ -74,6 +74,9 @@ export function balance({ limits, eaten, left, missing }) {
 /** The likely and the upper estimate of fat; `limits` are null without the diet. */
 export const fatRange = ({ fat, fat_high: high }, limits) => range(fat, high, limits?.meal);
 
+/** The same when a value may be a mistake: what is written on the package, then what it could be. */
+export const doubtedFat = (food, limits) => (food.fat_high > food.fat ? `${grams(food.fat)}, možná až ${grams(food.fat_high, limits?.meal)}` : fatRange(food, limits));
+
 /** One number for a list: "až 21 g", or "8 g" when it is known exactly. */
 export const mostFat = ({ fat, fat_high: high }, limit) => {
   const text = grams(high, limit);

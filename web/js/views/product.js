@@ -8,7 +8,7 @@ import { energyEffect, watched } from '../energy.js';
 import { flagsField } from '../flags.js';
 import { amount as amountInput, numberOf } from '../form.js';
 import { fullDay, grams, inHundred, kcal, measure, momentOf, now, number, roundedDown, said, tied } from '../format.js';
-import { balance, fatRange, impact, status } from '../parts.js';
+import { balance, doubtedFat, impact, status } from '../parts.js';
 import { meetPerson } from '../person.js';
 import { scaled } from '../portion.js';
 import { queue, ready, tryAgain } from '../queue.js';
@@ -56,9 +56,6 @@ function amountsOf(shown, offered) {
   if (all.length === 0) all.push(['', offered.value]);
   return all.filter(([, value], index) => all.findIndex(([, other]) => other === value) === index).map(([label, value]) => ({ label, value }));
 }
-
-/** Both numbers when the fat is doubted: the one on the paper may be wrong. */
-const fatWords = (item, limits) => (item.fat_high > item.fat ? `${grams(item.fat)}, možná až ${grams(item.fat_high, limits?.meal)}` : fatRange(item, limits));
 
 /** Who has written the values down, as the licence wants it. */
 const creditLine = ({ name, url, licence, licence_url: terms, fetched }) => h('p', { class: 'hint credit' }, 'Hodnoty z ',
@@ -195,7 +192,7 @@ export async function product({ key, session, signal }) {
     for (const part of [verdict, effect]) part.removeAttribute('aria-busy');
     const eaten = item();
     if (!diet) {
-      fill(verdict, h('p', { class: 'answer-energy' }, h('strong', {}, kcal(eaten.kcal)), ` ${fatWords(eaten)} tuku`), warning);
+      fill(verdict, h('p', { class: 'answer-energy' }, h('strong', {}, kcal(eaten.kcal)), ` ${doubtedFat(eaten)} tuku`), warning);
       fill(effect);
       return;
     }
@@ -212,7 +209,7 @@ export async function product({ key, session, signal }) {
       warning,
       isJudged && judged && mealSoFar(judged) && h('p', { class: 'fitting' }, mealSoFar(judged)));
     fill(effect,
-      impact(after.diet, eaten.fat_high, h('strong', {}, `${fatWords(eaten, diet.limits)} tuku`), `${rest}.`),
+      impact(after.diet, eaten.fat_high, h('strong', {}, `${doubtedFat(eaten, diet.limits)} tuku`), `${rest}.`),
       spent && energyEffect(eaten, spent, { today }));
   };
 

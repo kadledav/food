@@ -8,7 +8,7 @@ import { remember, remembered } from '../device.js';
 import { fill, h, icon } from '../dom.js';
 import { addDays, dayName, dayOfMonth, grams, gramsOf, kcal, kilograms, longDay, monthName, number, outOf, plural, shortDay, shortWeekday } from '../format.js';
 import { isLosing, loadPerson, onDiet } from '../person.js';
-import { status } from '../parts.js';
+import { doubtedFat, fatRange, status } from '../parts.js';
 import { refreshing } from '../refresh.js';
 import { queue } from '../queue.js';
 import { againWords, askWeight, doubtfulWeights, dropWeight, resendWeight, unsentWeights } from '../weight.js';
@@ -218,14 +218,15 @@ export async function overview({ session, signal }) {
     ];
   };
 
-  const sources = (all, limit) => {
-    const list = all.map((one) => ({ ...one, shown: fatOf(one, limit) })).sort((a, b) => b.shown - a.shown);
-    const most = list[0].shown;
+  /** The order is the server's. A fat that is only possible is there too, so the bars are the upper estimate. */
+  const sources = (list) => {
+    const most = Math.max(...list.map((one) => one.fat_high));
     return h('section', {}, h('h2', {}, 'Odkud byl tuk'),
-      h('ul', { class: 'sources' }, list.map(({ title, shown, count, entry }) => {
+      h('ul', { class: 'sources' }, list.map((one) => {
+        const { title, count, entry } = one;
         const part = h('i', { 'aria-hidden': 'true' });
-        part.style.width = `${(shown / most) * 100}%`;
-        const inside = [h('strong', {}, title), h('span', {}, `${grams(shown)} tuku${count > 1 ? `, ${count}krát` : ''}`), part];
+        part.style.width = `${most > 0 ? (one.fat_high / most) * 100 : 0}%`;
+        const inside = [h('strong', {}, title), h('span', {}, `${one.fat === 0 ? doubtedFat(one) : fatRange(one)} tuku${count > 1 ? `, ${count}krát` : ''}`), part];
         return h('li', {}, entry ? h('a', { href: `#/zaznam/${entry.date}/${entry.id}` }, inside) : h('div', {}, inside));
       })));
   };
@@ -238,7 +239,7 @@ export async function overview({ session, signal }) {
       shown?.week && h('section', { class: 'balance' }, h('h2', {}, 'Posledních 7 dní'), weekWords(shown.week, shown.statistics.fat_limit !== null)),
       shown && (shown.statistics.days.length > 0 ? daily(shown)
         : h('p', { class: 'empty' }, 'V tomhle období není nic zapsané.')),
-      shown?.statistics.fat_sources.length > 0 && sources(shown.statistics.fat_sources, shown.statistics.fat_limit));
+      shown?.statistics.fat_sources.length > 0 && sources(shown.statistics.fat_sources));
   };
 
   const write = async (stored) => {
