@@ -165,7 +165,7 @@ impl ProductView {
         let values = food.per_100;
         Self {
             source: Origin::OwnFood,
-            is_open: evident::is_open(&food.name),
+            is_open: evident::is_open(&food.name, ""),
             name: food.name.clone(),
             brand: None,
             quantity: None,
@@ -197,7 +197,9 @@ impl ProductView {
         Self {
             source: Origin::OpenFoodFacts,
             food: None,
-            is_open: (product.name()).is_some_and(|name| evident::is_open(&name)),
+            is_open: (product.name()).is_some_and(|name| {
+                evident::is_open(&name, product.brand.as_deref().unwrap_or_default())
+            }),
             name: product.title(code),
             unit: product.unit,
             per_100: product.per_100,
