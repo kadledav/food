@@ -9,10 +9,11 @@
 
 ## Mléčné
 Mléko polotučné (1,5 %) | mléko, mlíko, polotučné mléko, kravské mléko, trvanlivé mléko | 250 | | 0 | 100 | 170872:50 171267:50
-Tvaroh polotučný | polotučný tvaroh, tvaroh v kostce | 125 | | 0 | 100 | 172181:88 170859:12
+Tvaroh polotučný | tvaroh, polotučný tvaroh, tvaroh v kostce | 125 |  | 0 | 100 | 172181:88 170859:12
 Tvaroh tučný | tučný tvaroh, plnotučný tvaroh | 125 | c | 0 | 100 | 172181:76 170859:24
 Zakysaná smetana 15 % | zakysaná smetana, zakysaná smetana klasik | 50 | c | 0 | 100 | 171256:55 171257:45
 Jogurt ovocný | ovocný jogurt, jahodový jogurt, jogurt s ovocem | 150 | | 0 | 100 | 171284:84 169641:16
+Jogurt vanilkový | vanilkový jogurt | 150 | | 0 | 100 | 171284:90 169655:10
 Tvarohový dezert ovocný | tvarohový krém, ovocný tvaroh, tvaroh s ovocem | 130 | | 25 | 100 | 172181:62 170859:10 169641:18 171265:10
 Kapučíno s polotučným mlékem | kapučíno, cappuccino | 180 | | 0 | 180 | 171891:30 170872:75 171267:75
 Latte s polotučným mlékem | latte, caffe latte, latte macchiato, káva latte | 250 | | 0 | 250 | 171891:30 170872:110 171267:110
@@ -43,11 +44,11 @@ Bramborové noky | noky, gnocchi, bramborové šišky, škubánky bez tuku | 200
 Halušky bez omáčky | halušky, bramborové halušky | 250 | | 25 | 950 | 170026:500 169761:250 171287:50
 Ovocné knedlíky s tvarohem a máslem | ovocné knedlíky, jahodové knedlíky, švestkové knedlíky, borůvkové knedlíky | 350 | c | 25 | 1150 | 169761:250 172181:220 170859:30 171287:50 171265:60 169949:350 173430:70 169656:60
 Bramborová kaše z polotučného mléka s trochou másla | kaše z brambor méně tučná | 250 | | 25 | 1000 | 170440:820 170872:80 171267:80 173430:20
-Opékané brambory na oleji | opékané brambory, restované brambory, americké brambory | 200 | | 25 | 900 | 170440:1000 171025:50
+Opékané brambory na oleji | pečené brambory, brambora pečená, brambory v troubě, opékané brambory, restované brambory, americké brambory | 200 |  | 25 | 900 | 170440:1000 171025:50
 Šťouchané brambory s cibulkou a máslem | šťouchané brambory, šťouchaný brambor | 250 | | 25 | 1000 | 170440:920 173430:40 170004:60
 Dušené zelí | zelí dušené, bílé zelí dušené, zelí jako příloha | 150 | b | 25 | 700 | 169975:700 170000:80 171401:25 169655:25 169761:15
 Dušené červené zelí | červené zelí dušené, zelí červené dušené | 150 | b | 25 | 700 | 169977:700 170000:80 171401:25 169655:30 169761:10
-Dušený špenát s česnekem | špenát dušený, špenát jako příloha | 150 | | 25 | 550 | 169288:450 170000:50 171025:15 169761:15 171265:80 169230:6
+Dušený špenát s česnekem | špenát, špenát dušený, špenát jako příloha | 150 |  | 25 | 550 | 169288:450 170000:50 171025:15 169761:15 171265:80 169230:6
 Dušená rýže na cibulce | rýže dušená na oleji | 180 | | 25 | 800 | 169756:280 170000:40 171025:20
 Rizoto s kuřecím masem a zeleninou | rizoto, kuřecí rizoto, rizoto s masem | 350 | | 25 | 1400 | 169756:300 171077:350 170472:250 170000:80 171025:30 170848:30
 Čočka na kyselo | kyselá čočka | 300 | b | 25 | 1200 | 172420:350 170000:100 171025:40 169761:30 169655:15
@@ -60,7 +61,7 @@ Krupicová kaše s máslem a kakaem | krupicová kaše, krupičná kaše, krupi�
 Krupicová kaše bez másla | krupicová kaše z mléka, krupička z mléka | 300 | | 0 | 300 | 168933:30 170872:135 171267:135 169655:8
 Rýžová kaše domácí | rýže s mlékem, rýžová kaše z polotučného mléka | 300 | | 25 | 600 | 169756:110 170872:250 171267:250 169655:20
 Jáhlová kaše s mlékem | jáhly s mlékem | 300 | | 25 | 300 | 169702:50 170872:125 171267:125 169640:10
-Müsli sypané | müsli, musli, müsli s ovocem, müsli s ořechy | 60 | | 25 | 100 | 173904:62 168164:14 170581:7 170562:5 174648:12
+Müsli sypané | müsli s ovocem, müsli s ořechy | 60 |  | 25 | 100 | 173904:62 168164:14 170581:7 170562:5 174648:12
 Müsli s polotučným mlékem | müsli s mlékem | 250 | | 25 | 250 | 173904:37 168164:8 170581:4 170562:3 174648:8 170872:95 171267:95
 
 ## Polévky
@@ -73,7 +74,8 @@ Fazolová polévka | polévka fazolová | 300 | b | 25 | 1500 | 175202:200 17039
 Zeleninová polévka | polévka zeleninová, zeleninovka | 300 | | 25 | 1500 | 170393:150 170400:100 169986:150 170419:80 170026:200 170000:60 173430:25
 Zelňačka s klobásou | zelňačka, zelná polévka, kapustnica | 300 | m,b | 25 | 1500 | 169279:400 170026:250 174584:150 170000:80 171256:100 169761:25
 Kulajda | koprová polévka s houbami | 300 | c | 25 | 1500 | 170026:350 169251:100 170857:200 169761:40 171287:150 172233:15
-Hovězí polévka s nudlemi a zeleninou | hovězí polévka, vývar s nudlemi | 300 | | 25 | 1500 | 172883:1100 169755:60 170393:120 170400:60 170633:100
+Hovězí polévka s nudlemi a zeleninou | hovězí polévka, vývar s nudlemi | 300 | | 25 | 1500 | 172883:1100 169755:60 170393:120 170400:60 170611:100
+Kuřecí polévka s nudlemi domácí | kuřecí polévka, slepičí polévka, nudlová polévka, polévka s nudlemi | 300 | | 25 | 1500 | 172884:1100 169755:60 170393:120 170400:60 171450:120
 Krém z brokolice se smetanou | brokolicový krém, brokolicová polévka, květákový krém, květáková polévka | 300 | b | 25 | 1300 | 170379:500 170026:150 170000:60 173430:20 171255:150
 Dýňový krém | dýňová polévka, polévka z dýně | 300 | | 25 | 1300 | 168448:800 170000:80 171025:20 170026:150 171255:100
 Rajská polévka domácí s nudlemi | rajská polévka, rajčatová polévka, polévka rajská, rajská s těstovinami | 300 | | 25 | 1300 | 170460:450 170000:80 171025:25 169761:25 169655:20 168927:50
@@ -82,7 +84,11 @@ Dršťková polévka | dršťkovka, dršťková | 300 | s | 25 | 1500 | 174769:5
 ## Hlavní jídla
 Svíčková omáčka bez masa a knedlíku | svíčková, svíčková omáčka, svíčková na smetaně omáčka | 200 | c | 25 | 1100 | 170393:300 170400:150 170417:100 170000:100 173430:50 170857:250 169761:30 169655:20 172234:15 172883:300
 Svíčková s hovězím masem bez knedlíku | svíčková na smetaně, svíčková s masem | 300 | c | 25 | 1700 | 170628:600 170393:300 170400:150 170417:100 170000:100 173430:50 170857:250 169761:30 169655:20 172234:15 172883:300
-Hovězí guláš | guláš, maďarský guláš, hovězí gulášek | 250 | | 25 | 1100 | 171206:700 170000:350 171401:50 169761:25 171329:15 170460:40
+Kuřecí stehno pečené s kůží | kuřecí, kuřecí stehno, kuřecí stehna, kuřecí čtvrtka, kuřecí maso, kuřecí maso pečené | 150 | m | 0 | 100 | 173625:60 173612:40
+Mleté maso míchané syrové | mleté, mleté maso, mleté maso vepřové a hovězí, míchané mleté maso | 120 | m | 0 | 100 | 167902:50 174036:50
+Mleté maso míchané opečené | opečené mleté maso, restované mleté maso | 100 | m | 0 | 100 | 167903:50 171798:50
+Makrela uzená | uzená makrela | 100 | | 25 | 100 | 175119:140
+Hovězí guláš | guláš, maďarský guláš, hovězí gulášek | 250 | | 25 | 1100 | 171206:350 169491:350 170000:350 171401:50 169761:25 171329:15 170460:40
 Vepřový guláš | guláš z vepřového, guláš vepřový | 250 | m | 25 | 1100 | 167843:700 170000:350 171025:30 169761:25 171329:15 170460:40
 Segedínský guláš | segedín, guláš segedínský | 300 | m,c,b | 25 | 1500 | 167843:600 169279:600 170000:150 171025:20 170857:200 169761:30 171329:10
 Rajská omáčka bez masa | rajská omáčka, rajská | 200 | | 25 | 1000 | 170460:600 170000:80 173430:40 169761:40 169655:40 172883:300
@@ -95,19 +101,19 @@ Kuřecí řízek smažený v trojobalu | kuřecí řízek, smažený kuřecí ř
 Vepřový řízek smažený v trojobalu | řízek, vepřový řízek, smažený řízek, vídeňský řízek | 150 | f | 25 | 750 | 168224:500 169761:40 171287:80 174928:100 171025:80
 Smažený sýr | smažák, smažený eidam, smažený hermelín | 150 | f,c | 25 | 680 | 173419:450 169761:35 171287:80 174928:90 171025:70
 Smažený květák | květák v trojobalu, smažený květák v trojobalu | 200 | f,b | 25 | 850 | 170397:600 169761:45 171287:90 174928:110 171025:90
-Smažený kapr | kapr smažený, kapr v trojobalu | 180 | f | 25 | 780 | 171952:550 169761:40 171287:80 174928:100 171025:80
+Smažený kapr | kapr, kapr smažený, kapr v trojobalu | 180 | f | 25 | 780 | 171952:550 169761:40 171287:80 174928:100 171025:80
 Smažené rybí filé | rybí filé v trojobalu, smažená treska, smažená ryba | 170 | f | 25 | 760 | 173725:530 169761:40 171287:80 174928:100 171025:80
 Smažené žampiony | žampiony v trojobalu | 150 | f | 25 | 700 | 169251:450 169761:50 171287:90 174928:110 171025:100
-Sekaná pečená | sekaná, domácí sekaná, fašírka | 120 | m | 25 | 1050 | 167902:500 174030:500 172675:80 171265:80 171287:100 170000:80 169230:8
-Karbanátek smažený | karbanátek, karbanátky, smažený karbanátek, holandský řízek | 120 | f,m | 25 | 1000 | 167902:500 174030:400 172675:80 171265:80 171287:100 170000:80 174928:60 171025:60
-Boloňská omáčka s masem | boloňská omáčka, bolognese, boloňské ragú, ragú | 200 | | 25 | 1100 | 174030:500 170460:500 170000:120 170393:100 171413:25
-Špagety s boloňskou omáčkou | boloňské špagety, špagety bolognese, špagety s masem | 400 | | 25 | 1900 | 168928:800 174030:500 170460:500 170000:120 170393:100 171413:25
+Sekaná pečená | sekaná, domácí sekaná, fašírka | 120 | m | 25 | 1050 | 167902:500 174036:500 172675:80 171265:80 171287:100 170000:80 169230:8
+Karbanátek smažený | karbanátek, karbanátky, smažený karbanátek, holandský řízek | 120 | f,m | 25 | 1000 | 167902:500 174036:400 172675:80 171265:80 171287:100 170000:80 174928:60 171025:60
+Boloňská omáčka s masem | boloňská omáčka, bolognese, boloňské ragú, ragú | 200 | | 25 | 1100 | 174036:500 170460:500 170000:120 170393:100 171413:25
+Špagety s boloňskou omáčkou | boloňské špagety, špagety bolognese, špagety s masem | 400 | | 25 | 1900 | 168928:800 174036:500 170460:500 170000:120 170393:100 171413:25
 Špagety carbonara se smetanou | carbonara, špagety carbonara | 350 | c,m | 25 | 1400 | 168928:900 168322:100 170857:200 172184:60 170848:80
 Těstoviny s tvarohem a máslem | nudle s tvarohem, sladké nudle s tvarohem | 350 | | 25 | 350 | 168926:260 172181:44 170859:6 173430:12 169656:12
 Nudle s mákem | makové nudle, škubánky s mákem | 300 | | 25 | 300 | 168926:240 171330:22 169656:18 173430:18
-Zapečené těstoviny s uzeným masem | šunkofleky, zapékané těstoviny, šunkafleky | 350 | | 25 | 1500 | 168928:800 168296:300 171287:150 171265:250 170000:80 171025:20
+Zapečené těstoviny s uzeným masem | šunkofleky, zapékané těstoviny, šunkafleky | 350 | | 25 | 1500 | 168928:800 168289:300 171287:150 171265:250 170000:80 171025:20
 Francouzské brambory s uzeninou | francouzské brambory, brambory zapečené s uzeninou | 350 | m | 25 | 1600 | 170440:1000 172013:250 171287:150 170857:200 170000:80 171025:20
-Plněný paprikový lusk bez omáčky | plněná paprika, plněné papriky, paprika plněná | 200 | m | 25 | 1000 | 170427:450 167902:250 174030:200 169757:150 171287:50 170000:60
+Plněný paprikový lusk bez omáčky | plněná paprika, plněné papriky, paprika plněná | 200 | m | 25 | 1000 | 170427:450 167902:250 174036:200 169757:150 171287:50 170000:60
 Lečo s vejci | lečo, lečo s vajíčky, zeleninové lečo | 300 | | 25 | 900 | 170427:400 170457:350 170000:150 171025:40 171287:150
 Lečo s klobásou | lečo s uzeninou | 300 | m | 25 | 950 | 170427:400 170457:350 170000:150 171025:20 171287:100 174584:120
 Kuskus se zeleninou | kuskusový salát, zeleninový kuskus | 300 | | 25 | 1000 | 169700:600 170108:150 169291:150 170457:100 171413:30
@@ -121,22 +127,24 @@ Lívance | lívanečky, lívanec | 150 | | 25 | 800 | 169761:300 171265:400 1712
 Žemlovka s jablky | žemlovka | 300 | | 25 | 1500 | 172675:350 171689:600 171265:500 171287:100 169655:80 173430:50 168164:40
 
 ## Saláty, pomazánky, chlebíčky
-Zeleninový salát bez zálivky | míchaný salát, zeleninový salát, salát ze zeleniny | 200 | | 0 | 100 | 170457:35 168409:30 170108:15 169248:20
-Zeleninový salát s olejovou zálivkou | zeleninový salát s olejem, salát se zálivkou | 200 | | 25 | 105 | 170457:35 168409:30 170108:15 169248:20 171413:5
+Zeleninový salát bez zálivky | zelenina na talíř, syrová zelenina | 200 |  | 0 | 100 | 170457:35 168409:30 170108:15 169248:20
+Zeleninový salát s olejovou zálivkou | zeleninový salát, míchaný salát, salát ze zeleniny, zeleninový salát s olejem, salát se zálivkou | 200 |  | 25 | 105 | 170457:35 168409:30 170108:15 169248:20 171413:5
 Šopský salát | šopák, řecký salát, salát se sýrem feta | 300 | c | 25 | 1000 | 170457:350 168409:300 170427:150 170000:50 173420:120 171025:30
 Rajčatový salát s cibulí | salát z rajčat, rajčatový salát | 200 | | 25 | 430 | 170457:350 170000:40 171025:10 169655:8 172237:22
 Okurkový salát bez oleje | okurkový salát, salát z okurky | 200 | | 0 | 500 | 169225:440 169655:15 172237:45
 Mrkvový salát s jablkem | mrkvový salát, strouhaná mrkev s jablkem | 150 | | 0 | 330 | 170393:200 171689:110 167747:12 169655:8
 Zelný salát bez majonézy | zelný salát, salát ze zelí | 150 | b | 25 | 560 | 169975:450 170393:60 171025:10 169655:15 172237:25
+Bramborový salát s majonézou | bramborový salát, vánoční salát | 200 | | 25 | 1000 | 170438:550 173424:110 171009:140 169379:100 170394:60 170000:40
 Bramborový salát lehčí s jogurtem | bramborový salát bez majonézy, bramborový salát s jogurtem, dietní bramborový salát | 250 | | 25 | 1000 | 170438:620 171284:150 169379:80 170394:60 173424:60 170000:30
 Vlašský salát | vlašák | 100 | m | 25 | 500 | 172013:120 170438:120 170394:60 169379:60 170421:30 171009:110
 Vajíčková pomazánka | vajíčkový salát, vaječná pomazánka, pomazánka z vajec | 50 | | 25 | 500 | 173424:330 171009:60 171284:80 170000:20 172234:10
 Vajíčková pomazánka bez majonézy | lehká vaječná pomazánka, vaječná pomazánka s tvarohem | 50 | | 25 | 500 | 173424:250 172181:180 171284:60 172234:10
-Tvarohová pomazánka s pažitkou | tvarohová pomazánka, pomazánka, pažitková pomazánka, pomazánka z tvarohu | 50 | | 25 | 300 | 172181:220 170859:30 171284:40 169994:10
+Tvarohová pomazánka s pažitkou | tvarohová pomazánka, pažitková pomazánka, pomazánka z tvarohu | 50 |  | 25 | 300 | 172181:220 170859:30 171284:40 169994:10
 Tuňáková pomazánka s tvarohem | tuňáková pomazánka, pomazánka z tuňáka | 50 | | 25 | 400 | 173709:200 172181:170 171284:20 170000:10
 Budapešťská pomazánka | pomazánka budapešť | 50 | c | 25 | 350 | 172181:150 173430:80 170108:60 170000:30 170859:20 171329:5
+Tatarská omáčka | tatarka | 30 | | 0 | 100 | 171009:55 169379:33 170000:12
 Česneková pomazánka se sýrem | česneková pomazánka, sýrová pomazánka | 50 | c | 25 | 350 | 173419:200 171009:70 171284:70 169230:10
-Obložený chlebíček se šunkou a bramborovým salátem | obložený chlebíček, chlebíček, chlebíček se šunkou | 100 | | 25 | 100 | 172675:28 169269:35 332397:17 173424:12 169379:8
+Obložený chlebíček se šunkou a bramborovým salátem | obložený chlebíček, chlebíček, chlebíček se šunkou | 100 | | 25 | 100 | 172675:28 170438:21 171009:5 169379:4 170394:3 170000:2 332397:17 173424:12 169379:8
 Tatarák z hovězího s vejcem | tatarák, tatarský biftek míchaný | 150 | | 25 | 175 | 171790:140 172184:17 170000:12 172234:6
 
 ## Hotové pití a sladké

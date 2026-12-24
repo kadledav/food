@@ -4,7 +4,7 @@
 import { LIST } from './basic-foods-list.js';
 import { grams, inHundred, kcal } from './format.js';
 import { ofPortion } from './portion.js';
-import { begins, plain, stem, wordsOf } from './words.js';
+import { plain, stem, wordsOf } from './words.js';
 
 const FLAGS = { f: 'fried', m: 'fatty_meat', c: 'cream', a: 'alcohol', s: 'spicy', b: 'bloating' };
 /** What a list of hits may have at most: nobody reads more. */
@@ -34,15 +34,15 @@ const all = () => { foods ??= LIST.split('\n').map(read); return foods; };
 /** How far one of the names is from what was typed, Infinity when it is something else. */
 function distance({ text, words, stems }, wanted) {
   if (text === wanted.text) return 0;
-  const begun = wanted.stems.map((part) => words.findIndex((word) => begins(word, part)));
+  const begun = wanted.stems.map((part) => words.findIndex((word, position) => word.startsWith(part) || stems[position].startsWith(part)));
   if (begun.includes(-1)) return Infinity;
   const isWhole = wanted.stems.every((part) => stems.includes(part));
-  // Without an ending different words look the same: zelí and želé.
-  const literal = wanted.words.every((part) => words.some((word) => word.startsWith(part))) ? 0 : 2;
-  if (isWhole && stems.length === wanted.stems.length) return 1 + literal;
+  // Without an ending different words look the same, zelí and želé: only among hits that are equal otherwise it matters.
+  const changed = wanted.words.every((part) => words.some((word) => word.startsWith(part))) ? 0 : 0.5;
+  if (isWhole && stems.length === wanted.stems.length) return 1 + changed;
   const isFirst = begun.includes(0);
-  if (isWhole) return (isFirst ? 2 : 3) + literal;
-  return (isFirst ? 4 : 5) + literal;
+  if (isWhole) return (isFirst ? 2 : 3) + changed;
+  return (isFirst ? 4 : 5) + changed;
 }
 
 /** Foods for the typed text, the one that is most likely meant first. */
@@ -58,18 +58,24 @@ const about = ({ values, isEstimate }) => `základní potravina${isEstimate ? ',
 
 /** Basic foods for the typed text, as `itemsField` takes them, a usual portion of each. */
 export const basicOffers = (text) => found(text).slice(0, MOST).map((food) => ({
-  name: food.name, grams: food.usual, ...ofPortion(food.values, food.usual / 100), flags: food.flags, about: about(food),
+  from: 'basic', name: food.name, grams: food.usual, ...ofPortion(food.values, food.usual / 100), flags: food.flags, about: about(food),
 }));
 
 /**
- * Where the values of an item come from when they are those of a basic food,
- * null when they are not. The diary keeps only the values, so they are compared: one that was changed is the person's.
+ * The basic food that an item is, null when it is another one. The diary keeps
+ * only the values, so they are compared: one that was changed is the person's.
  */
-export function basicSource({ name, grams: size, source, unit, ...values }) {
+export function basicFood({ name, grams: size, source, unit, ...values }) {
   if (source || unit === 'ml' || !(size > 0)) return null;
   const food = all().find((one) => one.name === name);
-  if (!food) return null;
-  const same = Object.entries(ofPortion(food.values, size / 100)).every(([key, value]) => Math.abs(values[key] - value) <= SAME[key]);
-  if (!same) return null;
+  const isSame = food && Object.entries(ofPortion(food.values, size / 100)).every(([key, value]) => Math.abs(values[key] - value) <= SAME[key]);
+  return isSame ? food : null;
+}
+
+/** Where the values of an item come from when they are those of a basic food, else null. */
+export function basicSource(item) {
+  const food = basicFood(item);
+  // Anybody writes that water has nothing.
+  if (!food || Object.values(food.values).every((value) => value === 0)) return null;
   return food.isEstimate ? 'základní potravina, odhad z\u00a0receptu podle USDA' : 'základní potravina, USDA';
 }

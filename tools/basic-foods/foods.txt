@@ -7,7 +7,8 @@
 # In a group the more usual food comes first: the search keeps that order.
 
 ## Pečivo a chléb
-Rohlík | bílý rohlík, tukový rohlík, pečivo | 172675 | 43 | |
+Rohlík | bílý rohlík, pečivo | 172675 | 43 |  |
+Rohlík tukový | tukový rohlík, rohlík máslový | 175031 | 43 | |
 Kaiserka | houska, žemle, bulka, pečivo | 175031 | 55 | |
 Bageta světlá | bageta, francouzská bageta, francouzský chléb, veka | 172675 | 100 | |
 Toustový chléb světlý | toust, toastový chléb, bílý chléb | 174924 | 50 | |
@@ -46,10 +47,9 @@ Jogurt řecký 0 % | řecký jogurt odtučněný, skyr | 330137 | 140 | |
 Jogurt řecký 2 % | řecký jogurt nízkotučný | 170903 | 140 | |
 Jogurt řecký 5 % | řecký jogurt | 171304 | 140 | |
 Jogurt ovocný nízkotučný | ovocný jogurt light | 170889 | 150 | |
-Jogurt vanilkový nízkotučný | vanilkový jogurt | 170888 | 150 | |
-Smetana na vaření 12 % | smetana, smetana na vaření, smetana do kávy | 171255 | 50 | c |
+Smetana na vaření 12 % | smetana na vaření, smetana do kávy | 171255 | 50 | c |
 Smetana 20 % | smetana na vaření tučná | 170857 | 50 | c |
-Smetana ke šlehání 31 % | šlehačka, smetana ke šlehání | 170858 | 50 | c |
+Smetana ke šlehání 31 % | smetana, šlehačka, smetana ke šlehání | 170858 | 50 | c |
 Smetana ke šlehání 36 % | tučná smetana | 170859 | 50 | c |
 Šlehačka ve spreji | šlehačka slazená | 170860 | 20 | c |
 Zakysaná smetana 12 % | kysaná smetana, zakysaná smetana light | 171256 | 50 | c |
@@ -72,7 +72,7 @@ Brie | sýr brie, plísňový sýr | 172177 | 50 | c |
 Niva (modrý sýr) | niva, modrý sýr, plísňový sýr, roquefort, gorgonzola | 172175 | 40 | c |
 Cottage sýr | cottage, cottage cheese, zrnitý sýr | 172179 | 150 | |
 Cottage sýr light (1 %) | cottage nízkotučný | 173417 | 150 | |
-Tvaroh měkký odtučněný | tvaroh, tvaroh odtučněný, nízkotučný tvaroh, tvaroh bez tuku | 172181 | 125 | |
+Tvaroh měkký odtučněný | tvaroh odtučněný, nízkotučný tvaroh, tvaroh bez tuku | 172181 | 125 |  |
 Parmazán | parmezán, grana padano, strouhaný sýr | 170848 | 15 | c |
 Feta | balkánský sýr, sýr feta, sýr do salátu | 173420 | 50 | c |
 Smetanový sýr krémový | cream cheese, pomazánkový sýr, krémový sýr | 173418 | 30 | c |
@@ -108,12 +108,12 @@ Olej sójový | sójový olej | 171411 | 10 | |
 Olej arašídový | arašídový olej | 171410 | 10 | |
 Olej z vlašských ořechů | ořechový olej | 171030 | 10 | |
 Margarín 80 % tuku | margarín, tuk na pečení, rostlinný tuk | 172346 | 10 | |
-Margarín roztíratelný 45 % tuku | rama, flora, roztíratelný tuk, margarín light | 173589 | 10 | |
+Margarín roztíratelný 60 % tuku | rama, flora, roztíratelný tuk | 173582 | 10 | |
+Margarín roztíratelný 45 % tuku | margarín light | 173589 | 10 |  |
 Sádlo vepřové | sádlo, škvařené sádlo | 171401 | 10 | |
 Sádlo husí | husí sádlo | 173572 | 10 | |
 Majonéza | majolka | 171009 | 15 | |
 Majonéza light | nízkotučná majonéza, majonéza odlehčená | 173594 | 15 | |
-Tatarská omáčka | tatarka | 171826 | 30 | |
 Dresink caesar | caesar dresink, césar | 169055 | 25 | |
 Dresink tisíc ostrovů | thousand island | 171402 | 25 | |
 Dresink francouzský | francouzská zálivka | 171414 | 25 | |
@@ -133,7 +133,7 @@ Vaječné nudle vařené | nudle, široké nudle, fleky vařené, vaječné těs
 Vaječné nudle suché | nudle do polévky, vaječné těstoviny suché | 169755 | 60 | |
 Rýžové nudle vařené | rýžové nudle | 168914 | 180 | |
 Rýžové nudle suché | rýžové nudle syrové | 169742 | 60 | |
-Tortellini se sýrem | plněné těstoviny, tortelíny, ravioly | 172094 | 125 | |
+Tortellini se sýrem (nevařené) | plněné těstoviny, tortelíny, ravioly | 172094 | 125 |  |
 Kuskus vařený | kuskus, couscous | 169700 | 180 | |
 Kuskus suchý | kuskus syrový | 169699 | 60 | |
 Bulgur vařený | bulgur | 170287 | 180 | |
@@ -156,7 +156,7 @@ Ovesné vločky | vločky, ovesné vločky suché | 173904 | 50 | |
 Ovesná kaše s vodou | ovesná kaše z vody, vločky vařené | 173905 | 250 | |
 Kukuřičné lupínky | cornflakes, corn flakes, lupínky, cereálie | 174648 | 40 | |
 Otrubové lupínky | celozrnné lupínky, bran flakes | 173888 | 40 | |
-Müsli zapékané | granola, müsli křupavé, musli zapékané | 171646 | 50 | |
+Müsli zapékané | müsli, musli, granola, müsli křupavé, musli zapékané | 171646 | 50 |  |
 Čokoládové cereálie | čokoládové kuličky, cereálie čokoládové | 172973 | 40 | |
 Burizony neslazené | burizony, pufovaná rýže | 173912 | 20 | |
 Pufovaná pšenice | pukance pšeničné, burizony pšeničné | 173913 | 20 | |
@@ -167,14 +167,13 @@ Pšeničné klíčky | obilné klíčky | 168892 | 10 | |
 ## Brambory
 Brambory vařené | brambory, vařené brambory, loupané brambory | 170440 | 200 | |
 Brambory vařené ve slupce | brambory na loupačku, nové brambory | 170438 | 200 | |
-Brambory pečené bez tuku | pečené brambory, brambora pečená, brambory v troubě | 170093 | 200 | |
+Brambory pečené bez tuku |  | 170093 | 200 |  |
 Brambory syrové | syrové brambory | 170026 | 200 | |
 Bramborová kaše s mlékem a máslem | bramborová kaše, kaše bramborová, brambory šťouchané | 168555 | 250 | |
 Bramborová kaše s mlékem bez másla | bramborová kaše dietní, kaše bez másla | 170493 | 250 | |
 Hranolky smažené | hranolky, hranolky z fritézy, smažené hranolky | 170698 | 150 | f |
 Hranolky pečené v troubě | hranolky z trouby, pečené hranolky | 169264 | 150 | |
 Bramborák | bramboráky, bramborová placka, cmunda | 170092 | 150 | f |
-Bramborový salát s majonézou | bramborový salát, vánoční salát | 169269 | 200 | |
 Batáty pečené | batáty, sladké brambory pečené | 168483 | 180 | |
 Batáty vařené | sladké brambory vařené | 168484 | 180 | |
 Batáty syrové | sladké brambory syrové | 168482 | 180 | |
@@ -240,7 +239,7 @@ Koriandr čerstvý | koriandr | 169997 | 5 | |
 Červená řepa vařená | červená řepa, řepa | 169146 | 100 | |
 Červená řepa syrová | řepa syrová | 169145 | 100 | |
 Červená řepa sterilovaná | nakládaná řepa, řepa ve sklenici | 170480 | 100 | |
-Špenát listový | špenát, čerstvý špenát, baby špenát | 168462 | 50 | |
+Špenát listový | čerstvý špenát, baby špenát | 168462 | 50 |  |
 Špenát vařený | dušený špenát bez tuku, vařený špenát | 168463 | 150 | |
 Špenát mražený vařený | mražený špenát, špenátový protlak | 169288 | 150 | |
 Mangold vařený | mangold | 170401 | 150 | |
@@ -277,8 +276,7 @@ Shiitake vařené | shiitake, houževnatec | 168437 | 80 | |
 Shiitake sušené | sušené houby shiitake | 168436 | 10 | |
 Zázvor | zázvor čerstvý | 169231 | 5 | |
 Chilli paprička | chilli, feferonka, pálivá paprička | 170106 | 10 | s |
-Kyselé okurky | nakládané okurky, okurka kyselá, okurky kvašáky, kvašené okurky | 169379 | 60 | |
-Okurky sladkokyselé | sterilované okurky, okurka sterilovaná, znojemské okurky | 169378 | 60 | |
+Kyselé okurky | nakládané okurky, okurka kyselá, okurky kvašáky, kvašené okurky, sterilované okurky, znojemské okurky | 169379 | 60 |  |
 Sušená rajčata | rajčata sušená | 168567 | 20 | |
 Sušená rajčata v oleji | rajčata sušená v oleji | 169384 | 20 | |
 Rajčata loupaná z konzervy | krájená rajčata, konzervovaná rajčata | 170051 | 200 | |
@@ -409,16 +407,15 @@ Kešu máslo | kešu krém | 170163 | 20 | |
 Tahini | sezamová pasta, tahina | 170189 | 15 | |
 
 ## Drůbež
-Kuřecí prsa pečená bez kůže | kuřecí prsa, kuřecí maso, kuřecí prso, kuřecí prsíčko, kuřecí řízek přírodní | 171477 | 120 | |
-Kuřecí prsa syrová bez kůže | kuřecí prsa syrová, syrové kuřecí maso | 171077 | 150 | |
+Kuřecí prsa pečená bez kůže | kuřecí prsa, kuřecí prso, kuřecí prsíčko, kuřecí řízek přírodní | 171477 | 120 |  |
+Kuřecí prsa syrová bez kůže | kuřecí prsa syrová | 171077 | 150 |  |
 Kuřecí prsa grilovaná bez kůže | grilovaná kuřecí prsa, kuřecí steak | 171534 | 120 | |
 Kuřecí prsa dušená bez kůže | dušená kuřecí prsa, kuřecí na páře | 171140 | 120 | |
 Kuřecí prsa pečená s kůží | kuřecí prsa s kůží | 171075 | 130 | |
-Kuře pečené s kůží | kuře, pečené kuře, grilované kuře, kuřátko | 171450 | 150 | m |
+Kuře pečené s kůží | kuře, kuřete, kuřetem, pečené kuře, grilované kuře, kuřátko | 171450 | 150 | m |
 Kuře pečené bez kůže | kuře bez kůže, pečené kuře bez kůže | 171054 | 150 | |
 Kuře vařené bez kůže | vařené kuře, kuřecí maso z polévky, vařené kuřecí maso | 171451 | 120 | |
-Kuře syrové s kůží | syrové kuře | 171447 | 150 | m |
-Kuřecí stehno pečené s kůží | kuřecí stehno, kuřecí stehna, kuřecí čtvrtka | 173617 | 150 | m |
+Kuře syrové s kůží | syrové kuřecí maso, syrové kuře | 171447 | 150 | m |
 Kuřecí stehno pečené bez kůže | kuřecí stehno bez kůže | 172380 | 120 | |
 Kuřecí stehno syrové s kůží | syrové kuřecí stehno | 172378 | 150 | m |
 Kuřecí stehno syrové bez kůže | syrové kuřecí stehno bez kůže | 173619 | 150 | |
@@ -434,14 +431,14 @@ Kuřecí srdíčka vařená | kuřecí srdíčka, srdíčka | 171059 | 100 | |
 Kuřecí žaludky vařené | kuřecí žaludky, žaludky | 171457 | 100 | |
 Kuřecí stripsy smažené | kuřecí nugety, nugety, stripsy, kuřecí nugetky | 173346 | 120 | f |
 Slepice vařená bez kůže | slepice, slepičí maso | 172403 | 120 | |
-Krůtí prsa pečená bez kůže | krůtí prsa, krůtí maso, krůta | 171496 | 120 | |
-Krůtí prsa syrová bez kůže | krůtí prsa syrová, syrové krůtí maso | 171098 | 150 | |
+Krůtí prsa pečená bez kůže | krůtí prsa | 171496 | 120 |  |
+Krůtí prsa syrová bez kůže | krůtí prsa syrová | 171098 | 150 |  |
 Krůtí stehno pečené bez kůže | krůtí stehno | 171532 | 120 | |
-Krůta pečená s kůží | pečená krůta | 171479 | 150 | |
+Krůta pečená s kůží | krůtí maso, krůta, pečená krůta | 171479 | 150 |  |
 Mleté krůtí maso syrové | krůtí mleté maso, mleté krůtí | 172850 | 120 | |
 Mleté krůtí maso opečené | restované krůtí mleté | 172851 | 100 | |
-Kachna pečená s kůží | kachna, pečená kachna, kachní stehno | 172409 | 150 | m |
-Kachna pečená bez kůže | kachna bez kůže, kachní prsa | 172411 | 120 | |
+Kachna pečená s kůží | kachní prsa, kachna, pečená kachna, kachní stehno | 172409 | 150 | m |
+Kachna pečená bez kůže | kachna bez kůže | 172411 | 120 |  |
 Husa pečená s kůží | husa, pečená husa, husí stehno | 172412 | 150 | m |
 Husa pečená bez kůže | husa bez kůže | 172414 | 120 | m |
 Bažant pečený | bažant | 169903 | 120 | |
@@ -451,11 +448,11 @@ Křepelka pečená | křepelka | 169902 | 100 | m |
 Vepřová pečeně | vepřové, vepřové maso, pečené vepřové, vepřo, vepřová pečeně s tukem | 167821 | 120 | m |
 Vepřová pečeně libová | libové vepřové, vepřové libové pečené, vepřová kotleta pečená | 168233 | 120 | |
 Vepřová kotleta syrová | vepřová kotleta, kotleta syrová, vepřová pečeně syrová | 168238 | 150 | |
-Vepřová kotleta opečená libová | vepřový plátek, kotleta, vepřový steak, přírodní řízek vepřový | 167882 | 120 | |
+Vepřová kotleta opečená | vepřový plátek, kotleta, vepřový steak, přírodní řízek vepřový | 168292 | 120 |  |
 Vepřová panenka pečená | vepřová panenka, panenka, panenská svíčková | 168250 | 120 | |
 Vepřová panenka syrová | panenka syrová | 168249 | 150 | |
 Vepřová krkovice pečená | krkovice, vepřová krkovička, krkovička | 168259 | 120 | m |
-Vepřová krkovice syrová | krkovice syrová | 167849 | 150 | m |
+Vepřová krkovice syrová | krkovice syrová | 167843 | 150 | m |
 Vepřová krkovice na grilu | grilovaná krkovice, krkovice grilovaná | 167851 | 120 | m |
 Vepřová plec pečená | vepřová plec, plecko, pečené plecko | 167844 | 120 | m |
 Vepřová plec pečená libová | libová plec | 167846 | 120 | m |
@@ -464,7 +461,7 @@ Vepřová plec syrová libová | libová plec syrová | 167845 | 150 | |
 Vepřová kýta pečená | vepřová kýta, pečená kýta | 168223 | 120 | m |
 Vepřová kýta pečená libová | libová kýta | 168225 | 120 | |
 Vepřová kýta syrová libová | kýta syrová, vepřový řízek syrový | 168224 | 150 | |
-Vepřové koleno pečené | koleno, vepřové koleno, vepřová kolena | 168227 | 200 | m |
+Vepřové koleno pečené s kůží | koleno, vepřové koleno, vepřová kolena | 168257 | 200 | m |
 Vepřový bůček syrový | bůček, vepřový bůček | 167812 | 100 | m |
 Vepřová žebra pečená | žebra, vepřová žebírka, žebírka, grilovaná žebra | 169178 | 150 | m |
 Mleté vepřové maso syrové | mleté vepřové, vepřové mleté maso | 167902 | 120 | m |
@@ -474,30 +471,33 @@ Vepřová játra syrová | játra syrová | 167862 | 150 | |
 Vepřový jazyk vařený | vepřový jazyk | 168276 | 100 | m |
 
 ## Hovězí a telecí maso
-Hovězí maso dušené | hovězí, hovězí maso, dušené hovězí, hovězí na kostky | 171203 | 120 | |
+Hovězí maso dušené | hovězí, hovězí maso, dušené hovězí, hovězí na kostky | 170213 | 120 | m |
+Hovězí maso dušené libové | libové hovězí | 171203 | 120 |  |
 Hovězí maso na guláš syrové | hovězí syrové, hovězí kližka na guláš, hovězí plec syrová | 171206 | 150 | |
-Hovězí zadní dušené | hovězí zadní, roštěnka, hovězí plátek, dušený hovězí plátek | 170628 | 120 | |
+Hovězí zadní dušené | hovězí zadní, hovězí plátek, dušený hovězí plátek | 170628 | 120 |  |
 Hovězí zadní syrové | hovězí zadní syrová, hovězí kýta syrová | 171757 | 150 | |
-Hovězí pečeně libová | hovězí pečeně, roastbeef, rostbíf, rozbif | 170633 | 120 | |
-Hovězí hrudí vařené libové | hovězí hrudí, vařené hovězí, hovězí maso vařené, hovězí maso z polévky | 170210 | 120 | |
+Hovězí pečeně | hovězí pečeně, roastbeef, rostbíf, rozbif | 169524 | 120 |  |
+Hovězí hrudí vařené | hovězí hrudí, vařené hovězí, hovězí maso vařené, hovězí maso z polévky | 170611 | 120 | m |
+Hovězí hrudí vařené libové | libové vařené hovězí, libové hovězí hrudí | 170210 | 120 |  |
 Hovězí kližka vařená | kližka, hovězí kližka | 169442 | 120 | |
 Hovězí kližka syrová | kližka syrová | 169441 | 150 | |
-Hovězí svíčková pečená | hovězí steak, steak, biftek, pravá svíčková, steak ze svíčkové | 171811 | 150 | |
+Hovězí svíčková pečená | pravá svíčková, steak ze svíčkové | 171811 | 150 |  |
 Hovězí svíčková syrová | svíčková syrová, pravá svíčková syrová | 171812 | 150 | |
-Hovězí roštěná na grilu | roštěná, striploin steak, steak z roštěné | 171813 | 150 | |
-Mleté hovězí maso syrové (20 % tuku) | mleté hovězí tučné, hamburger syrový | 174036 | 120 | m |
-Mleté hovězí maso syrové (10 % tuku) | mleté hovězí, hovězí mleté maso, mleté maso | 174030 | 120 | |
+Hovězí roštěná na grilu | steak, hovězí steak, biftek, roštěná, striploin steak, steak z roštěné | 169539 | 150 | m |
+Mleté hovězí maso syrové (20 % tuku) | mleté hovězí, hovězí mleté maso, mleté hovězí tučné, hamburger syrový | 174036 | 120 | m |
+Mleté hovězí maso syrové (10 % tuku) |  | 174030 | 120 |  |
 Mleté hovězí maso syrové (5 % tuku) | libové mleté hovězí, tatarák bez oleje, tatarský biftek | 171790 | 120 | |
 Mleté hovězí maso opečené (20 % tuku) | hovězí burger, hamburger maso, hamburgerové maso | 171798 | 100 | m |
-Mleté hovězí maso opečené (10 % tuku) | restované mleté hovězí, opečené mleté maso | 171793 | 100 | |
+Mleté hovězí maso opečené (10 % tuku) | restované mleté hovězí | 171793 | 100 |  |
 Hovězí játra dušená | hovězí játra | 168626 | 120 | |
 Hovězí srdce vařené | hovězí srdce | 169448 | 120 | |
 Hovězí ledvinky vařené | ledvinky | 169450 | 120 | |
 Hovězí jazyk vařený | hovězí jazyk | 170598 | 100 | m |
 Hovězí dršťky vařené | dršťky | 174769 | 120 | |
 Hovězí v konzervě | hovězí konzerva, corned beef | 170602 | 80 | m |
-Telecí maso dušené | telecí, telecí maso, telecí na kostky | 175289 | 120 | |
-Telecí kýta pečená libová | telecí pečeně, telecí kýta | 173822 | 120 | |
+Telecí maso pečené i dušené | telecí, telecí maso, telecí pečeně, telecí na kostky | 173816 | 120 | |
+Telecí maso dušené libové | libové telecí | 175289 | 120 |  |
+Telecí kýta pečená libová | telecí kýta | 173822 | 120 |  |
 Telecí kýta syrová libová | telecí syrové, telecí řízek syrový | 175269 | 150 | |
 Telecí řízek přírodní | telecí plátek, telecí řízek nesmažený v trojobalu | 175272 | 120 | |
 
@@ -517,36 +517,37 @@ Divočák pečený | kančí maso, divočák, kanec, divoké prase | 175298 | 12
 Šunka výběrová libová | šunka od kosti plátky, dušená šunka, vepřová šunka plátky | 746952 | 50 | |
 Šunka kuřecí | kuřecí šunka, kuřecí prsní šunka | 2759004 | 50 | |
 Šunka krůtí | krůtí šunka, krůtí prsní šunka | 2759001 | 50 | |
-Uzené maso | uzené, uzená plec, uzená krkovice libová, šunka pečená | 168296 | 100 | |
+Uzené maso (krkovice, plec) | uzené, uzené maso, uzená krkovice, uzená plec | 168289 | 100 | m |
+Uzená kýta libová | libové uzené, šunka pečená | 168296 | 100 |  |
 Párek vepřový | párky, párek, vídeňské párky, párky jemné | 172964 | 100 | m |
 Párek vepřový a hovězí | frankfurtské párky, hot dog párek | 174615 | 100 | m |
 Párek krůtí | krůtí párky, drůbeží párky | 171625 | 100 | m |
 Párek kuřecí | kuřecí párky | 171624 | 100 | m |
 Klobása uzená | klobása, klobásy, uzená klobása | 174584 | 100 | m |
+Špekáček | buřt, špekáčky, buřty, vuřt | 173867 | 70 | m |
 Klobása na gril (vinná, bratwurst) | vinná klobása, bílá klobása, grilovací klobása, bratwurst | 171620 | 100 | m |
 Měkký salám | salám, gothaj, gothajský salám, junior salám, točený salám | 172013 | 50 | m |
 Trvanlivý salám | suchý salám, uherák, tvrdý salám, salám herkules, poličan, vysočina | 174603 | 30 | m |
 Mortadella | mortadela | 174573 | 40 | m |
-Slanina syrová uzená | slanina, anglická slanina, špek, bacon | 168277 | 30 | m |
+Slanina syrová uzená | slanina, anglická slanina, bacon | 168277 | 30 | m |
 Slanina opečená | opečená slanina, smažená slanina, křupavá slanina | 168322 | 20 | m |
 Játrová paštika | paštika, paštiky, játrová pomazánka | 172930 | 30 | m |
-Kuřecí paštika | paštika kuřecí játra | 172928 | 30 | m |
 Lančmít | luncheon meat, vepřová konzerva | 174571 | 60 | m |
 
 ## Ryby a mořské plody
-Losos pečený | losos, pečený losos, losos chovaný, filet z lososa | 175168 | 150 | |
+Losos pečený | losos, ryba, pečená ryba, pečený losos, losos chovaný, filet z lososa | 175168 | 150 | |
 Losos syrový | syrový losos, losos sashimi | 175167 | 150 | |
 Losos divoký pečený | divoký losos | 171998 | 150 | |
 Pstruh pečený | pstruh, pečený pstruh, grilovaný pstruh | 173718 | 150 | |
 Pstruh syrový | syrový pstruh | 173717 | 150 | |
-Kapr pečený | kapr, pečený kapr, kapr na másle bez másla | 174185 | 150 | |
+Kapr pečený | pečený kapr | 174185 | 150 |  |
 Kapr syrový | syrový kapr | 171952 | 180 | |
 Treska pečená | treska, pečená treska, rybí filé pečené | 171956 | 150 | |
 Treska syrová | syrová treska, treska obecná | 171955 | 150 | |
-Aljašská treska pečená | rybí filé, ryba, pečená ryba, filé, aljašská treska | 173726 | 150 | |
+Aljašská treska pečená | rybí filé, filé, aljašská treska | 173726 | 150 |  |
 Aljašská treska syrová | rybí filé syrové, filé syrové, mražené rybí filé | 173725 | 150 | |
-Tuňák ve vlastní šťávě | tuňák, tuňák z konzervy, tuňák ve vodě | 173709 | 80 | |
-Tuňák v oleji okapaný | tuňák v oleji, tuňák v rostlinném oleji | 173708 | 80 | |
+Tuňák ve vlastní šťávě | tuňák ve vodě | 173709 | 80 |  |
+Tuňák v oleji okapaný | tuňák, tuňák z konzervy, tuňák v oleji, tuňák v rostlinném oleji | 173708 | 80 |  |
 Tuňák čerstvý pečený | tuňákový steak, tuňák steak | 172006 | 150 | |
 Sardinky v oleji okapané | sardinky, sardinky v oleji | 175139 | 80 | |
 Sardinky v tomatě | sardinky v rajčatové omáčce | 175140 | 80 | |
@@ -639,8 +640,8 @@ Krekry sodové | saltine, sodové krekry | 172746 | 30 | |
 Slané tyčinky a preclíky | tyčinky, slané tyčinky, preclíky, precle | 167555 | 30 | |
 Bramborové lupínky | chipsy, brambůrky, čipsy, chips | 169677 | 30 | f |
 Tortillové chipsy | nachos, tortilla chips, kukuřičné chipsy | 173143 | 30 | f |
-Popcorn bez tuku | popcorn, popcorn horkovzdušný | 170246 | 20 | |
-Popcorn na oleji | popcorn solený, popcorn z hrnce, popcorn v kině | 170247 | 30 | |
+Popcorn bez tuku | popcorn horkovzdušný | 170246 | 20 |  |
+Popcorn na oleji | popcorn, popcorn solený, popcorn z hrnce, popcorn v kině | 170247 | 30 |  |
 Rýžové chlebíčky | burizonové chlebíčky, rýžový chlebíček, pufované chlebíčky, racio | 167966 | 15 | |
 
 ## Nápoje
@@ -651,7 +652,7 @@ Espresso | presso, ristretto | 171891 | 30 | |
 Čaj zelený | zelený čaj | 171917 | 250 | |
 Čaj bylinkový | bylinkový čaj, bylinný čaj, ovocný čaj, mátový čaj | 173232 | 250 | |
 Čaj heřmánkový | heřmánek, heřmánkový čaj | 174156 | 250 | |
-Kakao s mlékem | horké kakao, kakao nápoj, horká čokoláda | 171277 | 250 | |
+Kakao s mlékem | horké kakao, kakao nápoj | 171277 | 250 |  |
 Pomerančový džus | džus, džus pomerančový, pomerančová šťáva | 169100 | 250 | |
 Pomerančová šťáva čerstvá | fresh, čerstvý pomerančový džus | 169098 | 200 | |
 Jablečný džus | jablečná šťáva, mošt, jablečný mošt, džus jablečný | 173933 | 250 | |
@@ -672,7 +673,6 @@ Sójový nápoj neslazený | sójové mléko, sójový nápoj | 175215 | 250 | |
 Mandlový nápoj neslazený | mandlové mléko, mandlový nápoj | 174832 | 250 | |
 Rýžový nápoj | rýžové mléko | 171942 | 250 | |
 Pivo světlé | pivo, ležák, dvanáctka | 168746 | 500 | a | alkohol
-Pivo silnější | pivo silné, speciál | 171906 | 500 | a | alkohol
 Víno červené | víno, červené víno | 173190 | 150 | a | alkohol
 Víno bílé | bílé víno, prosecco suché, sekt suchý | 174837 | 150 | a | alkohol
 Víno růžové | růžové víno | 171908 | 150 | a | alkohol
@@ -712,20 +712,20 @@ Kmín | kmín celý, drcený kmín | 170918 | 2 | | koření
 Skořice mletá | skořice | 171320 | 2 | | koření
 Kari koření | kari, curry | 170924 | 3 | | koření
 Majoránka sušená | majoránka | 170928 | 1 | | koření
-Sůl | jedlá sůl, kuchyňská sůl | 173468 | 2 | |
+Sůl | soli, solí, jedlá sůl, kuchyňská sůl | 173468 | 2 | |
 
 ## Polévky a hotová jídla
-Vývar hovězí | hovězí vývar, bujón, čirá polévka, vývar | 172883 | 300 | |
-Vývar kuřecí | kuřecí vývar, slepičí vývar, silný vývar | 172884 | 300 | |
+Vývar hovězí odtučněný | odtučněný vývar | 172883 | 300 |  |
+Vývar kuřecí | kuřecí vývar, vývar, čirá polévka, bujón, slepičí vývar, silný vývar | 172884 | 300 |  |
 Zeleninový vývar | vývar zeleninový | 171583 | 300 | |
-Bujón z kostky | bujón v kostce, polévka z kostky | 172923 | 300 | | málo energie
-Kuřecí polévka s nudlemi | nudlová polévka, slepičí polévka, polévka s nudlemi, polévka | 172909 | 300 | |
+Bujón z kostky | bujón v kostce, masox | 172923 | 300 | | málo energie
+Kuřecí polévka s nudlemi z konzervy | nudlová polévka z konzervy | 172909 | 300 |  |
 Minestrone | italská zeleninová polévka | 172913 | 300 | |
 Rajská polévka z konzervy | rajská polévka ze sáčku | 171176 | 300 | |
-Pizza se sýrem | pizza, pizza margherita, margarita | 173292 | 300 | |
-Pizza salámová | pizza se salámem, pizza pepperoni | 173295 | 300 | m |
+Pizza se sýrem | pizza margherita, margarita | 173292 | 300 |  |
+Pizza salámová | pizza, pizza se salámem, pizza pepperoni | 173295 | 300 | m |
 Hamburger s houskou | hamburger, burger | 170694 | 110 | |
 Cheeseburger | hamburger se sýrem, čízburger | 170691 | 120 | |
-Lasagne se sýrem | lasagne, lasaně | 173333 | 300 | |
+Lasagne s masem | lasagne, lasaně | 169850 | 300 | |
 Smažená rýže bez masa | smažená rýže, čínská rýže | 167668 | 250 | |
 Gratinované brambory | zapékané brambory, francouzské brambory bez uzeniny | 170442 | 250 | |

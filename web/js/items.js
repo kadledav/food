@@ -238,7 +238,7 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
         const text = search.value.trim();
         fill(found,
           offers(text).map((item) => h('li', {}, h('button', { type: 'button', class: 'offer', onclick: () => pick(item) },
-            h('strong', {}, item.name), h('small', {}, item.about ?? `${measure(item)}, ${kcal(item.kcal)}, ${mostFat(item)} tuku`)))));
+            h('strong', {}, item.name), h('small', {}, item.about)))));
       };
       search.addEventListener('input', show);
       show();

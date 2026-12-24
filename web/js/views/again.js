@@ -64,8 +64,8 @@ export function againRow(meal, date, done = () => {}, { more = null, address = i
 
 /** Single foods for the typed text, which nobody has to have eaten before. */
 const singleFoods = (foods, date) => h('section', {}, h('h2', {}, 'Jednotlivé potraviny'),
-  h('ul', { class: 'again-list' }, foods.map(({ name, about: words }) => h('li', {},
-    h('a', { class: 'again', href: `#/novy/${date}/${encodeURIComponent(name)}` }, h('span', {}, h('strong', {}, name), h('small', {}, words)))))));
+  h('ul', { class: 'again-list' }, foods.map(({ from, name, about: words }) => h('li', {},
+    h('a', { class: 'again', href: `#/novy/${date}/${from}/${encodeURIComponent(name)}` }, h('span', {}, h('strong', {}, name), h('small', {}, words)))))));
 
 export async function again({ date, signal }) {
   let offline = false;
@@ -76,7 +76,7 @@ export async function again({ date, signal }) {
     const text = search.value.trim();
     const all = likely(now().time);
     const found = all.filter(({ title }) => matches(title, text));
-    const foods = text ? offers(text).filter((food) => food.about) : [];
+    const foods = text ? offers(text) : [];
     const shape = JSON.stringify([found, foods, offline, fatLimits()]);
     if (shape === drawn) return;
     drawn = shape;

@@ -29,16 +29,19 @@ const written = (many) => until(async () => {
 const FIRST = {
   rohlík: 'Rohlík', rohlik: 'Rohlík', rohlíky: 'Rohlík', rohlíku: 'Rohlík', houska: 'Kaiserka', bageta: 'Bageta světlá', chleba: 'Chléb pšenično-žitný (kmínový)',
   chléb: 'Chléb pšenično-žitný (kmínový)', toust: 'Toustový chléb světlý', mléko: 'Mléko polotučné (1,5 %)', mleko: 'Mléko polotučné (1,5 %)', 'mléko plnotučné': 'Mléko plnotučné (3,3 %)',
-  jogurt: 'Jogurt bílý (3,3 %)', 'řecký jogurt': 'Jogurt řecký 5 %', kefír: 'Kefír nízkotučný (1 %)', smetana: 'Smetana na vaření 12 %', 'zakysaná smetana': 'Zakysaná smetana 15 %',
-  tvaroh: 'Tvaroh měkký odtučněný', 'tvaroh polotučný': 'Tvaroh polotučný', sýr: 'Eidam 45 % (tučný)', eidam: 'Eidam 45 % (tučný)', cottage: 'Cottage sýr', vejce: 'Vejce vařené',
+  jogurt: 'Jogurt bílý (3,3 %)', 'řecký jogurt': 'Jogurt řecký 5 %', kefír: 'Kefír nízkotučný (1 %)', smetana: 'Smetana ke šlehání 31 %', 'zakysaná smetana': 'Zakysaná smetana 15 %',
+  tvaroh: 'Tvaroh polotučný', 'tvaroh polotučný': 'Tvaroh polotučný', sýr: 'Eidam 45 % (tučný)', eidam: 'Eidam 45 % (tučný)', cottage: 'Cottage sýr', vejce: 'Vejce vařené',
   vajíčka: 'Vejce vařené', vajec: 'Vejce vařené', máslo: 'Máslo', másla: 'Máslo', olej: 'Olej slunečnicový', kuře: 'Kuře pečené s kůží', 'kuřecí prsa': 'Kuřecí prsa pečená bez kůže',
-  'kuřecí stehno': 'Kuřecí stehno pečené s kůží', 'mleté hovězí': 'Mleté hovězí maso syrové (10 % tuku)', hovězí: 'Hovězí maso dušené', vepřové: 'Vepřová pečeně', šunka: 'Šunka vepřová', šunky: 'Šunka vepřová',
-  párky: 'Párek vepřový', salám: 'Měkký salám', losos: 'Losos pečený', tuňák: 'Tuňák ve vlastní šťávě', brambory: 'Brambory vařené', brambor: 'Brambory vařené', 'bramborová kaše': 'Bramborová kaše s mlékem a máslem',
+  'kuřecí stehno': 'Kuřecí stehno pečené s kůží', 'mleté hovězí': 'Mleté hovězí maso syrové (20 % tuku)', 'mleté maso': 'Mleté maso míchané syrové', uzené: 'Uzené maso (krkovice, plec)', steak: 'Hovězí roštěná na grilu', ryba: 'Losos pečený', kapr: 'Smažený kapr', popcorn: 'Popcorn na oleji', špekáček: 'Špekáček', buřt: 'Špekáček', 'uzená makrela': 'Makrela uzená', 'bramborový salát': 'Bramborový salát s majonézou', tatarka: 'Tatarská omáčka', hovězí: 'Hovězí maso dušené', vepřové: 'Vepřová pečeně', šunka: 'Šunka vepřová', šunky: 'Šunka vepřová',
+  párky: 'Párek vepřový', salám: 'Měkký salám', losos: 'Losos pečený', tuňák: 'Tuňák v oleji okapaný', brambory: 'Brambory vařené', brambor: 'Brambory vařené', 'bramborová kaše': 'Bramborová kaše s mlékem a máslem',
   hranolky: 'Hranolky smažené', rýže: 'Rýže vařená', rýži: 'Rýže vařená', 'rýže vařená': 'Rýže vařená', těstoviny: 'Těstoviny vařené', špagety: 'Těstoviny vařené', knedlík: 'Houskový knedlík', knedlíky: 'Houskový knedlík',
-  rajče: 'Rajče', rajčata: 'Rajče', okurka: 'Okurka salátová', okurek: 'Okurka salátová', paprika: 'Paprika červená', mrkev: 'Mrkev', cibule: 'Cibule', česnek: 'Česnek', zelí: 'Zelí bílé', brokolice: 'Brokolice vařená', špenát: 'Špenát listový',
+  rajče: 'Rajče', rajčata: 'Rajče', okurka: 'Okurka salátová', okurek: 'Okurka salátová', paprika: 'Paprika červená', mrkev: 'Mrkev', cibule: 'Cibule', česnek: 'Česnek', zelí: 'Zelí bílé', brokolice: 'Brokolice vařená', špenát: 'Dušený špenát s česnekem',
   jablko: 'Jablko', jablka: 'Jablko', jablek: 'Jablko', banán: 'Banán', banány: 'Banán', hruška: 'Hruška', pomeranč: 'Pomeranč', jahody: 'Jahody', čočka: 'Čočka vařená', fazole: 'Fazole červené vařené', cizrna: 'Cizrna vařená',
-  'ovesné vločky': 'Ovesné vločky', müsli: 'Müsli sypané', ořechy: 'Vlašské ořechy', mandle: 'Mandle', cukr: 'Cukr krystal', med: 'Med', mouka: 'Hladká mouka', čokoláda: 'Mléčná čokoláda',
+  'ovesné vločky': 'Ovesné vločky', müsli: 'Müsli zapékané', ořechy: 'Vlašské ořechy', mandle: 'Mandle', cukr: 'Cukr krystal', med: 'Med', mouka: 'Hladká mouka', čokoláda: 'Mléčná čokoláda',
   káva: 'Káva černá', čaj: 'Čaj černý', pivo: 'Pivo světlé', víno: 'Víno červené', voda: 'Voda', džus: 'Pomerančový džus', řízek: 'Vepřový řízek smažený v trojobalu', řízky: 'Vepřový řízek smažený v trojobalu', guláš: 'Hovězí guláš', palačinky: 'Palačinky bez náplně',
+  // Not as they stand in the list.
+  mrkve: 'Mrkev', mrkví: 'Mrkev', hovězího: 'Hovězí maso dušené', kuřecí: 'Kuřecí stehno pečené s kůží', mletého: 'Mleté maso míchané syrové', 'kuřecího masa': 'Kuřecí stehno pečené s kůží', 'rybího filé': 'Aljašská treska pečená', soli: 'Sůl', mléka: 'Mléko polotučné (1,5 %)', mlékem: 'Mléko polotučné (1,5 %)',
+  ořechů: 'Vlašské ořechy', kávy: 'Káva černá', vody: 'Voda', polévky: 'Bramboračka', sýrem: 'Eidam 45 % (tučný)', okurky: 'Okurka salátová',
 };
 
 await test(`${Object.keys(FIRST).length} ordinary words find the ordinary thing first`, async () => {
@@ -93,7 +96,7 @@ await test('own foods come first and win over a basic one of the same name', asy
   await search.fill('pečivo');
   assert.match((await hits())[0].join(' '), /^Rohlík vlastní potravina/, 'also when another name of the basic one was typed');
   await search.fill('tvaroh');
-  assert.deepEqual((await names()).slice(0, 2), ['Domácí tvaroh', 'Tvaroh měkký odtučněný']);
+  assert.deepEqual((await names()).slice(0, 2), ['Domácí tvaroh', 'Tvaroh polotučný']);
 });
 
 await test('what was eaten is offered once, as much as the last time', async () => {
@@ -121,6 +124,39 @@ await test('"Znovu" finds it too and begins a meal with it, once', async () => {
   await save();
   const [entry] = await written(1);
   assert.deepEqual([entry.title, entry.items[0].grams, entry.items[0].kcal], ['Avokádo', 100, 160]);
+});
+
+const eat = (title, items) => api('POST', '/entries', { key: newKey(), date: day(), time: '08:00', meal: 'breakfast', title, flags: [], items });
+const single = (name) => page.locator('section', { hasText: 'Jednotlivé potraviny' }).last().getByRole('link', { name });
+
+await test('"Znovu" still finds a basic food that was a part of a meal', async () => {
+  await eat('Snídaně', [item('Rohlík', 86, 234, 9.3, 42.7, 2.1, 2.1, 1.9), item('Máslo', 10, 72, 0.1, 0, 8.1, 8.1, 0)]);
+  await goAnew('/znovu');
+  await page.locator('#again-search').fill('rohlík');
+  await single(/^Rohlík 86 g/).waitFor();
+});
+
+await test('"Znovu" puts in the one that was tapped, not another of the same name', async () => {
+  await eat('Svačina', [item('Rohlík', 43, 180, 4, 21, 9, 9, 1), item('Čaj', 200, 2, 0, 0, 0, 0, 0)]);
+  for (const [words, fat] of [[/^Rohlík základní potravina/, 1], [/^Rohlík 43 g/, 9]]) {
+    const before = (await entries()).length;
+    await goAnew('/znovu');
+    await page.locator('#again-search').fill('rohlík');
+    await single(words).click();
+    await page.locator('.items-edit > li').waitFor();
+    await save();
+    const all = await written(before + 1);
+    assert.equal(all.find(({ title }) => title === 'Rohlík' ).items[0].fat, fat);
+    await api('DELETE', `/entries/${all.find(({ title }) => title === 'Rohlík').id}`);
+  }
+});
+
+await test('water written by hand is not from USDA', async () => {
+  await eat('Pití', [item('Voda', 250, 0, 0, 0, 0, 0, 0)]);
+  const [entry] = await written(1);
+  await go(`/zaznam/${day()}/${entry.id}`);
+  await reads(/Voda \| 250 g/);
+  assert.doesNotMatch(await text(), /USDA/);
 });
 
 await test('a recipe takes them as well', async () => {

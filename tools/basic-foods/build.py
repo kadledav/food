@@ -4,7 +4,8 @@
     python3 -I tools/basic-foods/build.py SR_LEGACY.zip FOUNDATION.zip
 
 `foods.txt` says which row a food is, `recipes.txt` what is counted from more
-rows. No value is written by hand. The result are `list.tsv` with everything
+rows, `plain-words.txt` which words may not lead to the leanest food of its
+kind. No value is written by hand. The result are `list.tsv` with everything
 about each food, for people and tests, and the short list of the pages. Which
 files to download and from where: docs/zakladni-potraviny.md.
 """
@@ -154,6 +155,20 @@ def food(name, others, grams, flags, values, **about):
     return {"name": name, "others": ", ".join(others), "grams": grams, **rounded, "flags": " ".join(known), **about}
 
 
+def of_plain_word(foods, word, name, leaner):
+    """What is wrong when `word` does not lead to `name`, or that has no more fat than the `leaner` ones; else None."""
+    having = [one["name"] for one in foods if word in (other.casefold() for other in [one["name"], *one["others"].split(", ")])]
+    if having != [name]:
+        return f"{word}: leads to {having or 'nothing'} instead of {name}"
+    fat = {one["name"]: one["fat"] for one in foods}
+    for other in leaner.split(";"):
+        if other.strip() not in fat:
+            return f"{word}: there is no {other.strip()}"
+        if fat[name] <= fat[other.strip()]:
+            return f"{word}: {name} has no more fat than {other.strip()}"
+    return None
+
+
 def basic_foods(rows):
     problems = []
     found = []
@@ -189,6 +204,7 @@ def basic_foods(rows):
         if key in names:
             problems.append(f"{one['name']}: twice")
         names[key] = one
+    problems += [problem for parts in lines("plain-words.txt", 3) if (problem := of_plain_word(found, *parts))]
     if problems:
         raise Wrong("\n".join(problems))
     return found

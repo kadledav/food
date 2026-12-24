@@ -19,6 +19,7 @@ Research Service. FoodData Central, 2019. fdc.nal.usda.gov.
 | --- | --- |
 | `foods.txt` | český název, další názvy, číslo řádku v USDA (FDC id), obvyklá porce, příznaky, případně proč kontrola energie neplatí |
 | `recipes.txt` | potraviny a jídla, které USDA nemá: z kterých řádků a kolik gramů se počítají a kolik to celé váží hotové |
+| `plain-words.txt` | obyčejná slova, která nesmějí vést k nejlibovější potravině svého druhu |
 | `list.tsv` | výsledek se vším: hodnoty, i nasycené tuky, řádek USDA, zdroj a licence u každé potraviny |
 
 Skript z nich a ze souborů USDA udělá `list.tsv` a `web/js/basic-foods-list.js`. Ten je
@@ -29,7 +30,9 @@ v aplikaci a rukou se nemění.
 - **Sacharidy jsou bez vlákniny**, jako na zdejších obalech. USDA je uvádí i s ní, skript ji odečítá.
 - **Energie** je z USDA. Když nesedí na 15 % s výpočtem (bílkoviny a sacharidy 4, tuky 9, vláknina 2, alkohol 7 kcal na gram) a rozdíl je přes 5 kcal, musí mít řádek důvod: alkohol, kyselina, koření, energie vlákniny.
 - **Odhad**: jídla z `recipes.txt` (guláš, knedlík, český chléb, polotučný tvaroh) jsou jen spočítaná a aplikace to u nich píše. Každý vaří jinak, proto má tuk i horní odhad o čtvrtinu vyšší; pouhé směsi (mléko 1,5 %) ho nemají.
-- **Co se u nás liší, je vynechané**: tlačenka, jitrnice, tavený sýr, eidam 30 %, žervé, uzený losos, nealkoholické pivo, ovesný nápoj. Lepší je hodnota z obalu.
+- **Obyčejné slovo nevede k nejlibovější potravině.** Kdo napíše „tvaroh“, „mleté maso“, „uzené“ nebo „ryba“, nesmí dostat tu s nejmenším tukem, jinak by o tuku navíc nevěděl. Když není jisté, co se u nás pod slovem myslí, vede k té obvyklé tučnější, nebo k žádné. Libová má v názvu „libové“, „light“ nebo „bez kůže“. Slova hlídá `plain-words.txt`: skript skončí chybou, když slovo vede jinam nebo k potravině, která nemá víc tuku než libovější vedle ní. U druhů, které se tukem liší o desetiny gramu (šunka, zelenina, treska), se nehlídá nic.
+- **Co se u nás liší, je vynechané**: tlačenka, jitrnice, tavený sýr, eidam 30 %, žervé, pomazánkové máslo, brynza, tvarůžky, uzený losos, kuřecí paštika, treska v majonéze, zavináč, škvarky (USDA má jen vepřové kůže), langoš, nealkoholické a silné pivo, ovesný nápoj, sladkokyselé okurky. Lepší je hodnota z obalu.
+- Nejbližší, ne stejné: špekáček je klobáska knackwurst, koleno je pečená přední noha s kůží. Uzená makrela je odhad ze syrové, která uzením ztratí vodu.
 - Uzeniny a pečivo jsou americké výrobky nejbližší těm našim. U konkrétního výrobku je přesnější čárový kód.
 - Do jídla se hodnoty zapíšou jako u jiných položek. Změna seznamu proto nic zapsaného nezmění. Databáze zdroj neukládá: stránka ho pozná podle názvu a hodnot, a když je člověk přepíše, zdroj u nich nestojí.
 
