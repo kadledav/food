@@ -21,7 +21,7 @@ Zkratka se neumí přihlásit heslem, místo něj má osobní klíč.
 1. Otevři v iPhonu svůj deník a v něm Nastavení, Rychlý zápis z iPhonu.
 2. Vytvoř klíč, pojmenuj ho třeba „Telefon“ a zkopíruj ho. **Podruhé ho neuvidíš.**
    Když se ztratí, zruš ho a vytvoř nový.
-3. Poznamenej si adresu deníku, jak ji vidíš v prohlížeči, bez lomítka na konci:
+3. Adresu deníku zkopíruješ tamtéž z kroku 1 v návodu. Je bez lomítka na konci:
    `https://food.example.com`
 
 Klíčem jde jen zapsat jídlo a váhu, zeptat se a zjistit, kolik dnes zbývá. Deník s ním

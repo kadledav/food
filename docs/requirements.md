@@ -109,7 +109,7 @@ Hrnec se uvaří jednou a jí se několikrát. Každý talíř z něj nemá být
 
 Web na iPhonu neumí přijmout fotku ze Sdílet ani přečíst Zdraví, Zkratky ano.
 
-- K1 V nastavení si každý vytvoří osobní klíč pro Zkratky v iPhonu. Ukáže se jednou, uložený je jen otisk. Klíčů je nejvýš 5, u každého je název a kdy byl naposledy použitý, zrušit jde jedním klepnutím.
+- K1 V nastavení si každý vytvoří osobní klíč pro Zkratky v iPhonu. Ukáže se jednou, uložený je jen otisk. Klíčů je nejvýš 5, u každého je název a kdy byl naposledy použitý, zrušit jde kdykoli, aplikace se jen zeptá.
 - K2 Klíč umí jen zapsat jídlo, položit dotaz, zapsat váhu a přečíst jednu větu o dnešku. Nic jiného s ním nejde přečíst, změnit ani smazat. Ani odmítnutí neřekne nic, co už v deníku je: uloženou váhu ani jídla jiných dnů.
 - K3 Změna i reset hesla a zablokování účtu klíče zruší.
 - K4 Fotka nebo text ze Zkratky projde stejnou cestou, limity a rozborem jako z aplikace (Z4, Z8, N4) a v deníku se nijak neliší.
