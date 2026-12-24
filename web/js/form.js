@@ -2,7 +2,7 @@
 
 import { ApiError, LoginNeeded } from './api.js';
 import { h } from './dom.js';
-import { parsed, typed } from './format.js';
+import { parsed, plural, typed } from './format.js';
 
 /** A labelled field; `hint` stands under it. */
 export function field(label, input, hint) {
@@ -13,6 +13,10 @@ export function field(label, input, hint) {
     input,
     hint && h('p', { class: 'hint' }, hint));
 }
+
+/** What to say about a text that the server would not take, else null. A field must never cut it: what is missing at the end is not seen. */
+export const tooLong = (text, longest) => (text.length > longest
+  ? `Text je moc dlouhý, o\u00a0${plural(text.length - longest, 'znak', 'znaky', 'znaků')}. Zkrať ho.` : null);
 
 const MOVES = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
 /**

@@ -7,6 +7,7 @@ import { isOfShop } from './barcode.js';
 import { chooseCode } from './choosing.js';
 import { cancel, confirmed, fill, h, notice, onLeaving, sheet } from './dom.js';
 import { momentOf, now, onDay } from './format.js';
+import { hasPhotos } from './batch.js';
 import { reduced } from './picture.js';
 import { dropDraft, keepDraft, leftDraft, send } from './queue.js';
 import { startScan } from './scans.js';
@@ -48,9 +49,12 @@ const WORDS = {
 };
 
 /** Opens the camera or the gallery; resolves to a file, or never. */
-export function pickPhoto({ camera }) {
+export const pickPhoto = async ({ camera }) => (await pickPhotos({ camera }))[0];
+
+/** The same for one or more files; with `many` the gallery lets the person choose more. */
+export function pickPhotos({ camera, many = false }) {
   return new Promise((resolve) => {
-    const input = h('input', { type: 'file', id: 'picked-photo', accept: 'image/*', capture: camera && 'environment', hidden: true });
+    const input = h('input', { type: 'file', id: 'picked-photo', accept: 'image/*', capture: camera && 'environment', multiple: many, hidden: true });
     // In the page, Safari could otherwise forget it while the camera is open.
     document.getElementById('picked-photo')?.remove();
     // What is under an open sheet cannot be used.
@@ -59,7 +63,7 @@ export function pickPhoto({ camera }) {
     input.addEventListener('cancel', () => input.remove());
     input.addEventListener('change', () => {
       input.remove();
-      if (input.files[0]) resolve(input.files[0]);
+      if (input.files[0]) resolve([...input.files]);
     });
     input.click();
   });
@@ -79,7 +83,8 @@ export const captureText = ({ kind, date }) => capture({ kind, way: 'text', mome
 
 /**
  * What was filled in, but the page went away before it was handed over. For a
- * meal written by hand resolves to {kind: 'hand', date}, it has its own screen.
+ * meal written by hand resolves to {kind: 'hand', date}, it has its own screen,
+ * and so have more photos at once: {kind: 'photos'}.
  * `analyses`: is there a model for the other ones?
  */
 export async function finishDraft(analyses) {
@@ -87,7 +92,10 @@ export async function finishDraft(analyses) {
   // What was thrown away just now is still being cleared away.
   await last;
   const draft = await leftDraft('meal', 'question') ?? await leftDraft('hand');
-  if (!draft || document.querySelector('dialog[open]')) return null;
+  const isMany = !draft && analyses && await hasPhotos();
+  if (document.querySelector('dialog[open]')) return null;
+  if (isMany) return { kind: 'photos' };
+  if (!draft) return null;
   if (draft.kind === 'hand') return { kind: 'hand', date: draft.content.when.date };
   if (!analyses) return null;
   return resume(draft);
@@ -134,12 +142,13 @@ async function writePhoto(file) {
   }
   // Until it is known what is on it, it is kept as if the form was open.
   const draft = await keepDraft({ kind: 'meal', note: '', moment, taken: null, ...pictures });
-  const { subject } = productsOf(await looking);
+  const { subject, codes } = productsOf(await looking);
   if (subject) {
     const { key } = await startScan({ barcode: subject, moment, from: 'meal', note: '' }, draft);
     return { kind: 'scan', key };
   }
-  const { key, safe } = await send({ kind: 'meal', note: '', moment }, draft);
+  // A small code may be all that there is to say about it, but only the person knows.
+  const { key, safe } = await send({ kind: 'meal', note: '', moment, codes }, draft);
   if (!safe) notice(WORDS.meal.unsafe);
   return { kind: 'meal', key, date: moment.date };
 }
@@ -328,8 +337,8 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
       offer,
       product,
       error,
-      h('div', { class: 'actions' }, submit),
-      cancel(leave));
+      // Next to it, not under it: the button must not move away from the place that the product leaves for it.
+      h('div', { class: 'actions' }, cancel(leave), submit));
     return element;
   }, {
     mayLeave: async () => {

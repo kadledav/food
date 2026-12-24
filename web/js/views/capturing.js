@@ -2,7 +2,8 @@
 // question. The other ways are behind "Jinak".
 
 import { dayAddress, shownDay } from '../address.js';
-import { capturePhoto, captureText, finishDraft, pickPhoto } from '../capture.js';
+import { capturePhoto, captureText, finishDraft, pickPhoto, pickPhotos } from '../capture.js';
+import { addPhotos } from '../batch.js';
 import { h, icon, sheet } from '../dom.js';
 import { now } from '../format.js';
 import { likely } from '../repertoire.js';
@@ -18,6 +19,7 @@ function follow(taken) {
   if (taken?.kind === 'question') location.hash = `#/dotaz/${taken.key}`;
   else if (taken?.kind === 'scan') location.hash = `#/kod/${taken.key}`;
   else if (taken?.kind === 'hand') location.hash = `#/novy/${taken.date}`;
+  else if (taken?.kind === 'photos') location.hash = '#/fotky';
   // The day where it was written, so that it does not seem to be lost.
   else if (taken && taken.date !== shownDay()) location.hash = dayAddress(taken.date);
   // A new meal is the first one of the list.
@@ -43,7 +45,13 @@ export async function photographInstead(date, done) {
 export function capturing(date, analyses) {
   const photo = (kind, camera) => () => {
     // The picker may never answer, so the button must not wait for it.
-    pickPhoto({ camera }).then((file) => {
+    pickPhotos({ camera, many: kind === 'meal' && !camera }).then((files) => {
+      const [file] = files;
+      if (files.length > 1) {
+        addPhotos(files, date);
+        follow({ kind: 'photos' });
+        return;
+      }
       const taken = capturePhoto(file, { kind, date, camera }).then(follow);
       if (kind === 'meal' && camera) busyWith(taken);
     });

@@ -142,7 +142,7 @@ await test('draft of a question survives a reload; discarding', async () => {
   await settled();
   await page.reload();
   await button('Zjistit').waitFor();
-  await button('Zahodit').click();
+  await button('Zrušit').click();
   await page.getByText('Dotaz se neodešle').waitFor();
   await dialogButton('Zahodit').click();
   await settled();

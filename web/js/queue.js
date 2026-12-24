@@ -15,7 +15,7 @@
 // {date, kg, sure, known, own}, `food` {barcode, title, stored, former,
 // content, typed}: the values of a product from its package, `table` {barcode,
 // small, large, answer}: a photo of them, `recipe` {note, small, large, answer,
-// typed, saving}: its text or photo, `takeback` {what, entry}: the job that
+// typed, saving}: its text or photo, `photo` (only a draft, see `batch`), `takeback` {what, entry}: the job that
 // is taken back, and its entry when it is known. `state` is `draft` (not confirmed by the
 // person yet, so something may still be missing), `waiting`, `sending`,
 // `refused` (the server will not take it as it is) or `answered` (a scan, a
@@ -228,6 +228,12 @@ export async function leftDraft(...kinds) {
   return mine('draft').find(({ kind }) => kinds.includes(kind)) ?? null;
 }
 
+/** All of one kind. */
+export async function leftDrafts(kind) {
+  await loaded;
+  return mine('draft').filter((job) => job.kind === kind);
+}
+
 export const dropDraft = (draft) => drop(draft.key);
 
 /** For a logout: what was not confirmed does not wait for the next login. */
@@ -293,6 +299,14 @@ export async function takeBack(entry, what) {
 export async function deleteEntry(entry, what) {
   const { safe } = await send({ kind: 'takeback', what, entry, until: Date.now() + HOLD_MS });
   return safe;
+}
+
+/** Something else was written instead of the meal of the job `key`, `id` is of its entry when the server has it. */
+export async function replaceMeal({ key, id, title, moment }) {
+  if (id !== null) await deleteEntry({ id, revision: null }, { kind: 'meal', title, moment });
+  else if (jobs.has(key)) await discard(key);
+  // It has got there meanwhile, and only its key is known.
+  else await send({ key, kind: 'takeback', what: { kind: 'meal', title, moment, tried: true }, entry: null });
 }
 
 /** Resolves to false when it is too late. */

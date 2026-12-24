@@ -92,6 +92,8 @@ Druhý cíl vedle tuku, zapíná se záměrem „zhubnout“. Tuk zůstává na 
 - M6 Připomínka: nejvýš jedna denně, vypnutá, dokud ji člověk nezapne, jen u ikony na ploše.
 - M7 Čárový kód ve stejném foťáku, hodnoty z Open Food Facts nebo z vlastních potravin.
 - M8 Volitelně nasycené tuky, cukry a sůl.
+- M9 Obvyklé jídlo na dnešku: co bylo v tuhle denní dobu aspoň 4krát za 30 dní, stojí pod dnešními jídly jako jeden řádek a zapíše se jedním klepnutím, s pruhem „Vrátit“. Jen dokud k tomu jídlu dnes nic není, nikdy spolu s „Co si dát“, nikdy samo a ne to, po čem bývají potíže. Jídlo s něčím neznámým nebo s tukem nad to, co zbývá, ukáže tuk a stupeň a nejdřív se otevře, podle stejného pravidla jako recepty v „Znovu“ (R5). Funguje i bez signálu, stupeň pak přijde se signálem.
+- M10 Víc fotek najednou: z galerie jde vybrat 2 až 10 fotek a zapsat je jedním tlačítkem. Každá má den, čas a druh jídla podle svých údajů, které jdou změnit. Fotky do 20 minut od první se nabídnou jako jedno jídlo se společným časem, dají se rozdělit a zase spojit; každá se rozebere a počítá zvlášť, proto jde fotka téhož talíře vynechat. Na den se u fotek bez času (snímky obrazovky) zeptá jednou pro všechny. Kolik rozborů dnes zbývá a které fotky zůstanou bez hodnot, se řekne před odesláním. Fotky se zmenšují po jedné a odcházejí po jedné frontou (Z4): zavřená aplikace, výpadek ani dvojí klepnutí nic neztratí ani nezdvojí, a co se nestihlo připravit, se řekne.
 
 ## Recepty (R)
 

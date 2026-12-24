@@ -12,6 +12,7 @@ const { page, network, test, end, api, addEntry, addPhotoEntry, analysed, settle
 const entry = (id) => api('GET', `/entries/${id}`);
 const analysedAll = ({ id }) => analysed(id);
 const write = async (sentence) => {
+  if ((await button('Opravit větou').count()) === 0) await button(/^Opravit( znovu)?$/).first().click();
   await page.getByLabel('Napiš, co je jinak').fill(sentence);
   await button('Opravit větou').click();
 };
@@ -39,6 +40,7 @@ await test('values change and one tap takes it back', async () => {
 await test('a failure keeps the values and offers the same sentence', async () => {
   await write('odmitni to');
   await reads(/Podle téhle věty to opravit nešlo/);
+  await button('Opravit', { exact: true }).click();
   assert.equal(await page.getByLabel('Napiš, co je jinak').inputValue(), 'odmitni to');
   assert.equal((await entry(one.id)).totals.kcal, 435);
   assert.equal(await button('Zkusit přesněji').count(), 0);
@@ -95,7 +97,7 @@ await test('cancelled while it waits, nothing is sent', async () => {
   await write('bylo to na másle');
   await page.getByText('Čeká na signál').waitFor();
   await button('Zrušit opravu').click();
-  await button('Opravit větou').waitFor();
+  await button('Opravit', { exact: true }).waitFor();
   network.down = false;
   await sleep(4500);
   assert.equal((await analysedAll(one)).items.length, 2);
@@ -117,6 +119,7 @@ await test('the meal changed meanwhile, so the sentence is asked again', async (
   });
   network.down = false;
   await page.getByText('Jídlo se mezitím změnilo').waitFor({ timeout: 40000 });
+  await button('Opravit znovu').click();
   assert.equal(await page.getByLabel('Napiš, co je jinak').inputValue(), 'jen půl');
   assert.equal((await analysedAll(one)).totals.kcal, 435);
   await button('Opravit větou').click();

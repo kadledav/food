@@ -73,7 +73,7 @@ await test('lost answers: eaten, read and saved only once', async () => {
   assert.deepEqual((await meals()).map(({ title }) => title).sort(), ['Jiný název', 'Čočka']);
 });
 
-await test('what was unknown is filled in, and the weight of the pot is asked for anew', async () => {
+await test('what was unknown is filled in, and it was in the pot when it was weighed', async () => {
   await api('POST', '/foods', { name: 'Chilli pasta', per_100: { kcal: 200, protein: 1, carbs: 10, fat: 15, fat_high: 15, fiber: 1 }, flags: ['spicy'], codes: [] });
   const { id } = await cook({ unknown: ['chilli pasta', 'houby'], cooked_grams: 1500 });
   await go(`/moje/${id}`);
@@ -83,11 +83,11 @@ await test('what was unknown is filled in, and the weight of the pot is asked fo
   await last.getByLabel('Tuky (g)').fill('0');
   await button('Doplnit „chilli pasta“').click();
   await page.locator('.offer').first().click();
-  assert.equal(await page.getByLabel('Hotové jídlo váží (g)').inputValue(), '');
+  assert.equal(await page.getByLabel('Hotové jídlo váží (g)').inputValue(), '1500');
   await button('Uložit').click();
   await page.waitForURL(/kolik$/);
   const [now] = await meals();
-  assert.deepEqual([now.unknown, now.items.length, now.cooked_grams], [[], 5, null]);
+  assert.deepEqual([now.unknown, now.items.length, now.cooked_grams], [[], 5, 1500]);
 });
 
 await test('an entry that was a whole pot becomes a recipe', async () => {
@@ -128,7 +128,7 @@ await test('a copy that waits in the phone is incomplete at once too', async () 
   network.down = true;
   await button('Zapsat znovu teď').click();
   await page.waitForURL(/#\/$/);
-  await reads(/U jednoho jídla nejsou hodnoty úplné/);
+  await reads(/chybí část jednoho jídla/);
   network.down = false;
   await online();
   const [copy] = await count(1);

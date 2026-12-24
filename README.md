@@ -23,8 +23,8 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
 - **Den:** nahoře kolik tuku dnes zbývá, pod tím energie, posledních 28 dní
   a jídla od nejnovějšího. Bez diety je nahoře energie. S cílem zhubnout je hned
   pod tukem, kolik energie ještě zbývá.
-- **Zápis:** Vyfotit, případně poznámka, Zapsat. Fotka z galerie nebo jen text
-  jsou pod tlačítkem Jinak. Fotka se zmenší už v telefonu.
+- **Zápis:** Vyfotit a je zapsáno. Poznámku jde přidat hned u jídla a zápis chvíli vrátit.
+  Fotka z galerie nebo jen text jsou pod tlačítkem Jinak. Fotka se zmenší už v telefonu.
 - **Znovu:** pod Jinak jsou jídla, která se v tuhle dobu jedí nejčastěji. Jedno
   klepnutí je zapíše bez modelu, porci jde změnit a zápis vrátit. Z jídla
   v deníku jde udělat vlastní jídlo, zkopírovat ho na jiné dny nebo si nechat
@@ -44,9 +44,9 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
   30 dní (Jinak, Minulé dotazy).
 - **Čárový kód:** když je na fotce, aplikace ho pozná už v telefonu a místo placeného
   rozboru ukáže výrobek: kolik, tuk, verdikt a kolik se vejde nejvýš. Jedním klepnutím
-  se dá vrátit k rozboru fotky. Pod Jinak se kód načte živě fotoaparátem nebo se opíšou
+  se dá vrátit k rozboru fotky. Když je kód na fotce jen malý, zapíše se jídlo a výrobek jen nabídne. Pod Jinak se kód načte živě fotoaparátem nebo se opíšou
   čísla pod ním. Hodnoty jsou z Open Food Facts nebo z vlastních potravin; co chybí nebo
-  nesedí, se doplní podle obalu a příště to kód najde. Kód v obrazu hledá telefon, fotka
+  nesedí, se doplní podle obalu, stačí vyfotit tabulku a zkontrolovat ji, a příště to kód najde. Kód v obrazu hledá telefon, fotka
   se kvůli němu nikam neposílá. Do Open Food Facts jdou od serveru jen číslice kódu a dá
   se to vypnout, viz [Nastavení](#nastavení).
 - **Bez signálu:** aplikace se otevře a jídlo, dotaz, načtený kód, váha, oprava větou

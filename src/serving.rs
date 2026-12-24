@@ -1,15 +1,17 @@
 //! An own meal or a recipe before it is eaten: what some of it has, how that
-//! suits, and what would make it lighter. Nothing is written.
+//! suits, and what would make it lighter. The same about a meal of the diary
+//! before it is eaten again. Nothing is written.
 
 use serde::Serialize;
 
 use crate::allowance::{EnergyView, Left};
 use crate::diet::Verdict;
 use crate::error::AppError;
-use crate::nutrition::{Item, Values, total};
+use crate::nutrition::{Flags, Item, Values, total};
 use crate::overview::{Judge, PresentFat};
 use crate::recipe::{Amount, Lighter, Part};
 use crate::store::{OwnMeal, Store, When};
+use crate::unknown::Unknown;
 
 #[derive(Debug, Serialize)]
 pub struct Serving {
@@ -103,4 +105,39 @@ fn view(lighter: Lighter, incomplete: bool, judge: &Judge<'_>) -> LighterView {
         half: change(lighter.half),
         without: change(lighter.without),
     }
+}
+
+/// A meal of the diary as if it was eaten once more, all of it.
+#[derive(Debug, Serialize)]
+pub struct Repeated {
+    title: String,
+    totals: Values,
+    flags: Option<Flags>,
+    unknown: Unknown,
+    /// Only with the diet, and when there is something to judge.
+    verdict: Option<Verdict>,
+    after: Left,
+    diet: Option<PresentFat>,
+    energy: Option<EnergyView>,
+}
+
+pub fn repeated(store: &Store, user: i64, id: i64, when: When) -> Result<Repeated, AppError> {
+    let entry = store.entry(user, id)?;
+    let judge = Judge::new(store, user, when)?;
+    let totals = total(&entry.items);
+    let (verdict, after) = judge.food(&totals, entry.flags.as_ref());
+    let verdict = verdict.filter(|_| !entry.items.is_empty());
+    Ok(Repeated {
+        verdict: match entry.unknown.is_empty() {
+            true => verdict,
+            false => verdict.map(Verdict::incomplete),
+        },
+        after,
+        diet: judge.diet(),
+        energy: judge.energy(),
+        title: entry.title,
+        totals,
+        flags: entry.flags,
+        unknown: entry.unknown,
+    })
 }

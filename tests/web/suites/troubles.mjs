@@ -90,6 +90,17 @@ await test('a reload without a signal keeps it, another person never sees it', a
   await until(async () => assert.equal((await entry(one.id)).trouble?.strength, 2), 40000);
 });
 
+await test('any meal of the day may be the cause', async () => {
+  const made = [];
+  for (const n of [1, 2, 3, 4, 5]) made.push(await addEntry(0, `00:0${n}`, 'breakfast', `Snídaně ${n}`, [item('rohlík', 40, 120, 4, 24, 1)]));
+  await go('/');
+  await button('Jinak').click();
+  await button('Potíže', { exact: true }).click();
+  await dialogButton(/^Snídaně 1/).waitFor();
+  await dialogButton('Zrušit').click();
+  for (const { id } of made) await api('DELETE', `/entries/${id}`);
+});
+
 await test('trouble without a meal: from Jinak, on the day, back, change, delete', async () => {
   await go('/');
   await button('Jinak').click();

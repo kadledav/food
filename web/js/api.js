@@ -155,6 +155,8 @@ export const undoCorrection = (id, revision) => call('POST', `/entries/${id}/und
 export const settleProposal = (id, request) => call('POST', `/entries/${id}/proposal`, request);
 /** The same food at another time; a `key` makes a repetition safe. */
 export const copyEntry = (id, request, sending) => call('POST', `/entries/${id}/copy`, request, sending);
+/** What it would do to the day if it was eaten again at {date, time}. Nothing is written. */
+export const repeated = (id, { date, time }) => call('GET', `/entries/${id}/again?date=${date}&time=${time}`);
 /** What was read from a package: `save` keeps it as an own food. */
 export const settleLabel = (id, request) => call('POST', `/entries/${id}/label`, request);
 /** So many `grams` of oil, butter or a dressing in a whole portion, over the estimate; null takes them back. */

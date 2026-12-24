@@ -47,6 +47,7 @@ await test('a mark, a correction and a trouble wait for their owner', async () =
   network.down = true;
   await button('Nesedlo mi to').click();
   await button('hodně').click();
+  await button('Opravit', { exact: true }).click();
   await page.getByLabel('Napiš, co je jinak').fill('bylo to na másle');
   await button('Opravit větou').click();
   await page.getByText('Čeká na signál').first().waitFor();

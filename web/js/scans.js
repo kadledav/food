@@ -5,7 +5,7 @@
 import { printed } from './format.js';
 import { lookUp } from './looking.js';
 import { isRewritten, ownAnswer } from './packages.js';
-import { amend, answered, bringBack, discard, keepDraft, queue, revise, send, unsent } from './queue.js';
+import { amend, answered, bringBack, discard, keepDraft, queue, replaceMeal, revise, send, unsent } from './queue.js';
 import { forgetTable, tableState } from './tables.js';
 import { noteThrown, writeAgain } from './written.js';
 
@@ -31,8 +31,8 @@ export const scanName = (scan) => answerOf(scan)?.product?.name ?? `Kód ${print
  * (`meal` or `question`), `draft` that capture with its photo, `wish` {amount,
  * flags} what the person has chosen already. Resolves as `send`.
  */
-export const startScan = ({ barcode, moment, from = 'meal', note = '', wish = null, waited = false }, draft = null) => send({
-  kind: 'scan', barcode, moment, from, note, wish, typed: null, answer: null, offered: null, waited, tried: false,
+export const startScan = ({ barcode, moment, from = 'meal', note = '', wish = null, waited = false, instead = null }, draft = null) => send({
+  kind: 'scan', barcode, moment, from, note, wish, instead, typed: null, answer: null, offered: null, waited, tried: false,
 }, draft);
 
 /** A product that the server did not write, for example because its code stands for something else by now: it is to be decided again. */
@@ -63,9 +63,12 @@ export const moveScan = ({ key, state }, moment) => (state === 'answered' ? amen
  * Writes `item` down; `flags` are what the person said, undefined when nothing.
  * Taken back, the photo it came from is there again. Resolves as `writeAgain`.
  */
-export function writeScan(job, { item, flags, moment }) {
+export async function writeScan(job, { item, flags, moment }) {
   const { kcal, protein, carbs, fat, fat_high, fiber } = item;
-  return writeAgain({ source: { item }, title: item.name, totals: { kcal, protein, carbs, fat, fat_high, fiber }, flags, moment }, job, job.small ? () => photographed({ ...job, moment }) : undefined);
+  const safe = await writeAgain({ source: { item }, title: item.name, totals: { kcal, protein, carbs, fat, fat_high, fiber }, flags, moment }, job, job.small ? () => photographed({ ...job, moment }) : undefined);
+  // Only now, so that who leaves the product still has the photo.
+  if (job.instead) await replaceMeal(job.instead);
+  return safe;
 }
 /** The photo of what was written as a product, as a new draft: the key belongs to what was written. */
 const photographed = ({ from, barcode, moment, note, small, large, taken }) => keepDraft({ kind: from, barcode, moment, note, small, large, taken });

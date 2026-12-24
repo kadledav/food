@@ -24,6 +24,7 @@ import { history as pastQuestions } from './views/history.js';
 import { overview } from './views/overview.js';
 import { packageForm } from './views/package.js';
 import { product } from './views/product.js';
+import { photos } from './views/photos.js';
 import { question } from './views/question.js';
 import { newRecipe, readingRecipe } from './views/recipe.js';
 import { doctorReport } from './views/report.js';
@@ -42,7 +43,7 @@ const ROUTES = [
   [/^oprava\/([\w-]+)$/, ([key], context) => mendEntry({ key, ...context })],
   [/^znovu(?:\/(\d{4}-\d\d-\d\d))?$/, ([date], context) => again({ date: date ?? session.today, ...context })],
   [/^co-si-dat(?:\/(\w+))?$/, ([meal], context) => suggesting({ meal, ...context })],
-  [/^moje\/(\d+)\/kolik(?:\/(novy|co-si-dat|\d{4}-\d\d-\d\d))?$/, ([id, from], context) => helping({ id: Number(id), from: from ?? null, ...context })],
+  [/^moje\/(\d+)\/kolik(?:\/(novy|co-si-dat|dnes|\d{4}-\d\d-\d\d))?$/, ([id, from], context) => helping({ id: Number(id), from: from ?? null, ...context })],
   [/^recept\/novy$/, (_, context) => newRecipe(context)],
   [/^recept\/([\w-]+)$/, ([key], context) => readingRecipe({ key, ...context })],
   [/^moje\/(\d+)$/, ([id], context) => editMeal({ id: Number(id), ...context })],
@@ -52,6 +53,7 @@ const ROUTES = [
   [/^kod\/([\w-]+)$/, ([key], context) => product({ key, ...context })],
   [/^kod\/([\w-]+)\/obal$/, ([key], context) => packageForm({ key, ...context })],
   [/^obal\/([\w-]+)$/, ([key], context) => packageForm({ key, ...context })],
+  [/^fotky$/, (_, context) => photos(context)],
   [/^dotazy$/, (_, context) => pastQuestions(context)],
   [/^prehled(\/vaha)?$/, (_, context) => overview(context)],
   [/^pro-lekare$/, (_, context) => doctorReport(context)],

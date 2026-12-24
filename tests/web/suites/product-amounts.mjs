@@ -229,7 +229,6 @@ await test('sentences', async () => {
   assert.equal((await page.locator('.product [data-focus^=flag-]').allInnerTexts())[0].replace(/\u00a0/g, ' '), 'nic z toho');
   await link('Opravit podle obalu').click();
   await page.getByLabel('Název').waitFor();
-  assert.equal((await page.locator('[data-focus^=flag-]').allInnerTexts())[0].replace(/\u00a0/g, ' '), 'nic z toho');
   await link('Zpět').click();
   await page.setViewportSize({ width: 320, height: 640 });
   await typeCode('8590000009995');

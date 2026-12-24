@@ -160,14 +160,18 @@ function itemRow(item, { changed, remove, open }) {
  * …values, flags, food_id?, about}]. `added` gets the one that was, `redrawn`
  * is called after each change, `isPartly` says whether there is food that is not in the sum.
  * One with `better` has better values than its own to be offered: `offer(item,
- * settle)` draws that. Returns {element, read, state, names, changed, choose,
- * complete, redraw, parts}, `state` gives `items` for later.
+ * settle)` draws that. Returns {element, read, state, names, changed, isAnother,
+ * choose, complete, redraw, parts}, `state` gives `items` for later.
  */
 export function itemsField(items, { offers, added, redrawn = () => {}, isPartly = () => false, offer = null }) {
   const list = h('ul', { class: 'items-edit' });
   const sum = h('p', { class: 'items-sum', role: 'status' });
   let rows = [];
   let touched = false;
+  /** Is there more or less of something now? What was only filled in was there before. */
+  let isAnother = false;
+  /** Rows of what only got its values. */
+  const filledIn = new Set();
   /** What all of it has, null when something is not filled in. */
   const totals = () => {
     const all = rows.map((row) => row.totals());
@@ -187,6 +191,7 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
       changed: draw,
       remove: () => {
         touched = true;
+        isAnother = true;
         rows = rows.filter((one) => one !== row);
         row.element.remove();
         draw();
@@ -208,18 +213,23 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
     return row;
   };
   items.forEach((item) => add(item, item.unknown?.length > 0));
-  list.addEventListener('input', () => { touched = true; });
+  list.addEventListener('input', ({ target }) => {
+    touched = true;
+    if (![...filledIn].some((row) => row.element.contains(target))) isAnother = true;
+  }, { capture: true });
 
   /** Puts in what the person has chosen, a `blank` one to be filled in. */
-  const put = (chosen) => {
+  const put = (chosen, wasThere = false) => {
     touched = true;
     const row = add(chosen, chosen.blank === true);
+    if (wasThere) filledIn.add(row);
+    else isAnother = true;
     row.element.scrollIntoView({ block: 'center' });
     row.focus();
     added(chosen);
   };
-  /** `wanted` is what to look for. Resolves to whether something was added. */
-  const choose = (wanted = '') => {
+  /** `wanted` is what to look for, `wasThere` that it is no other food. Resolves to whether something was added. */
+  const choose = (wanted = '', wasThere = false) => {
     let chosen = null;
     return sheet('Přidat', (close) => {
       const search = h('input', { type: 'search', id: 'add-search', autocomplete: 'off', enterkeyhint: 'done', placeholder: 'třeba: rohlík', value: wanted });
@@ -240,14 +250,14 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
         cancel(close),
       ];
     }).then(() => {
-      if (chosen) put(chosen);
+      if (chosen) put(chosen, wasThere);
       return chosen !== null;
     });
   };
   /** For one of which only the name is known: from the foods if there is such, else by hand. Resolves as `choose`. */
   const complete = async (name) => {
-    if (offers().some((food) => matches(food.name, name))) return choose(name);
-    put({ name, grams: 100, blank: true });
+    if (offers().some((food) => matches(food.name, name))) return choose(name, true);
+    put({ name, grams: 100, blank: true }, true);
     return true;
   };
 
@@ -260,6 +270,7 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
     state: () => rows.map((row) => row.state()),
     names: () => rows.map((row) => row.name()),
     changed: () => touched,
+    isAnother: () => isAnother,
     choose,
     complete,
     redraw: draw,

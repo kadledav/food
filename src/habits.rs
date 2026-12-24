@@ -19,6 +19,10 @@ use crate::trouble::Troubles;
 const DAYS: i32 = 90;
 /// How many items and meals are offered for writing again.
 const RECENT: u32 = 30;
+/// What is offered with one tap was eaten at that kind of meal at least so many
+/// times in so many days up to today.
+const USUAL_TIMES: u32 = 4;
+const USUAL_DAYS: i32 = 30;
 
 /// Meals of nearly the same title.
 #[derive(Debug, Clone)]
@@ -41,6 +45,8 @@ pub struct Habit {
     pub troubles: u32,
     /// How many times at each kind of meal.
     kinds: Kinds,
+    /// The same only in the last `USUAL_DAYS`.
+    lately: Kinds,
 }
 
 type Kinds = BTreeMap<Meal, u32>;
@@ -59,6 +65,7 @@ struct RecentMeal {
     date: Date,
     title: String,
     kcal: f64,
+    fat: f64,
     fat_high: f64,
     /// Is there more in it, with unknown values?
     incomplete: bool,
@@ -67,6 +74,7 @@ struct RecentMeal {
     photo: Option<PhotoView>,
     count: u32,
     kinds: Kinds,
+    usual_at: Vec<Meal>,
 }
 
 #[derive(Debug, Serialize)]
@@ -74,6 +82,7 @@ pub struct UsualMeal {
     #[serde(flatten)]
     meal: OwnMeal,
     kinds: Kinds,
+    usual_at: Vec<Meal>,
 }
 
 impl Habit {
@@ -91,11 +100,15 @@ impl Habit {
             count: 0,
             troubles: 0,
             kinds: Kinds::new(),
+            lately: Kinds::new(),
         }
     }
 
-    fn add(&mut self, eaten: Eaten, before_trouble: bool) {
+    fn add(&mut self, eaten: Eaten, before_trouble: bool, is_late: bool) {
         *self.kinds.entry(eaten.when.meal()).or_default() += 1;
+        if is_late {
+            *self.lately.entry(eaten.when.meal()).or_default() += 1;
+        }
         self.count += 1;
         self.troubles += u32::from(before_trouble);
         self.main = eaten
@@ -118,6 +131,16 @@ impl Habit {
     /// Is it eaten at such a kind of meal?
     pub fn suits(&self, meal: Meal) -> bool {
         self.kinds.keys().any(|kind| kind.is_like(meal))
+    }
+
+    /// The kinds of meal at which it is eaten so often that it may be offered
+    /// there. Nothing that troubles come after.
+    fn usual_at(&self) -> Vec<Meal> {
+        let often = self
+            .lately
+            .iter()
+            .filter(|(_, times)| **times >= USUAL_TIMES && !self.disagrees());
+        often.map(|(meal, _)| *meal).collect()
     }
 
     /// Was it before a trouble at least as often as not?
@@ -146,6 +169,7 @@ fn window(store: &Store, user: i64, today: Date) -> Result<(Date, Date), AppErro
 /// By their keys.
 pub fn habits(store: &Store, user: i64, today: Date) -> Result<HashMap<String, Habit>, AppError> {
     let (from, to) = window(store, user, today)?;
+    let lately = today.saturating_sub((USUAL_DAYS - 1).days())..=today;
     let troubles = Troubles::after_meals(store, user, from, to)?;
     let mut habits: HashMap<String, Habit> = HashMap::new();
     store.each_eaten(user, from, to, |eaten| {
@@ -153,7 +177,8 @@ pub fn habits(store: &Store, user: i64, today: Date) -> Result<HashMap<String, H
         let habit = habits
             .entry(key(&eaten.title))
             .or_insert_with_key(|key| Habit::new(key.clone()));
-        habit.add(eaten, before_trouble);
+        let is_late = lately.contains(&eaten.when.date());
+        habit.add(eaten, before_trouble, is_late);
     })?;
     Ok(habits)
 }
@@ -165,10 +190,12 @@ pub fn recent(store: &Store, user: i64, today: Date) -> Result<Recent, AppError>
     habits.sort_by_key(|habit| Reverse((habit.count, habit.last, habit.entry)));
     let meals = habits.into_iter().take(RECENT as usize).map(|habit| {
         Ok(RecentMeal {
+            usual_at: habit.usual_at(),
             entry_id: habit.entry,
             date: habit.last,
             title: habit.title,
             kcal: habit.values.kcal,
+            fat: habit.values.fat,
             fat_high: habit.values.fat_high,
             incomplete: habit.incomplete,
             portion: habit.portion,
@@ -186,11 +213,13 @@ pub fn recent(store: &Store, user: i64, today: Date) -> Result<Recent, AppError>
 /// Own meals and when they are usually eaten.
 pub fn own_meals(store: &Store, user: i64, today: Date) -> Result<Vec<UsualMeal>, AppError> {
     let habits = habits(store, user, today)?;
-    let meals = store.meals(user)?.into_iter().map(|meal| UsualMeal {
-        kinds: habits
-            .get(&key(&meal.title))
-            .map_or_else(Kinds::new, |habit| habit.kinds.clone()),
-        meal,
+    let meals = store.meals(user)?.into_iter().map(|meal| {
+        let habit = habits.get(&key(&meal.title));
+        UsualMeal {
+            kinds: habit.map_or_else(Kinds::new, |habit| habit.kinds.clone()),
+            usual_at: habit.map_or_else(Vec::new, Habit::usual_at),
+            meal,
+        }
     });
     Ok(meals.collect())
 }

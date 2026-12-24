@@ -61,11 +61,13 @@ await test('overview: the period first, the last week after its charts, the way 
     assert.ok(i >= 0, w);
     return i;
   };
-  assert.ok(at('Před potížemi se něco opakuje') < at('Týden'));
+  // The clearest of the patterns is the link itself.
+  const pattern = /^Smažený sýr: \d+krát z \d+ potom potíže$/;
+  assert.ok(at('Smažený sýr: ') < at('Týden'));
   assert.ok(at('Posledních 7 dní') < at('Odkud byl tuk'));
+  assert.ok(at('Váha |') < at('Odkud byl tuk'));
   assert.ok(at('Odkud byl tuk') < at('Ohlédnutí za minulým týdnem'));
-  assert.ok(at('Ohlédnutí za minulým týdnem') < at('Váha |'));
-  await button('Před potížemi se něco opakuje').click();
+  await button(pattern).click();
   await settled();
   const y = (await page.getByRole('heading', { name: 'Co se opakuje před potížemi' }).boundingBox()).y;
   assert.ok(y >= 0 && y < 500);
@@ -188,7 +190,7 @@ for (const without of [false, true])
         /^Pochybný jogurt \| až 30 g tuku \| Smažený sýr \| až 25 g tuku, 2krát \| Rohlík \| 3 g tuku$/,
       );
       assert.deepEqual((await bars()).map(parseFloat).map(Math.round), [100, 83, 10]);
-      assert.match(await text('.week'), /mohlo být v jídle Pochybný jogurt, možná až 30 g/);
+      assert.match(await text('.week'), /mohlo být v jídle „Pochybný jogurt“, možná až 30 g/);
       if (!without) {
         await page.locator('.sources').scrollIntoViewIfNeeded();
       }
@@ -217,6 +219,7 @@ await test('a doubtful product among the sources of the fat', async () => {
   await until(async () => assert.equal((await api('GET', '/days/' + day())).entries.length, n + 1));
   const all = (await api('GET', `/statistics?from=${day(-6)}&to=${day()}`)).fat_sources;
   await go('/prehled');
+  await button('Víc jídel s tukem').click();
   await until(async () => assert.match(await text('.sources'), /Jogurt bez viny[^|]* \| až \d+ g tuku/));
   const shown = (await page.locator('.sources strong').allInnerTexts()).map((x) => x.replace(/\u00a0/g, ' '));
   assert.deepEqual(

@@ -199,6 +199,12 @@ a.incomplete strong { text-decoration: underline; text-underline-offset: .2em; }
 .day-line, .resumed { display: flex; align-items: center; justify-content: space-between; gap: 0 .8rem; color: var(--muted); }
 .day > div > .quiet-link { padding: 1rem var(--side) 0; }
 .quiet-link > .link { padding-inline: 0; text-align: start; }
+.usual { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin: 1rem var(--side) 0; padding: .8rem 0; border-block: 1px solid var(--line); }
+.usual > p { flex: 1 1 11rem; min-width: 0; display: grid; justify-items: start; overflow-wrap: anywhere; }
+.usual strong { font-weight: 650; }
+.usual small { color: var(--muted); }
+.usual .too-fat { color: var(--avoid); font-weight: 600; }
+.usual-look { display: grid; gap: .6rem; }
 .day-line { padding: 0 var(--side) .5rem; }
 /* Over a screen that could not load the rest; "Načítá se…" would not be true. */
 .unloaded { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; padding: calc(.9rem + env(safe-area-inset-top)) var(--side) .9rem; border-bottom: 1px solid var(--line); background: var(--panel); }
@@ -677,6 +683,21 @@ code { font-family: ui-monospace, monospace; font-size: .95em; overflow-wrap: an
 }
 
 /* ── a sheet ──────────────────────────────────────────────────────────── */
+
+/* More photos at once. */
+.photo-meal ul { display: grid; gap: .5rem; padding: 0; list-style: none; }
+.photo-meal li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; }
+.photo-about { flex: 1 1 min-content; display: grid; }
+/* A time is never broken; then the buttons go under it. */
+.photo-about, .photo-about * { overflow-wrap: break-word; }
+.photo-actions { display: grid; justify-items: end; margin-inline-start: auto; }
+.photos > .bar { flex-wrap: wrap; }
+.photos > .bar > * { flex: 1 1 auto; }
+.photos > .bar > .primary { flex-grow: 3; }
+.photo-meal h2 small { display: block; color: var(--muted); font-family: system-ui, sans-serif; font-size: 1rem; font-weight: 400; }
+.photo-meal .link { padding-inline: 0; }
+.photo-meal .out > .thumbnail { opacity: .4; }
+.photo-meal .out > .photo-about { color: var(--muted); }
 
 /* The dialog itself fills what the keyboard leaves visible. */
 .sheet {

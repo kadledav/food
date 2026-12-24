@@ -9,7 +9,7 @@ import { grams, gramsOf, kcal, named, now, number, plural, roundedDown, tied, ty
 import { holds, noJudgement, watchHolding } from '../holding.js';
 import { balance, eatenFat, impact, status } from '../parts.js';
 import { fatLimits, meetPerson, onDiet } from '../person.js';
-import { isSame, MOST_PORTIONS, ofPortion, portionChoices } from '../portion.js';
+import { isSame, MOST_PORTIONS, ofPortion, portionChoices, portionName } from '../portion.js';
 import { withFood } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { helpingOf, isRecipe, lastPortion, learnMeal, loadRepertoire, ownMeal, portionGrams } from '../repertoire.js';
@@ -21,14 +21,15 @@ const PAUSE_MS = 500;
 /** The server takes no more of one food. */
 const MOST_GRAMS = 5000;
 
-/** `from` is where it was opened from: `novy` for a recipe that was just saved, `co-si-dat`, else a day or null. */
+/** `from` is where it was opened from: `novy` for a recipe that was just saved, `co-si-dat`, `dnes` for the usual one of today, else a day or null. */
 export async function helping({ id, from, session, signal }) {
   const isNew = from === 'novy';
   const isSuggested = from === 'co-si-dat';
+  const isUsual = from === 'dnes';
   const today = () => session().today;
-  const date = from && !isNew && !isSuggested ? from : null;
+  const date = from && !isNew && !isSuggested && !isUsual ? from : null;
   const isToday = () => date === null || date === today();
-  const back = isNew ? '#/' : isSuggested ? '#/co-si-dat' : `#/znovu${date ? `/${date}` : ''}`;
+  const back = isNew || isUsual ? '#/' : isSuggested ? '#/co-si-dat' : `#/znovu${date ? `/${date}` : ''}`;
   if (!ownMeal(id)) await loadRepertoire();
   let meal = ownMeal(id);
   if (!meal) throw new api.ApiError('Tohle jídlo už mezi tvými není.', 404);
@@ -92,7 +93,11 @@ export async function helping({ id, from, session, signal }) {
   const drawQuantity = () => {
     const answer = judged();
     const part = answer?.verdict?.portion;
-    fill(choices, portionChoices(lastPortion(meal), part ? part * portion : null).map(({ size, label, name }) => h('button', {
+    const last = lastPortion(meal);
+    const offered = portionChoices(last, part ? part * portion : null);
+    // An amount from the time when the pot was weighed: what is going to be written must be seen.
+    if (weight() === null && !offered.some(({ size }) => isSame(size, last))) offered.push({ size: last, label: number(last), name: portionName(last) });
+    fill(choices, offered.map(({ size, label, name }) => h('button', {
       type: 'button', 'aria-label': name, 'aria-pressed': String(isSame(size, portion)), 'data-focus': `helping-${size}`, onclick: () => take(size),
     }, label)));
     if (weight() === null) {
