@@ -45,8 +45,7 @@ impl Store {
         Ok(Amendment {
             sentence,
             title: entry.title,
-            items: added_fat::others(&entry.items),
-            added_fat: entry.added_fat.map(|fat| fat.amount(entry.portion)),
+            items: added_fat::as_ingredients(entry.items),
             flags: entry.flags,
         })
     }
@@ -58,6 +57,10 @@ impl Store {
         let flags = meal.flags.as_ref().or(old.flags.as_ref());
         // The model does not know where the values came from.
         let mut meal = meal.clone();
+        let mut fat = None;
+        if let Some(old_fat) = &old.added_fat {
+            (meal.items, fat) = old_fat.corrected(old.portion, meal.items);
+        }
         let new: Vec<_> = meal.items.iter().map(|item| (item, None)).collect();
         let old_items = added_fat::others(&old.items);
         let units = Item::units_among(&old_items, &new);
@@ -65,8 +68,6 @@ impl Store {
             item.unit = unit.unwrap_or_default();
             item.inherit_source(&old_items);
         }
-        let fat = old.added_fat;
-        let fat = fat.map(|fat| fat.corrected(old.portion, meal.added_fat));
         self.set_estimate(old.id, &meal, flags, old.label.as_ref(), fat.as_ref())?;
         let proposals = still_valid(old.proposals.clone(), &old_items, &meal.items);
         self.set_proposals(old.id, &proposals)?;

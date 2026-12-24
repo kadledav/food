@@ -133,7 +133,7 @@ analysis of the daily limit:
 - `note` replaces the old one, an empty one deletes it. Without it the old one stays.
 - `correction` (only of an entry, 1 to 200 characters, without `answer` and `note`): what is
   wrong in one sentence, "bylo to na másle, snědl jsem půl". The model gets this sentence and
-  the present title, items, added fat and flags of the entry, no photo and no note, and changes only what
+  the present title, items and flags of the entry, no photo and no note, and changes only what
   the sentence says. So it works for every entry with values: also by hand, for a copy, and
   when the photo is gone. It never asks a question.
 
@@ -231,7 +231,7 @@ arrive and no id is known.
 - `trouble`: the meal did not agree with the user, see [Troubles](#troubles-after-a-meal).
 - `proposals`: better values for estimated items, see [Remembered values](#remembered-values).
 - `before_correction: {title, totals}`: the last correction by a sentence can be taken back.
-- `added_fat`: the fat used to prepare it, which the photo does not show, see [Added fat](#added-fat).
+- `added_fat`: oil, butter or a dressing that the user added, see [Added fat](#added-fat).
 
 | Request | Body | Answer |
 |---|---|---|
@@ -245,7 +245,7 @@ arrive and no id is known.
 | `POST /entries/{id}/trouble` | `{key?, strength?, hours?, note?}` | `Trouble`; marked already: the one there is, unchanged |
 | `POST /entries/{id}/proposal` | `{revision, position, apply}` | `Entry`, the item replaced or left, the proposal gone |
 | `POST /entries/{id}/undo-correction` | `{revision}` | `Entry` as before its last correction |
-| `POST /entries/{id}/added-fat` | `{revision, grams}` | `Entry` with so much [added fat](#added-fat), `null` for the estimate again |
+| `POST /entries/{id}/added-fat` | `{revision, grams}` | `Entry` with so much [added fat](#added-fat), `null` takes it back |
 | `POST /entries/{id}/label` | `{revision, save, code?, unit?}` | `{food: Food or null, entry}`; saving replaces a food of the same name, which keeps its codes; `code` is remembered with it; `unit: "ml"` when the table on the package is for 100 ml |
 
 `date` may be at the latest tomorrow of the server's day (the phone's time zone may be
@@ -293,45 +293,39 @@ date, time or meal does not (send the content as it was, also empty).
 
 ### Added fat
 
-Oil or butter for frying and a dressing cannot be seen on a photo. The model says how much of the fat of all items it
-is. The server takes it out of them, from each by how much fat it has, and makes one item of it, the last one of
-`items`. All together is as much as before. The user may say how much it was; nobody asks for it, and without an answer
-the careful estimate counts.
+An estimate counts fat that the photo does not show only in its careful `fat_high`. A user who knows about a spoon of oil,
+butter or a dressing adds it with one tap. It is an item of its own, the last one of `items`, over what is there; the
+other items stay as they are. Nobody asks for it.
 
 ```json
 "items": [{ "name": "kuřecí prsa", "grams": 150, "kcal": 165, "protein": 34, "carbs": 0, "fat": 2.7, "fat_high": 4, "fiber": 0 },
-          { "name": "tuk z přípravy", "grams": 14, "kcal": 54, "protein": 0, "carbs": 0, "fat": 6, "fat_high": 14, "fiber": 0, "added": true }],
-"added_fat": { "position": 1, "estimate": { "fat": 6, "fat_high": 14 }, "said": null, "grams": null }
+          { "name": "tuk z přípravy", "grams": 13.5, "kcal": 122, "protein": 0, "carbs": 0, "fat": 13.5, "fat_high": 13.5, "fiber": 0, "added": true }],
+"added_fat": { "position": 1, "grams": 13.5 }
 ```
 
-- `added_fat` is `null` when there is no such item: nothing was added, less than 1 g by the upper estimate stays where it is, the entry was
-  written by hand or before this existed, or the user changed that item. A query and a recipe never have it.
+- `added_fat` is `null` when there is none. A query and a recipe never have it.
 - `position` is the place of the item in `items`. Only that item has `added: true`.
-- `estimate`: "Odhadem 6 až 14 g." It stays there when the user said something else, to go back to.
-- `said`: how much it is by the user, `null` when nobody said it. `estimate` and `said` are of the present `portion`, as
-  `items` are. `grams` is what was sent, for one whole portion: choose the marked button by it, never by `said`, which is
-  rounded.
-- The item `grams` is its upper estimate, for no food weighs less than its fat: show `estimate` or `said` instead of it.
+- `grams` is what was sent, for one whole portion: choose the marked button by it. The item is of the present `portion`.
 
-`POST /entries/{id}/added-fat` with `{revision, grams}`: `grams` of **one whole portion**, 0 to 100 (0; a teaspoon of oil 4.5; a
-tablespoon 13.5; two 27), or `null` for the estimate again. Then `fat` and `fat_high` of the item are the same, its energy is
-9 kcal in a gram, and the verdict, the sums and what is left follow. With 0 the item stays, with zeros. No model is asked
-and nothing of the daily limit is spent. Flags stay: fried food is fried with 0 g too, and the verdict says why it is
-`careful`. `409` for another `revision` and while an analysis runs, `422` without such an item and for another amount.
-`before_correction` is `null` then.
+`POST /entries/{id}/added-fat` with `{revision, grams}`: `grams` of **one whole portion**, 0 to 100 (a teaspoon of oil 4.5; a
+tablespoon 13.5; two 27), instead of what was added before. `null` or 0 takes it back: the item is gone and all is as
+it was. Its energy is 9 kcal in a gram, and the verdict, the sums and what is left follow. No model is asked and nothing
+of the daily limit is spent. Flags stay. Every entry with items can have it, also one written by hand. `409` for another
+`revision` and while an analysis runs, `422` for an entry without items and for another amount. `before_correction` is
+`null` then.
 
-- In a `PUT` send the item back **with `added: true` as long as the user did not change it**. The server ignores its values then and
-  computes them for the `portion` of the request, so no portion and back changes it. When the user changes the item, leave
-  `added` out: it is an item as any other then and `added_fat` is `null`. The same happens when a page that does not know
-  the field sends the entry back. An item that is left out is gone. `422` for two such items, and for one when the entry has no
-  `added_fat`. Its place is always the last one.
-- A copy has it too, with what was said. A new estimate forgets what was said.
-- A correction by a sentence that says nothing about it keeps the estimate and what was said; "snědl jsem půl" halves it.
-  "Bylo to na sucho" is as if the user had sent 0.
-- An own meal, a recipe and a new entry from `items` have it as an ordinary ingredient, without `added`; one with 0 g is left
-  out. Send it there as it is in the entry.
-- It has no proposal, it is never remembered in `/corrections`, and it is not in `/recent` nor in what repeats before troubles.
-  It counts in all sums, in `fat_sources` and in the exports.
+- In a `PUT` send the item back **with `added: true` as long as the user did not change it**. The server ignores its values
+  then and computes them for the `portion` of the request, so no portion and back changes it. When the user changes the
+  item, leave `added` out: it is an item as any other then and `added_fat` is `null`. The same happens when a page that does
+  not know the field sends the entry back. An item that is left out is gone. `422` for two such items, and for one when the
+  entry has no `added_fat`. Its place is always the last one.
+- A copy has it too. A new estimate leaves it.
+- For a correction by a sentence it is an ingredient as any other: "snědl jsem půl" halves it, "bylo to nasucho" takes it
+  away. When the model makes a range of it, it stays as an ordinary item and `added_fat` is `null`.
+- An own meal, a recipe and a new entry from `items` have it as an ordinary ingredient, without `added`; one with 0 g (of a
+  very small portion) is left out. Send it there as it is in the entry.
+- It has no proposal, it is never remembered in `/corrections`, and it is not in `/recent` nor in what repeats before
+  troubles. It counts in all sums, in `fat_sources` and in the exports.
 
 ### Remembered values
 

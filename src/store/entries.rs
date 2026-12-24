@@ -67,7 +67,7 @@ pub enum Portion {
         source: Option<Origin>,
         #[serde(default)]
         code: Option<Barcode>,
-        /// It is the added fat of the entry, which the user did not change.
+        /// It is the added fat of the entry.
         #[serde(default)]
         added: bool,
     },
@@ -79,7 +79,7 @@ impl Portion {
         matches!(self, Self::Item { added: true, .. })
     }
 
-    /// Fat that somebody said there was none of.
+    /// A crumb of the added fat, in a small portion.
     fn is_no_fat(&self) -> bool {
         matches!(self, Self::Item { added: true, grams, .. } if *grams == 0.0)
     }
@@ -123,7 +123,7 @@ impl Content {
             0 => Ok((others, false)),
             1 => Ok((others, true)),
             _ => Err(AppError::invalid(
-                "Tuk z přípravy může být v záznamu jen jednou.",
+                "Tuk navíc může být v záznamu jen jednou.",
             )),
         }
     }
@@ -318,17 +318,8 @@ fn read_entry(row: &Row<'_>) -> rusqlite::Result<EntryRow> {
     })
 }
 
-fn check_count(items: usize) -> Result<(), AppError> {
-    if items > MAX_ITEMS {
-        return Err(AppError::invalid(format!(
-            "Záznam může mít nejvýš {MAX_ITEMS} položek."
-        )));
-    }
-    Ok(())
-}
-
 fn no_added_fat() -> AppError {
-    AppError::invalid("Tenhle záznam nemá odhad tuku z přípravy.")
+    AppError::invalid("Tenhle záznam nemá žádný tuk navíc.")
 }
 
 /// An empty title becomes the name of the first item.
@@ -665,7 +656,11 @@ impl Store {
         old: &[Item],
         unknown: &Unknown,
     ) -> Result<Checked, AppError> {
-        check_count(content.items.len())?;
+        if content.items.len() > MAX_ITEMS {
+            return Err(AppError::invalid(format!(
+                "Záznam může mít nejvýš {MAX_ITEMS} položek."
+            )));
+        }
         let parts = content.items.iter().filter(|portion| !portion.is_no_fat());
         let parts = parts.map(|portion| match portion {
             Portion::Food { food_id, grams } => {
@@ -797,7 +792,6 @@ impl Store {
         };
         if let Some(fat) = &fat {
             new.items.push(fat.item(portion));
-            check_count(new.items.len())?;
             new.title = checked_title(&new.title, &new.items)?;
         }
         // These say nothing while there is nothing they could be about.
@@ -943,8 +937,8 @@ impl Store {
         self.set_proposals(id, &proposals)
     }
 
-    /// The user knows how much fat one whole portion was prepared with, or with
-    /// `None` leaves it to the estimate again. To be run atomically.
+    /// The user adds so much fat to one whole portion, instead of what was added
+    /// before, or takes it back with `None`. To be run atomically.
     pub fn say_added_fat(
         &self,
         user: i64,
@@ -961,12 +955,14 @@ impl Store {
         {
             return Err(AppError::conflict("Rozbor ještě běží. Počkej, až skončí."));
         }
-        let fat = entry.added_fat.ok_or_else(no_added_fat)?;
-        let fat = fat.say(grams).map_err(AppError::Invalid)?;
+        let fat = AddedFat::new(grams.unwrap_or_default()).map_err(AppError::Invalid)?;
         let mut items = added_fat::others(&entry.items);
-        items.push(fat.item(entry.portion));
+        if fat.is_some() && items.is_empty() {
+            return Err(AppError::invalid("Jídlo zatím nemá žádné položky."));
+        }
+        items.extend(fat.map(|fat| fat.item(entry.portion)));
         self.set_items(id, &items)?;
-        self.set_added_fat(id, Some(&fat))?;
+        self.set_added_fat(id, fat.as_ref())?;
         self.set_before_correction(id, None)
     }
 
@@ -986,10 +982,10 @@ impl Store {
         analysis: i64,
         meal: &MealEstimate,
     ) -> Result<(), AppError> {
-        let id = self.entry_of_analysis(analysis)?.id;
-        let fat = meal.added_fat.and_then(AddedFat::estimated);
+        // What the user added is in the meal whatever a new estimate says.
+        let Entry { id, added_fat, .. } = self.entry_of_analysis(analysis)?;
         let flags = meal.flags.as_ref();
-        self.set_estimate(id, meal, flags, meal.label.as_ref(), fat.as_ref())?;
+        self.set_estimate(id, meal, flags, meal.label.as_ref(), added_fat.as_ref())?;
         self.set_proposals(id, &self.proposals_for(user, &meal.items)?)
     }
 
@@ -1195,7 +1191,6 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::added_fat::Range;
     use crate::estimate::Estimate;
 
     /// What repeats before troubles, and what an entry is mostly of, is told
@@ -1227,7 +1222,6 @@ mod tests {
         let salad = MealEstimate {
             title: "Salát".to_owned(),
             items: vec![Item::checked("salát", 100.0, &values).expect("an item")],
-            added_fat: Range::new(10.0, 20.0),
             flags: None,
             confidence: Confidence::Medium,
             question: None,
@@ -1236,6 +1230,14 @@ mod tests {
         store
             .finish_job(job.id, &Ok(Estimate::Meal(salad)))
             .expect("stored");
+        let mut id = 0;
+        store
+            .each_eaten(user, day, day, |entry| id = entry.id)
+            .expect("the entry");
+        let revision = store.entry(user, id).expect("the entry").revision;
+        store
+            .say_added_fat(user, id, revision, Some(10.0))
+            .expect("added");
         let mut eaten = Vec::new();
         store
             .each_eaten(user, day, day, |entry| eaten.push(entry))
@@ -1244,7 +1246,7 @@ mod tests {
         assert_eq!(eaten[0].names, ["salát"]);
         assert_eq!(
             (eaten[0].values.kcal, eaten[0].values.fat_high),
-            (110.0, 20.0)
+            (110.0, 10.0)
         );
     }
 }

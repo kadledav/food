@@ -14,8 +14,8 @@ use anthropic::types::beta::messages::{
     BetaOutputConfig, BetaStopReason, MessageCreateParams,
 };
 use anthropic::{ApiErrorKind, CallError, Client};
+use serde_json::Value;
 
-use self::prompt::HiddenFat;
 use crate::config::Analysis;
 use crate::estimate::{Estimate, Failure, Request, Task};
 
@@ -28,6 +28,22 @@ pub struct Claude {
     client: Client,
     model: String,
     precise_model: String,
+}
+
+/// What the model is told to do with a request, and the shape of its answer.
+#[derive(Clone)]
+struct Instructions {
+    system: String,
+    schema: Value,
+}
+
+impl Instructions {
+    fn of(request: &Request) -> Self {
+        Self {
+            system: prompt::system(request),
+            schema: prompt::schema(request),
+        }
+    }
 }
 
 impl Claude {
@@ -52,8 +68,8 @@ impl Claude {
     pub async fn estimate(&self, request: Request) -> Result<Estimate, Failure> {
         let (task, diet) = (request.task, request.diet);
         let amendment = request.amendment.clone();
-        let hidden = HiddenFat::of(&request);
-        let message = self.ask(request, hidden).await?;
+        let told = Instructions::of(&request);
+        let message = self.ask(request, told).await?;
         let answer = answer(&message)?;
         match amendment {
             Some(amendment) => output::read_corrected(&amendment, diet, &answer),
@@ -61,13 +77,13 @@ impl Claude {
         }
     }
 
-    async fn ask(&self, request: Request, hidden: HiddenFat) -> Result<BetaMessage, Failure> {
-        let params = self.params(request, hidden);
+    async fn ask(&self, request: Request, told: Instructions) -> Result<BetaMessage, Failure> {
+        let params = self.params(request, told);
         let answer = self.client.beta().messages().create(params).await;
         answer.map_err(|error| failure(&error))
     }
 
-    fn params(&self, request: Request, hidden: HiddenFat) -> MessageCreateParams {
+    fn params(&self, request: Request, told: Instructions) -> MessageCreateParams {
         let model = if request.precise {
             &self.precise_model
         } else {
@@ -85,8 +101,7 @@ impl Claude {
             Task::Meal | Task::Label => 8_000,
             Task::Dishes | Task::Recipe => 16_000,
         };
-        let system = prompt::system(&request, hidden);
-        let schema = prompt::schema(&request, hidden);
+        let Instructions { system, schema } = told;
         let data = prompt::data(&request);
         let mut content: Vec<BetaContentBlockParam> = Vec::with_capacity(2);
         if let Some(photo) = request.photo {

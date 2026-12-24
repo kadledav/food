@@ -277,7 +277,7 @@ fn view(entry: Entry, limits: Option<Limits>, before: &Before) -> EntryView {
             totals: total(&before.items),
             title: before.title,
         }),
-        added_fat: fat.map(|(position, fat)| fat.view(position, entry.portion)),
+        added_fat: fat.map(|(position, fat)| fat.view(position)),
         id: entry.id,
         revision: entry.revision,
         date: entry.when.date(),

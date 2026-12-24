@@ -1,19 +1,16 @@
-//! Fat used to prepare a meal, which no photo shows.
+//! Oil, butter or a dressing that the user adds to a meal.
 
 use serde_json::{Value, json};
 
 use crate::world::{Reply, User, World, item, soup};
 
-/// Chicken with 4 g of fat at most, prepared with so much more, as the model
-/// says it: all of it is counted in the item.
-fn chicken(fat: f64, fat_high: f64) -> Value {
+fn chicken() -> Value {
     json!({
         "title": "Kuřecí prsa",
         "items": [
-            { "name": "kuřecí prsa", "grams": 150, "kcal": 165.0 + 9.0 * fat, "protein": 34,
-              "carbs": 0, "fat": 2.7 + fat, "fat_high": 4.0 + fat_high, "fiber": 0 },
+            { "name": "kuřecí prsa", "grams": 150, "kcal": 165, "protein": 34,
+              "carbs": 0, "fat": 2.7, "fat_high": 4, "fiber": 0 },
         ],
-        "preparation_fat": { "fat": fat, "fat_high": fat_high },
         "flags": [], "confidence": "medium", "question": null, "label": null,
     })
 }
@@ -24,7 +21,7 @@ async fn estimate(world: &World, user: &User, key: &str, meal: Value) -> Value {
     user.finished("entries", &entry["id"]).await
 }
 
-/// How much of it there was in one whole portion.
+/// So much of it in one whole portion.
 async fn say(user: &User, entry: &Value, grams: Value) -> Value {
     let body = json!({ "revision": entry["revision"], "grams": grams });
     let path = format!("/api/entries/{}/added-fat", entry["id"]);
@@ -61,57 +58,47 @@ fn fat_of(entry: &Value) -> [&Value; 2] {
 }
 
 #[tokio::test]
-async fn one_tap_says_how_much_fat_it_was() {
+async fn one_tap_adds_it_changes_it_and_takes_it_back() {
     let (world, admin) = World::new().await;
     admin.start_diet().await;
-    let entry = estimate(&world, &admin, "chicken-01", chicken(6.0, 14.0)).await;
+    let entry = estimate(&world, &admin, "chicken-01", chicken()).await;
+    assert_eq!(entry["added_fat"], Value::Null);
+    assert_eq!(entry["verdict"]["level"], "ok", "{}", entry["verdict"]);
+
+    let spoon = say(&admin, &entry, json!(13.5)).await;
+    assert_eq!(spoon["added_fat"], json!({ "position": 1, "grams": 13.5 }));
     assert_eq!(
-        entry["items"][1],
-        json!({ "name": "tuk z přípravy", "grams": 14.0, "kcal": 54.0, "protein": 0.0, "carbs": 0.0,
-                "fat": 6.0, "fat_high": 14.0, "fiber": 0.0, "added": true })
+        spoon["items"][1],
+        json!({ "name": "tuk z přípravy", "grams": 13.5, "kcal": 122.0, "protein": 0.0,
+                "carbs": 0.0, "fat": 13.5, "fat_high": 13.5, "fiber": 0.0, "added": true })
     );
-    assert!(entry["items"][0].get("added").is_none());
-    let estimated = json!({ "position": 1, "estimate": { "fat": 6.0, "fat_high": 14.0 },
-                            "said": null, "grams": null });
-    assert_eq!(entry["added_fat"], estimated);
-    // It is no more in the chicken, and all together is what the model said.
-    let chicken = &entry["items"][0];
-    assert_eq!(
-        (&chicken["kcal"], &chicken["fat"], &chicken["fat_high"]),
-        (&json!(165.0), &json!(2.7), &json!(4.0))
-    );
-    let totals = &entry["totals"];
+    // The rest stays as it was estimated.
+    assert_eq!(spoon["items"][0], entry["items"][0]);
+    let totals = &spoon["totals"];
     assert_eq!(
         (&totals["kcal"], &totals["fat"], &totals["fat_high"]),
-        (&json!(219.0), &json!(8.7), &json!(18.0))
+        (&json!(287.0), &json!(16.2), &json!(17.5))
     );
-    // Over the limit of a meal by the upper estimate only.
-    assert_eq!(entry["verdict"]["level"], "careful");
-
-    let none = say(&admin, &entry, json!(0)).await;
-    assert_eq!(none["verdict"]["level"], "ok", "{}", none["verdict"]);
-    assert_eq!(none["totals"]["fat_high"], 4.0);
-    assert_eq!(fat_of(&none), [0.0, 0.0]);
-    assert_eq!(none["items"][1]["grams"], 0.0);
-    assert_eq!(
-        (&none["added_fat"]["said"], &none["added_fat"]["estimate"]),
-        (&json!(0.0), &estimated["estimate"])
-    );
-    let two_spoons = say(&admin, &none, json!(27)).await;
+    assert_ne!(spoon["verdict"]["level"], "ok");
+    // Another amount replaces it.
+    let two_spoons = say(&admin, &spoon, json!(27)).await;
+    assert_eq!(two_spoons["items"].as_array().map(Vec::len), Some(2));
     assert_eq!(two_spoons["verdict"]["level"], "avoid");
-    assert_eq!(fat_of(&two_spoons), [27.0, 27.0]);
-    assert_eq!(two_spoons["items"][1]["kcal"], 243.0);
     let left = |entry: &Value| entry["after"]["fat"].as_f64().expect("a number");
-    assert_eq!(left(&none) - left(&two_spoons), 27.0);
+    assert_eq!(left(&entry) - left(&two_spoons), 27.0);
+
     let back = say(&admin, &two_spoons, Value::Null).await;
-    assert_eq!(back["added_fat"], estimated);
-    assert_eq!(back["items"], entry["items"]);
+    for name in ["added_fat", "items", "totals", "verdict", "after"] {
+        assert_eq!(back[name], entry[name], "{name}");
+    }
+    let none = say(&admin, &back, json!(0)).await;
+    assert_eq!(none["items"], entry["items"]);
     let spent = &admin.get("/api/session").await.ok()["analyses"]["spent"];
     assert_eq!(spent, &json!(1), "no model was asked");
 
     let path = format!("/api/entries/{}/added-fat", entry["id"]);
     let body = |revision: &Value, grams: Value| json!({ "revision": revision, "grams": grams });
-    let revision = &back["revision"];
+    let revision = &none["revision"];
     let old = admin.post(&path, body(&entry["revision"], json!(1))).await;
     assert_eq!(old.status, 409);
     for wrong in [json!(-1), json!(101), json!("lžíce")] {
@@ -122,37 +109,36 @@ async fn one_tap_says_how_much_fat_it_was() {
     let foreign = eva.post(&path, body(revision, json!(1))).await;
     assert_eq!(foreign.status, 404);
     let kept = admin.get(&format!("/api/entries/{}", entry["id"])).await;
-    assert_eq!(kept.ok(), back);
+    assert_eq!(kept.ok(), none);
 }
 
 #[tokio::test]
-async fn a_meal_without_it_has_nothing_to_say() {
+async fn it_goes_to_every_entry_with_items() {
     let (world, admin) = World::new().await;
-    for (key, meal) in [
-        ("nothing-01", soup()),
-        ("nothing-02", chicken(0.0, 0.0)),
-        ("nothing-03", chicken(0.3, 0.9)),
-    ] {
-        let entry = estimate(&world, &admin, key, meal).await;
-        assert_eq!(entry["added_fat"], Value::Null);
-        assert_eq!(entry["items"].as_array().map(Vec::len), Some(1));
-        let path = format!("/api/entries/{}/added-fat", entry["id"]);
-        let body = json!({ "revision": entry["revision"], "grams": 5 });
-        assert_eq!(admin.post(&path, body).await.status, 422);
-        // Nor can a page put it there.
-        let mut change = as_shown(&entry);
-        let fat = json!({ "name": "tuk z přípravy", "grams": 5, "kcal": 45, "protein": 0, "carbs": 0,
-                          "fat": 5, "added": true });
-        change["items"] = json!([entry["items"][0], fat]);
-        let path = format!("/api/entries/{}", entry["id"]);
-        assert_eq!(admin.put(&path, change).await.status, 422);
-    }
+    let bread = json!({ "key": "written-01", "items": [item("chléb", 50.0, 120.0, 1.0)] });
+    let bread = admin.post("/api/entries", bread).await.ok();
+    // A page puts it there only by its own request.
+    let mut change = as_shown(&bread);
+    let fat = json!({ "name": "tuk z přípravy", "grams": 5, "kcal": 45, "protein": 0, "carbs": 0,
+                      "fat": 5, "added": true });
+    change["items"] = json!([bread["items"][0], fat]);
+    let path = format!("/api/entries/{}", bread["id"]);
+    assert_eq!(admin.put(&path, change).await.status, 422);
+    let butter = say(&admin, &bread, json!(8)).await;
+    assert_eq!(fat_of(&butter), [8.0, 8.0]);
+
+    // Fat alone would look like the values of all of the meal.
+    let nothing = estimate(&world, &admin, "nothing-01", json!("?")).await;
+    assert_eq!(nothing["items"], json!([]));
+    let path = format!("/api/entries/{}/added-fat", nothing["id"]);
+    let body = json!({ "revision": nothing["revision"], "grams": 5 });
+    assert_eq!(admin.post(&path, body).await.status, 422);
 }
 
 #[tokio::test]
 async fn portions_multiply_it_there_and_back() {
     let (world, admin) = World::new().await;
-    let entry = estimate(&world, &admin, "chicken-01", chicken(6.0, 14.0)).await;
+    let entry = estimate(&world, &admin, "chicken-01", chicken()).await;
     let spoon = say(&admin, &entry, json!(4.5)).await;
     let mut shown = spoon.clone();
     for portion in [0.5, 0.1, 3.0, 0.3333, 1.0] {
@@ -161,15 +147,11 @@ async fn portions_multiply_it_there_and_back() {
         // Whatever the page computed for it does not count.
         body["items"][1]["fat"] = json!(77);
         shown = put(&admin, &shown, body).await;
-        let said = (4.5_f64 * portion * 10.0).round() / 10.0;
-        assert_eq!(fat_of(&shown), [said, said], "{portion}");
-        assert_eq!(
-            (&shown["added_fat"]["said"], &shown["added_fat"]["grams"]),
-            (&json!(said), &json!(4.5))
-        );
+        let fat = (4.5_f64 * portion * 10.0).round() / 10.0;
+        assert_eq!(fat_of(&shown), [fat, fat], "{portion}");
+        assert_eq!(shown["added_fat"], spoon["added_fat"]);
     }
     assert_eq!(shown["items"][1], spoon["items"][1]);
-    assert_eq!(shown["added_fat"], spoon["added_fat"]);
 
     // At half a portion one says how much there was in all of it.
     let mut body = as_shown(&shown);
@@ -181,7 +163,8 @@ async fn portions_multiply_it_there_and_back() {
 #[tokio::test]
 async fn changed_by_hand_it_is_an_item_as_any_other() {
     let (world, admin) = World::new().await;
-    let entry = estimate(&world, &admin, "chicken-01", chicken(6.0, 14.0)).await;
+    let entry = estimate(&world, &admin, "chicken-01", chicken()).await;
+    let entry = say(&admin, &entry, json!(4.5)).await;
     // Other changes leave it, wherever the page puts it.
     let mut body = as_shown(&entry);
     let bread = item("chléb", 50.0, 120.0, 1.0);
@@ -192,7 +175,7 @@ async fn changed_by_hand_it_is_an_item_as_any_other() {
         (&more["added_fat"]["position"], &more["title"]),
         (&json!(2), &json!("chléb"))
     );
-    assert_eq!(fat_of(&more), [6.0, 14.0]);
+    assert_eq!(fat_of(&more), [4.5, 4.5]);
 
     let mut twice = as_shown(&more);
     twice["items"] = json!([more["items"][0], more["items"][2], more["items"][2]]);
@@ -202,7 +185,9 @@ async fn changed_by_hand_it_is_an_item_as_any_other() {
     let mut body = as_shown(&more);
     let fat = body["items"][2].as_object_mut().expect("the fat");
     fat.remove("added");
+    fat.insert("grams".to_owned(), json!(10));
     fat.insert("fat".to_owned(), json!(10));
+    fat.insert("fat_high".to_owned(), json!(10));
     fat.insert("kcal".to_owned(), json!(90));
     let ordinary = put(&admin, &more, body).await;
     assert_eq!(ordinary["added_fat"], Value::Null);
@@ -221,15 +206,15 @@ async fn changed_by_hand_it_is_an_item_as_any_other() {
 #[tokio::test]
 async fn it_is_nothing_to_remember() {
     let (world, admin) = World::new().await;
-    let first = estimate(&world, &admin, "chicken-01", chicken(6.0, 14.0)).await;
+    let first = estimate(&world, &admin, "chicken-01", chicken()).await;
     say(&admin, &first, json!(13.5)).await;
     // Not even with an own food of that name.
     let food = json!({ "name": "tuk z přípravy", "per_100": {
         "kcal": 900, "protein": 0, "carbs": 0, "fat": 100, "fiber": 0 } });
     admin.post("/api/foods", food).await.ok();
-    let second = estimate(&world, &admin, "chicken-02", chicken(6.0, 14.0)).await;
+    let second = estimate(&world, &admin, "chicken-02", chicken()).await;
     assert_eq!(second["proposals"], json!([]));
-    assert_eq!(second["added_fat"]["said"], Value::Null);
+    assert_eq!(second["added_fat"], Value::Null);
     assert_eq!(admin.get("/api/corrections").await.ok(), json!([]));
     let recent = admin.get("/api/recent").await.ok();
     let items = recent["items"].as_array().expect("items");
@@ -238,14 +223,14 @@ async fn it_is_nothing_to_remember() {
 }
 
 #[tokio::test]
-async fn a_new_estimate_forgets_what_was_said_and_waits_for_it() {
+async fn a_new_estimate_leaves_it_and_it_waits_for_one() {
     let (world, admin) = World::new().await;
-    let entry = estimate(&world, &admin, "chicken-01", chicken(6.0, 14.0)).await;
-    let said = say(&admin, &entry, json!(0)).await;
-    world.fake.set(Reply::Json(chicken(3.0, 8.0)));
+    let entry = estimate(&world, &admin, "chicken-01", chicken()).await;
+    let spoon = say(&admin, &entry, json!(4.5)).await;
+    world.fake.set(Reply::Json(soup()));
     world.fake.close();
     let id = &entry["id"];
-    let again = json!({ "revision": said["revision"], "precise": true });
+    let again = json!({ "revision": spoon["revision"], "precise": true });
     let path = format!("/api/entries/{id}/analyse");
     let running = admin.post(&path, again).await.ok();
     let body = json!({ "revision": running["revision"], "grams": 5 });
@@ -253,63 +238,64 @@ async fn a_new_estimate_forgets_what_was_said_and_waits_for_it() {
     assert_eq!(admin.post(&say, body).await.status, 409);
     world.fake.open();
     let new = admin.finished("entries", id).await;
-    assert_eq!(fat_of(&new), [3.0, 8.0]);
-    assert_eq!(new["added_fat"]["said"], Value::Null);
+    assert_ne!(new["items"][0], spoon["items"][0]);
+    assert_eq!(new["items"][1], spoon["items"][1]);
+    assert_eq!(new["added_fat"], spoon["added_fat"]);
 }
 
 #[tokio::test]
-async fn a_correction_by_a_sentence_leaves_it_unless_it_is_about_it() {
+async fn a_correction_by_a_sentence_has_it_as_an_ingredient() {
     let (world, admin) = World::new().await;
-    let entry = estimate(&world, &admin, "chicken-01", chicken(6.0, 14.0)).await;
+    let entry = estimate(&world, &admin, "chicken-01", chicken()).await;
     let spoon = say(&admin, &entry, json!(4.5)).await;
-    let answer = |fat: Value| {
-        let mut answer = chicken(0.0, 0.0);
+    let answer = |fat: f64| {
+        let mut answer = chicken();
         answer["title"] = json!("Kuře");
-        answer["added_fat"] = fat;
+        if fat > 0.0 {
+            let items = answer["items"].as_array_mut().expect("items");
+            items.push(
+                json!({ "name": "tuk z přípravy", "grams": fat, "kcal": 9.0 * fat,
+                "protein": 0, "carbs": 0, "fat": fat, "fat_high": fat, "fiber": 0 }),
+            );
+        }
         answer
     };
-    let named = correct(&world, &admin, &spoon, answer(Value::Null)).await;
+    let named = correct(&world, &admin, &spoon, answer(4.5)).await;
     assert_eq!(named["title"], "Kuře");
     assert_eq!(named["added_fat"], spoon["added_fat"]);
     assert_eq!(named["items"], spoon["items"]);
-    // The model got it apart.
     let requests = world.fake.requests();
     let (_, asked) = requests.last().expect("a request");
     let data = asked["messages"][0]["content"][0]["text"].as_str();
     let data: Value = serde_json::from_str(data.expect("a text")).expect("JSON");
-    let present = &data["present"];
-    assert_eq!(present["added_fat"], json!({ "fat": 4.5, "fat_high": 4.5 }));
-    assert_eq!(present["items"].as_array().map(Vec::len), Some(1));
+    let told = &data["present"]["items"][1];
+    assert_eq!(
+        (&told["name"], &told["fat"], told.get("added")),
+        (&json!("tuk z přípravy"), &json!(4.5), None)
+    );
 
-    let none = json!({ "fat": 0, "fat_high": 0 });
-    let dry = correct(&world, &admin, &named, answer(none)).await;
-    assert_eq!(dry["added_fat"]["said"], 0.0);
+    let half = correct(&world, &admin, &named, answer(2.3)).await;
+    assert_eq!(half["added_fat"]["grams"], 2.3);
+    let dry = correct(&world, &admin, &half, answer(0.0)).await;
+    assert_eq!(dry["added_fat"], Value::Null);
+    assert_eq!(dry["items"].as_array().map(Vec::len), Some(1));
     let undo = format!("/api/entries/{}/undo-correction", entry["id"]);
     let undone = json!({ "revision": dry["revision"] });
     let undone = admin.post(&undo, undone).await.ok();
-    assert_eq!(undone["added_fat"], spoon["added_fat"]);
-    assert_eq!(undone["items"], spoon["items"]);
+    assert_eq!(undone["added_fat"], half["added_fat"]);
+    assert_eq!(undone["items"], half["items"]);
 
     // What is said later is not to be lost by the way back.
-    let more = json!({ "fat": 8, "fat_high": 12 });
-    let more = correct(&world, &admin, &undone, answer(more)).await;
-    assert_eq!(fat_of(&more), [8.0, 12.0]);
+    let more = correct(&world, &admin, &undone, answer(9.0)).await;
     assert!(more["before_correction"].is_object());
     let said = say(&admin, &more, json!(1)).await;
     assert_eq!(said["before_correction"], Value::Null);
-
-    // An entry that never had it is corrected as before.
-    let soup = estimate(&world, &admin, "soup-00001", soup()).await;
-    correct(&world, &admin, &soup, chicken(9.0, 9.0)).await;
-    let requests = world.fake.requests();
-    let (_, asked) = requests.last().expect("a request");
-    assert!(!asked.to_string().contains("added_fat"));
 }
 
 #[tokio::test]
 async fn copies_have_it_and_recipes_have_an_ingredient() {
     let (world, admin) = World::new().await;
-    let entry = estimate(&world, &admin, "chicken-01", chicken(6.0, 14.0)).await;
+    let entry = estimate(&world, &admin, "chicken-01", chicken()).await;
     let spoon = say(&admin, &entry, json!(4.5)).await;
     let path = format!("/api/entries/{}", entry["id"]);
     let copy = json!({ "key": "copy-00001" });
@@ -317,8 +303,8 @@ async fn copies_have_it_and_recipes_have_an_ingredient() {
     assert_eq!(copy["added_fat"], spoon["added_fat"]);
     let days = json!({ "key": "copy-00002", "dates": ["2026-03-01"] });
     let copies = admin.post(&format!("{path}/copies"), days).await.ok();
-    let back = say(&admin, &copies[0], Value::Null).await;
-    assert_eq!(fat_of(&back), [6.0, 14.0]);
+    let back = say(&admin, &copies[0], json!(14)).await;
+    assert_eq!(fat_of(&back), [14.0, 14.0]);
 
     let kept = json!({ "key": "meal-00001", "entry_id": copies[0]["id"], "title": "Kuře" });
     let kept = admin.post("/api/meals", kept).await.ok();
@@ -336,8 +322,11 @@ async fn copies_have_it_and_recipes_have_an_ingredient() {
     assert_eq!(eaten["added_fat"], Value::Null);
     assert!(eaten["items"][1].get("added").is_none());
 
-    // None of it is no ingredient.
-    let none = say(&admin, &spoon, json!(0)).await;
+    // A crumb of it in a small portion is no ingredient.
+    let crumb = say(&admin, &spoon, json!(0.1)).await;
+    let mut small = as_shown(&crumb);
+    small["portion"] = json!(0.1);
+    let none = put(&admin, &crumb, small).await;
     let kept = json!({ "key": "meal-00003", "entry_id": entry["id"], "title": "Nasucho" });
     let kept = admin.post("/api/meals", kept).await.ok();
     assert_eq!(kept["items"].as_array().map(Vec::len), Some(1));
@@ -354,7 +343,7 @@ async fn copies_have_it_and_recipes_have_an_ingredient() {
 #[tokio::test]
 async fn sums_and_exports_have_it() {
     let (world, admin) = World::new().await;
-    let entry = estimate(&world, &admin, "chicken-01", chicken(6.0, 14.0)).await;
+    let entry = estimate(&world, &admin, "chicken-01", chicken()).await;
     say(&admin, &entry, json!(27)).await;
     let day = entry["date"].as_str().expect("a date");
     let shown = admin.get(&format!("/api/days/{day}")).await.ok();

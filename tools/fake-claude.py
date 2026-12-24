@@ -9,9 +9,8 @@ choose special answers: `otazka` asks a question, `obal` returns a product from
 a package, `odmitni` declines, `nesmysl` returns impossible values. A question
 "Můžu tohle?" gets one dish, `listek` a menu of eight, `dlouhy listek` one of
 twenty with some long names. A correction by a sentence halves the meal when it
-has `pul` or `půl` in it, else it adds butter. A meal is prepared with 6 to 14 g of
-fat that the photo does not show; `nasucho` in the note or in a correction has none,
-`na oleji` in a correction makes it a tablespoon.
+has `pul` or `půl` in it, takes the added fat away with `nasucho`, else it adds
+butter.
 
 A recipe has the ingredients that the text says with an amount ("300 g kuřecích
 prsou, 2 lžíce oleje") and that it knows a little; others are unknown. "pro 4" or
@@ -66,15 +65,6 @@ def meal(note: str, diet: bool) -> dict:
     return answer
 
 
-def prepare(answer: dict, dry: bool) -> None:
-    """The first item gets fat that the photo does not show, and the answer says how much."""
-    answer["preparation_fat"] = None
-    if not dry:
-        first, *others = answer["items"]
-        first = first | {"kcal": first["kcal"] + 54, "fat": first["fat"] + 6, "fat_high": first["fat_high"] + 14}
-        answer |= {"items": [first, *others], "preparation_fat": {"fat": 6, "fat_high": 14}}
-
-
 def table(note: str) -> dict:
     if "necitelne" in note:
         return {"label": None}
@@ -98,20 +88,13 @@ def table(note: str) -> dict:
 
 def corrected(present: dict, sentence: str, diet: bool) -> dict:
     items = present["items"]
-    fat = present.get("added_fat")
-    added_fat = None
-    if fat and "nasucho" in sentence:
-        added_fat = {"fat": 0, "fat_high": 0}
-    elif fat and "na oleji" in sentence:
-        added_fat = {"fat": 13.5, "fat_high": 13.5}
-    elif "půl" in sentence or "pul" in sentence:
-        added_fat = fat and {key: value / 2 for key, value in fat.items()}
+    if "půl" in sentence or "pul" in sentence:
         items = [{key: value if key == "name" else value / 2 for key, value in part.items()} for part in items]
+    elif "nasucho" in sentence:
+        items = [part for part in items if part["name"] != "tuk z přípravy"]
     else:
         items = [*items, item("máslo", 10, 75, 0, 0, 8, 8.5) | {"fiber": 0}]
     answer = {"title": present["title"], "items": items, "confidence": "medium"}
-    if fat:
-        answer["added_fat"] = added_fat
     if diet:
         answer["flags"] = present.get("flags", [])
     return answer
@@ -235,8 +218,6 @@ class Handler(BaseHTTPRequestHandler):
             answer = corrected(data["present"], note, "flags" in schema["properties"])
         else:
             answer = meal(note, "flags" in schema["properties"])
-            if "preparation_fat" in schema["properties"]:
-                prepare(answer, "nasucho" in note or answer["label"])
         print(f"{request['model']}: {length} bytes, {kind}", flush=True)
         self.reply(200, {
             "id": "msg_fake", "type": "message", "role": "assistant", "model": request["model"],

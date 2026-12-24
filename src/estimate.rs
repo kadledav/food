@@ -3,7 +3,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::added_fat::Range;
 use crate::nutrition::{Flags, Item, Values};
 use crate::product::Product;
 use crate::unknown::Unknown;
@@ -51,8 +50,6 @@ pub struct Amendment {
     pub sentence: String,
     pub title: String,
     pub items: Vec<Item>,
-    /// What fat it was prepared with, if that is known apart from the items.
-    pub added_fat: Option<Range>,
     pub flags: Option<Flags>,
 }
 
@@ -75,9 +72,6 @@ pub enum Estimate {
 pub struct MealEstimate {
     pub title: String,
     pub items: Vec<Item>,
-    /// Fat used to prepare it, which is in no item. After a correction `None`
-    /// means that it is what it was.
-    pub added_fat: Option<Range>,
     /// Asked for only with the diet.
     pub flags: Option<Flags>,
     pub confidence: Confidence,

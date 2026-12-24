@@ -238,7 +238,7 @@ pub async fn decide_proposal(
 #[serde(deny_unknown_fields)]
 pub struct Said {
     revision: i64,
-    /// Of one whole portion, `None` for the estimate again.
+    /// In one whole portion, `None` to take it back.
     grams: Option<f64>,
 }
 

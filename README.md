@@ -232,14 +232,17 @@ python3 tools/dep-age.py            # nic mladšího než 5 dní
 python3 tools/licenses.py --check   # bez --check soubor přegeneruje
 ```
 
-Rozbor jídla řekne, kolik z tuku je z přípravy. Starý a nový pokyn se dají porovnat na
-stejných fotkách (`*.jpg` tak, jak je posílá aplikace, poznámka k `obed.jpg` může být
-v `obed.txt`). Ptá se skutečného modelu, u každé fotky třikrát, takže to něco stojí:
-starým pokynem dvakrát, aby bylo vidět, jak se odpovědi liší samy od sebe. Vezme nejvýš
-25 fotek a vypíše i počet tokenů. Klíč a modely bere z prostředí jako server:
+Pokyn pro rozbor jídla hlídá test: každá jeho změna mění odhady, takže se musí nejdřív
+porovnat s vydaným pokynem (`src/claude/released`) na stejných fotkách (`*.jpg` tak, jak
+je posílá aplikace, poznámka k `obed.jpg` může být v `obed.txt`). Porovnání se ptá
+skutečného modelu, u každé fotky třikrát, takže to něco stojí: vydaným pokynem dvakrát,
+aby bylo vidět, jak se odpovědi liší samy od sebe. Vezme nejvýš 25 fotek, vypíše počet
+tokenů a řekne, jestli nový pokyn splnil všechny čtyři podmínky. Klíč a modely bere
+z prostředí jako server:
 
 ```sh
 FOOD_COMPARE_PHOTOS=slozka cargo test --locked --lib comparison::comparison -- --ignored --nocapture
+cargo test --locked --lib comparison::release -- --ignored   # až když je splnil: uloží ho jako vydaný
 ```
 
 Do repozitáře nepatří databáze ani cizí fotky. Obrázek projde kontrolou v CI, jen
