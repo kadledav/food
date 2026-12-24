@@ -333,9 +333,10 @@ impl Store {
     pub(super) fn analysis(&self, id: i64) -> Result<AnalysisView, AppError> {
         Ok(self
             .db
+            // `large IS NOT NULL` would read all of the photo here.
             .prepare_cached(
                 "SELECT state, precise, note, failure, question, answer, version,
-                    large IS NOT NULL, correction, task
+                    typeof(large) <> 'null', correction, task
                  FROM analysis LEFT JOIN photo ON analysis_id = id WHERE id = ?1",
             )?
             .query_row([id], |row| {
