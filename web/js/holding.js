@@ -5,7 +5,7 @@
 import * as diary from './diary.js';
 import { momentOf, now, said } from './format.js';
 import * as person from './person.js';
-import { MEAL_JOBS, onItsWay, queue, unsent } from './queue.js';
+import { MEAL_JOBS, onItsWay, queue, unsent, unsettled } from './queue.js';
 
 /** Another phone may have written something since. */
 const HOLDS_MS = 60_000;
@@ -41,11 +41,10 @@ export function holds(at, date, own = null) {
  * It waits for the person, so it may take days; other days do not mind.
  */
 export function uncountedWords(date, own = null) {
-  const refused = (...kinds) => unsent(...kinds).filter((job) => job.state === 'refused' && job.key !== own && changedDay(job) === date).length;
-  const meals = refused(...MEAL_JOBS);
+  const meals = unsettled(date, own).length;
   if (meals > 1) return { what: 'Nepočítají se jídla, která server odmítl.', way: 'Vyřeš je v\u00a0deníku.' };
   if (meals === 1) return { what: 'Nepočítá se jídlo, které server odmítl.', way: 'Vyřeš ho v\u00a0deníku.' };
-  return refused('correct', 'fat', 'note') > 0 ? { what: 'Nepočítá se změna jídla, kterou server odmítl.', way: 'Vyřeš ji v\u00a0deníku.' } : null;
+  return unsent('correct', 'fat', 'note').some((job) => job.state === 'refused' && changedDay(job) === date) ? { what: 'Nepočítá se změna jídla, kterou server odmítl.', way: 'Vyřeš ji v\u00a0deníku.' } : null;
 }
 
 /** What to say instead of a judgement; `at` is when the last one was asked for, undefined without any. */
