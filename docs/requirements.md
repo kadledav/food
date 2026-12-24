@@ -112,7 +112,7 @@ Web na iPhonu neumí přijmout fotku ze Sdílet ani přečíst Zdraví, Zkratky 
 - K4 Fotka nebo text ze Zkratky projde stejnou cestou, limity a rozborem jako z aplikace (Z4, Z8, N4) a v deníku se nijak neliší.
 - K5 Odpověď je jedna česká věta do oznámení. Když je rozbor hotový do 20 sekund, je v ní výsledek, stupeň a zbytek dne, u jídla z jiného dne jen výsledek. Jinak řekne, že je zapsáno a hodnoty se počítají. Gramy tuku a energie jsou v ní celé, zaokrouhlené stejně jako na stránkách, desetiny má jen váha. Stejně přijde i odmítnutí, telefon ho nepozná jako chybu spojení.
 - K6 Stejná fotka poslaná dvakrát je jedno jídlo.
-- K7 Váha ze Zdraví nikdy nepřepíše váhu, která už ten den je, a neobvyklou ani starší než týden neuloží.
+- K7 Váha ze Zdraví nikdy nepřepíše váhu, která už ten den je, a neobvyklou ani starší než týden neuloží. Po třech neobvyklých za den klíč do dalšího dne žádnou váhu nezapíše.
 - K8 Návod v aplikaci vede krok za krokem. Bez Zkratek funguje všechno dál.
 
 Nechceme: odznaky a série, skóre člověka, půst, fotky a odhady postavy, chat s modelem nad historií, reklamy.

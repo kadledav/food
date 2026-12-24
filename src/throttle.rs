@@ -194,6 +194,19 @@ mod tests {
     }
 
     #[test]
+    fn wrong_keys_of_shortcuts_leave_the_budget_to_accounts() {
+        let mut throttle = Throttle::default();
+        for _ in 0..FREE_FAILURES {
+            assert_eq!(throttle.attempt(&Source::ShortcutKey, START), Ok(()));
+        }
+        let names = (0..BUDGET).map(|n| account(&n.to_string()));
+        for name in names {
+            assert_eq!(throttle.attempt(&name, START), Ok(()));
+        }
+        assert!(throttle.attempt(&account("one more"), START).is_err());
+    }
+
+    #[test]
     fn remembers_a_limited_number_of_sources() {
         let mut throttle = Throttle::default();
         for n in 0..2000 {

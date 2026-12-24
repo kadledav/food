@@ -4,6 +4,7 @@ mod accounts;
 mod barcodes;
 mod crowd;
 mod diary;
+mod doubts;
 mod drafts;
 mod entries;
 mod meals;
@@ -41,6 +42,7 @@ use crate::lookup::Lookup;
 use crate::meal::{Clock, Meal};
 use crate::store::{Budget, Role, Session, SharedStore, When};
 use crowd::Crowd;
+use doubts::Doubts;
 use upload::Uploads;
 
 const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -60,6 +62,7 @@ struct App {
     uploads: Uploads,
     waiting: Crowd,
     shortcut_wait: Duration,
+    doubts: Doubts,
     time_zone: TimeZone,
     public_host: Option<String>,
     /// Is there a key to the API?
@@ -216,6 +219,7 @@ pub fn router(
         uploads: Uploads::new(),
         waiting: Crowd::new(WAITING_OF_USER, WAITING_OF_ALL),
         shortcut_wait: config.shortcut_wait,
+        doubts: Doubts::default(),
         time_zone: config.time_zone,
         public_host: config.public_host,
         analyses: config.analysis.is_some(),

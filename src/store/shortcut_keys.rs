@@ -21,7 +21,7 @@ pub struct ShortcutKey {
 }
 
 /// Whom a valid key belongs to, and which one it is.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct KeyHolder {
     pub user: i64,
     key: i64,
