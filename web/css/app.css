@@ -490,7 +490,7 @@ summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem);
 
 /* A heading of a part of a section stands closer to its text. */
 .overview section > div:not([class]) { display: grid; gap: .25rem; }
-.proposal > p > strong { font-family: var(--round); font-size: 1.3rem; }
+.proposal > p > strong { display: block; font-family: var(--round); font-size: 1.8rem; font-weight: 800; line-height: 1.15; }
 .patterns > li { display: grid; gap: .1rem; padding: .5rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .patterns strong { font-weight: 650; }
 .patterns span { color: var(--muted); font-size: .9rem; }
