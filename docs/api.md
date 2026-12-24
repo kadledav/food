@@ -960,8 +960,7 @@ averages as incomplete.
 - `target` is that of the profile, `null` without one: then say only the average.
 - **Unknown fiber is not zero.** The law does not ask for it on a package, so products come without it and it
   is stored as 0. `maybe_missing` is how many different products from packages or among own foods have no
-  fiber although they have at least 5 g of carbohydrates in what was eaten, unless Open Food Facts says that
-  it really is zero. When it is not 0 the average is only the least there was: say "aspoň 19 g" and
+  fiber, unless Open Food Facts says that it really is zero. Few carbohydrates are no excuse: flaxseed has hardly any. When it is not 0 the average is only the least there was: say "aspoň 19 g" and
   why. What was written by hand without fiber looks the same as an estimate of zero and is not in this number.
 - `sources`: at most 5 titles with the most fiber, `entry` is the one with the most of it.
 - Meals here are all entries with some energy, so a glass of water neither is a breakfast nor ends a night.
@@ -977,9 +976,9 @@ averages as incomplete.
   is none, or when it is over 8 hours: that is rather the sleep of who works at night, or something not written.
   All these times are what is written: say "podle časů v zápisu".
 - `too_little`: a notice about too little food holds now (`low_days` of the last 7 days, `too_little` of the
-  last finished week) or held on a day of the period. Say nothing about the night then; `idea` is `null`.
-- `idea`: at most one, `null` when there is none. Only when fiber is under 80 % of the target on average, and
-  also on the days without anything `maybe_missing` (at least 3). From own meals and from what
+  last finished week) or held on a day of the period, with a row of low days that may have begun before it. Say nothing about the night then; `idea` is `null`.
+- `idea`: at most one, `null` when there is none. Only when fiber is under 80 % of the target on average and
+  nothing is `maybe_missing`: otherwise nobody knows that it is little. From own meals and from what
   was eaten at least twice in 90 days: at least 5 g of fiber, never before a trouble in the whole diary, nothing bloating,
   unknown or incomplete, also not the last time it was eaten, not what brought the most fat in the period. With the diet at most a half of the limit
   of a meal by the upper estimate and no flags at all. The most fiber first, then less fat; the same

@@ -71,9 +71,6 @@ struct Fiber {
     /// Different products that have none, but may only not say it.
     maybe_missing: usize,
     sources: Vec<Source>,
-    /// Of the days on which nothing is missing.
-    #[serde(skip)]
-    surely: Option<f64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -292,11 +289,6 @@ pub fn numbers(
         .into_iter()
         .filter(|food| dates.contains(&food.date))
         .collect();
-    let certain: Vec<_> = whole
-        .iter()
-        .copied()
-        .filter(|day| silent.iter().all(|food| food.date != day.date))
-        .collect();
 
     let mut meals = Vec::new();
     store.each_eaten(user, from, to, |meal| {
@@ -328,7 +320,6 @@ pub fn numbers(
         enough,
         fiber: Fiber {
             average: average(&whole, |day| day.values.fiber),
-            surely: average(&certain, |day| day.values.fiber),
             target: target.map(|target| target.fiber),
             maybe_missing: silent
                 .iter()
@@ -365,18 +356,21 @@ pub fn nourishment(
 ) -> Result<Advised, AppError> {
     let numbers = numbers(store, user, from, to, today)?;
     let little = Allowance::new(store, user, to)?.low_energy();
-    let finished = store.days(user, from, to.min(last_finished(today)))?;
+    // A row of low days may have begun before.
+    let earlier = from.saturating_sub(7.days());
+    let finished = store.days(user, earlier, to.min(last_finished(today)))?;
     let too_little = is_low_now(store, user, today)?
         || says_too_little(store, user, today)?
         || was_low(&finished, from, little);
-    // Both, so that nothing is advised only because a package is silent.
-    let is_little = |fiber: Option<f64>| {
-        let both = fiber.zip(numbers.fiber.target);
-        both.is_some_and(|(fiber, target)| fiber < target * LITTLE)
-    };
-    let is_wanted =
-        !too_little && is_little(numbers.fiber.average) && is_little(numbers.fiber.surely);
-    let idea = if is_wanted {
+    let Fiber {
+        average, target, ..
+    } = numbers.fiber;
+    let is_little = average
+        .zip(target)
+        .is_some_and(|(average, target)| average < target * LITTLE);
+    // Nothing is advised only because a package is silent.
+    let is_sure = numbers.fiber.maybe_missing == 0;
+    let idea = if !too_little && is_little && is_sure {
         idea(store, user, (from, to), today)?
     } else {
         None

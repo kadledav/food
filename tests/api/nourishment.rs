@@ -246,7 +246,8 @@ async fn unknown_fiber_is_told() {
     assert_eq!(week(&admin).await["idea"]["title"], "Kaše");
 
     let bread = |fiber: Option<f64>| {
-        let mut bread = product("Chléb", (500.0, "g"), [250.0, 8.0, 50.0, 1.0]);
+        // As flaxseed: hardly any carbohydrates.
+        let mut bread = product("Semínka", (500.0, "g"), [250.0, 18.0, 2.0, 12.0]);
         if let Some(fiber) = fiber {
             let nutrients = &mut bread["nutrition"]["aggregated_set"]["nutrients"];
             nutrients["fiber"] = json!({ "value": fiber, "unit": "g", "source": "packaging" });
@@ -267,10 +268,19 @@ async fn unknown_fiber_is_told() {
     write("bread-with-a-zero", day(0), SAID).await;
     let shown = week(&admin).await;
     assert_eq!(shown["fiber"]["maybe_missing"], 0, "the package says zero");
+    // Neither on a day that does not count nor in the diary of somebody else.
+    write("bread-sunday", day(6), YOGURT).await;
+    let eva = world.user(&admin, "eva").await;
+    let hers = json!({ "key": "bread-of-eva", "date": day(0), "time": "10:00",
+                       "items": [{ "code": YOGURT, "grams": 100 }] });
+    eva.post("/api/entries", hers).await.ok();
+    let shown = week(&admin).await;
+    assert_eq!(shown["fiber"]["maybe_missing"], 0);
+    assert_eq!(shown["idea"]["title"], "Kaše");
     write("bread-monday", day(0), YOGURT).await;
     let shown = week(&admin).await;
     assert_eq!(shown["fiber"]["maybe_missing"], 1);
-    assert_eq!(shown["idea"]["title"], "Kaše", "the other days are enough");
+    assert_eq!(shown["idea"], Value::Null, "nobody knows that it is little");
     write("bread-tuesday", day(1), YOGURT).await;
     let shown = week(&admin).await;
     assert_eq!(shown["fiber"]["maybe_missing"], 1, "one product");
@@ -465,11 +475,74 @@ async fn after_too_little_food_nothing_is_advised() {
     assert_eq!(shown["too_little"], false);
     assert_eq!(shown["idea"]["title"], "Kaše");
     for n in 4..7 {
-        eat(&admin, day(n), "08:00", &food("Rohlík", 300.0, 3.0, 2.0)).await;
-        eat(&admin, day(n), "18:00", &food("Ryba", 300.0, 3.0, 2.0)).await;
+        low_day(&admin, day(n)).await;
     }
     let shown = week(&admin).await;
     assert_eq!(shown["too_little"], true);
     assert_eq!(shown["idea"], Value::Null);
     assert_eq!(shown["days"], 7);
+}
+
+/// 600 kcal, far too little.
+async fn low_day(user: &User, day: Date) {
+    eat(user, day, "08:00", &food("Rohlík", 300.0, 3.0, 2.0)).await;
+    eat(user, day, "18:00", &food("Ryba", 300.0, 3.0, 2.0)).await;
+}
+
+#[tokio::test]
+async fn a_row_of_low_days_may_begin_before_the_period() {
+    let (_world, admin) = World::new().await;
+    set_target(&admin).await;
+    for days in [20, 30] {
+        eat(&admin, day(-days), "07:00", &food("Kaše", 350.0, 5.0, 9.0)).await;
+    }
+    for n in 1..5 {
+        whole_day(&admin, day(n)).await;
+    }
+    for n in [-1, 0] {
+        low_day(&admin, day(n)).await;
+    }
+    let two = week(&admin).await;
+    assert_eq!(two["too_little"], false, "two are no row");
+    assert_eq!(two["idea"]["title"], "Kaše");
+    low_day(&admin, day(-2)).await;
+    let three = week(&admin).await;
+    assert_eq!(three["too_little"], true);
+    assert_eq!(three["idea"], Value::Null);
+}
+
+/// What is said today holds for any period that is looked at.
+#[tokio::test]
+async fn too_little_food_now_silences_an_earlier_week() {
+    let too_little = async |low: &dyn Fn(Date, i32) -> bool| {
+        let (_world, admin) = World::new().await;
+        set_target(&admin).await;
+        for n in 0..4 {
+            whole_day(&admin, day(n)).await;
+        }
+        let session = admin.get("/api/session").await.ok();
+        let today = session["today"].as_str().expect("a day");
+        let today: Date = today.parse().expect("a date");
+        for n in 1..=14 {
+            let date = today.checked_sub(n.days()).expect("a date");
+            if low(today, n) {
+                low_day(&admin, date).await;
+            } else {
+                whole_day(&admin, date).await;
+            }
+        }
+        let shown = week(&admin).await;
+        assert_eq!(shown["days"], 4);
+        shown["too_little"].clone()
+    };
+    assert_eq!(too_little(&|_, _| false).await, false);
+    // The notice about the last days.
+    assert_eq!(too_little(&|_, n| n <= 3).await, true);
+    // The summary of the last week, for days that are no row.
+    let every_other = |today: Date, n: i32| {
+        let sunday = i32::from(today.weekday().to_sunday_zero_offset());
+        let since = n - if sunday == 0 { 7 } else { sunday };
+        [2, 4, 6].contains(&since)
+    };
+    assert_eq!(too_little(&every_other).await, true);
 }
