@@ -308,25 +308,25 @@ async fn a_portion_is_remembered_until_a_new_estimate() {
         let refused = admin.put(path, change(&entry, json!(wrong), 160.0)).await;
         assert_eq!(refused.status, 422, "{wrong}");
     }
-    let half = admin.put(path, change(&entry, json!(1.505), 240.0)).await;
+    let half = admin.put(path, change(&entry, json!(1.50506), 240.0)).await;
     let entry = half.ok();
     assert_eq!(
         (&entry["portion"], &entry["totals"]["kcal"]),
-        (&json!(1.51), &json!(240.0))
+        (&json!(1.5051), &json!(240.0))
     );
     // An older page does not know it.
     let mut silent = change(&entry, Value::Null, 250.0);
     silent.as_object_mut().expect("an entry").remove("portion");
     let entry = admin.put(path, silent).await.ok();
-    assert_eq!(entry["portion"], 1.51);
+    assert_eq!(entry["portion"], 1.5051);
 
     let copy = json!({ "key": "portion-02" });
     let copy = admin.post("/api/entries/1/copy", copy).await.ok();
-    assert_eq!(copy["portion"], 1.51);
+    assert_eq!(copy["portion"], 1.5051);
     let again = json!({ "revision": entry["revision"] });
     let running = admin.post("/api/entries/1/analyse", again).await.ok();
     // The old values are still there, and so is what they stand for.
-    assert_eq!(running["portion"], 1.51);
+    assert_eq!(running["portion"], 1.5051);
     let entry = admin.finished("entries", &json!(1)).await;
     assert_eq!(
         (&entry["portion"], &entry["totals"]["kcal"]),

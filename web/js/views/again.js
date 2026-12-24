@@ -1,12 +1,13 @@
 // "Znovu": everything the person eats again and again, one tap to write it.
 
 import { dayAddress } from '../address.js';
-import { ApiError } from '../api.js';
+import { ApiError, photoAddress } from '../api.js';
 import { fill, h, icon, notice } from '../dom.js';
 import { grams, kcal, now } from '../format.js';
 import { status } from '../parts.js';
 import { isSame, portionName } from '../portion.js';
-import { likely, loadRepertoire, matches } from '../repertoire.js';
+import { fatLimits, meetPerson } from '../person.js';
+import { likely, loadRepertoire, matches, photoOf } from '../repertoire.js';
 import { refreshing } from '../refresh.js';
 import { changeWhen } from '../when.js';
 import { writeAgain } from '../written.js';
@@ -24,12 +25,23 @@ async function write({ source, title, totals, kind = null }, date) {
   else scrollTo({ top: 0, behavior: 'instant' });
 }
 
+/** More than one meal may have, whatever is left of the day. */
+function fatWords(fat) {
+  const limit = fatLimits()?.meal;
+  const words = `${grams(fat, limit)} tuku`;
+  return limit < fat ? h('span', { class: 'too-fat' }, words, h('span', { class: 'visually-hidden' }, ', víc než limit na jídlo')) : words;
+}
 /** The portion when it is known not to be the usual one, then the fat, as everywhere, and the energy. */
-const about = ({ portion = 1, totals: { fat_high: fat, kcal: energy } }) => [!isSame(portion, 1) && portionName(portion), fat !== undefined && `${grams(fat)} tuku`, kcal(energy)].filter(Boolean).join(', ');
+const about = ({ portion = 1, totals: { fat_high: fat, kcal: energy } }) => [!isSame(portion, 1) && portionName(portion), fat !== undefined && fatWords(fat), kcal(energy)]
+  .filter(Boolean).flatMap((part, index) => (index > 0 ? [', ', part] : [part]));
 
 /** One tap writes the meal. `done` closes what the row stands in, `more` is said about the meal too. */
-export const againRow = (meal, date, done = () => {}, more = null) => h('button', { type: 'button', class: 'again', onclick: () => { done(); return write(meal, date); } },
-  h('strong', {}, meal.title), h('small', {}, about(meal)), more);
+export function againRow(meal, date, done = () => {}, more = null) {
+  const photo = meal.photo ?? photoOf(meal.title);
+  return h('button', { type: 'button', class: photo ? 'again pictured' : 'again', onclick: () => { done(); return write(meal, date); } },
+    photo && h('img', { class: 'thumbnail', src: photoAddress(photo, 'small'), alt: '', width: 48, height: 48, loading: 'lazy' }),
+    h('span', {}, h('strong', {}, meal.title), h('small', {}, about(meal)), more));
+}
 
 export async function again({ date, signal }) {
   let offline = false;
@@ -40,7 +52,7 @@ export async function again({ date, signal }) {
     const text = search.value.trim();
     const all = likely(now().time);
     const found = all.filter(({ title }) => matches(title, text));
-    const shape = JSON.stringify([found, offline]);
+    const shape = JSON.stringify([found, offline, fatLimits()]);
     if (shape === drawn) return;
     drawn = shape;
     fill(list,
@@ -53,7 +65,7 @@ export async function again({ date, signal }) {
   search.addEventListener('input', draw);
   const load = refreshing(async () => {
     try {
-      await loadRepertoire();
+      await Promise.all([loadRepertoire(), meetPerson()]);
       offline = false;
     } catch (problem) {
       if (!(problem instanceof ApiError) || !problem.passing) throw problem;

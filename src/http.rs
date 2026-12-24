@@ -3,6 +3,7 @@
 mod accounts;
 mod barcodes;
 mod diary;
+mod drafts;
 mod entries;
 mod meals;
 mod personal;
@@ -253,8 +254,16 @@ pub fn router(
         .route("/entries/{id}/skip-question", post(entries::skip_question))
         .route("/entries/{id}/label", post(entries::decide_label))
         .route("/meals", get(meals::list).post(meals::save))
-        .route("/meals/{id}", put(meals::change).delete(meals::remove))
+        .route(
+            "/meals/{id}",
+            get(meals::before_eating)
+                .put(meals::change)
+                .delete(meals::remove),
+        )
         .route("/meals/{id}/eat", post(meals::eat))
+        .route("/drafts", get(drafts::list).post(drafts::add))
+        .route("/drafts/{id}", get(drafts::show).delete(drafts::remove))
+        .route("/drafts/{id}/analyse", post(drafts::analyse_again))
         .route("/queries", get(queries::list).post(queries::add))
         .route("/queries/{id}", get(queries::show))
         .route("/queries/{id}", delete(queries::remove))

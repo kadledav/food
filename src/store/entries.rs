@@ -20,7 +20,9 @@ use crate::meal::{Clock, Meal};
 use crate::nutrition::{
     Flags, Item, MAX_ITEMS, Origin, RawValues, Unit, Values, flags_of_all, tenths,
 };
+use crate::recipe::{Part as Helping, checked_portion};
 use crate::text::{fits, tidy};
+use crate::unknown::Unknown;
 
 /// When something is eaten; `new` lets only a sensible date in.
 #[derive(Debug, Clone, Copy)]
@@ -92,6 +94,9 @@ pub struct Content {
     /// new entry has 1 and a changed one keeps its own.
     pub portion: Option<f64>,
     pub items: Vec<Portion>,
+    /// Names of what else is in it. Without them a changed entry keeps its
+    /// own that are not among the items now.
+    pub unknown: Option<Vec<String>>,
 }
 
 /// `Content` after the checks.
@@ -100,6 +105,15 @@ pub(super) struct Checked {
     pub portion: Option<f64>,
     pub flags: Option<Flags>,
     pub items: Vec<Item>,
+    pub unknown: Unknown,
+}
+
+/// Something known, to be written as eaten.
+pub(super) struct Served<'a> {
+    pub title: &'a str,
+    pub flags: Option<&'a Flags>,
+    pub items: &'a [Item],
+    pub unknown: &'a Unknown,
 }
 
 /// An item of a new content.
@@ -146,6 +160,8 @@ pub struct Entry {
     /// By the user, for this very entry.
     pub(super) flags_said: bool,
     pub items: Vec<Item>,
+    /// What else was in it, with values that nobody knows.
+    pub unknown: Unknown,
     pub confidence: Option<Confidence>,
     pub label: Option<Label>,
     /// `None` for an entry made by hand.
@@ -164,6 +180,8 @@ pub struct Eaten {
     pub title: String,
     pub flags: Option<Flags>,
     pub values: Values,
+    /// Is there more in it, with unknown values?
+    pub incomplete: bool,
     /// Which the values belong to.
     pub portion: f64,
     /// Names of the items, from the one with the most energy.
@@ -183,7 +201,7 @@ pub struct DayValues {
     pub date: Date,
     #[serde(flatten)]
     pub values: Values,
-    /// Entries whose values nobody knows yet.
+    /// Entries whose values nobody knows yet, or not all of them.
     pub missing: u32,
     /// Is there any entry with values?
     #[serde(skip)]
@@ -220,7 +238,6 @@ pub struct RecentItem {
 }
 
 const FAT_SOURCES: i64 = 5;
-const MAX_PORTION: f64 = 20.0;
 /// An older date is a mistake.
 const FIRST_YEAR: i16 = 2000;
 /// Of one request.
@@ -229,7 +246,7 @@ const MAX_COPIES: usize = 14;
 /// What `read_entry` reads, without items.
 const ENTRY: &str =
     "id, revision, date, time, meal, title, flags, confidence, label, portion, analysis_id,
-        proposals, before_correction, flags_said";
+        proposals, before_correction, flags_said, unknown";
 
 /// What the columns of an entry hold; the rest is in other tables.
 struct EntryRow {
@@ -251,6 +268,7 @@ fn read_entry(row: &Row<'_>) -> rusqlite::Result<EntryRow> {
             flags: row.get::<_, Json<_>>(6)?.0,
             flags_said: row.get(13)?,
             items: Vec::new(),
+            unknown: row.get::<_, Json<_>>(14)?.0,
             confidence: row.get::<_, Option<Word<_>>>(7)?.map(|Word(word)| word),
             label: row.get::<_, Option<Json<_>>>(8)?.map(|Json(label)| label),
             portion: row.get(9)?,
@@ -278,17 +296,6 @@ pub(super) fn checked_title(title: &str, items: &[Item]) -> Result<String, AppEr
         Some(first) if title.is_empty() => first.name.clone(),
         _ => title,
     })
-}
-
-fn checked_portion(portion: Option<f64>) -> Result<Option<f64>, AppError> {
-    let portion = portion.map(|n| (n * 100.0).round() / 100.0);
-    // NaN is in no range.
-    if portion.is_some_and(|n| !(0.01..=MAX_PORTION).contains(&n)) {
-        return Err(AppError::invalid(format!(
-            "Porce musí být větší než 0 a nejvýš {MAX_PORTION}."
-        )));
-    }
-    Ok(portion)
 }
 
 impl When {
@@ -394,13 +401,14 @@ impl Store {
         if let Some(id) = self.entry_made_by(user, key)? {
             return Ok(id);
         }
-        let new = self.checked_content(user, content, &[])?;
+        let new = self.checked_content(user, content, &[], &Unknown::default())?;
         if new.items.is_empty() {
             return Err(AppError::invalid("Přidej aspoň jednu položku."));
         }
         let id = self.insert_entry(user, when, &new.title, new.flags.as_ref(), &new.items)?;
         self.set_flags_said(id, content.flags.is_some())?;
         self.set_portion(id, new.portion.unwrap_or(1.0))?;
+        self.set_unknown(id, &new.unknown)?;
         self.remember_key(user, key, Made::Entry(id), now)?;
         Ok(id)
     }
@@ -485,6 +493,7 @@ impl Store {
         let flags = entry.flags.as_ref();
         let copy = self.insert_entry(user, when, &entry.title, flags, &entry.items)?;
         self.set_portion(copy, entry.portion)?;
+        self.set_unknown(copy, &entry.unknown)?;
         Ok(copy)
     }
 
@@ -496,23 +505,18 @@ impl Store {
         }
     }
 
-    /// Writes something known as eaten, `portion` times as much of it.
+    /// Writes a part of something known as eaten.
     pub(super) fn serve(
         &self,
         user: i64,
         when: When,
-        title: &str,
-        flags: Option<&Flags>,
-        items: &[Item],
-        portion: Option<f64>,
+        food: &Served<'_>,
+        part: &Helping,
     ) -> Result<i64, AppError> {
-        let portion = checked_portion(portion)?.unwrap_or(1.0);
-        let items = items.iter().map(|item| item.times(portion));
-        let items = items
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(AppError::Invalid)?;
-        let id = self.insert_entry(user, when, title, flags, &items)?;
-        self.set_portion(id, portion)?;
+        let items = part.of(food.items).map_err(AppError::Invalid)?;
+        let id = self.insert_entry(user, when, food.title, food.flags, &items)?;
+        self.set_portion(id, part.portion)?;
+        self.set_unknown(id, food.unknown)?;
         Ok(id)
     }
 
@@ -558,6 +562,14 @@ impl Store {
         Ok(())
     }
 
+    pub(super) fn set_unknown(&self, entry: i64, unknown: &Unknown) -> Result<(), AppError> {
+        self.db.execute(
+            "UPDATE entry SET unknown = ?2 WHERE id = ?1",
+            params![entry, Json(unknown)],
+        )?;
+        Ok(())
+    }
+
     pub(super) fn set_items(&self, entry: i64, items: &[Item]) -> Result<(), AppError> {
         self.db
             .execute("DELETE FROM item WHERE entry_id = ?1", [entry])?;
@@ -587,12 +599,13 @@ impl Store {
     }
 
     /// `old` are the items that these replace: the page may leave out where
-    /// their values came from.
+    /// their values came from, and what was `unknown` besides them.
     pub(super) fn checked_content(
         &self,
         user: i64,
         content: &Content,
         old: &[Item],
+        unknown: &Unknown,
     ) -> Result<Checked, AppError> {
         if content.items.len() > MAX_ITEMS {
             return Err(AppError::invalid(format!(
@@ -655,7 +668,15 @@ impl Store {
         }
         Ok(Checked {
             title: checked_title(&content.title, &items)?,
-            portion: checked_portion(content.portion)?,
+            portion: content
+                .portion
+                .map(checked_portion)
+                .transpose()
+                .map_err(AppError::Invalid)?,
+            unknown: match &content.unknown {
+                Some(names) => Unknown::checked(names).map_err(AppError::Invalid)?,
+                None => unknown.after(old, &items),
+            },
             flags: content.flags.clone().or_else(|| flags_of_all(&flags)),
             items,
         })
@@ -708,11 +729,12 @@ impl Store {
             params![id, Word(when.date), Word(when.time), Word(when.meal)],
         )?;
         let stored = self.entry(user, id)?;
-        let new = self.checked_content(user, content, &stored.items)?;
+        let new = self.checked_content(user, content, &stored.items, &stored.unknown)?;
         let portion = new.portion.unwrap_or(stored.portion);
         // These say nothing while there is nothing they could be about.
         let same = (&new.flags, portion) == (&stored.flags, stored.portion);
         let same = same || new.items.is_empty();
+        let same = same && new.unknown == stored.unknown;
         if new.title == stored.title && same && new.items == stored.items {
             return Ok(());
         }
@@ -729,6 +751,7 @@ impl Store {
         self.set_flags_said(id, said)?;
         self.set_items(id, &new.items)?;
         self.set_portion(id, portion)?;
+        self.set_unknown(id, &new.unknown)?;
         let proposals = still_valid(stored.proposals, &stored.items, &new.items);
         self.set_proposals(id, &proposals)?;
         if let Some(analysis) = analysis {
@@ -901,7 +924,7 @@ impl Store {
         self.db.execute(
             "UPDATE entry SET revision = revision + 1, title = ?2,
                 flags_said = flags_said AND flags = ?3, flags = ?3, confidence = ?4,
-                label = ?5, portion = 1, before_correction = NULL
+                label = ?5, portion = 1, before_correction = NULL, unknown = '[]'
              WHERE id = ?1",
             params![
                 id,
@@ -927,7 +950,8 @@ impl Store {
             "SELECT entry.id, entry.date, entry.time, meal, title, flags, total(kcal),
                 total(protein), total(carbs), total(fat), total(fat_high), total(fiber),
                 json_group_array(name ORDER BY kcal DESC, position), trouble.id, portion,
-                max(code IS NOT NULL), max(code IS NOT NULL AND fat_high > fat)
+                max(code IS NOT NULL), max(code IS NOT NULL AND fat_high > fat),
+                unknown <> '[]'
              FROM entry JOIN item ON item.entry_id = entry.id
                 LEFT JOIN trouble ON trouble.entry_id = entry.id
              WHERE entry.user_id = ?1 AND entry.date BETWEEN ?2 AND ?3
@@ -950,6 +974,7 @@ impl Store {
                 portion: row.get(14)?,
                 from_package: row.get(15)?,
                 doubted: row.get(16)?,
+                incomplete: row.get(17)?,
             })
         })?;
         for entry in entries {
@@ -969,7 +994,9 @@ impl Store {
             .db
             .prepare_cached(
                 "SELECT date, total(kcal), total(protein), total(carbs), total(fat),
-                    total(fat_high), total(fiber), sum(entry_id IS NULL), count(entry_id) > 0,
+                    total(fat_high), total(fiber),
+                    count(DISTINCT CASE WHEN entry_id IS NULL OR unknown <> '[]' THEN id END),
+                    count(entry_id) > 0,
                     count(DISTINCT CASE WHEN meal IN (?4, ?5, ?6) THEN meal WHEN meal = ?7 THEN ?4 END)
                  FROM entry LEFT JOIN item ON entry_id = id
                  WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date ORDER BY date",

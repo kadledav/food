@@ -9,15 +9,20 @@ use serde_json::Value;
 
 use crate::estimate::{
     Amendment, Confidence, DishEstimate, Estimate, Failure, Label, MAX_ANSWER_CHARS, MAX_DISHES,
-    MAX_TITLE_CHARS, MealEstimate, Question, Task,
+    MAX_TITLE_CHARS, MealEstimate, Question, RecipeEstimate, Task,
 };
-use crate::nutrition::{Flags, Item, MAX_ITEMS, MAX_NAME_CHARS, RawValues};
+use crate::nutrition::{Flags, Item, MAX_GRAMS, MAX_ITEMS, MAX_NAME_CHARS, RawValues, Unit};
+use crate::product::{Declared, Nutrients, Product};
+use crate::recipe::Yield;
 use crate::text::{tidy, tidy_within};
+use crate::unknown::Unknown;
 
 const MAX_QUESTION_CHARS: usize = 160;
 const MAX_TIP_CHARS: usize = 160;
 /// Texts are cut to their limits, but one this long is not an answer.
 const ABSURD_CHARS: usize = 2000;
+/// For an ingredient that cannot be used and does not even say what it is.
+const NAMELESS: &str = "nečitelná surovina";
 
 #[derive(Deserialize)]
 struct RawMeal {
@@ -53,6 +58,23 @@ struct RawDish {
 }
 
 #[derive(Deserialize)]
+struct RawRecipe {
+    #[serde(default, deserialize_with = "or_nothing")]
+    title: Option<String>,
+    items: Vec<Value>,
+    #[serde(default)]
+    flags: Value,
+    #[serde(default)]
+    unknown: Vec<Value>,
+    #[serde(default, deserialize_with = "or_nothing")]
+    portions: Option<f64>,
+    #[serde(default, deserialize_with = "or_nothing")]
+    cooked_grams: Option<f64>,
+    #[serde(default, deserialize_with = "or_nothing")]
+    confidence: Option<Confidence>,
+}
+
+#[derive(Deserialize)]
 struct RawItem {
     name: String,
     grams: f64,
@@ -70,6 +92,31 @@ struct RawQuestion {
 struct RawLabel {
     name: String,
     per_100: RawValues,
+}
+
+#[derive(Deserialize)]
+struct RawTable {
+    label: Option<RawColumn>,
+}
+
+/// One column of a nutrition table.
+#[derive(Deserialize)]
+struct RawColumn {
+    name: Option<String>,
+    /// What the values are of.
+    amount: Option<f64>,
+    unit: Unit,
+    #[serde(default)]
+    prepared: bool,
+    kj: Option<f64>,
+    kcal: Option<f64>,
+    fat: Option<f64>,
+    saturated_fat: Option<f64>,
+    carbs: Option<f64>,
+    sugars: Option<f64>,
+    fiber: Option<f64>,
+    protein: Option<f64>,
+    salt: Option<f64>,
 }
 
 /// Something of another shape counts as missing.
@@ -90,6 +137,13 @@ pub fn read(task: Task, diet: bool, answer: &str) -> Result<Estimate, Failure> {
                 .map(Estimate::Meal)
                 .ok_or_else(|| nothing(given))
         }
+        Task::Recipe => {
+            let raw: RawRecipe = serde_json::from_str(answer).map_err(|_| other_shape())?;
+            let given = !(raw.items.is_empty() && raw.unknown.is_empty());
+            recipe(raw, diet)
+                .map(Estimate::Recipe)
+                .ok_or_else(|| nothing(given))
+        }
         Task::Dishes => {
             let raw: RawDishes = serde_json::from_str(answer).map_err(|_| other_shape())?;
             let given = !raw.dishes.is_empty();
@@ -105,6 +159,11 @@ pub fn read(task: Task, diet: bool, answer: &str) -> Result<Estimate, Failure> {
                 Ok(Estimate::Dishes(dishes))
             }
         }
+        Task::Label => {
+            let raw: RawTable = serde_json::from_str(answer).map_err(|_| other_shape())?;
+            let product = raw.label.and_then(table);
+            product.map(Estimate::Label).ok_or(Failure::NoLabel)
+        }
     }
 }
 
@@ -116,7 +175,7 @@ pub fn read_corrected(
     answer: &str,
 ) -> Result<Estimate, Failure> {
     let raw: RawMeal = serde_json::from_str(answer).map_err(|_| other_shape())?;
-    let items = items(raw.items, &amendment.items).filter(|items| items.whole);
+    let items = items(raw.items, &amendment.items).filter(Items::is_whole);
     let Items { items, weighed, .. } = items.ok_or_else(|| nothing(true))?;
     if grows_absurdly(amendment, &items) {
         tracing::warn!("a correction made a meal absurdly big");
@@ -169,11 +228,9 @@ fn nothing(given: bool) -> Failure {
 }
 
 fn meal(raw: RawMeal, diet: bool) -> Option<MealEstimate> {
-    let Items {
-        items,
-        whole,
-        weighed,
-    } = items(raw.items, &[])?;
+    let read = items(raw.items, &[])?;
+    let whole = read.is_whole();
+    let Items { items, weighed, .. } = read;
     let certain = whole && weighed;
     Some(MealEstimate {
         title: title(raw.title, &items),
@@ -188,10 +245,44 @@ fn meal(raw: RawMeal, diet: bool) -> Option<MealEstimate> {
     })
 }
 
+/// What cannot be used is not lost: its name says that something is missing.
+fn recipe(raw: RawRecipe, diet: bool) -> Option<RecipeEstimate> {
+    let Items {
+        items,
+        lost,
+        weighed,
+    } = items(raw.items, &[])?;
+    let named = raw.unknown.into_iter().map(|name| name_of(&name));
+    let unknown = Unknown::read(named.chain(lost));
+    let whole = unknown.is_empty();
+    let portions = raw.portions.map(Yield::checked_portions);
+    let cooked = raw.cooked_grams;
+    let cooked = cooked.map(|grams| Yield::checked_cooked(grams, &items));
+    Some(RecipeEstimate {
+        title: title(raw.title, &items),
+        flags: flags(raw.flags, whole).filter(|_| diet),
+        portions: portions.and_then(Result::ok),
+        cooked_grams: cooked.and_then(Result::ok),
+        confidence: raw
+            .confidence
+            .filter(|_| whole && weighed)
+            .unwrap_or(Confidence::Low),
+        unknown,
+        items,
+    })
+}
+
+/// Of an ingredient, which should be an object or only its name.
+fn name_of(raw: &Value) -> String {
+    let name = raw.get("name").unwrap_or(raw).as_str();
+    let name = name.map(tidy).filter(|name| !name.is_empty());
+    name.unwrap_or_else(|| NAMELESS.to_owned())
+}
+
 fn dish(raw: Value, diet: bool) -> Option<DishEstimate> {
     let raw: RawDish = serde_json::from_value(raw).ok()?;
     // Without a part of it the dish would look better than it is.
-    let items = items(raw.items, &[]).filter(|items| items.whole)?.items;
+    let items = items(raw.items, &[]).filter(Items::is_whole)?.items;
     Some(DishEstimate {
         title: title(raw.title, &items),
         flags: flags(raw.flags, true).filter(|_| diet),
@@ -204,18 +295,25 @@ fn dish(raw: Value, diet: bool) -> Option<DishEstimate> {
 struct Items {
     /// At least one.
     items: Vec<Item>,
-    /// Nothing that matters was left out.
-    whole: bool,
+    /// Names of what was left out and matters.
+    lost: Vec<String>,
     /// Every weight is what the model said.
     weighed: bool,
 }
 
+impl Items {
+    fn is_whole(&self) -> bool {
+        self.lost.is_empty()
+    }
+}
+
 /// `present` are items that were accepted once, see `kept`.
 fn items(raw: Vec<Value>, present: &[Item]) -> Option<Items> {
-    let mut whole = raw.len() <= MAX_ITEMS;
+    let mut lost: Vec<_> = raw.iter().skip(MAX_ITEMS).map(name_of).collect();
     let mut weighed = true;
     let mut items = Vec::new();
     for raw in raw.into_iter().take(MAX_ITEMS) {
+        let name = name_of(&raw);
         let mut raw = serde_json::from_value::<RawItem>(raw).ok();
         if let Some(raw) = raw.as_mut().filter(|raw| raw.grams == 0.0) {
             // A pinch of salt.
@@ -229,12 +327,12 @@ fn items(raw: Vec<Value>, present: &[Item]) -> Option<Items> {
         let read = |raw: RawItem| kept(&raw, present).or_else(|| item(&raw));
         match raw.and_then(read) {
             Some(item) => items.push(item),
-            None => whole = false,
+            None => lost.push(name),
         }
     }
     (!items.is_empty()).then_some(Items {
         items,
-        whole,
+        lost,
         weighed,
     })
 }
@@ -325,6 +423,35 @@ fn read_label(raw: &RawLabel) -> Option<Label> {
     })
 }
 
+/// A product as its table describes it, checked as every other product is.
+/// `None` when nothing of the table is left.
+fn table(raw: RawColumn) -> Option<Product> {
+    let amount = raw.amount.filter(|size| (1.0..=MAX_GRAMS).contains(size))?;
+    let in_100 = |value: Option<f64>| value.map(|value| value * 100.0 / amount);
+    let product = Product::new(Declared {
+        name: raw
+            .name
+            .and_then(|name| short(&name, MAX_NAME_CHARS))
+            .unwrap_or_default(),
+        unit: raw.unit,
+        per_100: Nutrients {
+            kcal: in_100(raw.kcal),
+            protein: in_100(raw.protein),
+            carbs: in_100(raw.carbs),
+            fat: in_100(raw.fat),
+            fat_high: None,
+            fiber: in_100(raw.fiber),
+            saturated_fat: in_100(raw.saturated_fat),
+            sugars: in_100(raw.sugars),
+            salt: in_100(raw.salt),
+        },
+        kj: in_100(raw.kj),
+        prepared: raw.prepared,
+        ..Declared::default()
+    });
+    product.has_values().then_some(product)
+}
+
 fn title(title: Option<String>, items: &[Item]) -> String {
     title
         .and_then(|title| short(&title, MAX_TITLE_CHARS))
@@ -343,6 +470,8 @@ fn short(text: &str, limit: usize) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+
+    use crate::product::{Doubt, Needed};
 
     use super::*;
     use crate::nutrition::Flag;
@@ -370,7 +499,7 @@ mod tests {
     fn read_meal(answer: &Value) -> Result<MealEstimate, Failure> {
         match read(Task::Meal, true, &answer.to_string())? {
             Estimate::Meal(meal) => Ok(meal),
-            Estimate::Dishes(_) => panic!("dishes instead of a meal"),
+            other => panic!("{other:?} instead of a meal"),
         }
     }
 
@@ -378,8 +507,92 @@ mod tests {
         let answer = json!({ "dishes": dishes }).to_string();
         match read(Task::Dishes, true, &answer)? {
             Estimate::Dishes(dishes) => Ok(dishes),
-            Estimate::Meal(_) => panic!("a meal instead of dishes"),
+            other => panic!("{other:?} instead of dishes"),
         }
+    }
+
+    fn read_recipe(change: Value) -> Result<RecipeEstimate, Failure> {
+        let mut answer = json!({
+            "title": "Rizoto", "items": [part("rýže", 200.0, 20.0, 1.0)], "flags": [],
+            "unknown": [], "portions": 4, "cooked_grams": 600, "confidence": "high",
+        });
+        for (name, value) in change.as_object().expect("an object") {
+            answer[name] = value.clone();
+        }
+        match read(Task::Recipe, true, &answer.to_string())? {
+            Estimate::Recipe(recipe) => Ok(recipe),
+            other => panic!("{other:?} instead of a recipe"),
+        }
+    }
+
+    #[test]
+    fn an_ingredient_that_cannot_be_used_is_not_lost() {
+        let good = read_recipe(json!({})).expect("a recipe");
+        assert_eq!((good.portions, good.cooked_grams), (Some(4), Some(600.0)));
+        assert!(good.unknown.is_empty() && good.confidence == Confidence::High);
+        assert!(good.flags.is_some());
+
+        let rice = part("rýže", 200.0, 20.0, 1.0);
+        let gold = part("zlato", 100.0, 99_999.0, 1.0);
+        let salt = part("sůl", 0.0, 0.0, 0.0);
+        let items = json!([rice, gold, salt, "chilli olej", { "grams": 5 }]);
+        let unknown = json!(["pasta", 7, "Zlato"]);
+        let read = read_recipe(json!({ "items": items, "unknown": unknown })).expect("a recipe");
+        let names = ["pasta", NAMELESS, "Zlato", "chilli olej"];
+        assert_eq!(
+            (read.items.len(), read.unknown.names()),
+            (1, &names.map(String::from)[..])
+        );
+        // Without a part of it nobody can say that no flag applies.
+        assert_eq!((read.confidence, read.flags), (Confidence::Low, None));
+
+        let many: Vec<_> = (0..33)
+            .map(|n| part(&format!("rýže {n}"), 9.0, 9.0, 0.0))
+            .collect();
+        let read = read_recipe(json!({ "items": many })).expect("a recipe");
+        assert_eq!(
+            (read.items.len(), read.unknown.names().len()),
+            (MAX_ITEMS, 3)
+        );
+    }
+
+    #[test]
+    fn a_recipe_says_only_what_makes_sense() {
+        for (change, portions, cooked) in [
+            (
+                json!({ "portions": null, "cooked_grams": null }),
+                None,
+                None,
+            ),
+            (json!({ "portions": 0, "cooked_grams": 0 }), None, None),
+            (
+                json!({ "portions": 2.5, "cooked_grams": 90_000 }),
+                None,
+                None,
+            ),
+            (
+                json!({ "portions": "čtyři", "cooked_grams": -5 }),
+                None,
+                None,
+            ),
+            // Lighter than what is in it.
+            (
+                json!({ "portions": 2, "cooked_grams": 1, "items": [part("olej", 50.0, 450.0, 50.0)] }),
+                Some(2),
+                None,
+            ),
+        ] {
+            let read = read_recipe(change.clone()).expect("a recipe");
+            assert_eq!(
+                (read.portions, read.cooked_grams),
+                (portions, cooked),
+                "{change}"
+            );
+        }
+        let nothing = read_recipe(json!({ "items": [] }));
+        assert_eq!(nothing, Err(Failure::NoFood));
+        let only_unknown = read_recipe(json!({ "items": [], "unknown": ["pasta"] }));
+        assert_eq!(only_unknown, Err(Failure::Unusable));
     }
 
     fn dish_of(items: Value) -> Value {
@@ -511,7 +724,7 @@ mod tests {
         let answer = json!({ "title": null, "items": items, "confidence": "high" });
         match read_corrected(&amendment, false, &answer.to_string())? {
             Estimate::Meal(meal) => Ok(meal),
-            Estimate::Dishes(_) => panic!("dishes instead of a meal"),
+            other => panic!("{other:?} instead of a meal"),
         }
     }
 
@@ -611,6 +824,89 @@ mod tests {
             let meal = read_meal(&answer).expect("the meal is fine");
             assert_eq!((meal.items.len(), meal.label), (1, None));
         }
+    }
+
+    fn read_table(change: impl FnOnce(&mut Value)) -> Result<Product, Failure> {
+        let mut label = json!({
+            "name": "Sušenky", "amount": 100, "unit": "g", "prepared": false, "kj": 2000, "kcal": 478,
+            "fat": 21, "saturated_fat": 9, "carbs": 65, "sugars": 22, "fiber": 3, "protein": 6,
+            "salt": 0.8,
+        });
+        change(&mut label);
+        let answer = json!({ "label": label }).to_string();
+        match read(Task::Label, true, &answer)? {
+            Estimate::Label(product) => Ok(product),
+            _ => panic!("not a label"),
+        }
+    }
+
+    #[test]
+    fn a_table_is_checked_like_a_product() {
+        let biscuits = read_table(|_| {}).expect("a table");
+        assert_eq!(biscuits.name().as_deref(), Some("Sušenky"));
+        assert_eq!(
+            (biscuits.per_100.fat, &biscuits.doubts),
+            (Some(21.0), &vec![])
+        );
+        assert_eq!(biscuits.per_100.salt, Some(0.8));
+
+        // The column of a portion is of 25 g.
+        let portion = read_table(|label| {
+            for name in [
+                "kj",
+                "kcal",
+                "fat",
+                "saturated_fat",
+                "carbs",
+                "sugars",
+                "fiber",
+                "protein",
+            ] {
+                label[name] = json!(label[name].as_f64().map(|value| value / 4.0));
+            }
+            label["amount"] = json!(25);
+        });
+        let portion = portion.expect("a table");
+        assert_eq!(portion.per_100.kcal, Some(478.0));
+        assert_eq!(
+            (portion.per_100.fat, &portion.doubts),
+            (Some(21.0), &vec![])
+        );
+
+        let kj = read_table(|label| label["kcal"] = json!(2000)).expect("a table");
+        assert_eq!(
+            (kj.per_100.kcal, &kj.doubts),
+            (Some(478.0), &vec![Doubt::KjAsKcal])
+        );
+        let light = read_table(|label| {
+            (label["fat"], label["saturated_fat"]) = (json!(1), json!(null));
+        });
+        let light = light.expect("a table");
+        assert_eq!(light.doubts, [Doubt::MoreEnergy]);
+        assert!(light.per_100.fat_high > Some(15.0));
+        // What cannot be read is unknown, and so is the name.
+        let partly = read_table(|label| (label["fat"], label["name"]) = (json!(null), json!(null)));
+        let partly = partly.expect("a table");
+        assert_eq!((partly.missing(), partly.name()), (vec![Needed::Fat], None));
+    }
+
+    #[test]
+    fn no_table_is_no_label() {
+        type Change = fn(&mut Value);
+        let cases: [Change; 4] = [
+            |label| *label = json!(null),
+            |label| label["amount"] = json!(null),
+            |label| label["amount"] = json!(0),
+            |label| {
+                for name in ["kj", "kcal", "fat", "carbs", "protein"] {
+                    label[name] = json!(null);
+                }
+            },
+        ];
+        for change in cases {
+            assert_eq!(read_table(change), Err(Failure::NoLabel));
+        }
+        assert_eq!(read(Task::Label, true, "[]"), Err(Failure::Unusable));
     }
 
     #[test]

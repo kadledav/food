@@ -198,9 +198,9 @@ export const saveMeal = (content) => call('POST', '/meals', content);
 export const changeMeal = (id, content) => call('PUT', `/meals/${id}`, content);
 export const removeMeal = (id) => call('DELETE', `/meals/${id}`);
 export const eatMeal = (id, request, sending) => call('POST', `/meals/${id}/eat`, request, sending);
-export const foods = () => call('GET', '/foods');
-export const addFood = (content) => call('POST', '/foods', content);
-export const changeFood = (id, content) => call('PUT', `/foods/${id}`, content);
+export const foods = (sending) => call('GET', '/foods', undefined, sending);
+export const addFood = (content, sending) => call('POST', '/foods', content, sending);
+export const changeFood = (id, content, sending) => call('PUT', `/foods/${id}`, content, sending);
 export const removeFood = (id) => call('DELETE', `/foods/${id}`);
 
 /** A file with everything written in these days; `format` is csv or json. */

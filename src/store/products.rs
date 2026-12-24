@@ -33,6 +33,8 @@ pub enum FlagsFrom {
     OwnFood,
     /// The user, in the last entry with nothing but this.
     Last,
+    /// Nobody: what kind of product it is settles them.
+    Product,
 }
 
 impl Store {
@@ -109,8 +111,8 @@ impl Store {
     }
 
     /// The flags of what the code stands for: those of `food`, the own food
-    /// with this code, or else what the user said the last time. An empty list
-    /// is an answer too.
+    /// with this code, or else what the user said the last time, or what the
+    /// product settles itself. An empty list is an answer too.
     pub fn flags_by_code(
         &self,
         user: i64,
@@ -131,7 +133,15 @@ impl Store {
             )?
             .query_row(params![user, code.as_str()], |row| row.get(0))
             .optional()?;
-        Ok(last.map(|Json(flags)| (flags, FlagsFrom::Last)))
+        if let Some(Json(flags)) = last {
+            return Ok(Some((flags, FlagsFrom::Last)));
+        }
+        let product = match food {
+            Some(_) => None,
+            None => self.product(code)?,
+        };
+        let flags = product.and_then(|known| known.product.flags);
+        Ok(flags.map(|flags| (flags, FlagsFrom::Product)))
     }
 
     /// So much of what the code stands for. Asks nobody outside.

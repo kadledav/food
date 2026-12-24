@@ -4,7 +4,9 @@
 
 import { printed } from './format.js';
 import { lookUp } from './looking.js';
-import { amend, answered, bringBack, discard, keepDraft, revise, send, unsent } from './queue.js';
+import { isRewritten, ownAnswer } from './packages.js';
+import { amend, answered, bringBack, discard, keepDraft, queue, revise, send, unsent } from './queue.js';
+import { forgetTable, tableState } from './tables.js';
 import { noteThrown, writeAgain } from './written.js';
 
 /** Answers that another try may change. */
@@ -14,8 +16,15 @@ const PASSING = ['busy', 'unavailable'];
 export const scans = () => [...unsent('scan'), ...answered('scan')].sort((a, b) => a.created - b.created);
 export const scanOf = (key) => scans().find((job) => job.key === key) ?? null;
 
+/**
+ * What is known about the product: the answer of the server, or what the phone
+ * knows until then (`own`). The values from the package that the server does not
+ * have yet come before what it said without them. Null when nobody knows.
+ */
+export const answerOf = ({ barcode, state, answer }) => (state === 'answered' && !isRewritten(barcode) ? answer : ownAnswer(barcode, answer?.product) ?? answer);
+
 /** What to call it: the product, or its digits until it is known. */
-export const scanName = ({ barcode, answer }) => answer?.product?.name ?? `Kód ${printed(barcode)}`;
+export const scanName = (scan) => answerOf(scan)?.product?.name ?? `Kód ${printed(scan.barcode)}`;
 
 /**
  * `moment` is when it is eaten, `from` the kind of the capture it came from
@@ -35,6 +44,10 @@ export async function reopen(key) {
 
 /** Asks about the same code once more, for example after it was saved as an own food. */
 export const lookAgain = (key) => revise(key, { answer: null, offered: null, typed: null });
+// What was said about the product before its values were there does not hold.
+queue.addEventListener('sent', ({ detail: { job } }) => {
+  if (job.kind === 'food') for (const { key, barcode } of answered('scan')) if (barcode === job.barcode) lookAgain(key);
+});
 /** What the person has chosen, {amount, flags}. */
 export const keepWish = (key, wish) => amend(key, { wish });
 /** What is written in the form of its package so far, null when nothing. */
@@ -60,7 +73,11 @@ const photographed = ({ from, barcode, moment, note, small, large, taken }) => k
 /** Back to the photo: it is a draft again, for the usual analysis. */
 export const toCapture = (job) => keepDraft({ kind: job.from, answer: null, problem: null, tried: false }, job);
 
-export const forgetScan = ({ key }) => discard(key);
+export async function forgetScan({ key }) {
+  const job = scanOf(key);
+  await discard(key);
+  if (job) await forgetTable(job.barcode);
+}
 /** The person does not want it; for a moment there is a way back, with its photo. */
 export async function throwScan(job) {
   await forgetScan(job);
@@ -68,7 +85,7 @@ export async function throwScan(job) {
 }
 
 /** Does it stay when the person leaves it? Only what costs nothing to do again does not. */
-export const isKept = ({ state, small, waited, typed, answer }) => state !== 'answered' || Boolean(small) || waited || Boolean(typed) || PASSING.includes(answer.state);
+export const isKept = ({ barcode, state, small, waited, typed, answer }) => state !== 'answered' || tableState(barcode) !== null || Boolean(small) || waited || Boolean(typed) || PASSING.includes(answer.state);
 /** The person has left without writing. */
 export async function leaveScan(key) {
   const job = scanOf(key);

@@ -1,7 +1,11 @@
 // What else than fat may matter to the diet, as chosen by the person.
 
 import { fill, h } from './dom.js';
-import { FLAGS } from './verdict.js';
+import { FLAGS, flagNames } from './verdict.js';
+import { listed } from './format.js';
+
+/** What was said about them, as the beginning of a sentence. */
+export const flagWordsOf = (flags) => (flags.length > 0 ? `Je v\u00a0tom ${listed(flagNames(flags))}` : 'Nic smaženého, tučného ani ostrého');
 
 /**
  * Buttons for the flags. `chosen` is a list, or null when nobody has said

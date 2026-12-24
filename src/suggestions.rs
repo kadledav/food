@@ -18,17 +18,26 @@ use crate::store::{OwnMeal, Store, When};
 use crate::text::food_key;
 
 const SUGGESTIONS: usize = 5;
+const EXAMPLES: usize = 3;
 /// Eaten once is no habit yet.
 const MIN_COUNT: u32 = 2;
 
 #[derive(Debug, Serialize)]
 pub struct Suggestions {
     meal: Meal,
-    left: Left,
-    /// Entries of today without values.
+    left: LeftNow,
+    /// Entries of today without values or without a part of them.
     missing: usize,
     suggestions: Vec<Suggestion>,
     left_out: LeftOut,
+}
+
+#[derive(Debug, Serialize)]
+struct LeftNow {
+    #[serde(flatten)]
+    day: Left,
+    /// Of the limit of this meal, only with the diet.
+    meal_fat: Option<f64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -61,6 +70,37 @@ struct LeftOut {
     energy: u32,
     today: u32,
     troubles: u32,
+    /// With something in it that nobody knows the values of: nobody can say
+    /// that it fits.
+    unknown: u32,
+    /// The best known of those that are over something.
+    examples: Vec<Example>,
+}
+
+#[derive(Debug, Serialize)]
+struct Example {
+    title: String,
+    fat_high: f64,
+    why: Over,
+}
+
+/// What something has too much of.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Over {
+    Fat,
+    MealFat,
+    Energy,
+}
+
+impl LeftOut {
+    fn count(&mut self, over: Over) {
+        *match over {
+            Over::Fat => &mut self.fat,
+            Over::MealFat => &mut self.meal_fat,
+            Over::Energy => &mut self.energy,
+        } += 1;
+    }
 }
 
 /// Something that could be eaten.
@@ -68,6 +108,7 @@ struct Candidate {
     own: Option<i64>,
     title: String,
     values: Values,
+    incomplete: bool,
     flags: Option<Flags>,
     main: String,
     /// Unknown for an own meal that was not eaten lately.
@@ -85,7 +126,8 @@ impl Candidate {
             own: Some(meal.id),
             main: main.map_or_else(String::new, |item| food_key(&item.name)),
             title: meal.title.clone(),
-            values: meal.totals,
+            values: meal.per_portion,
+            incomplete: !meal.unknown.is_empty(),
             flags: meal.flags.clone(),
             habit,
         }
@@ -96,6 +138,7 @@ impl Candidate {
             own: None,
             title: habit.title.clone(),
             values: habit.values,
+            incomplete: habit.incomplete,
             flags: habit.flags.clone(),
             main: habit.main.clone(),
             habit: Some(habit),
@@ -118,6 +161,7 @@ pub fn suggestions(
 
     let mut left_out = LeftOut::default();
     let mut fitting = Vec::new();
+    let mut over = Vec::new();
     for candidate in candidates(store, user, today, meal)? {
         let flags = candidate.flags.as_ref();
         let judge = |limits| verdict(&limits, &candidate.values, flags, &before);
@@ -131,20 +175,31 @@ pub fn suggestions(
             left_out.today += 1;
         } else if habit.is_some_and(Habit::disagrees) {
             left_out.troubles += 1;
+        } else if candidate.incomplete {
+            left_out.unknown += 1;
         } else if !fits {
             let is_over = left
                 .fat
                 .is_some_and(|left| candidate.values.fat_high > left);
-            let count = if is_over {
-                &mut left_out.fat
-            } else {
-                &mut left_out.meal_fat
-            };
-            *count += 1;
+            over.push((candidate, if is_over { Over::Fat } else { Over::MealFat }));
         } else if left.kcal.is_some_and(|left| candidate.values.kcal > left) {
-            left_out.energy += 1;
+            over.push((candidate, Over::Energy));
         } else {
             fitting.push((candidate, verdict));
+        }
+    }
+    over.sort_by_cached_key(|(candidate, _)| {
+        let count = candidate.habit.as_ref().map_or(0, |habit| habit.count);
+        (Reverse(count), candidate.title.clone())
+    });
+    for (candidate, why) in over {
+        left_out.count(why);
+        if left_out.examples.len() < EXAMPLES {
+            left_out.examples.push(Example {
+                title: candidate.title,
+                fat_high: candidate.values.fat_high,
+                why,
+            });
         }
     }
     let yesterday = today.saturating_sub(1.day());
@@ -183,7 +238,10 @@ pub fn suggestions(
     });
     Ok(Suggestions {
         meal,
-        left,
+        left: LeftNow {
+            day: left,
+            meal_fat: allowance.limits.map(|limits| before.meal.left(&limits)),
+        },
         missing: day.missing(),
         suggestions: suggestions.collect(),
         left_out,

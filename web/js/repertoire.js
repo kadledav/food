@@ -60,8 +60,19 @@ export function likely(time) {
   return all().sort((a, b) => now(b) - now(a) || b.times - a.times || (b.own !== null) - (a.own !== null));
 }
 
+/** The photo of the last meal with this name, null without one. */
+export const photoOf = (title) => known?.recent.find((meal) => plain(meal.title) === plain(title))?.photo ?? null;
+
 export const ownMeal = (id) => known?.meals.find((meal) => meal.id === id) ?? null;
 export const ownFoods = () => known?.foods ?? [];
+/** Puts in a food that was just saved. */
+export function learnFood(food) {
+  if (!known) return;
+  known = { ...known, foods: [...known.foods.filter(({ id }) => id !== food.id), food].sort((a, b) => a.name.localeCompare(b.name, 'cs')) };
+  remember('repertoire', known);
+}
+/** How much of the product with this barcode it was the last time, in its `unit`; null when nobody knows. */
+export const lastAmount = (barcode, unit) => known?.items.find(({ code, unit: its = 'g' }) => code === barcode && its === unit)?.grams ?? null;
 
 /** Single foods to be put into a meal, own ones first, in the shape for `itemsField`. */
 export const offers = () => [

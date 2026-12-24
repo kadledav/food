@@ -45,6 +45,8 @@ pub enum Cause {
     Day,
     Flags,
     UnknownFlags,
+    /// Something in it has values that nobody knows.
+    Incomplete,
     /// Values that somebody may have typed in wrongly.
     Doubt,
 }
@@ -76,7 +78,24 @@ pub struct Alone {
     pub causes: Vec<Cause>,
 }
 
+/// Said of food with something in it that nobody knows the values of.
+const INCOMPLETE: &str = "Hodnoty nejsou úplné, tuku může být víc.";
+
 impl Verdict {
+    /// The same about food of which a part is unknown: never that it is fine.
+    pub fn incomplete(mut self) -> Self {
+        self.level = self.level.max(Level::Careful);
+        self.reason = if self.causes.is_empty() {
+            // "At most so much fat" would not be true.
+            INCOMPLETE.to_owned()
+        } else {
+            format!("{} {INCOMPLETE}", self.reason)
+        };
+        self.causes.push(Cause::Incomplete);
+        self.alone = None;
+        self
+    }
+
     /// The same about values that may be wrong: never that it is fine. Why
     /// they may be is for the doubts themselves to say, not for `reason`.
     pub fn doubted(mut self) -> Self {
@@ -94,8 +113,11 @@ pub struct MealSoFar {
     pub meal: Meal,
     fat: f64,
     pub fat_high: f64,
-    /// Entries whose fat nobody knows.
+    /// Entries whose fat nobody knows, or not all of it.
     pub missing: usize,
+    /// Of these the ones with some fat known.
+    #[serde(skip)]
+    incomplete: usize,
     #[serde(skip)]
     entries: usize,
 }
@@ -107,6 +129,7 @@ impl MealSoFar {
             fat: 0.0,
             fat_high: 0.0,
             missing: 0,
+            incomplete: 0,
             entries: 0,
         }
     }
@@ -123,13 +146,29 @@ impl MealSoFar {
         }
     }
 
+    /// Of what was added last only a part is known.
+    pub fn miss_a_part(&mut self) {
+        self.missing += 1;
+        self.incomplete += 1;
+    }
+
+    /// What is left of the limit of a meal, never below zero.
+    pub fn left(&self, limits: &Limits) -> f64 {
+        tenths((limits.meal - self.fat_high).max(0.0))
+    }
+
     /// Judges all of it only by the limit of a meal, unless nobody knows any
     /// of its fat.
     pub fn verdict(&self, limits: &Limits) -> Option<Verdict> {
         let all = self.with(&Values::default());
         let judged =
             Findings::of_fat(limits, &all, None).verdict(limits, &all, hundredths(limits.meal));
-        (self.missing < self.entries).then_some(judged)
+        let judged = match self.incomplete {
+            0 => judged,
+            _ => judged.incomplete(),
+        };
+        let unknown = self.missing - self.incomplete;
+        (unknown < self.entries).then_some(judged)
     }
 
     fn with(&self, meal: &Values) -> Values {
@@ -214,17 +253,21 @@ pub enum Spent {
     Meal,
 }
 
-/// The largest whole amount, of at most `most`, of a food with so much fat in
-/// 100 that fits all of it. `None` when even `most` does. With nothing left it
+/// The largest whole amount, of at most `most`, of a food that fits all of it,
+/// when `fat` says how much an amount has. `None` when even `most` does. With nothing left it
 /// is zero, although a trifle is still not judged worse: nobody should be
 /// invited to it.
-pub fn largest(limits: &Limits, fat_in_100: f64, before: &Before, most: f64) -> Option<f64> {
-    if fat_in_100 > 0.0 && before.left(limits) == 0 {
+pub fn largest(
+    limits: &Limits,
+    fat: impl Fn(f64) -> f64,
+    before: &Before,
+    most: f64,
+) -> Option<f64> {
+    if fat(most) > 0.0 && before.left(limits) == 0 {
         return Some(0.0);
     }
     let fits = |amount: &u32| {
-        // Rounded as an item is.
-        let fat = hundredths(tenths(fat_in_100 * f64::from(*amount) / 100.0));
+        let fat = hundredths(fat(f64::from(*amount)));
         portion(fat, before.room(limits, fat)).is_none()
     };
     let most = most as u32;
@@ -735,6 +778,11 @@ mod tests {
         }
     }
 
+    /// Rounded as an item is.
+    fn in_100(fat: f64) -> impl Fn(f64) -> f64 {
+        move |amount| tenths(fat * amount / 100.0)
+    }
+
     #[test]
     fn the_largest_amount_is_the_last_that_fits() {
         for (fat, meal, day, expected) in [
@@ -756,7 +804,7 @@ mod tests {
                 ..Values::default()
             }));
             let before = Before { day, meal: so_far };
-            let largest = largest(&LIMITS, fat, &before, 5000.0);
+            let largest = largest(&LIMITS, in_100(fat), &before, 5000.0);
             assert_eq!(largest, expected, "{fat} after {meal} and {day}");
             let Some(amount) = largest else { continue };
             let portion = |amount: f64| {
@@ -789,7 +837,7 @@ mod tests {
                 ..Values::default()
             }));
             let before = Before { day, meal: so_far };
-            let most = |fat| largest(&LIMITS, fat, &before, 5000.0);
+            let most = |fat| largest(&LIMITS, in_100(fat), &before, 5000.0);
             for fat in [0.1, 3.0, 100.0] {
                 assert_eq!(most(fat), Some(0.0), "{fat} after {meal} and {day}");
             }

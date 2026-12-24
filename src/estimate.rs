@@ -4,10 +4,14 @@
 use serde::{Deserialize, Serialize};
 
 use crate::nutrition::{Flags, Item, Values};
+use crate::product::Product;
+use crate::unknown::Unknown;
 
 pub const MAX_DISHES: usize = 20;
 pub const MAX_TITLE_CHARS: usize = 100;
 pub const MAX_NOTE_CHARS: usize = 500;
+/// The text of a recipe with how it is cooked.
+pub const MAX_RECIPE_CHARS: usize = 3000;
 pub const MAX_ANSWER_CHARS: usize = 100;
 pub const MAX_CORRECTION_CHARS: usize = 200;
 
@@ -18,6 +22,10 @@ pub enum Task {
     Meal,
     /// Dishes to choose from, perhaps a whole menu.
     Dishes,
+    /// What is cooked at once for more portions.
+    Recipe,
+    /// Only the table of values on a package.
+    Label,
 }
 
 /// Everything that is sent, and nothing else about the user.
@@ -56,6 +64,8 @@ pub struct Answered {
 pub enum Estimate {
     Meal(MealEstimate),
     Dishes(Vec<DishEstimate>),
+    Recipe(RecipeEstimate),
+    Label(Product),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -79,6 +89,22 @@ pub struct DishEstimate {
     pub tip: Option<String>,
     /// The values are only usual for a dish of this name.
     pub typical: bool,
+}
+
+/// All that goes into the pot.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecipeEstimate {
+    pub title: String,
+    pub items: Vec<Item>,
+    /// Asked for only with the diet.
+    pub flags: Option<Flags>,
+    /// Ingredients without usable values.
+    pub unknown: Unknown,
+    /// Only when the recipe says for how many it is.
+    pub portions: Option<u32>,
+    /// Only when the recipe says what the finished food weighs.
+    pub cooked_grams: Option<f64>,
+    pub confidence: Confidence,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,6 +150,8 @@ pub enum Failure {
     TooLong,
     Unusable,
     NoFood,
+    /// There is no table of values, or it cannot be read.
+    NoLabel,
 }
 
 impl Failure {
@@ -146,6 +174,9 @@ impl Failure {
             Self::TooLong => "Odpověď byla moc dlouhá. Zkus vyfotit menší část.",
             Self::Unusable => "Rozbor vrátil nesmyslné hodnoty. Zkus ho znovu.",
             Self::NoFood => "Žádné jídlo jsem nenašel. Zkus jinou fotku nebo přidej popis.",
+            Self::NoLabel => {
+                "Tabulku hodnot jsem na fotce nepřečetl. Vyfoť ji zblízka a rovně, nebo hodnoty opiš."
+            }
         }
     }
 

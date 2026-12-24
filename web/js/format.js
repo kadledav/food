@@ -74,6 +74,9 @@ export const tied = (text) => text
   .replace(/(^|[\s(„])([aikosuvz]) +/gi, `$1$2${NBSP}`)
   .replace(/(\d) (?=g\b)/g, `$1${NBSP}`);
 
+/** A name inside a sentence: it is quoted and never declined. */
+export const named = (name) => `„${tied(name)}“`;
+
 /** The digits of a barcode in the groups in which they are printed under the bars. */
 export const printed = (code) => (code.length === 13 ? [code.slice(0, 1), code.slice(1, 7), code.slice(7)] : [code.slice(0, 4), code.slice(4)]).join(' ');
 

@@ -2,7 +2,7 @@
 // correction or an own food. Only offered, never used by itself.
 
 import { h } from '../dom.js';
-import { kcal } from '../format.js';
+import { kcal, named } from '../format.js';
 import { fatRange } from '../parts.js';
 
 /** What is different, as it would be read; when it is neither fat nor energy, the energy says enough. */
@@ -19,7 +19,7 @@ function difference(item, better, limits) {
 export function remembered({ items, proposals }, position, limits, settle) {
   const offer = (proposals ?? []).find((one) => one.position === position);
   if (!offer) return null;
-  const whose = offer.source === 'food' ? `Tvoje potravina ${offer.item.name}` : 'Minule';
+  const whose = offer.source === 'food' ? `Tvoje potravina ${named(offer.item.name)}` : 'Minule';
   return h('div', { class: 'remembered' },
     h('p', {}, `${whose}: ${difference(items[position], offer.item, limits)}`),
     h('span', { class: 'written-actions' },

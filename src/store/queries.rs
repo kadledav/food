@@ -3,13 +3,16 @@
 
 use rusqlite::{OptionalExtension, Row, params};
 
-use super::columns::Json;
-use super::entries::{Entry, When};
+use super::columns::{Json, Word};
+use super::entries::{Entry, Served, When};
 use super::keys::{Made, key_taken};
 use super::{AnalysisView, Budget, Input, Restart, Store};
 use crate::error::AppError;
 use crate::estimate::{DishEstimate, Task};
 use crate::nutrition::{Flags, Item};
+use crate::product::Product;
+use crate::recipe::Part;
+use crate::unknown::Unknown;
 
 #[derive(Debug)]
 pub struct Query {
@@ -17,8 +20,21 @@ pub struct Query {
     pub revision: i64,
     /// Seconds since 1970.
     pub created: i64,
+    pub reads: Task,
     pub analysis: AnalysisView,
     pub dishes: Vec<Dish>,
+    /// Only when it reads a label.
+    pub label: Option<Product>,
+}
+
+/// What is asked before eating.
+#[derive(Debug)]
+pub struct Question {
+    /// Dishes or a label.
+    pub reads: Task,
+    pub input: Input,
+    /// Seconds since 1970, when it waited in the phone.
+    pub asked: i64,
 }
 
 #[derive(Debug)]
@@ -59,13 +75,23 @@ fn read_dish(row: &Row<'_>) -> rusqlite::Result<DishRow> {
 
 impl Store {
     pub fn query(&self, user: i64, id: i64) -> Result<Query, AppError> {
-        let (revision, created, analysis) = self
+        let (revision, created, analysis, reads, label) = self
             .db
             .prepare_cached(
-                "SELECT revision, created, analysis_id FROM query WHERE id = ?1 AND user_id = ?2",
+                "SELECT revision, created, analysis_id, task, label
+                 FROM query JOIN analysis ON analysis.id = analysis_id
+                 WHERE query.id = ?1 AND query.user_id = ?2",
             )?
             .query_row([id, user], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get::<_, i64>(2)?))
+                let (task, label): (Word<_>, Option<Json<_>>) = (row.get(3)?, row.get(4)?);
+                let label = label.map(|Json(label)| label);
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get::<_, i64>(2)?,
+                    task.0,
+                    label,
+                ))
             })
             .optional()?
             .ok_or(AppError::NotFound)?;
@@ -85,12 +111,14 @@ impl Store {
             id,
             revision,
             created,
+            reads,
             analysis: self.analysis(analysis)?,
             dishes,
+            label,
         })
     }
 
-    /// The latest queries, older than the query `before`.
+    /// The latest queries about dishes, older than the query `before`.
     pub fn queries(
         &self,
         user: i64,
@@ -100,10 +128,14 @@ impl Store {
         let ids = self
             .db
             .prepare_cached(
-                "SELECT id FROM query WHERE user_id = ?1 AND id < coalesce(?2, id + 1)
-                 ORDER BY id DESC LIMIT ?3",
+                "SELECT query.id FROM query JOIN analysis ON analysis.id = analysis_id
+                 WHERE query.user_id = ?1 AND query.id < coalesce(?2, query.id + 1)
+                    AND task = ?4
+                 ORDER BY query.id DESC LIMIT ?3",
             )?
-            .query_map(params![user, before, limit], |row| row.get(0))?
+            .query_map(params![user, before, limit, Word(Task::Dishes)], |row| {
+                row.get(0)
+            })?
             .collect::<Result<Vec<i64>, _>>()?;
         ids.into_iter().map(|id| self.query(user, id)).collect()
     }
@@ -113,9 +145,8 @@ impl Store {
         &self,
         user: i64,
         key: &str,
-        input: &Input,
+        question: &Question,
         budget: Budget,
-        asked: i64,
         now: i64,
     ) -> Result<i64, AppError> {
         match self.made_by(user, key)? {
@@ -123,10 +154,18 @@ impl Store {
             Some(Made::Query(id)) => return Ok(id),
             Some(_) => return Err(key_taken()),
         }
-        let analysis = self.add_analysis(user, Task::Dishes, input, budget, now)?;
+        let Question {
+            reads,
+            input,
+            asked,
+        } = question;
+        if *reads == Task::Label && input.photo.is_none() {
+            return Err(AppError::invalid("Vyfoť tabulku hodnot na obalu."));
+        }
+        let analysis = self.add_analysis(user, *reads, input, budget, now)?;
         self.db.execute(
             "INSERT INTO query (user_id, created, analysis_id) VALUES (?1, ?2, ?3)",
-            [user, asked, analysis],
+            [user, *asked, analysis],
         )?;
         let id = self.db.last_insert_rowid();
         self.remember_key(user, key, Made::Query(id), now)?;
@@ -218,8 +257,14 @@ impl Store {
                 "Rozbor zrovna běží znovu. Počkej na nová jídla.",
             ));
         }
-        let flags = dish.flags.as_ref();
-        let entry = self.serve(user, when, &dish.title, flags, &dish.items, portion)?;
+        let part = Part::of_one_portion(portion.unwrap_or(1.0)).map_err(AppError::Invalid)?;
+        let served = Served {
+            title: &dish.title,
+            flags: dish.flags.as_ref(),
+            items: &dish.items,
+            unknown: &Unknown::default(),
+        };
+        let entry = self.serve(user, when, &served, &part)?;
         self.db.execute(
             "UPDATE dish SET entry_id = ?3 WHERE query_id = ?1 AND position = ?2",
             [id, position, entry],
@@ -232,10 +277,12 @@ impl Store {
         &self,
         analysis: i64,
         dishes: &[DishEstimate],
+        label: Option<&Product>,
     ) -> Result<(), AppError> {
         let id: i64 = self.db.query_row(
-            "UPDATE query SET revision = revision + 1 WHERE analysis_id = ?1 RETURNING id",
-            [analysis],
+            "UPDATE query SET revision = revision + 1, label = ?2 WHERE analysis_id = ?1
+             RETURNING id",
+            params![analysis, label.map(Json)],
             |row| row.get(0),
         )?;
         self.db

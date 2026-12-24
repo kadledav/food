@@ -75,9 +75,6 @@ export function pickPhoto({ camera }) {
 export const capturePhoto = (file, { kind, date, camera }) => (kind === 'meal' && camera && date === now().date
   ? inTurn(writePhoto(file)) : capture({ kind, way: 'photo', moment: startOf(date), file, camera }));
 
-/** A photo of the table of values; `labelled` {code, unit} is the product that it belongs to. */
-export const captureLabel = (file, { date, labelled }) => capture({ kind: 'meal', way: 'photo', moment: startOf(date), file, camera: true, labelled });
-
 export const captureText = ({ kind, date }) => capture({ kind, way: 'text', moment: startOf(date) });
 
 /**
@@ -147,11 +144,11 @@ async function writePhoto(file) {
   return { kind: 'meal', key, date: moment.date };
 }
 
-async function fillIn({ kind, way, moment, file = null, camera = false, draft = null, labelled = draft?.labelled ?? null }) {
+async function fillIn({ kind, way, moment, file = null, camera = false, draft = null }) {
   const words = WORDS[kind];
   const note = h('textarea', {
     id: 'note', rows: way === 'photo' ? 1 : 3, maxlength: NOTE_CHARS, enterkeyhint: 'done', autofocus: way === 'text',
-    placeholder: labelled ? 'třeba: 50 g' : words.example[way],
+    placeholder: words.example[way],
   });
   note.value = draft?.note ?? '';
   const when = kind === 'meal' ? whenChoice(moment) : null;
@@ -179,7 +176,7 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
     if (sealed) return keeping;
     keeping = keeping.then(async () => {
       if (sealed) return;
-      if (pictures || written()) draft = await keepDraft({ kind, note: note.value, moment: when?.state() ?? {}, small: null, large: null, taken: at, ...pictures, ...(labelled && { labelled }) }, draft);
+      if (pictures || written()) draft = await keepDraft({ kind, note: note.value, moment: when?.state() ?? {}, small: null, large: null, taken: at, ...pictures }, draft);
       else if (draft) await drop();
     });
     return keeping;
@@ -219,14 +216,13 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
     fill(product);
     try {
       let looking = null;
-      // In the photo of a table the product is known already.
-      pictures = await stored(await reduced(chosen, (image) => { looking = labelled ? null : codesInImage(image, CODE_MS); }));
+      pictures = await stored(await reduced(chosen, (image) => { looking = codesInImage(image, CODE_MS); }));
       show();
       const known = when && !fromCamera ? await takenAt(chosen) : null;
       at = known && Date.now() - new Date(`${known.date}T${known.time}`) > FRESH_MS ? known : null;
       offerTime();
       keepNow();
-      looking?.then((found) => {
+      looking.then((found) => {
         const { codes, subject } = productsOf(found);
         if (codes.length > 0) offerProduct(codes, chosen, subject !== null);
       });
@@ -274,7 +270,7 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
   onLeaving(keepNow, shown.signal);
   document.addEventListener('newday', () => when?.renew(), { signal: shown.signal });
 
-  await sheet(labelled ? 'Tabulka z obalu' : words.title[way], (close, leave) => {
+  await sheet(words.title[way], (close, leave) => {
     const submit = h('button', { type: 'submit', class: 'primary' }, words.button);
     const save = async () => {
       if (leaves) return;
