@@ -2,12 +2,12 @@
 //! of this app, nothing else, and believes nothing that comes back.
 
 mod categories;
+mod pace;
 
-use std::collections::VecDeque;
 use std::time::Duration;
 
 use reqwest::redirect::Policy;
-use reqwest::{Client, Response, StatusCode};
+use reqwest::{Client, RequestBuilder, Response, StatusCode};
 use serde_json::Value;
 use tokio::sync::{Mutex, MutexGuard};
 use tokio::time::{Instant, timeout};
@@ -18,6 +18,7 @@ use crate::evident;
 use crate::fetch;
 use crate::nutrition::Unit;
 use crate::product::{Declared, Group, Nutrients, Product};
+use pace::{Limits, Pace};
 
 /// They ask every app to say who it is.
 const USER_AGENT: &str = concat!("food/", env!("CARGO_PKG_VERSION"));
@@ -31,10 +32,10 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const MAX_ANSWER_BYTES: usize = 128 * 1024;
 
 /// They allow 15 a minute from one address, and block those who ask more.
-const CALLS: usize = 10;
-/// Of one user: the others can always scan something too.
-const SHARE: usize = 6;
-const PERIOD: Duration = Duration::from_secs(60);
+const LIMITS: Limits = Limits {
+    of_all: 10,
+    of_user: 6,
+};
 
 /// Most products have under 20 categories.
 const MAX_CATEGORIES: usize = 200;
@@ -74,32 +75,6 @@ pub struct Turn<'a> {
     pace: MutexGuard<'a, Pace>,
 }
 
-#[derive(Default)]
-struct Pace {
-    /// Calls of the last `PERIOD` and who wanted them, the oldest first.
-    calls: VecDeque<(Instant, i64)>,
-    /// They said that it was too many.
-    quiet_until: Option<Instant>,
-}
-
-impl Pace {
-    /// Counts a call, or refuses it.
-    fn call(&mut self, user: i64, now: Instant) -> Result<(), Refusal> {
-        while let Some((first, _)) = self.calls.front()
-            && now.duration_since(*first) >= PERIOD
-        {
-            self.calls.pop_front();
-        }
-        let quiet = self.quiet_until.is_some_and(|until| now < until);
-        let own = self.calls.iter().filter(|(_, who)| *who == user).count();
-        if quiet || self.calls.len() >= CALLS || own >= SHARE {
-            return Err(Refusal::Busy);
-        }
-        self.calls.push_back((now, user));
-        Ok(())
-    }
-}
-
 impl OpenFoodFacts {
     pub fn new(settings: Products) -> Result<Self, String> {
         let local = settings.base_url.starts_with("http://");
@@ -118,7 +93,7 @@ impl OpenFoodFacts {
             client,
             base_url: settings.base_url.trim_end_matches('/').to_owned(),
             patience: settings.timeout,
-            pace: Mutex::default(),
+            pace: Mutex::new(Pace::new(LIMITS)),
         })
     }
 
@@ -137,21 +112,34 @@ impl OpenFoodFacts {
 impl Turn<'_> {
     /// `None` when they do not know the code. Asked only once.
     pub async fn ask(mut self, code: &Barcode) -> Result<Option<Product>, Refusal> {
-        self.pace.call(self.user, Instant::now())?;
         let url = format!("{}{PATH}{code}?fields={FIELDS}", self.source.base_url);
-        let answer = self.source.client.get(url).send().await;
-        // Errors have the address with the code in them, which is nobody's
+        let question = self.source.client.get(url);
+        // One that they do not know comes as "not found".
+        let fine = [StatusCode::OK, StatusCode::NOT_FOUND];
+        let answer = self.send(question, &fine).await?;
+        understood(&answer, code).ok_or_else(unreadable)
+    }
+
+    /// Counts the question and sends it. The answer has one of the `fine`
+    /// statuses and is JSON, but nobody has looked at it yet.
+    async fn send(
+        &mut self,
+        question: RequestBuilder,
+        fine: &[StatusCode],
+    ) -> Result<Value, Refusal> {
+        self.pace.call(self.user, Instant::now())?;
+        // Errors have the address with the question in them, which is nobody's
         // business in a log.
-        let answer = answer.map_err(|error| failed(&error))?;
+        let answer = question.send().await.map_err(|error| failed(&error))?;
         let status = answer.status();
         match status {
-            StatusCode::OK | StatusCode::NOT_FOUND => {}
+            _ if fine.contains(&status) => {}
             StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE => {
                 tracing::warn!(
                     status = status.as_u16(),
                     "Open Food Facts wants fewer questions"
                 );
-                self.pace.quiet_until = Some(Instant::now() + PERIOD);
+                self.pace.pause(Instant::now());
                 return Err(Refusal::Busy);
             }
             _ => {
@@ -163,13 +151,13 @@ impl Turn<'_> {
             }
         }
         let body = read(answer).await?;
-        let answer: Option<Value> = serde_json::from_slice(&body).ok();
-        let product = answer.and_then(|answer| understood(&answer, code));
-        product.ok_or_else(|| {
-            tracing::warn!("Open Food Facts sent an unreadable answer");
-            Refusal::Unavailable
-        })
+        serde_json::from_slice(&body).map_err(|_| unreadable())
     }
+}
+
+fn unreadable() -> Refusal {
+    tracing::warn!("Open Food Facts sent an unreadable answer");
+    Refusal::Unavailable
 }
 
 fn failed(error: &reqwest::Error) -> Refusal {
@@ -586,23 +574,5 @@ mod tests {
         ] {
             assert_eq!(understood(&nonsense, &code()), None);
         }
-    }
-
-    #[tokio::test]
-    async fn the_pace_is_limited() {
-        let (mut pace, now) = (Pace::default(), Instant::now());
-        let (eva, jan) = (1, 2);
-        for _ in 0..SHARE {
-            assert_eq!(pace.call(eva, now), Ok(()));
-        }
-        assert_eq!(pace.call(eva, now), Err(Refusal::Busy), "the rest is jan's");
-        for _ in SHARE..CALLS {
-            assert_eq!(pace.call(jan, now), Ok(()));
-        }
-        assert_eq!(pace.call(jan, now + PERIOD / 2), Err(Refusal::Busy));
-        assert_eq!(pace.call(jan, now + PERIOD), Ok(()));
-        pace.quiet_until = Some(now + PERIOD * 3);
-        assert_eq!(pace.call(eva, now + PERIOD * 2), Err(Refusal::Busy));
-        assert_eq!(pace.call(eva, now + PERIOD * 3), Ok(()));
     }
 }
