@@ -70,11 +70,10 @@ impl AppError {
     pub fn internal(error: impl std::fmt::Display) -> Self {
         Self::Internal(error.to_string())
     }
-}
 
-impl IntoResponse for AppError {
-    fn into_response(self) -> Response {
-        let (status, message) = match &self {
+    /// What the user is told. A failure of the server is also logged.
+    pub fn answer(&self) -> (StatusCode, String) {
+        match self {
             Self::LoggedOut => (StatusCode::UNAUTHORIZED, "Nejdřív se přihlas.".to_owned()),
             Self::OtherUser => (
                 StatusCode::UNAUTHORIZED,
@@ -124,7 +123,13 @@ impl IntoResponse for AppError {
                     "Na serveru se něco pokazilo. Podrobnosti jsou v logu.".to_owned(),
                 )
             }
-        };
+        }
+    }
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let (status, message) = self.answer();
         let body = match &self {
             Self::OtherUser => json!({ "message": message, "code": "other_user" }),
             Self::Doubt { code, .. } => json!({ "message": message, "code": code }),

@@ -9,6 +9,8 @@ export const kcal = (value) => `${whole.format(value)}${NBSP}kcal`;
 
 // What was eaten is an estimate, so it is shown in whole grams. A limit is a
 // chosen number and keeps its decimals. Sums are made of exact values.
+// The server says the same numbers in the sentences for shortcuts, by the same
+// rules in src/whole_grams.rs: change both or none.
 
 export const kilograms = (value) => `${decimal.format(value)}${NBSP}kg`;
 /** Whole grams that stay on the side of the limit where the value is. */

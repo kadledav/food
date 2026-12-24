@@ -115,18 +115,13 @@ písmeny. Pozor na automatické opravy a na velké písmeno na začátku.
 
 ### Odpověď
 
-Server odpovídá vždycky větou v poli `message`, i když něco odmítne. Zkratka ji ukáže
-v obou případech stejně. Kdyby věta nepřišla, ukáže aspoň, co přišlo místo ní.
+Server odpovídá vždycky větou v poli `message`, i když něco odmítne. Stačí ji ukázat.
 
 | | Akce | Co v ní nastavit |
 |---|---|---|
 | 20 | „Načíst slovník ze vstupu“ | „Obsah URL“ |
 | 21 | „Načíst hodnotu ze slovníku“ | „Hodnota“, klíč `message`, slovník z kroku 20 |
-| 22 | „Když“ | „Hodnota ze slovníku“ „obsahuje libovolnou hodnotu“ |
-| 23 | „Zobrazit oznámení“ | „Hodnota ze slovníku“ |
-| | „Jinak“ | přidalo se samo |
-| 24 | „Zobrazit oznámení“ | napiš `Deník neodpověděl. Přišlo:` a vlož „Obsah URL“ |
-| | „Konec části Když“ | přidalo se samo |
+| 22 | „Zobrazit oznámení“ | „Hodnota ze slovníku“ |
 
 ### První spuštění
 
@@ -181,7 +176,7 @@ dvěma poli typu „Text“:
 | `kg` | „Vzorky zdravotních dat“, klepni na ně a vyber „Hodnota“ |
 | `date` | „Naformátované datum“ |
 
-Pak přidej odpověď, stejnou jako kroky 20 až 24 u Jídla. Při prvním spuštění povol čtení váhy ze
+Pak přidej odpověď, stejnou jako kroky 20 až 22 u Jídla. Při prvním spuštění povol čtení váhy ze
 Zdraví.
 
 Váha v deníku se nikdy nepřepíše: když už ten den nějaká je, přijde „Pro dnešek už je
@@ -214,7 +209,7 @@ Zkratka se k serveru nedostala nebo má špatný klíč.
 |---|---|
 | „Klíč už neplatí. V aplikaci v Nastavení vytvoř nový.“ | Klíč je zrušený, neúplný nebo chybí `Bearer` a mezera před ním. Změna hesla ruší všechny klíče. |
 | „Příliš mnoho pokusů…“ | Přišlo moc špatných klíčů. Oprav klíč a chvíli počkej. |
-| „Tuhle adresu aplikace nezná…“ | Překlep za adresou, nebo špatná „Metoda“: u jídla a dotazu `POST`, u váhy `PUT`. |
+| „Tuhle adresu aplikace nezná…“, prázdné oznámení nebo chyba telefonu u kroku 19, 20 či 21 | Odpověděl někdo jiný než deník, nebo je špatně adresa. Zkontroluj krok 1, konec adresy v kroku 19 a „Metodu“: u jídla a dotazu `POST`, u váhy `PUT`. |
 | „Přidej fotku nebo napiš, co to je.“ | Pole `photo` je prázdné. V kroku 14 a v těle požadavku musí být proměnná, ne slovo. |
 | „Zkratka poslala fotku bez náhledu…“ | Totéž u pole `thumb` a kroku 18. |
 | „Fotka není v pořádku…“, „Fotka ze zkratky nedorazila celá…“ | Zkontroluj, že kroky 12 a 16 převádějí do JPEG a kroky 13 a 17 mají „Kódování“, ne „Dekódování“. |
@@ -223,7 +218,6 @@ Zkratka se k serveru nedostala nebo má špatný klíč.
 | „Fotka je starší než týden…“ | Zapiš ji v aplikaci. |
 | „Váze ze zkratky nerozumím…“ | Pole `kg` je prázdné nebo v librách. V aplikaci Zdraví přepni jednotku na kg a povol Zkratkám čtení váhy. |
 | „Rozbor není zapnutý…“ | To musí spravit správce serveru. |
-| „Deník neodpověděl. Přišlo: …“ | Na té adrese odpovídá něco jiného. Zkontroluj krok 1. |
 | Hláška telefonu, že se nejde připojit | Není signál, nebo je deník jen v domácí síti či přes VPN. Fotka je ve Fotkách, pošli ji později ze Sdílet. U domácí sítě povol Zkratkám v Nastavení, Soukromí a zabezpečení, Místní síť\*. |
 | Hláška telefonu, že vypršel čas | Jídlo je nejspíš zapsané, podívej se do deníku. |
 | Neukáže se nic | Nastavení, Oznámení, Zkratky: povol oznámení. Vypnuté je mívá i režim soustředění. |
@@ -232,10 +226,8 @@ Zkratka se k serveru nedostala nebo má špatný klíč.
 Poslat tutéž fotku znovu je bezpečné: stejná fotka je v deníku jen jednou. Kdyby se
 výjimečně objevila dvakrát, jedno jídlo smaž.
 
-**Telefon ukázal vlastní chybu místo věty?** Kroky 20 až 24 spoléhají na to, že Zkratky
-předají dál i odpověď, kterou server něco odmítl. Kdyby ji tvoje verze nepředala a zkratku
-zastavila\*, žádný další krok už větu ukázat nemůže. Pak pomůže projít tabulku podle toho,
-kde se zkratka zastavila. Provozovatel serveru může poslat totéž z počítače a větu uvidí:
+Jestli je chyba ve zkratce, nebo na serveru, zjistí provozovatel serveru z počítače. Tohle
+pošle fotku stejně jako zkratka a vypíše, co by bylo v oznámení:
 
 ```sh
 export FOOD_SHORTCUT_KEY=...

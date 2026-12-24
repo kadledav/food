@@ -98,7 +98,7 @@ Web na iPhonu neumí přijmout fotku ze Sdílet ani přečíst Zdraví, Zkratky 
 - K2 Klíč umí jen zapsat jídlo, položit dotaz, zapsat váhu a přečíst jednu větu o dnešku. Nic jiného s ním nejde přečíst, změnit ani smazat.
 - K3 Změna i reset hesla a zablokování účtu klíče zruší.
 - K4 Fotka nebo text ze Zkratky projde stejnou cestou, limity a rozborem jako z aplikace (Z4, Z8, N4) a v deníku se nijak neliší.
-- K5 Odpověď je jedna česká věta do oznámení. Když je rozbor hotový do 20 sekund, je v ní výsledek, stupeň a zbytek dne. Jinak řekne, že je zapsáno a hodnoty se počítají. Gramy tuku a energie jsou v ní celé, zaokrouhlené stejně jako na stránkách, desetiny má jen váha.
+- K5 Odpověď je jedna česká věta do oznámení. Když je rozbor hotový do 20 sekund, je v ní výsledek, stupeň a zbytek dne. Jinak řekne, že je zapsáno a hodnoty se počítají. Gramy tuku a energie jsou v ní celé, zaokrouhlené stejně jako na stránkách, desetiny má jen váha. Stejně přijde i odmítnutí, telefon ho nepozná jako chybu spojení.
 - K6 Stejná fotka poslaná dvakrát je jedno jídlo.
 - K7 Váha ze Zdraví nikdy nepřepíše váhu, která už ten den je, a neobvyklou neuloží.
 - K8 Návod v aplikaci vede krok za krokem. Bez Zkratek funguje všechno dál.

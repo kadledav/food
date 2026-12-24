@@ -2,6 +2,9 @@
 //! the same rounding as on the pages (`web/js/format.js`), so that a
 //! notification and the app never say two numbers. Everywhere else values
 //! keep their tenths and the pages round them.
+//!
+//! Change both or none: `range`, `gramsLeft` and `roundedReason` there are
+//! `range`, `left` and `reason` here, and the tests below hold what both say.
 
 /// "6 až 8 g", from what is likely to the upper estimate, or one number when
 /// both look the same. `limit` is the one they are compared with.

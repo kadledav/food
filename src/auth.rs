@@ -227,7 +227,10 @@ impl Auth {
         if let Some(holder) = holder {
             return Ok(holder);
         }
+        // The status of the answer does not say it. Those in a pause are not
+        // logged, so nobody can fill the log.
         self.attempt(&Source::ShortcutKey, now)?;
+        tracing::warn!("a wrong key of a shortcut");
         Err(AppError::WrongKey)
     }
 

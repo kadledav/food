@@ -1,7 +1,9 @@
 //! What a shortcut of a phone may do with a key: write a meal, ask, write a
 //! weight and read a sentence about today. All of it goes the way of the
 //! requests of the page; here is only what is different about a shortcut: the
-//! key, the shape of its bodies and one sentence as the answer.
+//! key, the shape of its bodies and one sentence as the answer. A refusal is an
+//! answer like any other: what a shortcut does with an error status is up to
+//! the phone, and it may not show the sentence.
 
 use std::io::{self, Read};
 use std::pin::Pin;
@@ -13,7 +15,7 @@ use axum::extract::{Request, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use base64::alphabet::STANDARD;
@@ -64,6 +66,62 @@ pub fn router(app: &Arc<App>) -> Router<Arc<App>> {
         .layer(from_fn(hear_out))
 }
 
+// ── answers ────────────────────────────────────────────────────────────────
+
+/// What every answer has, always with the status 200.
+#[derive(Serialize)]
+struct Said<T> {
+    /// Was it done?
+    ok: bool,
+    /// Why not, for scripts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<&'static str>,
+    message: String,
+    #[serde(flatten)]
+    more: T,
+}
+
+impl<T> Said<T> {
+    /// `refusal` is the code when it was not done.
+    fn new(refusal: Option<&'static str>, message: String, more: T) -> Json<Self> {
+        Json(Self {
+            ok: refusal.is_none(),
+            code: refusal,
+            message,
+            more,
+        })
+    }
+}
+
+type Spoken<T> = Result<Json<Said<T>>, Refusal>;
+
+struct Refusal(AppError);
+
+impl From<AppError> for Refusal {
+    fn from(error: AppError) -> Self {
+        Self(error)
+    }
+}
+
+impl IntoResponse for Refusal {
+    fn into_response(self) -> Response {
+        #[derive(Serialize)]
+        struct Nothing {}
+
+        let code = match &self.0 {
+            AppError::WrongKey => "wrong_key",
+            AppError::Wait(_) => "too_many_tries",
+            AppError::TooMany(_) => "too_many",
+            AppError::Conflict(_) => "conflict",
+            AppError::NotFound => "not_found",
+            AppError::Db(_) | AppError::Internal(_) => "failed",
+            _ => "refused",
+        };
+        let (_, message) = self.0.answer();
+        Said::new(Some(code), message, Nothing {}).into_response()
+    }
+}
+
 async fn unknown_address() -> (StatusCode, Json<Value>) {
     let message = json!({ "message": notice::NO_ADDRESS });
     (StatusCode::NOT_FOUND, Json(message))
@@ -76,7 +134,7 @@ async fn require_key(
     State(app): Shared,
     mut request: Request,
     next: Next,
-) -> Result<Response, AppError> {
+) -> Result<Response, Refusal> {
     let holder = app.auth.key_holder(secret(request.headers()), now())?;
     request.extensions_mut().insert(holder);
     Ok(next.run(request).await)
@@ -289,8 +347,7 @@ fn started_again<T>(
 }
 
 #[derive(Serialize)]
-pub struct MealAnswer {
-    message: String,
+struct MealAnswer {
     entry_id: i64,
     done: bool,
 }
@@ -299,7 +356,7 @@ async fn meal(
     State(app): Shared,
     Extension(holder): Holder,
     request: Request,
-) -> Answer<MealAnswer> {
+) -> Spoken<MealAnswer> {
     let (input, taken) = receive(&app, &holder, request).await?;
     let moment = moment(taken.as_deref(), &app.now())?;
     let (id, meal) = start_meal(&app, holder.user, moment, &input)?;
@@ -308,11 +365,13 @@ async fn meal(
     drop(input);
     let look = |store: &Store| said_of_meal(store, holder.user, id, from_photo, app.today());
     let said = result(&app, &holder, look).await?;
-    Ok(Json(MealAnswer {
-        done: said.is_some(),
-        message: said.unwrap_or_else(|| notice::counting(meal)),
+    let more = MealAnswer {
         entry_id: id,
-    }))
+        done: said.is_some(),
+    };
+    // It is written, also when nobody knows its values.
+    let message = said.unwrap_or_else(|| notice::counting(meal));
+    Ok(Said::new(None, message, more))
 }
 
 fn start_meal(
@@ -371,8 +430,7 @@ fn known_of(today: &DayView) -> Today {
 }
 
 #[derive(Serialize)]
-pub struct QuestionAnswer {
-    message: String,
+struct QuestionAnswer {
     query_id: i64,
     done: bool,
 }
@@ -381,7 +439,7 @@ async fn question(
     State(app): Shared,
     Extension(holder): Holder,
     request: Request,
-) -> Answer<QuestionAnswer> {
+) -> Spoken<QuestionAnswer> {
     let (input, _) = receive(&app, &holder, request).await?;
     let id = start_question(&app, holder.user, &input)?;
     let from_photo = input.photo.is_some();
@@ -395,20 +453,26 @@ async fn question(
         Ok(Some(match query.first() {
             Some((dish, others)) => {
                 let today = overview::day(store, holder.user, now.date())?;
-                notice::advice(&dish, others, known_of(&today))
+                (None, notice::advice(&dish, others, known_of(&today)))
             }
             None => {
                 let failure = query.analysis().failure().unwrap_or(Failure::NoFood);
-                notice::no_advice(failure, from_photo)
+                let code = match failure {
+                    Failure::DailyLimit => "daily_limit",
+                    Failure::NoFood => "no_food",
+                    _ => "no_estimate",
+                };
+                (Some(code), notice::no_advice(failure, from_photo))
             }
         }))
     };
     let said = result(&app, &holder, look).await?;
-    Ok(Json(QuestionAnswer {
-        done: said.is_some(),
-        message: said.unwrap_or_else(|| notice::THINKING.to_owned()),
+    let more = QuestionAnswer {
         query_id: id,
-    }))
+        done: said.is_some(),
+    };
+    let (refusal, message) = said.unwrap_or_else(|| (None, notice::THINKING.to_owned()));
+    Ok(Said::new(refusal, message, more))
 }
 
 fn start_question(app: &App, user: i64, input: &Input) -> Result<i64, AppError> {
@@ -434,11 +498,11 @@ fn start_question(app: &App, user: i64, input: &Input) -> Result<i64, AppError> 
 /// Looks until there is something to say, but not long: `None` when the time
 /// is over or too many wait already. Between two looks it holds neither the
 /// database nor a place of an upload, and it ends with the connection.
-async fn result(
+async fn result<T>(
     app: &App,
     holder: &KeyHolder,
-    look: impl Fn(&Store) -> Result<Option<String>, AppError>,
-) -> Result<Option<String>, AppError> {
+    look: impl Fn(&Store) -> Result<Option<T>, AppError>,
+) -> Result<Option<T>, AppError> {
     let see = || {
         app.auth.check_holder(holder)?;
         look(&*app.store.lock()?)
@@ -496,7 +560,7 @@ fn moment(taken: Option<&str>, now: &Zoned) -> Result<Moment, AppError> {
 // ── a weight ───────────────────────────────────────────────────────────────
 
 #[derive(Deserialize)]
-pub struct Weighing {
+struct Weighing {
     kg: Amount,
     date: Option<String>,
 }
@@ -524,8 +588,7 @@ impl Amount {
 }
 
 #[derive(Serialize)]
-pub struct WeightAnswer {
-    message: String,
+struct WeightAnswer {
     saved: bool,
 }
 
@@ -547,8 +610,9 @@ fn day_of_weight(date: Option<&str>, now: &Zoned) -> Result<Date, AppError> {
 async fn weight(
     State(app): Shared,
     Extension(holder): Holder,
-    Body(sent): Body<Weighing>,
-) -> Answer<WeightAnswer> {
+    sent: Result<Body<Weighing>, AppError>,
+) -> Spoken<WeightAnswer> {
+    let Body(sent) = sent?;
     app.auth.check_holder(&holder)?;
     let now = app.now();
     let date = day_of_weight(sent.date.as_deref(), &now)?;
@@ -561,21 +625,22 @@ async fn weight(
         sure: false,
         known: KnownWeight::Nothing,
     };
-    let (message, saved) = match weigh(&app, holder.user, date, &kilograms) {
-        Ok(true) => (notice::weighed(kg, day), true),
-        Ok(false) => (notice::already_weighed(kg, day), false),
-        Err(AppError::WeightChanged(Some(stored))) => (notice::already_weighed(stored, day), false),
-        Err(AppError::Doubt { .. }) => (notice::UNUSUAL_WEIGHT.to_owned(), false),
-        Err(error) => return Err(error),
+    let there = Some("already_weighed");
+    let (refusal, message) = match weigh(&app, holder.user, date, &kilograms) {
+        Ok(true) => (None, notice::weighed(kg, day)),
+        Ok(false) => (there, notice::already_weighed(kg, day)),
+        Err(AppError::WeightChanged(Some(stored))) => (there, notice::already_weighed(stored, day)),
+        Err(AppError::Doubt { .. }) => (Some("unusual_weight"), notice::UNUSUAL_WEIGHT.to_owned()),
+        Err(error) => return Err(error.into()),
     };
-    Ok(Json(WeightAnswer { message, saved }))
+    let saved = refusal.is_none();
+    Ok(Said::new(refusal, message, WeightAnswer { saved }))
 }
 
 // ── today ──────────────────────────────────────────────────────────────────
 
 #[derive(Serialize)]
-pub struct TodayAnswer {
-    message: String,
+struct TodayAnswer {
     fat_left: Option<f64>,
     kcal_left: Option<f64>,
     missing_meal: Option<Meal>,
@@ -593,7 +658,7 @@ fn missing_meal(hour: i8, is_empty: bool, has: impl Fn(Meal) -> bool) -> Option<
         .map(|(_, meal)| meal)
 }
 
-async fn today(State(app): Shared, Extension(holder): Holder) -> Answer<TodayAnswer> {
+async fn today(State(app): Shared, Extension(holder): Holder) -> Spoken<TodayAnswer> {
     let now = app.now();
     let day = overview::day(&*app.store.lock()?, holder.user, now.date())?;
     let left = day.left();
@@ -604,12 +669,12 @@ async fn today(State(app): Shared, Extension(holder): Holder) -> Answer<TodayAns
         missing: day.missing(),
         is_empty: day.is_empty(),
     };
-    Ok(Json(TodayAnswer {
-        message: notice::today(&so_far, missing_meal),
+    let more = TodayAnswer {
         fat_left: left.fat,
         kcal_left: left.kcal,
         missing_meal,
-    }))
+    };
+    Ok(Said::new(None, notice::today(&so_far, missing_meal), more))
 }
 
 #[cfg(test)]

@@ -16,7 +16,8 @@ user (messages, reasons) are Czech, everything else is English.
   `422` refused input, `429` too many attempts or uploads, `500` failure. Without this JSON
   come: `400` with plain text for addresses that do not parse (`/entries/x`, a
   wrong date), an empty `404` for a path that is no part of the API. So read the
-  message only when there is one, and have a general sentence for the rest.
+  message only when there is one, and have a general sentence for the rest. Requests of shortcuts
+  under `/quick` are refused with `200`, see there.
 - **JSON bodies** need `Content-Type: application/json`, otherwise `422`.
 - **`revision`** comes with everything that can be edited. Send the one the page
   showed; `409` when it changed meanwhile, before the values are looked at. The answer has the
@@ -181,16 +182,38 @@ cookie does nothing there, and the key does nothing anywhere else.
 
 | Request | Body | Answer |
 |---|---|---|
-| `POST /quick/meal` | `{photo?, thumb?, note?, taken?}` | `{message, entry_id, done}` |
-| `POST /quick/question` | `{photo?, thumb?, note?}` | `{message, query_id, done}` |
-| `PUT /quick/weight` | `{kg, date?}` | `{message, saved}` |
-| `GET /quick/today` | | `{message, fat_left, kcal_left, missing_meal}` |
+| `POST /quick/meal` | `{photo?, thumb?, note?, taken?}` | `{ok, message, entry_id, done}` |
+| `POST /quick/question` | `{photo?, thumb?, note?}` | `{ok, message, query_id, done}` |
+| `PUT /quick/weight` | `{kg, date?}` | `{ok, message, saved}` |
+| `GET /quick/today` | | `{ok, message, fat_left, kcal_left, missing_meal}` |
 
-**`message`** is in every answer, also in every refusal: Czech, to be shown as it is in a
-notification. Statuses are the usual ones: `401` the key is missing, wrong or deleted, `404` a wrong
-address, `409` the food of this photo was deleted since, `422` refused input or no key of the server
-to the model, `429` too many wrong keys or uploads. The server reads the body also when it refuses
-it (up to 8 MB), so that the phone gets the sentence and not a broken connection.
+**Every answer has the status `200`**, also a refusal, because a phone may not hand over the
+answer of any other. A shortcut shows `message` and needs nothing else.
+
+- `message` is Czech, to be shown as it is in a notification.
+- `ok`: was it done? A meal is done once it is written, also when its values are missing or still
+  being computed. A question is not done when the analysis failed, a weight when it was not stored.
+- `code` is there only with `ok: false` and says why, for scripts:
+
+| `code` | Means |
+|---|---|
+| `wrong_key` | the key is missing, wrong or deleted |
+| `too_many_tries` | a pause after wrong keys; a right key gets through |
+| `refused` | input that is refused, or the server has no key to the model |
+| `too_many` | more uploads or requests than one person may have |
+| `conflict` | the meal or the question of this photo or text was deleted since |
+| `not_found` | the entry or the question was deleted while the request waited |
+| `daily_limit`, `no_food`, `no_estimate` | a question without an answer; with `query_id` and `done: true` |
+| `already_weighed`, `unusual_weight` | the weight was not stored; with `saved: false` |
+| `failed` | a failure of the server, the log says more |
+
+A refusal has only `ok`, `code` and `message`, unless the table says otherwise. Other statuses come
+only when no shortcut that was made right can cause them: `404` with a `message` for a wrong address
+or method, `421` a foreign host, `403` a foreign origin. The log of the server has a line for each
+wrong key that is not in a pause.
+
+The server reads the body also when it refuses it (up to 8 MB), so that the phone gets the sentence
+and not a broken connection.
 
 Grams of fat and energy in `message` are whole and rounded as on the pages, only a weight has
 tenths. The numbers next to `message` keep theirs.
@@ -205,7 +228,7 @@ analysis and verdict, and the entry looks like any other.
   drops metadata, and with them how it was held.
 - `taken`: when the photo was taken, ISO 8601 with an offset (`2026-03-01T12:10:00+01:00`); without an
   offset it is the time zone of the server. The day, the time and the kind of the meal follow from
-  it. Missing or in the future, it is now. Older than 7 days it is `422`.
+  it. Missing or in the future, it is now. Older than 7 days it is refused.
 - The answer waits at most 20 seconds for the values. `done: false`: they are still being computed
   and the sentence says so. `done: true`: nothing more will come, `message` has the result or why
   there is none. Of one person at most 5 requests wait and of all 24, the others are answered at
@@ -216,9 +239,9 @@ analysis and verdict, and the entry looks like any other.
 - Over the daily limit the meal is written without values, as from the page.
 
 **A weight**: `kg` is a number or a text such as `"81,5 kg"`, with a comma or a dot; another unit is
-`422`. `date` is a day or a time as in `taken`, today when missing. The weight is stored only when the
-day has none and it is not unusual. Otherwise nothing changes, `saved` is `false` with status `200`
-and `message` says why.
+refused. `date` is a day or a time as in `taken`, today when missing. The weight is stored only when the
+day has none and it is not unusual. Otherwise nothing changes, `ok` and `saved` are
+`false` and `message` says why.
 
 **Today**: `fat_left` in grams and `kcal_left` as in a day, `null` without the diet or a target.
 `missing_meal`: `"dinner"` from 20:00 or else `"lunch"` from 15:00, when something was written

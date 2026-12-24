@@ -13,6 +13,8 @@ the app. The photo is made smaller as in docs/zkratky.md by ImageMagick or, on
 a Mac, sips; sips does not turn a photo that only says how it was held. Without
 both, give a small JPEG and its thumbnail (--thumb), which are sent as they are.
 
+Ends with 0 when it was done, with 1 when it was refused or there was no answer.
+
 The key comes only from the environment, is never printed and goes to no other
 address, not even when the server redirects. Standard library only.
 """
@@ -127,15 +129,17 @@ def main() -> int:
     except OSError as error:
         sys.exit(f"No answer from {url}: {error}")
     print(f"status {status} after {time.monotonic() - start:.1f} s")
+    # A refusal of the app has the status 200 and says so by itself.
     try:
         said = json.loads(answer)
         print(f"notification: {said.pop('message')}")
+        done = said.get("ok") is True
     except (ValueError, KeyError, AttributeError, TypeError):
         print("The answer has no message, is this the address of the app?")
         return 1
     if said:
         print(json.dumps(said, ensure_ascii=False))
-    return 0 if status == 200 else 1
+    return 0 if status == 200 and done else 1
 
 
 if __name__ == "__main__":

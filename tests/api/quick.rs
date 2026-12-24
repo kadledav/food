@@ -69,7 +69,10 @@ impl Phone {
         let body = json!({ "kg": kg.into(), "date": date });
         let answer = self.send("PUT", "/api/quick/weight", body).await;
         let message = answer.message();
-        (answer.ok()["saved"] == true, message)
+        let answer = answer.ok();
+        assert_eq!(answer["ok"], answer["saved"]);
+        assert_eq!(answer["ok"] == true, answer["code"].is_null());
+        (answer["saved"] == true, message)
     }
 
     async fn today(&self) -> Answer {
@@ -103,7 +106,18 @@ async fn eaten_today(user: &User) -> Vec<Value> {
     day["entries"].as_array().expect("entries").clone()
 }
 
-fn assert_refused(answer: &Answer, status: u16, message: &str) {
+/// A refusal that a phone gets: it has the status of every other answer.
+fn assert_refused(answer: &Answer, code: &str, message: &str) {
+    let body = answer.json();
+    assert_eq!(answer.status, 200, "{}", answer.text);
+    assert_eq!(
+        body,
+        json!({ "ok": false, "code": code, "message": message })
+    );
+}
+
+/// One that a page gets, or a wrong address.
+fn assert_status(answer: &Answer, status: u16, message: &str) {
     assert_eq!(
         (answer.status, answer.message().as_str()),
         (status, message)
@@ -156,10 +170,10 @@ async fn a_key_is_shown_once_and_can_be_cancelled() {
     phone.today().await.ok();
     assert_eq!(eva.delete(&path).await.status, 204);
     assert_eq!(eva.delete(&path).await.status, 404);
-    assert_refused(&phone.today().await, 401, INVALID);
+    assert_refused(&phone.today().await, "wrong_key", INVALID);
     for name in ["", " \u{200b} ", &"x".repeat(41)] {
         let answer = eva.post("/api/shortcut-keys", json!({ "name": name }));
-        assert_refused(&answer.await, 422, "Název musí mít 1 až 40 znaků.");
+        assert_status(&answer.await, 422, "Název musí mít 1 až 40 znaků.");
     }
 }
 
@@ -198,14 +212,14 @@ async fn a_new_password_or_a_blocked_account_ends_the_keys() {
     let first = phone(&world, &eva).await;
     let change = json!({ "old": PASSWORD, "new": "nove heslo 1" });
     assert_eq!(eva.put("/api/password", change).await.status, 204);
-    assert_refused(&first.today().await, 401, INVALID);
+    assert_refused(&first.today().await, "wrong_key", INVALID);
     assert_eq!(eva.get("/api/shortcut-keys").await.ok(), json!([]));
 
     let second = phone(&world, &eva).await;
     let reset = json!({ "password": PASSWORD });
     let path = format!("/api/users/{id}/password");
     assert_eq!(admin.put(&path, reset).await.status, 204);
-    assert_refused(&second.today().await, 401, INVALID);
+    assert_refused(&second.today().await, "wrong_key", INVALID);
 
     let answer = world.log_in("eva", PASSWORD).await;
     let eva = world.visitor().logged_in(&answer);
@@ -214,12 +228,12 @@ async fn a_new_password_or_a_blocked_account_ends_the_keys() {
     account["blocked"] = json!(true);
     let path = format!("/api/users/{id}");
     let account = admin.put(&path, account).await.ok();
-    assert_refused(&third.today().await, 401, INVALID);
+    assert_refused(&third.today().await, "wrong_key", INVALID);
     // Neither does it come back with the account.
     let mut account = account.clone();
     account["blocked"] = json!(false);
     admin.put(&path, account).await.ok();
-    assert_refused(&third.today().await, 401, INVALID);
+    assert_refused(&third.today().await, "wrong_key", INVALID);
     others.today().await.ok();
 }
 
@@ -314,13 +328,13 @@ async fn the_key_opens_nothing_else_and_the_cookie_not_this() {
     ] {
         let path = format!("/api/quick/{path}");
         let answer = admin.call(method, &path, body).await;
-        assert_refused(&answer, 401, INVALID);
+        assert_refused(&answer, "wrong_key", INVALID);
     }
     assert_eq!(eaten_today(&admin).await, Vec::<Value>::new());
     assert_eq!(world.fake.requests().len(), 0);
     let lost = "Tuhle adresu aplikace nezná. Zkontroluj ji ve zkratce.";
     for (method, path) in [("GET", "/api/quick/jinam"), ("GET", "/api/quick/meal")] {
-        assert_refused(&phone.send(method, path, Value::Null).await, 404, lost);
+        assert_status(&phone.send(method, path, Value::Null).await, 404, lost);
     }
 }
 
@@ -335,9 +349,10 @@ async fn wrong_keys_are_slowed_down_and_the_owner_is_not() {
         };
         let answer = stranger.today().await;
         if n < 5 {
-            assert_refused(&answer, 401, INVALID);
+            assert_refused(&answer, "wrong_key", INVALID);
         } else {
-            assert_eq!(answer.status, 429, "{n}");
+            let code = answer.json()["code"].clone();
+            assert_eq!((answer.status, code), (200, json!("too_many_tries")), "{n}");
             assert!(answer.message().starts_with("Příliš mnoho pokusů."));
         }
     }
@@ -454,7 +469,7 @@ async fn the_same_photo_is_one_meal() {
     let path = format!("/api/entries/{}", one["entry_id"]);
     assert_eq!(admin.delete(&path).await.status, 204);
     let gone = "Tohle jídlo už bylo zapsané a pak smazané. Znovu ho zapiš v aplikaci.";
-    assert_refused(&phone.eat(photo("a")).await, 409, gone);
+    assert_refused(&phone.eat(photo("a")).await, "conflict", gone);
     // Of somebody else it is another photo.
     let eva = world.user(&admin, "eva").await;
     world.fake.set(Reply::Json(soup()));
@@ -509,7 +524,7 @@ async fn the_day_and_the_meal_follow_from_the_photo() {
     let week = Timestamp::from_second(week).expect("a time");
     old["taken"] = json!(week.to_string());
     let too_old = "Fotka je starší než týden, zapiš ji v aplikaci.";
-    assert_refused(&phone.eat(old).await, 422, too_old);
+    assert_refused(&phone.eat(old).await, "refused", too_old);
     assert_eq!(world.fake.requests().len(), 1);
 }
 
@@ -546,14 +561,14 @@ async fn what_cannot_be_read_writes_nothing() {
         (json!([]), shape),
         (Value::Null, shape),
     ] {
-        assert_refused(&phone.eat(body.clone()).await, 422, message);
+        assert_refused(&phone.eat(body.clone()).await, "refused", message);
         if body.get("taken").is_none() {
-            assert_refused(&phone.ask(body).await, 422, message);
+            assert_refused(&phone.ask(body).await, "refused", message);
         }
     }
     let large = json!({ "photo": "A".repeat(900 * 1024) });
     let too_large = "Fotka je příliš velká nebo nedorazila celá.";
-    assert_refused(&phone.eat(large).await, 422, too_large);
+    assert_refused(&phone.eat(large).await, "refused", too_large);
     assert_eq!(world.fake.requests().len(), 0);
     assert_eq!(eaten_today(&admin).await, Vec::<Value>::new());
     assert_eq!(admin.get("/api/queries").await.ok(), json!([]));
@@ -575,8 +590,12 @@ async fn without_a_model_nothing_is_written() {
     let (world, admin) = World::with(|config| config.analysis = None).await;
     let phone = phone(&world, &admin).await;
     let message = "Rozbor není zapnutý, na serveru chybí klíč k API.";
-    assert_refused(&phone.eat(json!({ "note": "rohlík" })).await, 422, message);
-    assert_refused(&phone.ask(photo("a")).await, 422, message);
+    assert_refused(
+        &phone.eat(json!({ "note": "rohlík" })).await,
+        "refused",
+        message,
+    );
+    assert_refused(&phone.ask(photo("a")).await, "refused", message);
     assert_eq!(eaten_today(&admin).await, Vec::<Value>::new());
     assert_eq!(
         phone.weigh(80, "").await,
@@ -607,6 +626,10 @@ async fn failures_are_said_and_another_try_starts_again() {
     let answer = phone.ask(photo("a")).await.ok();
     let blind = "Jídlo na fotce nevidím, zkus ji vyfotit znovu.";
     assert_eq!(answer["message"], blind);
+    assert_eq!(
+        (&answer["ok"], &answer["code"]),
+        (&json!(false), &json!("no_food"))
+    );
     world
         .fake
         .set(Reply::Json(json!({ "dishes": [dish("Dort", 8.0, &[])] })));
@@ -624,12 +647,21 @@ async fn failures_are_said_and_another_try_starts_again() {
         message.ends_with(end) && answer["done"] == true,
         "{message}"
     );
+    // The meal is written, which is what was asked.
+    assert_eq!(
+        (&answer["ok"], &answer["code"]),
+        (&json!(true), &Value::Null)
+    );
     assert_eq!(phone.eat(photo("b")).await.ok(), answer);
     assert_eq!(eaten_today(&admin).await.len(), 2);
     let answer = phone.ask(photo("b")).await.ok();
     assert_eq!(
         answer["message"],
         "Dnešní počet rozborů je vyčerpaný, zkus to zítra."
+    );
+    assert_eq!(
+        (&answer["ok"], &answer["code"]),
+        (&json!(false), &json!("daily_limit"))
     );
     assert_eq!(world.fake.requests().len(), 4);
 }
@@ -788,14 +820,14 @@ async fn a_refused_photo_still_gets_its_sentence() {
     let stream = connected(address, &phone, "/api/quick/meal", &body).await;
     let answer = answer_of(stream).await;
     assert!(
-        answer.starts_with("HTTP/1.1 422") && answer.contains("příliš velká"),
+        answer.starts_with("HTTP/1.1 200") && answer.contains("příliš velká"),
         "{answer}"
     );
     phone.secret = "wrong".to_owned();
     let stream = connected(address, &phone, "/api/quick/meal", &body).await;
     let answer = answer_of(stream).await;
     assert!(
-        answer.starts_with("HTTP/1.1 401") && answer.contains(INVALID),
+        answer.starts_with("HTTP/1.1 200") && answer.contains(INVALID),
         "{answer}"
     );
 }
@@ -813,7 +845,7 @@ async fn a_key_cancelled_on_the_way_does_nothing_more() {
     sleep(Duration::from_millis(50)).await;
     assert_eq!(admin.delete(&path).await.status, 204);
     send.send(photo("a").to_string().into()).expect("waiting");
-    assert_refused(&late.await.expect("an answer"), 401, INVALID);
+    assert_refused(&late.await.expect("an answer"), "wrong_key", INVALID);
     assert_eq!(eaten_today(&admin).await, Vec::<Value>::new());
 
     // While it waits for the values the meal is written already.
@@ -824,7 +856,7 @@ async fn a_key_cancelled_on_the_way_does_nothing_more() {
     world.fake.received(1).await;
     assert_eq!(admin.delete(&path).await.status, 204);
     world.fake.open();
-    assert_refused(&waits.await.expect("an answer"), 401, INVALID);
+    assert_refused(&waits.await.expect("an answer"), "wrong_key", INVALID);
     assert_eq!(eaten_today(&admin).await.len(), 1);
 }
 
@@ -906,7 +938,7 @@ async fn a_weight_replaces_nothing_and_an_unusual_one_is_not_stored() {
     ] {
         let body = json!({ "kg": kg, "date": day(5).to_string() });
         let answer = phone.send("PUT", "/api/quick/weight", body).await;
-        assert_refused(&answer, 422, message);
+        assert_refused(&answer, "refused", message);
     }
     assert_eq!(admin.get(&list).await.ok(), weights);
 }
@@ -916,6 +948,7 @@ async fn today_has_what_the_day_has() {
     let (world, admin) = World::new().await;
     let phone = phone(&world, &admin).await;
     let empty = json!({
+        "ok": true,
         "message": "Dnes ještě není nic zapsané.",
         "fat_left": null, "kcal_left": null, "missing_meal": null,
     });
@@ -974,12 +1007,25 @@ async fn the_key_is_in_no_log_error_or_export() {
             .execute_batch("ALTER TABLE item RENAME TO lost")
             .expect("broken");
         let broken = phone.today().await;
-        assert_eq!(broken.status, 500);
+        assert_refused(
+            &broken,
+            "failed",
+            "Na serveru se něco pokazilo. Podrobnosti jsou v logu.",
+        );
         answers += &broken.text;
         database
             .execute_batch("ALTER TABLE lost RENAME TO item")
             .expect("repaired");
     }
+    let stranger = Phone {
+        secret: format!("{:064x}", 7),
+        ..phone.clone()
+    };
+    // Another test may have come to this line of the log first, and without a
+    // log: that is remembered until the cache is rebuilt.
+    stranger.today().await;
+    tracing::callsite::rebuild_interest_cache();
+    answers += &stranger.today().await.text;
     answers += &phone.eat(json!({ "photo": "*" })).await.text;
     answers += &phone.eat(json!([phone.secret])).await.text;
     for format in ["json", "csv"] {
@@ -990,6 +1036,9 @@ async fn the_key_is_in_no_log_error_or_export() {
     answers += &admin.get("/api/users").await.text;
     let logged = String::from_utf8(log.0.lock().expect("the log").clone()).expect("a text");
     assert!(logged.contains("request failed"), "{logged}");
+    // The status of the answer says nothing about it.
+    assert!(logged.contains("a wrong key of a shortcut"), "{logged}");
+    assert!(!logged.contains(&stranger.secret), "{logged}");
     for text in [&logged, &answers] {
         assert!(!text.contains(&phone.secret), "{text}");
         assert!(!text.contains("Telefon"), "{text}");
