@@ -23,6 +23,10 @@ the app with FOOD_OPEN_FOOD_FACTS_URL=http://127.0.0.1:8191. The codes:
     8590000000169  beer without its alcohol: the category explains the energy
     8590000000176  fruit puree with kJ typed in as kcal and no proof of it: the energy and the fat are missing
     8590000000183  milk with the same number as kJ and kcal: it is converted
+    8590000000190  yogurt whose categories settle that it is plain: nothing to ask
+    8590000000206  crisps: the category says that they are fried
+    8590000000213  yogurt with a wrong category of crisps: the flags stay unknown
+    8590000000220  milk with 0 g of fat and too much energy: known to be no alcohol
     8590000000145  spread with more saturated fat than fat: the fat is missing
     20000011       a chocolate bar with a short code
 
@@ -70,6 +74,7 @@ def product(name: str, brand: str, size: float, unit: str, values: dict | None, 
 
 
 SOUP = (48, 1.4, 7.2, 1.5, 0.6, 1.1, 0.9)
+PLAIN_YOGURT = ["en:dairies", "en:yogurts", "en:plain-yogurts"]
 PRODUCTS = {
     "8590000000015": product("Bílý jogurt 3 %", "Luční", 150, "g",
                              nutrient_set("100g", 66, 4.1, 5.2, 3, 1.9, 5.2, 0.1)),
@@ -100,6 +105,17 @@ PRODUCTS = {
                              nutrient_set("100g", 293, 0.5, 17, 0, 0, 15, 0.01)),
     "8590000000183": product("Polotučné mléko", "Luční", 1000, "ml", with_kj(
                              nutrient_set("100ml", 197, 3.4, 4.8, 1.5, 1, 4.8, 0.1), 197)),
+    "8590000000190": product("Selský jogurt", "Luční", 200, "g",
+                             nutrient_set("100g", 66, 4.1, 5.2, 3, 1.9, 5.2, 0.1), categories=PLAIN_YOGURT),
+    "8590000000206": product("Solené brambůrky", "Mlýnek", 70, "g",
+                             nutrient_set("100g", 536, 6, 50, 34, 3, 0.5, 1.3, 4),
+                             categories=["en:snacks", "en:salty-snacks", "en:crisps", "en:potato-crisps"]),
+    "8590000000213": product("Jogurt nebo brambůrky", "Luční", 150, "g",
+                             nutrient_set("100g", 66, 4.1, 5.2, 3, 1.9, 5.2, 0.1),
+                             categories=[*PLAIN_YOGURT, "en:crisps"]),
+    "8590000000220": product("Mléko bez viny", "Luční", 1000, "ml",
+                             nutrient_set("100ml", 64, 3.4, 4.8, 0, None, 4.8, 0.1),
+                             categories=["en:dairies", "en:milks"]),
     "8590000000145": product("Kakaový krém", "Oříšek", 350, "g",
                              nutrient_set("100g", 300, 5, 20, 0, 15, 18, 0.1), serving=15),
     "20000011": product("Hořká čokoláda", "Kakaovka", 40, "g",

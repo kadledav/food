@@ -437,7 +437,8 @@ impl Store {
                     )?;
                     store.fill_entry(user, id.id, meal)?;
                 }
-                Ok(Estimate::Dishes(dishes)) => store.fill_query(id.id, dishes)?,
+                Ok(Estimate::Dishes(dishes)) => store.fill_query(id.id, dishes, None)?,
+                Ok(Estimate::Label(label)) => store.fill_query(id.id, &[], Some(label))?,
                 Err(_) => {}
             }
             Ok(true)

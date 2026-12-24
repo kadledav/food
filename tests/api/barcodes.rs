@@ -564,6 +564,54 @@ async fn flags_said_once_are_known_the_next_time() {
 }
 
 #[tokio::test]
+async fn flags_that_the_categories_settle_are_not_asked_for() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let with = |tags: &[&str]| {
+        let mut yogurt = product("Bílý jogurt", (150.0, "g"), [66.0, 4.1, 5.2, 3.0]);
+        yogurt["categories_tags"] = json!(tags);
+        Say::Product(yogurt)
+    };
+    let plain = ["en:dairies", "en:yogurts", "en:plain-yogurts"];
+    world.products.set(YOGURT, with(&plain));
+    let known = async || {
+        let found = scan(&admin, YOGURT).await;
+        let product = &found["product"];
+        json!([
+            product["flags"],
+            product["flags_from"],
+            found["verdict"]["causes"]
+        ])
+    };
+    assert_eq!(known().await, json!([[], "product", []]));
+    assert_eq!(scan(&admin, YOGURT).await["verdict"]["level"], "ok");
+
+    // The entry gets them, and yet the user said nothing.
+    let entry = eat(&admin, "settled-1", YOGURT, 100.0).await.ok();
+    assert_eq!(entry["flags"], json!([]));
+    assert_eq!(known().await, json!([[], "product", []]));
+    // What the user says wins, also over an own food without flags.
+    let path = format!("/api/entries/{}", entry["id"]);
+    let mut change = entry.clone();
+    change["flags"] = json!(["cream"]);
+    admin.put(&path, change).await.ok();
+    assert_eq!(known().await, json!([["cream"], "last", ["flags"]]));
+    admin.delete(&path).await;
+    let mut own = food("Jogurt", 3.0, &[YOGURT]);
+    own["flags"] = Value::Null;
+    admin.post("/api/foods", own).await.ok();
+    assert_eq!(known().await, json!([null, null, ["unknown_flags"]]));
+
+    // A yogurt that is crisps as well may be anything.
+    world
+        .products
+        .set(COLA, with(&[&plain[..], &["en:crisps"]].concat()));
+    let found = scan(&admin, COLA).await;
+    assert_eq!(found["product"]["flags_from"], Value::Null);
+    assert_eq!(found["verdict"]["causes"], json!(["unknown_flags"]));
+}
+
+#[tokio::test]
 async fn flags_of_a_question_are_for_its_answer_only() {
     let (world, admin) = World::new().await;
     admin.start_diet().await;

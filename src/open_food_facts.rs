@@ -1,6 +1,8 @@
 //! The client of Open Food Facts. It sends the digits of a code and the name
 //! of this app, nothing else, and believes nothing that comes back.
 
+mod categories;
+
 use std::collections::VecDeque;
 use std::time::Duration;
 
@@ -229,10 +231,19 @@ fn nutrient(set: &Value, name: &str) -> Option<f64> {
     number(nutrient.get("value")).filter(|_| known)
 }
 
-fn group(product: &Value) -> Option<Group> {
-    let tags = product.get("categories_tags")?.as_array()?;
-    let has = |tag: &str| tags.iter().take(MAX_CATEGORIES).any(|one| one == tag);
-    let found = GROUPS.iter().find(|(tag, _)| has(tag));
+/// All its categories; none when there are more than any product has.
+fn tags(product: &Value) -> Vec<&str> {
+    let tags = product.get("categories_tags").and_then(Value::as_array);
+    let tags = tags.filter(|tags| tags.len() <= MAX_CATEGORIES);
+    // What is no text is no known category either.
+    tags.into_iter()
+        .flatten()
+        .map(|tag| tag.as_str().unwrap_or_default())
+        .collect()
+}
+
+fn group(tags: &[&str]) -> Option<Group> {
+    let found = GROUPS.iter().find(|(tag, _)| tags.contains(tag));
     found.map(|(_, group)| *group)
 }
 
@@ -268,6 +279,7 @@ fn declared(product: &Value) -> Declared {
     let in_unit = |size: Option<(f64, Unit)>| size.filter(|size| size.1 == unit).map(|size| size.0);
     let value = |name: &str| nutrient(set, name);
     let is_about = |name: &str| modifier(set, name) == Some("~");
+    let tags = tags(product);
     let has_values = set.get("nutrients").is_some_and(Value::is_object);
     let is_per_100 = is(set.get("per"), "100g") || is(set.get("per"), "100ml");
     Declared {
@@ -300,7 +312,9 @@ fn declared(product: &Value) -> Declared {
             || (value("energy-kcal").is_none() && is_about("energy-kj")),
         alcohol: value("alcohol").map(|percent| percent * ALCOHOL_GRAMS),
         polyols: value("polyols"),
-        group: group(product),
+        group: group(&tags),
+        is_category_known: categories::are_known(&tags),
+        flags: categories::settled_flags(&tags, value("fat")),
         prepared,
     }
 }
