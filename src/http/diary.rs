@@ -45,6 +45,7 @@ pub async fn statistics(
         me.account.id,
         period.from,
         period.to,
+        app.today(),
     )?))
 }
 
@@ -97,7 +98,13 @@ pub async fn report(
 ) -> Answer<Report> {
     let Period { from, to } = period.within(REPORT_DAYS)?;
     let store = app.store.lock()?;
-    Ok(Json(report::report(&store, me.account.id, from, to)?))
+    Ok(Json(report::report(
+        &store,
+        me.account.id,
+        from,
+        to,
+        app.today(),
+    )?))
 }
 
 pub async fn export(

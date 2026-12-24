@@ -6,6 +6,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::{Allowance, EnergyView, FatView, Left};
+use crate::days::is_finished;
 use crate::diet::{Before, Limits, MealSoFar, Verdict, verdict};
 use crate::error::AppError;
 use crate::estimate::{Confidence, Label};
@@ -129,9 +130,17 @@ struct Written {
 }
 
 #[derive(Debug, Serialize)]
+struct DaySum {
+    #[serde(flatten)]
+    day: DayValues,
+    finished: bool,
+}
+
+#[derive(Debug, Serialize)]
 pub struct Statistics {
-    /// Only days with an entry; the averages are over those with values.
-    days: Vec<DayValues>,
+    /// Only days with an entry; the averages are over the finished ones with
+    /// values.
+    days: Vec<DaySum>,
     average: Option<Values>,
     /// Entries of the period without values.
     missing: u32,
@@ -373,12 +382,21 @@ impl<'a> Judge<'a> {
     }
 }
 
-pub fn statistics(store: &Store, user: i64, from: Date, to: Date) -> Result<Statistics, AppError> {
+pub fn statistics(
+    store: &Store,
+    user: i64,
+    from: Date,
+    to: Date,
+    today: Date,
+) -> Result<Statistics, AppError> {
     let days = store.days(user, from, to)?;
-    let sum: Values = days.iter().map(|day| day.values).sum();
-    let known = days.iter().filter(|day| day.known).count();
-    let count = known as f64;
-    let average = (known > 0).then(|| Values {
+    let counted = days
+        .iter()
+        .filter(|day| day.known && is_finished(day, today));
+    let counted: Vec<_> = counted.map(|day| day.values).collect();
+    let count = counted.len() as f64;
+    let sum: Values = counted.into_iter().sum();
+    let average = (count > 0.0).then(|| Values {
         kcal: (sum.kcal / count).round(),
         protein: tenths(sum.protein / count),
         carbs: tenths(sum.carbs / count),
@@ -391,7 +409,13 @@ pub fn statistics(store: &Store, user: i64, from: Date, to: Date) -> Result<Stat
         average,
         missing: days.iter().map(|day| day.missing).sum(),
         fat_sources: store.fat_sources(user, from, to)?,
-        days,
+        days: days
+            .into_iter()
+            .map(|day| DaySum {
+                finished: is_finished(&day, today),
+                day,
+            })
+            .collect(),
         target: allowance.target,
         fat_limit: allowance.limits.map(|limits| limits.day),
     })

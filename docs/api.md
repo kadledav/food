@@ -498,15 +498,22 @@ Their fat is not zero but unknown: with `missing` above 0 show the totals, `left
 averages as incomplete.
 
 ```json
-{ "days": [{ "date": "2026-03-01", "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20, "missing": 1 }],
+{ "days": [{ "date": "2026-03-01", "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20, "missing": 1, "finished": true }],
   "average": { "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20 },
   "missing": 1, "target": null, "fat_limit": 50,
   "fat_sources": [{ "title": "Smažený sýr", "fat": 62, "fat_high": 75, "count": 2,
                     "entry": { "id": 31, "date": "2026-03-01" } }] }
 ```
 
-- `days` has only days with an entry. A day whose entries are all without values has
-  zeros and is not counted in `average` (`null` when no day has values).
+- **Today is not over**, so nothing that is averaged over days or counts them (`average` here,
+  the last 7 days, the last finished week, the report, the proposal of energy) ever counts it, nor
+  a later day with something written ahead. They are the same whether the period ends today or
+  yesterday. Today is still among `days`, with `finished` = `false`: say "dnešek ještě
+  neskončil", and leave it out when you count days over the limit.
+- `days` has only days with an entry. `average` is of the finished ones with any values, also with
+  only one meal, `null` without one (so also when only today is written). A day whose entries are
+  all without values has zeros and is not counted. `missing` and `fat_sources` are of the whole
+  period with today.
 - `fat_sources`: up to five titles that brought the most fat (`fat`) in the period, with the
   `entry` that had the most of it,
   `count` is how many times. Empty when nothing had any fat.
@@ -611,7 +618,7 @@ averages as incomplete.
   "diary": { "days": 60, "written": 52, "complete": 47, "missing": 2 },
   "limits": { "meal": 15, "day": 50 }, "target": {},
   "fat": { "limit": 50, "over": 9, "average": 44.5,
-           "days": [{ "date": "2026-01-01", "fat": 38, "fat_high": 47, "kcal": 1750, "complete": true }] },
+           "days": [{ "date": "2026-01-01", "fat": 38, "fat_high": 47, "kcal": 1750, "finished": true, "complete": true }] },
   "weight": { "points": [{ "date": "2026-01-01", "kg": 65.4, "trend": 64.91 }], "change": -1.8 },
   "troubles": [{ "id": 4, "entry_id": null, "date": "2026-02-03", "time": "21:00", "strength": 2, "hours": null, "note": "",
                  "meals": [{ "entry_id": 31, "date": "2026-02-03", "time": "18:30", "title": "Smažený sýr", "fat": 31, "fat_high": 38, "flags": ["fried"] }] }],
@@ -622,7 +629,9 @@ averages as incomplete.
 - `diary`: the days of the period, those with an entry, the complete ones and the entries without
   values. Print it at the top: the rest is only as good as the diary.
 - `limits` are `null` with the diet off; `fat.limit`, `over` and `average` are then about the fat
-  of the target and the likely fat. `over` and `average` count complete days only. `average` is
+  of the target and the likely fat. `over` and `average` count complete days only (as in
+  the last 7 days, so never today). Today is among `fat.days` and in `diary.written`, with
+  `finished` and `complete` = `false`. `average` is
   `null` without one, `fat.limit` and `over` when there is nothing to compare with.
 - `weight.change`: from the first trend of the period to the last one, `null` with fewer than two
   weights.

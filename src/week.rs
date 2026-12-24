@@ -5,13 +5,12 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::Allowance;
+use crate::days::{complete, last_finished};
 use crate::error::AppError;
 use crate::nutrition::{Values, tenths};
 use crate::store::{DayValues, Store};
 
 const DAYS: i32 = 7;
-/// One kind of meal in a day usually means that the rest was not written.
-const KINDS_OF_WHOLE_DAY: u32 = 2;
 /// Fewer low days in a row may be a busy weekend.
 const LOW_DAYS: usize = 3;
 
@@ -52,11 +51,11 @@ impl Balance {
 
 /// The 7 days up to `date`. Today is not over, so it is never one of them.
 pub fn week(store: &Store, user: i64, date: Date, today: Date) -> Result<Week, AppError> {
-    let to = date.min(today.saturating_sub(1.day()));
+    let to = date.min(last_finished(today));
     let from = to.saturating_sub((DAYS - 1).days());
     let allowance = Allowance::new(store, user, to)?;
     let days = store.days(user, from, to)?;
-    let complete = complete(&days);
+    let complete = complete(&days, today);
     let count = complete.len();
     let of_all = |a_day: f64| a_day * count as f64;
     let sum: Values = complete.iter().map(|day| day.values).sum();
@@ -76,15 +75,6 @@ pub fn week(store: &Store, user: i64, date: Date, today: Date) -> Result<Week, A
         low_days: low_days(&days, low_under),
         low_under,
     })
-}
-
-/// Days that were written down as a whole; only they may be compared.
-pub fn complete(days: &[DayValues]) -> Vec<&DayValues> {
-    days.iter().filter(|day| is_complete(day)).collect()
-}
-
-pub fn is_complete(day: &DayValues) -> bool {
-    day.known && day.missing == 0 && day.kinds >= KINDS_OF_WHOLE_DAY
 }
 
 /// Goes back from the last day. A day with nothing written is not among

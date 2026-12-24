@@ -703,3 +703,59 @@ async fn snacks_of_two_nights_are_two_meals() {
         );
     }
 }
+
+#[tokio::test]
+async fn today_is_shown_but_never_averaged() {
+    let (_world, admin) = World::new().await;
+    set_target(&admin, true).await;
+    let today = today(&admin).await;
+    let whole = async |day: Date, fat: f64| {
+        eat(&admin, day, "08:00", 900.0, fat / 2.0).await;
+        eat(&admin, day, "12:00", 900.0, fat / 2.0).await;
+    };
+    for (ago, fat) in [(3, 30.0), (2, 60.0), (1, 45.0)] {
+        whole(today - ago.day(), fat).await;
+    }
+    let from = today - 9_i32.days();
+    let shown = async |what: &str, to: Date| {
+        let path = format!("/api/{what}?from={from}&to={to}");
+        admin.get(&path).await.ok()
+    };
+    let yesterday = today - 1_i32.day();
+    let report = shown("report", yesterday).await;
+    let statistics = shown("statistics", yesterday).await;
+    assert_eq!(report["fat"]["average"], 45.0);
+    assert_eq!(report["fat"]["over"], 1);
+    assert_eq!(statistics["average"]["fat_high"], 45.0);
+    let week = admin.get(&format!("/api/weeks/{today}")).await.ok();
+    assert_eq!(
+        (&week["days"], &week["fat"]["eaten"]),
+        (&json!(3), &json!(135.0))
+    );
+
+    // Two meals already, far over the limit, and something for tomorrow.
+    let tomorrow = today + 1_i32.day();
+    whole(today, 90.0).await;
+    whole(tomorrow, 90.0).await;
+    assert_eq!(admin.get(&format!("/api/weeks/{today}")).await.ok(), week);
+    for (to, listed) in [(yesterday, 3), (today, 4), (tomorrow, 5)] {
+        let now = shown("report", to).await;
+        for part in ["average", "over", "limit"] {
+            assert_eq!(now["fat"][part], report["fat"][part], "{part} to {to}");
+        }
+        let diary = (&now["diary"]["written"], &now["diary"]["complete"]);
+        assert_eq!(diary, (&json!(listed), &json!(3)));
+        let rows = now["fat"]["days"].as_array().expect("days");
+        for (n, day) in rows.iter().enumerate() {
+            let is_over = json!(n < 3);
+            assert_eq!((&day["finished"], &day["complete"]), (&is_over, &is_over));
+        }
+        assert_eq!(rows.len(), listed);
+
+        let now = shown("statistics", to).await;
+        assert_eq!(now["average"], statistics["average"], "to {to}");
+        let rows = now["days"].as_array().expect("days");
+        let finished: Vec<_> = rows.iter().map(|day| day["finished"] == true).collect();
+        assert_eq!(finished, (0..listed).map(|n| n < 3).collect::<Vec<_>>());
+    }
+}
