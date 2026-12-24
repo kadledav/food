@@ -114,8 +114,10 @@ await test('plain foods are known not to be fried: nothing is asked and nothing 
   await button('Přidat položku').click();
   await search.fill('něco od babičky');
   await button('Nová položka').click();
-  await page.getByLabel('Energie (kcal)').last().fill('50');
-  await page.getByLabel('Tuky (g)').last().fill('1');
+  // Its row comes only after the sheet is gone; the last one before that is the apple.
+  const blank = page.locator('.item-edit', { hasText: 'Doplň hodnoty' });
+  await blank.getByLabel('Energie (kcal)').fill('50');
+  await blank.getByLabel('Tuky (g)').fill('1');
   await until(async () => assert.equal(await isPressed('none'), 'false'));
   await save();
   await until(async () => assert.equal((await entries())[0].flags, null));
