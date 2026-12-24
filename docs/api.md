@@ -874,7 +874,8 @@ without a name: who scans the same can tell from `fetched` or the speed that som
     has none, unless a category hints at something else; potato crisps told in the same way with their usual fat
     (20 to 45 g) are `fried`. Plain milk, yogurt, curd, kefir and buttermilk with less than 11 g of fat have none
     either, even when the energy is lower than the values make; how fat they are, the `verdict` counts as always.
-    A product kept before this was known is judged so when it is read. Anything else is asked about. An own food without `flags` is told the
+    A product kept before this was known is asked about, and looked up again at the next scan, however fresh it
+    is, because what may speak against its name was not kept. Anything else is asked about. An own food without `flags` is told the
     same way. Values that do not fit together, as the energy of a spirit, tell nothing. Or its categories in Open Food Facts settle them: plain yogurt, milk, water, lemonade, fruit
     juice, fresh fruit and common fresh vegetables, plain rice and flour have none (`[]`), beer and wine have
     `alcohol`, cream `cream`. Only when every

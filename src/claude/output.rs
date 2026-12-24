@@ -912,7 +912,7 @@ mod tests {
             (label["kj"], label["kcal"]) = (json!(null), json!(270));
         });
         let jam = jam.expect("a table");
-        assert_eq!(jam.settled_flags(), Some(Flags::new()), "{:?}", jam.doubts);
+        assert_eq!(jam.settled_flags(), Some(&Flags::new()), "{:?}", jam.doubts);
 
         let kj = read_table(|label| label["kcal"] = json!(2000)).expect("a table");
         assert_eq!(

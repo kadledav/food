@@ -156,7 +156,7 @@ impl Store {
                 evident::flags_of_own(&food.name, brand, &food.per_100, food.unit)
                     .filter(|_| !known.as_ref().is_some_and(Product::is_open))
             }
-            None => known.and_then(|product| product.settled_flags()),
+            None => known.and_then(|product| product.settled_flags().cloned()),
         };
         Ok(flags.map(|flags| (flags, FlagsFrom::Product)))
     }

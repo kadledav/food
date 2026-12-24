@@ -530,7 +530,7 @@ mod tests {
                     (json!("Nápoj"), json!("Nápoj"));
                 product["categories_tags"] = tags;
             });
-            milk.settled_flags()
+            milk.settled_flags().cloned()
         };
         assert_eq!(flags(json!(["en:milks"])), Some([].into()));
         for unknown in [json!(null), json!(7), json!(["en:crisps"])] {

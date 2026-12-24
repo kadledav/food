@@ -207,7 +207,7 @@ impl From<Product> for LabelView {
             per_100: product.per_100,
             missing: product.missing(),
             doubts: product.doubts_said(),
-            flags: product.settled_flags(),
+            flags: product.settled_flags().cloned(),
         }
     }
 }

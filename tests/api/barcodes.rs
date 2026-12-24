@@ -708,6 +708,47 @@ async fn plain_yogurt_is_not_asked_about_and_its_fat_still_counts() {
 }
 
 #[tokio::test]
+async fn a_name_that_nobody_judged_yet_is_asked_about_until_the_next_answer() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    world.products.set(YOGURT, yogurt());
+    scan(&admin, YOGURT).await;
+    let database = Connection::open(world.database()).expect("the database");
+    let older = || {
+        let sql = "UPDATE product SET data = json_remove(json_set(data, '$.flags', NULL), '$.is_name_judged'),
+                       fetched = fetched - 100, checked = fetched - 100";
+        assert_eq!(database.execute(sql, []).expect("older"), 1);
+    };
+    let flags = async || {
+        let product = scan(&admin, YOGURT).await["product"].take();
+        json!([product["flags"], product["is_open"]])
+    };
+    let asked = || world.products.questions().len();
+
+    // Why there were none is not known: it may have been soya.
+    older();
+    let mut soya = product("Bílý jogurt", (150.0, "g"), [66.0, 4.1, 5.2, 3.0]);
+    soya["categories_tags"] = json!(["en:soy-yogurts"]);
+    world.products.set(YOGURT, Say::Status(500));
+    assert_eq!(flags().await, json!([null, true]));
+    assert_eq!(asked(), 2);
+    assert_eq!(flags().await, json!([null, true]));
+    assert_eq!(asked(), 2, "in vain, so not again at once");
+
+    older();
+    world.products.set(YOGURT, Say::Product(soya));
+    assert_eq!(flags().await, json!([null, true]));
+    assert_eq!(asked(), 3, "its values are fresh, yet it is asked for");
+    assert_eq!(flags().await, json!([null, true]));
+    assert_eq!(asked(), 3, "now it is known");
+
+    older();
+    world.products.set(YOGURT, yogurt());
+    assert_eq!(flags().await, json!([[], false]));
+    assert_eq!(asked(), 4);
+}
+
+#[tokio::test]
 async fn what_speaks_against_a_product_is_not_lost_with_an_own_food() {
     let (world, admin) = World::new().await;
     admin.start_diet().await;

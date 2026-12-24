@@ -223,6 +223,10 @@ fn is_to_ask(known: Option<&Found>, now: i64) -> bool {
         None => true,
         Some(Found::OwnFood(_)) => false,
         Some(Found::Product(known)) => {
+            let was_asked_since = known.checked != known.fetched;
+            if known.product.is_to_judge() {
+                return !was_asked_since || now - known.checked >= PAUSE;
+            }
             let fresh = if known.product.is_to_confirm() {
                 PAUSE
             } else {
