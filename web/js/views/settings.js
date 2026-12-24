@@ -26,6 +26,10 @@ export async function settings({ user, leave, guard }) {
         h('p', {}, goalWords(stored)),
         h('a', { class: 'button', href: '#/cil' }, stored.profile.goal ? 'Změnit cíl' : 'Nastavit cíl')),
       h('section', {}, h('h2', {}, 'Měřítko na fotkách'), handForm()),
+      h('section', {},
+        h('h2', {}, 'Rychlý zápis z\u00a0iPhonu'),
+        h('p', {}, 'Zapiš jídlo z\u00a0foťáku nebo ze Sdílet, aniž otevřeš aplikaci.'),
+        h('a', { class: 'button', href: '#/zkratky' }, 'Klíč a\u00a0návod')),
       h('section', {}, h('h2', {}, 'Moje data'), exportForm()),
       h('section', {}, h('h2', {}, 'Heslo'), passwordForm()),
       h('section', {},
@@ -67,7 +71,7 @@ export async function settings({ user, leave, guard }) {
       // So that a password manager knows whose password it is.
       h('input', { type: 'text', autocomplete: 'username', value: user.name, hidden: true, readonly: true }),
       field('Současné heslo', old),
-      field('Nové heslo', next, 'Aspoň 8 znaků. Ostatní zařízení se odhlásí.'));
+      field('Nové heslo', next, 'Aspoň 8 znaků. Ostatní zařízení se odhlásí a klíče pro Zkratky v\u00a0iPhonu se zruší.'));
   };
 
   const logOut = async () => {

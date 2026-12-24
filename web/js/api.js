@@ -102,6 +102,12 @@ export const addAccount = (name, password, role) => call('POST', '/users', { nam
 export const changeAccount = (id, content) => call('PUT', `/users/${id}`, content);
 export const resetPassword = (id, password) => call('PUT', `/users/${id}/password`, { password });
 
+/** Keys for shortcuts of an iPhone, as {id, name, created, used}. */
+export const shortcutKeys = () => call('GET', '/shortcut-keys');
+/** The only answer that has also the `secret` of the key. */
+export const addShortcutKey = (name) => call('POST', '/shortcut-keys', { name });
+export const removeShortcutKey = (id) => call('DELETE', `/shortcut-keys/${id}`);
+
 export const profile = () => call('GET', '/profile');
 export const saveProfile = (revision, profile) => call('PUT', '/profile', { revision, profile });
 
