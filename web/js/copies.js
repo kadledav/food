@@ -33,7 +33,7 @@ export async function copyTo(dates, entry, factor = entry.portion) {
   const part = isSame(factor, entry.portion) ? { factor: null } : { factor, food: { title, flags, unknown, items: portionOf(entry).items } };
   let safe = true;
   for (const date of dates) {
-    const job = await send({ kind: 'again', source: { entry: id }, title, totals, ...part, moment: { date, time, meal } });
+    const job = await send({ kind: 'again', source: { entry: id }, title, totals, unknown: unknown.length > 0, ...part, moment: { date, time, meal } });
     remember('copies', [...all(), { of: id, key: job.key, title, date, time, entry: null, made: Date.now() }]);
     safe &&= job.safe;
   }

@@ -25,7 +25,7 @@ export function energyLine(energy, when) {
 export function energyEffect(totals, energy, { eaten = false, today = true } = {}) {
   const { over, text, bound } = balance(energy);
   const day = today ? 'dnes' : 'ten den';
-  const rest = over ? `${day} ${eaten ? (today ? 'jsi' : 'to je') : 'budeš'} ${bound}${text} nad cílem`
-    : `${day} ${eaten ? (today ? 'zbývá' : 'zbývalo') : 'zbude'} ${bound}${text}`;
-  return h('p', { class: 'energy-effect' }, `Energie ${kcal(totals.kcal)}, pak ${rest}.`);
+  const rest = over ? `${eaten ? day : `pak ${today ? 'budeš dnes' : 'to ten den je'}`} ${bound}o\u00a0${text} nad cílem`
+    : `${eaten ? '' : 'pak '}${day} ${eaten ? (today ? 'zbývá' : 'zbývalo') : 'zbude'} ${bound}${text}`;
+  return h('p', { class: 'energy-effect' }, `${kcal(totals.kcal)}, ${rest}.`);
 }

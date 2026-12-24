@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::allowance::{Allowance, EnergyView, FatView, Left};
 use crate::days::is_finished;
-use crate::diet::{self, Before, Limits, MealSoFar, Verdict, verdict};
+use crate::diet::{self, Before, Level, Limits, MealSoFar, Now, Spent, Verdict, verdict};
 use crate::error::AppError;
 use crate::estimate::{Confidence, Label, Task};
 use crate::meal::{Clock, Meal};
@@ -63,6 +63,8 @@ pub struct DayView {
     /// only with a part of them.
     missing: usize,
     diet: Option<FatView>,
+    /// Only today and with the diet.
+    now: Option<Now>,
     energy: Option<EnergyView>,
     /// Kinds that have an entry, in the order of the day.
     meals: Vec<MealView>,
@@ -90,7 +92,10 @@ pub struct QueryView {
     created: i64,
     diet: Option<PresentFat>,
     energy: Option<EnergyView>,
-    /// From the most suitable one with the diet, else as they came.
+    /// `None` when something is left, and without the diet.
+    nothing_left: Option<NothingLeft>,
+    /// From the most suitable one with the diet, from the lightest one when
+    /// nothing is left; without the diet as they came.
     dishes: Vec<DishView>,
     reads: Task,
     label: Option<LabelView>,
@@ -125,6 +130,16 @@ pub struct PresentFat {
     #[serde(flatten)]
     day: FatView,
     meal_so_far: MealSoFar,
+    now: Now,
+}
+
+/// Before any dish of the query was eaten, so that eating one moves nothing.
+#[derive(Debug, Serialize)]
+struct NothingLeft {
+    limit: Spent,
+    /// The position of the dish with the least fat, `None` when even that one
+    /// is over the limit of a meal.
+    lightest: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -171,6 +186,16 @@ pub struct Statistics {
     fat_limit: Option<f64>,
 }
 
+/// A day as it is at the moment `now`.
+pub fn day_at(store: &Store, user: i64, date: Date, now: When) -> Result<DayView, AppError> {
+    let mut view = day(store, user, date)?;
+    if date == now.date() {
+        view.now = Judge::new(store, user, now)?.now();
+    }
+    Ok(view)
+}
+
+/// Without `now`, which only the present moment tells.
 pub fn day(store: &Store, user: i64, date: Date) -> Result<DayView, AppError> {
     let allowance = Allowance::new(store, user, date)?;
     let limits = allowance.limits;
@@ -210,6 +235,7 @@ pub fn day(store: &Store, user: i64, date: Date) -> Result<DayView, AppError> {
         totals: eaten.rounded(),
         missing,
         diet: allowance.fat(&eaten, missing),
+        now: None,
         energy: allowance.energy(&eaten, missing),
         meals: meals(so_far.values(), limits),
         entries,
@@ -345,7 +371,13 @@ impl<'a> Judge<'a> {
         Some(PresentFat {
             day,
             meal_so_far: self.before.meal,
+            now: self.now()?,
         })
+    }
+
+    /// What may still be eaten, `None` with the diet off.
+    fn now(&self) -> Option<Now> {
+        self.allowance.limits.map(|limits| self.before.now(&limits))
     }
 
     /// `None` without a target.
@@ -369,20 +401,10 @@ impl<'a> Judge<'a> {
 
     fn query(&self, query: Query) -> Result<QueryView, AppError> {
         let mut dishes = query.dishes;
-        if let Some(limits) = self.allowance.limits {
-            // By whole dishes and as if none of them was eaten, so that eating
-            // one moves nothing.
-            let entries = dishes.iter().filter_map(|dish| dish.entry.as_ref());
-            let besides = self
-                .today
-                .before(&entries.map(|entry| entry.id).collect::<Vec<_>>());
-            dishes.sort_by_cached_key(|dish| {
-                let totals = total(&dish.items);
-                let whole = verdict(&limits, &totals, dish.flags.as_ref(), &besides);
-                // Tenths of a gram.
-                (whole.level, (totals.fat_high * 10.0).round() as i64)
-            });
-        }
+        let nothing_left = self
+            .allowance
+            .limits
+            .and_then(|limits| self.sort(&limits, &mut dishes));
         let dishes = dishes.into_iter().map(|dish| self.dish(dish));
         Ok(QueryView {
             id: query.id,
@@ -390,10 +412,40 @@ impl<'a> Judge<'a> {
             created: query.created,
             diet: self.diet(),
             energy: self.energy(),
+            nothing_left,
             dishes: dishes.collect::<Result<_, _>>()?,
             reads: query.reads,
             label: query.label.map(LabelView::from),
             analysis: query.analysis,
+        })
+    }
+
+    /// By whole dishes and as if none of them was eaten, so that eating one
+    /// moves nothing.
+    fn sort(&self, limits: &Limits, dishes: &mut [Dish]) -> Option<NothingLeft> {
+        let entries = dishes.iter().filter_map(|dish| dish.entry.as_ref());
+        let entries: Vec<_> = entries.map(|entry| entry.id).collect();
+        let besides = self.today.before(&entries);
+        let spent = besides.spent(limits);
+        let judged = |dish: &Dish| {
+            let totals = total(&dish.items);
+            let whole = verdict(limits, &totals, dish.flags.as_ref(), &besides);
+            // Tenths of a gram.
+            (whole, (totals.fat_high * 10.0).round() as i64)
+        };
+        dishes.sort_by_cached_key(|dish| {
+            let (whole, fat) = judged(dish);
+            match spent {
+                None => (false, whole.level, fat, whole.level),
+                // Everything is too much then, so only the grams tell them
+                // apart, and what nobody knows is never the least.
+                Some(_) => (dish.items.is_empty(), Level::Ok, fat, whole.level),
+            }
+        });
+        let is_light = |dish: &&Dish| !dish.items.is_empty() && !judged(dish).0.too_fat;
+        spent.map(|limit| NothingLeft {
+            limit,
+            lightest: dishes.first().filter(is_light).map(|dish| dish.position),
         })
     }
 

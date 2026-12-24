@@ -250,6 +250,7 @@ pub fn router(
         .route("/entries/{id}/copy", post(entries::copy))
         .route("/entries/{id}/copies", post(entries::copy_to_days))
         .route("/entries/{id}/analyse", post(entries::analyse_again))
+        .route("/entries/{id}/note", post(entries::note))
         .route("/entries/{id}/skip-question", post(entries::skip_question))
         .route("/entries/{id}/label", post(entries::decide_label))
         .route("/meals", get(meals::list).post(meals::save))

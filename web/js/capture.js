@@ -1,5 +1,6 @@
 // Taking a meal or a question down: a photo or a text, an optional note, one
-// button. What is filled in is kept in the phone all the time.
+// button. What is filled in is kept in the phone all the time. A meal from the
+// camera is written at once: what it was and when is known then.
 
 import { ApiError } from './api.js';
 import { isOfShop } from './barcode.js';
@@ -69,8 +70,10 @@ export function pickPhoto({ camera }) {
  * to {kind, key, date} of what was handed over for sending, or null. The kind
  * is `scan` when the photo was of a barcode: the product comes first then, unless
  * the person has begun to fill in the form. A small code is only mentioned there.
+ * What was just photographed for a meal of today needs no form.
  */
-export const capturePhoto = (file, { kind, date, camera }) => capture({ kind, way: 'photo', moment: startOf(date), file, camera });
+export const capturePhoto = (file, { kind, date, camera }) => (kind === 'meal' && camera && date === now().date
+  ? inTurn(writePhoto(file)) : capture({ kind, way: 'photo', moment: startOf(date), file, camera }));
 
 export const captureText = ({ kind, date }) => capture({ kind, way: 'text', moment: startOf(date) });
 
@@ -103,10 +106,42 @@ const startOf = (date) => (date === now().date ? now() : { date });
 
 /** Ends when the last form is closed and its draft handed over or gone. */
 let last = Promise.resolve();
-function capture(what) {
-  const taken = fillIn(what);
+const capture = (what) => inTurn(fillIn(what));
+function inTurn(taken) {
   last = taken.then(() => {}, () => {});
   return taken;
+}
+
+/** The codes of products in a photo: `subject` is the one it was taken of, if any. */
+function productsOf(found) {
+  const products = found.filter(({ code }) => !isOfShop(code));
+  return { codes: products.map(({ code }) => code), subject: products.length === 1 && products[0].share >= SUBJECT ? products[0].code : null };
+}
+
+/** Both pictures as they are kept. */
+const stored = async ({ small, large }) => ({ small: await small.arrayBuffer(), large: await large.arrayBuffer() });
+
+/** Writes the meal without a word; only a photo that cannot be used gets the form, which says why. */
+async function writePhoto(file) {
+  const moment = now();
+  let looking = null;
+  let pictures;
+  try {
+    pictures = await stored(await reduced(file, (image) => { looking = codesInImage(image, CODE_MS); }));
+  } catch (problem) {
+    if (!(problem instanceof ApiError)) console.error(problem);
+    return fillIn({ kind: 'meal', way: 'photo', moment, file, camera: true });
+  }
+  // Until it is known what is on it, it is kept as if the form was open.
+  const draft = await keepDraft({ kind: 'meal', note: '', moment, taken: null, ...pictures });
+  const { subject } = productsOf(await looking);
+  if (subject) {
+    const { key } = await startScan({ barcode: subject, moment, from: 'meal', note: '' }, draft);
+    return { kind: 'scan', key };
+  }
+  const { key, safe } = await send({ kind: 'meal', note: '', moment }, draft);
+  if (!safe) notice(WORDS.meal.unsafe);
+  return { kind: 'meal', key, date: moment.date };
 }
 
 async function fillIn({ kind, way, moment, file = null, camera = false, draft = null }) {
@@ -181,16 +216,15 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
     fill(product);
     try {
       let looking = null;
-      const { small, large } = await reduced(chosen, (image) => { looking = codesInImage(image, CODE_MS); });
-      pictures = { small: await small.arrayBuffer(), large: await large.arrayBuffer() };
+      pictures = await stored(await reduced(chosen, (image) => { looking = codesInImage(image, CODE_MS); }));
       show();
       const known = when && !fromCamera ? await takenAt(chosen) : null;
       at = known && Date.now() - new Date(`${known.date}T${known.time}`) > FRESH_MS ? known : null;
       offerTime();
       keepNow();
       looking.then((found) => {
-        const known = found.filter(({ code }) => !isOfShop(code));
-        if (known.length > 0) offerProduct(known.map(({ code }) => code), chosen, known.length === 1 && known[0].share >= SUBJECT);
+        const { codes, subject } = productsOf(found);
+        if (codes.length > 0) offerProduct(codes, chosen, subject !== null);
       });
     } catch (problem) {
       if (!(problem instanceof ApiError)) console.error(problem);

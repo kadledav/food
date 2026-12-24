@@ -394,7 +394,7 @@ async fn a_day_sums_up_each_kind_of_meal() {
         meals[1]["verdict"],
         json!({
             "level": "avoid", "reason": "15,3 g tuku, limit na jídlo je 15 g.",
-            "causes": ["meal"], "portion": 0.75, "meal_so_far": null,
+            "causes": ["meal"], "portion": 0.75, "meal_so_far": null, "too_fat": true, "alone": null,
         })
     );
     assert_eq!(meals[2]["verdict"]["causes"], json!([]));
@@ -954,4 +954,35 @@ async fn an_export_that_breaks_off_does_not_look_whole() {
     let broken = download().await;
     assert!(broken.starts_with("http/1.1 200") && broken.contains("rýže"));
     assert!(broken.contains("transfer-encoding: chunked") && !broken.ends_with(END));
+}
+
+#[tokio::test]
+async fn a_harmless_food_is_judged_by_itself_in_a_meal_over_the_limit() {
+    let (_world, admin) = World::new().await;
+    admin.start_diet().await;
+    let write = async |time: &str, fat: f64, flags: Value| {
+        let entry = json!({
+            "key": format!("alone-{}", time.replace(':', "-")), "date": "2026-03-01", "time": time,
+            "meal": "afternoon_snack", "flags": flags, "items": [item("jídlo", 300.0, 300.0, fat)],
+        });
+        admin.post("/api/entries", entry).await.ok()["verdict"].clone()
+    };
+    let fried = write("14:00", 60.0, json!(["fried"])).await;
+    assert_eq!(
+        (&fried["too_fat"], &fried["alone"]),
+        (&json!(true), &Value::Null)
+    );
+    let soup = write("14:10", 4.0, json!([])).await;
+    let own = json!({ "level": "ok", "reason": "Asi 4 g tuku.", "causes": [] });
+    assert_eq!(soup["alone"]["level"], own["level"], "{soup}");
+    assert_eq!(soup["alone"]["causes"], own["causes"]);
+    assert_eq!(
+        (&soup["level"], &soup["too_fat"]),
+        (&json!("avoid"), &json!(false))
+    );
+    let unknown = write("14:20", 4.0, Value::Null).await;
+    assert_eq!(unknown["alone"]["causes"], json!(["unknown_flags"]));
+    // The meal stays what it was.
+    let day = admin.get("/api/days/2026-03-01").await.ok();
+    assert_eq!(day["meals"][0]["verdict"]["level"], "avoid");
 }

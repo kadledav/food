@@ -2,6 +2,7 @@
 
 import { dayAddress } from '../address.js';
 import { ApiError, photoAddress } from '../api.js';
+import { knownDay } from '../diary.js';
 import { fill, h, icon, notice } from '../dom.js';
 import { grams, kcal, now } from '../format.js';
 import { status } from '../parts.js';
@@ -42,14 +43,23 @@ const about = ({ portion = 1, helping = null, unknown = false, totals: { fat_hig
 /** The screen where one says how much of a recipe; `from` as there. */
 export const helpingAddress = (id, from) => `#/moje/${id}/kolik${from ? `/${from}` : ''}`;
 
+/** Less fat than this changes no verdict. */
+const TRIFLE = 1;
+/** The likely fat is over the limit of a meal, or today over what earlier food has left of it. */
+function isTooFat({ fat, fat_high: high }, date) {
+  const limits = fatLimits();
+  if (!limits) return false;
+  const left = date === now().date ? knownDay(date)?.now?.left : null;
+  return fat > limits.meal || (left != null && high > TRIFLE && fat > left);
+}
 /** One tap writes a part of a pot only when there is nothing to warn about first. */
-const isToLookAt = ({ helping, unknown, totals }) => Boolean(helping) && (unknown || totals.fat > fatLimits()?.meal);
+const isToLookAt = ({ helping, unknown, totals }, date) => Boolean(helping) && (unknown || isTooFat(totals, date ?? now().date));
 
 /**
  * One tap writes the meal, or opens `address`. `done` closes what the row stands in, `more` is
  * said about the meal too.
  */
-export function againRow(meal, date, done = () => {}, { more = null, address = isToLookAt(meal) ? helpingAddress(meal.own, date === now().date ? null : date) : null } = {}) {
+export function againRow(meal, date, done = () => {}, { more = null, address = isToLookAt(meal, date) ? helpingAddress(meal.own, date === now().date ? null : date) : null } = {}) {
   const photo = meal.photo ?? photoOf(meal.title);
   const look = photo ? 'again pictured' : 'again';
   const attributes = address ? { class: look, href: address } : { type: 'button', class: look, onclick: () => { done(); return write(meal.helping ?? meal, date); } };

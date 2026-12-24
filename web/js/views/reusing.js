@@ -57,8 +57,8 @@ export function reusing(shown, title, signal) {
   };
 
   const today = async () => {
-    const { id, totals } = shown();
-    await writeAgain({ source: { entry: id }, title: title(), totals, moment: now() });
+    const { id, totals, unknown } = shown();
+    await writeAgain({ source: { entry: id }, title: title(), totals, unknown: unknown.length > 0, moment: now() });
     location.hash = '#/';
   };
 

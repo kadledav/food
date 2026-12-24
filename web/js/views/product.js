@@ -19,7 +19,7 @@ import { refreshing } from '../refresh.js';
 import { answerOf, forgetScan, isKept, judge, keepAnswer, keepWish, leaveScan, lookAgain, moveScan, reopen, scanName, scanOf, throwScan, toCapture, writeScan } from '../scans.js';
 import { followTables, readAgain, readTable, tableState } from '../tables.js';
 import { unsentThumbnail } from '../unsent.js';
-import { advice, askingAdvice, isOnlyAsking, mealSoFar } from '../verdict.js';
+import { advice, askingAdvice, isOnlyAsking, leftNow } from '../verdict.js';
 import { changeWhen, takenOffer } from '../when.js';
 import { pickPhoto } from '../capture.js';
 import { photographInstead } from './capturing.js';
@@ -293,7 +293,7 @@ export async function product({ key, session, signal }) {
     fill(verdict,
       isAsking ? askingAdvice() : isJudged && judged ? advice({ verdict: judged }) : h('div', { class: 'advice' }, status('waiting', known.unchecked ? 'Posoudí se, až hodnoty potvrdíš.' : noJudgement({ at: known.asked?.at, date: job().moment.date, offline: isOffline(known) }))),
       warning,
-      isJudged && judged && mealSoFar(judged) && h('p', { class: 'fitting' }, mealSoFar(judged)));
+      isJudged && judged && leftNow(diet) && h('p', { class: 'fitting' }, leftNow(diet)));
     // What is left of another day, or was left some time ago, says nothing.
     if (!knowsDay(known)) {
       fill(effect, values());

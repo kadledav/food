@@ -9,7 +9,8 @@
 // wish, typed},
 // `dish` {question, dish, factor, moment}, `again` {source, title,
 // totals, factor, food, flags, unknown, moment, others}, `trouble` {title, about, moment}, `mark`
-// {entry, changes, marking, undone}, `correct` {entry, sentence}, `weight`
+// {entry, changes, marking, undone}, `correct` {entry, sentence}, `note`
+// {entry, note} for a meal that the server has already, `weight`
 // {date, kg, sure, known, own}, `food` {barcode, title, stored, former,
 // content, typed}: the values of a product from its package, `table` {barcode,
 // small, large, answer}: a photo of them, `recipe` {note, small, large, answer,
@@ -22,17 +23,18 @@
 // `code` names a refusal (`gone`: what it needs was deleted, so another try is
 // of no use), `instead` what the server has then, `tried` that the server may
 // already have it, `slow` that it is being sent for too long, `kept` that the
-// phone has stored it, `turn` grows each time it is kept. The pictures are ArrayBuffers, which every Safari can
+// phone has stored it, `first` the note of a meal as it left the phone, `turn` grows each time it is kept. The pictures are ArrayBuffers, which every Safari can
 // store. A draft of the kind `hand` {content} is never sent: its screen makes
 // the entry with its key.
 
-import { correct, mark } from './amending.js';
+import { addNote, correct, mark } from './amending.js';
 import { addTrouble, ApiError, Conflict, LoginNeeded, OtherUser, removeEntry, removeMade, removeTrouble, sendMeal, sendQuestion, sendRecipe, session } from './api.js';
 import { forgetJob, forgetLeaving, storeJob, storeLeaving, storedJob, storedJobs, withLeft } from './device.js';
 import { eat, eatAgain } from './eating.js';
 import { keepFood } from './keeping.js';
 import { newKey } from './key.js';
 import { lookUp } from './looking.js';
+import { tidy } from './saved.js';
 import { weigh } from './weighing.js';
 
 const FIRST_PAUSE_MS = 3000;
@@ -59,6 +61,7 @@ const DELIVERIES = {
   trouble: ({ key, about, moment }, sending) => addTrouble({ key, ...moment, ...about }, sending),
   mark,
   correct,
+  note: addNote,
   weight: weigh,
   food: keepFood,
   takeback: ({ key, what, entry }, sending) => (entry ? removeEntry(entry.id, sending) : what.trouble ? removeTrouble(what.trouble, sending) : removeMade(key, sending))
@@ -67,14 +70,15 @@ const DELIVERIES = {
 /** The kinds that will be entries of the diary. */
 export const MEAL_JOBS = ['meal', 'dish', 'again'];
 /** The kinds whose key the server does not know: changes of an entry, weights, foods, and what is only looked up. */
-const KEYLESS = ['mark', 'correct', 'weight', 'food', 'scan'];
+const KEYLESS = ['mark', 'correct', 'note', 'weight', 'food', 'scan'];
 /** The kinds that stay in the phone with their answer. */
 const ANSWERED = ['scan', 'table', 'recipe'];
 /**
  * What is sent one after another. Lanes do not wait for each other: an answer
  * does not wait for the photos of meals, and nothing at all for a slow photo.
+ * A note may wait for the model.
  */
-const LANES = [['food', 'takeback', 'dish', 'again', 'trouble', 'mark', 'correct', 'weight'], ['scan'], ['question', 'table', 'recipe'], ['meal']].map((kinds) => ({ kinds, busy: false, failures: 0, timer: 0 }));
+const LANES = [['food', 'takeback', 'dish', 'again', 'trouble', 'mark', 'correct', 'weight'], ['scan'], ['question', 'table', 'recipe'], ['meal'], ['note']].map((kinds) => ({ kinds, busy: false, failures: 0, timer: 0 }));
 
 /** The values of this product wait to get to the server. */
 const isComing = (barcode) => onItsWay('food').some((food) => food.barcode === barcode);
@@ -129,7 +133,7 @@ export async function countUnsent() {
   await loaded;
   return {
     meals: unsent(...MEAL_JOBS).length, questions: unsent('question', 'table').length,
-    scans: unsent('scan').length + answered('scan').length, weights: unsent('weight').length, others: unsent('trouble', 'mark', 'correct', 'food', 'recipe').length,
+    scans: unsent('scan').length + answered('scan').length, weights: unsent('weight').length, others: unsent('trouble', 'mark', 'correct', 'note', 'food', 'recipe').length,
   };
 }
 
@@ -306,6 +310,25 @@ export async function amend(key, changes) {
 }
 
 /**
+ * Gives a meal another note before the server has confirmed it. What is just
+ * being sent is not stopped: the note goes after it. Resolves to false when it
+ * is too late, then the note belongs to the entry.
+ */
+export async function noteMeal(key, note) {
+  const job = jobs.get(key);
+  if (job?.kind !== 'meal' || job.state === 'refused') return false;
+  job.note = note;
+  await keep(job);
+  tell('change');
+  return true;
+}
+
+/** Sends the note after the meal when the server has it with another one. */
+async function sendLateNote({ note }, { id, analysis }) {
+  if (tidy(note) !== (analysis?.note ?? '')) await send({ kind: 'note', entry: { id }, note });
+}
+
+/**
  * Gives a job other content, whatever it is doing. One that is being sent goes
  * again after that ends, so the later wish always comes to the server later.
  * Resolves to false when the phone could not store it.
@@ -390,7 +413,7 @@ async function deliver(job) {
     stopped = true;
     canceller.abort();
   };
-  Object.assign(job, { state: 'sending', tried: true });
+  Object.assign(job, { state: 'sending', tried: true }, job.kind === 'meal' && { first: job.first ?? job.note });
   running.set(job.key, { since: Date.now(), stop });
   tell('change');
   const slow = setTimeout(() => {
@@ -410,7 +433,14 @@ async function deliver(job) {
     if (ANSWERED.includes(job.kind)) {
       Object.assign(job, { state: 'answered', answer: result, waited: job.waited === true || job.problem !== null, problem: null });
       await keep(job);
-    } else await drop(job.key);
+    } else {
+      // Before the meal is dropped, so that no moment without both is kept.
+      const { note } = job;
+      if (job.kind === 'meal') await sendLateNote(job, result);
+      if (isReplaced()) return 'done';
+      await drop(job.key);
+      if (job.note !== note) await sendLateNote(job, result);
+    }
     if (job.kind === 'takeback') tell('gone', { job });
     else {
       if (MEAL_JOBS.includes(job.kind)) await disown(result.id);

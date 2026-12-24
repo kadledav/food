@@ -72,7 +72,7 @@ export const portionGrams = ({ cooked_grams: cooked, portions }) => (cooked === 
 export function helpingOf(meal, portion) {
   const { id, revision, title, flags, items, unknown, portions, per_portion: totals } = meal;
   return {
-    source: { meal: id, revision }, title, totals, factor: portion, weighs: portionGrams(meal),
+    source: { meal: id, revision }, title, totals, unknown: unknown.length > 0, factor: portion, weighs: portionGrams(meal),
     food: { title, flags, unknown, items: scaled(items, 1 / portions) },
   };
 }

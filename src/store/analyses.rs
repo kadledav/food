@@ -317,6 +317,18 @@ impl Store {
         Ok(())
     }
 
+    /// Another note for an analysis that has not started yet, `None` as soon as
+    /// it has: then the model does not see it any more.
+    pub(super) fn change_note(&self, id: i64, note: &str) -> Result<Option<()>, AppError> {
+        let note = checked_note(Task::Meal, note, self.analysis(id)?.photo.is_some())?;
+        let changed = self.db.execute(
+            "UPDATE analysis SET note = ?2
+             WHERE id = ?1 AND state = 'pending' AND correction IS NULL",
+            params![id, note],
+        )?;
+        Ok((changed > 0).then_some(()))
+    }
+
     pub(super) fn drop_question(&self, id: i64) -> Result<(), AppError> {
         self.db
             .execute("UPDATE analysis SET question = NULL WHERE id = ?1", [id])?;

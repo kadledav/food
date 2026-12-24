@@ -119,12 +119,13 @@ const MADE = {
   trouble: (_, trouble) => addTrouble(trouble),
   // Its values are the same until the model is ready.
   correct: ({ entry }, fresh) => { if (fresh) replace(entry.id, () => fresh); },
+  note: ({ entry }, fresh) => { if (fresh) replace(entry.id, () => fresh); },
   mark: ({ entry }, trouble) => replace(entry.id, (one) => ({ ...one, trouble })),
 };
 queue.addEventListener('sent', ({ detail: { job, result } }) => {
   if (MEAL_JOBS.includes(job.kind)) add(result);
   else {
-    if (job.kind === 'correct') noteChange();
+    if (['correct', 'note'].includes(job.kind)) noteChange();
     else changes += 1;
     MADE[job.kind]?.(job, result);
   }

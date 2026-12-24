@@ -16,6 +16,8 @@ function counted(day, { totals, meal }, sign) {
   const meals = known ? day.meals : [...day.meals, { meal, fat_high: 0, missing: 0, verdict: null }];
   return {
     ...day,
+    // The server counts by meals, so this one it has to say anew.
+    now: null,
     totals: Object.fromEntries(Object.entries(day.totals).map(([name, value]) => [name, sum(value, totals[name] ?? 0)])),
     diet: diet && { ...diet, eaten: fat, left: Math.max(0, tenths(diet.limits.day - fat)) },
     energy: energy && { ...energy, eaten: kcal, left: Math.max(0, energy.target - kcal) },
@@ -27,7 +29,7 @@ function counted(day, { totals, meal }, sign) {
 /** The day with `count` more meals of which nobody knows the values. */
 function unknown(day, count) {
   const more = (part) => part && { ...part, missing: part.missing + count };
-  return { ...more(day), diet: more(day.diet), energy: more(day.energy) };
+  return { ...more(day), now: null, diet: more(day.diet), energy: more(day.energy) };
 }
 
 /** Something in it that nobody knows is in no sum. */
@@ -61,21 +63,22 @@ function valuesOf({ kind, dish, source, totals, factor }) {
 /** Did the server get this job although its answer was lost? Then its entry is on the day. */
 const arrived = (job, entries) => (job.tried
   ? entries.find(({ id, time, title, portion, analysis }) => !job.others?.includes(id) && time === job.moment.time && (job.kind === 'meal'
-    ? analysis !== null && (analysis.note ?? '') === job.note
+    ? analysis !== null && [job.note, job.first].includes(analysis.note ?? '')
     : title === (job.dish ?? job).title && (job.factor === null || isSame(portion, job.factor))))
   : undefined);
 
 /**
  * The day as it will be when `jobs` get to the server: those that write a
  * meal, and `takeback`. What the server has refused will not get there as it
- * is, so it changes nothing. Returns {day, left}: `left` are the jobs that are
- * not on the day yet.
+ * is, so it changes nothing. Returns {day, left, partly}: `left` are the jobs that are
+ * not on the day yet, `partly` how many of them have something in it that is in no sum.
  */
 export function withJobs(day, jobs) {
   let result = day;
   /** Each entry stands for one job at most. */
   let free = day.entries;
   const left = [];
+  let partly = 0;
   for (const job of jobs) {
     const { kind, what, entry, state } = job;
     if (state === 'refused') {
@@ -98,8 +101,9 @@ export function withJobs(day, jobs) {
       left.push(job);
       const totals = valuesOf(job);
       if (totals) result = withFood(result, { totals });
-      if (!totals || isPartly(job.food)) result = unknown(result, 1);
+      if (!totals || job.unknown) result = unknown(result, 1);
+      if (totals && job.unknown) partly += 1;
     }
   }
-  return { day: result, left };
+  return { day: result, left, partly };
 }

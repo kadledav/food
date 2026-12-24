@@ -7,7 +7,7 @@ import { energyEffect, watched } from '../energy.js';
 import { amount as amountInput, numberOf } from '../form.js';
 import { grams, gramsOf, kcal, named, now, number, plural, roundedDown, tied, typed } from '../format.js';
 import { holds, noJudgement, watchHolding } from '../holding.js';
-import { balance, fatRange, impact, status } from '../parts.js';
+import { balance, eatenFat, impact, status } from '../parts.js';
 import { fatLimits, meetPerson, onDiet } from '../person.js';
 import { isSame, MOST_PORTIONS, ofPortion, portionChoices } from '../portion.js';
 import { withFood } from '../reckoning.js';
@@ -99,7 +99,9 @@ export async function helping({ id, from, session, signal }) {
       fill(room, answer?.verdict && fitting(answer.verdict, portion) && h('p', { class: 'fitting' }, fitting(answer.verdict, portion)));
       return;
     }
-    const most = answer?.most == null ? 0 : roundedDown(answer.most);
+    // The server says how much of such food fits, but nobody can take more than there is.
+    const fits = answer?.most == null ? 0 : roundedDown(answer.most);
+    const most = fits < meal.portions * weight() ? fits : 0;
     own.setAttribute('aria-invalid', String(!isEatable()));
     if (!isEatable()) fill(room, h('p', { class: 'error', role: 'alert' }, `Napiš 1 až ${number(Math.min(MOST_GRAMS, MOST_PORTIONS * weight()))}\u00a0g.`));
     // Next to a judgement that all is well it would be only a noise.
@@ -119,12 +121,11 @@ export async function helping({ id, from, session, signal }) {
   const drawEffect = (totals, answer) => {
     const after = answer && withFood({ totals: {}, meals: [], diet: answer.diet, energy: answer.energy }, { totals });
     const spent = after && watched(after);
-    const limits = fatLimits();
     const least = meal.unknown.length > 0 ? 'nejméně ' : '';
-    const fat = h('strong', {}, `${least}${fatRange(totals, limits)} tuku`);
+    const fat = h('strong', {}, eatenFat(totals, meal.unknown, fatLimits()?.meal));
     if (!answer?.diet) {
       fill(effect,
-        h('p', { class: 'answer-energy' }, onDiet() ? [fat, ` ${kcal(totals.kcal)}`] : [h('strong', {}, `${least}${kcal(totals.kcal)}`), ` ${fatRange(totals)} tuku`]),
+        h('p', { class: 'answer-energy' }, onDiet() ? [fat, ` ${kcal(totals.kcal)}`] : [h('strong', {}, `${least}${kcal(totals.kcal)}`), ` ${eatenFat(totals, meal.unknown)}`]),
         spent && energyEffect(totals, spent));
       return;
     }

@@ -822,6 +822,25 @@ impl Store {
         self.restart_analysis(user, analysis, restart, budget, now)
     }
 
+    /// Tells the model more about an entry before it begins with it.
+    pub fn note_entry(&self, user: i64, id: i64, note: &str) -> Result<(), AppError> {
+        let analysis: Option<i64> = self
+            .db
+            .query_row(
+                "UPDATE entry SET revision = revision + 1 WHERE id = ?1 AND user_id = ?2
+                 RETURNING analysis_id",
+                [id, user],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or(AppError::NotFound)?;
+        let noted = match analysis {
+            Some(analysis) => self.change_note(analysis, note)?,
+            None => None,
+        };
+        noted.ok_or_else(|| AppError::conflict("Rozbor už začal."))
+    }
+
     pub fn skip_question(&self, user: i64, id: i64, revision: i64) -> Result<(), AppError> {
         match self.touch_entry(user, id, revision)? {
             Some(analysis) => self.drop_question(analysis),

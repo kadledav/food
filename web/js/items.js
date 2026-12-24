@@ -4,7 +4,8 @@
 import { ApiError } from './api.js';
 import { fill, h, icon, sheet } from './dom.js';
 import { amount, field, numberOf } from './form.js';
-import { kcal, measure, range, typed } from './format.js';
+import { kcal, measure, typed } from './format.js';
+import { eatenFat, mostFat } from './parts.js';
 import { matches } from './repertoire.js';
 
 const VALUES = [
@@ -99,7 +100,7 @@ function itemRow(item, { changed, remove, open }) {
   } }, 'Hodnoty', icon('open'));
   const draw = () => {
     const { kcal: energy, fat, fat_high: high } = totals();
-    said.textContent = Number.isFinite(energy) && Number.isFinite(fat) ? `${kcal(energy)}, ${range(fat, high)} tuku` : 'Doplň hodnoty';
+    said.textContent = Number.isFinite(energy) && Number.isFinite(fat) ? `${kcal(energy)}, ${mostFat({ fat, fat_high: high })} tuku` : 'Doplň hodnoty';
     changed();
   };
   weight.addEventListener('input', () => {
@@ -149,12 +150,12 @@ function itemRow(item, { changed, remove, open }) {
 /**
  * The list of foods with a sum. `offers` are what can be added: [{name, grams,
  * …values, flags, food_id?, about}]. `added` gets the one that was, `redrawn`
- * is called after each change, `isWhole` says whether the sum is of all the food.
+ * is called after each change, `unknown` gives the names of what is not in the sum.
  * One with `better` has better values than its own to be offered: `offer(item,
  * settle)` draws that. Returns {element, read, state, names, changed, choose,
  * complete, redraw, parts}, `state` gives `items` for later.
  */
-export function itemsField(items, { offers, added, redrawn = () => {}, isWhole = () => true, offer = null }) {
+export function itemsField(items, { offers, added, redrawn = () => {}, unknown = () => [], offer = null }) {
   const list = h('ul', { class: 'items-edit' });
   const sum = h('p', { class: 'items-sum', role: 'status' });
   let rows = [];
@@ -168,7 +169,7 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isWhole =
   };
   const draw = () => {
     const known = totals();
-    fill(sum, rows.length > 0 && (known ? [isWhole() ? 'Celkem ' : 'Celkem nejméně ', h('strong', {}, `${kcal(known.kcal)}, ${range(known.fat, known.fat_high)} tuku`)] : 'Celkem: něco ještě chybí'));
+    fill(sum, rows.length > 0 && (known ? ['Celkem ', h('strong', {}, `${kcal(known.kcal)}, ${eatenFat(known, unknown())}`)] : 'Celkem: něco ještě chybí'));
     redrawn();
   };
   /** `place` is the row that it replaces. */
@@ -220,7 +221,7 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isWhole =
         const text = search.value.trim();
         fill(found,
           offers().filter(({ name }) => matches(name, text)).slice(0, 30).map((item) => h('li', {}, h('button', { type: 'button', class: 'offer', onclick: () => pick(item) },
-            h('strong', {}, item.name), h('small', {}, item.about ?? `${measure(item)}, ${kcal(item.kcal)}, ${range(item.fat, item.fat_high)} tuku`)))));
+            h('strong', {}, item.name), h('small', {}, item.about ?? `${measure(item)}, ${kcal(item.kcal)}, ${mostFat(item)} tuku`)))));
       };
       search.addEventListener('input', show);
       show();
