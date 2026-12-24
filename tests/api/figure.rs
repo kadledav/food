@@ -320,6 +320,8 @@ async fn a_waist_far_from_the_last_one_asks_first() {
     };
     // Nobody knows anything about the first one.
     assert_eq!(put(30, json!({ "cm": 98.5 })).await.status, 204);
+    // A slip while it is corrected.
+    assert_eq!(put(30, json!({ "cm": 189 })).await.status, 409);
     let odd = put(0, json!({ "cm": 189, "known": null })).await;
     assert_eq!(odd.status, 409);
     let odd: Value = serde_json::from_str(&odd.text).expect("JSON");

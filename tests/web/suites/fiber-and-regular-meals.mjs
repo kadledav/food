@@ -50,7 +50,7 @@ await test('numbers, one idea and nothing red', async () => {
   await page.locator('.nourishment').waitFor();
   await unfold();
   assert.match(await text('.balance'), /Šest celých dní, bez dneška/);
-  assert.match(await cardText(), /Snídaně zapsaná v 6 z 6 dnů/);
+  assert.match(await cardText(), /Snídaně zapsaná v 6 ze 6 dnů/);
   for (const { id } of (await api('GET', `/days/${day(-7)}`)).entries) await api('DELETE', `/entries/${id}`);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 });
@@ -95,7 +95,7 @@ await test('it is there without a signal', async () => {
   await page.locator('.left').waitFor();
   await page.evaluate(() => { location.hash = '#/prehled'; });
   await page.locator('.nourishment').waitFor();
-  assert.match(await cardText(), /Vláknina v průměru aspoň 12 g/);
+  assert.match(await cardText(), /Vláknina aspoň 12 g/);
   network.down = false;
 });
 

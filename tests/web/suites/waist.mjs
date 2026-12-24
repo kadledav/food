@@ -63,10 +63,10 @@ await test('more of them: a chart, a correction, next to the height the same sen
   const sentence = (share) => new RegExp(`To je ${share} výšky\\. Britské zdravotnické doporučení \\(NICE\\) je držet pas pod polovinou výšky, u tebe tedy pod 85 cm\\.`);
   assert.match(await text('.waist'), sentence('0,49'));
   await button('Opravit pas').click();
-  await page.locator('#waist').fill('95');
+  await page.locator('#waist').fill('94');
   await dialogButton('Uložit').click();
   await noSheet();
-  await until(async () => assert.match(await text('.waist'), sentence('0,56')));
+  await until(async () => assert.match(await text('.waist'), sentence('0,55')));
   assert.equal(await page.locator('.waist .error, .waist .chart-over').count(), 0);
   await page.getByText('Všechna měření pasu').click();
   assert.equal(await page.locator('.waist .again-list > li').count(), 3);

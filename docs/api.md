@@ -208,7 +208,8 @@ ten times as big without a number in the sentence. A new run
 that got its `analysis` only by a correction has neither: `422` for such a run, do not offer it
 (`photo` is `null` and `note` is empty).
 
-After a correction the entry has `before_correction: {title, totals}`, what it was before.
+After a correction the entry has `before_correction: {title, totals, fat_twice}`, what it was before. `fat_twice`: the
+correction brought fat although the user had added some with one tap, and that is still there. Ask whether to remove it.
 `POST /entries/{id}/undo-correction` with `{revision}` puts all of that back, once, with
 the open question of the estimate, but without proposed values that were refused in between. `409`
 when there is nothing to go back to or the analysis runs. Any other change of the content (by hand, by
@@ -395,6 +396,9 @@ arrive and no id is known.
   `0.67`, `0.5`, `0.33`, `0.25`, or `0` when not even a quarter fits. The server counts
   with exact thirds. With the cause `incomplete` it is about the known part only: `null` does not mean that all
   of it fits, and a number is the most, not what surely fits.
+- `verdict.said`: what to say about the food itself in a diary, the same as in a notification of Shortcuts: `fine`,
+  `fine_alone` (fine, only what was eaten before it is over the limit), `too_fat`, `edge` (it may be over by the upper
+  estimate), `fits` (the fat fits, but it is not gentle), `ungentle` or `unsure` (nobody knows the flags).
 - `verdict.too_fat`: by the upper estimate it is over the limit of a meal without anything else.
 - `verdict.alone` = `{level, reason, causes}`: the food judged by itself, as if nothing had been eaten
   before it. Only when its meal was over the limit already without it and it made neither the
@@ -411,7 +415,7 @@ arrive and no id is known.
 - `label: {name, per_100: Values}`: a product read from its package, waits for a decision.
 - `trouble`: the meal did not agree with the user, see [Troubles](#troubles-after-a-meal).
 - `proposals`: better values for estimated items, see [Remembered values](#remembered-values).
-- `before_correction: {title, totals}`: the last correction by a sentence can be taken back.
+- `before_correction: {title, totals, fat_twice}`: the last correction by a sentence can be taken back.
 - `added_fat`: oil, butter or a dressing that the user added, see [Added fat](#added-fat).
 
 | Request | Body | Answer |
@@ -1462,6 +1466,8 @@ barcodes it is found by, at most 20; sent, they replace all it had. A code is ch
   target of energy after a yes, `present` the one now, both `null` without a target. Offer it with one tap.
 - `kept`: from the day when `keep` became the goal, by the offer or in the profile, as long as it is. `null` when nobody
   knew the weight then, and for profiles that had the goal before this was known.
+- With `kept` the target of energy is what the kept weight needs, not the present one: more weight never gives more food.
+  It takes off at most what the pace of 0.25 kg a week does, adds at most 300 kcal, and all the bounds of `target` hold.
 - `away`: the trend is more than 1.5 kg from it, `by` is negative when it is lower. Say it calmly, with only the one thing to
   do in `advice`: `lose_slowly`, `eat_more`, or `doctor` when the weight is under the healthy range. It stays until the
   page sends its `date` to `/keeping/told`, then it is quiet until the trend was at most 1 kg away and left again.
@@ -1490,10 +1496,11 @@ barcodes it is found by, at most 20; sent, they replace all it had. A code is ch
 
 | Request | Body | Answer |
 |---|---|---|
-| `PUT /waists/{date}` | `{cm, known?}` | `204`; `409` with `code: "waist_changed"` and `stored` |
+| `PUT /waists/{date}` | `{cm, sure?, known?}` | `204`; `409` with `code`: `waist_changed` and `stored`, or `unusual_waist` |
 | `DELETE /waists/{date}` | none or `{known?}` | `204`, also when there is none; `409` as above |
 
-`known` and `stored` work as with a [weight](#profile-weights-own-foods), in cm.
+`known` and `stored` work as with a [weight](#profile-weights-own-foods), in cm, and so does `unusual_waist`: more than 10 cm
+from the last one before that day is stored only with `sure: true`, after asking with the `message`.
 
 ### Energy by what really happens
 

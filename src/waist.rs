@@ -30,11 +30,14 @@ struct Ratio {
 }
 
 /// A question to ask before `cm` is stored, when it is far from the last one
-/// before that day, or else from the first one after it.
+/// before that day, or else from the first one after it. The only one of all is
+/// compared with what it replaces.
 pub fn doubt(store: &Store, user: i64, date: Date, cm: f64) -> Result<Option<String>, AppError> {
     let waists = store.waists(user, Date::MIN, Date::MAX)?;
     let before = waists.iter().rfind(|waist| waist.date < date);
-    let nearest = before.or_else(|| waists.iter().find(|waist| waist.date > date));
+    let nearest = before
+        .or_else(|| waists.iter().find(|waist| waist.date > date))
+        .or_else(|| waists.first());
     let Some(off) = nearest.map(|waist| tenths(cm - waist.cm)) else {
         return Ok(None);
     };

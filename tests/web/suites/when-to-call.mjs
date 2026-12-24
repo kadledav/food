@@ -174,7 +174,11 @@ await test('seen once it is one line, so that a new meal is not pushed away', as
   await until(async () => assert.equal(await words('.day'), FOLDED));
   await page.evaluate(() => scrollTo(0, 0));
   assert.ok(await isSeen(page.locator('.meals .meal').first()), 'the new meal is on the screen');
-  assert.ok((await said('.day').boundingBox()).height < 70, 'one line');
+  await until(async () => {
+    const { x, width, height } = await said('.day').boundingBox();
+    assert.ok(height < 70, 'one line');
+    assert.ok(x > 10 && x + width < await page.evaluate(() => innerWidth) - 10, 'in line with the rest');
+  });
   await shot('den-sbaleny');
   assert.deepEqual(await page.locator('.day .calling a').evaluateAll((all) => all.map((one) => one.getAttribute('href'))), ['tel:155', 'tel:112']);
   for (const one of await page.locator('.day .calling :is(a, button)').all()) {
@@ -187,7 +191,7 @@ await test('seen once it is one line, so that a new meal is not pushed away', as
   await fresh();
   assert.equal(await words('.day'), FOLDED);
   await openSheet();
-  await button('hodně').click();
+  await button('hodně', { exact: true }).click();
   await writeAlone();
   await noDialog();
   await until(async () => assert.equal(await words('.day'), RIGHT));

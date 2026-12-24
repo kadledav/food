@@ -15,6 +15,7 @@ await test('a short diary', async () => {
   await go('/pro-lekare');
   await reads(/Souhrn/, '.paper');
   const x = await text('.paper');
+  assert.match(x, / \| Jméno: \| /, 'a line to write it by hand');
   assert.match(x, /Potíže: v tomhle období žádné zapsané nejsou\. \| Tuk: průměr nejde říct, žádný den není zapsaný celý\. \| Váha: jediné vážení, 85 kg\. \| Zapsáno 1 ze 30 dnů, z toho celých 0\./);
   await w.wipe();
 });

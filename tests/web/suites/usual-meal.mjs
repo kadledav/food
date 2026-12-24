@@ -42,6 +42,20 @@ await test('one tap writes it, once also after two quick taps, and it can be tak
   await until(async () => assert.deepEqual(await entries(), []));
 });
 
+await test('it stands above what was eaten today, on the screen without scrolling', async () => {
+  await usual('Čočka na kyselo');
+  await addEntry(0, '00:05', 'breakfast', 'Ovesná kaše s malinami', [item('kaše', 300, 280, 10, 40, 5, 5)]);
+  await addEntry(0, '00:10', 'morning_snack', 'Jablko', [item('jablko', 150, 80, 0, 19, 0, 0)]);
+  await addEntry(0, '00:15', 'afternoon_snack', 'Bílý jogurt', [item('jogurt', 150, 95, 6, 8, 4, 5)]);
+  await fresh();
+  await row.waitFor();
+  const [offered, eaten] = [await row.boundingBox(), await page.locator('.meals').first().boundingBox()];
+  assert.ok(offered.y + offered.height <= eaten.y, 'above the meals');
+  // Under it is the bar of ways to write.
+  assert.ok(offered.y + offered.height <= await page.evaluate(() => innerHeight - 90), 'to be seen at once');
+  if (process.env.FOOD_SHOTS) await page.screenshot({ path: `${process.env.FOOD_SHOTS}/jako-obvykle.png` });
+});
+
 await test('three times in 30 days are not enough, nor at another meal', async () => {
   await usual('Rizoto', { times: 3 });
   await usual('Rizoto', { times: 1, from: 35 });

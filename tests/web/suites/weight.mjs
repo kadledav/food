@@ -28,6 +28,8 @@ await test('the older weight is late: the last entered one stays', async () => {
   await sleep(4500);
   assert.equal(await kgs(), '76.9');
   assert.equal(lost.hits, 1);
+  // Nobody has picked a day in the chart, so it goes on with the newest one.
+  await until(async () => assert.match(await page.locator('.chosen', { hasText: 'kg' }).innerText(), /^Dnes\s76,9\skg/));
 });
 
 await test('the same with the sheet closed during the first try', async () => {

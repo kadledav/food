@@ -213,7 +213,7 @@ await test('a correction that brings fat asks about the added one, and one tap r
     await analysed(id);
     await open({ id });
   };
-  const question = page.getByText('Tuk navíc 10 g zůstal. Odebrat?');
+  const question = page.locator('.fat-twice', { hasText: /Tuk navíc 10\sg zůstal\.\s*Odebrat\?/ });
   // Without added fat there is nothing twice.
   await correct();
   await page.getByText('Opraveno: bylo to na másle').waitFor();
