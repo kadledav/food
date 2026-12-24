@@ -31,6 +31,7 @@ mod photo;
 mod product;
 mod profile;
 mod recipe;
+mod refusals;
 mod report;
 mod scan;
 pub mod server;

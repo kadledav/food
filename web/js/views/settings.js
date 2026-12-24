@@ -56,7 +56,7 @@ export async function settings({ user, leave, guard }) {
   const passwordForm = () => {
     const secret = (id, autocomplete, more) => h('input', { type: 'password', id, autocomplete, required: true, ...more });
     const old = secret('old-password', 'current-password');
-    const next = secret('new-password', 'new-password', { minlength: 8, maxlength: 200 });
+    const next = secret('new-password', 'new-password', NEW_PASSWORD);
     const save = async () => {
       await api.changePassword(old.value, next.value);
       old.value = '';
@@ -67,7 +67,7 @@ export async function settings({ user, leave, guard }) {
       // So that a password manager knows whose password it is.
       h('input', { type: 'text', autocomplete: 'username', value: user.name, hidden: true, readonly: true }),
       field('Současné heslo', old),
-      field('Nové heslo', next, 'Aspoň 8 znaků. Ostatní zařízení se odhlásí.'));
+      field('Nové heslo', next, `${PASSWORD_RULE} Ostatní zařízení se odhlásí.`));
   };
 
   const logOut = async () => {

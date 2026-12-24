@@ -8,6 +8,7 @@ use tokio::sync::Semaphore;
 
 use crate::error::AppError;
 use crate::password;
+use crate::refusals::Refusals;
 use crate::store::{Account, Credentials, Role, Session, SharedStore, Store, name_key};
 use crate::text::{fits, tidy};
 use crate::throttle::{Source, Throttle};
@@ -23,6 +24,7 @@ pub struct Auth {
     store: SharedStore,
     hasher: Hasher,
     throttle: Mutex<Throttle>,
+    refusals: Refusals,
     /// While there is no account; whoever reads the log may make the first.
     setup_code: Mutex<Option<String>>,
 }
@@ -44,6 +46,7 @@ impl Auth {
             store,
             hasher: Hasher::new(),
             throttle: Mutex::default(),
+            refusals: Refusals::default(),
             setup_code: Mutex::new(setup_code),
         })
     }
@@ -67,12 +70,13 @@ impl Auth {
             .ok_or_else(|| AppError::conflict("První účet už existuje. Přihlas se."))?;
         let given = Sha256::digest(code.trim().to_lowercase());
         if !bool::from(given.ct_eq(&Sha256::digest(expected))) {
+            self.refusals.note(now);
             return Err(AppError::invalid(
                 "Kód nesouhlasí. Najdeš ho v logu aplikace.",
             ));
         }
         let name = checked_name(name)?;
-        let hash = self.new_hash(password).await?;
+        let hash = self.new_hash(password, &name).await?;
         self.store.lock()?.add_first_admin(&name, &hash, now)?;
         *lock(&self.setup_code)? = None;
         lock(&self.throttle)?.succeeded(&Source::Setup);
@@ -92,13 +96,17 @@ impl Auth {
         device: Option<&str>,
         now: i64,
     ) -> Result<Login, AppError> {
-        let wrong = || AppError::invalid("Jméno nebo heslo nesouhlasí.");
+        let wrong = || {
+            self.refusals.note(now);
+            AppError::invalid("Jméno nebo heslo nesouhlasí.")
+        };
         let name = tidy(name);
         if !fits(&name, MAX_NAME_CHARS) {
             return Err(wrong());
         }
         let source = self.source(&name, device, now)?;
-        self.attempt(&source, now)?;
+        self.attempt(&source, now)
+            .inspect_err(|_| self.refusals.note(now))?;
         let credentials = self.store.lock()?.credentials(&name)?;
         // An unknown name takes as long as a wrong password.
         let hash = credentials
@@ -166,7 +174,7 @@ impl Auth {
         new: &str,
         now: i64,
     ) -> Result<String, AppError> {
-        password::check_new(new)?;
+        password::check_new(new, &session.account.name)?;
         let source = Source::User(session.account.id);
         self.attempt(&source, now)?;
         let stored = self
@@ -178,7 +186,7 @@ impl Auth {
             return Err(AppError::invalid("Současné heslo nesouhlasí."));
         }
         lock(&self.throttle)?.succeeded(&source);
-        let hash = self.new_hash(new).await?;
+        let hash = self.new_hash(new, &session.account.name).await?;
         self.store.lock()?.atomically(|store| {
             check_session(store, session, now)?;
             set_own_password(store, session, &hash, now)
@@ -195,32 +203,33 @@ impl Auth {
         now: i64,
     ) -> Result<Account, AppError> {
         let name = checked_name(name)?;
-        let hash = self.new_hash(password).await?;
+        let hash = self.new_hash(password, &name).await?;
         self.store.lock()?.add_account(&name, role, &hash, now)
     }
 
-    /// Sets a password of an account and logs it out. For the own account of
-    /// the administrator it is a change like any other, see
-    /// `change_password`.
+    /// Sets a password of somebody else's account and logs it out. The own one
+    /// needs the old password, see `change_password`: whoever finds the page
+    /// open must not take the account over.
     pub async fn reset_password(
         &self,
         admin: &Session,
         id: i64,
         password: &str,
-        now: i64,
-    ) -> Result<Option<String>, AppError> {
-        let hash = self.new_hash(password).await?;
-        self.store.lock()?.atomically(|store| {
-            if id == admin.account.id {
-                set_own_password(store, admin, &hash, now).map(Some)
-            } else {
-                store.set_password(id, &hash, None).map(|()| None)
-            }
-        })
+    ) -> Result<(), AppError> {
+        if id == admin.account.id {
+            return Err(AppError::invalid(
+                "Svoje heslo změň v Nastavení, je k tomu potřeba to současné.",
+            ));
+        }
+        let accounts = self.store.lock()?.accounts()?;
+        let account = accounts.iter().find(|account| account.id == id);
+        let name = &account.ok_or(AppError::NotFound)?.name;
+        let hash = self.new_hash(password, name).await?;
+        self.store.lock()?.set_password(id, &hash, None)
     }
 
-    async fn new_hash(&self, password: &str) -> Result<String, AppError> {
-        password::check_new(password)?;
+    async fn new_hash(&self, password: &str, name: &str) -> Result<String, AppError> {
+        password::check_new(password, name)?;
         self.hasher.hash(password).await
     }
 

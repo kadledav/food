@@ -266,7 +266,11 @@ async fn the_daily_limit_holds_at_once() {
 async fn what_is_stored_over_the_daily_limit_has_a_bound() {
     let (world, admin) = World::with(|config| config.daily_analyses = 1).await;
     for n in 0..200 {
-        admin.eat(&format!("stored-{n:03}"), "polévka").await;
+        // A day has room for 60.
+        let date = format!("2026-03-{:02}", n / 60 + 1);
+        let meta = json!({ "key": format!("stored-{n:03}"), "note": "polévka", "date": date });
+        let sent = admin.upload("/api/entries/analyse", &meta, None).await;
+        sent.ok();
     }
     let photo = jpeg("", 100);
     for path in ["/api/entries/analyse", "/api/queries"] {

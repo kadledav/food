@@ -66,6 +66,13 @@ pub fn month_and_year(date: Date) -> String {
     format!("{month} {}", date.year())
 }
 
+/// Small letters without accents, and digits; nothing else of it.
+pub fn letters_and_digits(text: &str) -> String {
+    let letters = text.to_lowercase();
+    let letters = letters.chars().map(without_accent);
+    letters.filter(|letter| letter.is_alphanumeric()).collect()
+}
+
 /// The same for nearly the same names of a food: without regard to case,
 /// accents, marks, an amount in front, order of words and the vowels at their
 /// ends, which is where Czech words change most. Other numbers count: a yogurt

@@ -14,12 +14,16 @@ user (messages, reasons) are Czech, everything else is English.
   `401` logged out, `403` administrators only, `404` not there (also for things of
   others), `409` the page is stale or the thing exists (reload, show the message),
   `422` refused input, `429` too many attempts, uploads or large answers at once, `500` failure, `507` no space on the disk of the server (nothing was written, try it later). Without this JSON
-  come: `400` with plain text for addresses that do not parse (`/entries/x`, a
+  come: `429`, `502` and others from a proxy in front of the server, `400` with plain text for addresses that do not parse (`/entries/x`, a
   wrong date), an empty `404` for a path that is no part of the API. So read the
   message only when there is one, and have a general sentence for the rest.
 - **Large answers**, over 64 kB (an export, a report, a day of an older version): a user gets one at a
   time and all users together two, the next one waits for up to 15 s and then gets `429`. A reader who
   takes nothing for 40 s, or for 5 s while somebody waits, loses the connection. Photos do not count.
+- **Writes** with an `Origin` that is not this very host get an empty `403`. With `FOOD_PUBLIC_HOST` it
+  must be `https`, without it plain `http` is fine too.
+- **Caches**: everything has `Cache-Control: private, no-store`, only photos may be kept
+  (`private, max-age=2592000, immutable`, their address changes with them).
 - **JSON bodies** need `Content-Type: application/json`, otherwise `422`.
 - **`revision`** comes with everything that can be edited. Send the one the page
   showed; `409` when it changed meanwhile, before the values are looked at. The answer has the
@@ -46,9 +50,11 @@ user (messages, reasons) are Czech, everything else is English.
 | `GET /users` ᴬ | | `[Account]` |
 | `POST /users` ᴬ | `{name, password, role}` | `Account` |
 | `PUT /users/{id}` ᴬ | `{revision, role, blocked}` | `Account`; `422` for the last active administrator |
-| `PUT /users/{id}/password` ᴬ | `{password}` | `204`, the account is logged out |
+| `PUT /users/{id}/password` ᴬ | `{password}` | `204`, the account is logged out; `422` for the own one, which needs the old password (`PUT /password`) |
 
-ᴬ administrators only. Passwords have 8 to 200 characters, names 1 to 40.
+ᴬ administrators only. Names have 1 to 40 characters, new passwords 12 to 200. `422` also for one of the
+common passwords and for the name itself, whatever the case, accents, spaces and digits around. Say the
+rule at the field. Older passwords of 8 characters go on working, and a login never says that one is weak.
 `Account` = `{id, revision, name, role: "admin" | "user", blocked}`.
 
 `GET /session` is the first request of the page:

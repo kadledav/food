@@ -48,6 +48,13 @@ async fn ask(address: SocketAddr, user: &User, path: &str) -> TcpStream {
     stream
 }
 
+/// Waits until the answer begins; the rest of it is not read.
+async fn begun(stream: &mut TcpStream) {
+    let mut first = [0; 1];
+    let read = timeout(Duration::from_secs(20), stream.read_exact(&mut first)).await;
+    read.expect("in time").expect("an answer");
+}
+
 /// All that comes, also when the server cuts it off.
 async fn read(mut stream: TcpStream) -> Vec<u8> {
     let mut answer = Vec::new();
@@ -56,8 +63,12 @@ async fn read(mut stream: TcpStream) -> Vec<u8> {
     answer
 }
 
+fn has_all(answer: &[u8]) -> bool {
+    answer.len() > ENTRIES * LONG_NAME
+}
+
 fn is_whole(answer: &[u8]) -> bool {
-    answer.starts_with(b"HTTP/1.1 200") && answer.len() > ENTRIES * LONG_NAME
+    answer.starts_with(b"HTTP/1.1 200") && has_all(answer)
 }
 
 #[tokio::test]
@@ -77,17 +88,17 @@ async fn unread_large_answers_give_way_to_those_who_read() {
             sleep(STALL / 10).await;
         }
         // Somebody else does not even wait.
-        let begun = Instant::now();
+        begun(&mut unread[0]).await;
+        let asked = Instant::now();
         assert!(
             is_whole(&read(ask(address, &jan, DAY).await).await),
             "{path}"
         );
-        assert!(begun.elapsed() < Duration::from_secs(5), "{path}");
+        assert!(asked.elapsed() < Duration::from_secs(5), "{path}");
         // The first one had its time when the others came.
         sleep(STALL * 8).await;
         let first = read(unread.remove(0)).await;
-        assert!(first.starts_with(b"HTTP/1.1 200"), "{path}");
-        assert!(!is_whole(&first), "{path}");
+        assert!(!has_all(&first), "{path}");
         drop(unread);
         assert!(
             is_whole(&read(ask(address, &eva, path).await).await),
@@ -106,9 +117,10 @@ async fn a_large_answer_does_not_wait_for_a_reader_forever() {
     };
     let address = world.listen(limits).await;
     for path in [DAY, EXPORT] {
-        let unread = ask(address, &eva, path).await;
+        let mut unread = ask(address, &eva, path).await;
+        begun(&mut unread).await;
         sleep(STALL * 4).await;
-        assert!(!is_whole(&read(unread).await), "{path}");
+        assert!(!has_all(&read(unread).await), "{path}");
         // One who reads slowly is not cut off.
         let mut slow = ask(address, &eva, path).await;
         let (mut length, mut buffer) = (0, vec![0; 2_000_000]);

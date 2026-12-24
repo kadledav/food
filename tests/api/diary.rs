@@ -985,7 +985,7 @@ async fn an_export_that_breaks_off_does_not_look_whole() {
         write(
             &admin,
             &format!("broken-{n:04}"),
-            "2026-03-01",
+            ["2026-03-01", "2026-03-02", "2026-03-03"][n / 40],
             "12:00",
             items,
         )
@@ -995,7 +995,7 @@ async fn an_export_that_breaks_off_does_not_look_whole() {
     let download = async || {
         let mut stream = TcpStream::connect(address).await.expect("connected");
         let request = format!(
-            "GET /api/export/csv?from=2026-03-01&to=2026-03-01 HTTP/1.1\r\nHost: test\r\n\
+            "GET /api/export/csv?from=2026-03-01&to=2026-03-03 HTTP/1.1\r\nHost: test\r\n\
              Connection: close\r\nCookie: {}\r\n\r\n",
             admin.cookies
         );

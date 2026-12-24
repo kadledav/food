@@ -231,10 +231,7 @@ pub async fn reset_password(
     Extension(me): Me,
     Path(id): Path<i64>,
     Body(form): Body<NewPassword>,
-) -> Result<Response, AppError> {
-    let reset = app.auth.reset_password(&me, id, &form.password, now());
-    match reset.await? {
-        Some(device) => known_device(&app, &device),
-        None => Ok(StatusCode::NO_CONTENT.into_response()),
-    }
+) -> Result<StatusCode, AppError> {
+    app.auth.reset_password(&me, id, &form.password).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

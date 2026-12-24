@@ -3,11 +3,11 @@
 
 import * as api from '../api.js';
 import { cancel, confirmed, fill, h, notice, sheet } from '../dom.js';
-import { field, form } from '../form.js';
+import { field, form, NEW_PASSWORD, PASSWORD_RULE } from '../form.js';
 import { Changed, pick, saveOver } from '../saved.js';
 
-const secret = (id) => h('input', { id, type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', required: true, minlength: 8, maxlength: 200 });
-const PASSWORD_HINT = 'Aspoň 8 znaků. Předej ho a řekni, ať si ho v nastavení změní.';
+const secret = (id) => h('input', { id, type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', required: true, ...NEW_PASSWORD });
+const PASSWORD_HINT = `${PASSWORD_RULE} Předej ho a řekni, ať si ho v nastavení změní.`;
 
 export async function accounts({ session }) {
   const me = session().user;

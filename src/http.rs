@@ -319,13 +319,21 @@ async fn check_request(State(app): Shared, request: Request, next: Next) -> Resp
     if !app.public_hosts.is_empty() && !app.public_hosts.contains(&host) {
         return StatusCode::MISDIRECTED_REQUEST.into_response();
     }
-    // Another public host is another origin too.
+    // Another public host is another origin too, and so is the same one
+    // without encryption. Only a home without a public host has plain HTTP.
+    let is_own = |origin: &str| match origin.split_once("://") {
+        Some((scheme, origin)) => {
+            origin == host && (scheme == "https" || app.public_hosts.is_empty())
+        }
+        None => false,
+    };
     if !matches!(*request.method(), Method::GET | Method::HEAD)
         && let Some(origin) = text(header::ORIGIN)
-        && origin.split_once("://").map(|(_, origin)| origin) != Some(host.as_str())
+        && !is_own(origin)
     {
         return StatusCode::FORBIDDEN.into_response();
     }
+    let is_data = request.uri().path().starts_with("/api/");
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
     for (name, value) in [
@@ -341,9 +349,14 @@ async fn check_request(State(app): Shared, request: Request, next: Next) -> Resp
     ] {
         headers.insert(name, HeaderValue::from_static(value));
     }
+    // Whose data it is depends on the login. Photos say what they allow.
     headers
         .entry(header::CACHE_CONTROL)
-        .or_insert(HeaderValue::from_static("no-cache"));
+        .or_insert(HeaderValue::from_static(if is_data {
+            "private, no-store"
+        } else {
+            "no-cache"
+        }));
     response
 }
 

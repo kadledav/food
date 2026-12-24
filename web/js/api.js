@@ -28,6 +28,8 @@ export class OtherUser extends LoginNeeded {}
 export class Conflict extends ApiError {}
 
 const ERRORS = { 401: LoginNeeded, 409: Conflict };
+/** For refusals of a proxy in front of the server, which knows no Czech. */
+const WITHOUT_WORDS = { 429: 'Moc požadavků najednou. Počkej minutu a zkus to znovu.' };
 const PATIENCE_MS = 20_000;
 /** The server lets a slow upload take three minutes. */
 const UPLOAD_PATIENCE_MS = 200_000;
@@ -86,7 +88,7 @@ async function call(method, path, body, { patience = PATIENCE_MS, cancel = null,
   }
   if (response.ok) return data;
   if (data?.code === 'other_user') throw new OtherUser(data.message, response.status);
-  const message = data?.message ?? `Server požadavek odmítl (${response.status}).`;
+  const message = data?.message ?? WITHOUT_WORDS[response.status] ?? `Server požadavek odmítl (${response.status}).`;
   throw new (ERRORS[response.status] ?? ApiError)(message, response.status, data?.code ?? null, data?.stored ?? data?.item ?? null);
 }
 

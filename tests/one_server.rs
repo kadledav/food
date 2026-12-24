@@ -1,13 +1,15 @@
-//! Two servers over one database, as real processes.
+//! The server as a real process: its log, and two of them over one database.
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
 use std::path::Path;
 use std::process::{Child, ChildStdout, Command, Stdio};
 
 struct Server {
     process: Child,
+    address: String,
     /// Kept open: the server writes there.
-    _log: BufReader<ChildStdout>,
+    log: BufReader<ChildStdout>,
 }
 
 fn command(database: &Path, arguments: &[&str]) -> Command {
@@ -35,7 +37,12 @@ impl Server {
             let read = log.read_line(&mut line).expect("a line");
             assert!(read > 0, "the server ended");
         }
-        Self { process, _log: log }
+        let address = line.rsplit(' ').next().expect("an address").trim();
+        Self {
+            process,
+            address: address.to_owned(),
+            log,
+        }
     }
 
     /// Without any chance to clean up.
@@ -88,4 +95,37 @@ fn a_second_server_is_refused_and_a_crash_leaves_nothing_in_the_way() {
     assert!(directory.join("food.sqlite-lock").exists());
     Server::start(&database).kill();
     std::fs::remove_dir_all(&directory).expect("cleaned");
+}
+
+#[test]
+fn failed_logins_are_one_line_without_what_was_typed() {
+    let directory = std::env::temp_dir().join(format!("food-log-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory");
+    let mut server = Server::start(&directory.join("food.sqlite"));
+    for _ in 0..8 {
+        let form = r#"{"name":"nekdo cizi","password":"tajny pokus"}"#;
+        let mut stream = TcpStream::connect(&server.address).expect("connected");
+        write!(
+            stream,
+            "POST /api/login HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\
+             Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{form}",
+            form.len()
+        )
+        .expect("sent");
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).expect("an answer");
+        assert!(answer.starts_with("HTTP/1.1 4"), "{answer}");
+    }
+    server.kill();
+    let mut log = String::new();
+    server.log.read_to_string(&mut log).expect("the log");
+    std::fs::remove_dir_all(&directory).expect("cleaned");
+    // Another one only if all of it took longer than ten seconds.
+    let lines: Vec<_> = log.lines().collect();
+    assert!((1..=2).contains(&lines.len()), "{log}");
+    assert!(
+        lines[0].ends_with(" WARN food::refusals: login failed count=1"),
+        "{log}"
+    );
+    assert!(!log.contains("nekdo") && !log.contains("pokus"), "{log}");
 }
