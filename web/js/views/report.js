@@ -23,25 +23,31 @@ const signed = (kg) => `${kg > 0 ? '+' : kg < 0 ? '−' : ''}${kilograms(Math.ab
 const diaryPart = ({ diary: { days, written, complete, missing } }) => h('section', {}, h('h3', {}, 'Zápisy'),
   h('p', {}, `Zapsáno ${written} z\u00a0${plural(days, 'dne', 'dnů', 'dnů')}, z\u00a0toho celých ${complete}.`),
   missing > 0 && h('p', {}, `Bez hodnot: ${plural(missing, 'jídlo', 'jídla', 'jídel')}. V\u00a0součtech chybí.`),
-  h('p', { class: 'fine' }, 'Hodnoty jsou odhad z\u00a0fotek a\u00a0popisů, ne měření. Do průměrů se počítají jen celé dny.'));
+  h('p', { class: 'fine' }, 'Hodnoty jsou odhad z\u00a0fotek a\u00a0popisů, ne měření. Do průměrů se počítají jen celé dny: ty, kde jsou aspoň dvě různá jídla, třeba oběd a\u00a0večeře, a\u00a0všechna mají hodnoty.'));
 
 /** The upper estimate where a limit is watched, as everywhere in the app. */
 const fatOf = (one, limited) => (limited ? one.fat_high : one.fat);
+
+/** What stands at a day that no average counts. */
+const PARTLY = '\u00a0*';
+const NOT_OVER = '\u00a0**';
+const markOf = ({ finished, complete }) => (!finished ? NOT_OVER : complete ? '' : PARTLY);
 
 function fatPart({ limits, fat: { limit, over, average, days }, diary: { complete } }) {
   const limited = limits !== null;
   return h('section', {}, h('h3', {}, 'Tuk'),
     limited && h('p', {}, `Limit ${number(limits.day)}\u00a0g na den a\u00a0${number(limits.meal)}\u00a0g na jídlo. Uvedený je horní odhad.`),
     !limited && limit !== null && h('p', {}, `Cíl ${number(limit)}\u00a0g na den. Uvedený je pravděpodobný odhad.`),
-    average !== null && h('p', {}, `Průměr celého dne ${grams(average)}.${over === null ? '' : ` Nad ${limited ? 'limitem' : 'cílem'} ${over} z\u00a0${plural(complete, 'celého dne', 'celých dnů', 'celých dnů')}.`}`),
+    average !== null && h('p', {}, `Průměr celých dnů ${grams(average)}.${over === null ? '' : ` Nad ${limited ? 'limitem' : 'cílem'} ${over} z\u00a0${plural(complete, 'celého dne', 'celých dnů', 'celých dnů')}.`}`),
     days.length > 0 && [
       h('ul', { class: 'paper-days' }, days.map((one) => h('li', {},
         h('span', {}, tight(shortDay(one.date))),
         // Zeros of a day without any values are not known to be true.
         one.kcal > 0 || one.fat_high > 0 || one.complete
-          ? [h('span', {}, `${grams(fatOf(one, limited), limit)}${one.complete ? '' : '\u00a0*'}`), h('span', {}, kcal(one.kcal))]
-          : h('span', {}, 'bez hodnot\u00a0*')))),
-      days.some(({ complete: whole }) => !whole) && h('p', { class: 'fine' }, '* Neúplný den, skutečné hodnoty jsou nejspíš vyšší.'),
+          ? [h('span', {}, `${grams(fatOf(one, limited), limit)}${markOf(one)}`), h('span', {}, kcal(one.kcal))]
+          : h('span', {}, `bez hodnot${markOf(one)}`)))),
+      days.some((one) => markOf(one) === PARTLY) && h('p', { class: 'fine' }, '* Neúplný den, skutečné hodnoty jsou nejspíš vyšší.'),
+      days.some((one) => markOf(one) === NOT_OVER) && h('p', { class: 'fine' }, '** Dnešek ještě neskončil.'),
     ]);
 }
 

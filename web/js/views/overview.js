@@ -85,25 +85,35 @@ function wording({ fat_limit: limit, target }) {
   };
 }
 
+const TODAY_LATER = 'Dnešek se počítá, až skončí.';
+
 /**
- * What stands over the charts; `week` is the balance when it is shown too,
- * `finished` the same statistics without today, null for an older period.
+ * What stands over the charts; `week` is the balance when it is shown too.
+ * Today is in the charts, but nothing here counts it before it is over.
  */
-function periodWords({ days, average: whole, fat_limit: limit, target, missing: unknown }, week, finished) {
-  const { average, missing } = finished ?? { average: whole, missing: unknown };
+function periodWords({ days, average, fat_limit: limit, target }, week) {
   const { aim, isOver, isKnown } = wording({ fat_limit: limit, target });
+  // One kept by an older version of the app does not say it.
+  const finished = days.filter((one) => one.finished !== false);
+  const withToday = finished.length < days.length;
+  if (finished.length === 0) return { fat: withToday ? TODAY_LATER : '', energy: '' };
+  if (!average) return { fat: 'Hodnoty zatím chybí.', energy: '' };
+  const missing = finished.some((one) => one.missing > 0);
   // One period has one summary: the balance counts only whole days, so an
   // average of all of them next to it would say something else.
   const isSummed = (name) => Boolean(week?.low_days === 0 && week[name]);
-  const mean = (text, to) => `Průměr zapsaných dní${finished ? ' bez dneška' : ''} je ${missing > 0 ? 'zatím ' : ''}${text}${to ? `, ${to}` : ''}.`;
-  const known = days.filter(isKnown).length;
-  const over = days.filter(isOver).length;
+  const mean = (text, to) => `Průměr všech zapsaných dní${withToday ? ' bez dneška' : ''} je ${missing ? 'zatím ' : ''}${text}${to ? `, ${to}` : ''}.`;
+  const known = finished.filter(isKnown).length;
+  const over = finished.filter(isOver).length;
   const overWords = over === 0 ? 'Do limitu se vešel každý den.'
     : `Přes limit ${over === 1 ? 'byl' : over < 5 ? 'byly' : 'bylo'} ${plural(over, 'den', 'dny', 'dní')} z\u00a0${known}.`;
-  if (!whole) return { fat: 'Hodnoty zatím chybí.', energy: '' };
   return {
-    fat: [average && !isSummed('fat') && mean(grams(fatOf(average, limit)), aim?.text), limit !== null && overWords].filter(Boolean).join(' '),
-    energy: !average || isSummed('energy') ? '' : mean(kcal(average.kcal), target && `cíl ${kcal(target.kcal)}`),
+    fat: [
+      !isSummed('fat') && mean(grams(fatOf(average, limit)), aim?.text),
+      limit !== null && overWords,
+      limit !== null && isSummed('fat') && withToday && TODAY_LATER,
+    ].filter(Boolean).join(' '),
+    energy: isSummed('energy') ? '' : mean(kcal(average.kcal), target && `cíl ${kcal(target.kcal)}`),
   };
 }
 
@@ -155,10 +165,10 @@ export async function overview({ session, signal }) {
   };
 
   /** Both charts of the days and the line that says what the chosen day was like. */
-  const daily = ({ statistics, week, finished = null }) => {
+  const daily = ({ statistics, week }) => {
     const { days, fat_limit: limit, target, missing: unknown } = statistics;
     const { aim, isOver, isKnown, values } = wording(statistics);
-    const words = periodWords(statistics, week, finished);
+    const words = periodWords(statistics, week);
     const byDate = new Map(days.map((one) => [one.date, one]));
     const dates = daysFrom(addDays(to, 1 - length), length);
     const column = (value, over) => (date) => {
@@ -320,10 +330,8 @@ export async function overview({ session, signal }) {
   const load = refreshing(async () => {
     const [name, last, days] = [nameOf(), to, length];
     try {
-      const [statistics, finished, week, weight, summary, energy, patterns] = await Promise.all([
+      const [statistics, week, weight, summary, energy, patterns] = await Promise.all([
         api.statistics(addDays(last, 1 - days), last),
-        // Today is not over, so an average with it would say too little.
-        last === today ? api.statistics(addDays(last, 1 - days), addDays(today, -1)) : null,
         // The balance is about the last seven days, so it stands with them only.
         days === 7 && last === today ? api.week(today) : null,
         api.weights(addDays(today, 1 - WEIGHT_DAYS), today),
@@ -333,7 +341,7 @@ export async function overview({ session, signal }) {
         // The words follow the diet and the goal, which may have changed in another phone.
         loadPerson(),
       ]);
-      Object.assign(known, { [name]: { statistics, finished, week }, weight, summary, energy, patterns });
+      Object.assign(known, { [name]: { statistics, week }, weight, summary, energy, patterns });
       offline = false;
       missing = false;
       const kept = Object.fromEntries(['weight', 'summary', 'energy', 'patterns', ...PERIODS.map(([count]) => `last-${count}`)].filter((one) => known[one]).map((one) => [one, known[one]]));
