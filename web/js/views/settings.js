@@ -26,6 +26,11 @@ export async function settings({ user, leave, guard, session }) {
     } catch (problem) {
       if (!(problem instanceof api.ApiError) || problem instanceof api.LoginNeeded) throw problem;
       googleSays.textContent = 'Teď se nedá zjistit, jestli je připojený.';
+      unlinking.checked = false;
+      // Else a new password would look like the end of every other way in.
+      fill(googleAsks,
+        h('p', {}, 'Nepodařilo se zjistit, jestli je připojený Google. Pokud je, otevře účet i\u00a0po změně hesla.'),
+        h('button', { type: 'button', class: 'link', 'data-focus': 'google-again', onclick: loadGoogle }, 'Zjistit znovu'));
       return;
     }
     const isLinked = Boolean(link?.used);

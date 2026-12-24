@@ -217,12 +217,26 @@ await test('a new password shows whose Google opens the account', async () => {
   await go('/');
   await go('/nastaveni');
   await reads(/Teď se nedá zjistit/);
+  // Google may be linked for all anybody knows, so the form of the password says so.
+  await reads(/Nepodařilo se zjistit, jestli je připojený Google/);
   network.clear();
+  await button('Zjistit znovu').click();
+  await reads(/Místo hesla jen vybereš/);
+  assert.doesNotMatch(await text(), /Nepodařilo se zjistit/);
+  assert.equal(await page.locator('#unlink-google').count(), 0);
   await go('/google');
   await page.getByLabel('Heslo', { exact: true }).fill(PASSWORD);
   await button('Připojit Google').click();
   await choose(EVA);
   await reads(/Připojený\./);
+  // Found out at the second try: the address and the switch are there again.
+  network.rule('GET', /\/google$/, 'cut', 9);
+  await go('/nastaveni');
+  await reads(/Nepodařilo se zjistit, jestli je připojený Google/);
+  network.clear();
+  await button('Zjistit znovu').click();
+  await reads(/Účet otevře i Google eva@example\.com/);
+  await page.getByLabel('Odpojit tenhle Google').waitFor();
 });
 
 await test('it is taken away with the password', async () => {

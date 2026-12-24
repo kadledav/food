@@ -353,12 +353,18 @@ prohlížeč. Server sám se ale musí dostat na `oauth2.googleapis.com`.
 
 ### Jen Google, bez hesel
 
-Nejdřív připojte Google aspoň jednomu správci a vyzkoušejte, že se jím přihlásí. Správcům teď zapněte
-i druhý krok, později už to nejde: chrání pak správu účtů na odemčeném telefonu (viz níže). Potom nastavte
-`FOOD_LOGIN=google` a restartujte. Přihlášení heslem, změnu i nové heslo a druhý krok server od té
-chvíle odmítá. Kdo se dřív přihlásil heslem, je odhlášený a přihlásí se znovu přes Google; co v telefonu
-čeká na odeslání, tam zůstane. Hesla v databázi zůstanou uložená (jako otisky) a po
-odebrání `FOOD_LOGIN` zase platí.
+1. Připojte Google aspoň jednomu správci a vyzkoušejte, že se jím přihlásí.
+2. Správcům teď zapněte i druhý krok, později už to nejde: chrání pak správu účtů na odemčeném
+   telefonu (viz níže).
+3. Projděte, co vypíše `docker compose exec food /food google`. Google, který si k účtu kdysi připojil
+   někdo, kdo znal heslo, účet otevře i po přepnutí. Adresu, kterou neznáte, odeberte v **Účty → Google**,
+   svou v Nastavení, a dejte účtu nové heslo.
+4. Nastavte `FOOD_LOGIN=google` a restartujte.
+
+Přihlášení heslem, změnu i nové heslo a druhý krok server od té chvíle odmítá. Kdo se dřív přihlásil
+heslem, je odhlášený a přihlásí se znovu přes Google; co v telefonu čeká na odeslání, tam zůstane. Klíče
+pro Zkratky v iPhonu platí dál, ať si každý v Nastavení zruší ty, které nezná. Hesla v databázi zůstanou
+uložená (jako otisky) a po odebrání `FOOD_LOGIN` zase platí.
 
 - **Kdo se může přihlásit**, vypíše `docker compose exec food /food google`.
 - **Nikdo se nemůže přihlásit?** Aplikace to řekne na přihlašovací stránce i v logu
