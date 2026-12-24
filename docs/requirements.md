@@ -82,7 +82,7 @@ Druhý cíl vedle tuku, zapíná se záměrem „zhubnout“. Tuk zůstává na 
 - L11 Vedle toho pravidelnost: kolik dní mělo zapsanou snídani, obvyklá délka noci bez jídla a nejdelší pauza přes den. Jen čísla, bez známek a bez řady dní za sebou. Co není zapsané, není hladovění: noc se počítá jen mezi zapsanou večeří a snídaní, pauza jen ve dnech se třemi hlavními jídly.
 - L12 Nejvýš jeden nápad, kde vlákninu přidat, vždy z vlastních jídel, která se vejdou do limitu tuku. Nikdy jídlo, po kterém bylo zle, nadýmavé, nebo s neznámými příznaky. Nikdy zároveň s upozorněním na málo jídla. U nápadu stojí, že se má vláknina přidávat postupně a pít k ní.
 - L13 Vláknina a pravidelnost jsou i ve zprávě pro lékaře. Na dnešku nic nepřibývá a nic neupozorňuje.
-- L14 U silných potíží („hodně“) stojí hned stejná klidná věta, kdy nečekat a volat lékaře, s čísly 155 a 112, na která jde klepnout. Funguje i bez signálu, zápis nezdrží, není to okno a aplikace sama nic nevyhodnocuje.
+- L14 U silných potíží („hodně“) stojí hned stejný klidný rámeček: „Nečekej a volej 155 nebo 112“ (na čísla jde klepnout, 155 je velké), pod tím důvody po řádcích a kdy hned k lékaři. Slova se v něm nedělí. Funguje i bez signálu, zápis nezdrží, není to okno a aplikace sama nic nevyhodnocuje.
 
 Zdroje k L10 až L14 (čteno 24. 12. 2026), aplikace z nich neodvozuje, co člověku je:
 

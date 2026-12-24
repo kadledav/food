@@ -15,15 +15,18 @@ import { STRENGTHS } from '../troubles.js';
 
 const STRONGEST = STRENGTHS.at(-1)[0];
 
-const call = (number) => h('a', { class: 'call', href: `tel:${number}` }, number);
+const REASONS = ['náhlá prudká bolest', 'bolest do zad se zvracením', 'horečka nebo zimnice', 'žloutne ti kůže nebo oči'];
+const LATER = 'Bolest déle než půl hodiny: hned k\u00a0lékaři nebo na pohotovost.';
 
-/** The sentence for this strength of a trouble, or null. */
-export const whenToCall = (strength) => (strength === STRONGEST ? h('p', { class: 'calling' },
-  'Nečekej a\u00a0volej ', call(155), ' nebo ', call(112), ', když je bolest náhlá a\u00a0prudká, jde do zad a\u00a0zvracíš, máš horečku nebo zimnici, nebo ti žloutne kůže či oči. ',
-  'Když bolest trvá déle než půl hodiny, zavolej hned lékaři nebo se nech odvézt na pohotovost.') : null);
+const call = (number, look) => h('a', { class: `button ${look}`, href: `tel:${number}` }, number);
+
+/** What to do and why for this strength of a trouble, or null. Somebody in pain reads it: a line for each reason. */
+export const whenToCall = (strength) => (strength === STRONGEST ? h('div', { class: 'calling' },
+  h('p', { class: 'calling-whom' }, h('strong', {}, 'Nečekej a\u00a0volej'), ' ', call(155, 'primary'), ' ', h('span', {}, 'nebo ', call(112, 'other'))),
+  h('ul', {}, REASONS.map((reason) => h('li', {}, reason))),
+  h('p', {}, LATER)) : null);
 
 /** Tells it also who cannot see that it has just appeared. */
 export function sayWhenToCall(strength) {
-  const words = whenToCall(strength);
-  if (words) announce(words.textContent);
+  if (strength === STRONGEST) announce(`Nečekej a\u00a0volej 155 nebo 112: ${REASONS.join(', ')}. ${LATER}`);
 }

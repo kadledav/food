@@ -24,10 +24,16 @@ function bar({ average, target }) {
   return h('div', { class: 'share', 'aria-hidden': 'true' }, part);
 }
 
+/** "v 5", "ve 4": ve dvou, třech, čtyřech, dvanácti, dvaceti. */
+function inCount(count) {
+  const first = count >= 20 ? Math.floor(count / 10) : count % 10;
+  return `${first >= 2 && first <= 4 ? 've' : 'v'}\u00a0${count}`;
+}
+
 /** One that is not there may only not be written. */
 function breakfastWords({ breakfast: { days: count }, days }) {
   if (count === 0) return 'Snídaně není zapsaná ani jednou.';
-  return `Snídani ${count === 1 ? 'měl' : count < 5 ? 'měly' : 'mělo'} zapsanou ${count} ${outOf(plural(days, 'dne', 'dnů', 'dnů'))}.`;
+  return `Snídaně zapsaná ${inCount(count)} ${outOf(plural(days, 'dne', 'dnů', 'dnů'))}.`;
 }
 
 /** The card of the overview; `data` is the answer of `api.nourishment`. */
@@ -46,11 +52,12 @@ export function nourishmentCard(data) {
       h('p', {}, `Na zkoušku: „${tied(idea.title)}“ má ${grams(idea.fiber)} vlákniny a\u00a0nejvýš ${grams(idea.fat_high)} tuku.`),
       // BDA and EFSA, see the sources of L12 in docs/requirements.md.
       h('p', { class: 'hint' }, 'Vlákninu přidávej postupně a\u00a0k\u00a0ní pij.')),
-    (fiber.sources.length > 0 || pause) && h('details', {}, h('summary', {}, 'Odkud byla vláknina'),
-      h('ul', { class: 'sources' }, fiber.sources.map(({ title, fiber: amount, count, entry }) => h('li', {},
-        h('a', { href: `#/zaznam/${entry.date}/${entry.id}` }, h('strong', {}, title), h('span', {}, `${grams(amount)} vlákniny${count > 1 ? `, ${count}krát` : ''}`)))))),
-    pause && !isLittle && h('p', { class: 'hint' }, `Nejdelší pauza mezi jídly: ${longDay(pause.date)}, ${clock(pause.from)} až ${clock(pause.to)}.`),
-    h('p', { class: 'hint' }, `Za ${plural(days, 'celý zapsaný den', 'celé zapsané dny', 'celých zapsaných dní')} bez dneška, podle časů v\u00a0zápisu.`));
+    h('details', {}, h('summary', {}, 'Podrobnosti'), h('div', {},
+      fiber.sources.length > 0 && h('h3', {}, 'Odkud byla vláknina'),
+      fiber.sources.length > 0 && h('ul', { class: 'sources' }, fiber.sources.map(({ title, fiber: amount, count, entry }) => h('li', {},
+        h('a', { href: `#/zaznam/${entry.date}/${entry.id}` }, h('strong', {}, title), h('span', {}, `${grams(amount)} vlákniny${count > 1 ? `, ${count}krát` : ''}`))))),
+      pause && !isLittle && h('p', { class: 'hint' }, `Nejdelší pauza mezi jídly: ${longDay(pause.date)}, ${clock(pause.from)} až ${clock(pause.to)}.`),
+      h('p', { class: 'hint' }, `Za ${plural(days, 'celý zapsaný den', 'celé zapsané dny', 'celých zapsaných dní')} bez dneška, podle časů v\u00a0zápisu.`))));
 }
 
 /** The same for the paper of a doctor, null when there is too little to tell. */
