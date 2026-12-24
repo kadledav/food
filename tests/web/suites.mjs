@@ -93,6 +93,8 @@ const CHANGES = [
   [/^tools\/(allowed-images\.txt|release\.py|dep-age\.py|licenses\.py|image-smoke\.py)$/, []],
   // The pages.
   [/^web\/js\/(barcode|barcode-worker|scanning|scans|looking|packages|tables|keeping)\.js$|^web\/js\/views\/(scanner|product|package|checking)\.js$/, ['barcodes']],
+  [/^web\/js\/fitting\.js$/, ['barcodes', 'recipes', 'repeating']],
+  [/^web\/js\/views\/instead\.js$/, ['barcodes', 'meals']],
   [/^web\/js\/views\/foods\.js$/, ['barcodes', 'meals', 'corrections']],
   [/^web\/js\/questions\.js$|^web\/js\/views\/(question|history)\.js$/, ['questions']],
   [/^web\/js\/offering\.js$|^web\/js\/views\/suggesting\.js$/, ['suggestions']],
