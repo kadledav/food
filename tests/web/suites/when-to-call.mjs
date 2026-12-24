@@ -163,6 +163,8 @@ await test('a trouble is recent for a whole day and no longer', async () => {
 });
 
 await test('large text on a small phone: whole words, and the button can be reached', async () => {
+  await clear();
+  await api('POST', `/entries/${meal.id}/trouble`, { key: newKey(), strength: 3 });
   const enlarge = (other) => other.route('**/css/app.css', async (route) => {
     const file = await route.fetch();
     route.fulfill({ response: file, body: (await file.text()).replace('font-size: 106.25%', 'font-size: 210%').replace('font: -apple-system-body;', '') });
@@ -179,6 +181,12 @@ await test('large text on a small phone: whole words, and the button can be reac
       await dialogButton('Zapsat', other).scrollIntoViewIfNeeded();
       assert.ok(await isSeen(dialogButton('Zapsat', other)));
       await dialogButton('Zavřít', other).click();
+      // At a meal the box is the narrowest.
+      await go(`/zaznam/${day()}/${meal.id}`, other);
+      await other.locator('.upset .calling').waitFor();
+      const outside = await other.locator('.calling').evaluate((box) => [...box.querySelectorAll('*')]
+        .filter((one) => one.getBoundingClientRect().right > box.getBoundingClientRect().right || one.scrollWidth > one.clientWidth + 1 && one.clientWidth > 0).map((one) => one.textContent));
+      assert.deepEqual(outside, [], `${viewport.width}`);
     }, enlarge);
   }
 });

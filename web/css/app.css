@@ -315,14 +315,14 @@ li + li > .meal, .meal + .meal { border-top: 1px solid var(--line); }
 .remembered > .written-actions { flex-wrap: wrap; justify-content: flex-end; }
 .upset { padding: 1rem; border-radius: 1.25rem; background: var(--panel); }
 .upset .part, .sheet .part { gap: .5rem; }
-/* When not to wait: for somebody in pain, so whole words and a line for each. */
-.calling { display: grid; gap: .4rem; padding: .7rem min(1rem, 3.5vw); border: 1.5px solid var(--control); border-radius: 1rem; background: var(--panel); hyphens: manual; -webkit-hyphens: manual; }
-.calling-whom { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .4rem; }
-.calling-whom > span { white-space: nowrap; }
-.calling-whom > strong { font-family: var(--round); font-size: 1.1rem; }
-.calling .button { padding-inline: .7rem; font-family: var(--round); font-weight: 800; font-variant-numeric: tabular-nums; }
-.calling .primary { min-width: 4.5rem; min-height: 3.2rem; font-size: 1.5rem; }
-.calling ul + .calling-whom { margin-top: .3rem; }
+/* When not to wait: for somebody in pain, so whole words and a line for each. The longest word fits a phone with any size of text. */
+.calling { display: grid; gap: .4em; padding: .7em min(1rem, 3.5vw); border: 1.5px solid var(--control); border-radius: 1rem; background: var(--panel); font-size: min(1rem, 8.6vw); hyphens: manual; -webkit-hyphens: manual; }
+.upset .calling { margin-inline: calc(min(1rem, 4.5vw) - 1rem); }
+.calling-whom, .calling-whom > span { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .35em; }
+.calling-whom > strong { font-family: var(--round); font-size: 1.1em; }
+.calling .button { padding-inline: .7em; font-family: var(--round); font-size: 1em; font-weight: 800; font-variant-numeric: tabular-nums; }
+.calling .primary { padding-inline: .45em; min-width: 3em; min-height: 2.15em; font-size: 1.5em; }
+.calling ul + .calling-whom { margin-top: .3em; }
 .calling ul { padding-inline-start: 1.1em; list-style: disc; }
 .feeling-note { overflow-wrap: anywhere; }
 .upset .link { padding-inline: 0; }
