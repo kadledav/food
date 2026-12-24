@@ -102,7 +102,7 @@ async function show(make, where = null) {
   if (signal.aborted) return;
   shownAddress = where;
   // A photo that is not written down yet stays over any screen.
-  closeSheets('.capture:not(.replaced)');
+  closeSheets('.capture:not([inert])');
   screen.replaceChildren(content);
   unloaded = null;
   watchBar(screen.querySelector('.bar'));
