@@ -533,7 +533,7 @@ without a name: who scans the same can tell from `fetched` or the speed that som
   - `asked`: the parameter. So after a tap on "Nic z toho" ask again with `flags=` to show the right verdict.
 - `doubts`: `[{code, message}]`, why the values may be wrong. Show the sentences and say "Zkontroluj to
   podle obalu", with the same form as above. Never for own foods. With any of them the `verdict` is at best
-  `careful`, with the cause `doubt`.
+  `careful`, with the cause `doubt`; its `reason` says nothing about them, so show both.
 
 | Doubt | Meaning |
 |---|---|
