@@ -80,6 +80,29 @@ await test('only the flags are unknown: a question, not a warning', async () => 
   assert.ok(last.y + last.height <= bar.y);
 });
 
+await test('settled by the categories of the product: nothing is asked, but it can be changed', async () => {
+  await typeCode('8590000000190');
+  await page.getByText('Nic smaženého, tučného ani ostrého, podle údajů o výrobku').waitFor();
+  assert.doesNotMatch(await text('.product'), /Je v tom něco/);
+  await button('Změnit', { exact: true }).click();
+  await button('smetana').click();
+  await until(async () => assert.match(await text('.advice'), /Opatrně/));
+  await button('Zapsat', { exact: true }).click();
+  const [entry] = await until(async () => {
+    const all = await entries();
+    assert.equal(all.length, 1);
+    return all;
+  });
+  assert.deepEqual(entry.flags, ['cream']);
+  // What the person said counts more than the categories.
+  await typeCode('8590000000190');
+  await page.getByText('Je v tom smetana, jako minule').waitFor();
+  await link('Zpět').click();
+  await api('DELETE', `/entries/${entry.id}`);
+  await typeCode('8590000000015');
+  await page.locator('.advice').waitFor();
+});
+
 await test('back on the day the row says the same', async () => {
   network.down = true;
   await typeCode('8590000000022');

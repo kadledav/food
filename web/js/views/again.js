@@ -2,10 +2,8 @@
 
 import { dayAddress } from '../address.js';
 import { ApiError, photoAddress } from '../api.js';
-import { knownDay } from '../diary.js';
-import { withJobs } from '../reckoning.js';
-import { MEAL_JOBS, unsent } from '../queue.js';
 import { fill, h, icon, notice } from '../dom.js';
+import { isTooFat } from '../fitting.js';
 import { grams, kcal, now } from '../format.js';
 import { status } from '../parts.js';
 import { isSame, portionName } from '../portion.js';
@@ -45,25 +43,6 @@ export const about = ({ portion = 1, helping = null, unknown = false, totals: { 
 /** The screen where one says how much of a recipe; `from` as there. */
 export const helpingAddress = (id, from) => `#/moje/${id}/kolik${from ? `/${from}` : ''}`;
 
-/** Less fat than this changes no verdict. */
-const TRIFLE = 1;
-/**
- * How much fat still fits now, as far as it is known here; null when it is
- * not. What waits in this phone is counted in, which the server cannot do.
- */
-function fatLeft(date) {
-  const day = date === now().date ? knownDay(date) : null;
-  if (!day?.diet) return null;
-  const { diet } = withJobs(day, unsent(...MEAL_JOBS, 'takeback')).day;
-  return Math.min(diet.left, day.now?.left ?? Infinity);
-}
-/** The likely fat is over the limit of a meal, or today over what earlier food has left of it. */
-function isTooFat({ fat, fat_high: high }, date) {
-  const limits = fatLimits();
-  if (!limits) return false;
-  const left = fatLeft(date);
-  return fat > limits.meal || (left !== null && high > TRIFLE && fat > left);
-}
 /** Is there something to warn about before it is written? `date` null is now. */
 export const isDoubtful = ({ unknown, totals }, date) => unknown || isTooFat(totals, date ?? now().date);
 /** One tap writes a part of a pot only when there is nothing to warn about first. */
@@ -118,11 +97,11 @@ export async function again({ date, signal }) {
   draw();
   load();
   return h('section', { class: 'plain-page' },
-    h('h1', {}, 'Znovu'),
+    // Under the list nobody would find it.
+    h('div', { class: 'heading' }, h('h1', {}, 'Znovu'), h('a', { class: 'button link', href: '#/recept/novy' }, 'Nový recept')),
     search,
     list,
     h('p', { class: 'links' },
-      h('a', { class: 'button', href: '#/recept/novy' }, 'Nový recept'),
       h('a', { class: 'button', href: `#/novy/${date}` }, 'Zapsat ručně'),
       h('a', { class: 'button link', href: '#/potraviny' }, 'Vlastní potraviny')),
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: dayAddress(date) }, 'Zpět')));

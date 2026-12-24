@@ -4,21 +4,19 @@ import { dayAddress } from '../address.js';
 import { takeCorrectionBack } from '../amending.js';
 import * as api from '../api.js';
 import * as diary from '../diary.js';
-import { announce, confirmed, fill, h, notice, sheet } from '../dom.js';
+import { announce, cancel, confirmed, fill, h, notice, sheet } from '../dom.js';
 import { resize, rewrite } from '../eating.js';
 import { grams, inHundred, kcal, mealName, named, said } from '../format.js';
 import { energyEffect, watched } from '../energy.js';
-import { balance, contents, eatenFat, impact, isMeasured, mostFat, status, title } from '../parts.js';
+import { balance, contents, eatenFat, failureWords, impact, isMeasured, mostFat, status, title } from '../parts.js';
 import { isSame, portionChoices, portionOf, rememberPortion } from '../portion.js';
-import { queue } from '../queue.js';
+import { deleteEntry, queue } from '../queue.js';
 import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
-import { orGone } from '../saved.js';
-import { troubleOf } from '../troubles.js';
 import { withoutWords } from '../unknowns.js';
 import { fitting, fullVerdict, mealSoFar } from '../verdict.js';
 import { changeWhen } from '../when.js';
-import { cameLate, corrected, correcting, correctionState, forgetCorrection, LATE, mayCome } from './correcting.js';
+import { cameLate, corrected, correcting, correctionOnWay, correctionState, forgetCorrection, LATE, mayCome } from './correcting.js';
 import { feeling } from './feeling.js';
 import { remembered } from './remembered.js';
 import { reusing } from './reusing.js';
@@ -50,14 +48,16 @@ export async function entry({ date, id, session, signal }) {
   const consists = h('div', {});
   const reuse = h('div', {});
   const felt = feeling();
-  const correction = correcting({ sent: () => scrollTo({ top: 0, behavior: 'instant' }), stopped: () => refresh(), refused: () => refresh() });
-  const again = repeating((request) => analyse(request), {
-    title: 'Nový rozbor', hint: 'Důkladnější rozbor začne znovu od začátku a nahradí i tvoje opravy.',
-  });
-  const element = h('article', { class: 'entry' }, photo, top, question, portions, effect, felt.element, consists, correction.element, reuse, again.element,
+  const correction = correcting({ stopped: () => refresh(), refused: () => refresh(), again: () => mend() });
+  /** On the screen itself only for a meal without values, else it is behind "Opravit". */
+  const again = repeating((request) => analyse(request));
+  const bar = h('nav', { class: 'bar', 'aria-label': 'Zpět a\u00a0opravit' });
+  const element = h('article', { class: 'entry' }, photo, top, correction.element, question, portions, effect, felt.element, again.element, consists, reuse,
     h('p', { class: 'entry-remove' }, h('button', { type: 'button', class: 'link danger', onclick: () => remove() }, 'Smazat záznam')),
-    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: dayAddress(date) }, isToday() ? 'Zpět na dnešek' : 'Zpět na den')));
+    bar);
 
+  /** Was it analysed anew from this screen? Then the reason of a failure is a new one too. */
+  let isTried = false;
   let busy = false;
   /** Runs a change that answers with the new entry, then shows its day. */
   const change = async (work) => {
@@ -110,22 +110,20 @@ export async function entry({ date, id, session, signal }) {
     });
   });
 
-  /** What disappears with the entry. */
-  const gonePart = () => {
-    const parts = [shown.analysis?.photo && 's fotkou', troubleOf(shown) && 's tím, že nesedlo'].filter(Boolean);
-    return parts.length > 0 ? ` i ${parts.join(' a ')}` : '';
-  };
-
   const remove = async () => {
-    if (!await confirmed('Smazat záznam?', `Jídlo ${named(title(shown))} zmizí z\u00a0jídelníčku${gonePart()}. Vrátit to nejde.`, 'Smazat', 'Nechat')) return;
-    await diary.change(() => api.removeEntry(id).catch(orGone));
-    await forgetCorrection(shown);
-    // The way back does not lead to what is gone.
+    const { revision, time, meal } = shown;
+    // What still changes by itself is not a change of somebody else.
+    const isStill = !diary.isWaiting(shown) && correctionOnWay(shown) === null;
+    const isSafe = await deleteEntry({ id, revision: isStill ? revision : null }, { kind: 'meal', title: title(shown), moment: { date, time, meal } });
+    // The way back does not lead to what is gone, on the day it can be undone.
     location.replace(dayAddress(date));
-    notice('Záznam je smazaný.');
+    if (!isSafe) notice('Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se jídlo smaže.');
   };
 
-  const analyse = (request) => change(() => api.analyseAgain(id, { revision: shown.revision, ...request }));
+  const analyse = (request) => {
+    isTried = true;
+    return change(() => api.analyseAgain(id, { revision: shown.revision, ...request }));
+  };
 
   const drawTop = () => {
     const { analysis } = shown;
@@ -139,7 +137,7 @@ export async function entry({ date, id, session, signal }) {
       diary.isWaiting(shown) && status('waiting', correctionState(shown) ? `Opravuje se: ${analysis.correction}. Zatím platí původní hodnoty.`
         : known ? 'Počítá se znovu, zatím platí původní hodnoty.' : 'Čeká se na hodnoty. Můžeš to zavřít, doplní se samy.'),
       analysis?.state === 'failed' && status('missing', correctionState(shown) ? analysis.failure.message
-        : `${known ? 'Nový rozbor se nepovedl, platí původní hodnoty.' : 'Bez hodnot.'} ${analysis.failure.message}`),
+        : `${known ? 'Nový rozbor se nepovedl, platí původní hodnoty.' : 'Bez hodnot.'} ${failureWords(shown, isTried)}`.trim()),
       corrected(shown, day.diet?.limits, () => change(() => takeCorrectionBack(shown))),
       analysis?.state === 'failed' && !known && h('a', { class: 'button', href: `${here}/upravit` }, 'Zapsat hodnoty ručně'),
       shown.verdict && day.diet && fullVerdict(shown, day.diet.limits),
@@ -150,18 +148,18 @@ export async function entry({ date, id, session, signal }) {
 
   const effectOnDay = () => {
     const { over, amount, text, bound } = balance(day.diet);
-    const fat = eatenFat(shown.totals, shown.unknown, day.diet.limits.meal);
+    const fat = eatenFat(shown.totals, shown.unknown?.length > 0, day.diet.limits.meal);
     const beyond = `${isToday() ? 'nes jsi' : 'en den je to'} ${bound}${text} přes limit`;
     // It is a part of what is over, not all of it and more.
-    if (over && shown.totals.fat_high < amount) return impact(day.diet, shown.totals.fat_high, `${isToday() ? 'D' : 'T'}${beyond}, z\u00a0toho tímhle ${fat}.`);
+    if (over && shown.totals.fat_high < amount) return impact(day.diet, shown.totals.fat_high, `${isToday() ? 'D' : 'T'}${beyond}, z\u00a0toho tímhle ${shown.unknown.length > 0 ? fat : mostFat(shown.totals, day.diet.limits.meal)}.`);
     const rest = over
       ? `${isToday() ? 'd' : 't'}${beyond}`
       : `${isToday() ? 'pak dnes zbývá' : date > session().today ? 'pak ten den zbývá' : 'pak ten den zbývalo'} ${bound}${text}`;
-    return impact(day.diet, shown.totals.fat_high, `Tímhle ${fat}, ${rest}.`);
+    return impact(day.diet, shown.totals.fat_high, `Tímhle ${fat} tuku, ${rest}.`);
   };
   const energyOnDay = () => {
     const energy = watched(day);
-    return energy && energyEffect(shown.totals, energy, { eaten: true, today: isToday() });
+    return energy && energyEffect(shown.totals, energy, { eaten: true, today: isToday(), isPartly: shown.unknown?.length > 0 });
   };
 
   let unit = 'g';
@@ -212,12 +210,48 @@ export async function entry({ date, id, session, signal }) {
   /** While the model works, there is nothing to say about the values yet. */
   const drawCorrection = () => correction.update(analyses.available && shown.items.length > 0 && !diary.isWaiting(shown) ? shown : null);
 
-  const drawAgain = () => {
+  /** The analysis as something to repeat, null when it cannot be. */
+  const repeatable = () => {
     const { analysis } = shown;
     // Without a photo and a note it was only corrected, so there is nothing to start from.
     const possible = analyses.available && analysis && !diary.isWaiting(shown) && analysis.photo?.large !== false && (analysis.photo || analysis.note);
     // A correction that failed says nothing about the estimate.
-    again.update(possible ? { ...analysis, state: correctionState(shown) ? 'done' : analysis.state } : null);
+    return possible ? { ...analysis, state: correctionState(shown) ? 'done' : analysis.state } : null;
+  };
+  const drawAgain = () => again.update(shown.items.length === 0 ? repeatable() : null);
+
+  /** All ways to put the values right, from the shortest one. */
+  const mend = () => {
+    let sentence = null;
+    return sheet('Opravit', (close, leave) => {
+      const closeUp = () => {
+        close();
+        scrollTo({ top: 0, behavior: 'instant' });
+      };
+      sentence = analyses.available ? correction.writing(closeUp) : null;
+      const anew = repeating(async (request) => {
+        await analyse(request);
+        closeUp();
+      }, { title: 'Nový rozbor', hint: 'Důkladnější rozbor začne znovu od začátku a nahradí i tvoje opravy.' });
+      const analysis = repeatable();
+      const opener = analysis && h('button', { type: 'button', onclick: () => {
+        opener.replaceWith(anew.element);
+        anew.update(analysis);
+        anew.element.querySelector('textarea').focus();
+      } }, 'Nový rozbor');
+      return [
+        sentence?.element,
+        h('a', { class: 'button', href: `${here}/upravit` }, 'Upravit složení'),
+        opener,
+        cancel(leave),
+      ].filter(Boolean);
+    }, { mayLeave: () => !sentence?.isWritten() || confirmed('Zahodit opravu?', 'Jídlo zůstane, jak je.', 'Zahodit', 'Nechat') });
+  };
+  const drawBar = () => {
+    const possible = shown.items.length > 0 && !diary.isWaiting(shown) && correctionOnWay(shown) === null;
+    fill(bar, h('a', { class: 'button', href: dayAddress(date), 'data-focus': 'back' }, 'Zpět'),
+      possible && (analyses.available ? h('button', { type: 'button', class: 'primary', 'data-focus': 'mend', onclick: mend }, 'Opravit')
+        : h('a', { class: 'button primary', href: `${here}/upravit`, 'data-focus': 'mend' }, 'Opravit')));
   };
 
   /** Stays the same one, so that what it says about a copy does not vanish. */
@@ -238,6 +272,7 @@ export async function entry({ date, id, session, signal }) {
     drawCorrection();
     fill(reuse, shown.items.length > 0 && (reuseSection ??= reusing(() => shown, () => title(shown), signal)));
     drawAgain();
+    drawBar();
   };
 
   const refresh = refreshing(async () => {
@@ -274,7 +309,7 @@ export async function entry({ date, id, session, signal }) {
     return diary.isWaiting(shown) || mayCome(shown) ? 'waiting' : 'settled';
   }, signal);
 
-  queue.addEventListener('change', () => { felt.update(shown); drawCorrection(); }, { signal });
+  queue.addEventListener('change', () => { felt.update(shown); drawCorrection(); drawBar(); }, { signal });
   queue.addEventListener('sent', ({ detail: { job } }) => {
     if (job.entry?.id !== id) return;
     // The queue has told the diary first.

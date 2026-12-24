@@ -786,16 +786,25 @@ impl Store {
 
     /// Deletes an entry with its photo; an estimate on its way has nowhere to
     /// go then.
-    pub fn remove_entry(&self, user: i64, id: i64) -> Result<(), AppError> {
-        let analysis: Option<i64> = self
+    /// With `shown` only the entry as it was shown: a deletion may wait in a
+    /// phone, and what was changed since must not go with it.
+    pub fn remove_entry(&self, user: i64, id: i64, shown: Option<i64>) -> Result<(), AppError> {
+        let (analysis, revision): (Option<i64>, i64) = self
             .db
             .query_row(
-                "DELETE FROM entry WHERE id = ?1 AND user_id = ?2 RETURNING analysis_id",
+                "DELETE FROM entry WHERE id = ?1 AND user_id = ?2 RETURNING analysis_id, revision",
                 [id, user],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()?
             .ok_or(AppError::NotFound)?;
+        if shown.is_some_and(|shown| shown != revision) {
+            // An error takes the deletion back.
+            return Err(AppError::Doubt {
+                code: "entry_changed",
+                message: "Jídlo se mezitím změnilo, proto se nesmazalo.".to_owned(),
+            });
+        }
         analysis.map_or(Ok(()), |analysis| self.remove_analysis(analysis))
     }
 

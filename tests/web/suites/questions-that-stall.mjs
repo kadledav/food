@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { sleep, untilTrue } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
-const { page, network, test, end, entries, questions, settled, button, reads, takePhoto, ask } = await start({
+const { page, network, test, end, entries, questions, settled, button, reads, photo, choosePhoto, ask } = await start({
   serviceWorkers: 'allow',
   analysisDelay: 0.2,
   beforeEach: 'startOver',
@@ -16,8 +16,7 @@ const MEAL = /^\/api\/entries\/analyse/;
 
 await test('a question does not wait for a photo of a meal', async () => {
   network.rule('POST', MEAL, 'hold', 9);
-  await takePhoto('Vyfotit');
-  await button('Zapsat', { exact: true }).click();
+  await choosePhoto(await photo());
   await page.locator('.left').waitFor();
   const from = Date.now();
   await ask('abc');

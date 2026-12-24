@@ -2,7 +2,7 @@
 // from here, nor anywhere else.
 
 import * as api from '../api.js';
-import { confirmed, fill, h, notice, sheet } from '../dom.js';
+import { cancel, confirmed, fill, h, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
 import { Changed, pick, saveOver } from '../saved.js';
 
@@ -48,7 +48,7 @@ export async function accounts({ session }) {
         close();
         notice('Heslo je nastavené, účet se všude odhlásil.');
       } }, field('Nové heslo', next, PASSWORD_HINT)),
-      h('button', { type: 'button', onclick: close }, 'Zavřít'),
+      cancel(close),
     ]);
   };
   /** The name of a try without an answer: nobody knows whether the account is there. */
@@ -84,7 +84,7 @@ export async function accounts({ session }) {
       field('Jméno', name),
       field('Heslo', first, PASSWORD_HINT),
       h('label', { class: 'switch', for: 'account-admin' }, h('span', {}, 'Může spravovat účty'), admin)),
-      h('button', { type: 'button', onclick: close }, 'Zavřít'),
+      cancel(close),
     ]);
   };
 

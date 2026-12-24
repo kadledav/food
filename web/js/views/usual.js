@@ -3,7 +3,7 @@
 // and what may not suit is shown first.
 
 import * as api from '../api.js';
-import { fill, h, sheet } from '../dom.js';
+import { cancel, fill, h, sheet } from '../dom.js';
 import { gramsLeft, now } from '../format.js';
 import { holds, noJudgement } from '../holding.js';
 import { status } from '../parts.js';
@@ -11,7 +11,7 @@ import { MEAL_JOBS, unsent } from '../queue.js';
 import { withJobs } from '../reckoning.js';
 import { likely } from '../repertoire.js';
 import { withoutWords } from '../unknowns.js';
-import { advice, askingAdvice, isOnlyAsking, mealSoFar, shortAdvice } from '../verdict.js';
+import { advice, askingAdvice, isOnlyAsking, leftNow, shortAdvice } from '../verdict.js';
 import { kindAt } from '../when.js';
 import { about, helpingAddress, isDoubtful, write } from './again.js';
 
@@ -48,7 +48,8 @@ const doubt = ({ unknown }) => (unknown ? 'něco v\u00a0tom není započítané'
 
 /**
  * Returns a function that gives the row for the day `date`, or null. It gets
- * what is known of that day, and whether the server cannot be reached. `redraw` is called when the server has said how the meal suits.
+ * what is known of that day, and whether the server cannot be reached. `redraw`
+ * is called when the server has said how the meal suits.
  */
 export function usualRow(date, redraw, signal) {
   let asked = nothing;
@@ -117,7 +118,7 @@ function look(meal) {
         : h('div', { class: 'advice' }, status('waiting', noJudgement({ at: undefined, date, offline }))),
       h('p', {}, h('strong', {}, about(meal))),
       answer && withoutWords(answer.unknown) && h('p', {}, withoutWords(answer.unknown)),
-      verdict && mealSoFar(verdict) && h('p', {}, mealSoFar(verdict)),
+      verdict && leftNow(answer.diet) && h('p', {}, leftNow(answer.diet)),
       left > 0 && h('p', {}, `Pak dnes zbude ${answer.unknown.length > 0 || answer.diet.missing > 0 ? 'nejvýš ' : ''}${gramsLeft(left)} tuku.`));
   };
   draw();
@@ -129,7 +130,7 @@ function look(meal) {
   return sheet(meal.title, (close) => [
     body,
     h('div', { class: 'actions' },
-      h('button', { type: 'button', onclick: close }, 'Zpět'),
       h('button', { type: 'button', class: 'primary', onclick: () => { close(); return eat(meal); } }, 'Zapsat')),
+    cancel(close),
   ]);
 }

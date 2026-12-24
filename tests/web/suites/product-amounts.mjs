@@ -224,15 +224,16 @@ await test('sentences', async () => {
   await until(async () => assert.match(await text('.advice'), /15 g/));
   x = await text('.advice');
   assert.ok(!/(^|\s)(až|asi)\s/i.test(x));
-  const chips = await page.locator('.product .chip').allInnerTexts();
-  assert.equal(chips[0].replace(/\u00a0/g, ' '), 'nic z toho');
+  // What is known about it is a sentence, asked again only when it is to be changed.
+  if (await button('Změnit', { exact: true }).count()) await button('Změnit', { exact: true }).click();
+  assert.equal((await page.locator('.product [data-focus^=flag-]').allInnerTexts())[0].replace(/\u00a0/g, ' '), 'nic z toho');
   await link('Opravit podle obalu').click();
   await page.getByLabel('Název').waitFor();
-  assert.equal((await page.locator('.chip').allInnerTexts())[0].replace(/\u00a0/g, ' '), 'nic z toho');
+  assert.equal((await page.locator('[data-focus^=flag-]').allInnerTexts())[0].replace(/\u00a0/g, ' '), 'nic z toho');
   await link('Zpět').click();
   await page.setViewportSize({ width: 320, height: 640 });
   await typeCode('8590000009995');
-  await link('Doplnit podle obalu')
+  await link('Opsat z obalu')
     .waitFor()
     .catch(() => {});
   const cut = await page.evaluate(() => {

@@ -5,7 +5,7 @@
 import { ApiError } from './api.js';
 import { isOfShop } from './barcode.js';
 import { chooseCode } from './choosing.js';
-import { confirmed, fill, h, notice, onLeaving, sheet } from './dom.js';
+import { cancel, confirmed, fill, h, notice, onLeaving, sheet } from './dom.js';
 import { momentOf, now, onDay } from './format.js';
 import { hasPhotos } from './batch.js';
 import { reduced } from './picture.js';
@@ -278,7 +278,10 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
   onLeaving(keepNow, shown.signal);
   document.addEventListener('newday', () => when?.renew(), { signal: shown.signal });
 
-  await sheet(words.title[way], (close, leave) => {
+  /** The product takes the place of the form, which stays until its screen is there: today must not get under the finger. */
+  let replace;
+  const replaced = new Promise((resolve) => { replace = resolve; });
+  const closed = sheet(words.title[way], (close, leave) => {
     const submit = h('button', { type: 'submit', class: 'primary' }, words.button);
     const save = async () => {
       if (leaves) return;
@@ -320,10 +323,12 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
       const { key } = await startScan({ barcode, moment: when?.state() ?? moment, from: kind, note: note.value }, draft);
       draft = null;
       taken = { kind: 'scan', key };
-      close();
+      // From now on it is no unfinished photo, so the next screen closes it.
+      element.inert = true;
+      replace();
     };
     const touch = () => { touched = true; };
-    return h('form', { class: 'capture', onsubmit: save, oninput: keepSoon, onchange: keepSoon, onpointerdown: touch, onkeydown: touch },
+    const element = h('form', { class: 'capture', onsubmit: save, oninput: keepSoon, onchange: keepSoon, onpointerdown: touch, onkeydown: touch },
       way === 'photo' && picture,
       h('label', { for: 'note', class: way === 'photo' ? '' : 'visually-hidden' }, way === 'photo' ? 'Poznámka, když je potřeba' : words.label),
       note,
@@ -331,11 +336,12 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
       offer,
       product,
       error,
-      h('div', { class: 'actions' },
-        h('button', { type: 'button', onclick: leave }, way === 'photo' ? 'Zahodit' : 'Zrušit'),
-        submit));
+      h('div', { class: 'actions' }, submit),
+      cancel(leave));
+    return element;
   }, {
     mayLeave: async () => {
+      if (taken) return true;
       const withPhoto = pictures || picture.hasAttribute('aria-busy');
       if (!withPhoto && !written()) return true;
       return withPhoto
@@ -343,6 +349,7 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
         : confirmed('Zahodit text?', words.discard.text, 'Zahodit', 'Nechat');
     },
   });
+  await Promise.race([closed, replaced]);
   shown.abort();
   clearTimeout(timer);
   release();

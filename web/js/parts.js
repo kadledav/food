@@ -1,7 +1,7 @@
 // Pieces that more screens show: the butter, a state, a picture, the contents.
 
 import { ApiError, photoAddress } from './api.js';
-import { h, icon, sheet } from './dom.js';
+import { cancel, h, icon, sheet } from './dom.js';
 import { amount as amountInput, field, form, numberOf } from './form.js';
 import { brief, grams, gramsLeft, kcal, measure, number, plural, range, tied } from './format.js';
 import { MOST_PORTIONS, portionChoices } from './portion.js';
@@ -52,6 +52,14 @@ export function thumbnail(entry) {
 /** What to call an entry before the model names it. */
 export const title = ({ title: name, analysis }) => tied(name || brief(analysis?.note ?? '') || (analysis?.photo ? 'Jídlo z fotky' : 'Jídlo'));
 
+/** So long after a meal nobody waits for its analysis any more. */
+const FRESH_MS = 3_600_000;
+/** How long a reason that passes by itself holds: the day is out at midnight, Claude answers again sooner. */
+const HOLDS = { busy: FRESH_MS, unavailable: FRESH_MS, daily_limit: 24 * FRESH_MS };
+/** Why there are no values, empty when that is long over. `isNew` when it was tried just now. */
+export const failureWords = ({ date, time, analysis: { failure } }, isNew = false) => (
+  isNew || Date.now() - new Date(`${date}T${time}`).getTime() <= (HOLDS[failure.code] ?? Infinity) ? failure.message : '');
+
 /** What to call a question: its dish, how many there are to choose from, or what was asked. */
 export function questionTitle({ analysis, dishes }) {
   if (dishes.length > 1) return `${plural(dishes.length, 'jídlo', 'jídla', 'jídel')} na výběr`;
@@ -66,9 +74,10 @@ export function questionTitle({ analysis, dishes }) {
 export function balance({ limits, eaten, left, missing }) {
   const over = eaten > limits.day;
   const amount = over ? eaten - limits.day : left;
-  const text = over ? grams(amount) : gramsLeft(amount);
-  // "do 1 g" is a bound already.
-  const bound = missing > 0 && amount >= 1 ? (over ? 'nejméně ' : 'nejvýš ') : '';
+  // "do 1 g" is the most it can be: right for what is left, wrong for what more may come to.
+  const isLeast = over && missing > 0;
+  const text = isLeast && amount < 1 ? `${number(Math.max(amount, 0.1))}\u00a0g` : over ? grams(amount) : gramsLeft(amount);
+  const bound = isLeast ? 'nejméně ' : missing > 0 && amount >= 1 ? 'nejvýš ' : '';
   return { over, amount, text, bound };
 }
 
@@ -84,8 +93,8 @@ export const mostFat = ({ fat, fat_high: high }, limit) => {
   return high > fat && /^\d/.test(text) ? `až\u00a0${text}` : text;
 };
 
-/** The same in a sentence about food with something `unknown` in it: then no number is the most. */
-export const eatenFat = (totals, unknown, limit) => `${unknown.length > 0 ? `nejméně ${range(totals.fat, totals.fat_high, limit)}` : mostFat(totals, limit)} tuku`;
+/** The same of food with something in it that is in no sum: when it is `incomplete`, no number is the most. */
+export const eatenFat = (totals, incomplete, limit) => (incomplete ? `nejméně ${range(totals.fat, totals.fat_high, limit)}` : mostFat(totals, limit));
 
 /** What a meal does to the day: a sentence, or its parts, over the butter. */
 export const impact = (diet, fat, ...said) => h('div', { class: 'impact' }, h('p', {}, said), butter(diet, fat));
@@ -111,7 +120,7 @@ export async function askPortion(question, { about = [], fits = null, weighs = n
     h('div', { class: 'choices portions', role: 'group', 'aria-label': 'Porce' },
       portionChoices(fits).map(({ size, label, name }) => h('button', { type: 'button', 'aria-label': name, onclick: () => { chosen = size; close(); } }, label))),
     weighs !== null && byWeight(weighs, (portion) => { chosen = portion; close(); }),
-    h('button', { type: 'button', class: 'link', onclick: close }, 'Zrušit'),
+    cancel(close),
   ]);
   return chosen;
 }

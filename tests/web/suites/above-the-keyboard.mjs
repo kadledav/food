@@ -66,7 +66,7 @@ await test('Zapsat stays above the keyboard', async () => {
   }
   await page.setViewportSize({ width: 402, height: 874 });
   await typeCode('8590000000046');
-  await link('Doplnit podle obalu').click();
+  await link('Opsat z obalu').click();
   await page.getByLabel('Vláknina (g)').tap();
   check(await keyboard(336));
 });

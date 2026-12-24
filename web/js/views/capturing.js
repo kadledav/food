@@ -64,14 +64,24 @@ export function capturing(date, analyses) {
   };
   const text = (kind) => { captureText({ kind, date }).then(follow); };
 
+  /** What is looked for the least is on top, what is written the most under the thumb. */
   const others = () => sheet(analyses ? 'Jinak' : 'Zapsat jídlo', (close) => {
-    const ways = (kind, title) => h('section', { class: 'ways' },
-      h('h3', { id: `ways-${kind}` }, title),
-      h('div', { class: 'actions', role: 'group', 'aria-labelledby': `ways-${kind}` },
-        h('button', { type: 'button', onclick: () => { close(); photo(kind, false)(); } }, icon('gallery'), 'Galerie'),
-        h('button', { type: 'button', onclick: () => { close(); text(kind); } }, icon('write'), 'Napsat')));
+    const way = (mark, name, open) => h('button', { type: 'button', onclick: () => { close(); open(); } }, icon(mark), name);
+    const ways = (kind, title, { more = null, last = null } = {}) => h('section', { class: 'ways' },
+      h('div', { class: 'heading' }, h('h3', { id: `ways-${kind}` }, title), more),
+      h('div', { class: last ? 'actions ways-tall' : 'actions', role: 'group', 'aria-labelledby': `ways-${kind}` },
+        way('gallery', 'Galerie', photo(kind, false)),
+        way('write', 'Napsat', () => text(kind)),
+        last));
+    const code = way('barcode', 'Čárový kód', () => { scanCode(date).then(follow); });
     const usual = likely(now().time).slice(0, OFFERED);
     return [
+      h('div', { class: 'ways-more' },
+        h('button', { type: 'button', class: 'link', onclick: () => { close(); return askWeight(); } }, 'Zapsat váhu'),
+        h('button', { type: 'button', class: 'link', onclick: () => { close(); return askFeeling(date); } }, 'Potíže'),
+        analyses && h('a', { class: 'button link', href: '#/dotazy' }, 'Minulé dotazy')),
+      analyses && ways('question', 'Můžu tohle?'),
+      analyses ? ways('meal', 'Nové jídlo', { more: h('a', { class: 'button link', href: '#/recept/novy' }, 'Nový recept'), last: code }) : code,
       h('section', { class: 'ways' },
         h('div', { class: 'heading' },
           h('h3', { id: 'ways-again' }, 'Znovu'),
@@ -81,16 +91,8 @@ export function capturing(date, analyses) {
         h('div', { class: 'actions' },
           h('a', { class: 'button', href: `#/znovu/${date}` }, usual.length > 0 ? 'Všechna jídla' : 'Co jím často'),
           h('a', { class: 'button', href: `#/novy/${date}` }, 'Zapsat ručně'))),
-      analyses && ways('meal', 'Nové jídlo'),
-      analyses && ways('question', 'Můžu tohle?'),
-      h('button', { type: 'button', onclick: () => { close(); scanCode(date).then(follow); } }, icon('barcode'), 'Čárový kód'),
-      h('div', { class: 'ways-more' },
-        h('button', { type: 'button', class: 'link', onclick: () => { close(); return askWeight(); } }, 'Zapsat váhu'),
-        h('button', { type: 'button', class: 'link', onclick: () => { close(); return askFeeling(date); } }, 'Potíže'),
-        analyses && h('a', { class: 'button link', href: '#/dotazy' }, 'Minulé dotazy')),
-      h('button', { type: 'button', onclick: close }, 'Zavřít'),
     ].filter(Boolean);
-  });
+  }, { crossed: true });
 
   if (!analyses) return h('div', { class: 'bar' }, h('button', { type: 'button', class: 'button', onclick: others }, icon('write'), 'Zapsat jídlo'));
   return h('div', { class: 'bar capture-bar', role: 'group', 'aria-label': 'Zapsat jídlo nebo se zeptat' },

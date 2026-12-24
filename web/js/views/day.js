@@ -8,16 +8,16 @@ import { holds, watchHolding } from '../holding.js';
 import { answerOf, scanName, scans } from '../scans.js';
 import { followRecipes } from '../recipes.js';
 import { followTables, tableState } from '../tables.js';
-import { announce, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
+import { announce, cancel, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
 import { backToForm, mendAddress } from '../mending.js';
-import { brief, addDays, clock, dayName, dayOfMonth, grams, gramsLeft, gramsOf, kcal, kilograms, longDay, mealName, momentOf, now, outOf, plural, shortDay, shortWeekday } from '../format.js';
-import { askPortion, balance, butter, mostFat, questionTitle, status, thumbnail, title } from '../parts.js';
-import { isLosing, meetPerson } from '../person.js';
+import { brief, addDays, clock, dayName, dayTitle, dayOfMonth, grams, gramsLeft, gramsOf, kcal, kilograms, longDay, mealName, momentOf, named, now, outOf, plural, shortDay, shortWeekday } from '../format.js';
+import { askPortion, balance, butter, failureWords, mostFat, questionTitle, status, thumbnail, title } from '../parts.js';
+import { isLosing, meetPerson, person } from '../person.js';
 import { portionName } from '../portion.js';
 import { nextOffer } from '../offering.js';
 import * as questions from '../questions.js';
-import { discard, MEAL_JOBS, onItsWay, queue, tryAgain, unsent } from '../queue.js';
+import { discard, isHeld, keepEntry, MEAL_JOBS, onItsWay, queue, tryAgain, unsent } from '../queue.js';
 import { withJobs } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { loadRepertoire } from '../repertoire.js';
@@ -27,7 +27,7 @@ import { isWaiting as isNewVersion, loadNew } from '../version.js';
 import { forMeal, onMeal, saidAdvice, shortAdvice, shortVerdict } from '../verdict.js';
 import { doubtfulWeights } from '../weight.js';
 import { kindAt } from '../when.js';
-import { forgetCaptured, forgetWritten, isJustCaptured, lastWritten, setPortion, takeBack } from '../written.js';
+import { forgetCaptured, forgetWritten, isJustCaptured, isNotedSince, lastWritten, setPortion, takeBack } from '../written.js';
 import { capturing, continueDraft } from './capturing.js';
 import { askNote, noteOnWay, undoEntry, undoJob } from './noting.js';
 import { correctionOnWay, correctionState } from './correcting.js';
@@ -65,6 +65,8 @@ export function day({ date, session, signal }) {
   const entryRows = keeper(({ entry }) => entry.id, entryRow);
   /** Meals that wait in this phone, among the others where they are going to be. */
   const countedRows = keeper(({ key }) => key, countedRow);
+  /** Meals that were just deleted, where they stood: there the way back covers nothing and nothing moves. */
+  const deletedRows = keeper(({ key }) => key, deletedRow);
 
   /** When the server said what may be eaten now; without a signal it is only the last known state. */
   let readAt;
@@ -79,19 +81,22 @@ export function day({ date, session, signal }) {
     const elsewhere = date === today ? jobs.filter(({ kind, moment }) => kind !== 'takeback' && moment.date !== date) : [];
     const troubles = unsent('trouble').filter((job) => job.moment.date === date && (job.problem || job.slow));
     const foods = date === today ? unsent('food').filter(({ state, barcode, problem: why, slow }) => state === 'refused' || ((why || slow) && !isShown(barcode, jobs))) : [];
-    const waiting = [...left.filter((job) => (job.kind === 'takeback' ? !READ_ONLY.includes(job.what.kind) && (job.problem || job.slow) : job.moment.date === date)), ...elsewhere, ...troubles, ...foods];
+    const waiting = [...left.filter((job) => (job.kind === 'takeback' ? !READ_ONLY.includes(job.what.kind) && !isHeld(job) && (job.problem || job.slow) : job.moment.date === date)), ...elsewhere, ...troubles, ...foods];
     // What each row says about its entry, also when it is only on its way.
     const entries = [...present?.entries ?? []].reverse().map((entry) => ({
-      entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), note: wordsOnWay(entry), isJust: isJustCaptured(entry.id),
+      entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), note: wordsOnWay(entry), isJust: isJustCaptured(entry.id), isNoted: isNotedSince(entry.id),
     }));
+    /** Nothing was ever eaten here, nor said what to watch. */
+    const isFirst = () => date === today && person()?.profile.goal === null && present?.entries.length === 0 && diary.lastDays(today).every(({ eaten, missing }) => eaten === null && missing === 0);
     const isPlaced = (job) => Boolean(present) && job.kind === 'meal' && job.state !== 'refused' && job.moment.date === date;
     const placed = waiting.filter(isPlaced).map(({ key, note, moment, problem: why, slow }) => ({ key, note, moment, problem: why, slow }));
-    const shape = JSON.stringify([shown, isRoomKnown(), placed, entries.map(({ upset, unmarked, correction, note, isJust }) => [upset, unmarked, correction, note, isJust]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null]), date === today && recipesShape()]);
+    const deleted = left.filter((job) => job.kind === 'takeback' && isHeld(job) && job.what.moment?.date === date).map(({ key, what: { title: name, moment } }) => ({ key, name, moment }));
+    const shape = JSON.stringify([shown, isRoomKnown(), placed, deleted, entries.map(({ upset, unmarked, correction, note, isJust, isNoted }) => [upset, unmarked, correction, note, isJust, isNoted]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null]), date === today && recipesShape(), isFirst()]);
     if (shape === drawn) return;
     drawn = shape;
     fill(top,
       h('div', { class: 'day-title' },
-        h('h1', {}, dayName(date, today), date >= addDays(today, -1) && h('small', {}, longDay(date))),
+        h('h1', {}, dayTitle(date, today), date >= addDays(today, -1) && h('small', {}, longDay(date))),
         date !== today && h('a', { class: 'button', href: '#/' }, 'Dnes'),
         h('a', { class: 'icon-button', href: '#/prehled', 'aria-label': 'Přehled' }, icon('chart')),
         h('a', { class: 'icon-button', href: '#/nastaveni', 'aria-label': 'Nastavení' }, icon('settings'))),
@@ -113,9 +118,10 @@ export function day({ date, session, signal }) {
       undecided.length > 0 && h('section', {}, h('h2', {}, 'Načtené kódy'), h('ul', {}, undecided)),
       refused.length > 0 && h('section', {}, h('h2', {}, 'Nezapsalo se'), h('ul', {}, refused)),
       going.length > 0 && h('section', {}, h('h2', {}, 'Čeká na odeslání'), h('ul', {}, going)),
-      present && groups(present, entryRows(entries), placed.map(({ moment }) => moment), countedRows(placed)),
+      present && groups(present, entryRows(entries), countedRows(placed).map((row, index) => ({ ...placed[index].moment, row })), deletedRows(deleted).map((row, index) => ({ ...deleted[index].moment, row }))),
       present && troublesOf(present).length > 0 && h('section', {}, h('h2', {}, TROUBLE), h('ul', {}, troublesOf(present).map((trouble) => troubleRow(trouble, changed)))),
-      present && present.entries.length === 0 && rows.length + placed.length === 0 && h('p', { class: 'empty' }, date === today ? 'Dnes ještě nic zapsaného.' : 'Ten den není nic zapsané.'));
+      present && present.entries.length === 0 && rows.length + placed.length + deleted.length === 0 && h('p', { class: 'empty' }, date === today ? 'Dnes ještě nic zapsaného.' : 'Ten den není nic zapsané.'),
+      isFirst() && h('a', { class: 'button', href: '#/cil' }, 'Nastavit cíl'));
   };
 
   /** What the server did not take goes back to where it came from. */
@@ -247,7 +253,7 @@ export function day({ date, session, signal }) {
     refresh();
   };
   queue.addEventListener('sent', changed, { signal });
-  queue.addEventListener('gone', changed, { signal });
+  for (const type of ['gone', 'spared']) queue.addEventListener(type, changed, { signal });
 
   const drawVersion = () => fill(version, isNewVersion() && h('p', { class: 'day-line new-version', role: 'status' }, 'Je tu nová verze',
     h('button', { type: 'button', class: 'link', onclick: () => { if (!loadNew()) notice('Teď to nejde, něco je ještě rozdělané. Zkus to za chvilku.'); } }, 'Načíst')));
@@ -288,25 +294,24 @@ function roomNow({ now: room, meals }) {
 /** `when` is {today, past, now, partly}, `now` as in the day, `partly` as from `withJobs`. */
 function summary(day, when) {
   const { missing } = day;
-  const failed = day.entries.filter((entry) => entry.items.length === 0 && !diary.isWaiting(entry)).length;
+  const failed = day.entries.filter((entry) => entry.items.length === 0 && !diary.isWaiting(entry));
   const partly = day.entries.filter((entry) => entry.items.length > 0 && entry.unknown?.length > 0).length + when.partly;
-  const lacking = [failed > 0 && missingWords(failed), partly > 0 && partlyWords(partly)].filter(Boolean);
-  const incomplete = lacking.length > 0 && h('p', { class: 'incomplete' }, icon('missing'), h('span', {}, lacking.join(' ')));
+  const lacking = [...failed.map(emptyMeal), partly > 0 && h('p', { class: 'incomplete' }, icon('missing'), h('span', {}, partlyWords(partly)))];
   const energy = watched(day);
-  const counting = countingWords(missing - failed - partly);
+  const counting = countingWords(missing - failed.length - partly);
   return [
     day.diet ? fatLeft({ ...day.diet, missing }, when, counting) : energy ? energyLeft(energy, day.totals, when, counting) : energyFirst(day, counting),
     day.diet && energy && energyLine(energy, when),
-    incomplete,
+    lacking,
     values(day, day.diet && !energy),
   ];
 }
 
-/** Meals that will not get their values without the person. */
-const missingWords = (failed) => (failed === 1 ? 'V součtu chybí jedno jídlo. Samo se nedoplní, otevři ho.'
-  : `V součtu chybí ${plural(failed, '', 'jídla', 'jídel')}. Sama se nedoplní, otevři je.`);
+/** A meal that will not get its values without the person, with the way to them. */
+const emptyMeal = (entry) => h('a', { class: 'incomplete', href: `#/zaznam/${entry.date}/${entry.id}`, 'data-focus': `fill-${entry.id}` }, icon('missing'),
+  h('span', {}, `${named(title(entry))} nemá hodnoty. `, h('strong', {}, 'Doplnit')));
 /** Meals with something in them that nobody knows the values of. */
-const partlyWords = (count) => `U ${count === 1 ? 'jednoho jídla' : `${count} jídel`} nejsou hodnoty úplné, tuku může být víc.`;
+const partlyWords = (count) => (count === 1 ? 'V součtu chybí část jednoho jídla, ve skutečnosti je to víc.' : `V součtu ${plural(count, 'není celé', 'nejsou celá', 'není celých')} ${count < 5 ? 'jídla' : 'jídel'}, ve skutečnosti je to víc.`);
 /** Meals whose values are just coming: a part of the line about what was eaten, so that nothing moves. */
 const countingWords = (count) => (count === 0 ? '' : count === 1 ? 'jedno jídlo se ještě počítá'
   : `${plural(count, '', 'jídla', 'jídel')} se ještě ${count < 5 ? 'počítají' : 'počítá'}`);
@@ -315,7 +320,7 @@ const countingWords = (count) => (count === 0 ? '' : count === 1 ? 'jedno jídlo
 function fatLeft(diet, when, counting) {
   const { over, amount, text, bound } = balance(diet);
   const label = over
-    ? `${when.today ? 'Dnes přes limit' : 'Přes limit'} ${bound}${amount >= 1 ? 'o' : ''}`
+    ? `${when.today ? 'Dnes přes limit' : 'Přes limit'} ${bound}${amount >= 1 || bound ? 'o' : ''}`
     : `${when.past ? 'Zbývalo' : 'Zbývá'} ${bound}`;
   return h('div', { class: `left ${over ? 'over' : ''}` },
     h('div', { class: 'left-head' },
@@ -375,13 +380,14 @@ function stripDay({ date, eaten, limit, missing }, shown, today) {
 
 /**
  * The latest meal is the first one, right under the thumb after taking a photo.
- * `waiting` are the moments of the meals that only this phone has, drawn in `waitingRows`.
+ * `waiting` are the meals that only this phone has, `deleted` those that can
+ * still be brought back: {time, meal, row}.
  */
-function groups(day, rows, waiting, waitingRows) {
+function groups(day, rows, waiting, deleted) {
   const entries = [...day.entries].reverse();
   const list = [
     // The server gives them the same place, so that they do not jump on the way.
-    ...waiting.map(({ time, meal }, index) => ({ time, meal: meal || kindAt(time), row: waitingRows[index] })).reverse(),
+    ...[...waiting, ...deleted].map(({ time, meal, row }) => ({ time, meal: meal || kindAt(time), row })).reverse(),
     ...entries.map(({ time, meal }, index) => ({ time, meal, row: rows[index] })),
   ].sort((a, b) => b.time.localeCompare(a.time));
   const order = [...new Set(list.map(({ meal }) => meal))];
@@ -428,9 +434,16 @@ function countingRow({ about, name, note, picture, time, href, trouble, retry, u
       h('span', { class: 'meal-actions' },
         retry && h('button', { type: 'button', class: 'link', onclick: retry }, 'Odeslat teď'),
         h('button', { type: 'button', class: 'link', 'data-focus': `note-${about.key ?? about.id}`, onclick: () => askNote({ ...about, note: note || name }) }, note || name ? 'Změnit poznámku' : 'Přidat poznámku'),
-        h('button', { type: 'button', class: 'link', 'data-focus': `undo-${about.key ?? about.id}`, onclick: undo }, 'Vrátit'))),
+        undo && h('button', { type: 'button', class: 'link', 'data-focus': `undo-${about.key ?? about.id}`, onclick: undo }, 'Vrátit'))),
     h('span', { class: 'meal-side' }, h('time', {}, clock(time))));
 }
+
+const deletedRow = ({ key, name, moment: { time } }) => h('li', { class: 'meal deleted' },
+  h('span', { class: 'thumbnail' }, icon('remove')),
+  h('span', { class: 'meal-text', role: 'status' }, h('strong', { class: 'meal-title' }, 'Smazáno'), h('span', { class: 'dish-fat' }, name)),
+  h('button', { type: 'button', class: 'link', 'data-focus': `keep-${key}`, 'aria-label': `Vrátit: ${name}`, onclick: () => bringMealBack(key) }, 'Vrátit'),
+  h('time', { class: 'visually-hidden' }, clock(time)));
+const bringMealBack = async (key) => { if (!await keepEntry(key)) notice('Už se smazalo, vrátit to nejde.'); };
 
 /** One that only this phone has. */
 function countedRow({ key, note, moment, problem, slow }) {
@@ -438,21 +451,25 @@ function countedRow({ key, note, moment, problem, slow }) {
   const trouble = problem ?? (slow ? 'Odesílá se dlouho, asi je slabý signál' : null);
   return countingRow({
     about: { key }, name: job.small ? '' : brief(note), note: job.small ? note : '', picture: unsentThumbnail(job), time: moment.time, trouble,
-    retry: trouble && (() => tryAgain(key)), undo: () => undoJob(key, { title: brief(note) || 'Jídlo z\u00a0fotky', date: moment.date }),
+    retry: trouble && (() => tryAgain(key)), // One that never left the phone comes back whole, also with a note.
+    undo: (!job.isNoted || !job.tried) && (() => undoJob(key, { title: brief(note) || 'Jídlo z\u00a0fotky', date: moment.date })),
   });
 }
 
+/** The revision of a meal that nobody has changed and the model has not finished. */
+const UNTOUCHED = 1;
 /** The number at the side is what the day is about: fat, or energy without the diet. */
-function entryRow({ entry, limits, upset, unmarked, correction, note, isJust }) {
+function entryRow({ entry, limits, upset, unmarked, correction, note, isJust, isNoted }) {
   const { analysis } = entry;
   const waiting = diary.isWaiting(entry);
   const known = entry.items.length > 0;
-  const undo = () => undoEntry(entry, title(entry));
+  // With a note added since it is no slip any more: deleting is on its screen, with a way back.
+  const undo = !note && !isNoted && (() => undoEntry(entry, title(entry)));
   if (waiting && !known) {
     const words = note?.text ?? analysis.note;
     return countingRow({
       about: { id: entry.id }, name: analysis.photo ? '' : brief(words), note: analysis.photo ? words : '', picture: thumbnail(entry), time: entry.time,
-      href: `#/zaznam/${entry.date}/${entry.id}`, undo,
+      href: `#/zaznam/${entry.date}/${entry.id}`, undo: entry.revision === UNTOUCHED && undo,
     });
   }
   return h('li', {}, h('a', { class: 'meal', href: `#/zaznam/${entry.date}/${entry.id}`, 'data-focus': `entry-${entry.id}` },
@@ -462,7 +479,7 @@ function entryRow({ entry, limits, upset, unmarked, correction, note, isJust }) 
       waiting && status('waiting', correctionState(entry) ? 'Opravuje se' : known ? 'Počítá se znovu' : 'Čeká se na hodnoty'),
       correction && status('sending', correction),
       note && status(note.isRefused ? 'missing' : 'sending', note.isRefused ? `Poznámka se nepřidala. ${note.problem}` : note.problem ?? 'Přidává se poznámka'),
-      analysis?.state === 'failed' && status('missing', correctionState(entry) ? 'Oprava se nepovedla' : known ? 'Nový rozbor se nepovedl' : `Bez hodnot, čeká na tebe. ${analysis.failure.message}`),
+      analysis?.state === 'failed' && status('missing', correctionState(entry) ? 'Oprava se nepovedla' : known ? 'Nový rozbor se nepovedl' : `Bez hodnot, čeká na tebe. ${failureWords(entry)}`.trim()),
       !waiting && entry.verdict && shortVerdict(entry),
       !waiting && known && entry.unknown?.length > 0 && status('missing', 'Něco v\u00a0tom není započítané'),
       upset && (unmarked ? status('missing', 'Potíže se nezapsaly, otevři jídlo') : status('feeling', 'Nesedlo mi to')),
@@ -474,7 +491,7 @@ function entryRow({ entry, limits, upset, unmarked, correction, note, isJust }) 
   // It has just come, so what could be done with it a moment ago still can be.
   isJust && h('p', { class: 'meal-actions' },
     h('button', { type: 'button', class: 'link', 'data-focus': `note-${entry.id}`, onclick: () => askNote({ id: entry.id, note: note?.text }) }, note ? 'Změnit poznámku' : 'Přidat poznámku'),
-    h('button', { type: 'button', class: 'link', 'data-focus': `undo-${entry.id}`, onclick: undo }, 'Vrátit')));
+    undo && h('button', { type: 'button', class: 'link', 'data-focus': `undo-${entry.id}`, onclick: undo }, 'Vrátit')));
 }
 
 /** Does a scan or one of the `jobs` say that this product waits? */
@@ -483,7 +500,9 @@ const isShown = (barcode, jobs) => scans().some((scan) => scan.barcode === barco
 /** A meal that the server does not have yet, or the values of a product. */
 function queuedRow({ key, kind, source, barcode, state, slow, tried, name, problem, code, moment }, today, mend) {
   const remove = async () => {
-    if (await confirmed(kind === 'trouble' ? 'Smazat potíže?' : kind === 'food' ? 'Smazat hodnoty z\u00a0obalu?' : 'Smazat jídlo?', tried && state !== 'refused' ? 'Možná už na server dorazilo, pak se smaže i tam.' : 'Ještě není na serveru, takže se nedá vrátit.', 'Smazat', 'Nechat')) await discard(key);
+    // What never left the phone can be brought back whole.
+    if (!tried && MEAL_JOBS.includes(kind)) await undoJob(key, { title: brief(name) || 'Jídlo z\u00a0fotky', date: moment.date });
+    else if (await confirmed(kind === 'trouble' ? 'Smazat potíže?' : kind === 'food' ? 'Smazat hodnoty z\u00a0obalu?' : 'Smazat jídlo?', tried && state !== 'refused' ? 'Možná už na server dorazilo, pak se smaže i tam.' : 'Ještě není na serveru, takže se nedá vrátit.', 'Smazat', 'Nechat')) await discard(key);
   };
   const back = kind === 'takeback';
   const present = state !== 'sending' ? (problem ?? 'Čeká na odeslání') : slow ? 'Odesílá se dlouho, asi je slabý signál' : 'Odesílá se';
@@ -497,6 +516,7 @@ function queuedRow({ key, kind, source, barcode, state, slow, tried, name, probl
         // Sent once more as it is it would be refused again.
         mend ? h('button', { type: 'button', onclick: () => mend({ key, kind, source, moment }) }, code === 'other_product' ? 'Ukázat výrobek' : 'Upravit')
           : (state === 'refused' || problem || slow) && h('button', { type: 'button', onclick: () => tryAgain(key) }, back ? 'Zkusit teď' : state === 'waiting' ? 'Odeslat teď' : 'Zkusit znovu'),
+        back && !tried && h('button', { type: 'button', class: 'link', onclick: () => bringMealBack(key) }, 'Vrátit'),
         !back && h('button', { type: 'button', class: 'link', onclick: remove }, 'Smazat'))),
     h('span', { class: 'meal-side' },
       moment && h('time', {}, clock(moment.time)),
@@ -557,6 +577,6 @@ const older = (date) => sheet('Který den?', (close) => {
   const day = h('input', { type: 'date', id: 'older-day', value: date, required: true, min: '2000-01-01', max: addDays(now().date, 1) });
   return [
     form({ button: 'Ukázat', onsubmit: () => { close(); location.hash = dayAddress(day.value); } }, field('Den', day)),
-    h('button', { type: 'button', class: 'link', onclick: close }, 'Zavřít'),
+    cancel(close),
   ];
 });

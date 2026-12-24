@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { codePhoto, moduleOf, slantedPhoto } from '../lib/barcode-pictures.mjs';
 import { BISCUITS, start } from '../lib/world.mjs';
 
-const { context, page, network, newPhone, test, end, settled, go, startOver, button, formButton, throwAway } = await start();
+const { context, page, network, newPhone, test, end, settled, go, startOver, button, pickPhoto, formButton, throwAway } = await start();
 
 for (const [w, h] of [
   [320, 568],
@@ -17,10 +17,8 @@ for (const [w, h] of [
     await startOver();
     await page.setViewportSize({ width: w, height: h });
     await go('/');
-    const at = async (s) => {
-      const [ch] = await Promise.all([page.waitForEvent('filechooser'), button('Vyfotit').click()]);
-      await ch.setFiles(slantedPhoto(BISCUITS, s));
-    };
+    // From the gallery: a meal from the camera has no form.
+    const at = (s) => pickPhoto(slantedPhoto(BISCUITS, s));
     await at(0.2);
     await page.getByText('Na fotce je čárový kód').waitFor();
     await settled();
@@ -52,10 +50,7 @@ await test('the place at 320 with large text, whatever the time says', async () 
           await q.evaluate(() => {
             document.documentElement.style.fontSize = '150%';
           });
-          const pic = async (s) => {
-            const [ch] = await Promise.all([q.waitForEvent('filechooser'), button('Vyfotit', {}, q).click()]);
-            await ch.setFiles(codePhoto(BISCUITS, { module: moduleOf(s) }));
-          };
+          const pic = (s) => pickPhoto(codePhoto(BISCUITS, { module: moduleOf(s) }), q);
           await pic(0.2);
           await q.getByText('Na fotce je čárový kód').waitFor();
           if (note) await q.locator('#note').fill(note);

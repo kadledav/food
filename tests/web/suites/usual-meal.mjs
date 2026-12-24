@@ -79,7 +79,7 @@ await test('over the limit: the degree in the row, the tap only shows it', async
   await button('Ukázat Smažený řízek').click();
   await reads(/Radši ne \| .*25 g tuku/, 'dialog');
   assert.deepEqual(await entries(), []);
-  await dialogButton('Zpět').click();
+  await dialogButton('Zrušit').click();
   await noDialog();
   assert.deepEqual(await entries(), []);
   await button('Ukázat Smažený řízek').click();

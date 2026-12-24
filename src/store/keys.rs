@@ -105,10 +105,10 @@ impl Store {
         match self.fate(user, key)? {
             Fate::Gone => Ok(()),
             Fate::Unknown => self.reserve_key(user, key, now),
-            Fate::Done(Made::Entry(id)) => self.remove_entry(user, id),
+            Fate::Done(Made::Entry(id)) => self.remove_entry(user, id, None),
             Fate::Done(Made::Entries(ids)) => ids
                 .into_iter()
-                .try_for_each(|id| self.remove_entry(user, id)),
+                .try_for_each(|id| self.remove_entry(user, id, None)),
             Fate::Done(Made::Query(id)) => self.remove_query(user, id),
             Fate::Done(Made::Draft(id)) => self.remove_draft(user, id),
             Fate::Done(Made::Meal(id)) => self.remove_meal(user, id),

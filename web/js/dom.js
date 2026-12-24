@@ -83,6 +83,7 @@ const ICONS = {
   more: 'M6 12v.01M12 12v.01M18 12v.01',
   remove: 'M5 7h14M9.5 7V4.5h5V7M7 7l.8 12.5h8.4L17 7M10.3 10.5v5.5M13.7 10.5v5.5',
   open: 'M6 9.5l6 6 6-6',
+  close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
   calendar: 'M4 6h16v14H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4',
   chart: 'M4 4v16h16M8.5 16v-4M13 16V8M17.5 16v-6',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
@@ -114,8 +115,9 @@ export function closeSheets(kept) {
  * A sheet over the screen; resolves when it closes. `content` gets two
  * functions: one closes it, the other one asks `mayLeave` first, which the
  * Escape key does too. A sheet with `mayLeave` ignores a tap beside it.
+ * With `crossed` the way out is in the heading.
  */
-export function sheet(title, content, { mayLeave = null } = {}) {
+export function sheet(title, content, { mayLeave = null, crossed = false } = {}) {
   return new Promise((resolve) => {
     const dialog = h('dialog', { class: 'sheet', 'aria-label': title });
     let done = false;
@@ -136,7 +138,7 @@ export function sheet(title, content, { mayLeave = null } = {}) {
     const inside = [content(close, leave)].flat();
     // The focus goes to the panel, unless there is something to write first.
     const writes = inside.some((part) => part?.querySelector?.('[autofocus]'));
-    dialog.append(h('div', { class: 'sheet-panel', tabindex: -1, autofocus: !writes }, h('h2', {}, title), inside));
+    dialog.append(h('div', { class: 'sheet-panel', tabindex: -1, autofocus: !writes }, crossed ? h('div', { class: 'sheet-head' }, h('h2', {}, title), h('button', { type: 'button', class: 'icon-only', 'aria-label': 'Zavřít', onclick: leave }, icon('close'))) : h('h2', {}, title), inside));
     // A browser asks by `cancel` only once and then closes on its own, so the
     // key is caught before it.
     dialog.addEventListener('keydown', (event) => {
@@ -181,6 +183,9 @@ export async function confirmed(title, text, yes, no) {
   ]);
   return agreed;
 }
+
+/** The way out of a sheet without doing anything, the same and as the last thing in each. */
+export const cancel = (leave) => h('button', { type: 'button', class: 'link sheet-cancel', onclick: leave }, 'Zrušit');
 
 /**
  * Calls `keep` when the page may go away, until `signal` ends: a phone may never
