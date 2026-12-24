@@ -70,7 +70,8 @@ impl Words {
         let mut query = String::new();
         for word in &self.0 {
             let plain = letters_and_digits(word);
-            let changed = if plain.len() < 6 { 1 } else { 2 };
+            // "cocka" is two accents away from "čočka".
+            let changed = if plain.len() < 5 { 1 } else { 2 };
             // Nothing in them means anything in that language: they have only
             // letters and digits, and its own words are in capitals.
             let _ = write!(query, "({word} OR {word}~{changed}");

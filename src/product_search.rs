@@ -111,7 +111,7 @@ impl From<Vec<FoundProduct>> for Search {
         let (state, message) = if is_found {
             (State::Found, None)
         } else {
-            let message = "Takový výrobek Open Food Facts nezná. Zkus méně slov, třeba jen značku, \
+            let message = "Takový výrobek Open Food Facts nezná. Zkus méně slov, háčky a čárky, \
                            nebo načti kód z obalu.";
             (State::NotFound, Some(message))
         };

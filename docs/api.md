@@ -965,6 +965,8 @@ one address and block those who ask more. It is a `POST` so that the words are i
 - `state` is `found`, `not_found`, `unavailable`, `busy` or `disabled`, always with `200` and with the meanings that
   they have for a [barcode](#barcodes). Without `found` the `products` are empty, `credit` is `null` and `message` is a
   Czech sentence to be shown. Keep the button after `unavailable` and `busy`, the same question may succeed later.
+- Accents matter to their search, which is why words are also looked for with one or two letters changed. That finds
+  "selský" for "selsky", but short words lose: "cocka" may not find "čočka". The message of `not_found` says so.
 - `products`: at most 20, those sold in the Czech Republic first. Every word is in the name or in the brand. `name` has the
   brand in it, which their search often knows only without accents. In `per_100` **`null` is unknown, not zero**: mark
   those without `fat`. `fat_high` is more than `fat` when the fat is doubted, as with a barcode.

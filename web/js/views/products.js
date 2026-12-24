@@ -7,6 +7,9 @@ import { inHundred, kcal, number, plural, tied } from '../format.js';
 import { creditLine } from '../parts.js';
 import { find, foundFor, isOn, isSame, isSearchable } from '../products.js';
 
+/** The server gives no more of them, so there may be others. */
+const MOST = 20;
+
 const inGrams = (value) => `${number(value)}\u00a0g`;
 
 const marked = (text) => h('span', { class: 'unknown-value' }, text);
@@ -75,7 +78,7 @@ export function productSearch({ choose, signal }) {
     const isBusy = asked !== null && isSame(asked, text);
     const count = answer?.products.length ?? 0;
     // Only what is new is read out by a screen reader.
-    const words = failure ?? (isBusy ? 'Hledám výrobky…' : count > 0 ? plural(count, 'nalezený výrobek', 'nalezené výrobky', 'nalezených výrobků') : answer?.message ?? '');
+    const words = failure ?? (isBusy ? 'Hledám výrobky…' : count > 0 ? `${plural(count, 'nalezený výrobek', 'nalezené výrobky', 'nalezených výrobků')}${count >= MOST ? '. Když tu ten tvůj není, napiš ho přesněji.' : ''}` : answer?.message ?? '');
     if (said.textContent !== words) said.textContent = words;
     said.classList.toggle('hint', failure === null);
     const isOffline = !navigator.onLine;
