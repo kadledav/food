@@ -44,9 +44,8 @@ export function noJudgement({ at, date, offline }) {
 /**
  * Watches an answer that is on the screen until `signal` ends: `draw` is called
  * as soon as it stops holding or holds again, and with every change of the
- * queue; `ask` when what waited has got to
- * the server, so that a new one can be had. Otherwise a screen asks from time
- * to time by itself (refresh.js).
+ * queue; `ask` when what waited has got to the server, so that a new one can
+ * be had. Otherwise a screen asks from time to time by itself (refresh.js).
  */
 export function watchHolding(isHolding, { draw, ask = () => {} }, signal) {
   let held = isHolding();

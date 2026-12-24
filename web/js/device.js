@@ -41,7 +41,10 @@ function transaction(mode, work) {
 export const storedJobs = () => transaction('readonly', (store) => store.getAll());
 export const storedJob = (key) => transaction('readonly', (store) => store.get(key));
 export const storeJob = (job) => transaction('readwrite', (store) => store.put(job));
-export const forgetJob = (key) => transaction('readwrite', (store) => store.delete(key));
+export function forgetJob(key) {
+  forgetLeaving(key);
+  return transaction('readwrite', (store) => store.delete(key));
+}
 
 /** What a page that is just going away has no time to store there: in localStorage, so without the pictures. */
 const LEAVING = 'food.leaving';
@@ -59,17 +62,29 @@ export function storeLeaving({ small, large, ...job }) {
     // Then only the last words are lost.
   }
 }
+/** It is stored, or not wanted any more: else it would come back at the next start. */
+export function forgetLeaving(key) {
+  const rest = left().filter((job) => job.key !== key);
+  try {
+    if (rest.length > 0) localStorage.setItem(LEAVING, JSON.stringify(rest));
+    else localStorage.removeItem(LEAVING);
+  } catch {
+    // Nothing could be written either.
+  }
+}
 /** Puts them to the `stored` ones, with their pictures. */
 export async function withLeft(stored) {
   const known = new Map(stored.map((job) => [job.key, job]));
   for (const { isPictured, ...job } of left()) {
     const before = known.get(job.key);
-    if (isPictured && !before?.small) continue;
+    if (isPictured && !before?.small) {
+      forgetLeaving(job.key);
+      continue;
+    }
     const whole = { small: null, large: null, ...before, ...job };
     known.set(job.key, whole);
-    await storeJob(whole).catch(() => {});
+    await storeJob(whole).then(() => forgetLeaving(job.key), () => {});
   }
-  localStorage.removeItem(LEAVING);
   return [...known.values()];
 }
 
@@ -130,6 +145,7 @@ export function forgetCopies() {
 export function forgetOthers() {
   try {
     for (const place of Object.keys(localStorage)) {
+      if (place === LEAVING) continue;
       if (owner === null || (place !== SESSION && !place.startsWith(placeOf('')))) localStorage.removeItem(place);
     }
   } catch {

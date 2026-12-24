@@ -25,7 +25,7 @@
 
 import { correct, mark } from './amending.js';
 import { addTrouble, ApiError, Conflict, LoginNeeded, OtherUser, removeEntry, removeMade, removeTrouble, sendMeal, sendQuestion, session } from './api.js';
-import { forgetJob, storeJob, storeLeaving, storedJob, storedJobs, withLeft } from './device.js';
+import { forgetJob, forgetLeaving, storeJob, storeLeaving, storedJob, storedJobs, withLeft } from './device.js';
 import { eat, eatAgain } from './eating.js';
 import { newKey } from './key.js';
 import { lookUp } from './looking.js';
@@ -147,10 +147,13 @@ addEventListener('pageshow', () => { isLeaving = false; });
 async function keep(job) {
   job.kept = false;
   jobs.set(job.key, job);
-  if (isLeaving) storeLeaving(stored(job));
+  const isLast = isLeaving;
+  if (isLast) storeLeaving(stored(job));
   try {
     await storeJob(stored(job));
     job.kept = true;
+    // The page made it after all, or it has come back.
+    if (isLast && jobs.get(job.key) === job) forgetLeaving(job.key);
     return true;
   } catch {
     return false;
