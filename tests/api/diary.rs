@@ -514,7 +514,23 @@ async fn entries_keep_the_values_they_were_written_with() {
     );
     let recent = admin.get("/api/recent").await.ok();
     assert_eq!(recent["items"].as_array().map(Vec::len), Some(1));
-    assert_eq!(recent["meals"][0]["entry_id"], copied["id"]);
+    let meal = &recent["meals"][0];
+    assert_eq!(meal["entry_id"], copied["id"]);
+    assert_eq!(meal["portion"], 1.0);
+
+    // Two portions of the last one, with the values that belong to them.
+    let mut double = copied.clone();
+    double["portion"] = json!(2);
+    double["items"] = json!([item("Sýr", 100.0, 320.0, 24.0)]);
+    let path = format!("/api/entries/{}", copied["id"]);
+    admin.put(&path, double).await.ok();
+    let recent = admin.get("/api/recent").await.ok();
+    let meal = &recent["meals"][0];
+    assert_eq!(meal["entry_id"], copied["id"]);
+    assert_eq!(
+        (&meal["portion"], &meal["kcal"]),
+        (&json!(2.0), &json!(320.0))
+    );
 }
 
 #[tokio::test]

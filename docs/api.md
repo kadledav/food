@@ -614,13 +614,13 @@ eaten most often first:
 ```json
 { "items": [{ "name": "rýže", "grams": 180, "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1,
               "flags": [], "count": 4 }],
-  "meals": [{ "entry_id": 12, "date": "2026-03-01", "title": "Kuře s rýží", "kcal": 435, "fat_high": 8,
+  "meals": [{ "entry_id": 12, "date": "2026-03-01", "title": "Kuře s rýží", "kcal": 435, "fat_high": 8, "portion": 1,
               "photo": { "id": 7, "version": "0a1b2c3d4e5f6071", "large": false }, "count": 3,
               "kinds": { "lunch": 2, "dinner": 1 } }] }
 ```
 
 Meals of nearly the same title ("rohlík", "2 rohlíky") are one, as it was the last time; `photo` is
-`null` when that entry has none. `kinds`: how many times it was eaten at which kind of meal.
+`null` when that entry has none. `portion` is that of the entry, `kcal` and `fat_high` belong to it. `kinds`: how many times it was eaten at which kind of meal.
 
 An item can be put into `items` of a new entry as it is, with its `flags`. A meal is
 written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
