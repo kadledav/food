@@ -4,12 +4,15 @@
 import { ApiError, suggestions } from '../api.js';
 import { fill, h } from '../dom.js';
 import { field } from '../form.js';
-import { gramsLeft, kcal, MEALS, now, plural } from '../format.js';
+import { grams, gramsLeft, kcal, MEALS, now, plural } from '../format.js';
 import { holds, isStuck, watchHolding } from '../holding.js';
 import { status } from '../parts.js';
 import { refreshing } from '../refresh.js';
 import { fittingAdvice } from '../verdict.js';
 import { againRow } from './again.js';
+
+/** Fewer grams of fiber are not worth a word. */
+const RICH_FIBER = 5;
 
 /** What is left; `sure` when all of today is known. */
 function leftWords({ fat, kcal: energy }, sure) {
@@ -69,6 +72,7 @@ export function suggesting({ meal, session, signal }) {
     { source: own === null ? { entry: past } : { meal: own }, title, totals, kind: chosen }, null, () => {},
     [
       verdict && verdict.level !== 'ok' && fittingAdvice({ verdict, flags }),
+      totals.fiber >= RICH_FIBER && h('small', {}, `${grams(totals.fiber)} vlákniny`),
       why.troubles > 0 && h('small', {}, `${why.troubles}krát po něm byly potíže`),
     ],
   ));
