@@ -183,6 +183,8 @@ pub enum Bound {
     ReferenceWeight,
     /// The least fat.
     Minimum,
+    /// A proposal goes there only by steps.
+    Step,
     /// The limit of the diet for a day.
     Diet,
 }
@@ -236,6 +238,13 @@ impl ByHand {
             fiber: range(LEAST_FIBER, MOST_FIBER),
         }
     }
+}
+
+/// Values are estimates: a little over the target is still in it.
+const ENERGY_TOLERANCE: f64 = 1.05;
+
+pub fn is_over_target(kcal: f64, target: f64) -> bool {
+    kcal > target * ENERGY_TOLERANCE
 }
 
 /// Of a healthy person, in kg, rounded up to tenths.
@@ -293,6 +302,17 @@ impl Body {
             0.0
         } else {
             self.above_healthy()
+        }
+    }
+
+    /// Why a small need does not count, or not all of it.
+    fn why_not_less(&self) -> Bound {
+        if self.is_minor() {
+            Bound::Minor
+        } else if self.is_under_healthy() {
+            Bound::UnderHealthy
+        } else {
+            Bound::Underweight
         }
     }
 
@@ -363,7 +383,7 @@ impl Body {
             bound: if kcal < least && bound != Some(Bound::UnderHealthy) {
                 Some(by)
             } else {
-                bound
+                bound.or_else(|| (safe > need).then(|| self.why_not_less()))
             },
         }
     }

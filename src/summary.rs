@@ -12,12 +12,11 @@ use crate::habits::{Habit, habits, key};
 use crate::meal::Meal;
 use crate::nutrition::{Values, tenths};
 use crate::store::{DayValues, Eaten, FatSource, Store};
+use crate::target::is_over_target;
 use crate::trend::{self, Now};
 
 /// With fewer complete days a week says little.
 const MIN_DAYS: usize = 3;
-/// Values are estimates: a little over the target is still in it.
-const ENERGY_TOLERANCE: f64 = 1.05;
 
 /// What a swap has to be like, compared with the meal it is for.
 const SWAP_FAT: f64 = 0.6;
@@ -128,7 +127,7 @@ pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summ
         let low = |values: &Values| values.kcal < little;
         EnergyDays {
             target,
-            days: count(&|values| values.kcal <= target * ENERGY_TOLERANCE && !low(values)),
+            days: count(&|values| !is_over_target(values.kcal, target) && !low(values)),
             low: count(&low),
             average: averages.kcal,
         }

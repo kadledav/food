@@ -350,6 +350,66 @@ async fn the_energy_follows_what_really_happens() {
     assert_eq!(admin.put("/api/profile", change).await.status, 422);
 }
 
+/// A woman who wants to lose, with the days of `kcal` up to yesterday and a
+/// steady weight.
+async fn steady(admin: &User, days: i32, kcal: impl Fn(i32) -> f64) -> Date {
+    let today = today(admin).await;
+    let profile = json!({ "height_cm": 168, "birth_year": 1981, "sex": "female",
+                          "activity": "light", "goal": "lose", "pace": 0.25 });
+    let change = json!({ "revision": 0, "profile": profile });
+    admin.put("/api/profile", change).await.ok();
+    for n in 0..=days {
+        let day = before(today, n);
+        if n > 0 {
+            eat(admin, day, "12:00", "Oběd", kcal(n) - 300.0, 10.0).await;
+            eat(admin, day, "18:00", "Večeře", 300.0, 10.0).await;
+        }
+        if n % 2 == 0 {
+            let path = format!("/api/weights/{day}");
+            let known = admin.put(&path, json!({ "kg": 80 })).await;
+            assert_eq!(known.status, 204);
+        }
+    }
+    today
+}
+
+#[tokio::test]
+async fn less_energy_is_never_proposed_next_to_too_little_food() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    steady(&admin, 56, |_| 1650.0).await;
+    let shown = admin.get("/api/energy").await.ok();
+    let proposal = &shown["proposal"];
+    let kcal = |name: &str| proposal[name].as_f64().expect("a number");
+    assert_eq!(kcal("kcal"), kcal("present") - 150.0, "{shown}");
+    assert_eq!(kcal("need"), 1650.0);
+    // The need less the pace would be under what the body takes at rest.
+    assert_eq!(proposal["bound"], "step");
+    assert!(kcal("wanted") < kcal("kcal"));
+
+    // Five days with next to nothing written, the last of them yesterday.
+    let few = |n| if n <= 5 { 600.0 } else { 1700.0 };
+    let today = steady(&eva, 56, few).await;
+    let week = eva.get(&format!("/api/weeks/{today}")).await.ok();
+    assert_eq!(week["low_days"], 5);
+    let shown = eva.get("/api/energy").await.ok();
+    assert_eq!(shown["proposal"], Value::Null);
+    assert_eq!(shown["reason"]["code"], "not_less", "{shown}");
+}
+
+#[tokio::test]
+async fn a_target_is_not_said_to_fit_before_it_is_known() {
+    let (_world, admin) = World::new().await;
+    steady(&admin, 42, |_| 2200.0).await;
+    let shown = admin.get("/api/energy").await.ok();
+    let reason = &shown["reason"];
+    assert_eq!(reason["code"], "not_sure", "{shown}");
+    assert_eq!(reason["days"], 14);
+    assert_eq!(reason["over"]["eaten"], 2200.0);
+    let target = &admin.get("/api/profile").await.ok()["target"]["kcal"];
+    assert_eq!(reason["over"]["target"], *target);
+}
+
 #[tokio::test]
 async fn a_refused_energy_is_not_proposed_for_weeks() {
     let (_world, admin) = World::new().await;
