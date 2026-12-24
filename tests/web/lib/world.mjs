@@ -128,7 +128,7 @@ export async function start({
       for (const { id } of entries) await api('DELETE', `/entries/${id}`);
       for (const { id } of troubles) await api('DELETE', `/troubles/${id}`);
     }
-    for (const kind of ['/foods', '/meals']) for (const { id } of await api('GET', kind)) await api('DELETE', `${kind}/${id}`);
+    for (const kind of ['/foods', '/meals', '/drafts']) for (const { id } of await api('GET', kind)) await api('DELETE', `${kind}/${id}`);
     for (let found; (found = await questions()).length;) for (const { id } of found) await api('DELETE', `/queries/${id}`);
   };
 
