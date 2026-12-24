@@ -6,7 +6,7 @@ import { takenAt } from '../lib/photos.mjs';
 import { day, until } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
-const { page, test, end, entries, photo, fresh, button, reads, choosePhoto } = await start({ dailyAnalyses: 2 });
+const { page, test, end, entries, photo, fresh, button, reads, choosePhoto, dialogButton } = await start({ dailyAnalyses: 2 });
 
 const shots = () => Promise.all(['07:50', '12:10', '18:40'].map(async (time, index) => takenAt(await photo({ hue: 60 * index }), `${day(-1)} ${time}:00`)));
 const choose = async () => {
@@ -26,6 +26,18 @@ await test('two are left for three photos: which one gets no values is said befo
     const found = (await entries(-1)).map(({ time, analysis: { state, failure } }) => [time, state, failure?.code ?? null]);
     assert.deepEqual(found, [['07:50', 'done', null], ['12:10', 'done', null], ['18:40', 'failed', 'daily_limit']]);
   });
+});
+
+await test('photos without a time are counted one by one before anybody says when they were', async () => {
+  await fresh();
+  await button('Jinak').click();
+  const files = await Promise.all([10, 130, 250].map((hue) => photo({ hue })));
+  await choosePhoto(files, page.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Galerie' }));
+  await reads(/k zapsání jsou 3 jídla|\(2 na den\)\. Všechna se zapíšou bez hodnot/, '.photos');
+  await button('Jedno jídlo').click();
+  await reads(/\(2 na den\)\. Jídlo se zapíše bez hodnot/, '.photos');
+  await button('Zahodit').click();
+  await dialogButton('Zahodit').click();
 });
 
 await test('its values can be found out later, as it was said', async () => {

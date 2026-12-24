@@ -120,6 +120,12 @@ await test('each on its own by one tap, and back; one is left out', async () => 
   assert.deepEqual(await written(2), ['12:00 lunch', '12:05 lunch']);
 });
 
+await test('how many photos the two buttons are about can be seen', async () => {
+  await choose([await shot('12:00'), await shot('12:05')]);
+  await isReady(2);
+  await page.locator('.one-or-each').getByText('2 fotky', { exact: true }).waitFor();
+});
+
 await test('photos far apart are joined by one tap', async () => {
   await choose([await shot('12:00'), await shot('13:10'), await shot('18:40'), await shot(null)]);
   await isReady(4);
@@ -127,6 +133,8 @@ await test('photos far apart are joined by one tap', async () => {
   assert.equal(await button('Patří k předchozímu jídlu').count(), 2, 'not of the dinner');
   await button('Patří k předchozímu jídlu').first().click();
   await groups(3);
+  // Who does not see it hears what has become of them.
+  await until(async () => assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Jedno jídlo'));
   // What one of them says about the time counts for the other too.
   await until(async () => assert.doesNotMatch(await text('.photos'), /Kdy to bylo/));
   await writeAll();
@@ -151,6 +159,8 @@ await test('photos without a time ask once, for all of them', async () => {
   await choose([await shot(null), await shot('07:50'), await shot(null)]);
   await isReady(3);
   await reads(/Kdy to bylo\? .*2 fotky neříkají, kdy vznikly/, '.photos');
+  await choice('Jedno jídlo').click();
+  await isChosen('Jedno jídlo');
   await writeAll();
   await page.locator('dialog #when-date').waitFor();
   assert.equal(await page.locator('#when-date').inputValue(), day(0));
@@ -164,10 +174,9 @@ await test('photos without a time ask once, for all of them', async () => {
   assert.deepEqual(await written(2), ['07:50 breakfast', '18:30 dinner x2']);
 });
 
-await test('photos without a time that are not one meal are still asked about once', async () => {
+await test('photos without a time are no meal of one until the person says so', async () => {
   await choose([await shot(null), await shot(null)]);
   await isReady(2);
-  await choice('Každá zvlášť').click();
   await isChosen('Každá zvlášť');
   await groups(1);
   await button('Vybrat den').click();
@@ -375,6 +384,112 @@ await test('two windows with the same photos write them once', async () => {
   await sleep(1500);
   assert.deepEqual(await written(1), ['12:10 lunch x2']);
   await other.close();
+});
+
+await test('a tap on a photo just while all are being written takes nothing back', async () => {
+  for (const wait of [5, 20, 60]) {
+    await startOver();
+    await choose([await shot('07:50'), await shot('10:30'), await shot('12:10'), await shot('15:30'), await shot('18:40')]);
+    await isReady(5);
+    network.down = true;
+    await page.evaluate(async (wait) => {
+      const named = (name) => [...document.querySelectorAll('button')].find((one) => one.textContent === name);
+      const out = named('Vynechat');
+      named('Zapsat vše').click();
+      await new Promise((resolve) => { setTimeout(resolve, wait); });
+      out.click();
+    }, wait);
+    await until(async () => assert.deepEqual(await kept(), Array(5).fill('meal waiting')));
+    await sleep(300);
+    assert.equal(await page.evaluate(async () => (await import('/js/queue.js')).unsent('meal').length), 5, `after ${wait} ms the page knows all`);
+    network.down = false;
+    await online();
+    assert.equal((await written(5)).length, 5);
+  }
+});
+
+await test('a meal that does not get through lets the others go first', async () => {
+  await choose([await shot('12:10'), await shot('12:14'), await shot('15:30'), await shot('18:40')]);
+  await isReady(4);
+  // The whole time of an upload in a moment.
+  await page.evaluate(() => {
+    const { setTimeout: real } = window;
+    window.setTimeout = (what, ms, ...given) => real(what, ms === 200_000 ? 1500 : ms, ...given);
+  });
+  const stuck = network.rule('POST', /entries\/analyse\?.*photos=/, 'hold', 99);
+  await writeAll();
+  await until(async () => assert.deepEqual((await entries(-1)).map(({ time }) => time).sort(), ['15:30', '18:40']), 15_000);
+  assert.deepEqual(await kept(), ['meal waiting']);
+  assert(stuck.hits > 0);
+  stuck.times = 0;
+  await page.evaluate(() => dispatchEvent(new Event('online')));
+  assert.deepEqual((await written(3)).sort(), ['12:10 lunch x2', '15:30 afternoon_snack', '18:40 dinner']);
+});
+
+await test('the photos of one meal are small enough together for a slow signal', async () => {
+  // As fine a picture as a photo can hardly be: noise all over the plate.
+  const fine = async (time, seed) => {
+    const data = await page.evaluate((seed) => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 2400, height: 3200 });
+      const pen = canvas.getContext('2d');
+      pen.fillStyle = '#7a6a55';
+      pen.fillRect(0, 0, 2400, 3200);
+      pen.fillStyle = '#f4f1ea';
+      pen.arc(1200, 1600, 1000, 0, 7);
+      pen.fill();
+      const pixels = pen.getImageData(0, 0, 2400, 3200);
+      let state = seed;
+      for (let at = 0; at < pixels.data.length; at++) {
+        state = (state * 1103515245 + 12345) % 2147483648;
+        if (at % 4 !== 3) pixels.data[at] += (state >> 16) % 120 - 60;
+      }
+      pen.putImageData(pixels, 0, 0);
+      return canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
+    }, seed);
+    return takenAt({ buffer: Buffer.from(data, 'base64') }, `${day(-1)} ${time}:00`);
+  };
+  await choose([await fine('12:10', 1), await fine('12:11', 2), await fine('12:12', 3), await fine('12:13', 4)]);
+  await isReady(4);
+  const bytes = await page.evaluate(async () => (await (await import('/js/device.js')).storedJobs()).reduce((sum, { small, large }) => sum + small.byteLength + large.byteLength, 0));
+  assert(bytes <= 1_200_000, `${bytes} bytes`);
+  await writeAll();
+  assert.deepEqual(await written(1), ['12:10 lunch x4']);
+});
+
+await test('what 0.7.0 has left in the phone: photos not confirmed and meals not sent', async () => {
+  const pictures = [];
+  for (let n = 0; n < 6; n++) pictures.push((await shot(null)).buffer.toString('base64'));
+  await page.goto(`${network.url}/api/session`);
+  await page.evaluate(async ([pictures, date]) => {
+    const { user } = await (await fetch('/api/session')).json();
+    const bytes = (text) => Uint8Array.from(atob(text), (one) => one.charCodeAt(0)).buffer;
+    const { storeJob } = await import('/js/device.js');
+    const { reduced } = await import('/js/picture.js');
+    const make = async (index, about) => {
+      const { small, large } = await reduced(new File([bytes(pictures[index])], 'a.jpg'));
+      const created = Date.now() - 10_000 + index;
+      await storeJob({ key: `old-${created}-${index}`, user: user.id, created, problem: null, tried: false, turn: 1, note: '', small: await small.arrayBuffer(), large: await large.arrayBuffer(), ...about });
+    };
+    const draft = (place, time) => ({
+      kind: 'photo', state: 'draft', place, taken: time ? { date, time } : null, moment: time ? { date, time } : { date }, apart: false, out: false,
+    });
+    await make(0, draft(0, '12:10'));
+    await make(1, draft(1, '12:14'));
+    await make(2, draft(2, null));
+    await make(3, draft(3, null));
+    await make(4, { kind: 'meal', state: 'waiting', moment: { date, time: '07:50', meal: 'breakfast' } });
+    await make(5, { kind: 'meal', state: 'waiting', tried: true, moment: { date, time: '07:55', meal: 'breakfast' } });
+  }, [pictures, day(-1)]);
+  await page.goto(`${network.url}/#/fotky`);
+  await isReady(4);
+  await reads(/Kdy to bylo\?/, '.photos');
+  const chosen = await page.locator('.one-or-each [aria-pressed="true"]').allTextContents();
+  assert.deepEqual(chosen, ['Každá zvlášť', 'Jedno jídlo']);
+  await writeAll();
+  await page.locator('#when-date').fill(day(-1));
+  await page.locator('#when-meal').selectOption('dinner');
+  await dialogButton('Uložit').click();
+  assert.deepEqual((await written(5)).sort(), ['07:50 breakfast', '07:55 breakfast', '12:10 lunch x2', '18:30 dinner', '18:30 dinner']);
 });
 
 await test('taken back before it was sent: the whole meal can come again', async () => {

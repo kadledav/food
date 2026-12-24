@@ -4,7 +4,7 @@
 import { dayAddress } from '../address.js';
 import * as api from '../api.js';
 import {
-  addPhotos, batch, canJoin, change, countWritten, dropAll, interrupted, isKnown, isPreparing, meals, MOST_OF_MEAL, progress, sendAll,
+  addPhotos, batch, canJoin, change, countWritten, divide, dropAll, interrupted, isKnown, isPreparing, meals, MOST_OF_MEAL, progress, sendAll,
 } from '../batch.js';
 import { pickPhotos } from '../capture.js';
 import { confirmed, fill, h, notice } from '../dom.js';
@@ -108,19 +108,24 @@ export async function photos({ session, guard, signal }) {
     h('span', { class: 'photo-actions' }, actions, h('button', { type: 'button', class: 'link', 'data-focus': `out-${photo.key}`, onclick: async () => { await change([photo], { out: !photo.out }); await read(); } }, photo.out ? 'Vrátit' : 'Vynechat')));
 
   /** Are the photos that belong together one meal, or is each another one? */
-  const choice = ({ group, isApart, isTooMany }) => {
-    const way = (name, apart, isChosen) => h('button', {
-      type: 'button', 'aria-pressed': String(isChosen), disabled: isTooMany && !apart, 'data-focus': `apart-${group[0].key}-${apart}`,
-      // Taken apart is each of them, also of those that the person has joined.
-      onclick: async () => { await change(group, apart ? { apart, joined: false } : { apart }); await read(); },
+  const wayPlace = (group, each) => `${each ? 'each' : 'one'}-${group[0].key}`;
+  const choice = ({ group, isEach, isTooMany }) => {
+    const way = (name, each) => h('button', {
+      type: 'button', 'aria-pressed': String(isEach === each), disabled: isTooMany && !each, 'data-focus': wayPlace(group, each),
+      onclick: async () => { await divide(group, each); await read(); },
     }, name);
-    const isEach = isApart || isTooMany;
     return h('div', { class: 'choices one-or-each', role: 'group', 'aria-label': `${photosOf(group.length)}: jedno jídlo, nebo každá zvlášť?` },
-      way('Jedno jídlo', false, !isEach), way('Každá zvlášť', true, isEach));
+      h('p', {}, photosOf(group.length)), way('Jedno jídlo', false), way('Každá zvlášť', true));
+  };
+  /** One meal with the one before it; its button is gone then, so the focus goes to what it has become. */
+  const joinTo = async (before, one) => {
+    await change([one.photos[0]], { joined: true });
+    await read();
+    list.querySelector(`[data-focus="${CSS.escape(wayPlace(before.group, false))}"]`)?.focus();
   };
 
   const meal = (one, index) => {
-    const { photos: some, moment, group, isApart, isDivided, isTooMany } = one;
+    const { photos: some, moment, group, isEach, isDivided, isTooMany } = one;
     const left = some.filter(({ out }) => !out).length;
     const isAsking = !isKnown(moment);
     const text = said(moment, now().date);
@@ -135,9 +140,9 @@ export async function photos({ session, guard, signal }) {
       !isRow && h('div', { class: 'heading' }, heading, when),
       isAsking && h('p', { class: 'hint' }, some.length === 1 ? 'Fotka neříká, kdy vznikla.' : `${photosOf(some.length)} ${some.length < 5 ? 'neříkají' : 'neříká'}, kdy ${some.length < 5 ? 'vznikly' : 'vzniklo'}.`),
       h('ul', {}, isRow ? row(some[0], heading, when) : some.map((photo) => row(photo, photo.taken && h('span', {}, clock(photo.taken.time))))),
-      isTooMany ? h('p', { class: 'hint' }, `Do jednoho jídla jdou nejvýš ${MOST_OF_MEAL} fotky. Takhle se každá počítá zvlášť, ty navíc můžeš vynechat.`)
-        : left > 1 && !isApart && h('p', { class: 'hint' }, 'Spočítá se najednou, stejný talíř jen jednou.'),
-      before && canJoin(one, before) && h('p', {}, h('button', { type: 'button', class: 'link', 'data-focus': `join-${some[0].key}`, onclick: async () => { await change([some[0]], { joined: true }); await read(); } }, 'Patří k\u00a0předchozímu jídlu')));
+      isTooMany && !isDivided ? h('p', { class: 'hint' }, `Do jednoho jídla jdou nejvýš ${MOST_OF_MEAL} fotky. Takhle se každá počítá zvlášť, ty navíc můžeš vynechat.`)
+        : left > 1 && !isEach && h('p', { class: 'hint' }, 'Spočítá se najednou, stejný talíř jen jednou.'),
+      before && canJoin(one, before) && h('p', {}, h('button', { type: 'button', class: 'link', 'data-focus': `join-${some[0].key}`, onclick: () => joinTo(before, one) }, 'Patří k\u00a0předchozímu jídlu')));
   };
 
   let drawn = '';
@@ -179,6 +184,8 @@ export async function photos({ session, guard, signal }) {
         return;
       }
       for (let asking; (asking = shown.find((one) => !isKnown(one.moment) && one.photos.some(({ out }) => !out)));) if (!await ask(asking)) return;
+      // Nothing can be changed any more.
+      list.inert = true;
       const { moments, safe } = await sendAll();
       guard(null);
       if (moments.length === 0) return done();
@@ -188,6 +195,7 @@ export async function photos({ session, guard, signal }) {
       else notice(`Zapsáno: ${listed(days.map((date) => `${mealsOf(count(date))} ${onDay(date, now().date)}`))}.`);
       location.replace(dayAddress(days[0]));
     } finally {
+      list.inert = false;
       submit.textContent = 'Zapsat vše';
       submit.removeAttribute('aria-busy');
     }

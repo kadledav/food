@@ -739,6 +739,7 @@ code { font-family: ui-monospace, monospace; font-size: .95em; overflow-wrap: an
 /* A time is never broken; then the buttons go under it. */
 .photo-about, .photo-about * { overflow-wrap: break-word; }
 .photo-actions { display: grid; justify-items: end; margin-inline-start: auto; }
+.one-or-each > p { flex: 1 0 100%; font-weight: 600; }
 .photos > .bar { flex-wrap: wrap; }
 .photos > .bar > * { flex: 1 1 auto; }
 .photos > .bar > .primary { flex-grow: 3; }

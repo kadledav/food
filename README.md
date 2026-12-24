@@ -25,7 +25,7 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
   pod tukem, kolik energie ještě zbývá.
 - **Zápis:** Vyfotit a je zapsáno. Poznámku jde přidat hned u jídla a zápis chvíli vrátit.
   Fotka z galerie nebo jen text jsou pod tlačítkem Jinak. Fotka se zmenší už v telefonu.
-  Víc fotek jednoho jídla (nejvýš 4) je jeden záznam a jeden rozbor.
+  Víc fotek jednoho jídla (nejvýš 4, dohromady do 1,2 MB) je jeden záznam a jeden rozbor.
 - **Znovu:** pod Jinak jsou jídla, která se v tuhle dobu jedí nejčastěji. Jedno
   klepnutí je zapíše bez modelu, porci jde změnit a zápis vrátit. Z jídla
   v deníku jde udělat vlastní jídlo, zkopírovat ho na jiné dny nebo si nechat

@@ -27,6 +27,7 @@
 // already have it, `slow` that it is being sent for too long, `kept` that the
 // phone has stored it, `first` the note of a meal as it left the phone, `turn` grows each time it is kept,
 // `absorbed` the keys of the drafts that it was put together from,
+// `outrun` that it did not get through, so the others go before it,
 // `until` that a deletion starts only then and can be undone till that time. The pictures are ArrayBuffers, which every Safari can
 // store. A draft of the kind `hand` {content} is never sent: its screen makes
 // the entry with its key.
@@ -251,6 +252,9 @@ export async function leftDrafts(kind) {
  * forgets too. Otherwise to {safe}; not `safe` when the phone could not store it.
  */
 async function takePlace(drafts, job) {
+  // This page itself may have sent or dropped one since it was drawn.
+  const areDrafts = () => drafts.every(({ key }) => jobs.get(key)?.state === 'draft');
+  if (!areDrafts()) return null;
   const inPhone = drafts.filter(({ kept }) => kept).map(({ key }) => key);
   // What only this page has nobody else could send.
   if (inPhone.length === 0) return { safe: await keep(job) };
@@ -259,10 +263,11 @@ async function takePlace(drafts, job) {
   try {
     if (!await replaceDrafts(inPhone, stored(job))) {
       const found = await Promise.all(inPhone.map(storedJob));
-      inPhone.forEach((key, index) => { if (found[index]?.state !== 'draft') jobs.delete(key); });
+      inPhone.forEach((key, index) => { if (found[index]?.state !== 'draft' && jobs.get(key)?.state === 'draft') jobs.delete(key); });
       return null;
     }
   } catch {
+    if (!areDrafts()) return null;
     safe = false;
   }
   for (const { key } of drafts) jobs.delete(key);
@@ -290,9 +295,10 @@ export async function sendDrafts(content, drafts) {
   return taken;
 }
 
-/** One that another tab has sent meanwhile stays. */
+/** One that was sent meanwhile, also by another tab, stays. */
 export async function dropDraft(draft) {
   const job = jobs.get(draft.key);
+  if (job && job.state !== 'draft') return;
   // Nothing of it is to be stored any more, also when the page goes away now.
   if (job) job.kept = true;
   forgetLeaving(draft.key);
@@ -465,7 +471,8 @@ async function pass(lane, asked = false) {
   if (lane.busy || paused) return;
   lane.busy = true;
   clearTimeout(lane.timer);
-  const waiting = () => mine('waiting').filter(({ kind }) => lane.kinds.includes(kind));
+  const waiting = () => mine('waiting').filter(({ kind }) => lane.kinds.includes(kind))
+    .sort((a, b) => Boolean(a.outrun) - Boolean(b.outrun));
   const tried = new Set();
   try {
     for (;;) {
@@ -597,7 +604,7 @@ async function deliver(job) {
       tell('change');
       return 'done';
     }
-    const cause = problem.unreachable ? await refusal(job) : problem;
+    const { isReached, cause } = problem.unreachable ? await refusal(job) : { isReached: true, cause: problem };
     if (isReplaced()) return 'done';
     if (cause instanceof LoginNeeded) {
       settle('waiting', null);
@@ -611,6 +618,12 @@ async function deliver(job) {
       return 'done';
     }
     settle('waiting', cause ? cause.message : NO_SIGNAL);
+    if (job.kind === 'meal' && problem.unreachable && isReached) {
+      // The server answers, only this one takes too long: smaller ones may get through meanwhile.
+      job.outrun = true;
+      await storeJob(stored(job)).catch(() => {});
+      return 'done';
+    }
     return problem.unreachable ? 'held' : 'done';
   } finally {
     clearTimeout(slow);
@@ -623,14 +636,16 @@ async function deliver(job) {
 
 /**
  * A refusal that comes before the whole picture was read looks like a lost
- * connection. The session tells what really happened; null: the connection.
+ * connection. The session tells what really happened: whether the server is
+ * reached at all, and the `cause`, null when it was the connection.
  */
 async function refusal({ kind, user: whose }) {
   const state = await session().catch((problem) => (problem instanceof OtherUser ? problem : null));
-  if (!state || state instanceof OtherUser) return state;
-  if (state.state !== 'in' || state.user.id !== whose) return new LoginNeeded('Přihlášení vypršelo.', 401);
-  if (!state.analyses.available && ['meal', 'question', 'table', 'recipe'].includes(kind)) return new ApiError('Rozbor není na serveru zapnutý.', 422);
-  return null;
+  const because = (cause) => ({ isReached: state !== null, cause });
+  if (!state || state instanceof OtherUser) return because(state);
+  if (state.state !== 'in' || state.user.id !== whose) return because(new LoginNeeded('Přihlášení vypršelo.', 401));
+  if (!state.analyses.available && ['meal', 'question', 'table', 'recipe'].includes(kind)) return because(new ApiError('Rozbor není na serveru zapnutý.', 422));
+  return because(null);
 }
 
 addEventListener('online', () => wake(FRESH_MS));
