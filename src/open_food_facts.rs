@@ -14,6 +14,7 @@ use tokio::time::{Instant, timeout};
 
 use crate::barcode::Barcode;
 use crate::config::Products;
+use crate::evident;
 use crate::fetch;
 use crate::nutrition::Unit;
 use crate::product::{Declared, Group, Nutrients, Product};
@@ -288,7 +289,9 @@ fn declared(product: &Value) -> Declared {
     let flags = if is_unclear(set, "alcohol") {
         None
     } else {
-        categories::settled_flags(&tags, value("fat"), value("alcohol"))
+        let (fat, alcohol) = (value("fat"), value("alcohol"));
+        categories::settled_flags(&tags, fat, alcohol)
+            .or_else(|| evident::flags(name.unwrap_or_default(), &tags, fat, alcohol))
     };
     let has_values = set.get("nutrients").is_some_and(Value::is_object);
     let is_per_100 = is(set.get("per"), "100g") || is(set.get("per"), "100ml");
@@ -493,7 +496,11 @@ mod tests {
         let of_alcohol = |tags: Value| {
             let drink = read(|p| {
                 (p["product_quantity_unit"], p["categories_tags"]) = (json!("ml"), tags);
-                p["nutrition"]["aggregated_set"]["nutrients"]["energy-kcal"]["value"] = json!(94);
+                let values = &mut p["nutrition"]["aggregated_set"]["nutrients"];
+                for (name, value) in [("energy-kcal", 70.0), ("proteins", 0.5), ("fat", 0.0)] {
+                    values[name]["value"] = json!(value);
+                }
+                values["saturated-fat"]["value"] = json!(0);
             });
             let said = serde_json::to_string(&drink.doubts_said()).expect("JSON");
             said.contains("alkohol")

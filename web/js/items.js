@@ -2,6 +2,7 @@
 // rewritten by hand.
 
 import { ApiError } from './api.js';
+import { basicFood } from './basic-foods.js';
 import { cancel, fill, h, icon, sheet } from './dom.js';
 import { amount, field, numberOf } from './form.js';
 import { kcal, measure, typed } from './format.js';
@@ -57,7 +58,7 @@ export function valueFields(values, changed = () => {}, doubted = {}) {
   };
 }
 /**
- * One food: {element, read, totals, state}; `item.weight` is what was typed as
+ * One food: {element, read, totals, flags, state}; `flags` null when nobody knows them; `item.weight` is what was typed as
  * its grams in a kept one, `item.unknown` the names of values that nobody knows:
  * these must not become a zero only because nothing was filled in. Without
  * `item.grams` the values are of the whole food, whatever it weighs: no
@@ -79,6 +80,9 @@ function itemRow(item, { changed, remove, open }) {
   /** The added fat of the meal, until it is changed here: then it is food as any other. */
   let isAdded = item.added === true;
   const added = () => (isAdded && size() === item.grams && name.value.trim() === item.name ? { added: true } : {});
+  /** What is known about it, until it becomes something else here. */
+  let known = item.flags ?? (isAdded ? [] : basicFood(item)?.flags) ?? null;
+  const flags = () => (name.value.trim() === item.name ? known : null);
   const inMillilitres = item.unit === 'ml';
 
   const totals = () => {
@@ -93,6 +97,7 @@ function itemRow(item, { changed, remove, open }) {
     base = { grams: base.grams !== null && now > 0 ? now : base.grams, values: fresh };
     food = null;
     isAdded = false;
+    known = null;
     draw();
   }, Object.fromEntries((item.unknown ?? []).map((name) => [name, 'Neví se. Zadej aspoň odhad.'])));
   if (item.weight !== undefined) {
@@ -127,9 +132,10 @@ function itemRow(item, { changed, remove, open }) {
   return {
     element,
     totals,
+    flags,
     name: () => name.value.trim(),
     /** As it is written, to go on with later. */
-    state: () => ({ name: name.value, ...base.values, grams: base.grams, weight: weight.value, food_id: food, ...origin, ...added(), ...(item.better && { better: item.better }) }),
+    state: () => ({ name: name.value, ...base.values, grams: base.grams, weight: weight.value, food_id: food, flags: flags(), ...origin, ...added(), ...(item.better && { better: item.better }) }),
     focus: () => (item.name ? weight : name).focus(),
     /** As the server takes it; throws an ApiError when something is missing. */
     read: () => {
@@ -145,7 +151,7 @@ function itemRow(item, { changed, remove, open }) {
       }
       if (food !== null && title === item.name) return { food_id: food, grams };
       const exact = totals();
-      if (Object.values(exact).every((value) => value >= 0)) return { name: title, grams, ...exact, ...origin, ...added() };
+      if (Object.values(exact).every((value) => value >= 0)) return { name: title, grams, ...exact, ...origin, ...added(), ...(flags() && !isAdded && { flags: flags() }) };
       // Something is not filled in, or makes no sense.
       if (detail.hidden) toggle.click();
       const filled = values.read(title);
@@ -159,7 +165,7 @@ function itemRow(item, { changed, remove, open }) {
  * …values, flags, food_id?, about}]. `added` gets the one that was, `redrawn`
  * is called after each change, `isPartly` says whether there is food that is not in the sum.
  * One with `better` has better values than its own to be offered: `offer(item,
- * settle)` draws that. Returns {element, read, state, names, changed, isAnother,
+ * settle)` draws that. Returns {element, read, state, names, flags, changed, isAnother,
  * choose, complete, put, redraw, parts}, `state` gives `items` for later.
  */
 export function itemsField(items, { offers, added, redrawn = () => {}, isPartly = () => false, offer = null }) {
@@ -171,6 +177,8 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
   let isAnother = false;
   /** Rows of what only got its values. */
   const filledIn = new Set();
+  /** What was in it from the beginning, also when it only got other values. */
+  const first = new Set();
   /** What all of it has, null when something is not filled in. */
   const totals = () => {
     const all = rows.map((row) => row.totals());
@@ -199,6 +207,7 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
     if (place) {
       rows = rows.map((one) => (one === place ? row : one));
       place.element.replaceWith(row.element);
+      if (first.has(place)) first.add(row);
     } else {
       rows.push(row);
       list.append(row.element);
@@ -212,6 +221,7 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
     return row;
   };
   items.forEach((item) => add(item, item.unknown?.length > 0));
+  for (const row of rows) first.add(row);
   list.addEventListener('input', ({ target }) => {
     touched = true;
     if (![...filledIn].some((row) => row.element.contains(target))) isAnother = true;
@@ -221,8 +231,10 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
   const put = (chosen, wasThere = false) => {
     touched = true;
     const row = add(chosen, chosen.blank === true);
-    if (wasThere) filledIn.add(row);
-    else isAnother = true;
+    if (wasThere) {
+      filledIn.add(row);
+      first.add(row);
+    } else isAnother = true;
     row.element.scrollIntoView({ block: 'center' });
     row.focus();
     added(chosen);
@@ -268,6 +280,8 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
     },
     state: () => rows.map((row) => row.state()),
     names: () => rows.map((row) => row.name()),
+    /** Flags of each one, null for unknown ones; `added` only of those that were not there at first. */
+    flags: ({ added: isOnlyAdded = false } = {}) => rows.filter((row) => !isOnlyAdded || !first.has(row)).map((row) => row.flags()),
     changed: () => touched,
     isAnother: () => isAnother,
     choose,

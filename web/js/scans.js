@@ -16,12 +16,15 @@ const PASSING = ['busy', 'unavailable'];
 export const scans = () => [...unsent('scan'), ...answered('scan')].sort((a, b) => a.created - b.created);
 export const scanOf = (key) => scans().find((job) => job.key === key) ?? null;
 
+/** What the server has said about the product so far, null when nothing. */
+const aboutOf = (scan) => scan?.answer?.product ?? scan?.about ?? null;
+
 /**
  * What is known about the product: the answer of the server, or what the phone
  * knows until then (`own`). The values from the package that the server does not
  * have yet come before what it said without them. Null when nobody knows.
  */
-export const answerOf = ({ barcode, state, answer }) => (state === 'answered' && !isRewritten(barcode) ? answer : ownAnswer(barcode, answer?.product) ?? answer);
+export const answerOf = (scan) => (scan.state === 'answered' && !isRewritten(scan.barcode) ? scan.answer : ownAnswer(scan.barcode, aboutOf(scan)) ?? scan.answer);
 
 /** What to call it: the product, or its digits until it is known. */
 export const scanName = (scan) => answerOf(scan)?.product?.name ?? `Kód ${printed(scan.barcode)}`;
@@ -42,8 +45,8 @@ export async function reopen(key) {
   if (job) await startScan({ ...job, waited: true, wish: { amount: job.source.item.grams, flags: job.flags } }, job);
 }
 
-/** Asks about the same code once more, for example after it was saved as an own food. */
-export const lookAgain = (key) => revise(key, { answer: null, offered: null, typed: null });
+/** Asks about the same code once more, for example after it was saved as an own food. What is known `about` the product stays until then. */
+export const lookAgain = (key) => revise(key, { answer: null, offered: null, typed: null, about: aboutOf(scanOf(key)) });
 // What was said about the product before its values were there does not hold.
 queue.addEventListener('sent', ({ detail: { job } }) => {
   if (job.kind === 'food') for (const { key, barcode } of answered('scan')) if (barcode === job.barcode) lookAgain(key);

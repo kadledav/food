@@ -21,13 +21,13 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - Z4 Rozbor běží na serveru na pozadí. Zamčený telefon, výpadek sítě ani restart serveru nesmí jídlo ztratit ani poslat dvakrát.
 - Z5 Nejvýš jedna doplňující otázka, jen když odpověď výrazně změní výsledek. Dá se přeskočit a záznam platí i bez odpovědi.
 - Z6 „Zkusit přesněji“ pošle stejný vstup silnějšímu modelu.
-- Z7 Fotka obalu s tabulkou hodnot: hodnoty se přečtou a výrobek se nabídne k uložení mezi vlastní potraviny. U načteného čárového kódu se po vyfocení tabulky přečtené hodnoty jen jednou zkontrolují a jedním klepnutím se výrobek uloží i zapíše. Hodnoty z obalu jde uložit i bez signálu, odešlou se samy před jídlem, které na nich závisí.
+- Z7 Fotka obalu s tabulkou hodnot: hodnoty se přečtou a výrobek se nabídne k uložení mezi vlastní potraviny. U načteného čárového kódu se po vyfocení tabulky přečtené hodnoty jen jednou zkontrolují a jedním klepnutím se výrobek uloží i zapíše. Tuk je v tabulce největší a telefon hned řekne, co proti jídlu mluví; na smažené, smetanové a podobné se neptá jen u pár druhů, kde je to jasné (džem, med, limonáda, solené brambůrky). Hodnoty z obalu jde uložit i bez signálu, odešlou se samy před jídlem, které na nich závisí.
 - Z8 Každý rozbor je samostatný dotaz s čistým kontextem. Neposílá se jméno, profil ani historie, jen fotka, poznámka, případná délka ruky a to, zda se hodnotí dieta.
 - Z9 Ruka jako měřítko: v profilu nepovinná délka ruky v cm. Je-li zadaná a ruka na fotce, slouží k odhadu velikosti porce.
 - Z10 Ručně: vlastní potraviny (hodnoty na 100 g), naposledy použité, kopie dřívějšího jídla.
 - Z11 Záznam má den, čas a druh jídla. Ten se předvyplní podle hodiny, čas u fotky podle okamžiku odeslání.
 - Z12 Záznam nese vlastní kopii hodnot, pozdější změna potraviny historii nemění.
-- Z13 Základní potraviny: vestavěný seznam běžných potravin s hodnotami z USDA FoodData Central ([zakladni-potraviny.md](zakladni-potraviny.md)). Hledá se v něm bez diakritiky a s jakoukoli koncovkou, i bez signálu. Vlastní potraviny a výrobky jsou první, vlastní potravina stejného názvu má přednost. U jídla je vidět, odkud hodnoty jsou.
+- Z13 Základní potraviny: vestavěný seznam běžných potravin s hodnotami z USDA FoodData Central ([zakladni-potraviny.md](zakladni-potraviny.md)). Hledá se v něm bez diakritiky a s jakoukoli koncovkou, i bez signálu. Vlastní potraviny a výrobky jsou první, vlastní potravina stejného názvu má přednost. U jídla je vidět, odkud hodnoty jsou. Seznam u většiny z nich ví i to, jestli jsou smažené, tučné nebo smetanové, takže se na to nikdo neptá.
 
 ## Dotaz před jídlem (Q)
 

@@ -8,6 +8,7 @@ use super::columns::{ITEM_END, ITEM_START, Json, VALUES, Word, read_item};
 use super::{Food, Store};
 use crate::barcode::Barcode;
 use crate::error::AppError;
+use crate::evident;
 use crate::nutrition::{Flags, Item, Origin, Unit};
 use crate::product::Product;
 
@@ -146,11 +147,17 @@ impl Store {
         if let Some(Json(flags)) = last {
             return Ok(Some((flags, FlagsFrom::Last)));
         }
-        let product = match food {
-            Some(_) => None,
-            None => self.product(code)?,
+        let known = self.product(code)?.map(|known| known.product);
+        let flags = match food {
+            // Another name of the same may say what the own one does not.
+            Some(food) => {
+                evident::flags_of_own(&food.name, &food.per_100, food.unit).filter(|_| {
+                    let name = known.and_then(|product| product.name());
+                    name.is_none_or(|name| !evident::is_open(&name))
+                })
+            }
+            None => known.and_then(|product| product.settled_flags().cloned()),
         };
-        let flags = product.and_then(|known| known.product.settled_flags().cloned());
         Ok(flags.map(|flags| (flags, FlagsFrom::Product)))
     }
 

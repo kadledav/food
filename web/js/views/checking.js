@@ -10,11 +10,12 @@ const ROWS = [
 ];
 /** In the order of the package, so that the eye goes down both at once. */
 export function tableOfValues({ per_100: values, unit, missing }) {
-  const said = (name) => (values[name] == null ? 'nepřečteno' : name === 'kcal' ? kcal(values.kcal) : `${number(values[name])}\u00a0g`);
+  const most = values.fat_high > values.fat ? `, možná až\u00a0${number(values.fat_high)}\u00a0g` : '';
+  const said = (name) => (values[name] == null ? 'nepřečteno' : name === 'kcal' ? kcal(values.kcal) : `${number(values[name])}\u00a0g${name === 'fat' ? most : ''}`);
   const known = ROWS.filter(([, name]) => values[name] != null || missing.includes(name));
   return h('table', { class: 'package-values' },
     h('caption', {}, `Přečteno z\u00a0fotky, ${inHundred(unit)}`),
-    h('tbody', {}, known.map(([label, name, isPart]) => h('tr', { class: isPart && 'within' }, h('th', { scope: 'row' }, label), h('td', {}, said(name))))));
+    h('tbody', {}, known.map(([label, name, isPart]) => h('tr', { class: isPart ? 'within' : name === 'fat' && 'main' }, h('th', { scope: 'row' }, label), h('td', {}, said(name))))));
 }
 
 /** The section with the values and, when the photo does not say it, the name; `href` leads to where they are put right. */

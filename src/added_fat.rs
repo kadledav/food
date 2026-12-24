@@ -26,6 +26,19 @@ pub struct AddedFatView {
     grams: f64,
 }
 
+/// As a page sends it with the rest of an entry: what the user has seen there.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct SeenFat {
+    /// In one whole portion.
+    grams: f64,
+}
+
+impl SeenFat {
+    pub fn checked(self) -> Result<Option<AddedFat>, String> {
+        AddedFat::new(self.grams)
+    }
+}
+
 impl AddedFat {
     /// `None` when there is none.
     pub fn new(grams: f64) -> Result<Option<Self>, String> {

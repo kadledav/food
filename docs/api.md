@@ -552,6 +552,8 @@ and for taking it back when nothing else is in the meal: delete the entry then. 
   item, leave `added` out: it is an item as any other then and `added_fat` is `null`. The same happens when a page that does
   not know the field sends the entry back. An item that is left out is gone. `422` for two such items, and for one when the
   entry has no `added_fat`. Its place is always the last one.
+- Send `added_fat: {grams}` along with that item, as the page got it (`position` may stay): then it is so much in one whole portion,
+  also when another window has changed it or taken it back meanwhile and the user saves over that. Without the item it says nothing.
 - A copy has it too. A new estimate leaves it.
 - For a correction by a sentence it is an ingredient as any other: "snědl jsem půl" halves it, "bylo to nasucho" takes it
   away. When the model makes a range of it, it stays as an ordinary item and `added_fat` is `null`.
@@ -758,13 +760,16 @@ word in `reads` is `422`; without it, it is `dishes`. `dishes` is always `[]`, a
   "label": { "name": "Ovesné sušenky, Mlýnek", "unit": "g",
              "per_100": { "kcal": 452, "protein": 7.5, "carbs": 62, "fat": 18, "fat_high": 18, "fiber": 6,
                           "saturated_fat": 8, "sugars": 24, "salt": 0.6 },
-             "missing": [], "doubts": [] } }
+             "missing": [], "doubts": [], "flags": null, "is_open": false } }
 ```
 
 - `per_100` (in 100 of `unit`, `g` or `ml`), `missing` and `doubts` are as in the `product` of a barcode, made by
   the same checks: energy in kJ is converted, values of a portion are computed for 100, and what cannot be is
   `null` with a doubt. A table of nothing but zeros is true here (water), so there is no `empty`. **`null` is unknown, not zero**: fill in the form with what is known and let the user add
   the rest. Show the sentences of `doubts` by the form. `name` is `null` when it is not on the photo.
+- `flags` are those that the fat and the name make evident, as in the `product` of a barcode, else `null`.
+  `is_open`, here and there: the name hints at flags, so ask even when another name of the same rules them out.
+  Do not save evident flags in the food, only what the user said: they are told anew each time.
 - Save it by `POST /foods` (or `PUT /foods/{id}`) with the `codes`, after the user looked at it.
 - `label` is `null` until then, and of a query about dishes. `failed` with `no_label`: no table that can be read.
 
@@ -852,9 +857,13 @@ without a name: who scans the same can tell from `fetched` or the speed that som
   - `last`: the user, the last time: the flags of the latest entry with nothing but this code in it, where
     the user said them (sent as `flags`; what followed from something else or was guessed by the model
     does not count). Show them as chosen ("jako minule") and let them be changed. An empty list is an answer too.
-  - `product`: nobody, but its categories in Open Food Facts settle them: plain yogurt, milk, water, lemonade, fruit
+  - `product`: nobody, but it is evident. Either from the fat and the words about it: a few harmless
+    kinds (jam, honey, sugar, syrup, lemonade, mineral water, juice, rice cakes, plain sweets, plain bread) with at most
+    0.5 g in 100 have none, unless its name or a category hints at something else; potato crisps with their usual fat
+    (20 to 45 g) are `fried`. Anything else is asked about. An own food without `flags` is told the
+    same way. Values that do not fit together, as the energy of a spirit, tell nothing. Or its categories in Open Food Facts settle them: plain yogurt, milk, water, lemonade, fruit
     juice, fresh fruit and common fresh vegetables, plain rice and flour have none (`[]`), beer and wine have
-    `alcohol`, cream `cream`. Never crisps: they are fried, but maybe spicy too, so it stays `null`. Only when every
+    `alcohol`, cream `cream`. Only when every
     category is one that is known to belong to such food, the fat is what it usually has, nothing is missing and there
     is no doubt (besides `prepared`); anything else stays `null`. Declared alcohol counts more than the category:
     above 1.2 % `alcohol` is added, from 0.5 to 1.2 %, unclear, or under that in a beer, they stay `null`. Do not ask
@@ -873,7 +882,7 @@ without a name: who scans the same can tell from `fetched` or the speed that som
 | `kj_as_kcal` | the energy was given in kJ as if it were kcal, it is converted: the kJ of the label prove it, or it cannot be otherwise |
 | `unclear_energy` | the energy is in kJ, or some fat is missing, and nobody can tell which: `kcal` is `null` now, and `fat` too when it was given as 0 |
 | `two_energies` | the kJ and the kcal on the label are not the same energy; the higher one counts and is in `kcal` |
-| `more_energy` | more energy than the nutrients have; `fat_high` is the fat that would explain it. Not for alcoholic drinks, by their category in Open Food Facts, unless no such drink has so much alcohol. The sentence mentions alcohol only for something in `ml` whose category is not known |
+| `more_energy` | more energy than the nutrients have; `fat_high` is the fat that would explain it. Not for alcoholic drinks, by their category in Open Food Facts, unless no such drink has so much alcohol. The sentence mentions alcohol only for something in `ml` whose category is not known, with at most 1 g of protein and 0.5 g of fat: a yogurt drink is none |
 | `energy` | less energy than the nutrients have (also right with sweeteners) |
 | `saturated_fat` | more saturated fat than fat: the fat is wrong, it is `null` now |
 | `parts` | more sugars than carbohydrates |

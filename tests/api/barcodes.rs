@@ -612,6 +612,74 @@ async fn flags_that_the_categories_settle_are_not_asked_for() {
 }
 
 #[tokio::test]
+async fn nobody_is_asked_about_what_the_fat_and_the_name_make_clear() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let known = async |code: &str| {
+        let found = scan(&admin, code).await;
+        let product = &found["product"];
+        json!([
+            product["flags"],
+            product["flags_from"],
+            found["verdict"]["causes"]
+        ])
+    };
+    let set = |code: &str, name: &str, values: [f64; 4]| {
+        let product = product(name, (30.0, "g"), values);
+        world.products.set(code, Say::Product(product));
+    };
+    set(YOGURT, "Meruňkový džem", [240.0, 0.5, 58.0, 0.1]);
+    assert_eq!(known(YOGURT).await, json!([[], "product", []]));
+    set(COLA, "Solené brambůrky", [536.0, 6.0, 52.0, 33.0]);
+    assert_eq!(known(COLA).await, json!([["fried"], "product", ["flags"]]));
+    // Nothing fried, but it bites.
+    set("96385074", "Chilli omáčka", [120.0, 1.0, 28.0, 0.1]);
+    let unknown = json!([null, null, ["unknown_flags"]]);
+    assert_eq!(known("96385074").await, unknown);
+
+    // From a package, without a word about them.
+    let own = |name: &str, fat: f64, code: &str| {
+        let mut own = food(name, fat, &[code]);
+        own["flags"] = Value::Null;
+        own["per_100"]["carbs"] = json!(12);
+        own
+    };
+    // Energy that nothing explains may be alcohol, whatever it is called.
+    let mut spirit = own("Bylinná z hor", 0.0, "8590000000039");
+    spirit["per_100"] = json!({ "kcal": 220, "protein": 0, "carbs": 0, "fat": 0 });
+    spirit["unit"] = json!("ml");
+    for (food, code, flags) in [
+        (
+            own("Rýžové chlebíčky", 0.4, "8590000000084"),
+            "8590000000084",
+            json!([[], "product", []]),
+        ),
+        (
+            own("Tvarohový dezert", 4.0, "8590000000022"),
+            "8590000000022",
+            unknown.clone(),
+        ),
+        (spirit, "8590000000039", unknown.clone()),
+    ] {
+        admin.post("/api/foods", food).await.ok();
+        assert_eq!(known(code).await, flags, "{code}");
+    }
+    let entry = eat(&admin, "evident-1", "8590000000084", 20.0).await.ok();
+    assert_eq!(entry["flags"], json!([]));
+
+    // The product of the same code is known by a name that says more.
+    let code = "8590000000114";
+    let chilli = product("Čili džem", (30.0, "g"), [240.0, 0.5, 58.0, 0.1]);
+    world.products.set(code, Say::Product(chilli));
+    assert_eq!(known(code).await, unknown);
+    assert_eq!(scan(&admin, code).await["product"]["is_open"], true);
+    let mut jam = own("Džem", 0.1, code);
+    jam["per_100"]["kcal"] = json!(66);
+    admin.post("/api/foods", jam).await.ok();
+    assert_eq!(known(code).await, unknown);
+}
+
+#[tokio::test]
 async fn a_drink_with_declared_alcohol_is_not_fine() {
     let (world, admin) = World::new().await;
     admin.start_diet().await;

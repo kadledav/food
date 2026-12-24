@@ -100,6 +100,27 @@ const inLarge = ({ level }, word, reason) => h('div', { class: `advice ${level}`
 
 /** The answer to "Můžu tohle?", readable at arm's length. */
 export const advice = ({ verdict }) => inLarge(verdict, ADVICE[verdict.level], reasonOf(verdict));
+const fatIn = ({ fat, fat_high: high }, limit) => `${high > fat ? 'až\u00a0' : ''}${grams(high, limit)} tuku`;
+/**
+ * What the phone says by itself before the server can judge it, by `atOnce` of
+ * fitting.js: about the fat and the known `flags`, null when nobody knows them.
+ */
+export function adviceAtOnce({ level, isOver, left, all }, eaten, limits, flags) {
+  if (level === 'ok' && !flags?.length) return askingAdvice();
+  const reasons = [
+    isOver ? `Je v\u00a0tom ${fatIn(eaten, left)}, ${left > 0 ? `vejde se nejvýš ${gramsLeft(left)}` : 'už se nevejde nic'}.`
+      : level !== 'ok' && `${all ? 'S\u00a0tím, co už bylo, je to' : 'Je v\u00a0tom'} ${fatIn(all ?? eaten, limits.meal)} z\u00a0${grams(limits.meal)} na jídlo.`,
+    flags?.length > 0 && `Pozor: ${flagNames(flags).join(', ')}.`,
+  ];
+  const worst = level === 'ok' ? 'careful' : level;
+  return inLarge({ level: worst }, ADVICE[worst], reasons.filter(Boolean).join(' '));
+}
+/** The same for the button: why not, in a few words, null when nothing speaks against it. */
+export function againstAtOnce({ level, isOver, left, all }, eaten, limits, flags) {
+  if (isOver) return fatIn(eaten, left);
+  if (level !== 'ok') return `${all ? 'celkem ' : ''}${fatIn(all ?? eaten, limits.meal)}`;
+  return flags?.length > 0 ? flagNames(flags).join(', ') : null;
+}
 /** The same place once the dish was eaten. */
 export const eatenAdvice = (dish, limits) => inLarge(own(dish.verdict), diaryWord(dish),
   [reasonOf(own(dish.verdict)), dish.verdict.alone && overBefore(dish.verdict, limits)].filter(Boolean).join(' '));

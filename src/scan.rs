@@ -8,6 +8,7 @@ use crate::allowance::{EnergyView, Left};
 use crate::barcode::Barcode;
 use crate::diet::Verdict;
 use crate::error::AppError;
+use crate::evident;
 use crate::lookup::{Found, Miss};
 use crate::nutrition::{Flags, Item, MAX_GRAMS, Origin, Unit, tenths};
 use crate::overview::{Judge, PresentFat};
@@ -65,6 +66,8 @@ struct ProductView {
     flags: Option<Flags>,
     /// `None` when they are unknown.
     flags_from: Option<WhoseFlags>,
+    /// Does its name hint at flags, so that no other name can rule them out?
+    is_open: bool,
     doubts: Vec<DoubtSaid>,
     credit: Option<Credit>,
 }
@@ -162,6 +165,7 @@ impl ProductView {
         let values = food.per_100;
         Self {
             source: Origin::OwnFood,
+            is_open: evident::is_open(&food.name),
             name: food.name.clone(),
             brand: None,
             quantity: None,
@@ -193,6 +197,7 @@ impl ProductView {
         Self {
             source: Origin::OpenFoodFacts,
             food: None,
+            is_open: (product.name()).is_some_and(|name| evident::is_open(&name)),
             name: product.title(code),
             unit: product.unit,
             per_100: product.per_100,

@@ -17,6 +17,7 @@ mod dice;
 mod diet;
 mod error;
 mod estimate;
+mod evident;
 mod export;
 mod fetch;
 mod google;

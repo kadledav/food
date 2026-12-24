@@ -64,6 +64,48 @@ await test('entry editor: changed elsewhere, typed stays, second save wins', asy
   assert.equal(x.time, '12:20');
 });
 
+const withFat = async (grams) => {
+  const e = await mk();
+  return api('POST', `/entries/${e.id}/added-fat`, { revision: e.revision, grams });
+};
+const editorOf = async ({ id }) => {
+  // The page must not know the entry as it was before.
+  await fresh();
+  await page.goto(network.url + `/#/zaznam/${day()}/${id}/upravit`);
+  await settled();
+};
+
+await test('entry editor: added fat changed or taken back in another window, the second save means what is here', async () => {
+  for (const elsewhere of [10, null]) {
+    const e = await withFat(5);
+    await editorOf(e);
+    await page.getByLabel('Název jídla').fill('Moje');
+    await api('POST', `/entries/${e.id}/added-fat`, { revision: e.revision, grams: elsewhere });
+    await saveBtn().click();
+    await err(/změnilo jinde/);
+    await saveBtn().click();
+    await page.waitForURL(new RegExp(`${e.id}$`));
+    const { title, added_fat: fat } = await api('GET', '/entries/' + e.id);
+    assert.deepEqual([title, fat?.grams], ['Moje', 5], `it was ${elsewhere}`);
+  }
+});
+
+await test('entry editor: an item added behind the added fat, the answer lost: nobody else changed it', async () => {
+  const e = await withFat(5);
+  await editorOf(e);
+  await button('Přidat položku').click();
+  await page.locator('#add-search').fill('jablko');
+  await page.locator('.offer').first().click();
+  network.rule('PUT', ENTRY, 'lose', 9);
+  await saveBtn().click();
+  await err(/neodpovídá/);
+  network.clear();
+  await saveBtn().click();
+  await page.waitForURL(new RegExp(`${e.id}$`));
+  const { items, revision } = await api('GET', '/entries/' + e.id);
+  assert.deepEqual([items.length, items.at(-1).added, revision], [4, true, e.revision + 1]);
+});
+
 await test('entry editor: after a lost answer a small correction by hand is not taken for saved, another amount is', async () => {
   const food = await api('POST', '/foods', { name: 'Smetana', flags: [], per_100: { kcal: 130, protein: 3, carbs: 4, fat: 12 } });
   const milk = await api('POST', '/foods', { name: 'Mléko', flags: [], per_100: { kcal: 60, protein: 3.4, carbs: 4.8, fat: 3.3 } });

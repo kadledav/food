@@ -89,6 +89,72 @@ await test('a basic food is written with its values and says where they are from
   assert.doesNotMatch(await text(), /USDA/);
 });
 
+const flagButton = (name) => page.locator(`[data-focus="flag-${name}"]`);
+const isPressed = (name) => flagButton(name).getAttribute('aria-pressed');
+const addBasic = async (typed, name) => {
+  if (!await search.isVisible()) await button('Přidat položku').click();
+  await search.fill(typed);
+  await offer(name).click();
+};
+
+await test('plain foods are known not to be fried: nothing is asked and nothing is unknown', async () => {
+  await byHand();
+  await addBasic('rýže', 'Rýže vařená');
+  await addBasic('jablko', 'Jablko');
+  await until(async () => assert.equal(await isPressed('none'), 'true'));
+  await save();
+  const [entry] = await written(1);
+  assert.deepEqual([entry.flags, entry.verdict.causes], [[], []]);
+  await go(`/zaznam/${day()}/${entry.id}`);
+  await reads(/V pohodě/);
+  assert.doesNotMatch(await text(), /Neví se, jestli/);
+
+  // Nobody knows what is typed by hand, so the whole is not known any more.
+  await link('Upravit').first().click();
+  await button('Přidat položku').click();
+  await search.fill('něco od babičky');
+  await button('Nová položka').click();
+  await page.getByLabel('Energie (kcal)').last().fill('50');
+  await page.getByLabel('Tuky (g)').last().fill('1');
+  await until(async () => assert.equal(await isPressed('none'), 'false'));
+  await save();
+  await until(async () => assert.equal((await entries())[0].flags, null));
+});
+
+await test('fried ones are known to be fried, and what depends on the pan is asked about', async () => {
+  await byHand();
+  await addBasic('hranolky', 'Hranolky smažené');
+  await addBasic('jablko', 'Jablko');
+  await until(async () => assert.equal(await isPressed('fried'), 'true'));
+  await save();
+  assert.deepEqual((await written(1))[0].flags, ['fried']);
+  await byHand();
+  await addBasic('vejce sázené', 'Vejce sázené');
+  await addBasic('rohlík', 'Rohlík');
+  assert.equal(await isPressed('none'), 'false');
+  await save();
+  const eggs = (await written(2)).find(({ title }) => title === 'Vejce sázené');
+  assert.equal(eggs.flags, null);
+  assert.ok(eggs.verdict.causes.includes('unknown_flags'));
+});
+
+await test('what the person says about them counts more, and a basic food rewritten by hand is not known', async () => {
+  await byHand();
+  await addBasic('brambory vařené', 'Brambory vařené');
+  await flagButton('fried').click();
+  await addBasic('jablko', 'Jablko');
+  await save();
+  assert.deepEqual((await written(1))[0].flags, ['fried']);
+  await byHand();
+  await addBasic('brambory vařené', 'Brambory vařené');
+  await button('Hodnoty').click();
+  await page.getByLabel('Tuky (g)').fill('9');
+  await until(async () => assert.equal(await isPressed('none'), 'false'));
+  await save();
+  const all = await written(2);
+  assert.ok(all.some(({ flags }) => flags === null));
+});
+
 await test('own foods come first and win over a basic one of the same name', async () => {
   await api('POST', '/foods', { name: 'Rohlík', per_100: { kcal: 300, protein: 9, carbs: 55, fat: 4, fiber: 3 }, codes: [], flags: null });
   await api('POST', '/foods', { name: 'Domácí tvaroh', per_100: { kcal: 120, protein: 14, carbs: 4, fat: 5, fiber: 0 }, codes: [], flags: null });

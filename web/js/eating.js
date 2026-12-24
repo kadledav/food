@@ -73,6 +73,9 @@ export async function eatAgain({ key, source, factor, food = null, flags, moment
   return factor === null || isSame(factor, entry.portion) ? entry : resize(entry, factor, sending);
 }
 
+/** The server keeps the added fat behind the others. */
+const fatLast = (items) => [...items.filter(({ added }) => !added), ...items.filter(({ added }) => added)];
+
 /** Is it only more or less of one that was there `before`, with nothing else changed? */
 const isAmount = (item, before) => before.some((old) => {
   if (!old.source || old.name !== item.name || old.code !== item.code || old.grams === item.grams) return false;
@@ -89,7 +92,7 @@ const isAmount = (item, before) => before.some((old) => {
  */
 export const asStored = ({ items, ...content }, before = []) => ({
   ...Object.fromEntries(Object.entries(content).filter(([, value]) => value !== null && value !== undefined)),
-  items: items.map(({ source, code, ...item }) => {
+  items: fatLast(items).map(({ source, code, flags, ...item }) => {
     if (item.food_id) return { name: ownFoods().find(({ id }) => id === item.food_id)?.name ?? '', grams: item.grams };
     return isAmount({ ...item, code }, before) ? { name: item.name, grams: item.grams } : item;
   }),

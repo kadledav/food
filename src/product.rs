@@ -142,6 +142,9 @@ const KJ_IN_KCAL: f64 = 4.184;
 /// Kcal in a gram.
 const FAT_KCAL: f64 = 9.0;
 const ALCOHOL_KCAL: f64 = 7.0;
+/// Drinks with alcohol have hardly any protein, beer the most, and no fat.
+const PROTEIN_WITH_ALCOHOL: f64 = 1.0;
+const FAT_WITH_ALCOHOL: f64 = 0.5;
 /// From erythritol to the others.
 const POLYOLS_KCAL: (f64, f64) = (0.0, 2.4);
 /// Pure fat has 900 kcal.
@@ -642,7 +645,13 @@ impl Product {
     }
 
     pub fn doubts_said(&self) -> Vec<DoubtSaid> {
-        let may_be_alcoholic = self.unit == Unit::Ml && !self.is_category_known;
+        // What a yogurt drink has, no drink with alcohol does. A cream liqueur
+        // is not told from it, but there the fat matters anyway.
+        let has_at_most = |value: Option<f64>, most: f64| value.is_some_and(|had| had <= most);
+        let may_be_alcoholic = self.unit == Unit::Ml
+            && !self.is_category_known
+            && has_at_most(self.per_100.protein, PROTEIN_WITH_ALCOHOL)
+            && has_at_most(self.per_100.fat, FAT_WITH_ALCOHOL);
         let doubts = self.doubts.iter().map(|doubt| DoubtSaid {
             code: *doubt,
             message: match doubt {
@@ -811,13 +820,15 @@ mod tests {
 
     #[test]
     fn alcohol_is_mentioned_only_for_an_unknown_drink() {
-        let message = |unit: Unit, is_category_known: bool| {
+        let of = |unit: Unit, is_category_known: bool, protein: f64, fat: f64| {
             let product = with(|product| {
-                product.per_100.kcal = Some(160.0);
+                product.per_100.kcal = Some(70.0);
+                (product.per_100.protein, product.per_100.fat) = (Some(protein), Some(fat));
                 (product.unit, product.is_category_known) = (unit, is_category_known);
             });
             product.doubts_said()[0].message
         };
+        let message = |unit, is_category_known| of(unit, is_category_known, 0.5, 0.0);
         let (short, long) = (message(Unit::G, false), message(Unit::Ml, false));
         assert!(short.ends_with("tuku může být víc.") && !short.contains("alkohol"));
         assert!(long.starts_with(short) && long.contains("alkohol"));
@@ -825,6 +836,9 @@ mod tests {
             [message(Unit::G, true), message(Unit::Ml, true)],
             [short; 2]
         );
+        // A yogurt drink is none.
+        assert_eq!(of(Unit::Ml, false, 3.1, 0.0), short);
+        assert_eq!(of(Unit::Ml, false, 0.5, 1.5), short);
     }
 
     #[test]

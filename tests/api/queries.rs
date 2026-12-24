@@ -113,7 +113,8 @@ async fn a_label_is_only_read() {
                           "fiber": null, "saturated_fat": null, "sugars": 4.8, "salt": 0.1 });
     assert_eq!(
         query["label"],
-        json!({ "name": "Mléko", "unit": "ml", "per_100": per_100, "missing": [], "doubts": [] })
+        json!({ "name": "Mléko", "unit": "ml", "per_100": per_100, "missing": [], "doubts": [],
+                "flags": null, "is_open": false })
     );
     let session = admin.get("/api/session").await.ok();
     assert_eq!(session["analyses"]["spent"], 1);
@@ -139,7 +140,8 @@ async fn a_label_is_only_read() {
     let label = &query["label"];
     assert_eq!(label["doubts"][0]["code"], "more_energy");
     let message = label["doubts"][0]["message"].as_str().expect("a text");
-    assert!(message.contains("alkohol"), "{message}");
+    // It is milk, not a drink with alcohol.
+    assert!(!message.contains("alkohol"), "{message}");
     assert!(label["per_100"]["fat_high"].as_f64() > Some(1.0), "{label}");
     world.fake.set(Reply::Json(json!({ "label": null })));
     let query = again(&query).await;

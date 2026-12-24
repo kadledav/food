@@ -557,6 +557,8 @@ h2 + .unsent-weight { padding-top: 0; border-top: 0; }
 .package-values :is(th, td) { padding: .28rem 0; border-top: 1px solid var(--line); }
 .package-values th { text-align: start; font-weight: 400; overflow-wrap: anywhere; }
 .package-values td { text-align: end; font-weight: 650; font-variant-numeric: tabular-nums; }
+/* It decides, so the eye has to find it first. */
+.package-values .main :is(th, td) { font-family: var(--round); font-size: 1.35rem; font-weight: 700; padding-block: .45rem; }
 .package-values .within th { padding-inline-start: .9rem; color: var(--muted); }
 /* Writing it and going back to the photo are as easy to hit as each other. */
 .product-bar > .other, .product-bar > .primary { flex: 1 1 7rem; max-width: 24rem; min-height: 3.2rem; font-family: var(--round); font-size: 1.05rem; padding-inline: .6rem; }
