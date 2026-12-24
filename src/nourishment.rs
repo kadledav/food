@@ -20,15 +20,15 @@ use crate::suggestions::{Candidate, candidates};
 use crate::summary::says_too_little;
 use crate::week::{is_low_now, was_low};
 
-/// Tea or an apple slice is no meal, in kcal. An estimate, no rule from
-/// anywhere.
-const TRIFLE_KCAL: f64 = 50.0;
 /// Dinner and late snacks before this hour belong to the evening before.
 const MORNING: i8 = 4;
 /// A night longer than this, in hours, is counted. An observational study
 /// (MICOL, 1998, <https://doi.org/10.1002/hep.510270605>) saw gallstones more
 /// often with it, which proves no cause: it is a number, not a warning.
 const LONG_NIGHT: f64 = 12.0;
+/// A longer time between two meals of a day, in hours, may be the sleep of who
+/// works at night, or a lunch that nobody wrote down.
+const LONG_PAUSE: f64 = 8.0;
 const SOURCES: usize = 5;
 /// An idea is worth it only with the fiber clearly under the target.
 const LITTLE: f64 = 0.8;
@@ -159,8 +159,8 @@ impl Eating {
     }
 
     /// From the last meal of the day before in hours. `None` unless both the
-    /// dinner and the breakfast are written: what is between others may only
-    /// be a meal that nobody wrote down.
+    /// dinner and the breakfast are written: before a morning snack there may
+    /// only be a breakfast that nobody wrote down.
     fn night_before(&self, date: Date) -> Option<f64> {
         let last = self.meals(date.yesterday().ok()?).last()?;
         let first = self.breakfast(date)?;
@@ -195,7 +195,7 @@ fn is_evening(meal: Meal) -> bool {
 }
 
 fn is_breakfast(meal: &Eaten) -> bool {
-    matches!(meal.when.meal(), Meal::Breakfast | Meal::LATE_BREAKFAST)
+    meal.when.meal() == Meal::Breakfast
 }
 
 /// A late snack after midnight ends the day before.
@@ -308,7 +308,8 @@ pub fn numbers(
     let eating = Eating::new(
         meals
             .into_iter()
-            .filter(|meal| meal.values.kcal > TRIFLE_KCAL),
+            // Water and black coffee are written too.
+            .filter(|meal| meal.values.kcal > 0.0),
     );
     let has_breakfast = |date: &&Date| eating.meals(**date).iter().any(is_breakfast);
     let follows = |date: &&Date| date.yesterday().is_ok_and(|before| dates.contains(&before));
@@ -344,10 +345,14 @@ pub fn numbers(
             days: dates.iter().filter(has_breakfast).count(),
         },
         night: night(nights.collect()),
-        pause: pauses.reduce(longer).filter(|_| enough).map(|pause| Pause {
-            hours: tenths(pause.hours),
-            ..pause
-        }),
+        // Another one would not be the longest.
+        pause: pauses
+            .reduce(longer)
+            .filter(|pause| enough && pause.hours <= LONG_PAUSE)
+            .map(|pause| Pause {
+                hours: tenths(pause.hours),
+                ..pause
+            }),
     })
 }
 
@@ -470,10 +475,16 @@ mod tests {
         let night = |meals: &[_]| eating(meals).night_before(date(2));
         let dinner = (1, "19:00", Dinner);
         assert_eq!(night(&[dinner, (2, "07:30", Breakfast)]), Some(12.5));
-        assert_eq!(night(&[dinner, (2, "10:00", MorningSnack)]), Some(15.0));
+        // The breakfast may only be forgotten.
+        assert_eq!(night(&[dinner, (2, "10:00", MorningSnack)]), None);
+        let snack = (2, "06:00", MorningSnack);
+        assert_eq!(night(&[dinner, snack, (2, "07:30", Breakfast)]), None);
         // After midnight it is still the same evening.
         let late = (2, "00:30", LateSnack);
         assert_eq!(night(&[dinner, late, (2, "08:00", Breakfast)]), Some(7.5));
+        let latest = (2, "03:59", LateSnack);
+        let after = night(&[dinner, latest, (2, "07:59", Breakfast)]);
+        assert_eq!(after, Some(4.0));
         // Nobody knows whether the dinner or the breakfast was left out.
         let breakfast = (2, "07:00", Breakfast);
         assert_eq!(night(&[(1, "12:00", Lunch), breakfast]), None);

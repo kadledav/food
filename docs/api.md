@@ -964,16 +964,18 @@ averages as incomplete.
   it really is zero. When it is not 0 the average is only the least there was: say "aspoň 19 g" and
   why. What was written by hand without fiber looks the same as an estimate of zero and is not in this number.
 - `sources`: at most 5 titles with the most fiber, `entry` is the one with the most of it.
-- Meals here are entries over 50 kcal, so tea neither is a breakfast nor ends a night. `breakfast.days`: complete
-  days with a breakfast or a late one (`morning_snack`) written. Say "zapsaná": the others may only not be written.
+- Meals here are all entries with some energy, so a glass of water neither is a breakfast nor ends a night.
+  `breakfast.days`: complete days with an entry of the kind `breakfast`; a morning snack is none, the breakfast
+  may be forgotten. Say "zapsaná": the others may only not be written.
 - `night`: hours from a dinner or a late snack to the first meal of the next day, only when that is a
-  breakfast (or a late one) and both days are complete. So neither a day without entries nor a
+  `breakfast` and both days are complete; any other night is not counted at all. So neither a day without entries nor a
   dinner or a breakfast that nobody wrote down makes a long night. A late snack until 4:00 belongs to
   the evening before. `usual_hours` is the median of the `counted` nights, so that one journey over
   time zones or the change of time does not move it; `null` with fewer than 3 nights. `over_12`: how
   many were longer than 12 hours. It is a number, never a warning, and a long night is no success.
 - `pause`: the longest time between two meals of one day, only of days with all three main meals. `null` when there
-  is none. All these times are what is written: say "podle časů v zápisu".
+  is none, or when it is over 8 hours: that is rather the sleep of who works at night, or something not written.
+  All these times are what is written: say "podle časů v zápisu".
 - `too_little`: a notice about too little food holds now (`low_days` of the last 7 days, `too_little` of the
   last finished week) or held on a day of the period. Say nothing about the night then; `idea` is `null`.
 - `idea`: at most one, `null` when there is none. Only when fiber is under 80 % of the target on average, and

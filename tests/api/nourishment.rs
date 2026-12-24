@@ -35,11 +35,16 @@ fn food(title: &'static str, kcal: f64, fat: f64, fiber: f64) -> Food {
 }
 
 async fn eat(user: &User, day: Date, time: &str, food: &Food) -> Value {
+    eat_as(user, day, time, None, food).await
+}
+
+/// Without a kind of meal it is the usual one of that time.
+async fn eat_as(user: &User, day: Date, time: &str, meal: Option<&str>, food: &Food) -> Value {
     let item = json!({ "name": food.title, "grams": 400, "kcal": food.kcal, "protein": 20,
                        "carbs": 60, "fat": food.fat, "fiber": food.fiber });
     let entry = json!({
         "key": format!("{day}-{}", time.replace(':', "-")), "date": day, "time": time,
-        "title": food.title, "flags": food.flags, "items": [item],
+        "title": food.title, "flags": food.flags, "items": [item], "meal": meal,
     });
     user.post("/api/entries", entry).await.ok()
 }
@@ -87,8 +92,8 @@ async fn only_whole_days_count_and_a_gap_is_no_hunger() {
     whole_day(&admin, day(4)).await;
     eat(&admin, day(5), "08:00", &food("Rohlík", 700.0, 3.0, 2.0)).await;
     eat(&admin, day(5), "19:30", &food("Ryba", 800.0, 9.0, 3.0)).await;
-    eat(&admin, day(5), "22:00", &food("Čaj", 5.0, 0.0, 0.0)).await;
-    eat(&admin, day(6), "06:00", &food("Čaj", 5.0, 0.0, 0.0)).await;
+    eat(&admin, day(5), "22:00", &food("Čaj", 0.0, 0.0, 0.0)).await;
+    eat(&admin, day(6), "06:00", &food("Čaj", 0.0, 0.0, 0.0)).await;
     whole_day(&admin, day(6)).await;
     let shown = week(&admin).await;
     assert_eq!(
@@ -105,7 +110,7 @@ async fn only_whole_days_count_and_a_gap_is_no_hunger() {
     assert_eq!(fiber["sources"][0]["count"], 4);
     assert_eq!(fiber["sources"].as_array().map(Vec::len), Some(3));
     assert_eq!(shown["breakfast"], json!({ "days": 5 }));
-    // Monday, Friday and Saturday to the next day, tea on both sides of one.
+    // Monday, Friday and Saturday to the next day, plain tea on both sides of one.
     assert_eq!(
         shown["night"],
         json!({ "usual_hours": 12.5, "counted": 3, "over_12": 2 })
@@ -130,6 +135,77 @@ async fn only_whole_days_count_and_a_gap_is_no_hunger() {
     assert_eq!(balance["days"], shown["days"]);
     let long = "/api/nourishment?from=2025-01-01&to=2026-03-08";
     assert_eq!(admin.get(long).await.status, 422);
+}
+
+#[tokio::test]
+async fn a_forgotten_breakfast_is_no_long_night() {
+    let (_world, admin) = World::new().await;
+    for n in 0..7 {
+        eat(&admin, day(n), "10:00", &food("Jablko", 90.0, 0.5, 4.0)).await;
+        eat(
+            &admin,
+            day(n),
+            "12:30",
+            &food("Těstoviny", 800.0, 14.0, 4.0),
+        )
+        .await;
+        eat(&admin, day(n), "19:00", &food("Ryba", 700.0, 9.0, 3.0)).await;
+    }
+    let shown = week(&admin).await;
+    assert_eq!(shown["days"], 7);
+    assert_eq!(shown["breakfast"], json!({ "days": 0 }));
+    assert_eq!(shown["night"], Value::Null);
+    // Three written ones are three nights, nothing is said of the others.
+    for n in 1..4 {
+        eat(&admin, day(n), "07:00", &food("Rohlík", 300.0, 3.0, 2.0)).await;
+    }
+    let shown = week(&admin).await;
+    assert_eq!(shown["breakfast"], json!({ "days": 3 }));
+    assert_eq!(
+        shown["night"],
+        json!({ "usual_hours": 12.0, "counted": 3, "over_12": 0 })
+    );
+}
+
+#[tokio::test]
+async fn small_things_that_are_written_count() {
+    let (_world, admin) = World::new().await;
+    for n in 0..4 {
+        eat(&admin, day(n), "07:00", &food("Káva", 45.0, 1.0, 0.0)).await;
+        eat(
+            &admin,
+            day(n),
+            "12:00",
+            &food("Těstoviny", 800.0, 14.0, 4.0),
+        )
+        .await;
+        eat(&admin, day(n), "18:00", &food("Ryba", 700.0, 9.0, 3.0)).await;
+        eat(&admin, day(n), "22:00", &food("Jablko", 50.0, 0.0, 2.0)).await;
+    }
+    let shown = week(&admin).await;
+    assert_eq!(shown["breakfast"], json!({ "days": 4 }));
+    assert_eq!(
+        shown["night"],
+        json!({ "usual_hours": 9.0, "counted": 3, "over_12": 0 })
+    );
+}
+
+#[tokio::test]
+async fn the_sleep_of_a_day_is_no_pause() {
+    let (_world, admin) = World::new().await;
+    for n in 0..4 {
+        for (time, meal) in [
+            ("06:30", "dinner"),
+            ("16:00", "breakfast"),
+            ("23:00", "lunch"),
+        ] {
+            let food = food("Těstoviny", 600.0, 9.0, 4.0);
+            eat_as(&admin, day(n), time, Some(meal), &food).await;
+        }
+    }
+    let shown = week(&admin).await;
+    assert_eq!(shown["days"], 4);
+    assert_eq!(shown["pause"], Value::Null);
 }
 
 #[tokio::test]
