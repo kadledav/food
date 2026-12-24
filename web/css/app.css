@@ -643,6 +643,20 @@ summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem);
 .accounts > li { display: grid; gap: .7rem; padding: 1rem 1.1rem; border-radius: 1.25rem; background: var(--panel); overflow-wrap: anywhere; }
 .accounts small { display: block; color: var(--muted); }
 
+/* ── the second step of logging in ────────────────────────────────────── */
+
+.second-step .panel { padding: min(1.1rem, 5vw); border-radius: 1.25rem; background: var(--panel); }
+.second-step .button.primary { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.second-step details { border-top: 1px solid var(--line); }
+.second-step details > * + * { margin-bottom: .8rem; }
+.second-step h2:focus { outline: none; }
+/* One hold of a finger selects it whole. */
+.second-step .secret { display: block; margin: 0; padding: .7rem .8rem; border-radius: .8rem; background: var(--page); font-family: ui-monospace, monospace; font-size: .95em; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.second-step .recovery { font-size: min(1.05rem, 6.2vw); line-height: 1.7; white-space: pre-wrap; }
+.digits { font-family: ui-monospace, monospace; font-size: max(16px, 1.5rem); letter-spacing: .25em; }
+.code-step { display: grid; gap: 1rem; }
+.code-step:empty { display: none; }
+
 /* ── a sheet ──────────────────────────────────────────────────────────── */
 
 /* The dialog itself fills what the keyboard leaves visible. */

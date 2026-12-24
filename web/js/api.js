@@ -87,14 +87,24 @@ async function call(method, path, body, { patience = PATIENCE_MS, cancel = null,
   if (response.ok) return data;
   if (data?.code === 'other_user') throw new OtherUser(data.message, response.status);
   const message = data?.message ?? `Server požadavek odmítl (${response.status}).`;
-  throw new (ERRORS[response.status] ?? ApiError)(message, response.status, data?.code ?? null, data?.stored ?? data?.item ?? null);
+  throw new (ERRORS[response.status] ?? ApiError)(message, response.status, data?.code ?? null, data?.stored ?? data?.item ?? data?.now ?? null);
 }
 
 export const session = () => call('GET', '/session', undefined, { anybody: true });
 export const setUp = (code, name, password) => call('POST', '/setup', { code, name, password }, { anybody: true });
-export const logIn = (name, password) => call('POST', '/login', { name, password }, { anybody: true });
+/** Refused with the code "code_needed" when the account wants a `code` too, and with "wrong_code". */
+export const logIn = (name, password, code) => call('POST', '/login', { name, password, code }, { anybody: true });
 export const logOut = () => call('POST', '/logout');
 export const changePassword = (old, password) => call('PUT', '/password', { old, new: password });
+
+/** The second step of logging in: {state: "off" | "started" | "on", recovery_left}. */
+export const secondStep = () => call('GET', '/second-step');
+/** The only answer with the `secret` for an authenticator app. */
+export const startSecondStep = (password) => call('POST', '/second-step', { password });
+/** The only answers with the codes of `recovery`. */
+export const confirmSecondStep = (code) => call('POST', '/second-step/confirm', { code });
+export const renewRecoveryCodes = (password, code) => call('POST', '/second-step/recovery', { password, code });
+export const endSecondStep = (password, code) => call('POST', '/second-step/off', { password, code });
 
 /** Accounts, for an administrator. */
 export const accounts = () => call('GET', '/users');

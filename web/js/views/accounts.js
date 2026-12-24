@@ -47,7 +47,7 @@ export async function accounts({ session }) {
         await api.resetPassword(one.id, next.value);
         close();
         notice('Heslo je nastavené, účet se všude odhlásil.');
-      } }, field('Nové heslo', next, PASSWORD_HINT)),
+      } }, field('Nové heslo', next, `${PASSWORD_HINT} Druhý krok přihlášení se u\u00a0účtu vypne.`)),
       cancel(close),
     ]);
   };
