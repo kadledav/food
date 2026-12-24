@@ -11,14 +11,15 @@ use crate::diet::{self, Before, Limits, MealSoFar, Verdict, verdict};
 use crate::error::AppError;
 use crate::estimate::{Confidence, Label, Task};
 use crate::meal::{Clock, Meal};
-use crate::nutrition::{Flags, Item, MAX_GRAMS, Unit, Values, tenths, total};
+use crate::nutrition::{Flags, Item, Unit, Values, tenths, total};
 use crate::product::{DoubtSaid, Needed, Nutrients, Product};
 use crate::sitting::{Sittings, Today};
 use crate::store::{
-    AnalysisView, DayValues, Dish, Entry, FatSource, MAX_ENTRIES_A_DAY, Query, Source, Store,
+    AnalysisView, DayValues, Dish, Entry, FatSource, MAX_ENTRIES_A_DAY, ProposalView, Query, Store,
     Trouble, When,
 };
 use crate::target::Target;
+use crate::unknown::Unknown;
 
 #[derive(Debug, Serialize)]
 pub struct EntryView {
@@ -30,6 +31,8 @@ pub struct EntryView {
     title: String,
     items: Vec<Item>,
     totals: Values,
+    /// In it besides the items, and in no sum.
+    unknown: Unknown,
     portion: f64,
     flags: Option<Flags>,
     confidence: Option<Confidence>,
@@ -51,20 +54,13 @@ struct OldMeal {
     totals: Values,
 }
 
-/// Better values for the item at `position`.
-#[derive(Debug, Serialize)]
-struct ProposalView {
-    position: usize,
-    source: Source,
-    item: Item,
-}
-
 #[derive(Debug, Serialize)]
 pub struct DayView {
     date: Date,
     target: Option<Target>,
     totals: Values,
-    /// Entries that are not in the totals because nobody knows their values.
+    /// Entries that are not in the totals because nobody knows their values, or
+    /// only with a part of them.
     missing: usize,
     diet: Option<FatView>,
     energy: Option<EnergyView>,
@@ -80,7 +76,7 @@ pub struct DayView {
 pub struct MealView {
     meal: Meal,
     fat_high: f64,
-    /// Entries without values.
+    /// Entries without values or without a part of them.
     missing: usize,
     /// Only of the fat, against the limit of a meal.
     verdict: Option<Verdict>,
@@ -168,7 +164,7 @@ pub struct Statistics {
     /// values.
     days: Vec<DaySum>,
     average: Option<Values>,
-    /// Entries of the period without values.
+    /// Entries of the period without values or without a part of them.
     missing: u32,
     fat_sources: Vec<FatSource>,
     target: Option<Target>,
@@ -196,6 +192,9 @@ pub fn day(store: &Store, user: i64, date: Date) -> Result<DayView, AppError> {
             };
             let view = view(entry, limits, &before);
             meal.add(known(&view.items, &view.totals));
+            if !view.unknown.is_empty() {
+                meal.miss_a_part();
+            }
             eaten = eaten + view.totals;
             view
         })
@@ -203,7 +202,8 @@ pub fn day(store: &Store, user: i64, date: Date) -> Result<DayView, AppError> {
     for entry in entries.iter_mut().filter(|e| !e.items.is_empty()) {
         entry.after = Some(allowance.left(&eaten));
     }
-    let missing = entries.iter().filter(|e| e.items.is_empty()).count();
+    let is_missing = |entry: &&EntryView| entry.items.is_empty() || !entry.unknown.is_empty();
+    let missing = entries.iter().filter(is_missing).count();
     Ok(DayView {
         date,
         target: allowance.target,
@@ -262,13 +262,12 @@ fn view(entry: Entry, limits: Option<Limits>, before: &Before) -> EntryView {
     let verdict = limits
         .filter(|_| !entry.items.is_empty())
         .map(|limits| verdict(&limits, &totals, entry.flags.as_ref(), before));
-    let proposals = entry.proposals.iter().filter_map(|proposal| {
-        Some(ProposalView {
-            position: proposal.position,
-            source: proposal.source,
-            item: proposal.item(&entry.items)?,
-        })
-    });
+    let verdict = match entry.unknown.is_empty() {
+        true => verdict,
+        false => verdict.map(Verdict::incomplete),
+    };
+    let proposals = entry.proposals.iter();
+    let proposals = proposals.filter_map(|proposal| proposal.view(&entry.items));
     EntryView {
         proposals: proposals.collect(),
         before_correction: entry.before_correction.map(|before| OldMeal {
@@ -283,6 +282,7 @@ fn view(entry: Entry, limits: Option<Limits>, before: &Before) -> EntryView {
         title: entry.title,
         items: entry.items,
         totals,
+        unknown: entry.unknown,
         portion: entry.portion,
         flags: entry.flags,
         confidence: entry.confidence,
@@ -360,11 +360,11 @@ impl<'a> Judge<'a> {
         (self.allowance.limits.map(judge), after)
     }
 
-    /// The largest amount of a food with so much fat in 100 that still fits,
-    /// `None` without a limit.
-    pub fn largest(&self, fat_in_100: f64) -> Option<f64> {
+    /// The largest amount of a food, up to `most`, that still fits when `fat`
+    /// says how much an amount has. `None` without a limit.
+    pub fn largest(&self, fat: impl Fn(f64) -> f64, most: f64) -> Option<f64> {
         let limits = self.allowance.limits?;
-        diet::largest(&limits, fat_in_100, &self.before, MAX_GRAMS)
+        diet::largest(&limits, fat, &self.before, most)
     }
 
     fn query(&self, query: Query) -> Result<QueryView, AppError> {

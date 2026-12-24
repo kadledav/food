@@ -62,7 +62,6 @@ export function storeLeaving({ small, large, ...job }) {
     // Then only the last words are lost.
   }
 }
-/** It is stored, or not wanted any more: else it would come back at the next start. */
 export function forgetLeaving(key) {
   const rest = left().filter((job) => job.key !== key);
   try {
@@ -72,12 +71,13 @@ export function forgetLeaving(key) {
     // Nothing could be written either.
   }
 }
-/** Puts them to the `stored` ones, with their pictures. */
+/** Puts them to the `stored` ones, with their pictures, unless these are newer or in another state. */
 export async function withLeft(stored) {
   const known = new Map(stored.map((job) => [job.key, job]));
   for (const { isPictured, ...job } of left()) {
     const before = known.get(job.key);
-    if (isPictured && !before?.small) {
+    const isOver = before && (before.state !== job.state || (before.turn ?? 0) >= job.turn);
+    if (isOver || (isPictured && !before?.small)) {
       forgetLeaving(job.key);
       continue;
     }

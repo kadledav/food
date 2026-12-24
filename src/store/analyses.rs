@@ -10,11 +10,11 @@ use super::Store;
 use super::columns::{Json, Word};
 use crate::error::AppError;
 use crate::estimate::{
-    Answered, Estimate, Failure, MAX_ANSWER_CHARS, MAX_CORRECTION_CHARS, MAX_NOTE_CHARS, Question,
-    Request, Task,
+    Answered, Estimate, Failure, MAX_ANSWER_CHARS, MAX_CORRECTION_CHARS, MAX_NOTE_CHARS,
+    MAX_RECIPE_CHARS, Question, Request, Task,
 };
 use crate::photo::Photo;
-use crate::text::{fits, tidy};
+use crate::text::{fits, tidy, tidy_lines};
 
 const DAY: i64 = 24 * 3600;
 /// Most inputs of one user kept from the last 24 hours when no estimate is
@@ -95,6 +95,8 @@ pub struct JobId {
 
 #[derive(Debug, Serialize)]
 pub struct AnalysisView {
+    #[serde(skip)]
+    task: Task,
     pub state: State,
     pub precise: bool,
     pub note: String,
@@ -142,11 +144,15 @@ pub struct PhotoView {
 }
 
 /// What the user wrote about the food; without a photo it is needed.
-fn checked_note(note: &str, has_photo: bool) -> Result<String, AppError> {
-    let note = tidy(note);
-    if !fits(&note, MAX_NOTE_CHARS) {
+fn checked_note(task: Task, note: &str, has_photo: bool) -> Result<String, AppError> {
+    // The lines of a recipe are its ingredients.
+    let (note, what, limit) = match task {
+        Task::Recipe => (tidy_lines(note), "Recept", MAX_RECIPE_CHARS),
+        Task::Meal | Task::Dishes | Task::Label => (tidy(note), "Poznámka", MAX_NOTE_CHARS),
+    };
+    if !fits(&note, limit) {
         return Err(AppError::invalid(format!(
-            "Poznámka může mít nejvýš {MAX_NOTE_CHARS} znaků."
+            "{what} může mít nejvýš {limit} znaků."
         )));
     }
     if note.is_empty() && !has_photo {
@@ -204,7 +210,7 @@ impl Store {
         budget: Budget,
         now: i64,
     ) -> Result<i64, AppError> {
-        let note = checked_note(&input.note, input.photo.is_some())?;
+        let note = checked_note(task, &input.note, input.photo.is_some())?;
         let (state, failure) = if self.spend(user, budget)? {
             (State::Pending, None)
         } else {
@@ -242,7 +248,7 @@ impl Store {
         }
         let note = match &restart.note {
             None => view.note,
-            Some(note) => checked_note(note, view.photo.is_some())?,
+            Some(note) => checked_note(view.task, note, view.photo.is_some())?,
         };
         let precise = restart
             .precise
@@ -329,7 +335,7 @@ impl Store {
             .db
             .prepare_cached(
                 "SELECT state, precise, note, failure, question, answer, version,
-                    large IS NOT NULL, correction
+                    large IS NOT NULL, correction, task
                  FROM analysis LEFT JOIN photo ON analysis_id = id WHERE id = ?1",
             )?
             .query_row([id], |row| {
@@ -339,6 +345,7 @@ impl Store {
                 let version = row.get::<_, Option<String>>(6)?;
                 let large = row.get(7)?;
                 Ok(AnalysisView {
+                    task: row.get::<_, Word<_>>(9)?.0,
                     state,
                     precise: row.get(1)?,
                     note: row.get(2)?,
@@ -412,7 +419,9 @@ impl Store {
                 return Ok(None);
             };
             let (_, profile) = store.profile(user)?;
-            job.request.hand_cm = profile.hand_cm;
+            // Nothing in a recipe is measured by a hand.
+            let is_recipe = job.request.task == Task::Recipe;
+            job.request.hand_cm = profile.hand_cm.filter(|_| !is_recipe);
             job.request.diet = profile.diet.enabled;
             match correction {
                 Some(sentence) => {
@@ -462,6 +471,7 @@ impl Store {
                 }
                 Ok(Estimate::Dishes(dishes)) => store.fill_query(id.id, dishes, None)?,
                 Ok(Estimate::Label(label)) => store.fill_query(id.id, &[], Some(label))?,
+                Ok(Estimate::Recipe(recipe)) => store.fill_draft(id.id, recipe)?,
                 Err(_) => {}
             }
             Ok(true)

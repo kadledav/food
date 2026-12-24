@@ -22,6 +22,12 @@ pub fn tidy(text: &str) -> String {
     words.collect::<Vec<_>>().join(" ")
 }
 
+/// The same line by line, without the empty ones.
+pub fn tidy_lines(text: &str) -> String {
+    let lines = text.lines().map(tidy).filter(|line| !line.is_empty());
+    lines.collect::<Vec<_>>().join("\n")
+}
+
 /// The tidied text of at most `limit` characters: a cut one ends with "…".
 pub fn tidy_within(text: &str, limit: usize) -> String {
     let tidy = tidy(text);
@@ -202,6 +208,13 @@ pub fn fits(text: &str, limit: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lines_stay_lines() {
+        let text = " 300 g  rýže\r\n\n\u{200b}\n\t2 lžíce\toleje \n";
+        assert_eq!(tidy_lines(text), "300 g rýže\n2 lžíce oleje");
+        assert_eq!(tidy_lines(" \n "), "");
+    }
 
     #[test]
     fn writes_numbers_as_czech_does() {

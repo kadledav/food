@@ -180,6 +180,7 @@ async fn an_upload_does_not_outlive_its_session() {
     for (path, key) in [
         ("/api/entries/analyse", "late-0001"),
         ("/api/queries", "late-0002"),
+        ("/api/drafts", "late-0003"),
     ] {
         uploads.push(Upload::start_at(address, &eva, path, key).await);
     }

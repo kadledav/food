@@ -7,6 +7,7 @@ mod claim;
 mod cleanup;
 mod columns;
 mod corrections;
+mod drafts;
 mod entries;
 mod foods;
 mod keys;
@@ -31,13 +32,14 @@ use crate::error::AppError;
 
 pub use analyses::{AnalysisView, Budget, Input, Job, JobId, PhotoView, Restart};
 pub use claim::Claim;
-pub use corrections::{Correction, Source};
+pub use corrections::{Correction, ProposalView};
+pub use drafts::Draft;
 pub use entries::{
     Content, DayValues, Days, Eaten, Entry, FatSource, LabelDecision, MAX_ENTRIES_A_DAY,
     RecentItem, When,
 };
 pub use foods::{Food, NewFood};
-pub use meals::OwnMeal;
+pub use meals::{Helping, NewMeal, OwnMeal, YieldChange};
 pub use products::{FlagsFrom, StoredProduct};
 pub use profiles::{KnownWeight, Weight};
 pub use queries::{Dish, Query, Question};
@@ -48,11 +50,12 @@ pub use users::{Account, Credentials, Role, Session, name_key};
 /// first one from nothing. A released step never changes: whatever the schema
 /// needs later is a new step, which must take every database of the version
 /// before.
-const STEPS: [&str; 5] = [
+const STEPS: [&str; 6] = [
     include_str!("store/schema.sql"),
     include_str!("store/schema-2.sql"),
     include_str!("store/schema-3.sql"),
     include_str!("store/schema-4.sql"),
+    include_str!("store/schema-5.sql"),
     include_str!("store/schema-6.sql"),
 ];
 /// How long to wait for another process that has the database locked. Short,
@@ -222,7 +225,7 @@ mod tests {
         store.make_schema().expect("nothing to do");
         store
             .db
-            .execute_batch("PRAGMA user_version = 6")
+            .execute_batch("PRAGMA user_version = 7")
             .expect("another version");
         assert!(store.make_schema().is_err());
     }

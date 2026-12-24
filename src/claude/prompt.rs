@@ -23,19 +23,39 @@ Rules:
 - Write all texts in Czech, short and plain. Address the user informally, with \"ty\" and never \
 \"vy\": \"Řekni si o omáčku zvlášť\", not \"Řekněte si\". Do not use the user's name and give no medical \
 advice.
+";
+
+/// Not for a recipe, which is weighed raw.
+const SERVED: &str = "\
 - `grams` is the weight of the edible part as served, `kcal` its energy, `protein`, `carbs`, `fat` \
 and `fiber` are in grams for that weight, not per 100 g.
+";
+
+const FAT: &str = "\
 - `fat` is the most likely amount. `fat_high` is a cautious upper estimate: count the oil used for \
 frying, butter, dressings and sauces that may be hidden. The less you can see, the higher it is. \
 It is never lower than `fat`.
+";
+
+/// Not for a recipe either: all of it counts.
+const SIZES: &str = "\
 - Judge the size of portions from plates, cutlery and packages. A dinner plate is 26 to 28 cm \
 wide and a cooked main course on it usually weighs 400 to 700 g altogether, with 150 to 250 g of \
 meat; do not underestimate.
 - If the photo shows food for several people, such as a whole cake or a serving dish, count one \
 usual portion, not all of it.
+";
+
+const LEAN: &str = "\
 - If you cannot tell a lean kind of meat, fish or cheese from a fatty one (chicken from duck, a \
 loin from a neck), `fat_high` counts the fatty one, with its skin and visible fat.
+";
+
+const HAND: &str = "\
 - If a hand is in the photo and `hand_length_cm` is given, use the hand as the scale.
+";
+
+const SOURCES: &str = "\
 - If the note states an amount or an ingredient, trust it more than the photo.
 - If there is no food in the input, return an empty list.";
 
@@ -73,6 +93,29 @@ pieces or smaller portion: the app computes the portion and yours would contradi
 such change helps much, name a lighter dish of the same kind instead. Never say or suggest that \
 the dish is fine or suitable then, only that it has less fat. null when there is nothing useful \
 to say.";
+
+const RECIPE: &str = "
+
+The input is a recipe that the user cooks once and eats several times. List all that goes into \
+it in `items`, in the order of the recipe and never more than 30. `title` is the name of the food.
+
+- `grams` is the weight of the edible part of the ingredient as it goes into the pot, raw or dry, \
+for the whole recipe and not for one portion. `kcal` is its energy, `protein`, `carbs`, `fat` and \
+`fiber` are in grams for that weight, not per 100 g.
+- Turn household measures into grams: a tablespoon of oil is 14 g, a teaspoon 5 g, a mug 250 ml. \
+When the amount of an ingredient is not stated, take the usual one for such a recipe; for fat, \
+also the fat for frying, with a generous `fat_high`.
+- Never merge oil, butter, cream or another fat with a different ingredient.
+- Salt, spices, herbs, water and other ingredients with next to no energy are items too, with \
+their usual weight and zeros.
+- `unknown` has the names of ingredients that you cannot read, do not recognise, or whose kind \
+is so unclear that an estimate would be a guess. Do not put them in `items`, do not leave them out \
+and never give them zeros. Empty for most recipes.
+- `portions` is for how many people or portions the recipe is, only when the input says so; from \
+a range take the lower number. Otherwise null.
+- `cooked_grams` is what all of the finished food weighs, only when the input says so. Never \
+compute or estimate it, water boils away. Otherwise null.
+- `confidence` says how well the values can be known from this input.";
 
 const LABEL: &str = "\
 You copy the nutrition table on the package of a food for a food diary. The input is a photo and one \
@@ -125,10 +168,16 @@ pub fn system(request: &Request) -> String {
         _ if request.amendment.is_some() => AMENDMENT,
         Task::Meal => MEAL,
         Task::Dishes => DISHES,
+        Task::Recipe => RECIPE,
         Task::Label => return [LABEL, INPUT_IS_DATA, LABEL_RULES].concat(),
     };
     let flags = if request.diet { FLAGS } else { "" };
-    [FOOD, INPUT_IS_DATA, RULES, task, flags].concat()
+    let rules: &[&str] = match request.task {
+        Task::Recipe => &[FAT, LEAN, SOURCES],
+        _ => &[SERVED, FAT, SIZES, LEAN, HAND, SOURCES],
+    };
+    let rules = rules.concat();
+    [FOOD, INPUT_IS_DATA, RULES, &rules, task, flags].concat()
 }
 
 /// The user's words travel as JSON strings: nothing in them can end the data.
@@ -196,6 +245,13 @@ pub fn schema(request: &Request) -> Value {
                 let label = json!({ "name": text, "per_100": object(values) });
                 fields["label"] = nullable(object(label));
             }
+            object(fields)
+        }
+        Task::Recipe => {
+            fields["unknown"] = json!({ "type": "array", "items": text });
+            fields["portions"] = nullable(json!({ "type": "integer" }));
+            fields["cooked_grams"] = nullable(json!({ "type": "number" }));
+            fields["confidence"] = json!({ "type": "string", "enum": ["low", "medium", "high"] });
             object(fields)
         }
         Task::Label => label_schema(),
@@ -300,6 +356,7 @@ mod tests {
         for (task, amendment) in [
             (Task::Meal, None),
             (Task::Dishes, None),
+            (Task::Recipe, None),
             (Task::Meal, Some(correction)),
         ] {
             let told = system(&Request {
@@ -330,7 +387,7 @@ mod tests {
 
     #[test]
     fn flags_are_asked_for_only_with_the_diet() {
-        for task in [Task::Meal, Task::Dishes] {
+        for task in [Task::Meal, Task::Dishes, Task::Recipe] {
             let request = |diet| Request {
                 task,
                 diet,
@@ -340,6 +397,30 @@ mod tests {
             assert!(!schema(&request(false)).to_string().contains("flags"));
             assert!(!system(&request(false)).contains("`flags`"));
         }
+    }
+
+    #[test]
+    fn a_recipe_is_about_the_whole_pot() {
+        let recipe = Request {
+            task: Task::Recipe,
+            ..request("300 g rýže\n2 lžíce oleje, pro 4")
+        };
+        let told = system(&recipe);
+        // Rules about what is on a plate would contradict it.
+        for rule in [
+            "count one usual",
+            "as served",
+            "dinner plate",
+            "hand is in the photo",
+        ] {
+            assert!(!told.contains(rule), "{rule}");
+        }
+        assert!(told.contains("not for one portion"));
+        let schema = schema(&recipe).to_string();
+        assert!(schema.contains("cooked_grams") && !schema.contains("question"));
+        // The lines of the text arrive as they are.
+        let read: Value = serde_json::from_str(&data(&recipe)).expect("JSON");
+        assert_eq!(read, json!({ "note": recipe.note }));
     }
 
     #[test]

@@ -4,13 +4,15 @@
 use rusqlite::{OptionalExtension, Row, params};
 
 use super::columns::{Json, Word};
-use super::entries::{Entry, When};
+use super::entries::{Entry, Served, When};
 use super::keys::{Made, key_taken};
 use super::{AnalysisView, Budget, Input, Restart, Store};
 use crate::error::AppError;
 use crate::estimate::{DishEstimate, Task};
 use crate::nutrition::{Flags, Item};
 use crate::product::Product;
+use crate::recipe::Part;
+use crate::unknown::Unknown;
 
 #[derive(Debug)]
 pub struct Query {
@@ -255,8 +257,14 @@ impl Store {
                 "Rozbor zrovna běží znovu. Počkej na nová jídla.",
             ));
         }
-        let flags = dish.flags.as_ref();
-        let entry = self.serve(user, when, &dish.title, flags, &dish.items, portion)?;
+        let part = Part::of_one_portion(portion.unwrap_or(1.0)).map_err(AppError::Invalid)?;
+        let served = Served {
+            title: &dish.title,
+            flags: dish.flags.as_ref(),
+            items: &dish.items,
+            unknown: &Unknown::default(),
+        };
+        let entry = self.serve(user, when, &served, &part)?;
         self.db.execute(
             "UPDATE dish SET entry_id = ?3 WHERE query_id = ?1 AND position = ?2",
             [id, position, entry],

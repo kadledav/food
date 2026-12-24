@@ -3,10 +3,14 @@
 
 import * as api from './api.js';
 import { remember, remembered } from './device.js';
+import { lastTime } from './last.js';
 import { Changed, saveOver } from './saved.js';
 
 let known = null;
 let asked = false;
+/** When the diet, the goal or the target was changed here the last time: what was judged before went by the old one. */
+const changed = lastTime(-Infinity);
+export const changedAt = changed.at;
 
 export function recall() {
   known = remembered('profile');
@@ -51,6 +55,9 @@ export async function changePerson(changes) {
   } catch (problem) {
     if (problem instanceof Changed) know(problem.stored);
     throw problem;
+  } finally {
+    // Also without an answer: it may have been saved.
+    changed.note();
   }
 }
 
@@ -67,6 +74,8 @@ export async function acceptEnergy(kcal) {
     if ((await loadPerson()).target?.kcal === kcal) return known;
     if (problem.unreachable) throw problem;
     return know(await api.acceptEnergy(known.revision, kcal));
+  } finally {
+    changed.note();
   }
 }
 

@@ -33,6 +33,10 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
   jídly. Která z častých jídel se celá vejdou do zbytku dneška,
   s tukem a energií, zapsat jde klepnutím. Řekne i to, když se nevejde nic, kolik
   jídel vynechala a proč, a když některé dnešní jídlo ještě nemá hodnoty.
+- **Recepty:** hrnec se uvaří jednou a jí několikrát. Z věty, vloženého textu nebo
+  fotky receptu vznikne návrh, po potvrzení je mezi vlastními jídly a zapisuje se po
+  porcích, nebo po zvážení hotového jídla i na gramy. Před zapsáním ukáže vhodnost a
+  surovinu, která přináší nejvíc tuku. Co nejde určit, zůstane označené jako neznámé.
 - **Můžu tohle?:** fotka jídla nebo jídelního lístku, případně text. Odpověď
   začíná slovem V pohodě, Opatrně nebo Radši ne, pak kolik tuku to je, kolik ho
   dnes zbude a jaká část porce se vejde. U lístku jsou jídla od nejvhodnějšího.
@@ -182,7 +186,7 @@ Vše se nastavuje proměnnými prostředí.
 | `FOOD_OPEN_FOOD_FACTS` | `on` | `off` vypne hledání čárových kódů v Open Food Facts. Vlastní potraviny a dřív nalezené výrobky se najdou dál. |
 | `FOOD_OPEN_FOOD_FACTS_URL` | (prázdné) | Jiná adresa Open Food Facts, pro testy a vývoj. |
 
-K rozboru se posílá jen fotka bez metadat, poznámka, případně délka ruky a to,
+K rozboru se posílá jen fotka bez metadat, poznámka nebo text receptu, případně délka ruky a to,
 zda se hodnotí dieta. Jméno, profil ani historie ne. Při opravě jednou větou jde
 místo fotky a poznámky ta věta a současný obsah opravovaného jídla. Potíže po
 jídle se neposílají nikdy.

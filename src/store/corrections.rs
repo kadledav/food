@@ -26,7 +26,7 @@ pub struct Correction {
 pub struct Proposal {
     /// Of the item in its entry.
     pub position: usize,
-    pub source: Source,
+    source: Source,
     /// What the item would be called.
     name: String,
     per_100: Values,
@@ -40,7 +40,24 @@ pub enum Source {
     Correction,
 }
 
+/// A proposal as the pages show it.
+#[derive(Debug, Serialize)]
+pub struct ProposalView {
+    position: usize,
+    source: Source,
+    item: Item,
+}
+
 impl Proposal {
+    /// `None` when it makes no sense any more.
+    pub fn view(&self, items: &[Item]) -> Option<ProposalView> {
+        Some(ProposalView {
+            position: self.position,
+            source: self.source,
+            item: self.item(items)?,
+        })
+    }
+
     /// The item as it would be, with the weight it has now.
     pub fn item(&self, items: &[Item]) -> Option<Item> {
         let Item { grams, unit, .. } = *items.get(self.position)?;

@@ -248,6 +248,7 @@ fn swap(
                     habit.key != key
                         && habit.suits(meal)
                         && habit.troubles == 0
+                        && !habit.incomplete
                         && suits_diet(habit, meal, allowance.limits)
                         && its <= fat * SWAP_FAT
                         && fat - its >= SWAP_SAVES

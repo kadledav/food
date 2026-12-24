@@ -59,12 +59,14 @@ export function valueFields(values, changed = () => {}, doubted = {}) {
 /**
  * One food: {element, read, totals, state}; `item.weight` is what was typed as
  * its grams in a kept one, `item.unknown` the names of values that nobody knows:
- * these must not become a zero only because nothing was filled in.
+ * these must not become a zero only because nothing was filled in. Without
+ * `item.grams` the values are of the whole food, whatever it weighs: no
+ * weight that is filled in here changes them.
  */
 function itemRow(item, { changed, remove, open }) {
   const name = h('input', { id: `item-name-${fieldNumber()}`, value: item.name, maxlength: 100, autocomplete: 'off', 'aria-label': 'Název' });
   const weight = amount(`item-grams-${fieldNumber()}`, item.grams);
-  /** For how many grams the values were said. */
+  /** For how many grams the values were said, null for the whole food. */
   let base = { grams: item.grams, values: valuesOf(item) };
   /** Of an own food: the server counts its values itself until they are rewritten. */
   let food = item.food_id ?? null;
@@ -73,7 +75,7 @@ function itemRow(item, { changed, remove, open }) {
   const inMillilitres = item.unit === 'ml';
 
   const totals = () => {
-    const share = numberOf(weight.value) / base.grams;
+    const share = base.grams === null ? 1 : numberOf(weight.value) / base.grams;
     return Object.fromEntries(Object.entries(base.values).map(([key, value]) => [key, value * share]));
   };
   const values = valueFields(item, (which) => {
@@ -81,7 +83,7 @@ function itemRow(item, { changed, remove, open }) {
     // Who writes the fat, knows it.
     if (which === 'fat') fresh.fat_high = fresh.fat;
     const now = numberOf(weight.value);
-    base = { grams: now > 0 ? now : base.grams, values: fresh };
+    base = { grams: base.grams !== null && now > 0 ? now : base.grams, values: fresh };
     food = null;
     draw();
   }, Object.fromEntries((item.unknown ?? []).map((name) => [name, 'Neví se. Zadej aspoň odhad.'])));

@@ -9,7 +9,8 @@ use crate::world::{PASSWORD, User, World};
 const RELEASE_1: &str = include_str!("release-0.1.0.sql");
 const RELEASE_2: &str = include_str!("release-0.2.0.sql");
 const SCHEMA_3: &str = include_str!("schema-3.sql");
-const PRESENT: u32 = 5;
+const SCHEMA_4: &str = include_str!("schema-4.sql");
+const PRESENT: u32 = 6;
 
 fn version(world: &World) -> u32 {
     let database = Connection::open(world.database()).expect("the database");
@@ -207,6 +208,139 @@ async fn a_database_of_schema_3_keeps_all_it_had() {
     let trouble = json!({ "key": "trouble-v4", "date": "2026-03-02", "time": "20:00" });
     let repeated = eva.post("/api/troubles", trouble).await.ok();
     assert_eq!(repeated["id"], second["troubles"][0]["id"]);
+}
+
+#[tokio::test]
+async fn a_database_of_schema_4_keeps_all_it_had() {
+    let dump = |path: &std::path::Path| {
+        let database = Connection::open(path).expect("a database");
+        database.execute_batch(SCHEMA_4).expect("the dump");
+    };
+    let mut world = World::over(dump, |_| {}).await;
+    assert_eq!(version(&world), PRESENT);
+    world.restart().await;
+    let eva = log_in(&world, "eva").await;
+
+    // Nothing that was eaten looks incomplete now.
+    let day = eva.get("/api/days/2026-03-09").await.ok();
+    assert_eq!(titles(&day), ["Jogurt a limonáda"]);
+    let entry = &day["entries"][0];
+    assert_eq!(
+        (&day["missing"], &entry["unknown"]),
+        (&json!(0), &json!([]))
+    );
+    let sources: Vec<_> = (0..3).map(|n| &entry["items"][n]["source"]).collect();
+    assert_eq!(sources, ["open_food_facts", "open_food_facts", "own_food"]);
+    assert_eq!(entry["items"][1]["unit"], "ml");
+    let half = &eva.get("/api/days/2026-03-10").await.ok()["entries"][0];
+    assert_eq!(half["portion"], 0.5);
+
+    // The tasks of the model got a new column.
+    let asked = &eva.get("/api/days/2026-03-11").await.ok()["entries"][0];
+    assert_eq!(
+        asked["analysis"]["question"]["text"],
+        "Je v omáčce smetana?"
+    );
+    let photo = &eva.get("/api/days/2026-03-01").await.ok()["entries"][1]["analysis"]["photo"];
+    let photo = format!("/api/photos/{}/small/{}", photo["id"], photo["version"]);
+    assert_eq!(eva.get(&photo.replace('"', "")).await.status, 200);
+    let queries = eva.get("/api/queries").await.ok();
+    assert_ne!(queries[0]["dishes"], json!([]));
+    let path = format!("/api/queries/{}/analyse", queries[0]["id"]);
+    let again = json!({ "revision": queries[0]["revision"], "note": "dort" });
+    // Its dish was eaten, so it is refused, but it is still known what it was.
+    assert_eq!(eva.post(&path, again).await.status, 422);
+    let path = format!("/api/entries/{}/analyse", asked["id"]);
+    let again = json!({ "revision": asked["revision"], "answer": "ne" });
+    eva.post(&path, again).await.ok();
+    assert_eq!(
+        eva.finished("entries", &asked["id"]).await["analysis"]["state"],
+        "done"
+    );
+
+    // An own meal is a recipe for one portion that nobody weighed.
+    let meals = eva.get("/api/meals").await.ok();
+    let meals = meals.as_array().expect("meals");
+    assert_eq!(meals.len(), 2);
+    for meal in meals {
+        assert_eq!(
+            (&meal["portions"], &meal["cooked_grams"]),
+            (&json!(1), &Value::Null)
+        );
+        assert_eq!(
+            (&meal["per_portion"], &meal["unknown"]),
+            (&meal["totals"], &json!([]))
+        );
+    }
+    let path = format!("/api/meals/{}/eat", meals[0]["id"]);
+    let repeated = eva.post(&path, json!({ "key": "eat-meal-v4" })).await.ok();
+    assert_eq!(repeated["id"], half["id"]);
+    eva.delete("/api/keys/eat-meal-v4").await;
+    assert_eq!(
+        eva.get("/api/days/2026-03-10").await.ok()["entries"],
+        json!([])
+    );
+}
+
+/// Schema 5 was in no release, but a development database may have it.
+#[tokio::test]
+async fn a_database_of_schema_5_keeps_its_recipes() {
+    const RECIPE: &str = r#"{"title":"Rizoto","items":[],"flags":[],"unknown":["pasta"],
+        "portions":4,"cooked_grams":null,"confidence":"low"}"#;
+    let dump = |path: &std::path::Path| {
+        let database = Connection::open(path).expect("a database");
+        database.execute_batch(SCHEMA_4).expect("the dump");
+        database
+            .execute_batch(include_str!("../../src/store/schema-5.sql"))
+            .expect("schema 5");
+        let user: i64 = database
+            .query_row("SELECT id FROM user WHERE name = 'eva'", [], |row| {
+                row.get(0)
+            })
+            .expect("eva");
+        database
+            .execute(
+                "INSERT INTO analysis (user_id, task, state, note, queued)
+                 VALUES (?1, 'recipe', 'done', '300 g rýže\n2 lžíce pasty', 1770000000)",
+                [user],
+            )
+            .expect("an analysis");
+        let analysis = database.last_insert_rowid();
+        database
+            .execute(
+                "INSERT INTO draft (user_id, created, analysis_id, recipe)
+                 VALUES (?1, unixepoch(), ?2, ?3)",
+                (user, analysis, RECIPE),
+            )
+            .expect("a draft");
+        database
+            .execute_batch(
+                "UPDATE meal SET portions = 4, cooked_grams = 900, unknown = '[\"pasta\"]';
+                 PRAGMA user_version = 5",
+            )
+            .expect("a recipe");
+    };
+    let world = World::over(dump, |_| {}).await;
+    assert_eq!(version(&world), PRESENT);
+    let eva = log_in(&world, "eva").await;
+    let meals = eva.get("/api/meals").await.ok();
+    for meal in meals.as_array().expect("meals") {
+        assert_eq!(
+            (&meal["portions"], &meal["cooked_grams"], &meal["unknown"]),
+            (&json!(4), &json!(900.0), &json!(["pasta"]))
+        );
+    }
+    let draft = &eva.get("/api/drafts/1").await.ok();
+    assert_eq!(draft["analysis"]["note"], "300 g rýže\n2 lžíce pasty");
+
+    // Its task is still a recipe: the model is asked for one.
+    let again = json!({ "revision": draft["revision"], "precise": true });
+    eva.post("/api/drafts/1/analyse", again).await.ok();
+    eva.finished("drafts", &json!(1)).await;
+    let requests = world.fake.requests();
+    let (_, asked) = requests.last().expect("a request");
+    let schema = &asked["output_config"]["format"]["schema"]["properties"];
+    assert!(schema["cooked_grams"].is_object(), "{schema}");
 }
 
 #[tokio::test]

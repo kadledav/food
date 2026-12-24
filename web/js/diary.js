@@ -5,6 +5,7 @@
 import * as api from './api.js';
 import { remember, remembered } from './device.js';
 import { addDays } from './format.js';
+import { lastTime } from './last.js';
 import { MEAL_JOBS, queue } from './queue.js';
 import { withEntry, withoutEntry } from './reckoning.js';
 
@@ -18,11 +19,11 @@ let kept = null;
 /** Grows with every change made here. */
 let changes = 0;
 /** When something eaten was changed here the last time; what was before this page nobody knows. */
-let changed = Date.now();
-export const changedAt = () => changed;
+const changed = lastTime(Date.now());
+export const changedAt = changed.at;
 function noteChange() {
   changes += 1;
-  changed = Date.now();
+  changed.note();
 }
 
 /** What the phone remembers from the last time. */
