@@ -2,18 +2,22 @@ import * as api from '../api.js';
 import { confirmed, h, notice } from '../dom.js';
 import { field, form } from '../form.js';
 import { number, parsed, unsentWords } from '../format.js';
-import { countUnsent } from '../queue.js';
+import { countUnsent, dropDrafts, leftDraft } from '../queue.js';
 import { dietForm } from './diet.js';
 
-export async function settings({ user, leave }) {
+/** `guard` takes what to ask before this screen is left. */
+export async function settings({ user, leave, guard }) {
   let stored = await api.profile();
   const box = h('section', { class: 'settings' });
   const draw = () => {
+    const diet = dietForm(() => stored, { enabled: stored.profile.diet.enabled, button: 'Uložit dietu', done: saved });
+    guard(async () => !diet.changed()
+      || confirmed('Odejít bez uložení?', 'Změny diety ještě nejsou uložené.', 'Odejít', 'Zůstat'));
     box.replaceChildren(
       h('h1', {}, 'Nastavení'),
       h('section', {},
         h('h2', {}, 'Dieta'),
-        dietForm(() => stored, { enabled: stored.profile.diet.enabled, button: 'Uložit dietu', done: saved })),
+        diet.element),
       h('section', {}, h('h2', {}, 'Měřítko na fotkách'), handForm()),
       h('section', {}, h('h2', {}, 'Heslo'), passwordForm()),
       h('section', {},
@@ -59,11 +63,14 @@ export async function settings({ user, leave }) {
 
   const logOut = async () => {
     const waiting = unsentWords(await countUnsent());
-    if (waiting) {
-      const text = `Ještě není odesláno: ${waiting}. Zůstane to v tomhle telefonu a odešle se, až se zase přihlásíš.`;
-      if (!await confirmed('Odhlásit?', text, 'Odhlásit', 'Zůstat')) return;
-    }
+    const draft = await leftDraft();
+    const text = [
+      waiting && `Ještě není odesláno: ${waiting}. Zůstane to v tomhle telefonu a odešle se, až se zase přihlásíš.`,
+      draft && `${draft.kind === 'question' ? 'Rozepsaný dotaz' : 'Rozepsané jídlo'}${draft.small ? ' i s fotkou' : ''} se zahodí.`,
+    ].filter(Boolean).join(' ');
+    if (text && !await confirmed('Odhlásit?', text, 'Odhlásit', 'Zůstat')) return;
     await api.logOut();
+    await dropDrafts();
     await leave();
   };
 

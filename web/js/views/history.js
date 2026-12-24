@@ -31,7 +31,7 @@ export async function history({ session }) {
     draw();
   };
   const remove = async (question) => {
-    if (!await confirmed('Smazat dotaz?', `${questionTitle(question)} zmizí i s fotkou. Co je zapsané v jídelníčku, zůstane.`, 'Smazat', 'Nechat')) return;
+    if (!await confirmed('Smazat dotaz?', `${questionTitle(question)} zmizí${question.analysis.photo ? ' i s fotkou' : ''}. Co je zapsané v jídelníčku, zůstane.`, 'Smazat', 'Nechat')) return;
     await questions.remove(question.id).catch((problem) => { if (problem.status !== 404) throw problem; });
     shown = shown.filter(({ id }) => id !== question.id);
     draw();

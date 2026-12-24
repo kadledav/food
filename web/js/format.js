@@ -22,7 +22,7 @@ const tiny = (value) => value > 0 && value < 1;
 /** "9 g". `limit` is the one that the value is compared with nearby. */
 export const grams = (value, limit) => (tiny(value) ? `do${NBSP}1${NBSP}g` : `${whole.format(rounded(value, limit))}${NBSP}g`);
 /** "41 z 50 g" */
-export const gramsOf = (value, limit) => `${tiny(value) ? grams(value) : whole.format(rounded(value, limit))} z${NBSP}${number(limit)}${NBSP}g`;
+export const gramsOf = (value, limit) => `${tiny(value) ? `méně než${NBSP}1` : whole.format(rounded(value, limit))} z${NBSP}${number(limit)}${NBSP}g`;
 /** What is left: a half goes down, as the eaten half next to it goes up. */
 export const gramsLeft = (value) => grams(value < 1 ? value : Math.ceil(value - 0.5));
 /** "4 až 6 g", or one number when both look the same. */
@@ -46,6 +46,14 @@ export const tied = (text) => text
   .replace(/(^|[\s(„])([aikosuvz]) +/gi, `$1$2${NBSP}`)
   .replace(/(\d) (?=g\b)/g, `$1${NBSP}`);
 
+const TITLE_CHARS = 70;
+/** A long note where a name belongs. */
+export function brief(text) {
+  if (text.length <= TITLE_CHARS) return text;
+  const cut = text.slice(0, TITLE_CHARS);
+  return `${(/^.{20,}(?=\s)/s.exec(cut)?.[0] ?? cut).trimEnd()}…`;
+}
+
 /** Picks the form for 1, for 2 to 4 and for the rest. */
 export function plural(count, one, few, many) {
   if (count === 1) return `${count}${NBSP}${one}`;
@@ -68,8 +76,13 @@ const part = (options) => {
   return (iso) => format.format(parse(iso));
 };
 export const shortWeekday = part({ weekday: 'short' });
+/** "23. 12.", with the year when it is another one. */
+export const shortDay = (iso) => part({ day: 'numeric', month: 'numeric', ...(iso.slice(0, 4) !== now().date.slice(0, 4) && { year: 'numeric' }) })(iso);
 export const dayOfMonth = (iso) => String(parse(iso).getUTCDate());
-export const longDay = part({ weekday: 'long', day: 'numeric', month: 'long' });
+const thisYear = part({ weekday: 'long', day: 'numeric', month: 'long' });
+const anyYear = part({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+/** "středa 23. prosince", with the year when it is another one. */
+export const longDay = (iso) => (iso.slice(0, 4) === now().date.slice(0, 4) ? thisYear : anyYear)(iso);
 
 export function addDays(iso, days) {
   const date = parse(iso);
@@ -82,6 +95,14 @@ export function dayName(iso, today) {
   if (iso === addDays(today, -1)) return 'Včera';
   const text = longDay(iso);
   return text[0].toUpperCase() + text.slice(1);
+}
+
+/** Where something was written: "na dnešek", "na středu 23. prosince". */
+export function onDay(iso, today) {
+  if (iso === today) return 'na dnešek';
+  if (iso === addDays(today, -1)) return 'na včerejšek';
+  // Středa, sobota and neděle change after "na", the others do not.
+  return `na${NBSP}${longDay(iso).replace(/^(střed|sobot)a/, '$1u').replace(/^neděle/, 'neděli')}`;
 }
 
 const two = (value) => String(value).padStart(2, '0');

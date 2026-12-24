@@ -3,7 +3,7 @@
 import * as api from '../api.js';
 import * as diary from '../diary.js';
 import { confirmed, fill, h, icon, notice, sheet } from '../dom.js';
-import { clock, grams, kcal, momentOf, now, said, tied } from '../format.js';
+import { brief, clock, grams, kcal, momentOf, now, said, tied } from '../format.js';
 import { balance, contents, fatRange, impact, questionTitle, status, thumbnail } from '../parts.js';
 import { PORTIONS, portionOf } from '../portion.js';
 import * as questions from '../questions.js';
@@ -19,7 +19,7 @@ const PORTION_NAMES = { 0.5: 'půlka porce', 1: 'celá porce', 1.5: 'porce a\u00
 
 /** `name` is the number of the question, or its key until the server gives it one. */
 export async function question({ name, session, signal }) {
-  const { today, analyses } = session();
+  const { analyses } = session();
   let id = /^\d+$/.test(name) ? Number(name) : questions.idOf(name);
   const job = () => unsent('question').find(({ key }) => key === name);
   if (id === null) await ready();
@@ -95,7 +95,7 @@ export async function question({ name, session, signal }) {
     }
     const entry = eaten.get(dish.entry_id);
     const portion = PORTION_NAMES[waiting ? waiting.factor : entry && portionOf(entry).factor];
-    const when = entry && !waiting ? said(entry, today) : null;
+    const when = entry && !waiting ? said(entry, session().today) : null;
     const text = waiting
       ? { sending: 'Zapisuje se', waiting: waiting.problem ? 'Zapíše se, až bude signál' : 'Zapisuje se', refused: waiting.problem }[waiting.state]
       : ['Zapsáno', when].filter(Boolean).join(' ');
@@ -115,11 +115,10 @@ export async function question({ name, session, signal }) {
     const totals = (done && eaten.get(dish.entry_id)?.totals) || dish.totals;
     const fat = totals.fat_high;
     const after = done ? diet : { ...diet, eaten: diet.eaten + fat, left: Math.max(0, diet.limits.day - diet.eaten - fat) };
-    const { over, amount, text } = balance(after);
-    const most = !over && diet.missing > 0 && amount >= 1 ? 'nejvýš ' : '';
+    const { over, text, bound } = balance(after);
     const rest = done
-      ? (over ? `dnes jsi ${text} přes limit` : `dnes zbývá ${most}${text}`)
-      : (over ? `pak budeš dnes ${text} přes limit` : `pak dnes zbude ${most}${text}`);
+      ? (over ? `dnes jsi ${bound}${text} přes limit` : `dnes zbývá ${bound}${text}`)
+      : (over ? `pak budeš dnes ${bound}${text} přes limit` : `pak dnes zbude ${bound}${text}`);
     const part = !done && fitting(dish.verdict);
     return [
       impact(after, fat, h('strong', {}, `${fatRange(totals, diet.limits)} tuku`), `${rest}.`),
@@ -175,9 +174,9 @@ export async function question({ name, session, signal }) {
     fill(top,
       waiting ? unsentThumbnail(waiting) : thumbnail(shown),
       h('div', {},
-        h('h1', {}, shown ? questionTitle(shown) : waiting.note || 'Dotaz z fotky'),
-        h('p', {}, `${many && shown.diet ? 'Od nejvhodnějšího. ' : ''}Dotaz ${said(at, today)}`),
-        left && h('p', {}, left.over ? `Dnes jsi ${left.text} tuku přes limit` : `Dnes zbývá ${left.text} tuku`)));
+        h('h1', {}, shown ? questionTitle(shown) : brief(waiting.note) || 'Dotaz z fotky'),
+        h('p', {}, `${many && shown.diet ? 'Od nejvhodnějšího. ' : ''}Dotaz ${said(at, session().today)}`),
+        left && h('p', {}, left.over ? `Dnes jsi ${left.bound}${left.text} tuku přes limit` : `Dnes zbývá ${left.bound}${left.text} tuku`)));
   };
 
   /** What the person should know before believing the answer. */
@@ -207,13 +206,13 @@ export async function question({ name, session, signal }) {
 
   const forget = async (key) => {
     if (!await confirmed('Smazat dotaz?', 'Ještě není na serveru, takže se nedá vrátit.', 'Smazat', 'Nechat')) return;
-    if (await discard(key)) location.hash = '#/';
+    if (await discard(key)) location.replace('#/');
   };
 
   const remove = async () => {
-    if (!await confirmed('Smazat dotaz?', 'Zmizí i s fotkou. Co je zapsané v jídelníčku, zůstane.', 'Smazat', 'Nechat')) return;
+    if (!await confirmed('Smazat dotaz?', `Zmizí${shown.analysis.photo ? ' i s fotkou' : ''}. Co je zapsané v jídelníčku, zůstane.`, 'Smazat', 'Nechat')) return;
     await questions.remove(id);
-    location.hash = '#/';
+    location.replace('#/');
     notice('Dotaz je smazaný.');
   };
 

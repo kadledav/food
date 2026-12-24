@@ -1,14 +1,19 @@
 // Taking a meal or a question down: a photo or a text, an optional note, one
-// button.
+// button. What is filled in is kept in the phone all the time.
 
 import { ApiError } from './api.js';
-import { confirmed, h, notice, sheet } from './dom.js';
-import { clock, dayName, now } from './format.js';
+import { confirmed, fill, h, notice, sheet } from './dom.js';
+import { addDays, clock, now, onDay, said, shortDay } from './format.js';
 import { reduced } from './picture.js';
 import { dropDraft, keepDraft, leftDraft, send } from './queue.js';
-import { whenFields } from './when.js';
+import { takenAt } from './taken.js';
+import { whenChoice } from './when.js';
 
 const NOTE_CHARS = 500;
+/** So long after the last letter the note is kept. */
+const PAUSE_MS = 250;
+/** A photo older than this was probably not taken for the present meal. */
+const FRESH_MS = 15 * 60_000;
 
 const WORDS = {
   meal: {
@@ -16,7 +21,9 @@ const WORDS = {
     example: { photo: 'třeba: jen půlka, bez omáčky', text: 'třeba: dva rohlíky s máslem' },
     label: 'Popis jídla',
     button: 'Zapsat',
-    discard: 'Jídlo se nezapíše a fotka z aplikace zmizí.',
+    busy: 'Zapisuju…',
+    noPhoto: 'Bez fotky napiš aspoň, co to bylo.',
+    discard: { photo: 'Jídlo se nezapíše a fotka z aplikace zmizí.', text: 'Jídlo se nezapíše a text zmizí.' },
     unsafe: 'Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se jídlo odešle.',
   },
   question: {
@@ -24,7 +31,9 @@ const WORDS = {
     example: { photo: 'třeba: s tatarkou', text: 'třeba: svíčková se šesti knedlíky' },
     label: 'Na co se ptáš',
     button: 'Zjistit',
-    discard: 'Dotaz se neodešle a fotka z aplikace zmizí.',
+    busy: 'Ukládám…',
+    noPhoto: 'Bez fotky napiš aspoň, na co se ptáš.',
+    discard: { photo: 'Dotaz se neodešle a fotka z aplikace zmizí.', text: 'Dotaz se neodešle a text zmizí.' },
     unsafe: 'Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se dotaz odešle.',
   },
 };
@@ -32,10 +41,11 @@ const WORDS = {
 /** Opens the camera or the gallery; resolves to a file, or never. */
 export function pickPhoto({ camera }) {
   return new Promise((resolve) => {
-    const input = h('input', { type: 'file', accept: 'image/*', capture: camera && 'environment', hidden: true });
+    const input = h('input', { type: 'file', id: 'picked-photo', accept: 'image/*', capture: camera && 'environment', hidden: true });
     // In the page, Safari could otherwise forget it while the camera is open.
-    document.querySelector('body > input[type="file"]')?.remove();
-    document.body.append(input);
+    document.getElementById('picked-photo')?.remove();
+    // What is under an open sheet cannot be used.
+    ([...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body).append(input);
     input.addEventListener('change', () => {
       input.remove();
       if (input.files[0]) resolve(input.files[0]);
@@ -45,103 +55,158 @@ export function pickPhoto({ camera }) {
 }
 
 /**
- * `kind` is `meal` or `question`, `date` the day the person looks at, `today`
- * the present one. Resolves to {kind, key} of what was handed over for
- * sending, or null.
+ * `kind` is `meal` or `question`, `date` the day the person looks at. Resolves
+ * to {kind, key, date} of what was handed over for sending, or null.
  */
-export function capturePhoto(file, { kind, date, today }) {
-  const preparing = reduced(file).then((pictures) => keepDraft({ ...pictures, kind, date }));
-  return capture({ kind, date, today, preparing });
-}
+export const capturePhoto = (file, { kind, date, camera }) => capture({ kind, way: 'photo', moment: startOf(date), file, camera });
 
-export const captureText = ({ kind, date, today }) => capture({ kind, date, today, preparing: null });
+export const captureText = ({ kind, date }) => capture({ kind, way: 'text', moment: startOf(date) });
 
-/** A photo that was taken, but the page went away before it was handed over. */
-export async function finishDraft(today) {
+/** What was filled in, but the page went away before it was handed over. */
+export async function finishDraft() {
   const draft = await leftDraft();
   if (!draft || document.querySelector('dialog[open]')) return null;
-  return capture({ kind: draft.kind, date: draft.moment.date ?? today, today, preparing: Promise.resolve(draft) });
+  const { kind, moment, small } = draft;
+  return capture({ kind, way: small ? 'photo' : 'text', moment: moment.date ? moment : now(), draft });
 }
 
-async function capture({ kind, date, today, preparing }) {
+/** The present is known; at what time something was eaten on another day is not. */
+const startOf = (date) => (date === now().date ? now() : { date });
+
+async function capture({ kind, way, moment, file = null, camera = false, draft = null }) {
   const words = WORDS[kind];
-  const way = preparing ? 'photo' : 'text';
   const note = h('textarea', {
-    id: 'note', rows: preparing ? 1 : 3, maxlength: NOTE_CHARS, enterkeyhint: 'done', required: !preparing, autofocus: !preparing,
+    id: 'note', rows: way === 'photo' ? 1 : 3, maxlength: NOTE_CHARS, enterkeyhint: 'done', autofocus: way === 'text',
     placeholder: words.example[way],
   });
-  let taken = null;
+  note.value = draft?.note ?? '';
+  const when = kind === 'meal' ? whenChoice(moment) : null;
   const error = h('p', { class: 'error', role: 'alert' });
-  const picture = preparing && h('div', { class: 'capture-photo', 'aria-busy': 'true' }, 'Připravuju fotku…');
+  const picture = h('div', { class: 'capture-photo' });
+  const offer = h('div', {});
+  let pictures = draft?.small ? { small: draft.small, large: draft.large } : null;
+  let taken = null;
+
+  // One change of the draft after another, so that the last one stays.
+  let keeping = Promise.resolve();
+  let timer = 0;
+  const written = () => note.value.trim() !== '';
+  const keepNow = () => {
+    clearTimeout(timer);
+    if (taken) return keeping;
+    keeping = keeping.then(async () => {
+      if (pictures || written()) draft = await keepDraft({ kind, note: note.value, moment: when?.state() ?? {}, small: null, large: null, ...pictures }, draft);
+      else if (draft) await drop();
+    });
+    return keeping;
+  };
+  const drop = async () => {
+    const old = draft;
+    draft = null;
+    if (old) await dropDraft(old);
+  };
+  const keepSoon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(keepNow, PAUSE_MS);
+  };
+
   let address = null;
+  const release = () => { if (address) URL.revokeObjectURL(address); };
+  const show = () => {
+    release();
+    address = URL.createObjectURL(new Blob([pictures.large], { type: 'image/jpeg' }));
+    fill(picture, h('img', { src: address, alt: 'Vybraná fotka' }));
+  };
+  /** A photo that cannot be used leaves its reason and the way to another one. */
+  const take = async (chosen, fromCamera) => {
+    picture.setAttribute('aria-busy', 'true');
+    fill(picture, 'Připravuju fotku…');
+    fill(offer);
+    error.textContent = '';
+    try {
+      const { small, large } = await reduced(chosen);
+      pictures = { small: await small.arrayBuffer(), large: await large.arrayBuffer() };
+      show();
+      if (when && !fromCamera) offerTime(await takenAt(chosen));
+      keepNow();
+    } catch (problem) {
+      if (!(problem instanceof ApiError)) console.error(problem);
+      pictures = null;
+      fill(picture, h('div', { class: 'capture-failed' },
+        h('p', { role: 'alert' }, problem instanceof ApiError ? problem.message : 'Fotku se nepodařilo připravit.'),
+        h('button', { type: 'button', onclick: () => { pickPhoto({ camera: false }).then((another) => { preparing = take(another, false); }); } }, 'Vybrat jinou fotku')));
+    } finally {
+      picture.removeAttribute('aria-busy');
+    }
+  };
+  const offerTime = (at) => {
+    const { date, time } = when.state();
+    const age = at && Date.now() - new Date(`${at.date}T${at.time}`);
+    if (!at || age < FRESH_MS || (at.date === date && at.time === time)) return;
+    fill(offer, h('p', { class: 'capture-when' },
+      h('span', {}, `Vyfoceno ${at.date < addDays(now().date, -1) ? `${shortDay(at.date)} ${clock(at.time)}` : said(at, now().date)}`),
+      h('button', { type: 'button', class: 'link', onclick: () => { when.use(at); fill(offer); keepSoon(); } }, 'Použít ten čas')));
+  };
+  let preparing = Promise.resolve();
+  if (file) preparing = take(file, camera);
+  else if (pictures) show();
 
-  preparing?.then((draft) => {
-    address = URL.createObjectURL(new Blob([draft.large], { type: 'image/jpeg' }));
-    picture.replaceChildren(h('img', { src: address, alt: 'Vyfocené jídlo' }));
-    picture.removeAttribute('aria-busy');
-  }).catch((problem) => {
-    picture.replaceChildren('Bez fotky');
-    picture.removeAttribute('aria-busy');
-    error.textContent = problem instanceof ApiError ? problem.message : 'Fotku se nepodařilo připravit.';
-  });
+  const shown = new AbortController();
+  document.addEventListener('visibilitychange', () => { if (document.hidden) keepNow(); }, { signal: shown.signal });
+  document.addEventListener('newday', () => when?.renew(), { signal: shown.signal });
 
-  const when = kind === 'meal' ? moment(date, today) : null;
-
-  await sheet(words.title[way], (close) => {
-    const leave = async () => {
-      if (!preparing) {
-        close();
-        return;
-      }
-      if (!await confirmed('Zahodit fotku?', words.discard, 'Zahodit', 'Nechat')) return;
-      close();
-      await preparing.then(dropDraft, () => {});
-    };
+  await sheet(words.title[way], (close, leave) => {
+    const submit = h('button', { type: 'submit', class: 'primary' }, words.button);
     const save = async () => {
       error.textContent = '';
-      let draft = null;
-      if (preparing) {
-        try {
-          draft = await preparing;
-        } catch {
-          return;
-        }
+      submit.textContent = words.busy;
+      submit.setAttribute('aria-busy', 'true');
+      try {
+        await preparing;
+        if (!pictures && !written()) throw new ApiError(way === 'photo' ? words.noPhoto : 'Nejdřív něco napiš.', 422);
+        const at = when?.read();
+        await keepNow();
+        const { key, safe } = await send({ kind, note: note.value.trim(), moment: at }, draft);
+        draft = null;
+        taken = { kind, key, date: at?.date };
+        close();
+        if (!safe) notice(words.unsafe);
+        else if (at && at.date !== moment.date) notice(`Zapsáno ${onDay(at.date, now().date)}.`);
+      } catch (problem) {
+        if (!(problem instanceof ApiError)) throw problem;
+        error.textContent = problem.message;
+        if (!pictures && !written()) note.focus();
+      } finally {
+        submit.textContent = words.button;
+        submit.removeAttribute('aria-busy');
       }
-      const at = when?.read();
-      const { key, safe } = await send({ kind, note: note.value.trim(), moment: at }, draft);
-      taken = { kind, key };
-      close();
-      if (!safe) notice(words.unsafe);
-      else if (at && at.date !== date) notice(`Zapsáno na ${dayName(at.date, today).toLowerCase()}.`);
     };
-    return h('form', { class: 'capture', onsubmit: save },
-      picture,
-      h('label', { for: 'note', class: preparing ? '' : 'visually-hidden' }, preparing ? 'Poznámka, když je potřeba' : words.label),
+    return h('form', { class: 'capture', onsubmit: save, oninput: keepSoon, onchange: keepSoon },
+      way === 'photo' && picture,
+      h('label', { for: 'note', class: way === 'photo' ? '' : 'visually-hidden' }, way === 'photo' ? 'Poznámka, když je potřeba' : words.label),
       note,
       when ? when.element : h('p', { class: 'hint' }, 'Do jídelníčku se zatím nic nezapíše.'),
+      offer,
       error,
       h('div', { class: 'actions' },
-        h('button', { type: 'button', onclick: leave }, preparing ? 'Zahodit' : 'Zrušit'),
-        h('button', { type: 'submit', class: 'primary' }, words.button)));
-  }, { keep: true });
-  if (address) URL.revokeObjectURL(address);
+        h('button', { type: 'button', onclick: leave }, way === 'photo' ? 'Zahodit' : 'Zrušit'),
+        submit));
+  }, {
+    mayLeave: async () => {
+      const withPhoto = pictures || picture.hasAttribute('aria-busy');
+      if (!withPhoto && !written()) return true;
+      return withPhoto
+        ? confirmed('Zahodit fotku?', words.discard.photo, 'Zahodit', 'Nechat')
+        : confirmed('Zahodit text?', words.discard.text, 'Zahodit', 'Nechat');
+    },
+  });
+  shown.abort();
+  clearTimeout(timer);
+  release();
+  if (!taken) {
+    await preparing;
+    await keeping;
+    await drop();
+  }
   return taken;
-}
-
-/** The present needs no question; another day does, its time is not known. */
-function moment(date, today) {
-  if (date !== today) return whenFields({ date, time: now().time });
-  let fields = null;
-  const element = h('div', {}, h('p', { class: 'capture-when' },
-    h('span', {}, `Dnes ${clock(now().time)}`),
-    h('button', {
-      type: 'button',
-      class: 'link',
-      onclick: () => {
-        fields = whenFields(now());
-        element.replaceChildren(fields.element);
-        element.querySelector('input').focus();
-      },
-    }, 'Změnit čas')));
-  return { element, read: () => fields?.read() ?? now() };
 }

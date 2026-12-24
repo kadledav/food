@@ -3,7 +3,7 @@
 import * as api from './api.js';
 import { forgetAll, remember, remembered } from './device.js';
 import * as diary from './diary.js';
-import { h, notice } from './dom.js';
+import { closeSheets, h, notice } from './dom.js';
 import { now } from './format.js';
 import * as questions from './questions.js';
 import { queue, startSending, stopSending } from './queue.js';
@@ -21,13 +21,19 @@ const ROUTES = [
   [/^zaznam\/(\d{4}-\d\d-\d\d)\/(\d+)$/, ([date, id], context) => entry({ date, id: Number(id), ...context })],
   [/^dotaz\/([\w-]+)$/, ([name], context) => question({ name, ...context })],
   [/^dotazy$/, (_, context) => pastQuestions(context)],
-  [/^nastaveni$/, (_, context) => settings({ user: session.user, leave, ...context })],
+  [/^nastaveni$/, (_, context) => settings({ user: session.user, leave, guard: (ask) => { mayLeave = ask; }, ...context })],
   [/^/, (_, context) => day({ date: session.today, ...context })],
 ];
+
+const DAY_CHECK_MS = 5000;
 
 const screen = document.getElementById('screen');
 /** The answer of the server about who is logged in, or the last known one. */
 let session = null;
+/** The login ended without anybody logging out, so the login screen says it. */
+let expired = false;
+/** Asks before the shown screen is left, if it needs to; true to leave. */
+let mayLeave = null;
 /** Ends the work of the shown screen. */
 let leaving = new AbortController();
 /** Where each address was scrolled to, for the way back. */
@@ -40,6 +46,7 @@ const address = () => location.hash.replace(/^#\/?/, '');
 async function show(make, where = null) {
   leaving.abort();
   leaving = new AbortController();
+  mayLeave = null;
   const { signal } = leaving;
   let content;
   try {
@@ -47,7 +54,7 @@ async function show(make, where = null) {
   } catch (problem) {
     if (signal.aborted) return;
     if (problem instanceof api.LoginNeeded) {
-      await begin();
+      await lost();
       return;
     }
     content = failed(problem);
@@ -55,7 +62,7 @@ async function show(make, where = null) {
   if (signal.aborted) return;
   shownAddress = where;
   // A photo that is not written down yet stays over any screen.
-  for (const dialog of document.querySelectorAll('dialog[open]')) if (!dialog.querySelector('.capture')) dialog.close();
+  closeSheets('.capture');
   screen.replaceChildren(content);
   if (!document.querySelector('dialog[open]')) screen.focus({ preventScroll: true });
   scrollTo({ top: scrolled.get(where) ?? 0, behavior: 'instant' });
@@ -79,6 +86,20 @@ function route() {
   return show((signal) => view(where.match(pattern).slice(1), { session: () => session, signal }), where);
 }
 
+/** The address has changed: by a link, or by the way back of the browser. */
+async function moved() {
+  if (mayLeave && address() !== shownAddress) {
+    const ask = mayLeave;
+    // Until it is decided the screen stays, and its address too.
+    history.pushState(null, '', `#/${shownAddress}`);
+    if (!await ask()) return;
+    mayLeave = null;
+    history.back();
+    return;
+  }
+  await route();
+}
+
 /** Nothing of one person may be shown to the next one. */
 function forgetPerson() {
   diary.forget();
@@ -89,19 +110,22 @@ function forgetPerson() {
 /** Follows what the server says about the login. */
 async function follow(state) {
   if (state.state !== 'in') {
+    expired ||= session !== null;
     session = null;
     stopSending();
     forgetPerson();
-    await show(() => (state.state === 'setup' ? firstAccount(begin) : login(begin)));
+    await show(() => (state.state === 'setup' ? firstAccount(begin) : login(begin, { expired })));
     return;
   }
-  const same = session?.user.id === state.user.id && session.today === state.today
-    && session.analyses.available === state.analyses.available;
+  const same = session?.user.id === state.user.id && session.analyses.available === state.analyses.available;
   if (session && session.user.id !== state.user.id) forgetPerson();
-  session = state;
+  expired = false;
+  // The day of the phone is the one the person lives in; its zone may be
+  // ahead of the server's.
+  session = { ...state, today: session?.today ?? now().date };
   startSending(state.user.id);
   if (!remembered('chosen') && await chooseDiet()) return;
-  remember('session', state);
+  remember('session', session);
   if (!same) await route();
 }
 
@@ -127,8 +151,15 @@ function begin() {
   return check();
 }
 
+/** The server no longer knows who was logged in. */
+function lost() {
+  expired ||= session !== null;
+  return begin();
+}
+
 /** The next person starts at the day, not in the settings. */
 function leave() {
+  expired = false;
   history.replaceState(null, '', '#/');
   return begin();
 }
@@ -138,7 +169,7 @@ async function check() {
   try {
     await follow(await api.session());
   } catch (problem) {
-    if (problem instanceof api.LoginNeeded) await begin();
+    if (problem instanceof api.LoginNeeded) await lost();
     // Without a signal the last known state stays; the screen says so.
     else if (shownAddress === null || !problem.passing) await show(() => { throw problem; });
   }
@@ -159,19 +190,34 @@ function start() {
   route().then(check);
 }
 
-addEventListener('hashchange', route);
+/** Midnight comes also while the app is open. */
+function checkDay() {
+  const { date } = now();
+  if (!session || session.today === date) return;
+  session.today = date;
+  document.dispatchEvent(new Event('newday'));
+  // Other screens may have something half written, and do not need it.
+  if (shownAddress !== null && /^(den\/.*)?$/.test(shownAddress)) route();
+}
+
+addEventListener('hashchange', moved);
+setInterval(checkDay, DAY_CHECK_MS);
 addEventListener('scroll', () => { if (shownAddress !== null) scrolled.set(shownAddress, scrollY); }, { passive: true });
 history.scrollRestoration = 'manual';
 queue.addEventListener('logout', () => check());
-// Midnight may have come, or another device may have changed the password.
-document.addEventListener('visibilitychange', () => { if (!document.hidden && session) check(); });
+// Another device may have changed the password.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !session) return;
+  checkDay();
+  check();
+});
 
 // Errors of actions that a screen did not handle itself.
 addEventListener('unhandledrejection', (event) => {
   const problem = event.reason;
   if (!(problem instanceof api.ApiError)) return;
   event.preventDefault();
-  if (problem instanceof api.LoginNeeded) begin();
+  if (problem instanceof api.LoginNeeded) lost();
   else notice(problem.message);
 });
 

@@ -6,8 +6,9 @@ import { field, form } from '../form.js';
 import { number, parsed } from '../format.js';
 
 /**
- * The form. `stored` returns the latest answer of the server about the
- * profile, `done` gets the new one.
+ * {element, changed}: the form, and whether something in it is not saved.
+ * `stored` returns the latest answer of the server about the profile, `done`
+ * gets the new one.
  */
 export function dietForm(stored, { enabled, button, done }) {
   const { limits } = stored().profile.diet;
@@ -32,12 +33,15 @@ export function dietForm(stored, { enabled, button, done }) {
     if (!Object.values(values).every(Number.isFinite)) throw new api.ApiError('Limity zadej jako čísla, třeba 15 nebo 12,5.', 422);
     done(await api.saveProfile(revision, { ...profile, diet: { enabled: watch.checked, limits: values } }));
   };
-  return form({ button, onsubmit: save },
+  const state = () => JSON.stringify([watch.checked, watch.checked && [meal.value, day.value].map(parsed)]);
+  let saved = state();
+  const element = form({ button, onsubmit: async () => { await save(); saved = state(); } },
     h('label', { class: 'switch', for: 'diet' }, h('span', {}, 'Hlídat tuk'), watch),
     box);
+  return { element, changed: () => state() !== saved };
 }
 
 export const firstChoice = (stored, done) => h('section', { class: 'account' },
   h('h1', {}, 'Hlídat tuk?'),
   h('p', {}, 'U každého jídla uvidíš, jak se vejde do limitu, a kolik tuku ti na dnešek zbývá. Změnit to jde kdykoli v nastavení.'),
-  dietForm(() => stored, { enabled: true, button: 'Pokračovat', done }));
+  dietForm(() => stored, { enabled: true, button: 'Pokračovat', done }).element);

@@ -3,19 +3,18 @@
 import { logIn, setUp } from '../api.js';
 import { h } from '../dom.js';
 import { field, form } from '../form.js';
-import { unsentWords } from '../format.js';
-import { countUnsent } from '../queue.js';
 
 const text = (id, attrs) => h('input', { id, name: id, required: true, ...attrs });
 const nameField = () => text('username', { autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: 40 });
 
-export async function login(done) {
+/** `expired`: nobody has logged out here, so the person should know why it asks. */
+export function login(done, { expired }) {
   const name = nameField();
   const password = text('password', { type: 'password', autocomplete: 'current-password' });
-  const waiting = unsentWords(await countUnsent({ anybody: true }));
   return h('section', { class: 'account' },
     h('h1', {}, 'Jídelníček'),
-    waiting && h('p', { class: 'message' }, `V telefonu čeká na odeslání: ${waiting}. Odešle se po přihlášení.`),
+    // A stranger may be reading it: nothing about what the phone keeps.
+    expired && h('p', { class: 'message' }, 'Přihlášení vypršelo. Přihlas se znovu, nic se neztratilo.'),
     form({ button: 'Přihlásit', busy: 'Přihlašuju…', onsubmit: async () => { await logIn(name.value, password.value); await done(); } },
       field('Jméno', name),
       field('Heslo', password)));

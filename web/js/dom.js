@@ -79,6 +79,7 @@ const ICONS = {
   more: 'M6 12v.01M12 12v.01M18 12v.01',
   remove: 'M5 7h14M9.5 7V4.5h5V7M7 7l.8 12.5h8.4L17 7M10.3 10.5v5.5M13.7 10.5v5.5',
   open: 'M6 9.5l6 6 6-6',
+  calendar: 'M4 6h16v14H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   back: 'M14.5 5.5 8 12l6.5 6.5',
   ok: 'M5 12.5l4.5 4.5L19 7.5',
@@ -96,28 +97,70 @@ export function icon(name) {
   return build(create('svg'), { viewBox: '0 0 24 24', class: `icon icon-${name}`, 'aria-hidden': 'true' }, [path]);
 }
 
+/** How to close each open sheet, from the lowest one. */
+const sheets = new Map();
+
+/** Closes all sheets without asking, but for those with something matching `kept`. */
+export function closeSheets(kept) {
+  for (const [dialog, close] of sheets) if (!dialog.querySelector(kept)) close();
+}
+
 /**
- * A sheet over the screen; resolves when it closes. `content` gets a function
- * that closes it. With `keep`, only its own buttons close it.
+ * A sheet over the screen; resolves when it closes. `content` gets two
+ * functions: one closes it, the other one asks `mayLeave` first, which the
+ * Escape key does too. A sheet with `mayLeave` ignores a tap beside it.
  */
-export function sheet(title, content, { keep = false } = {}) {
+export function sheet(title, content, { mayLeave = null } = {}) {
   return new Promise((resolve) => {
     const dialog = h('dialog', { class: 'sheet', 'aria-label': title });
-    const close = () => dialog.close();
-    const inside = [content(close)].flat();
+    let done = false;
+    let asking = false;
+    const close = () => {
+      done = true;
+      dialog.close();
+    };
+    const leave = async () => {
+      if (asking) return;
+      asking = true;
+      try {
+        if (!mayLeave || await mayLeave()) close();
+      } finally {
+        asking = false;
+      }
+    };
+    const inside = [content(close, leave)].flat();
     // The focus goes to the panel, unless there is something to write first.
     const writes = inside.some((part) => part?.querySelector?.('[autofocus]'));
     dialog.append(h('div', { class: 'sheet-panel', tabindex: -1, autofocus: !writes }, h('h2', {}, title), inside));
-    dialog.addEventListener('cancel', (event) => { if (keep) event.preventDefault(); });
-    dialog.addEventListener('click', (event) => { if (event.target === dialog && !keep) close(); });
+    // A browser asks by `cancel` only once and then closes on its own, so the
+    // key is caught before it.
+    dialog.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || event.isComposing) return;
+      event.preventDefault();
+      leave();
+    });
+    dialog.addEventListener('cancel', (event) => {
+      if (event.target !== dialog) return;
+      event.preventDefault();
+      leave();
+    });
+    dialog.addEventListener('click', (event) => { if (event.target === dialog && !mayLeave) close(); });
     dialog.addEventListener('close', () => {
+      if (!done && mayLeave && dialog.isConnected) {
+        // The gesture back of a phone closes it without asking.
+        dialog.showModal();
+        leave();
+        return;
+      }
       // A notice shown over the sheet outlives it.
       const shown = dialog.querySelector('#notice');
       if (shown) document.body.append(shown);
+      sheets.delete(dialog);
       dialog.remove();
       resolve();
     });
     document.body.append(dialog);
+    sheets.set(dialog, close);
     dialog.showModal();
   });
 }

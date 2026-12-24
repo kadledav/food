@@ -4,6 +4,8 @@
 const OFTEN_MS = 1500;
 const SELDOM_MS = 5000;
 const OFFLINE_MS = 10_000;
+/** Another phone may have changed something. */
+const SETTLED_MS = 30_000;
 /** After this long the model is slow, so there is no hurry. */
 const HURRY_MS = 60_000;
 
@@ -23,6 +25,7 @@ export function refreshing(load, signal) {
     const state = await load();
     if (signal.aborted) return;
     since = state === 'waiting' ? since || Date.now() : 0;
+    if (state === 'settled') timer = setTimeout(refresh, SETTLED_MS);
     if (state === 'offline') timer = setTimeout(refresh, OFFLINE_MS);
     if (state === 'waiting') timer = setTimeout(refresh, Date.now() - since < HURRY_MS ? OFTEN_MS : SELDOM_MS);
   };

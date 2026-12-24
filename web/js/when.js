@@ -1,24 +1,112 @@
-// Fields for the day, the time and the kind of a meal.
+// Choosing the day, the time and the kind of a meal.
 
-import { h } from './dom.js';
-import { field } from './form.js';
-import { MEALS } from './format.js';
+import { ApiError } from './api.js';
+import { confirmed, fill, h, sheet } from './dom.js';
+import { field, form } from './form.js';
+import { MEALS, now, said } from './format.js';
 
-/** `meal` null means that the server decides by the time. */
-export function whenFields({ date, time, meal = null }) {
-  const day = h('input', { type: 'date', id: 'when-date', value: date, required: true });
-  const clock = h('input', { type: 'time', id: 'when-time', value: time, required: true });
-  const kind = h('select', { id: 'when-meal' },
-    meal === null && h('option', { value: '' }, 'Podle času'),
-    MEALS.map(([key, label]) => h('option', { value: key, selected: key === meal }, label)));
+/**
+ * [from when it is the usual one, kind, its common time]. The first column is
+ * the rule of the server (Meal::usual_at), which it applies only to new meals.
+ * Both are only filled into the fields: the person sees them and can change them.
+ */
+const USUAL = [
+  ['21:00', 'late_snack', '21:30'],
+  ['17:00', 'dinner', '18:30'],
+  ['14:00', 'afternoon_snack', '15:30'],
+  ['11:00', 'lunch', '12:30'],
+  ['09:30', 'morning_snack', '10:00'],
+  ['04:00', 'breakfast', '08:00'],
+  ['00:00', 'late_snack', '21:30'],
+];
+const kindAt = (time) => USUAL.find(([from]) => time >= from)[1];
+const timeOf = (meal) => USUAL.find(([, kind]) => kind === meal)[2];
+
+/**
+ * The fields. `time` and `meal` are empty when they are not known. The kind
+ * follows the time until the person chooses it.
+ */
+function whenFields({ date, time = '', meal = '' }) {
+  const day = h('input', { type: 'date', id: 'when-date', value: date, required: true, min: '2000-01-01', max: now().date });
+  const clock = h('input', { type: 'time', id: 'when-time', value: time });
+  const undecided = h('option', { value: '' }, 'Vyber, nebo zadej čas');
+  const kind = h('select', { id: 'when-meal' }, undecided, MEALS.map(([key, label]) => h('option', { value: key }, label)));
+  kind.value = meal || (time && kindAt(time));
+  undecided.hidden = kind.value !== '';
+  let chosenKind = false;
+  let chosenTime = time !== '';
+  clock.addEventListener('input', () => {
+    chosenTime = clock.value !== '';
+    if (!chosenKind && chosenTime) kind.value = kindAt(clock.value);
+    undecided.hidden = kind.value !== '';
+  });
+  kind.addEventListener('change', () => {
+    chosenKind = kind.value !== '';
+    if (chosenKind && !chosenTime) clock.value = timeOf(kind.value);
+    undecided.hidden = chosenKind;
+  });
+  // The day may have changed since the fields were drawn.
+  day.addEventListener('focus', () => { day.max = now().date; });
+
+  // Some browsers add seconds.
+  const state = () => ({ date: day.value, time: clock.value.slice(0, 5), meal: kind.value });
   return {
     element: h('div', { class: 'when' }, field('Den', day), field('Čas', clock), field('Jídlo', kind)),
-    /** Only what is filled in; `meal` is missing when the server decides. */
-    read: () => ({
-      date: day.value,
-      // Some browsers add seconds.
-      time: clock.value.slice(0, 5),
-      ...(kind.value && { meal: kind.value }),
-    }),
+    state,
+    read: () => {
+      const { date: chosen, time: at, meal: what } = state();
+      if (chosen > now().date) throw new ApiError('Budoucí den zapsat nejde.', 422);
+      if (!what) throw new ApiError('Vyber, které jídlo to bylo, nebo zadej čas.', 422);
+      return { date: chosen, time: at || timeOf(what), meal: what };
+    },
   };
+}
+
+/**
+ * The moment of a new meal: one line when it is known, else the fields.
+ * `state` is what is filled in, to start from it later; `read` is for the
+ * server and throws an ApiError when something is missing.
+ */
+export function whenChoice(start) {
+  const element = h('div', {});
+  let known = start;
+  let fields = null;
+  const line = () => {
+    fields = null;
+    const text = said(known, now().date);
+    fill(element, h('p', { class: 'capture-when' },
+      h('span', {}, text[0].toUpperCase() + text.slice(1)),
+      h('button', { type: 'button', class: 'link', onclick: () => { open(); element.querySelector('input').focus(); } }, 'Změnit čas')));
+  };
+  const open = () => {
+    fields = whenFields(known);
+    fill(element, fields.element);
+  };
+  const use = (moment) => {
+    known = moment;
+    if (moment.time && !moment.meal) line();
+    else open();
+  };
+  use(start);
+  return {
+    element,
+    state: () => fields?.state() ?? known,
+    read: () => fields?.read() ?? { date: known.date, time: known.time },
+    use,
+    /** After midnight "today" is another day. */
+    renew: () => { if (!fields) line(); },
+  };
+}
+
+/** A sheet that changes the moment of a meal; `save` gets the new one. */
+export function changeWhen(moment, save) {
+  const when = whenFields(moment);
+  const before = JSON.stringify(when.state());
+  return sheet('Kdy to bylo', (close, leave) => [
+    form({ button: 'Uložit', onsubmit: async () => { await save(when.read()); close(); } }, when.element),
+    h('button', { type: 'button', class: 'link', onclick: leave }, 'Zrušit'),
+  ], {
+    mayLeave: () => JSON.stringify(when.state()) === before
+      || confirmed('Zahodit změnu?', 'Den a čas zůstanou, jak byly.', 'Zahodit', 'Zůstat'),
+  });
 }

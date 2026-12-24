@@ -2,7 +2,7 @@
 
 import { photoAddress } from './api.js';
 import { h, icon } from './dom.js';
-import { grams, gramsLeft, kcal, number, plural, range, tied } from './format.js';
+import { brief, grams, gramsLeft, kcal, number, plural, range, tied } from './format.js';
 
 /** A round step that cuts the limit into three to six parts. */
 const step = (limit) => [1, 2, 5, 10, 20, 25, 50, 100].find((size) => limit / size <= 6) ?? 100;
@@ -10,9 +10,11 @@ const step = (limit) => [1, 2, 5, 10, 20, 25, 50, 100].find((size) => limit / si
 /**
  * The day's fat as a stick of butter with a scale in grams, like the one on
  * its wrapper: what is left of it is what may still be eaten. `slice` marks
- * the piece that one meal took. Decorative, the same is always said in words.
+ * the piece that one meal took. Over the limit it is always full of red.
+ * Decorative, the same is always said in words.
  */
-export function butter({ limits, left }, slice = 0) {
+export function butter({ limits, eaten, left }, slice = 0) {
+  const over = eaten > limits.day;
   const share = (value) => `${Math.min(100, (value / limits.day) * 100)}%`;
   const size = step(limits.day);
   const marks = Array.from({ length: Math.floor(limits.day / size) + 1 }, (_, index) => index * size)
@@ -24,9 +26,9 @@ export function butter({ limits, left }, slice = 0) {
   };
   const block = h('div', { class: 'butter-left', hidden: left <= 0 });
   block.style.width = share(left);
-  const cut = slice > 0 && left < limits.day && place(h('div', { class: 'butter-slice' }), left);
+  const cut = !over && slice > 0 && left < limits.day && place(h('div', { class: 'butter-slice' }), left);
   if (cut) cut.style.width = share(Math.min(slice, limits.day - left));
-  return h('div', { class: 'butter', 'aria-hidden': 'true' },
+  return h('div', { class: `butter ${over ? 'over' : ''}`, 'aria-hidden': 'true' },
     h('div', { class: 'butter-stick' },
       cut,
       block,
@@ -46,21 +48,27 @@ export function thumbnail(entry) {
 }
 
 /** What to call an entry before the model names it. */
-export const title = ({ title: name, analysis }) => tied(name || analysis?.note || (analysis?.photo ? 'Jídlo z fotky' : 'Jídlo'));
+export const title = ({ title: name, analysis }) => tied(name || brief(analysis?.note ?? '') || (analysis?.photo ? 'Jídlo z fotky' : 'Jídlo'));
 
 /** What to call a question: its dish, how many there are to choose from, or what was asked. */
 export function questionTitle({ analysis, dishes }) {
   if (dishes.length > 1) return `${plural(dishes.length, 'jídlo', 'jídla', 'jídel')} na výběr`;
-  return tied(dishes[0]?.title || analysis.note || 'Dotaz z fotky');
+  return tied(dishes[0]?.title || brief(analysis.note ?? '') || 'Dotaz z fotky');
 }
 
-/** What is left of the day, or how much over it is, also as shown. */
-export function balance({ limits, eaten, left }) {
+/**
+ * What is left of the day, or how much over it is, also as shown. `missing`
+ * meals have no values, so the number is only a bound: `bound` is the word
+ * for it with a space, or empty.
+ */
+export function balance({ limits, eaten, left, missing }) {
   const over = eaten > limits.day;
   const amount = over ? eaten - limits.day : left;
-  return { over, amount, text: over ? grams(amount) : gramsLeft(amount) };
+  const text = over ? grams(amount) : gramsLeft(amount);
+  // "do 1 g" is a bound already.
+  const bound = missing > 0 && amount >= 1 ? (over ? 'nejméně ' : 'nejvýš ') : '';
+  return { over, amount, text, bound };
 }
-
 
 /** The likely and the upper estimate of fat; `limits` are null without the diet. */
 export const fatRange = ({ fat, fat_high: high }, limits) => range(fat, high, limits?.meal);

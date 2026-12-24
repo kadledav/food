@@ -54,7 +54,10 @@ html {
   text-size-adjust: 100%;
   background: var(--page);
   color: var(--ink);
+  /* What gets the focus must not end under the bar. */
+  scroll-padding: calc(1rem + env(safe-area-inset-top)) 0 calc(6.5rem + env(safe-area-inset-bottom));
 }
+html:has(.bar .written) { scroll-padding-bottom: calc(11rem + env(safe-area-inset-bottom)); }
 /* On an iPhone the size follows the one chosen in the system. */
 @supports (font: -apple-system-body) and (-webkit-touch-callout: none) {
   html { font: -apple-system-body; line-height: 1.4; }
@@ -119,12 +122,12 @@ select {
 }
 ::-webkit-date-and-time-value { text-align: start; }
 ::placeholder { color: var(--muted); opacity: 1; }
-.field { display: grid; gap: .3rem; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: .3rem; }
 .field > label { font-weight: 600; }
-form { display: grid; gap: 1rem; }
+form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 form > button { justify-self: stretch; }
 
-.switch { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 48px; font-weight: 600; font-size: 1.1rem; }
+.switch { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; min-height: 48px; font-weight: 600; font-size: 1.1rem; }
 .switch input {
   flex: none; width: 3.4rem; height: 2rem; min-height: 0; padding: 0; border-radius: 1rem;
   background: var(--page); position: relative; cursor: pointer;
@@ -135,8 +138,8 @@ form > button { justify-self: stretch; }
 }
 .switch input:checked { background: var(--action); border-color: var(--action); }
 .switch input:checked::before { left: 1.55rem; background: var(--on-action); }
-.limits { display: grid; gap: .8rem; }
-.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .8rem; align-items: end; }
+.limits { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); gap: .8rem; align-items: end; }
 
 .choices { display: flex; flex-wrap: wrap; gap: .5rem; }
 .choices > button { flex: 1 1 auto; }
@@ -182,8 +185,8 @@ form > button { justify-self: stretch; }
 .left .butter { margin-top: .6rem; }
 .left-eaten { color: var(--muted); font-size: .95rem; }
 .left.over .left-amount { color: var(--avoid); }
-.left.over .butter-stick { border: 1.5px solid var(--avoid); background: repeating-linear-gradient(135deg, var(--avoid) 0 3px, transparent 3px 10px); }
-.left.over .butter-stick i { display: none; }
+.butter.over .butter-stick { border: 1.5px solid var(--avoid); background: repeating-linear-gradient(135deg, var(--avoid) 0 3px, transparent 3px 10px); }
+.butter.over .butter-stick i { display: none; }
 
 /* Two columns, or all in one line when they fit with the same gaps. */
 /* The containers measure in the text size of the phone, so large text counts as narrow. */
@@ -202,6 +205,8 @@ form > button { justify-self: stretch; }
   border-radius: 1rem; text-decoration: none; font-size: .85rem; line-height: 1.2;
 }
 .strip a[aria-current] { background: var(--panel); font-weight: 700; }
+/* The first one, to the left of all days. */
+.strip-older { flex: none; scroll-snap-align: start; flex-direction: column; gap: .3rem; padding: .4rem .8rem; border-color: transparent; border-radius: 1rem; background: none; font-size: .85rem; }
 .strip-weekday { color: var(--muted); }
 /* The line across is the limit of the day. */
 .strip-bar { position: relative; display: block; width: 1.5rem; height: 2rem; background: linear-gradient(var(--control), var(--control)) 0 25% / 100% 1.5px no-repeat; }
@@ -256,6 +261,9 @@ li + li > .meal, .meal + .meal { border-top: 1px solid var(--line); }
 .entry { padding: 0 var(--side) calc(6.5rem + env(safe-area-inset-bottom) + var(--keyboard)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.4rem; }
 .entry > .entry-photo:empty { display: block; height: env(safe-area-inset-top); }
 .entry-photo { margin: 0 calc(var(--side) * -1); }
+.entry-photo button { display: block; width: 100%; padding: 0; border: 0; border-radius: 0 0 1.75rem 1.75rem; background: none; }
+.whole-photo { flex: 0 1 auto; min-height: 0; display: grid; place-items: center; }
+.whole-photo img { max-width: 100%; max-height: 70dvh; border-radius: 1rem; }
 .entry-photo img { display: block; width: 100%; height: min(32dvh, 220px); object-fit: cover; border-radius: 0 0 1.75rem 1.75rem; }
 .entry > div:not(.entry-photo) { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }
 .entry > div:not(.entry-photo):empty { display: none; }
@@ -362,21 +370,25 @@ li + li > .meal, .meal + .meal { border-top: 1px solid var(--line); }
 .capture > * { flex: none; }
 .capture-photo { flex: 0 1 24rem; min-height: 5rem; display: grid; place-items: center; overflow: hidden; border-radius: 1.25rem; background: var(--line); color: var(--muted); }
 .capture-photo img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
-.capture-when { display: flex; justify-content: space-between; align-items: center; color: var(--muted); }
+.capture-when { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; color: var(--muted); }
+.capture > div:empty { display: none; }
+.capture-photo:has(.capture-failed) { flex: none; }
+.capture-failed { display: grid; justify-items: center; gap: .8rem; padding: 1rem; color: var(--ink); text-align: center; }
+.capture-failed p { font-weight: 600; }
 .capture .actions { flex-wrap: nowrap; }
 .capture .primary { flex: 1 1 60%; min-height: 3.6rem; font-size: 1.2rem; font-family: var(--round); }
 .capture .actions > button:not(.primary) { flex: 0 1 auto; }
-.when { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+.when { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: .7rem; }
 .when .field:last-child { grid-column: 1 / -1; }
 
 /* ── screens with forms ───────────────────────────────────────────────── */
 
-.account, .settings { display: grid; gap: 1.25rem; padding: calc(1.5rem + env(safe-area-inset-top)) var(--side) calc(1.5rem + env(safe-area-inset-bottom) + var(--keyboard)); }
+.account, .settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; padding: calc(1.5rem + env(safe-area-inset-top)) var(--side) calc(1.5rem + env(safe-area-inset-bottom) + var(--keyboard)); }
 .account { max-width: 27rem; margin: 0 auto; padding-top: calc(min(12dvh, 6rem) + env(safe-area-inset-top)); }
 .account h1 { font-size: 2.2rem; }
 .message { padding: .8rem 1rem; border-radius: 1rem; background: var(--panel); font-weight: 600; }
 .settings { padding-bottom: calc(7rem + env(safe-area-inset-bottom) + var(--keyboard)); }
-.settings > section { display: grid; gap: .8rem; padding: 1.1rem; border-radius: 1.25rem; background: var(--panel); }
+.settings > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; padding: 1.1rem; border-radius: 1.25rem; background: var(--panel); }
 
 #notice {
   position: fixed; left: 50%; bottom: calc(6.5rem + env(safe-area-inset-bottom)); z-index: 3;

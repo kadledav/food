@@ -5,8 +5,8 @@
 // A job: {kind, key, user, state, created, problem} and what its kind needs:
 // `meal` {note, moment, small, large}, `question` {note, small, large}, `dish`
 // {question, dish, factor, moment}. `state` is `draft` (not confirmed by the
-// person yet), `waiting`, `sending` or `refused` (the server will not take it
-// as it is). The pictures are kept as ArrayBuffers, which every Safari can
+// person yet, so something may still be missing), `waiting`, `sending` or
+// `refused` (the server will not take it as it is). `problem` says why it waits. The pictures are kept as ArrayBuffers, which every Safari can
 // store.
 
 import { ApiError, Conflict, LoginNeeded, sendMeal, sendQuestion, session } from './api.js';
@@ -54,10 +54,10 @@ export const ready = () => loaded;
 /** What the person confirmed and the server did not yet. */
 export const unsent = (...kinds) => mine('waiting', 'sending', 'refused').filter(({ kind }) => kinds.includes(kind));
 
-/** How many {meals, questions} wait in this phone, of this person or of anybody. */
-export async function countUnsent({ anybody = false } = {}) {
+/** How many {meals, questions} of this person wait in this phone. */
+export async function countUnsent() {
   await loaded;
-  const waiting = [...jobs.values()].filter((job) => job.state !== 'draft' && (anybody || job.user === user));
+  const waiting = [...jobs.values()].filter((job) => job.state !== 'draft' && job.user === user);
   const questions = waiting.filter(({ kind }) => kind === 'question').length;
   return { meals: waiting.length - questions, questions };
 }
@@ -103,15 +103,15 @@ async function drop(key) {
 
 const fresh = () => ({ key: newKey(), user, created: Date.now(), problem: null });
 
-/** A picture that is not confirmed yet, so that the phone cannot lose it. */
-export async function keepDraft({ kind, small, large, date }) {
+/**
+ * Keeps what is not confirmed yet, so that the phone cannot lose it. Returns
+ * the draft; `draft` is the one to be replaced.
+ */
+export async function keepDraft(content, draft = null) {
   await loaded;
-  const draft = {
-    ...fresh(), kind, state: 'draft', note: '', moment: { date },
-    small: await small.arrayBuffer(), large: await large.arrayBuffer(),
-  };
-  await keep(draft);
-  return draft;
+  const next = { ...(draft ?? fresh()), ...content, state: 'draft' };
+  await keep(next);
+  return next;
 }
 
 export async function leftDraft() {
@@ -121,9 +121,15 @@ export async function leftDraft() {
 
 export const dropDraft = (draft) => drop(draft.key);
 
+/** For a logout: what was not confirmed does not wait for the next login. */
+export async function dropDrafts() {
+  await loaded;
+  await Promise.all(mine('draft').map(dropDraft));
+}
+
 /**
  * Hands a job over for sending: `content` is its kind and what that needs,
- * `draft` the picture kept before. Resolves to {key, safe}; not `safe` when
+ * `draft` what was kept before. Resolves to {key, safe}; not `safe` when
  * the phone could not store it.
  */
 export async function send(content, draft = null) {
@@ -143,10 +149,17 @@ export async function discard(key) {
   return true;
 }
 
-/** One that was refused may pass now, for example after a repair of the server. */
-export function tryAgain(key) {
+/**
+ * One that was refused may pass now, for example after a repair of the server,
+ * or with `changes` in what it needs.
+ */
+export async function tryAgain(key, changes = {}) {
   const job = jobs.get(key);
-  if (job?.state === 'refused') Object.assign(job, { state: 'waiting', problem: null });
+  if (job?.state === 'refused') {
+    Object.assign(job, changes, { state: 'waiting', problem: null });
+    await keep(job);
+    tell('change');
+  }
   sendNow();
 }
 
@@ -166,7 +179,11 @@ async function pass() {
       const next = mine('waiting').find((job) => !tried.has(job.key));
       if (!next) break;
       tried.add(next.key);
-      if (!await deliver(next)) break;
+      if (await deliver(next)) continue;
+      // What stopped this one holds the others too.
+      for (const job of mine('waiting')) job.problem = next.problem;
+      tell('change');
+      break;
     }
   } finally {
     sending = false;
