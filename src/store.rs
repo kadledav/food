@@ -3,6 +3,7 @@
 
 mod amendments;
 mod analyses;
+mod claim;
 mod cleanup;
 mod columns;
 mod corrections;
@@ -29,6 +30,7 @@ use rusqlite::{Connection, ErrorCode, Transaction, TransactionBehavior};
 use crate::error::AppError;
 
 pub use analyses::{AnalysisView, Budget, Input, Job, JobId, PhotoView, Restart};
+pub use claim::Claim;
 pub use corrections::{Correction, Source};
 pub use entries::{
     Content, DayValues, Days, Eaten, Entry, FatSource, LabelDecision, MAX_ENTRIES_A_DAY,

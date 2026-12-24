@@ -109,8 +109,10 @@ proxy nasměrujte na `http://food:8080`.
 
 Adresář může patřit i někomu jinému, stačí, když do něj uživatel aplikace smí
 zapisovat. Vlastníka adresáře aplikace nikdy nemění a cizích souborů si nevšímá.
-Sahá jen na `food.sqlite` a soubory `food.sqlite-wal` a `food.sqlite-shm` vedle něj,
-které vytváří čitelné jen pro sebe. Další možnosti:
+Sahá jen na `food.sqlite` a soubory `food.sqlite-wal`, `food.sqlite-shm` a
+`food.sqlite-lock` vedle něj, které vytváří čitelné jen pro sebe. Nad jednou databází smí
+běžet jen jeden server: druhý se nespustí a do logu napíše proč. Hlídá to zámek, který
+systém uvolní i po pádu, takže soubor `food.sqlite-lock`, který zůstane, ničemu nevadí. Další možnosti:
 
 ```sh
 # Sdílený adresář, do kterého smí skupina 3103
