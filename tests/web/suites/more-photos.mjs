@@ -163,6 +163,10 @@ await test('photos without a time ask once, for all of them', async () => {
   await isChosen('Jedno jídlo');
   await writeAll();
   await page.locator('dialog #when-date').waitFor();
+  // Nothing is being written yet, and what is missing is said at its field.
+  assert.equal(await page.locator('.photos .primary').textContent(), 'Zapsat vše');
+  await dialogButton('Uložit').click();
+  await page.locator('#when-meal[aria-invalid="true"] + .error').getByText('Vyber, které jídlo to bylo').waitFor();
   assert.equal(await page.locator('#when-date').inputValue(), day(0));
   await dialogButton('Zrušit').click();
   await noDialog();

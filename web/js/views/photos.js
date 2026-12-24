@@ -173,8 +173,15 @@ export async function photos({ session, guard, signal }) {
 
   const write = async () => {
     error.textContent = '';
-    submit.textContent = isPreparing() ? 'Připravuju…' : 'Zapisuju…';
-    submit.setAttribute('aria-busy', 'true');
+    const busy = (words) => {
+      submit.textContent = words;
+      submit.setAttribute('aria-busy', 'true');
+    };
+    const rest = () => {
+      submit.textContent = 'Zapsat vše';
+      submit.removeAttribute('aria-busy');
+    };
+    busy(isPreparing() ? 'Připravuju…' : 'Zapisuju…');
     try {
       while (isPreparing()) await new Promise((resolve) => { batch.addEventListener('change', resolve, { once: true }); });
       await read();
@@ -183,7 +190,10 @@ export async function photos({ session, guard, signal }) {
         error.textContent = 'Není co zapsat, všechny fotky jsou vynechané.';
         return;
       }
+      // While the person is asked nothing is being written.
+      rest();
       for (let asking; (asking = shown.find((one) => !isKnown(one.moment) && one.photos.some(({ out }) => !out)));) if (!await ask(asking)) return;
+      busy('Zapisuju…');
       // Nothing can be changed any more.
       list.inert = true;
       const { moments, safe } = await sendAll();
@@ -196,8 +206,7 @@ export async function photos({ session, guard, signal }) {
       location.replace(dayAddress(days[0]));
     } finally {
       list.inert = false;
-      submit.textContent = 'Zapsat vše';
-      submit.removeAttribute('aria-busy');
+      rest();
     }
   };
 
