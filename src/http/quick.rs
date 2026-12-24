@@ -38,6 +38,7 @@ use crate::meal::Meal;
 use crate::notice::{self, SoFar, Today};
 use crate::overview::{self, DayView};
 use crate::photo::Photo;
+use crate::present;
 use crate::server::Pace;
 use crate::store::{AnalysisView, Input, KeyHolder, Known, Question, Restart, Store};
 use crate::text::tidy;
@@ -624,8 +625,7 @@ fn day_of_weight(date: Option<&str>, now: &Zoned) -> Result<Date, AppError> {
         .map(|instant| instant.to_zoned(now.time_zone().clone()).date())
         .or_else(|| date.parse().ok().filter(|_| !date.contains('T')))
         .ok_or_else(|| AppError::invalid(notice::BAD_TIME))?;
-    // The phone may be where the next day has begun, as with an entry.
-    if now.date().tomorrow().is_ok_and(|tomorrow| day > tomorrow) {
+    if present::is_far_ahead(day, now.date()) {
         return Err(AppError::invalid(notice::FUTURE_WEIGHT));
     }
     // Before anything is looked up: a key must not find out on which days
@@ -796,10 +796,11 @@ mod tests {
             (Some("2026-12-20"), "2026-12-20"),
             (Some("2026-12-23T22:50:00-01:00"), "2026-12-24"),
             (Some("2026-12-25"), "2026-12-25"),
+            (Some("2026-12-31"), "2026-12-31"),
         ] {
             assert_eq!(day(text).expect("a day"), expected);
         }
-        assert!(day(Some("2026-12-26")).is_err() && day(Some("dnes")).is_err());
+        assert!(day(Some("2027-01-01")).is_err() && day(Some("dnes")).is_err());
     }
 
     #[test]

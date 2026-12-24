@@ -429,8 +429,8 @@ arrive and no id is known.
 | `POST /entries/{id}/added-fat` | `{revision, grams}` | `Entry` with so much [added fat](#added-fat), `null` takes it back |
 | `POST /entries/{id}/label` | `{revision, save, code?, unit?}` | `{food: Food or null, entry}`; saving replaces a food of the same name, which keeps its codes; `code` is remembered with it; `unit: "ml"` when the table on the package is for 100 ml |
 
-`date` may be at the latest tomorrow of the server's day (the phone's time zone may be
-ahead) and not before the year 2000, else `422`. A day takes at most 60 entries, one more is `422`
+`date` may be at most 7 days after the server's day (the clock of the server may be behind that of
+the phone, or the phone in a time zone that is ahead) and not before the year 2000, else `422`. A day takes at most 60 entries, one more is `422`
 (days of older versions may have more, they are shown and exported whole). This holds wherever an entry gets its
 date: here, in `/entries/analyse`, and when a dish of a query or an own meal is eaten.
 
@@ -549,7 +549,8 @@ name, "Jogurt 0 %" is not "Jogurt 10 %", but an amount does not: "2 rohlíky", "
 - With `entry_id` it belongs to a meal, one to each at most, and is in its entry as `trouble`.
   Without one (`null`) it only has a time and is in the day under `troubles`.
 - `strength`: 1 to 3 or `null`. `hours`: how long after the meal it came, 0 to 48 or `null`,
-  always `null` without a meal; `422` when it would be in the future. `note`: at most 200 characters, may be empty.
+  always `null` without a meal; `422` when so much time has not passed since the meal yet, by the time that really
+  passed, also in the nights when the clock is moved (not checked for a meal later than the server's present). `note`: at most 200 characters, may be empty.
 - `date` and `time`: when it came. With a meal it is the time of the meal plus `hours`, so it
   moves with the entry.
 - `written`: when it was written or changed the last time, in seconds since 1970. `null` when the request that

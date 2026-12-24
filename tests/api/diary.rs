@@ -943,9 +943,9 @@ async fn an_entry_is_not_from_the_far_future_or_past() {
             ),
         ]
     };
-    // Midnight may pass during the test, so not exactly the day after tomorrow.
+    // Midnight may pass during the test, so not exactly the first refused day.
     let refused = [
-        today + 3_i32.days(),
+        today + 9_i32.days(),
         Date::MAX,
         Date::constant(1999, 12, 31),
         Date::constant(206, 3, 1),
@@ -964,7 +964,14 @@ async fn an_entry_is_not_from_the_far_future_or_past() {
         let answer = admin.upload("/api/entries/analyse", &meta, None).await;
         assert_eq!(answer.status, 422, "{}", answer.text);
     }
-    // Nothing was stored, and tomorrow is fine everywhere.
+    // The clock of the server may be some days behind that of the phone.
+    let ahead = today + 3_i32.days();
+    let [(method, path, body), ..] = requests("ahead-001", ahead);
+    assert_eq!(
+        admin.call(method, &path, body).await.ok()["date"],
+        json!(ahead)
+    );
+    // Nothing else was stored, and tomorrow is fine everywhere.
     let tomorrow = today + 1_i32.day();
     let meta = json!({ "key": "upload-good", "note": "chléb", "date": tomorrow });
     admin.upload("/api/entries/analyse", &meta, None).await.ok();
