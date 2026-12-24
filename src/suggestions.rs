@@ -104,15 +104,17 @@ impl LeftOut {
 }
 
 /// Something that could be eaten.
-struct Candidate {
-    own: Option<i64>,
-    title: String,
-    values: Values,
-    incomplete: bool,
-    flags: Option<Flags>,
+pub struct Candidate {
+    /// The own meal that it is.
+    pub own: Option<i64>,
+    pub title: String,
+    pub values: Values,
+    /// Is there more in it, with unknown values?
+    pub incomplete: bool,
+    pub flags: Option<Flags>,
     main: String,
     /// Unknown for an own meal that was not eaten lately.
-    habit: Option<Habit>,
+    pub habit: Option<Habit>,
 }
 
 impl Candidate {
@@ -162,7 +164,11 @@ pub fn suggestions(
     let mut left_out = LeftOut::default();
     let mut fitting = Vec::new();
     let mut over = Vec::new();
-    for candidate in candidates(store, user, today, meal)? {
+    let suits = |candidate: &Candidate| {
+        let habit = candidate.habit.as_ref();
+        habit.is_none_or(|habit| habit.suits(meal))
+    };
+    for candidate in candidates(store, user, today)?.into_iter().filter(suits) {
         let flags = candidate.flags.as_ref();
         let judge = |limits| verdict(&limits, &candidate.values, flags, &before);
         let verdict = allowance.limits.map(judge);
@@ -248,13 +254,8 @@ pub fn suggestions(
     })
 }
 
-/// Own meals and habits that suit this kind of meal, each title once.
-fn candidates(
-    store: &Store,
-    user: i64,
-    today: Date,
-    meal: Meal,
-) -> Result<Vec<Candidate>, AppError> {
+/// Own meals and habits, each title once, in no order.
+pub fn candidates(store: &Store, user: i64, today: Date) -> Result<Vec<Candidate>, AppError> {
     let mut habits = habits(store, user, today)?;
     let own = store.meals(user)?;
     let mut candidates = Vec::with_capacity(own.len());
@@ -269,9 +270,5 @@ fn candidates(
         .into_values()
         .filter(|habit| habit.count >= MIN_COUNT);
     candidates.extend(usual.map(Candidate::eaten));
-    candidates.retain(|candidate| {
-        let habit = candidate.habit.as_ref();
-        habit.is_none_or(|habit| habit.suits(meal))
-    });
     Ok(candidates)
 }

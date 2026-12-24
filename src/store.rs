@@ -9,6 +9,7 @@ mod columns;
 mod corrections;
 mod drafts;
 mod entries;
+mod fiber;
 mod foods;
 mod keepings;
 mod keys;
@@ -42,6 +43,7 @@ pub use entries::{
     Content, DayValues, Days, Eaten, Entry, FatSource, LabelDecision, MAX_ENTRIES_A_DAY,
     RecentItem, When,
 };
+pub use fiber::SilentFood;
 pub use foods::{Food, NewFood};
 pub use keepings::Kept;
 pub use known::Known;
@@ -50,7 +52,7 @@ pub use products::{FlagsFrom, StoredProduct};
 pub use profiles::Weight;
 pub use queries::{Dish, Query, Question};
 pub use shortcut_keys::{KeyHolder, ShortcutKey};
-pub use troubles::{About, Trouble};
+pub use troubles::{About, STRONGEST, Trouble};
 pub use users::{Account, Credentials, Role, Session, name_key};
 pub use waists::Waist;
 

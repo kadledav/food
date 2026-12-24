@@ -13,6 +13,9 @@ import { isRecipe, loadRepertoire, ownMeal } from '../repertoire.js';
 import { fittingAdvice, forMeal } from '../verdict.js';
 import { againRow, helpingAddress } from './again.js';
 
+/** Fewer grams of fiber are not worth a word. */
+const RICH_FIBER = 5;
+
 /** What is left; `sure` when all of today is known. */
 function leftWords({ fat, kcal: energy }, sure) {
   // Each with its words for when there is some, and for when there is none.
@@ -96,6 +99,7 @@ export function suggesting({ meal, session, signal }) {
     {
       more: [
         verdict && verdict.level !== 'ok' && fittingAdvice({ verdict, flags }),
+        totals.fiber >= RICH_FIBER && h('small', {}, `${grams(totals.fiber)} vlákniny`),
         why.troubles > 0 && h('small', {}, `${why.troubles}krát po něm byly potíže`),
       ],
       // Of a pot one takes how much one wants.

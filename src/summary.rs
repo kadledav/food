@@ -5,7 +5,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::Allowance;
-use crate::days::complete;
+use crate::days::{ENOUGH, complete};
 use crate::diet::{Before, Level, Limits, MealSoFar, verdict};
 use crate::error::AppError;
 use crate::habits::{Habit, habits, key};
@@ -15,9 +15,6 @@ use crate::store::{DayValues, Eaten, FatSource, Store};
 use crate::target::is_over_target;
 use crate::trend::{self, Now};
 use crate::week::{are_many, was_low};
-
-/// With fewer complete days a week says little.
-const MIN_DAYS: usize = 3;
 
 /// What a swap has to be like, compared with the meal it is for.
 const SWAP_FAT: f64 = 0.6;
@@ -159,8 +156,8 @@ pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summ
     } = week;
     let whole = complete(days, today);
     let averages = Averages::new(&whole, allowance);
-    let enough = whole.len() >= MIN_DAYS;
-    let earlier = Some(complete(earlier, today)).filter(|days| enough && days.len() >= MIN_DAYS);
+    let enough = whole.len() >= ENOUGH;
+    let earlier = Some(complete(earlier, today)).filter(|days| enough && days.len() >= ENOUGH);
     let earlier = earlier.and_then(|days| Averages::new(&days, allowance));
 
     let count =

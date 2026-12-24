@@ -9,6 +9,7 @@ import { doubtedFat, status } from '../parts.js';
 import { telling } from '../refresh.js';
 import { strengthName } from '../troubles.js';
 import { flagNames } from '../verdict.js';
+import { nourishmentPart } from './nourishment.js';
 import { patternWords } from './patterns.js';
 
 const MOST_DAYS = 92;
@@ -104,7 +105,7 @@ const paper = (data) => h('article', { class: 'paper' },
       // What the server leaves out of a thin diary is not on the paper.
       summaryPart(data), data.troubles && troublesPart(data),
       data.patterns && data.troubles?.length > 0 && h('section', {}, h('h3', {}, 'Co se opakuje před potížemi'), patternWords(data.patterns, { numbers: true })),
-      data.fattiest && fattiestPart(data), data.fat && fatPart(data), data.weight && weightPart(data), waistPart(data), data.diary && diaryPart(data),
+      data.fattiest && fattiestPart(data), data.fat && fatPart(data), nourishmentPart(data), data.weight && weightPart(data), waistPart(data), data.diary && diaryPart(data),
     ]);
 
 /** The name of the page becomes the name of the PDF. */

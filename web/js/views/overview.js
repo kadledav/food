@@ -15,6 +15,7 @@ import { againWords, askWeight, doubtfulWeights, dropWeight, resendWeight, unsen
 import { keepingWords } from './keeping.js';
 import { cannotGoLower, needProposal, needWords } from './need.js';
 import { patternWords, strongest } from './patterns.js';
+import { nourishmentCard } from './nourishment.js';
 import { waistPart } from './waist.js';
 import { weekSummary } from './week.js';
 
@@ -263,7 +264,8 @@ export async function overview({ session, signal }) {
       shown?.week && h('section', { class: 'balance' }, h('h2', {}, 'Posledních 7 dní'), weekWords(shown.week, known.weight?.now, shown.statistics.fat_limit !== null)),
       shown && (isWritten ? parts.fat : h('p', { class: 'empty' }, 'V tomhle období není nic zapsané.')));
     fill(lower, isWritten && parts.energy,
-      shown?.statistics.fat_sources.length > 0 && sources(shown.statistics.fat_sources));
+      shown?.statistics.fat_sources.length > 0 && sources(shown.statistics.fat_sources),
+      shown?.nourishment && nourishmentCard(shown.nourishment));
   };
 
   const write = async (stored, isRefused) => {
@@ -373,10 +375,11 @@ export async function overview({ session, signal }) {
   const load = refreshing(async () => {
     const [name, last, days] = [nameOf(), to, length];
     try {
-      const [statistics, week, weight, summary, energy, patterns, keeping, waists] = await Promise.all([
+      const [statistics, week, nourishment, weight, summary, energy, patterns, keeping, waists] = await Promise.all([
         api.statistics(addDays(last, 1 - days), last),
         // The balance is about the last seven days, so it stands with them only.
         days === 7 && last === today ? api.week(today) : null,
+        api.nourishment(addDays(last, 1 - days), last),
         api.weights(addDays(today, 1 - WEIGHT_DAYS), today),
         api.summary(),
         api.energy(),
@@ -386,7 +389,7 @@ export async function overview({ session, signal }) {
         // The words follow the diet and the goal, which may have changed in another phone.
         loadPerson(),
       ]);
-      Object.assign(known, { [name]: { statistics, week }, weight, summary, energy, patterns, keeping, waist: waists });
+      Object.assign(known, { [name]: { statistics, week, nourishment }, weight, summary, energy, patterns, keeping, waist: waists });
       offline = false;
       missing = false;
       const kept = Object.fromEntries(['weight', 'summary', 'energy', 'patterns', 'keeping', 'waist', ...PERIODS.map(([count]) => `last-${count}`)].filter((one) => known[one]).map((one) => [one, known[one]]));

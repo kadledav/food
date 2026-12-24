@@ -29,7 +29,7 @@ async fn a_meal_is_marked_and_unmarked() {
     assert_eq!(
         marked,
         json!({ "id": 1, "revision": 1, "entry_id": meal["id"], "date": "2026-03-01",
-                "time": "22:30", "strength": null, "hours": null, "note": "" })
+                "time": "22:30", "written": null, "strength": null, "hours": null, "note": "" })
     );
     // Tapped twice.
     let again = mark(&admin, &meal, json!({ "strength": 3 })).await;
@@ -80,6 +80,46 @@ async fn a_meal_is_marked_and_unmarked() {
     mark(&admin, &meal, json!({})).await;
     admin.delete(&format!("/api/entries/{}", meal["id"])).await;
     assert_eq!(admin.get(&on("2026-03-01")).await.ok(), json!([]));
+}
+
+#[tokio::test]
+async fn a_strong_trouble_is_said_for_a_week_and_when_it_was_written() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    let since = jiff::Timestamp::now().as_second();
+    let meal = eat(&admin, 1, "12:00", "Řízek", 25.0, json!([])).await;
+    let marked = mark(&admin, &meal, json!({ "key": "marking-1", "strength": 2 })).await;
+    let written = |trouble: &Value| trouble["written"].as_i64().expect("a time");
+    assert!(written(&marked) >= since);
+    let new = json!({ "key": "trouble-01", "date": "2026-03-02", "time": "23:50", "strength": 3 });
+    let alone = admin.post("/api/troubles", new).await.ok();
+    assert!(written(&alone) >= since);
+    let on = async |user: &User, day: &str| {
+        let day = user.get(&format!("/api/days/{day}")).await.ok();
+        day["strong"].clone()
+    };
+    // Neither the one of strength 2 nor anything later than the day.
+    assert_eq!(on(&admin, "2026-03-01").await, json!([]));
+    for day in ["2026-03-02", "2026-03-03", "2026-03-09"] {
+        assert_eq!(on(&admin, day).await, json!([alone]), "{day}");
+    }
+    assert_eq!(on(&admin, "2026-03-10").await, json!([]));
+    assert_eq!(on(&eva, "2026-03-03").await, json!([]));
+
+    // Raised later: that is when it was written.
+    let old = "UPDATE request_key SET created = created - 500000 WHERE trouble_id IS NOT NULL";
+    let database = rusqlite::Connection::open(world.database()).expect("the database");
+    database.execute(old, []).expect("older keys");
+    let stored = on(&admin, "2026-03-03").await;
+    assert_eq!(written(&stored[0]), written(&alone) - 500_000);
+    let path = format!("/api/troubles/{}", marked["id"]);
+    let raise = json!({ "revision": 1, "strength": 3 });
+    let raised = admin.put(&path, raise).await.ok();
+    assert!(written(&raised) >= since);
+    assert_eq!(
+        on(&admin, "2026-03-03").await,
+        json!([raised, stored[0].clone()])
+    );
 }
 
 #[tokio::test]

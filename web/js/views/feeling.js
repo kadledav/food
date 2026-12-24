@@ -9,8 +9,9 @@ import { addDays, clock, named, now } from '../format.js';
 import { mostFat, status, title as titleOf } from '../parts.js';
 import { tryAgain } from '../queue.js';
 import { Changed } from '../saved.js';
-import { markMeal, removeTrouble, rewriteTrouble, strengthName, STRENGTHS, TROUBLE, troubleOf, troubleOnWay, unmarkMeal } from '../troubles.js';
+import { isGoing, JUST_NOW, markMeal, removeTrouble, rewriteTrouble, strengthName, STRENGTHS, strongOf, TROUBLE, troubleOf, troubleOnWay, troublesOf, unmarkMeal, waitingTroubles } from '../troubles.js';
 import { writeTrouble } from '../written.js';
+import { isUrgent, sayWhenToCall, showWhenToCall, whenToCall } from './calling.js';
 
 const NOTE_CHARS = 200;
 const HOURS = [0, 1, 2, 3, 4, 6, 12, 24];
@@ -19,6 +20,8 @@ const ROUNDED_MS = 30 * 60_000;
 const NOT_SAFE = 'Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se to zapíše.';
 
 const momentMs = ({ date, time }) => new Date(`${date}T${time}`).getTime();
+/** When the trouble of a meal came, as far as anybody said. */
+const cameAfter = (entry, hours) => momentMs(entry) + (hours ?? 0) * 3_600_000;
 const hoursName = (hours) => (hours === 0 ? 'hned' : `${String(hours).replace('.', ',')}\u00a0h`);
 
 /** One of a few, where a second tap takes the choice back. */
@@ -46,19 +49,29 @@ export function feeling() {
   let drawn = '';
 
   const say = async (changes) => { if (!await markMeal(shown, changes)) notice(NOT_SAFE); };
-  const marked = ({ strength, hours, note }, way) => {
+  const marked = ({ strength, hours, note, written }, way) => {
+    const came = cameAfter(shown, hours);
     // What is yet to come cannot be said.
     const passed = Date.now() - momentMs(shown) + ROUNDED_MS;
     const known = hours === null || HOURS.includes(hours) ? HOURS : [...HOURS, hours].sort((a, b) => a - b);
     const possible = known.filter((one) => one === hours || one * 3_600_000 <= passed);
+    const call = whenToCall({ strength, came, written });
+    const onWay = way && [
+      status(way.state === 'refused' ? 'avoid' : 'sending', way.problem ?? 'Odesílá se dlouho, asi je slabý signál'),
+      // A refused one is put right by what is under it.
+      way.state !== 'refused' && h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => tryAgain(way.key) }, 'Zkusit znovu')),
+    ];
     return h('section', { class: 'upset' },
       h('div', { class: 'heading' }, h('h2', {}, 'Nesedlo mi to'), h('button', { type: 'button', class: 'link', 'data-focus': 'unmark', onclick: () => unmarkMeal(shown) }, 'Vrátit')),
-      way && [
-        status(way.state === 'refused' ? 'avoid' : 'sending', way.problem ?? 'Odesílá se dlouho, asi je slabý signál'),
-        // A refused one is put right by what is under it.
-        way.state !== 'refused' && h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => tryAgain(way.key) }, 'Zkusit znovu')),
-      ],
-      chips('Jak moc', 'strength', STRENGTHS, strength, (value) => say({ strength: value })),
+      !call && onWay,
+      chips('Jak moc', 'strength', STRENGTHS, strength, async (value) => {
+        sayWhenToCall({ strength: value, came, written: JUST_NOW });
+        await say({ strength: value });
+        showWhenToCall(element);
+      }),
+      call,
+      // Whom to call is more than whether it was sent.
+      call && onWay,
       chips('Za jak dlouho po jídle', 'hours', possible.map((one) => [one, hoursName(one)]), hours, (value) => say({ hours: value })),
       note && h('p', { class: 'feeling-note' }, note),
       h('p', {}, h('button', { type: 'button', class: 'link', 'data-focus': 'feeling-note', onclick: () => askNote(note, (text) => say({ note: text })) }, note ? 'Upravit poznámku' : 'Přidat poznámku')),
@@ -124,13 +137,19 @@ export async function askFeeling(date) {
   const time = h('input', { type: 'time', id: 'trouble-time' });
   const note = noteField('');
   const meals = h('div', {});
-  const levels = h('div', {});
+  const levels = h('div', { class: 'part' });
   const when = h('div', {});
   /** It is now, until the person says another time. */
   let isNow = isToday;
   const moment = () => (isNow ? now() : { date: day.value, time: time.value.slice(0, 5) });
-  const row = (value, title, about) => h('button', { type: 'button', 'aria-pressed': String(from === value), 'data-focus': `from-${value}`, onclick: () => { from = value; draw(); } },
-    h('strong', {}, title), about && h('span', {}, about));
+  /** What is just being said; without a time it is as old as its meal, else the end of the day. */
+  const about = () => {
+    const at = moment();
+    const meal = at.time ? undefined : mealsBefore(at).find(({ id }) => id === from);
+    return { strength, written: JUST_NOW, came: momentMs(meal ?? { date: at.date, time: at.time || '23:59' }) };
+  };
+  const row = (value, title, more) => h('button', { type: 'button', 'aria-pressed': String(from === value), 'data-focus': `from-${value}`, onclick: () => { from = value; draw(); } },
+    h('strong', {}, title), more && h('span', {}, more));
   const draw = () => {
     const known = day.value ? mealsBefore(moment()) : [];
     // One that is not before the trouble any more cannot be the cause.
@@ -139,7 +158,7 @@ export async function askFeeling(date) {
       h('div', { class: 'choices from', role: 'group', 'aria-labelledby': 'feeling-from' },
         known.map((entry) => row(entry.id, titleOf(entry), [`${entry.date === today || entry.date === date ? '' : 'včera '}${clock(entry.time)}`, entry.items.length > 0 && `${mostFat(entry.totals)} tuku`].filter(Boolean).join(', '))),
         row(null, 'Nevím, nebo něco jiného'))));
-    fill(levels, chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { strength = value; draw(); }));
+    fill(levels, chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { strength = value; sayWhenToCall(about()); draw(); showWhenToCall(levels); }), whenToCall(about()));
   };
   const drawWhen = () => fill(when, isNow
     ? h('p', { class: 'capture-when' }, h('span', {}, `Teď, ${clock(now().time)}`), h('button', { type: 'button', class: 'link', 'data-focus': 'when', onclick: () => { time.value = now().time; isNow = false; drawWhen(); } }, 'Změnit čas'))
@@ -172,12 +191,16 @@ export async function askTrouble(stored, refused = null) {
   let changed = false;
   const before = stored ?? { ...refused.about, ...refused.moment };
   let { strength } = before;
+  /** Whatever the time of the trouble is, who taps now needs to know now. */
+  let written = stored ? stored.written : JUST_NOW;
   const today = now().date;
   const day = h('input', { type: 'date', id: 'trouble-date', value: before.date, required: true, min: '2000-01-01', max: today });
   const time = h('input', { type: 'time', id: 'trouble-time', value: before.time, required: true });
   const note = noteField(before.note);
-  const levels = h('div', {});
-  const draw = () => fill(levels, chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { strength = value; draw(); }));
+  const levels = h('div', { class: 'part' });
+  const about = () => ({ strength, written, came: momentMs({ date: day.value, time: time.value || '23:59' }) });
+  const draw = () => fill(levels, chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { strength = value; written = JUST_NOW; sayWhenToCall(about()); draw(); showWhenToCall(levels); }), whenToCall(about()));
+  [day, time].forEach((input) => input.addEventListener('change', draw));
   draw();
   await sheet('Upravit potíže', (close) => {
     const save = async () => {
@@ -186,7 +209,7 @@ export async function askTrouble(stored, refused = null) {
       const about = { strength, note: note.value.trim() };
       if (stored) {
         try {
-          await diary.change(() => rewriteTrouble(stored, { ...moment, ...about, hours: null }));
+          diary.addTrouble(await diary.change(() => rewriteTrouble(stored, { ...moment, ...about, hours: null })));
         } catch (problem) {
           if (problem instanceof Changed) stored = problem.stored;
           throw problem;
@@ -203,6 +226,30 @@ export async function askTrouble(stored, refused = null) {
     ].filter(Boolean);
   });
   return changed;
+}
+
+/** Of a day that this phone knows. */
+const knownTroubles = (day) => (day ? [
+  ...day.entries.filter(({ id }) => !isGoing(id)).map((entry) => ({ entry, trouble: troubleOf(entry) })).filter(({ trouble }) => trouble)
+    .map(({ entry, trouble }) => ({ ...trouble, came: cameAfter(entry, trouble.hours) })),
+  ...troublesOf(day).map((trouble) => ({ ...trouble, came: momentMs(trouble) })),
+] : []);
+
+/**
+ * When not to wait, once for the whole day, or null; `day` may not be known.
+ * Today says it also of what began on the days before.
+ */
+export function callOnDay(date, day, today) {
+  const waiting = waitingTroubles().map((trouble) => ({ ...trouble, came: cameAfter(trouble, trouble.hours) }));
+  const strong = (one) => (one ? strongOf(one) : []).map((trouble) => ({ ...trouble, came: momentMs(trouble) }));
+  let all = [...waiting.filter((trouble) => trouble.date === date), ...knownTroubles(day)];
+  if (date === today) {
+    // Today has them from the server. After midnight without a signal it is not here yet, only the days before are.
+    const known = day ? [] : [1, 2, 3, 4, 5, 6, 7].map((count) => diary.knownDay(addDays(today, -count)));
+    all = [...all, ...waiting, ...strong(day), ...known.flatMap((one) => [...knownTroubles(one), ...strong(one)])];
+  }
+  const urgent = all.find(isUrgent);
+  return urgent ? whenToCall(urgent) : null;
 }
 
 /** A trouble without a meal in the list of its day; `changed` is called when it was edited. */

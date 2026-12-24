@@ -33,7 +33,7 @@ import { capturing, continueDraft } from './capturing.js';
 import { productInstead } from './instead.js';
 import { askNote, noteOnWay, undoEntry, undoJob } from './noting.js';
 import { correctionOnWay, correctionState } from './correcting.js';
-import { askTrouble, troubleRow } from './feeling.js';
+import { askTrouble, callOnDay, troubleRow, troubleWords } from './feeling.js';
 import { recipeRows, recipesShape } from './recipe.js';
 import { usualRow } from './usual.js';
 
@@ -88,12 +88,13 @@ export function day({ date, session, signal }) {
     const entries = [...present?.entries ?? []].reverse().map((entry) => ({
       entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), fat: fatWords(entry), note: wordsOnWay(entry), isJust: isJustCaptured(entry.id), isNoted: isNotedSince(entry.id), product: productIn(entry),
     }));
+    const call = callOnDay(date, present, today);
     /** Nothing was ever eaten here, nor said what to watch. */
     const isFirst = () => date === today && person()?.profile.goal === null && present?.entries.length === 0 && diary.lastDays(today).every(({ eaten, missing }) => eaten === null && missing === 0);
     const isPlaced = (job) => Boolean(present) && job.kind === 'meal' && job.state !== 'refused' && job.moment.date === date;
     const placed = waiting.filter(isPlaced).map(({ key, note, moment, problem: why, slow }) => ({ key, note, moment, problem: why, slow, product: productIn({ key }) }));
     const deleted = left.filter((job) => job.kind === 'takeback' && isHeld(job) && job.what.moment?.date === date).map(({ key, what: { title: name, moment } }) => ({ key, name, moment }));
-    const shape = JSON.stringify([shown, isRoomKnown(), placed, deleted, entries.map(({ entry, upset, unmarked, correction, fat, note, isJust, isNoted, product }) => [entry.added_fat, upset, unmarked, correction, fat, note, isJust, isNoted, product]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null]), date === today && recipesShape(), isFirst()]);
+    const shape = JSON.stringify([shown, call !== null, isRoomKnown(), placed, deleted, entries.map(({ entry, upset, unmarked, correction, fat, note, isJust, isNoted, product }) => [entry.added_fat, upset, unmarked, correction, fat, note, isJust, isNoted, product]), troubles.map(({ key, state, problem: why, slow, about }) => [key, state, why, slow, about]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null]), date === today && recipesShape(), isFirst()]);
     if (shape === drawn) return;
     drawn = shape;
     fill(top,
@@ -105,8 +106,8 @@ export function day({ date, session, signal }) {
       problem && h('p', { class: 'stale', role: 'status' }, icon('missing'), h('span', {}, shown ? `${problem} Tohle je poslední známý stav.` : problem)),
       present && summary(present, { today: date === today, past: date < today, now: isRoomKnown() ? roomNow(present) : null, partly }));
     drawStrip();
-    const queued = waiting.filter((job) => !isPlaced(job)).map(({ key, kind, state, slow, tried, code, what, note = what?.note, dish = what?.dish, title: again = what?.title, problem: why, moment = what?.moment, source = null, barcode }) => ({
-      key, kind, state, slow, tried, code, source: source?.item ? source : null, barcode, name: dish?.title ?? again ?? note, moment,
+    const queued = waiting.filter((job) => !isPlaced(job)).map(({ key, kind, state, slow, tried, code, what, note = what?.note, dish = what?.dish, title: again = what?.title, problem: why, moment = what?.moment, source = null, barcode, about = null }) => ({
+      key, kind, state, slow, tried, code, source: source?.item ? source : null, barcode, name: dish?.title ?? again ?? note, moment, said: about && troubleWords({ hours: null, ...about }),
       problem: why ?? (state === 'waiting' && waiting.some((one) => one.kind === kind && one.state === 'sending') ? 'Čeká, až se odešle předchozí.' : null),
     })).reverse();
     const rows = queuedRows(queued);
@@ -115,6 +116,7 @@ export function day({ date, session, signal }) {
     const reading = date === today ? recipeRows() : [];
     const undecided = scanned().map(scannedRow).reverse();
     fill(list,
+      call,
       open.length > 0 && h('section', {}, h('h2', {}, 'Můžu tohle?'), h('ul', {}, open)),
       reading.length > 0 && h('section', {}, h('h2', {}, 'Nové recepty'), h('ul', {}, reading)),
       undecided.length > 0 && h('section', {}, h('h2', {}, 'Načtené kódy'), h('ul', {}, undecided)),
@@ -509,7 +511,7 @@ function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJus
 const isShown = (barcode, jobs) => scans().some((scan) => scan.barcode === barcode) || jobs.some(({ source }) => source?.item?.code === barcode);
 
 /** A meal that the server does not have yet, or the values of a product. */
-function queuedRow({ key, kind, source, barcode, state, slow, tried, name, problem, code, moment }, today, mend) {
+function queuedRow({ key, kind, source, barcode, state, slow, tried, name, said, problem, code, moment }, today, mend) {
   const remove = async () => {
     // What never left the phone can be brought back whole.
     if (!tried && MEAL_JOBS.includes(kind)) await undoJob(key, { title: brief(name) || 'Jídlo z\u00a0fotky', date: moment.date });
@@ -522,6 +524,7 @@ function queuedRow({ key, kind, source, barcode, state, slow, tried, name, probl
     h('span', { class: 'meal-text' },
       h('strong', { class: 'meal-title' }, brief(name) || 'Jídlo z fotky'),
       kind === 'food' && h('span', { class: 'dish-fat' }, 'Hodnoty z\u00a0obalu do vlastních potravin'),
+      said && h('span', {}, said),
       state === 'refused' ? status('avoid', problem) : status('sending', back ? 'Smaže se, až bude signál' : present),
       (state !== 'sending' || slow) && h('span', { class: 'actions' },
         // Sent once more as it is it would be refused again.

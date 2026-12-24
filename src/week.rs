@@ -77,6 +77,11 @@ pub fn week(store: &Store, user: i64, date: Date, today: Date) -> Result<Week, A
     })
 }
 
+/// Does the notice about too little food hold in the last days?
+pub fn is_low_now(store: &Store, user: i64, today: Date) -> Result<bool, AppError> {
+    Ok(week(store, user, today, today)?.low_days > 0)
+}
+
 fn first_day(to: Date) -> Date {
     to.saturating_sub((DAYS - 1).days())
 }

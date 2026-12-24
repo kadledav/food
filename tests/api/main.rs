@@ -13,6 +13,7 @@ mod figure;
 mod first_run;
 mod keys;
 mod meals;
+mod nourishment;
 mod products;
 mod queries;
 mod quick;

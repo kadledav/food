@@ -137,6 +137,8 @@ export const keepingTold = (date) => call('POST', '/keeping/told', { date });
 
 /** The last finished week, from Monday to Sunday. */
 export const summary = () => call('GET', '/summary');
+/** Fiber, protein and regular meals. */
+export const nourishment = (from, to) => call('GET', `/nourishment?from=${from}&to=${to}`);
 /** What was eaten before troubles more often than at other times. */
 export const patterns = (from, to) => call('GET', `/troubles/patterns?from=${from}&to=${to}`);
 /** All of a printed page, at most 92 days. */

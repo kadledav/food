@@ -338,6 +338,18 @@ li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }
 .added-fat-open strong { display: block; }
 .upset { padding: 1rem; border-radius: 1.25rem; background: var(--panel); }
 .upset .part, .sheet .part { gap: .5rem; }
+/* When not to wait: for somebody in pain, so whole words and a line for each. The longest word fits a phone with any size of text. */
+.calling { display: grid; gap: .4em; padding: .7em min(1rem, 3.5vw); border: 1.5px solid var(--control); border-radius: 1rem; background: var(--panel); font-size: min(1rem, 8.6vw); hyphens: manual; -webkit-hyphens: manual; }
+/* However long the sheet is with it, writing it down is at hand. */
+.sheet-panel:has(.calling) { scroll-padding: 1.25rem 0 5.5rem; }
+.sheet-panel:has(.calling) form > .primary { position: sticky; bottom: max(1rem, calc(env(safe-area-inset-bottom) - var(--keyboard))); z-index: 1; box-shadow: 0 1rem 0 .7rem var(--page), 0 2.5rem 0 .7rem var(--page); }
+.upset .calling { margin-inline: calc(min(1rem, 4.5vw) - 1rem); }
+.calling-whom, .calling-whom > span { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .35em; }
+.calling-whom > strong { font-family: var(--round); font-size: 1.1em; }
+.calling .button { padding-inline: .7em; font-family: var(--round); font-size: 1em; font-weight: 800; font-variant-numeric: tabular-nums; }
+.calling .primary { padding-inline: .45em; min-width: 3em; min-height: 2.15em; font-size: 1.5em; }
+.calling ul + .calling-whom { margin-top: .3em; }
+.calling ul { padding-inline-start: 1.1em; list-style: disc; }
 .feeling-note { overflow-wrap: anywhere; }
 .upset .link { padding-inline: 0; }
 .written small { display: block; color: var(--muted); }
@@ -586,6 +598,10 @@ summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem);
 .sources a strong { text-decoration: underline; text-decoration-color: var(--control); text-underline-offset: .2em; }
 .sources span { color: var(--muted); font-size: .9rem; }
 .sources i { height: .4rem; border-radius: 0 .2rem .2rem 0; background: var(--control); }
+
+/* How much of a target there was: more of it is better, so nothing here is red. */
+.share { height: .5rem; border-radius: .25rem; background: var(--line); overflow: hidden; }
+.share > i { display: block; height: 100%; background: var(--action); }
 
 /* A heading of a part of a section stands closer to its text. */
 .overview section > div:not([class]) { display: grid; gap: .25rem; }

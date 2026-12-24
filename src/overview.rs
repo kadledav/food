@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use jiff::ToSpan;
 use jiff::civil::Date;
 use serde::Serialize;
 
@@ -16,11 +17,14 @@ use crate::nutrition::{Flags, Item, Unit, Values, tenths, total};
 use crate::product::{DoubtSaid, Needed, Nutrients, Product};
 use crate::sitting::{Sittings, Today};
 use crate::store::{
-    AnalysisView, DayValues, Dish, Entry, FatSource, MAX_ENTRIES_A_DAY, ProposalView, Query, Store,
-    Trouble, When,
+    AnalysisView, DayValues, Dish, Entry, FatSource, MAX_ENTRIES_A_DAY, ProposalView, Query,
+    STRONGEST, Store, Trouble, When,
 };
 use crate::target::Target;
 use crate::unknown::Unknown;
+
+/// What came longer ago needs no words about calling for help.
+const STRONG_DAYS: i32 = 7;
 
 #[derive(Debug, Serialize)]
 pub struct EntryView {
@@ -115,6 +119,8 @@ pub struct DayView {
     entries: Vec<EntryView>,
     /// Those without a meal.
     troubles: Vec<Trouble>,
+    /// The strongest ones of this day and the week before it, of both kinds.
+    strong: Vec<Trouble>,
 }
 
 impl DayView {
@@ -330,6 +336,8 @@ pub fn day(store: &Store, user: i64, date: Date) -> Result<DayView, AppError> {
     }
     let is_missing = |entry: &&EntryView| entry.items.is_empty() || !entry.unknown.is_empty();
     let missing = entries.iter().filter(is_missing).count();
+    let mut strong = store.troubles(user, date.saturating_sub(STRONG_DAYS.days()), date)?;
+    strong.retain(|trouble| trouble.about.strength == Some(STRONGEST));
     Ok(DayView {
         date,
         target: allowance.target,
@@ -341,6 +349,7 @@ pub fn day(store: &Store, user: i64, date: Date) -> Result<DayView, AppError> {
         meals: meals(so_far.values(), limits),
         entries,
         troubles: store.troubles_without_meal(user, date, date, None, MAX_ENTRIES_A_DAY)?,
+        strong,
     })
 }
 
