@@ -59,6 +59,8 @@ pub struct PasswordChange {
     /// Whoever knew the old one may have added a Google account of theirs.
     #[serde(default)]
     unlink_google: bool,
+    /// Of the second step, when that is on and Google is to go.
+    code: Option<String>,
 }
 
 /// What a browser gets after logging in.
@@ -173,7 +175,7 @@ impl Auth {
         }
         let login = self
             .start_session(&credentials, code, now)
-            .inspect_err(|error| self.note_wrong_code(error, now))?;
+            .inspect_err(|error| self.note_wrong_code(credentials.account.id, error, now))?;
         // Not sooner: a right password alone must not bring new guesses of codes.
         lock(&self.throttle)?.succeeded(&source);
         Ok(login)
@@ -241,7 +243,8 @@ impl Auth {
         })
     }
 
-    /// Changes the own password; other devices are logged out. Returns the
+    /// Changes the own password; other devices are logged out. Taking Google
+    /// away with it needs the same proof as doing only that. Returns the
     /// token by which this device stays known.
     pub async fn change_password(
         &self,
@@ -253,6 +256,7 @@ impl Auth {
             old,
             new,
             unlink_google,
+            code,
         } = change;
         self.check_passwords()?;
         password::check_new(new, &session.account.name)?;
@@ -268,10 +272,15 @@ impl Auth {
             self.refusals.note(now);
             return Err(AppError::invalid("Současné heslo nesouhlasí."));
         }
-        lock(&self.throttle)?.succeeded(&source);
         let hash = self.new_hash(new, &session.account.name).await?;
-        self.store.lock()?.atomically(|store| {
+        let mut is_proved = false;
+        let done = self.store.lock()?.atomically(|store| {
             check_session(store, session, now)?;
+            if *unlink_google {
+                second_step::pass(store, session.account.id, code.as_deref(), now)
+                    .inspect_err(|error| self.note_wrong_code(session.account.id, error, now))?;
+            }
+            is_proved = true;
             if *unlink_google && store.remove_google(session.account.id)? {
                 tracing::info!(
                     user = session.account.id,
@@ -280,7 +289,12 @@ impl Auth {
             }
             store.set_password(session.account.id, &hash, Some(&session.digest))?;
             know_again(store, session, now)
-        })
+        });
+        // Not for the password alone: that must not bring new guesses of codes.
+        if is_proved {
+            lock(&self.throttle)?.succeeded(&source);
+        }
+        done
     }
 
     // ── keys for shortcuts ─────────────────────────────────────────────────
@@ -343,15 +357,18 @@ impl Auth {
         let name = checked_name("Jméno", name)?;
         let hash = self.new_hash(password, &name).await?;
         let add = |store: &Store| store.add_account(&name, role, &hash, now);
-        match (role, proof) {
-            (Role::User, _) => add(&*self.store.lock()?),
-            (Role::Admin, None) => Err(AppError::ProofNeeded),
-            (Role::Admin, Some(proof)) => self.proved(admin, proof, now, add).await,
-        }
+        let account = match (role, proof) {
+            (Role::User, _) => add(&*self.store.lock()?)?,
+            (Role::Admin, None) => return Err(AppError::ProofNeeded),
+            (Role::Admin, Some(proof)) => self.proved(admin, proof, now, add).await?,
+        };
+        log_new(admin, &account);
+        Ok(account)
     }
 
-    /// Changes the role and blocking. Whoever makes somebody an administrator,
-    /// or lets a blocked one in again, has to prove who they are.
+    /// Changes the role and blocking. Whoever makes an administrator, or takes
+    /// that away, blocks one or lets one in again, has to prove who they are,
+    /// also for themselves: a phone left open must not shut anybody out.
     pub async fn change_account(
         &self,
         admin: &Session,
@@ -360,22 +377,26 @@ impl Auth {
         proof: Option<&Proof>,
         now: i64,
     ) -> Result<Account, AppError> {
-        let rules = |account: &Account| account.role == Role::Admin && !account.blocked;
         let work = |store: &Store| {
             let before = store.account(id)?;
             let after = self.keeping_an_admin(store, |store| {
                 store.change_account(id, change.revision, change.role, change.blocked)
             })?;
-            Ok((!rules(&before) && rules(&after), after))
+            Ok((before, after))
         };
-        if let Some(proof) = proof {
-            let (_, account) = self.proved(admin, proof, now, work).await?;
-            return Ok(account);
-        }
-        self.store.lock()?.atomically(|store| match work(store)? {
-            (true, _) => Err(AppError::ProofNeeded),
-            (false, account) => Ok(account),
-        })
+        let (before, after) = match proof {
+            Some(proof) => self.proved(admin, proof, now, work).await?,
+            None => self.store.lock()?.atomically(|store| {
+                let (before, after) = work(store)?;
+                let is_blocking = before.blocked != after.blocked;
+                if before.role != after.role || after.role == Role::Admin && is_blocking {
+                    return Err(AppError::ProofNeeded);
+                }
+                Ok((before, after))
+            })?,
+        };
+        log_change(admin, &before, &after);
+        Ok(after)
     }
 
     /// Sets a password of somebody else's account, logs it out, turns its
@@ -401,7 +422,14 @@ impl Auth {
         let name = self.store.lock()?.account(id)?.name;
         let hash = self.new_hash(password, &name).await?;
         self.proved(admin, proof, now, |store| reset_login(store, id, &hash))
-            .await
+            .await?;
+        let by = &admin.account.name;
+        tracing::info!(
+            account = name,
+            by,
+            "a new password was set, the second step and Google are off"
+        );
+        Ok(())
     }
 
     async fn new_hash(&self, password: &str, name: &str) -> Result<String, AppError> {
@@ -410,16 +438,52 @@ impl Auth {
     }
 
     /// A wrong code is a failed login too; one that is only missing is not.
-    fn note_wrong_code(&self, error: &AppError, now: i64) {
-        if matches!(error, AppError::WrongCode { .. }) {
-            self.refusals.note(now);
+    /// Somebody may have got through the rest, so that is said for each, at most
+    /// as often as they may guess.
+    fn note_wrong_code(&self, user: i64, error: &AppError, now: i64) {
+        if !matches!(error, AppError::WrongCode { .. }) {
+            return;
         }
+        if self.only_google {
+            tracing::warn!(user, "a proof by Google with a wrong code");
+        } else {
+            tracing::warn!(user, "a right password with a wrong code");
+        }
+        self.refusals.note(now);
     }
 
     fn attempt(&self, source: &Source, now: i64) -> Result<(), AppError> {
         lock(&self.throttle)?
             .attempt(source, now)
             .map_err(AppError::Wait)
+    }
+}
+
+/// Who may in and who looks after them, for the log. Names only: it is read by
+/// whoever looks after the server, and they know the names from the commands.
+fn log_change(admin: &Session, before: &Account, after: &Account) {
+    let (account, by) = (&after.name, &admin.account.name);
+    match (before.role, after.role) {
+        (Role::User, Role::Admin) => {
+            tracing::info!(account, by, "the account may manage accounts now");
+        }
+        (Role::Admin, Role::User) => {
+            tracing::info!(account, by, "the account may not manage accounts any more");
+        }
+        _ => {}
+    }
+    match (before.blocked, after.blocked) {
+        (false, true) => tracing::info!(account, by, "the account was blocked"),
+        (true, false) => tracing::info!(account, by, "the account was unblocked"),
+        _ => {}
+    }
+}
+
+fn log_new(admin: &Session, new: &Account) {
+    let (account, by) = (&new.name, &admin.account.name);
+    match new.role {
+        Role::Admin => tracing::info!(account, by, "a new administrator was added"),
+        Role::User => tracing::info!(account, by, "a new account was added"),
     }
 }
 

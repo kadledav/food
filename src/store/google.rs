@@ -70,6 +70,16 @@ impl Store {
             .optional()?)
     }
 
+    /// Who has this address, also as an invitation that has ended or a label.
+    pub fn holder_of_google(&self, email: &str) -> Result<Option<Account>, AppError> {
+        let holder = self
+            .db
+            .prepare_cached("SELECT user_id FROM google WHERE email = ?1")?
+            .query_row([email], |row| row.get(0))
+            .optional()?;
+        holder.map(|user| self.account(user)).transpose()
+    }
+
     /// Who was invited by this address lately and has not come yet.
     pub fn invited_by_google(&self, email: &str, now: i64) -> Result<Option<i64>, AppError> {
         Ok(self
@@ -101,7 +111,7 @@ impl Store {
                 params![user, sub, email, now],
             )
             .map_err(taken)?;
-        Ok(())
+        self.unmark_by_google(user)
     }
 
     /// False when it had none.
@@ -109,10 +119,21 @@ impl Store {
         let removed = self
             .db
             .execute("DELETE FROM google WHERE user_id = ?1", [user])?;
+        self.unmark_by_google(user)?;
         Ok(removed == 1)
     }
 
-    /// Says of a session that Google has opened it.
+    /// The Google that opened its sessions does not open the account any more,
+    /// so they are worth no more than those opened by a password.
+    fn unmark_by_google(&self, user: i64) -> Result<(), AppError> {
+        self.db.execute(
+            "UPDATE session SET by_google = 0 WHERE user_id = ?1",
+            [user],
+        )?;
+        Ok(())
+    }
+
+    /// Says of a session that the Google of its account has opened it.
     pub fn mark_by_google(&self, digest: &str) -> Result<(), AppError> {
         self.db.execute(
             "UPDATE session SET by_google = 1 WHERE digest = ?1",

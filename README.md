@@ -176,6 +176,13 @@ druhý krok přihlášení a odpojí Google:
 docker compose exec food /food reset-password JMÉNO
 ```
 
+Zablokovaný účet tím i odblokuje. Když někdo správci vzal i roli, přidejte na konec `--admin`:
+účet bude zase spravovat ostatní. Co příkaz udělal, vypíše.
+
+**Dostal se někdo cizí do účtu správce?** Mohl mezitím přidat vlastního. Až se dostanete zpět, projděte
+výpis `docker compose exec food /food google` a hledejte v něm správce, které neznáte. Zablokujte je
+v **Účtech**. Kdo koho přidal, zablokoval nebo mu změnil roli, je v logu.
+
 S `FOOD_LOGIN=google` hesla nejsou, místo toho je [příkaz `food google`](#jen-google-bez-hesel).
 
 Když se nové zařízení nemůže přihlásit, protože někdo pořád hádá heslo, zastavte ho na proxy
@@ -217,16 +224,16 @@ services:
       - traefik.http.services.food.loadbalancer.server.scheme=http
       - traefik.http.services.food.loadbalancer.server.port=8080
 
-      # Přihlášení: 10 pokusů, pak jeden za 10 s z jedné adresy.
-      - traefik.http.routers.food-login.rule=Host(`food.example.com`) && (Path(`/api/login`) || Path(`/api/setup`))
+      # Přihlášení heslem i přes Google (to jsou dva požadavky): 20 naráz, pak jeden za 3 s z jedné adresy.
+      - traefik.http.routers.food-login.rule=Host(`food.example.com`) && (PathPrefix(`/api/login`) || PathPrefix(`/api/setup`))
       - traefik.http.routers.food-login.entrypoints=websecure
       - traefik.http.routers.food-login.tls.certresolver=letsencrypt
       - traefik.http.routers.food-login.service=food
       - traefik.http.routers.food-login.priority=30
       - traefik.http.routers.food-login.middlewares=food-login-rate,food-inflight,food-hsts
-      - traefik.http.middlewares.food-login-rate.ratelimit.average=6
+      - traefik.http.middlewares.food-login-rate.ratelimit.average=20
       - traefik.http.middlewares.food-login-rate.ratelimit.period=1m
-      - traefik.http.middlewares.food-login-rate.ratelimit.burst=10
+      - traefik.http.middlewares.food-login-rate.ratelimit.burst=20
       - traefik.http.middlewares.food-login-rate.ratelimit.sourcecriterion.ipstrategy.ipv6subnet=64
 
       # Data a fotky: nejvýš 20 rozdělaných požadavků z jedné adresy.
@@ -280,14 +287,14 @@ adresu Dockeru nebo routeru: to by limit platil pro všechny dohromady. `forward
 dala podvrhnout.
 
 **Neúspěšná přihlášení.** Aplikace o nich píše do svého logu řádek `WARN food::refusals: login failed count=3`: kolik jich
-bylo od minulého řádku, nejvýš jeden řádek za 10 s, bez zadaného jména a hesla. Patří k nim i špatný kód druhého kroku, nepovedené
+bylo od minulého řádku, nejvýš jeden řádek za 10 s, bez zadaného jména a hesla. Patří k nim i odmítnutý návrat od Googlu, špatný kód druhého kroku, nepovedené
 ověření správce, špatné současné heslo při jeho změně a špatný klíč pro Zkratky v iPhonu; ten v přístupovém logu proxy nepoznáte, protože zkratka dostává vždy odpověď `200`. **Adresu návštěvníka nezná,** vidí jen proxy, takže
 se z tohohle řádku nikdo zablokovat nedá, hodí se jen k upozornění. Adresy má přístupový log Traefiku. Pro fail2ban (odpověď `422` je
-špatné heslo, `429` příliš mnoho pokusů):
+špatné heslo nebo odmítnutý návrat od Googlu, `429` příliš mnoho pokusů):
 
 ```ini
 [Definition]
-failregex = "ClientHost":"<HOST>".*"DownstreamStatus":4(?:22|29),.*"RequestPath":"/api/(?:login|setup)["?]
+failregex = "ClientHost":"<HOST>".*"DownstreamStatus":4(?:22|29),.*"RequestPath":"/api/(?:login|setup)(?:/[^"?]*)?["?]
 datepattern = "time":"%%Y-%%m-%%dT%%H:%%M:%%S%%z
 ```
 
@@ -304,15 +311,20 @@ Uložte je mimo telefon.
   jistí, změňte heslo, ostatní zařízení se tím odhlásí.
 - **Ztracený telefon i záložní kódy:** druhý krok vypne jiný správce tím, že účtu nastaví nové
   heslo, nebo příkaz `reset-password` výše. Změna vlastního hesla ho nevypne.
+- **S `FOOD_LOGIN=google`** funguje trochu jinak, viz [Co je dobré vědět](#co-je-dobré-vědět).
 - **Rozdělané zapnutí** platí 15 minut a skončí i změnou hesla. Pak se začíná znovu.
-- **Odemčený telefon správce** nestačí na nového správce ani na nové heslo cizího účtu. Aplikace
-  k tomu chce heslo toho, kdo to dělá, a kód, když má druhý krok zapnutý.
+- **Odemčený telefon správce** nestačí na nového správce, na nové heslo cizího účtu ani na zablokování
+  správce nebo odebrání jeho role, a to ani sobě. Aplikace k tomu chce heslo toho, kdo to dělá, a kód, když
+  má druhý krok zapnutý. Obyčejný účet zablokuje hned. V **Účtech** je u správců vidět, kdo ho zapnutý má.
+- **Zapnul ho někdo jiný?** Odkdy je zapnutý, ukazuje Nastavení. Vypne se stejně jako při ztrátě kódů.
+  Zapnutí, vypnutí i nové záložní kódy jsou v logu se jménem účtu.
 - **Hodiny serveru** musí jít přesně, odchylka nad půl minuty kódy znefunkční. Aplikace to při
   přihlášení pozná a řekne, o kolik minut se liší od telefonu. Záložní kódy fungují i tak.
 - **Hádání:** kdo nezná heslo, ke kódu se nedostane. Kdo ho zná, smí po pár pokusech zkoušet
   jeden kód za minutu a v každé chvíli platí tři z milionu. To je šance asi 0,4 % za den,
   poloviční po 160 dnech nepřetržitého hádání. V logu je pak u každého pokusu
-  `a right password with a wrong code` s číslem účtu: změňte heslo a hádání skončí.
+  `a right password with a wrong code` s číslem účtu: změňte heslo a hádání skončí. S `FOOD_LOGIN=google`
+  je to `a proof by Google with a wrong code`: někdo je v účtu přihlášený a prošel i přes Google.
 - **Ukradená záloha nebo databáze** druhý krok obchází. Klíč ke kódům v ní musí být čitelný,
   jinak by je server nemohl ověřit, takže kdo z ní prolomí i heslo, spočítá si platné kódy.
   Záložní kódy a přihlášení jsou v ní jen jako otisky. Po krádeži změňte heslo a druhý krok
@@ -355,17 +367,21 @@ prohlížeč. Server sám se ale musí dostat na `oauth2.googleapis.com`.
 ### Jen Google, bez hesel
 
 1. Připojte Google aspoň jednomu správci a vyzkoušejte, že se jím přihlásí.
-2. Správcům teď zapněte i druhý krok, později už to nejde: chrání pak správu účtů na odemčeném
-   telefonu (viz níže).
-3. Projděte, co vypíše `docker compose exec food /food google`. Google, který si k účtu kdysi připojil
+2. Projděte, co vypíše `docker compose exec food /food google`. Google, který si k účtu kdysi připojil
    někdo, kdo znal heslo, účet otevře i po přepnutí. Adresu, kterou neznáte, odeberte v **Účty → Google**,
    svou v Nastavení, a dejte účtu nové heslo.
-4. Nastavte `FOOD_LOGIN=google` a restartujte.
+3. Nastavte `FOOD_LOGIN=google` a restartujte.
+4. Každý správce ať si v Nastavení zapne druhý krok, chrání pak správu účtů na odemčeném telefonu
+   (viz níže). Zapnout ho jde kdykoli.
 
-Přihlášení heslem, změnu i nové heslo a druhý krok server od té chvíle odmítá. Kdo se dřív přihlásil
+Přihlášení heslem, změnu i nové heslo server od té chvíle odmítá. Kdo se dřív přihlásil
 heslem, je odhlášený a přihlásí se znovu přes Google; co v telefonu čeká na odeslání, tam zůstane. Klíče
 pro Zkratky v iPhonu platí dál, ať si každý v Nastavení zruší ty, které nezná. Hesla v databázi zůstanou
 uložená (jako otisky) a po odebrání `FOOD_LOGIN` zase platí.
+
+**Návrat k heslům:** účet, který vznikl až s `FOOD_LOGIN=google`, žádné heslo nemá. Přes Google se přihlásí
+dál, ale nemá čím potvrdit nic, co chce heslo, ani si vlastní nastavit. Dá mu ho až příkaz
+[`food reset-password`](#první-spuštění), který zároveň odpojí Google. Ten si pak účet připojí znovu v Nastavení.
 
 - **Kdo se může přihlásit**, vypíše `docker compose exec food /food google`.
 - **Nikdo se nemůže přihlásit?** Aplikace to řekne na přihlašovací stránce i v logu
@@ -375,6 +391,12 @@ uložená (jako otisky) a po odebrání `FOOD_LOGIN` zase platí.
   ```sh
   docker compose exec food /food google JMÉNO E-MAIL
   ```
+
+  Hesla příkaz nemění. Kde se přihlašuje i heslem, stačí pak to dosavadní samo, bez kódu. Může-li ho znát
+  někdo jiný, spusťte nejdřív `food reset-password` a pak tenhle příkaz. Zablokovaný účet
+  oba příkazy odblokují a s `--admin` na konci mu vrátí i správu účtů. Potom projděte výpis `food google`,
+  jestli v něm není správce, kterého neznáte. Když ten e-mail už má jiný účet, příkaz řekne který a nic nezmění:
+  nejdřív stejným příkazem připište jiný e-mail tomu účtu.
 
 - **Prázdná databáze:** první správce napíše jednorázový kód z logu a jméno a pokračuje ke Googlu.
 - **Poslednímu správci**, který se už přes Google přihlásil, aplikace Google odebrat nedovolí,
@@ -388,7 +410,7 @@ uložená (jako otisky) a po odebrání `FOOD_LOGIN` zase platí.
   Google ručí jen za adresy `@gmail.com` a firemní Google Workspace, u jiné se může přihlásit i ten, kdo ji
   měl dřív. Zvěte proto ty první, nebo ať si každý účet připojí sám v Nastavení.
 - **Kdo někdy znal heslo**, mohl si k účtu připojit svůj Google a nové heslo ho samo neodpojí. Proto je
-  připojený účet i s datem vidět v Nastavení a při změně hesla jde rovnou odpojit. Nové heslo od
+  připojený účet i s datem vidět v Nastavení a při změně hesla jde rovnou odpojit (kdo má druhý krok, zadá i kód). Nové heslo od
   správce nebo z příkazu `reset-password` Google odpojí vždy. Každé připojení i odpojení je v logu.
 - **Druhý krok aplikace** se po přihlášení přes Google neptá, i když ho máte zapnutý. Zapněte si
   dvoufázové ověření u Googlu. Kdo se dostane do vašeho Googlu, dostane se i do jídelníčku.
@@ -396,17 +418,21 @@ uložená (jako otisky) a po odebrání `FOOD_LOGIN` zase platí.
   heslem (a kódem, má-li druhý krok), v režimu jen s Googlem novou cestou přes Google. Ta druhá má
   ale mez: Google na přání aplikace o heslo znovu nežádá, takže v telefonu, kde je správce ke Googlu
   přihlášený, stačí účet vybrat. Kdo drží jeho odemčený telefon, tuhle pojistku nejspíš projde.
-  Kdo má druhý krok zapnutý z doby hesel, zadá i jeho kód. Lepší by byl přístupový klíč (passkey),
-  ten aplikace zatím neumí.
+  Proto ať si každý správce zapne druhý krok, pak zadá i kód.
+- **Druhý krok bez hesel.** Zapne se po potvrzení přes Google prvním kódem z aplikace. Vypnutí a nové
+  záložní kódy chtějí potvrzení i kód, nebo záložní kód. Ptá se na něj jen správa účtů, přihlášení přes Google
+  ne, takže kdo účty nespravuje, nic tím nezíská. Kód mějte v aplikaci, která se sama zamyká, třeba v Heslech
+  v iPhonu. Dokud správce druhý krok nemá, může mu ho na odemčeném telefonu zapnout i ten, kdo ho drží. Kdo
+  přijde o telefon i záložní kódy, tomu ho vypne jiný správce tím, že účtu v **Účtech** znovu napíše e-mail, nebo
+  příkaz `food google JMÉNO E-MAIL`; obojí účet všude odhlásí. Nikdo se tím nezamkne, na kód se přihlášení neptá.
 - **iPhone, ikona na ploše:** cesta ke Googlu a zpět má zůstat v aplikaci na ploše, na skutečném
   telefonu to ale ještě nikdo nevyzkoušel. Kdyby se Google otevřel v Safari, přihlášení skončí větou, že začalo
   v jiném prohlížeči. Než zapnete `FOOD_LOGIN=google`, zkuste to z ikony na svém telefonu.
 - **Omezení na proxy.** Aplikace dokončí nejvýš 60 přihlášení přes Google za minutu z neznámých
   zařízení, dohromady od všech. Kdo by ten počet schválně vyčerpával, zdrží přihlášení nového telefonu
   (zařízení, která se už někdy přihlásila, ne). U aplikace dostupné z internetu proto na proxy omezte
-  počet požadavků z jedné adresy, třeba na 20 za minutu, pro `/api/login`, `/api/login/google`,
-  `/api/login/google/finish`, `/api/setup` a `/api/setup/google`. Pravidlo pro předpony `/api/login`
-  a `/api/setup` pokryje všechny.
+  počet požadavků z jedné adresy na všechno, co začíná `/api/login` nebo `/api/setup`, tedy i na cesty Googlu.
+  Příklad v části [Provoz z internetu](#provoz-z-internetu) to tak má.
 - **Když Google neodpovídá**, přihlásit se přes něj nejde. Přihlášených zařízení se to netýká,
   ta Google nepotřebují.
 - **Co Google ví:** že a kdy jste se do aplikace přihlásili a její adresu. O jídle nic. Aplikace si od něj uloží

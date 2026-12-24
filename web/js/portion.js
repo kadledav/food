@@ -1,7 +1,7 @@
 // Which part of the estimated portion was eaten.
 
 import { remember, remembered } from './device.js';
-import { number, plural } from './format.js';
+import { grams, number, plural } from './format.js';
 
 const PORTIONS = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
 /** Offered only when just that much fits. Rounded down, so that it does fit. */
@@ -15,6 +15,19 @@ export const MOST_PORTIONS = 20;
 export const isSame = (one, other) => Math.abs(one - other) < 0.02;
 export const portionName = (factor) => NAMES[Object.keys(NAMES).find((size) => isSame(size, factor))]
   ?? (Number.isInteger(factor) ? plural(factor, 'porce', 'porce', 'porcí') : `${number(factor)}\u00a0porce`);
+
+/** Closer than `isSame`, as with a known weight nothing is rounded: only thirds are. */
+const isJust = (size, factor) => Math.abs(size - factor) < 0.005;
+/**
+ * How much of a pot whose portion `weighs` so many grams, null when nobody
+ * knows: by weight, unless it is a usual part. With `both` always by weight too.
+ */
+export function helpingName(factor, weighs, both = false) {
+  if (weighs == null) return portionName(factor);
+  const weight = grams(factor * weighs);
+  if (!Number.isInteger(factor) && !Object.keys(NAMES).some((size) => isJust(size, factor))) return weight;
+  return both ? `${portionName(factor)}, ${weight}` : portionName(factor);
+}
 
 /**
  * [{size, label, name}] to choose from: the usual ones and what else

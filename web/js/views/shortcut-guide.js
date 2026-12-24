@@ -113,10 +113,10 @@ const weight = () => folded('Váha ze Zdraví',
   say('Ať běží sama: „Upravit“, skupina „Automatizace“, „Denní doba“ a „Spustit okamžitě“. Zvol dobu, kdy telefon držíš v ruce, a povol spouštění při uzamčení.'),
   say('Váhu, která už v deníku je, nepřepíše. Neobvyklou nebo starší než týden zapiš tady v aplikaci.'));
 
-const troubles = () => folded('Když to nefunguje',
+const troubles = (hasPasswords) => folded('Když to nefunguje',
   points(
     point(h('strong', {}, 'Klíč je pořád nepoužitý'), ': zkontroluj adresu, ', exactly('Bearer'), ', mezeru za ním a klíč.'),
-    point(h('strong', {}, '„Klíč už neplatí“'), ': je zrušený nebo neúplný. Zruší ho i změna hesla.'),
+    point(h('strong', {}, '„Klíč už neplatí“'), `: je zrušený nebo neúplný. Zruší ho i ${hasPasswords ? 'změna hesla' : 'výměna účtu Googlu, kterým se přihlašuješ'}.`),
     point(h('strong', {}, 'Prázdné oznámení nebo „Tuhle adresu aplikace nezná“'), ': nesedí konec adresy nebo „Metoda“.'),
     point(h('strong', {}, 'Fotka nedorazila celá nebo je bez náhledu'), ': v krocích 13 a 17 musí být „Kódování“ a v poli proměnná, ne slovo.'),
     point(h('strong', {}, '„Fotka je příliš velká“'), ': sniž „Kvalitu“ v krocích 12 a 16.'),
@@ -125,6 +125,6 @@ const troubles = () => folded('Když to nefunguje',
   say('Tutéž fotku můžeš poslat znovu, v deníku bude jen jednou.'));
 
 /** Each shortcut folded, the first one with all the steps that the others build on. */
-export const shortcutGuide = () => h('div', { class: 'folds' },
+export const shortcutGuide = ({ hasPasswords }) => h('div', { class: 'folds' },
   h('p', { class: 'hint' }, 'První zkratka zabere asi čtvrt hodiny, další vznikne kopií. Názvy v\u00a0uvozovkách jsou z\u00a0českých Zkratek 27.2, jinde se můžou trochu lišit.'),
-  meal(), button(), question(), weight(), troubles());
+  meal(), button(), question(), weight(), troubles(hasPasswords));

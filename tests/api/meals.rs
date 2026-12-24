@@ -176,7 +176,7 @@ async fn an_entry_is_copied_to_several_days_once() {
     };
     assert_eq!(send(json!([])).await.status, 422);
     assert_eq!(send(json!(days(15))).await.status, 422);
-    assert_eq!(send(json!([today, today + 3_i32.days()])).await.status, 422);
+    assert_eq!(send(json!([today, today + 8_i32.days()])).await.status, 422);
     assert_eq!(
         admin.get(&format!("/api/days/{today}")).await.ok()["entries"],
         json!([])

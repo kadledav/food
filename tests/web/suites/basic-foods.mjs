@@ -7,7 +7,7 @@ import { day, until } from '../lib/time.mjs';
 import { item, newKey, start } from '../lib/world.mjs';
 
 const {
-  page, context, test, end, api, entries, go, goAnew, button, link, reads, text,
+  page, context, test, end, api, entries, go, goAnew, leaveBy, button, link, reads, text,
 } = await start({ serviceWorkers: 'allow', beforeEach: 'startOver' });
 
 const search = page.locator('#add-search');
@@ -18,7 +18,7 @@ const byHand = async () => {
   await search.waitFor();
 };
 const offer = (name) => page.locator('.offer').filter({ has: page.locator('strong', { hasText: new RegExp(`^${name.replace(/[()%]/g, '\\$&')}$`) }) });
-const save = () => button('Uložit').click();
+const save = () => leaveBy(button('Uložit'));
 const written = (many) => until(async () => {
   const all = await entries();
   assert.equal(all.length, many);
@@ -149,8 +149,6 @@ await test('"Znovu" puts in the one that was tapped, not another of the same nam
     await single(words).click();
     await page.locator('.items-edit > li').waitFor();
     await save();
-    // The draft is given up only after the answer.
-    await page.waitForURL((url) => !url.hash.startsWith('#/novy'));
     const all = await written(before + 1);
     assert.equal(all.find(({ title }) => title === 'Rohlík').items[0].fat, fat);
     await api('DELETE', `/entries/${all.find(({ title }) => title === 'Rohlík').id}`);
@@ -187,7 +185,7 @@ await test('fat added to such a meal stays when another basic food comes in, and
   // Saving leads home; going on before that would be overtaken by it.
   await page.locator('.left-amount').waitFor();
   await go(`/zaznam/${day()}/${id}`);
-  await button(/^Olej, máslo, zálivka navíc/).click();
+  await button(/^Tuk navíc/).click();
   await button('Lžička 5 g').click();
   const fatOf = async () => (await entries())[0].added_fat?.grams;
   await until(async () => assert.equal(await fatOf(), 5));
@@ -200,7 +198,7 @@ await test('fat added to such a meal stays when another basic food comes in, and
   await until(async () => assert.equal((await entries())[0].items.length, 3));
   assert.equal(await fatOf(), 5);
   await goAnew(`/znovu/${day()}`);
-  await page.locator('#again-search').fill('tuk z přípravy');
+  await page.locator('#again-search').fill('tuk navíc');
   await reads(/Nic takového tu není/);
 });
 

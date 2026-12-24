@@ -104,8 +104,8 @@ export async function entry({ date, id, session, signal }) {
 
   const move = () => changeWhen(shown, async (moment) => {
     const save = () => keepingFood(() => {
-      const { revision, title: name, flags, items } = shown;
-      return rewrite(id, revision, { title: name, flags, items, ...moment });
+      const { title: name, flags, items } = shown;
+      return rewrite(shown, { title: name, flags, items, ...moment });
     });
     // The values may have come meanwhile. They do not matter for the time, and
     // the second try already has them.

@@ -316,6 +316,35 @@ async fn a_correction_by_a_sentence_has_it_as_an_ingredient() {
 }
 
 #[tokio::test]
+async fn it_is_there_twice_only_when_a_correction_brings_fat_of_its_own() {
+    let (world, admin) = World::new().await;
+    let entry = estimate(&world, &admin, "chicken-01", chicken()).await;
+    let spoon = say(&admin, &entry, json!(4.5)).await;
+    let fat = |name: &str| {
+        json!({ "name": name, "grams": 4.5, "kcal": 41, "protein": 0, "carbs": 0,
+                "fat": 4.5, "fat_high": 4.5, "fiber": 0 })
+    };
+    // Twice as much of the chicken, and these beside it.
+    let with = |others: &[Value]| {
+        let mut answer = chicken();
+        let items = answer["items"].as_array_mut().expect("items");
+        items[0]["fat"] = json!(5.4);
+        items[0]["fat_high"] = json!(8);
+        items.extend_from_slice(others);
+        answer
+    };
+    // The added one is among the items under its own name.
+    let more = correct(&world, &admin, &spoon, with(&[fat("tuk navíc")])).await;
+    assert_eq!(more["added_fat"], spoon["added_fat"]);
+    assert_eq!(more["before_correction"]["fat_twice"], false, "{more}");
+
+    let butter = with(&[fat("tuk navíc"), fat("máslo")]);
+    let butter = correct(&world, &admin, &more, butter).await;
+    assert_eq!(butter["added_fat"]["grams"], 4.5);
+    assert_eq!(butter["before_correction"]["fat_twice"], true, "{butter}");
+}
+
+#[tokio::test]
 async fn copies_have_it_and_recipes_have_an_ingredient() {
     let (world, admin) = World::new().await;
     let entry = estimate(&world, &admin, "chicken-01", chicken()).await;

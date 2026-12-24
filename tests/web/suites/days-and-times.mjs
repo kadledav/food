@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { MEALS } from '../lib/diary.mjs';
 import { takenAt } from '../lib/photos.mjs';
 import { day, sleep, untilTrue, zoneOfAnotherDay } from '../lib/time.mjs';
-import { start } from '../lib/world.mjs';
+import { newKey, start } from '../lib/world.mjs';
 
 const {
   page,
@@ -175,6 +175,16 @@ await test('taken time of a gallery photo offered', async () => {
   await noDialog();
   const e = await untilTrue(async () => (await entries(-2)).find((e) => e.time === '19:07'));
   assert.equal(e.meal, 'dinner');
+});
+
+await test('a meal further ahead than tomorrow is in the strip', async () => {
+  await api('POST', '/entries', { key: newKey(), date: day(3), time: '12:00', meal: 'lunch', title: 'Z budoucna', items: [{ name: 'chléb', grams: 50, kcal: 120, protein: 4, carbs: 24, fat: 1 }] });
+  await fresh();
+  const last = page.locator('.strip a').last();
+  await untilTrue(async () => (await last.getAttribute('data-focus')) === day(3));
+  assert.notEqual(await last.locator('.strip-weekday').innerText(), 'zítra');
+  await last.click();
+  await page.getByText('Z budoucna').waitFor();
 });
 
 await end();

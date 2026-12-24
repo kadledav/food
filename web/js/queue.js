@@ -10,7 +10,7 @@
 // wish, typed},
 // `dish` {question, dish, factor, moment}, `again` {source, title,
 // totals, factor, food, flags, unknown, moment, others}, `trouble` {title, about, moment}, `mark`
-// {entry, changes, marking, undone}, `correct` {entry, sentence}, `fat` {entry,
+// {entry, changes, marking, undone, moved}, `correct` {entry, sentence}, `fat` {entry,
 // grams}: what the person adds to it, `note`
 // {entry, note} for a meal that the server has already, `weight`
 // {date, kg, sure, known, own}, `waist` {date, cm, known, own}, `food` {barcode, title, stored, former,

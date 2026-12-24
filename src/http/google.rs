@@ -109,25 +109,31 @@ pub async fn finish(
     headers: HeaderMap,
     Body(form): Body<Return>,
 ) -> Result<Response, AppError> {
-    let device = accounts::device(&headers);
+    arrive(&app, &headers, &form)
+        .await
+        .inspect_err(|error| app.auth.note_refused_return(error, now()))
+}
+
+async fn arrive(app: &App, headers: &HeaderMap, form: &Return) -> Result<Response, AppError> {
+    let device = accounts::device(headers);
     let arrival = Arrival {
-        cookie: accounts::cookie(&headers, attempt_name(&app)),
+        cookie: accounts::cookie(headers, attempt_name(app)),
         state: &form.state,
         code: &form.code,
         is_known: app.auth.is_known_device(device, now())?,
     };
-    let (purpose, identity) = google(&app)?.arrive(arrival, now()).await?;
+    let (purpose, identity) = google(app)?.arrive(arrival, now()).await?;
     // Whoever has logged out or in meanwhile is not the one who asked for it.
     let same = |user: i64, session: &str| -> Result<Session, AppError> {
-        session_of(&app, &headers)?
+        session_of(app, headers)?
             .filter(|me| me.account.id == user && me.digest == session)
             .ok_or(AppError::LostAttempt)
     };
     let mut response = match purpose {
-        Purpose::LogIn => accounts::logged_in(&app, &app.auth.log_in_by_google(&identity, now())?)?,
+        Purpose::LogIn => accounts::logged_in(app, &app.auth.log_in_by_google(&identity, now())?)?,
         Purpose::SetUp { name } => {
             let login = app.auth.set_up_by_google(&name, &identity, now())?;
-            accounts::logged_in(&app, &login)?
+            accounts::logged_in(app, &login)?
         }
         Purpose::Link { user, session } => {
             app.auth.link(&same(user, &session)?, &identity, now())?;
@@ -139,7 +145,7 @@ pub async fn finish(
             Json(json!({ "done": "proof" })).into_response()
         }
     };
-    let over = accounts::set_cookie(&app, attempt_name(&app), "", "/", Lifetime::Attempt(0))?;
+    let over = accounts::set_cookie(app, attempt_name(app), "", "/", Lifetime::Attempt(0))?;
     response.headers_mut().append(over.0, over.1);
     Ok(response)
 }
@@ -170,9 +176,9 @@ pub async fn unlink(
     State(app): Shared,
     Extension(me): Me,
     Body(proof): Body<Proof>,
-) -> Result<StatusCode, AppError> {
-    app.auth.unlink(&me, &proof, now()).await?;
-    Ok(StatusCode::NO_CONTENT)
+) -> Result<Response, AppError> {
+    let device = app.auth.unlink(&me, &proof, now()).await?;
+    accounts::known_device(&app, &device)
 }
 
 pub async fn prove(

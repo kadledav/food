@@ -48,7 +48,7 @@ impl Auth {
         let done = self.store.lock()?.atomically(|store| {
             check_session(store, session, now)?;
             second_step::pass(store, user, proof.code.as_deref(), now)
-                .inspect_err(|error| self.note_wrong_code(error, now))?;
+                .inspect_err(|error| self.note_wrong_code(user, error, now))?;
             is_proved = true;
             work(store)
         });

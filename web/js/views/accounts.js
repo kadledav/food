@@ -4,7 +4,7 @@
 import * as api from '../api.js';
 import { cancel, confirmed, fill, h, notice, sheet } from '../dom.js';
 import { field, form, NEW_PASSWORD, PASSWORD_RULE } from '../form.js';
-import { depart } from '../google.js';
+import { googleProof, proveForm } from '../google.js';
 import { explained } from '../one-time.js';
 import { proofOf } from '../proof.js';
 import { Changed, pick, saveOver } from '../saved.js';
@@ -13,8 +13,6 @@ const secret = (id) => h('input', { id, type: 'text', autocomplete: 'off', autoc
 const nameInput = () => h('input', { id: 'account-name', required: true, maxlength: 40, autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
 const emailInput = (value = '') => h('input', { id: 'google-email', type: 'email', value, required: true, maxlength: 254, autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
 const EMAIL_HINT = 'Přesně ten, kterým se hlásí ke Googlu. Kdo má ten účet, dostane se sem: zkontroluj každé písmeno. Zvi adresu @gmail.com nebo firemní u\u00a0Googlu, za jiné Google neručí. Pozvánka platí 14\u00a0dní.';
-/** A proof by Google that ends so soon is not worth beginning with. */
-const ENOUGH_MS = 30_000;
 const PASSWORD_HINT = `${PASSWORD_RULE} Předej ho a řekni, ať si ho v nastavení změní.`;
 
 export async function accounts({ session }) {
@@ -22,9 +20,8 @@ export async function accounts({ session }) {
   if (me.role !== 'admin') throw new api.ApiError('Účty spravuje jen správce.', 403);
   const { google } = session();
   const isOnlyGoogle = google === 'only';
-  let [all, own, proof] = await Promise.all([api.accounts(), api.secondStep(), isOnlyGoogle ? api.google() : null]);
-  /** Until when the person counts as proved by Google, by the clock of this phone. */
-  let provedUntil = Date.now() + (proof?.proved ?? 0) * 1000;
+  let [all, own, stands] = await Promise.all([api.accounts(), api.secondStep(), isOnlyGoogle ? api.google() : null]);
+  const byGoogle = googleProof(stands?.proved ?? 0);
   /** Asks who is doing this, see `proofOf`. */
   const myProof = (id) => proofOf(me, id, { needsCode: own.state === 'on', hasPassword: !isOnlyGoogle, hint: 'Aby to za tebe neudělal někdo, komu se dostane do ruky tvůj telefon.' });
   /** Work with a proof, whose refusal is said in words that help. */
@@ -33,7 +30,7 @@ export async function accounts({ session }) {
       await work();
     } catch (problem) {
       if (!isOnlyGoogle || problem.code !== 'proof_needed') throw explained(problem);
-      provedUntil = 0;
+      byGoogle.end();
       throw new api.ApiError('Potvrzení přes Google už vypršelo. Zavři to a\u00a0začni znovu.', problem.status, problem.code);
     }
   };
@@ -42,11 +39,9 @@ export async function accounts({ session }) {
    * first: the page is lost by that, so before anything is written.
    */
   const guarded = (open) => () => {
-    if (!isOnlyGoogle || provedUntil - Date.now() > ENOUGH_MS) return open();
+    if (!isOnlyGoogle || byGoogle.holds()) return open();
     return sheet('Potvrď, že jsi to ty', (close) => [
-      form({ button: 'Potvrdit přes Google', busy: 'Otevírám Google…', onsubmit: () => depart(api.proveByGoogle) },
-        h('p', {}, 'Vrátíš se sem a\u00a0na všechno tady budeš mít 5\u00a0minut.'),
-        own.state !== 'on' && h('p', { class: 'hint' }, 'Google se přitom nemusí zeptat na heslo. Kdo drží tvůj odemčený telefon, tím nejspíš projde.')),
+      proveForm(own.state !== 'on' && h('p', { class: 'hint' }, 'Google se přitom nemusí zeptat na heslo. Kdo drží tvůj odemčený telefon, tím nejspíš projde.')),
       cancel(close),
     ]);
   };
@@ -72,23 +67,26 @@ export async function accounts({ session }) {
     }
     await reload(text);
   };
-  /** Back as an administrator, so who does it is asked. */
-  const unblockAdmin = (one) => sheet(`Odblokovat účet ${one.name}?`, (close) => {
-    const proof = myProof('unblock');
+  /** An administrator, so who does it is asked. */
+  const blockAdmin = (one, verb, words, done) => sheet(`${verb} účet ${one.name}?`, (close) => {
+    const proof = myProof('block-proof');
     return [
-      h('p', {}, 'Je to správce, bude zase spravovat účty.'),
-      form({ button: 'Odblokovat', onsubmit: proved(async () => {
-        await change(one, { blocked: false }, `${one.name} se může zase přihlásit.`, proof.given());
+      h('p', {}, words),
+      form({ button: verb, onsubmit: proved(async () => {
+        await change(one, { blocked: !one.blocked }, done, proof.given());
         close();
       }) }, proof.fields),
       cancel(close),
     ];
   });
   const block = async (one) => {
-    if (one.blocked && one.role === 'admin') return guarded(() => unblockAdmin(one))();
-    if (one.blocked) return change(one, { blocked: false }, `${one.name} se může zase přihlásit.`);
-    if (!await confirmed(`Zablokovat účet ${one.name}?`, 'Hned se odhlásí a znovu se nepřihlásí. Zápisy zůstanou a účet jde kdykoli odblokovat.', 'Zablokovat', 'Nechat')) return undefined;
-    return change(one, { blocked: true }, `Účet ${one.name} je zablokovaný.`);
+    const done = one.blocked ? `${one.name} se může zase přihlásit.` : `Účet ${one.name} je zablokovaný.`;
+    const words = 'Hned se odhlásí a znovu se nepřihlásí. Zápisy zůstanou a účet jde kdykoli odblokovat.';
+    if (one.role === 'admin') return guarded(() => (one.blocked
+      ? blockAdmin(one, 'Odblokovat', 'Je to správce, bude zase spravovat účty.', done)
+      : blockAdmin(one, 'Zablokovat', `Je to správce. ${words}`, done)))();
+    if (!one.blocked && !await confirmed(`Zablokovat účet ${one.name}?`, words, 'Zablokovat', 'Nechat')) return undefined;
+    return change(one, { blocked: !one.blocked }, done);
   };
   const password = (one) => {
     const next = secret('reset-password');
@@ -120,6 +118,7 @@ export async function accounts({ session }) {
       }) },
       field('E-mail účtu Googlu', email, EMAIL_HINT),
       one.google?.used && h('p', {}, 'Dosavadní účet Googlu přestane platit a\u00a0kdo se jím přihlásil, bude odhlášený.'),
+      isOnlyGoogle && h('p', { class: 'hint' }, 'Má-li účet zapnutý druhý krok, uložením se vypne.'),
       proof.fields);
       const removing = one.google && form({ button: isOnlyGoogle ? 'Odebrat, ať se nepřihlásí' : 'Odebrat Google', quiet: true, onsubmit: proved(async () => {
         await write(null, `${one.name} se přes Google nepřihlásí.`);
@@ -213,10 +212,10 @@ export async function accounts({ session }) {
     return `Google: ${email} (${ends * 1000 > Date.now() ? 'ještě se nepřihlásil' : 'pozvánka vypršela'})`;
   };
   const row = (one) => {
-    const { id, name, role, blocked } = one;
+    const { id, name, role, blocked, second_step: hasStep } = one;
     const mine = id === me.id;
     return h('li', {},
-      h('p', {}, h('strong', {}, name), h('small', {}, [mine && 'to jsi ty', role === 'admin' && 'správce', blocked && 'zablokovaný'].filter(Boolean).join(', ')), h('small', {}, googleWords(one))),
+      h('p', {}, h('strong', {}, name), h('small', {}, [mine && 'to jsi ty', role === 'admin' && 'správce', hasStep && 'druhý krok zapnutý', blocked && 'zablokovaný'].filter(Boolean).join(', ')), h('small', {}, googleWords(one))),
       !mine && h('div', { class: 'actions' },
         !isOnlyGoogle && h('button', { type: 'button', 'data-focus': `password-${id}`, onclick: () => password(one) }, 'Nové heslo'),
         google && h('button', { type: 'button', 'data-focus': `google-${id}`, onclick: guarded(() => writeGoogle(one)) }, 'Google'),
@@ -227,6 +226,7 @@ export async function accounts({ session }) {
   return h('section', { class: 'plain-page' },
     h('h1', {}, 'Účty'),
     h('p', { class: 'hint' }, 'Jídelníček, fotky a váhu každého účtu vidí jen jeho vlastník, správce ne.'),
+    isOnlyGoogle && own.state !== 'on' && h('p', { class: 'hint' }, 'Aby účty nemohl měnit ani ten, kdo drží tvůj odemčený telefon, zapni si ', h('a', { href: '#/druhy-krok' }, 'druhý krok'), '.'),
     list,
     h('button', { type: 'button', onclick: isOnlyGoogle ? guarded(invite) : add }, 'Přidat účet'),
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/nastaveni' }, 'Zpět')));

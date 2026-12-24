@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { day, until } from '../lib/time.mjs';
 import { item, start } from '../lib/world.mjs';
 
-const { page, test, end, entries, addEntry, go, fresh, button, dialogButton, noDialog, pickPhoto, photo, reads, text, api } = await start({ analysisDelay: 0 });
+const { page, test, end, entries, addEntry, go, leaveBy, fresh, button, dialogButton, noDialog, pickPhoto, photo, reads, text, api } = await start({ analysisDelay: 0 });
 
 await test('the first day offers a goal', async () => {
   await fresh();
@@ -30,7 +30,7 @@ await test('whole grams, exact values', async () => {
   assert.equal((await entries())[0].items[0].grams, 82.5);
   await go(`/zaznam/${day()}/${e.id}/upravit`);
   await page.locator('.item-grams input').first().fill('165');
-  await button('Uložit').click();
+  await leaveBy(button('Uložit'));
   await until(async () => assert.equal((await entries())[0].items[0].kcal, 280));
 });
 

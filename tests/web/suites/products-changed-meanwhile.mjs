@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { day, sleep, until } from '../lib/time.mjs';
 import { newKey, start, YOGURT } from '../lib/world.mjs';
 
-const { page, network, test, end, api, entries, wipe, settled, go, startOver, button, link, text, typeCode, openProduct } =
+const { page, network, test, end, api, entries, wipe, settled, go, leaveBy, startOver, button, link, text, typeCode, openProduct } =
   await start();
 
 await test('another product meanwhile: nothing is written until the person says so again', async () => {
@@ -124,7 +124,7 @@ await test('millilitres, source and code live through the editor, a copy and an 
   await typeCode(ml);
   await page.locator('.advice').waitFor();
   const n = (await entries()).length;
-  await button('Zapsat').click();
+  await leaveBy(button('Zapsat'));
   await until(async () => assert.equal((await entries()).length, n + 1));
   const e = (await entries()).find((e) => e.items[0].code === ml);
   assert.equal(e.items[0].unit, 'ml');
@@ -134,7 +134,7 @@ await test('millilitres, source and code live through the editor, a copy and an 
   const x = await text('main');
   assert.match(x, /ml/);
   await page.getByLabel('Název').first().fill('Pití');
-  await button('Uložit').click();
+  await leaveBy(button('Uložit'));
   await until(async () => assert.equal((await entries()).find((y) => y.id === e.id).title, 'Pití'));
   same((await entries()).find((y) => y.id === e.id).items[0]);
   const copy = await api('POST', `/entries/${e.id}/copy`, { key: newKey(), date: day(-1), time: '12:00', meal: 'lunch' });

@@ -9,7 +9,7 @@ import { chromium, webkit } from 'playwright-core';
 import { drawPhotos } from './photos.mjs';
 import { startNetwork } from './network.mjs';
 import { startServers } from './servers.mjs';
-import { day, until, zone } from './time.mjs';
+import { day, sleep, until, zone } from './time.mjs';
 
 export const PASSWORD = 'zkusebni-heslo-1';
 export const NAME = 'eva';
@@ -163,6 +163,16 @@ export async function start({
     await page.goto('about:blank');
     await go(hash);
   };
+  /**
+   * Taps what ends the screen, and waits until the app has left it. It leaves
+   * only after the answer of the server: a test that saw the entry there and
+   * went on sooner would be taken from where it went.
+   */
+  const leaveBy = async (locator) => {
+    const before = page.url();
+    await locator.click();
+    await page.waitForURL((url) => url.href !== before);
+  };
   /** The app opened from nothing, on today. */
   const fresh = async (where = page) => {
     await where.goto('about:blank');
@@ -170,10 +180,29 @@ export async function start({
     await where.locator('.left').waitFor();
     await settled(where);
   };
+  /**
+   * Goes from whatever the test before has left on the page to an address
+   * without the app. A page that is just going somewhere itself cancels that,
+   * or WebKit never says that it is there; only then it is tried again. Opening
+   * the app is never repeated, so nothing that is wrong with it is hidden.
+   */
+  const leaveFor = async (address) => {
+    for (let tries = 1; ; tries++) {
+      try {
+        await page.goto(address, { timeout: 10_000 });
+        return;
+      } catch (error) {
+        if (tries === 3 || !/Load request cancelled|interrupted by another navigation|Timeout \d+ms exceeded/.test(error.message)) throw error;
+        // Its own way has to end, else the next try is in the way of this one.
+        await sleep(200);
+      }
+    }
+  };
   /** Nothing in the diary, nothing in the phone, today is shown. */
   const startOver = async () => {
-    // An address without the app, so that nothing is written meanwhile.
-    await page.goto(`${network.url}/api/session`);
+    await leaveFor('about:blank');
+    // Of the app, but without its page, so that nothing is written meanwhile.
+    await leaveFor(`${network.url}/api/session`);
     await page.evaluate(async () => {
       localStorage.clear();
       sessionStorage.clear();
@@ -374,7 +403,7 @@ export async function start({
   return {
     browser, context, page, network, servers, newPhone, test, end, log: servers.log,
     api, entries, troubles, questions, addEntry, addMeal, addPhotoEntry, analysed, addQuestion, answered, askedAbout, changeProfile, wipe, photo, asJpeg,
-    settled, go, goAnew, fresh, startOver, button, link, dialogButton, text, reads, isGone, noDialog, online, setHidden,
+    settled, go, goAnew, leaveBy, fresh, startOver, button, link, dialogButton, text, reads, isGone, noDialog, online, setHidden,
     choosePhoto, takePhoto, pickPhoto, typeCode, openProduct, openWords, ask, eat,
     formButton, throwAway, openEntry, backToDay, onAnotherPhone, logIn, logInFirstTime, logOut,
   };

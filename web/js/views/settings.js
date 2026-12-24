@@ -1,8 +1,10 @@
 import * as api from '../api.js';
 import { confirmed, fill, h, notice } from '../dom.js';
 import { amount, field, form, NEW_PASSWORD, PASSWORD_RULE } from '../form.js';
-import { parsed, unsentWords } from '../format.js';
+import { parsed, sinceWords, unsentWords } from '../format.js';
+import { explained } from '../one-time.js';
 import { changePerson, loadPerson } from '../person.js';
+import { proofOf } from '../proof.js';
 import { countUnsent, dropDrafts, leftDraft } from '../queue.js';
 import { dietForm } from './diet.js';
 import { exportForm } from './export.js';
@@ -10,6 +12,10 @@ import { linkWords } from '../google.js';
 import { goalWords } from './goal.js';
 
 const STEP = 'Po hesle ještě kód z\u00a0telefonu. Hodí se, když je aplikace dostupná z\u00a0internetu.';
+/** Where people log in only by Google, and nobody but administrators has anything to protect by it. */
+const STEP_BY_GOOGLE = 'Kód z\u00a0telefonu ke správě účtů. Ochrání ji i\u00a0před tím, kdo drží tvůj odemčený telefon.';
+const STEP_ON = 'Po hesle se aplikace zeptá na kód z\u00a0telefonu.';
+const STEP_ON_BY_GOOGLE = 'Při přihlášení přes Google se na kód aplikace neptá, jen ke správě účtů.';
 
 /** `guard` takes what to ask before this screen is left, `part` is "heslo" when that is what to show at once. */
 export async function settings({ user, leave, guard, part, session, signal }) {
@@ -18,12 +24,26 @@ export async function settings({ user, leave, guard, part, session, signal }) {
   const box = h('section', { class: 'settings' });
   const passwordPart = h('section', {}, h('h2', {}, 'Heslo'));
   // How it stands is asked without holding up the rest.
-  const step = h('p', {}, STEP);
+  const step = h('p', {}, google === 'only' ? STEP_BY_GOOGLE : STEP);
   const stepLink = h('a', { class: 'button', href: '#/druhy-krok' }, 'Nastavit druhý krok');
+  const stepPart = h('section', { hidden: google === 'only' && user.role !== 'admin' },
+    h('h2', {}, 'Druhý krok přihlášení'),
+    step,
+    stepLink);
   const googleSays = h('p', {}, 'Zjišťuju, jestli je připojený…');
+  /** Also with Google off on the server: a link stays there and opens the account as soon as it is on again. */
+  const googlePart = h('section', { hidden: !google },
+    h('h2', {}, 'Přihlášení přes Google'),
+    googleSays,
+    h('a', { class: 'button', href: '#/google' }, google === 'only' ? 'O připojeném účtu' : 'Nastavit Google'));
   /** In the form of a new password: whoever knew the old one may have added a Google account of theirs. */
   const googleAsks = h('div', { class: 'more-fields' });
-  const unlinking = h('input', { type: 'checkbox', id: 'unlink-google', role: 'switch' });
+  const unlinking = h('input', { type: 'checkbox', id: 'unlink-google', role: 'switch', onchange: () => drawCode() });
+  /** Only for taking Google away, a new password alone does not ask for it. */
+  const code = proofOf(user, 'unlink', { needsCode: true, hasPassword: false });
+  const codeAsks = h('div', { class: 'more-fields' });
+  let hasStep = false;
+  const drawCode = () => fill(codeAsks, hasStep && unlinking.checked && code.fields);
   /** The settings do not wait for it, they have to open without a signal too. */
   const loadGoogle = async () => {
     let link;
@@ -31,6 +51,8 @@ export async function settings({ user, leave, guard, part, session, signal }) {
       ({ link } = await api.google());
     } catch (problem) {
       if (!(problem instanceof api.ApiError) || problem instanceof api.LoginNeeded) throw problem;
+      // Where Google is off it opens nothing now.
+      if (!google) return;
       googleSays.textContent = 'Teď se nedá zjistit, jestli je připojený.';
       unlinking.checked = false;
       // Else a new password would look like the end of every other way in.
@@ -40,12 +62,15 @@ export async function settings({ user, leave, guard, part, session, signal }) {
       return;
     }
     const isLinked = Boolean(link?.used);
-    googleSays.textContent = isLinked ? `Připojený: ${linkWords(link)}.` : 'Místo hesla jen vybereš svůj účet Googlu.';
+    if (!google) googlePart.hidden = !isLinked;
+    googleSays.textContent = isLinked ? `Připojený: ${linkWords(link)}.${google ? '' : ' Teď tu přihlášení přes Google nefunguje.'}` : 'Místo hesla jen vybereš svůj účet Googlu.';
     unlinking.checked = false;
     fill(googleAsks, isLinked && [
-      h('p', {}, `Účet otevře i\u00a0Google ${linkWords(link)}. Nové heslo na tom nic nezmění.`),
+      h('p', {}, `Účet otevře i\u00a0Google ${linkWords(link)}${google ? '' : ', až tu zase bude fungovat'}. Nové heslo na tom nic nezmění.`),
       h('label', { class: 'switch', for: 'unlink-google' }, h('span', {}, 'Odpojit tenhle Google'), unlinking),
+      codeAsks,
     ]);
+    drawCode();
   };
   const draw = () => {
     const diet = dietForm(() => stored, { enabled: stored.profile.diet.enabled, button: 'Uložit dietu', done: saved });
@@ -67,15 +92,8 @@ export async function settings({ user, leave, guard, part, session, signal }) {
         h('a', { class: 'button', href: '#/zkratky' }, 'Klíč a\u00a0návod')),
       h('section', {}, h('h2', {}, 'Moje data'), exportForm()),
       google !== 'only' && passwordPart,
-      google && h('section', {},
-        h('h2', {}, 'Přihlášení přes Google'),
-        googleSays,
-        h('a', { class: 'button', href: '#/google' }, google === 'also' ? 'Nastavit Google' : 'O připojeném účtu')),
-      google !== 'only' && h('section', {},
-        h('h2', {}, 'Druhý krok přihlášení'),
-        step,
-        google === 'also' && user.role === 'admin' && h('p', { class: 'hint' }, 'Chceš přejít na přihlášení jen přes Google? Zapni ho ještě předtím, pak už to nejde. Budeš jím potvrzovat změny účtů.'),
-        stepLink),
+      googlePart,
+      stepPart,
       h('section', {},
         h('h2', {}, 'Účet'),
         h('p', {}, `Přihlášený účet: ${user.name}`),
@@ -108,7 +126,15 @@ export async function settings({ user, leave, guard, part, session, signal }) {
     const next = secret('new-password', 'new-password', NEW_PASSWORD);
     const save = async () => {
       const isUnlinked = unlinking.checked;
-      await api.changePassword(old.value, next.value, isUnlinked);
+      try {
+        await api.changePassword(old.value, next.value, isUnlinked, isUnlinked && hasStep ? code.given() : {});
+      } catch (problem) {
+        if (problem.code !== 'code_needed') throw explained(problem);
+        // It was turned on elsewhere, or nobody could say so yet.
+        hasStep = true;
+        drawCode();
+        throw new api.ApiError('Doplň ještě kód druhého kroku.', problem.status, problem.code);
+      }
       old.value = '';
       next.value = '';
       notice(isUnlinked ? 'Heslo je změněné a\u00a0Google odpojený.' : 'Heslo je změněné.');
@@ -145,15 +171,16 @@ export async function settings({ user, leave, guard, part, session, signal }) {
 
   if (google !== 'only') passwordPart.append(passwordForm());
   draw();
-  if (google) loadGoogle();
-  // Without passwords there is none of these two.
-  if (google === 'only') return box;
-  api.secondStep().then(({ state }) => {
+  loadGoogle();
+  api.secondStep().then(({ state, since }) => {
     if (state !== 'on') return;
-    fill(step, h('strong', {}, 'Zapnutý. '), 'Po hesle se aplikace zeptá na kód z\u00a0telefonu.');
+    hasStep = true;
+    drawCode();
+    stepPart.hidden = false;
+    fill(step, h('strong', {}, `Zapnutý ${sinceWords(since)}. `), google === 'only' ? STEP_ON_BY_GOOGLE : STEP_ON, ' Zapnul ho někdo jiný? Otevři Kódy a\u00a0vypnutí.');
     stepLink.textContent = 'Kódy a\u00a0vypnutí';
   }).catch((problem) => { if (!(problem instanceof api.ApiError)) throw problem; });
-  if (part === 'heslo') requestAnimationFrame(() => {
+  if (part === 'heslo' && google !== 'only') requestAnimationFrame(() => {
     if (signal.aborted) return;
     passwordPart.scrollIntoView({ block: 'start' });
     passwordPart.querySelector('#old-password').focus({ preventScroll: true });
