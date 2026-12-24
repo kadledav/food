@@ -232,7 +232,7 @@ python3 tools/dep-age.py            # nic mladšího než 5 dní
 python3 tools/licenses.py --check   # bez --check soubor přegeneruje
 ```
 
-Rozbor jídla označí, kolik tuku je z přípravy. Starý a nový pokyn se dají porovnat na
+Rozbor jídla řekne, kolik z tuku je z přípravy. Starý a nový pokyn se dají porovnat na
 stejných fotkách (`*.jpg` tak, jak je posílá aplikace, poznámka k `obed.jpg` může být
 v `obed.txt`). Ptá se skutečného modelu, u každé fotky třikrát, takže to něco stojí:
 starým pokynem dvakrát, aby bylo vidět, jak se odpovědi liší samy od sebe. Vezme nejvýš

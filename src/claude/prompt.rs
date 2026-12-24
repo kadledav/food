@@ -35,7 +35,7 @@ and `fiber` are in grams for that weight, not per 100 g.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HiddenFat {
     InItems,
-    /// There too, and it says how much of the fat of an item it is.
+    /// There too, and then the model says how much of their fat it was.
     Marked,
     /// In a field of its own, and in no item.
     Apart,
@@ -187,13 +187,19 @@ items it is about.
 - If `correction` says nothing about the food, return the meal as it is.
 - `confidence` says how well the values of the corrected meal can be known.";
 
-/// Goes on after `MEAL`. The rules of fat stay word for word as they are:
-/// asked for apart, the model added it on top of what the items had anyway.
+/// The last words of the prompt, about what was written before. The rest stays
+/// word for word as it is: asked for apart, the model added this fat on top of
+/// what the items had anyway, and asked for in every item, it made their upper
+/// estimates lower.
 const MARKED_FAT: &str = "
-- `hidden_fat` of an item says how much of its `fat` and `fat_high` is fat used to prepare it that \
-cannot be seen: oil or butter for frying, a dressing. It is a part of these two numbers and never \
-changes them. Fat that can be seen or belongs to the food itself (mayonnaise, a cream sauce, the \
-crust of a schnitzel, the skin) is not hidden. null when there is none.";
+
+`preparation_fat` comes after `items` and changes nothing in them. It says how much of the fat \
+already counted there, of all `fat` and of all `fat_high`, is oil, butter or dressing from the \
+preparation that cannot be seen. null when there is none.";
+
+/// Properties are in the order of the alphabet, and so the model writes them:
+/// this one has to come after `items`.
+const MARKED_FIELD: &str = "preparation_fat";
 
 /// Only when the meal has it apart.
 const AMENDED_FAT: &str = "
@@ -218,17 +224,18 @@ pub fn system(request: &Request, hidden: HiddenFat) -> String {
         Task::Label => return [LABEL, INPUT_IS_DATA, LABEL_RULES].concat(),
     };
     let flags = if request.diet { FLAGS } else { "" };
-    let (fat, more) = match hidden {
-        HiddenFat::InItems => (FAT, ""),
-        HiddenFat::Marked => (FAT, MARKED_FAT),
-        HiddenFat::Apart => (FAT_APART, AMENDED_FAT),
+    let (fat, amended_fat, marked_fat) = match hidden {
+        HiddenFat::InItems => (FAT, "", ""),
+        HiddenFat::Marked => (FAT, "", MARKED_FAT),
+        HiddenFat::Apart => (FAT_APART, AMENDED_FAT, ""),
     };
     let rules: &[&str] = match request.task {
         Task::Recipe => &[fat, LEAN, SOURCES],
         _ => &[SERVED, fat, SIZES, LEAN, HAND, SOURCES],
     };
     let rules = rules.concat();
-    [FOOD, INPUT_IS_DATA, RULES, &rules, task, more, flags].concat()
+    let task = [task, amended_fat, flags, marked_fat].concat();
+    [FOOD, INPUT_IS_DATA, RULES, &rules, &task].concat()
 }
 
 /// The user's words travel as JSON strings: nothing in them can end the data.
@@ -274,9 +281,6 @@ pub fn schema(request: &Request, hidden: HiddenFat) -> Value {
     item["grams"] = number.clone();
     item["fat_high"] = number.clone();
     let fat = nullable(object(json!({ "fat": number, "fat_high": number })));
-    if hidden == HiddenFat::Marked {
-        item["hidden_fat"] = fat.clone();
-    }
     let items = json!({
         "type": "array",
         "description": format!("At most {MAX_ITEMS}"),
@@ -295,8 +299,10 @@ pub fn schema(request: &Request, hidden: HiddenFat) -> Value {
     match request.task {
         Task::Meal => {
             fields["confidence"] = json!({ "type": "string", "enum": ["low", "medium", "high"] });
-            if hidden == HiddenFat::Apart {
-                fields["added_fat"] = fat;
+            match hidden {
+                HiddenFat::InItems => {}
+                HiddenFat::Marked => fields[MARKED_FIELD] = fat,
+                HiddenFat::Apart => fields["added_fat"] = fat,
             }
             if request.amendment.is_none() {
                 fields["question"] = nullable(object(json!({
@@ -548,17 +554,27 @@ mod tests {
         let (told, wanted) = (system(&meal), schema(&meal));
         // Not a word of the rest changes, else the estimates would.
         let before = super::system(&meal, HiddenFat::InItems);
-        assert_eq!(told.replace(MARKED_FAT, ""), before);
-        assert_ne!(told, before);
-        let item = &wanted["properties"]["items"]["items"]["properties"];
-        assert!(item["hidden_fat"]["anyOf"].is_array(), "{item}");
+        assert_eq!(told, format!("{before}{MARKED_FAT}"));
+        let mut without = wanted.clone();
+        let fields = without["properties"].as_object_mut().expect("fields");
+        assert!(
+            fields
+                .remove(MARKED_FIELD)
+                .is_some_and(|field| field["anyOf"].is_array())
+        );
+        let old = super::schema(&meal, HiddenFat::InItems);
+        assert_eq!(without["properties"], old["properties"]);
+        // The items are written before the model thinks about it.
+        let sent = wanted.to_string();
+        let place = |field: &str| sent.find(&format!("\"{field}\":{{")).expect(field);
+        assert!(place("items") < place(MARKED_FIELD), "{sent}");
         for task in [Task::Dishes, Task::Recipe] {
             let other = Request {
                 task,
                 ..request("rýže")
             };
-            assert!(!system(&other).contains("hidden_fat"));
-            assert!(!schema(&other).to_string().contains("hidden_fat"));
+            assert!(!system(&other).contains(MARKED_FIELD));
+            assert!(!schema(&other).to_string().contains(MARKED_FIELD));
         }
 
         let is_apart = |request: &Request| {
@@ -567,7 +583,7 @@ mod tests {
             // Both at once would count it twice.
             assert_ne!(is_apart, told.contains("count the oil used for frying"));
             assert_eq!(is_apart, wanted.contains("added_fat"));
-            assert!(!wanted.contains("hidden_fat"));
+            assert!(!wanted.contains(MARKED_FIELD));
             is_apart
         };
         let correction = |added_fat| Request {

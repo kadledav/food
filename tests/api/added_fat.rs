@@ -5,15 +5,15 @@ use serde_json::{Value, json};
 use crate::world::{Reply, User, World, item, soup};
 
 /// Chicken with 4 g of fat at most, prepared with so much more, as the model
-/// says it: all of it is in the item.
+/// says it: all of it is counted in the item.
 fn chicken(fat: f64, fat_high: f64) -> Value {
     json!({
         "title": "Kuřecí prsa",
         "items": [
             { "name": "kuřecí prsa", "grams": 150, "kcal": 165.0 + 9.0 * fat, "protein": 34,
-              "carbs": 0, "fat": 2.7 + fat, "fat_high": 4.0 + fat_high, "fiber": 0,
-              "hidden_fat": { "fat": fat, "fat_high": fat_high } },
+              "carbs": 0, "fat": 2.7 + fat, "fat_high": 4.0 + fat_high, "fiber": 0 },
         ],
+        "preparation_fat": { "fat": fat, "fat_high": fat_high },
         "flags": [], "confidence": "medium", "question": null, "label": null,
     })
 }

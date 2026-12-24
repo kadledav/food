@@ -293,10 +293,10 @@ date, time or meal does not (send the content as it was, also empty).
 
 ### Added fat
 
-Oil or butter for frying and a dressing cannot be seen on a photo. The model says how much of the fat of each
-item it is, and the server makes one item of it, the last one of `items`; no other item has that fat in it. All together
-is as much as the model said. The user may say how much it was; nobody asks for it, and
-without an answer the careful estimate counts.
+Oil or butter for frying and a dressing cannot be seen on a photo. The model says how much of the fat of all items it
+is. The server takes it out of them, from each by how much fat it has, and makes one item of it, the last one of
+`items`. All together is as much as before. The user may say how much it was; nobody asks for it, and without an answer
+the careful estimate counts.
 
 ```json
 "items": [{ "name": "kuřecí prsa", "grams": 150, "kcal": 165, "protein": 34, "carbs": 0, "fat": 2.7, "fat_high": 4, "fiber": 0 },

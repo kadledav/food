@@ -38,6 +38,10 @@ struct RawMeal {
     question: Option<RawQuestion>,
     #[serde(default, deserialize_with = "or_nothing")]
     label: Option<RawLabel>,
+    /// How much of the fat of the items is from the preparation. When it
+    /// makes no sense, it says nothing: the fat is in them anyway.
+    #[serde(default)]
+    preparation_fat: Value,
     /// Only of a correction.
     #[serde(default)]
     added_fat: Value,
@@ -88,9 +92,6 @@ struct RawRecipe {
 struct RawItem {
     name: String,
     grams: f64,
-    /// How much of the fat is from the preparation.
-    #[serde(default)]
-    hidden_fat: Value,
     #[serde(flatten)]
     values: RawValues,
 }
@@ -252,13 +253,8 @@ fn nothing(given: bool) -> Failure {
 fn meal(raw: RawMeal, diet: bool) -> Option<MealEstimate> {
     let read = items(raw.items, MAX_ITEMS, &[])?;
     let whole = read.is_whole();
-    let Items {
-        items,
-        hidden,
-        weighed,
-        ..
-    } = read;
-    let (items, added_fat) = taken_out(items, &hidden);
+    let Items { items, weighed, .. } = read;
+    let (items, added_fat) = taken_out(items, range(raw.preparation_fat));
     let certain = whole && weighed;
     Some(MealEstimate {
         title: title(raw.title, &items),
@@ -333,9 +329,6 @@ fn dish(raw: Value, diet: bool) -> Option<DishEstimate> {
 struct Items {
     /// At least one.
     items: Vec<Item>,
-    /// What each of them says about fat from the preparation. One that makes
-    /// no sense says nothing: the fat is in the item anyway.
-    hidden: Vec<Option<Range>>,
     /// Names of what was left out and matters.
     lost: Vec<String>,
     /// Every weight is what the model said.
@@ -353,7 +346,7 @@ impl Items {
 fn items(raw: Vec<Value>, most: usize, present: &[Item]) -> Option<Items> {
     let mut lost: Vec<_> = raw.iter().skip(most).map(name_of).collect();
     let mut weighed = true;
-    let (mut items, mut hidden) = (Vec::new(), Vec::new());
+    let mut items = Vec::new();
     for raw in raw.into_iter().take(most) {
         let name = name_of(&raw);
         let mut raw = serde_json::from_value::<RawItem>(raw).ok();
@@ -366,21 +359,14 @@ fn items(raw: Vec<Value>, most: usize, present: &[Item]) -> Option<Items> {
             raw.grams = least_grams(&raw.values);
             weighed = false;
         }
-        let read = |raw: RawItem| {
-            let read = kept(&raw, present).or_else(|| item(&raw))?;
-            Some((read, range(raw.hidden_fat)))
-        };
+        let read = |raw: RawItem| kept(&raw, present).or_else(|| item(&raw));
         match raw.and_then(read) {
-            Some((item, fat)) => {
-                items.push(item);
-                hidden.push(fat);
-            }
+            Some(item) => items.push(item),
             None => lost.push(name),
         }
     }
     (!items.is_empty()).then_some(Items {
         items,
-        hidden,
         lost,
         weighed,
     })
@@ -779,11 +765,11 @@ mod tests {
     }
 
     #[test]
-    fn fat_from_the_preparation_is_split_from_its_item() {
+    fn fat_from_the_preparation_is_split_from_the_items() {
         let read = |fat: Value| {
-            let mut item = soup();
-            item["hidden_fat"] = fat;
-            read_meal(&meal_of(json!([item]))).expect("a meal")
+            let mut answer = meal_of(json!([soup()]));
+            answer["preparation_fat"] = fat;
+            read_meal(&answer).expect("a meal")
         };
         let whole = read_meal(&meal_of(json!([soup()]))).expect("a meal");
         let all = whole.items[0].values;

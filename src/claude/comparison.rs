@@ -1,8 +1,8 @@
-//! The prompt without hidden fat beside the one that marks it in the items, on
-//! the same photos. The model says something else every time, so the old one
-//! is asked twice: only what differs more than that is a change. It asks the
-//! real model, three times a photo, which costs money, so it runs only on
-//! purpose:
+//! The prompt without hidden fat beside the one that asks how much of the fat
+//! it is, on the same photos. The model says something else every time, so the
+//! old one is asked twice: only what differs more than that is a change. It
+//! asks the real model, three times a photo, which costs money, so it runs
+//! only on purpose:
 //!
 //!     FOOD_COMPARE_PHOTOS=folder cargo test --lib comparison::comparison -- \
 //!         --ignored --nocapture
@@ -203,6 +203,18 @@ fn print_differences(photos: &[Triple]) {
     }
 }
 
+/// The upper estimate protects the user, so the range must not get narrower.
+fn print_ranges(photos: &[Triple]) {
+    let mean = |ranges: Vec<f64>| ranges.iter().sum::<f64>() / ranges.len().max(1) as f64;
+    let range = |fat: Fat| fat.high - fat.likely;
+    let old = photos
+        .iter()
+        .flat_map(|photo| [range(photo.old), range(photo.again)]);
+    let new = photos.iter().map(|photo| range(photo.new));
+    let (old, new) = (mean(old.collect()), mean(new.collect()));
+    println!("mean of upper minus likely {old:.1} -> {new:.1} g");
+}
+
 #[tokio::test]
 #[ignore = "asks the real model, only for choosing the prompt"]
 async fn comparison() {
@@ -240,6 +252,7 @@ async fn comparison() {
         compared.len()
     );
     print_differences(&compared);
+    print_ranges(&compared);
     for (what, is_kept) in conditions(&compared) {
         println!("{}  {what}", if is_kept { "ok " } else { "BAD" });
     }
