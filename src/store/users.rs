@@ -109,7 +109,7 @@ impl Store {
             .collect::<Result<_, _>>()?)
     }
 
-    fn account(&self, id: i64) -> Result<Account, AppError> {
+    pub fn account(&self, id: i64) -> Result<Account, AppError> {
         self.db
             .prepare_cached(&format!("SELECT {ACCOUNT} FROM user WHERE id = ?1"))?
             .query_row([id], read_account)
@@ -184,7 +184,8 @@ impl Store {
         self.log_out(id, keep)
     }
 
-    fn log_out(&self, id: i64, keep: Option<&str>) -> Result<(), AppError> {
+    /// Ends all its sessions but `keep`, and forgets its devices.
+    pub fn log_out(&self, id: i64, keep: Option<&str>) -> Result<(), AppError> {
         self.db.execute(
             "DELETE FROM session WHERE user_id = ?1 AND digest IS NOT ?2",
             params![id, keep],
@@ -255,6 +256,15 @@ impl Store {
             params![digest, user, expires],
         )?;
         Ok(())
+    }
+
+    /// Was anybody logged in on the device?
+    pub fn is_device(&self, digest: &str, now: i64) -> Result<bool, AppError> {
+        Ok(self.db.query_row(
+            "SELECT EXISTS (SELECT 1 FROM device WHERE digest = ?1 AND expires > ?2)",
+            params![digest, now],
+            |row| row.get(0),
+        )?)
     }
 
     /// Was somebody logged in to the account of this name on the device?

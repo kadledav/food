@@ -10,7 +10,7 @@ const RELEASE_1: &str = include_str!("release-0.1.0.sql");
 const RELEASE_2: &str = include_str!("release-0.2.0.sql");
 const SCHEMA_3: &str = include_str!("schema-3.sql");
 const SCHEMA_4: &str = include_str!("schema-4.sql");
-const PRESENT: u32 = 7;
+const PRESENT: u32 = 8;
 
 fn version(world: &World) -> u32 {
     let database = Connection::open(world.database()).expect("the database");

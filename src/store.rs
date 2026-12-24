@@ -10,6 +10,7 @@ mod corrections;
 mod drafts;
 mod entries;
 mod foods;
+mod google;
 mod keys;
 mod meals;
 mod photos;
@@ -40,6 +41,7 @@ pub use entries::{
     RecentItem, When,
 };
 pub use foods::{Food, NewFood};
+pub use google::GoogleLink;
 pub use meals::{Helping, NewMeal, OwnMeal, YieldChange};
 pub use products::{FlagsFrom, StoredProduct};
 pub use profiles::{KnownWeight, Weight};
@@ -51,7 +53,7 @@ pub use users::{Account, Credentials, Role, Session, name_key};
 /// first one from nothing. A released step never changes: whatever the schema
 /// needs later is a new step, which must take every database of the version
 /// before.
-const STEPS: [&str; 7] = [
+const STEPS: [&str; 8] = [
     include_str!("store/schema.sql"),
     include_str!("store/schema-2.sql"),
     include_str!("store/schema-3.sql"),
@@ -60,6 +62,8 @@ const STEPS: [&str; 7] = [
     include_str!("store/schema-6.sql"),
     // The seventh until those before it come.
     include_str!("store/schema-10.sql"),
+    // The eighth until then.
+    include_str!("store/schema-11.sql"),
 ];
 /// How long to wait for another process that has the database locked. Short,
 /// because the only thread waits with it.

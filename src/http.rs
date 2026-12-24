@@ -5,6 +5,7 @@ mod barcodes;
 mod diary;
 mod drafts;
 mod entries;
+mod google;
 mod meals;
 mod personal;
 mod photos;
@@ -34,6 +35,7 @@ use crate::assets;
 use crate::auth::Auth;
 use crate::config::Config;
 use crate::error::AppError;
+use crate::google::{BACK, Google};
 use crate::lookup::Lookup;
 use crate::meal::{Clock, Meal};
 use crate::store::{Budget, Role, Session, SharedStore, When};
@@ -46,6 +48,7 @@ const MAX_LOGIN_BYTES: usize = 4 * 1024;
 struct App {
     store: SharedStore,
     auth: Auth,
+    google: Option<Google>,
     analyst: Bell,
     lookup: Lookup,
     uploads: Uploads,
@@ -192,12 +195,14 @@ pub fn router(
     config: Config,
     store: SharedStore,
     auth: Auth,
+    google: Option<Google>,
     analyst: Bell,
     lookup: Lookup,
 ) -> Router {
     let app = Arc::new(App {
         store,
         auth,
+        google,
         analyst,
         lookup,
         uploads: Uploads::new(),
@@ -210,11 +215,15 @@ pub fn router(
         .route("/session", get(accounts::session))
         .route("/setup", post(accounts::set_up))
         .route("/login", post(accounts::log_in))
+        .route("/login/google", post(google::start))
+        .route("/login/google/finish", post(google::finish))
+        .route("/setup/google", post(google::set_up))
         .layer(DefaultBodyLimit::max(MAX_LOGIN_BYTES));
     let admin = Router::new()
         .route("/users", get(accounts::list).post(accounts::add))
         .route("/users/{id}", put(accounts::change))
         .route("/users/{id}/password", put(accounts::reset_password))
+        .route("/users/{id}/google", put(google::write))
         .route_layer(from_fn(require_admin));
     let private = Router::new()
         .route("/logout", post(accounts::log_out))
@@ -226,6 +235,10 @@ pub fn router(
         .route("/second-step/confirm", post(second_step::confirm))
         .route("/second-step/recovery", post(second_step::renew_recovery))
         .route("/second-step/off", post(second_step::turn_off))
+        .route("/google", get(google::show))
+        .route("/google/link", post(google::link))
+        .route("/google/unlink", post(google::unlink))
+        .route("/google/prove", post(google::prove))
         .route(
             "/profile",
             get(personal::profile).put(personal::set_profile),
@@ -303,6 +316,7 @@ pub fn router(
         .route_layer(from_fn_with_state(app.clone(), require_login));
     Router::new()
         .nest("/api", private.merge(public))
+        .route(BACK, get(google::page))
         .fallback(get(assets::serve))
         .layer(from_fn_with_state(app.clone(), check_request))
         // Outside the host check: the container asks for it by address.

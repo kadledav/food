@@ -9,6 +9,7 @@ mod corrections;
 mod diary;
 mod doubts;
 mod first_run;
+mod google;
 mod keys;
 mod meals;
 mod products;

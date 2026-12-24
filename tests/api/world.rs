@@ -228,6 +228,7 @@ impl World {
                 base_url: products.url.clone(),
                 timeout: Duration::from_secs(30),
             }),
+            google: None,
         };
         change(&mut config);
         prepare(&config.database);
@@ -262,6 +263,12 @@ impl World {
         assert_eq!(answer.status, 204, "{}", answer.text);
         let admin = world.visitor().logged_in(&answer);
         (world, admin)
+    }
+
+    /// The same with other settings.
+    pub async fn restart_with(&mut self, change: impl FnOnce(&mut Config)) {
+        change(&mut self.config);
+        self.restart().await;
     }
 
     /// The process dies and a new one starts over the same database.
@@ -387,7 +394,7 @@ impl Answer {
             .to_owned()
     }
 
-    fn cookies(&self) -> String {
+    pub fn cookies(&self) -> String {
         let cookies = self.headers.get_all(header::SET_COOKIE).iter();
         let pairs = cookies.filter_map(|cookie| cookie.to_str().ok()?.split(';').next());
         pairs.collect::<Vec<_>>().join("; ")

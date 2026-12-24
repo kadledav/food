@@ -21,6 +21,21 @@ pub struct Config {
     pub daily_analyses: u32,
     /// Without it only what is known already is found by a barcode.
     pub products: Option<Products>,
+    /// Without it people log in only by a password.
+    pub google: Option<Google>,
+}
+
+/// The app as Google knows it, to log in by Google. No `Debug` either.
+#[derive(Clone)]
+pub struct Google {
+    pub client_id: String,
+    pub client_secret: String,
+    /// Instead of Google, for tests and development, only on this machine.
+    pub base_url: Option<String>,
+    /// For one question. Somebody waits for it on the login screen.
+    pub timeout: Duration,
+    /// Nobody logs in by a password.
+    pub only: bool,
 }
 
 /// How to reach Open Food Facts.
@@ -47,6 +62,7 @@ pub struct Analysis {
 /// A full menu from the stronger model takes a while.
 const TIMEOUT: Duration = Duration::from_secs(180);
 const PRODUCT_TIMEOUT: Duration = Duration::from_secs(7);
+const GOOGLE_TIMEOUT: Duration = Duration::from_secs(8);
 
 fn var(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|value| !value.is_empty())
@@ -64,6 +80,10 @@ impl Config {
         let listen = var("FOOD_LISTEN").unwrap_or_else(|| "0.0.0.0:8080".to_owned());
         let zone = var("FOOD_TIMEZONE").unwrap_or_else(|| "Europe/Prague".to_owned());
         let limit = var("FOOD_DAILY_ANALYSES").unwrap_or_else(|| "30".to_owned());
+        let public_hosts = var("FOOD_PUBLIC_HOST")
+            .map(|hosts| all_as_sent(&hosts))
+            .transpose()?
+            .unwrap_or_default();
         Ok(Self {
             listen: listen
                 .parse()
@@ -71,10 +91,8 @@ impl Config {
             database: database_from_env(),
             time_zone: TimeZone::get(&zone)
                 .map_err(|error| format!("FOOD_TIMEZONE={zone}: {error}"))?,
-            public_hosts: var("FOOD_PUBLIC_HOST")
-                .map(|hosts| all_as_sent(&hosts))
-                .transpose()?
-                .unwrap_or_default(),
+            google: Google::read(var, &public_hosts)?,
+            public_hosts,
             analysis: Analysis::from_env()?,
             daily_analyses: limit
                 .parse()
@@ -121,6 +139,71 @@ impl Products {
         Ok(Some(Self {
             base_url,
             timeout: PRODUCT_TIMEOUT,
+        }))
+    }
+}
+
+/// Also for commands that need nothing else.
+pub fn is_only_google() -> Result<bool, String> {
+    only_google(var("FOOD_LOGIN").as_deref())
+}
+
+fn only_google(login: Option<&str>) -> Result<bool, String> {
+    match login {
+        None | Some("password") => Ok(false),
+        Some("google") => Ok(true),
+        Some(other) => Err(format!(
+            "FOOD_LOGIN={other}: must be password or google; password, which is also what is \
+             used without it, allows both"
+        )),
+    }
+}
+
+impl Google {
+    fn read(
+        var: impl Fn(&str) -> Option<String>,
+        public_hosts: &[String],
+    ) -> Result<Option<Self>, String> {
+        let only = only_google(var("FOOD_LOGIN").as_deref())?;
+        let known = (
+            var("FOOD_GOOGLE_CLIENT_ID"),
+            var("FOOD_GOOGLE_CLIENT_SECRET"),
+        );
+        let (client_id, client_secret) = match known {
+            (Some(id), Some(secret)) => (id, secret),
+            (None, None) if !only => return Ok(None),
+            // Else nobody could ever log in, or somebody would wonder why.
+            _ => {
+                return Err("a login by Google needs both FOOD_GOOGLE_CLIENT_ID and \
+                            FOOD_GOOGLE_CLIENT_SECRET"
+                    .to_owned());
+            }
+        };
+        let base_url = var("FOOD_GOOGLE_URL");
+        if let Some(url) = &base_url
+            && !(is_safe(url) && url.starts_with("http://"))
+        {
+            // Whoever answers there may log in as anybody.
+            return Err("FOOD_GOOGLE_URL is only for tests and must be http://127.0.0.1".to_owned());
+        }
+        let is_reachable = public_hosts
+            .iter()
+            .any(|host| crate::google::back_to(host).is_some());
+        if base_url.is_none() && !is_reachable {
+            let why = "a login by Google needs FOOD_PUBLIC_HOST with a host name, as Google sends \
+                       browsers back only to https:// and not to an IP address";
+            if only {
+                return Err(why.to_owned());
+            }
+            tracing::warn!("{why}: it is not offered");
+            return Ok(None);
+        }
+        Ok(Some(Self {
+            client_id,
+            client_secret,
+            base_url,
+            timeout: GOOGLE_TIMEOUT,
+            only,
         }))
     }
 }
@@ -235,6 +318,42 @@ mod tests {
             let named = format!("FOOD_PUBLIC_HOST: \"{wrong}\" must");
             assert!(error.starts_with(&named), "{error}");
         }
+    }
+
+    #[test]
+    fn google_is_offered_only_where_it_can_work() {
+        let id = ("FOOD_GOOGLE_CLIENT_ID", "1-test");
+        let secret = ("FOOD_GOOGLE_CLIENT_SECRET", "tajemstvi");
+        let only = ("FOOD_LOGIN", "google");
+        let read = |set: &[(&str, &str)], hosts: &[&str]| {
+            let var = |name: &str| {
+                let found = set.iter().find(|(known, _)| *known == name);
+                found.map(|(_, value)| (*value).to_owned())
+            };
+            let hosts: Vec<_> = hosts.iter().map(|host| (*host).to_owned()).collect();
+            Google::read(var, &hosts).map(|google| google.map(|google| google.only))
+        };
+        let host = &["food.example.com"];
+        assert_eq!(read(&[], host), Ok(None));
+        assert_eq!(read(&[id, secret], host), Ok(Some(false)));
+        assert_eq!(read(&[id, secret, only], host), Ok(Some(true)));
+        for unreachable in [&[] as &[&str], &["192.0.2.10:8443"]] {
+            assert_eq!(read(&[id, secret], unreachable), Ok(None));
+            assert!(read(&[id, secret, only], unreachable).is_err());
+        }
+        for wrong in [
+            &[id] as &[_],
+            &[secret],
+            &[only],
+            &[id, secret, ("FOOD_LOGIN", "Google")],
+            &[id, secret, ("FOOD_GOOGLE_URL", "https://example.com")],
+            &[id, secret, ("FOOD_GOOGLE_URL", "http://example.com")],
+        ] {
+            let error = read(wrong, host).expect_err("refused");
+            assert!(!error.contains("tajemstvi"), "{error}");
+        }
+        let fake = ("FOOD_GOOGLE_URL", "http://127.0.0.1:8599");
+        assert_eq!(read(&[id, secret, fake], &[]), Ok(Some(false)));
     }
 
     #[test]

@@ -12,6 +12,8 @@ anthropic = { version = "=0.3.0", default-features = false, features = ["rustls"
 # Salts come from `getrandom` directly.
 argon2 = { version = "=0.6.0", default-features = false, features = ["alloc", "password-hash"] }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+# The one that `anthropic` brings anyway, for the token of a login by Google.
+base64 = "=0.23.1"
 getrandom = "=0.4.3"
 hex = "=0.4.3"
 # The one that `anthropic` brings anyway, for one-time codes.

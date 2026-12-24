@@ -17,6 +17,8 @@ mod diet;
 mod error;
 mod estimate;
 mod export;
+mod fetch;
+mod google;
 mod habits;
 mod http;
 mod lookup;
