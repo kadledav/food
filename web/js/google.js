@@ -10,7 +10,7 @@ const RETURN = '/google';
 const LEAVING_MS = 10_000;
 
 /** "eva@example.com, od 24. 12. 2026", so that an account that somebody else has added is noticed. */
-export const linkWords = ({ email, since }) => `${email}, od\u00a0${fullDay(momentOf(since * 1000).date)}`;
+export const linkWords = ({ email, since }) => `${email}, od\u00a0${fullDay(momentOf(since * 1000).date).replaceAll(' ', '\u00a0')}`;
 
 /** What Google has sent the browser back with, {state, code, error}, or null; to be asked once, before the first screen. */
 export function broughtBack() {
