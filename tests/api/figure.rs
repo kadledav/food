@@ -144,7 +144,7 @@ async fn it_is_said_once_that_the_weight_went_away() {
     weigh_for(&admin, today, 28, 0, 60.0).await;
     let revision = admin.get("/api/profile").await.ok()["revision"].clone();
     let accept = json!({ "revision": revision, "kg": 60 });
-    admin.post("/api/keeping/accept", accept).await.ok();
+    let kept = admin.post("/api/keeping/accept", accept).await.ok();
     let away = async || keeping(&admin).await["away"].clone();
     let tell = async |away: &Value| {
         let told = json!({ "date": away["date"] });
@@ -167,6 +167,11 @@ async fn it_is_said_once_that_the_weight_went_away() {
     assert_eq!(away().await, NOTHING);
     weigh_for(&admin, today, 28, 0, 61.6).await;
     let up = away().await;
+    // The target does not grow with the weight, or it would lead away further.
+    let target = admin.get("/api/profile").await.ok()["target"]["kcal"].clone();
+    assert_eq!(target, kept["target"]["kcal"]);
+    let day = admin.get(&format!("/api/days/{today}")).await.ok();
+    assert_eq!(day["target"]["kcal"], target);
     assert_eq!(
         up,
         json!({ "by": 1.6, "trend": 61.6, "date": today, "advice": "lose_slowly" })
@@ -303,6 +308,37 @@ async fn a_waist_is_kept_like_a_weight() {
     assert_eq!(stored().await["cm"], 79.0);
     let eva = world.user(&admin, "eva").await;
     assert_eq!(waists(&eva, today).await["points"], json!([]));
+}
+
+#[tokio::test]
+async fn a_waist_far_from_the_last_one_asks_first() {
+    let (_world, admin) = World::new().await;
+    let today = today(&admin).await;
+    let put = async |ago: i32, body: Value| {
+        let path = format!("/api/waists/{}", today - ago.days());
+        admin.put(&path, body).await
+    };
+    // Nobody knows anything about the first one.
+    assert_eq!(put(30, json!({ "cm": 98.5 })).await.status, 204);
+    // A slip while it is corrected.
+    assert_eq!(put(30, json!({ "cm": 189 })).await.status, 409);
+    let odd = put(0, json!({ "cm": 189, "known": null })).await;
+    assert_eq!(odd.status, 409);
+    let odd: Value = serde_json::from_str(&odd.text).expect("JSON");
+    assert_eq!(
+        odd,
+        json!({ "message": "189 cm je o 90,5 cm víc než naposledy. Je to správně?", "code": "unusual_waist" })
+    );
+    let points = async || waists(&admin, today).await["points"].clone();
+    assert_eq!(points().await.as_array().map(Vec::len), Some(1));
+    assert_eq!(put(0, json!({ "cm": 88.5 })).await.status, 204);
+    assert_eq!(put(0, json!({ "cm": 88.4 })).await.status, 409);
+    let sure = json!({ "cm": 88.4, "sure": true });
+    assert_eq!(put(0, sure).await.status, 204);
+    // One from the past is next to the one before it, or else the one after it.
+    assert_eq!(put(10, json!({ "cm": 109 })).await.status, 409);
+    assert_eq!(put(40, json!({ "cm": 85 })).await.status, 409);
+    assert_eq!(put(40, json!({ "cm": 100 })).await.status, 204);
 }
 
 #[tokio::test]

@@ -6,7 +6,7 @@ import { start } from '../lib/world.mjs';
 import { addLongDiary } from '../lib/diary.mjs';
 
 const w = await start({ analysisDelay: 0 });
-const { page, test, end, go, fresh, button, reads, text } = w;
+const { page, network, test, end, go, fresh, button, reads, text } = w;
 /** Those of the fat; the ones of the fiber are among its details. */
 const sources = page.locator('section:not(.nourishment) > .sources');
 await addLongDiary(w);
@@ -32,6 +32,22 @@ await test('averages first', async () => {
   await reads(/Průměr všech zapsaných dní/);
   await page.locator('.icon-only[aria-label="Dřívější období"]').click();
   await reads(/Tuk/);
+});
+
+await test('what holds on fewer than a half of the days did not go well', async () => {
+  let days = 0;
+  network.rewrite = (path, body) => {
+    if (!path.startsWith('/api/summary')) return null;
+    const summary = JSON.parse(body);
+    return JSON.stringify({ ...summary, complete: 7, fat: { ...summary.fat, days: 7 }, energy: { ...summary.energy, days } });
+  };
+  for (days of [3, 4]) {
+    await fresh();
+    await go('/prehled');
+    await reads(/Povedlo se \| Tuk se vešel do limitu/, '.week');
+    assert.equal(/Energie byla v cíli/.test(await text('.week')), days === 4, `${days} of 7`);
+  }
+  network.rewrite = null;
 });
 
 await end();

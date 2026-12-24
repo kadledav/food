@@ -40,13 +40,15 @@ export function waistPart({ today, reload }) {
   const chart = (points) => {
     const first = Date.parse(points[0].date);
     const span = Date.parse(points.at(-1).date) - first;
+    if (point >= points.length) point = null;
+    /** The last one until somebody picks another, also when a newer one comes. */
+    const picked = () => point ?? points.length - 1;
     const chosen = h('p', { class: 'chosen', role: 'status' });
     const drawChosen = () => {
-      const { date, cm } = points[point];
+      const { date, cm } = points[picked()];
       fill(chosen, h('span', {}, h('strong', {}, `${dayName(date, today)} `), centimetres(cm)),
         h('button', { type: 'button', class: 'link', 'aria-label': 'Opravit pas', onclick: () => write({ date, cm }) }, 'Opravit'));
     };
-    if (point === null || point >= points.length) point = points.length - 1;
     drawChosen();
     return [
       course({
@@ -54,7 +56,7 @@ export function waistPart({ today, reload }) {
         // There are too few of them to be smoothed.
         points: points.map(({ date, cm }) => ({ at: (Date.parse(date) - first) / span, value: cm, trend: cm })),
         write: number, ends: [shortDay(points[0].date), shortDay(points.at(-1).date)],
-        picked: () => point, pick: (index) => { if (index !== point) { point = index; drawChosen(); } },
+        picked, pick: (index) => { if (index !== picked()) { point = index; drawChosen(); } },
       }).element,
       chosen,
     ];

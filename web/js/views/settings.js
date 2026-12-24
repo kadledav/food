@@ -9,11 +9,17 @@ import { exportForm } from './export.js';
 import { linkWords } from '../google.js';
 import { goalWords } from './goal.js';
 
-/** `guard` takes what to ask before this screen is left. */
-export async function settings({ user, leave, guard, session }) {
+const STEP = 'Po hesle ještě kód z\u00a0telefonu. Hodí se, když je aplikace dostupná z\u00a0internetu.';
+
+/** `guard` takes what to ask before this screen is left, `part` is "heslo" when that is what to show at once. */
+export async function settings({ user, leave, guard, part, session, signal }) {
   let stored = await loadPerson();
   const { google } = session();
   const box = h('section', { class: 'settings' });
+  const passwordPart = h('section', {}, h('h2', {}, 'Heslo'));
+  // How it stands is asked without holding up the rest.
+  const step = h('p', {}, STEP);
+  const stepLink = h('a', { class: 'button', href: '#/druhy-krok' }, 'Nastavit druhý krok');
   const googleSays = h('p', {}, 'Zjišťuju, jestli je připojený…');
   /** In the form of a new password: whoever knew the old one may have added a Google account of theirs. */
   const googleAsks = h('div', { class: 'more-fields' });
@@ -60,16 +66,16 @@ export async function settings({ user, leave, guard, session }) {
         h('p', {}, 'Zapiš jídlo z\u00a0foťáku nebo ze Sdílet, aniž otevřeš aplikaci.'),
         h('a', { class: 'button', href: '#/zkratky' }, 'Klíč a\u00a0návod')),
       h('section', {}, h('h2', {}, 'Moje data'), exportForm()),
-      google !== 'only' && h('section', {}, h('h2', {}, 'Heslo'), passwordForm()),
+      google !== 'only' && passwordPart,
       google && h('section', {},
         h('h2', {}, 'Přihlášení přes Google'),
         googleSays,
         h('a', { class: 'button', href: '#/google' }, google === 'also' ? 'Nastavit Google' : 'O připojeném účtu')),
       google !== 'only' && h('section', {},
         h('h2', {}, 'Druhý krok přihlášení'),
-        h('p', {}, 'Po hesle ještě kód z\u00a0telefonu. Hodí se, když je aplikace dostupná z\u00a0internetu.'),
+        step,
         google === 'also' && user.role === 'admin' && h('p', { class: 'hint' }, 'Chceš přejít na přihlášení jen přes Google? Zapni ho ještě předtím, pak už to nejde. Budeš jím potvrzovat změny účtů.'),
-        h('a', { class: 'button', href: '#/druhy-krok' }, 'Nastavit druhý krok')),
+        stepLink),
       h('section', {},
         h('h2', {}, 'Účet'),
         h('p', {}, `Přihlášený účet: ${user.name}`),
@@ -120,7 +126,7 @@ export async function settings({ user, leave, guard, session }) {
     const hasKeys = (await api.shortcutKeys()).length > 0;
     const ending = h('input', { type: 'checkbox', id: 'end-keys', role: 'switch' });
     if (!await confirmed('Odhlásit ostatní zařízení?', 'Odhlásí se všude kromě tohohle zařízení. Co v\u00a0nich ještě čeká na odeslání, tam zůstane do dalšího přihlášení.', 'Odhlásit ostatní', 'Nechat',
-      hasKeys && h('label', { class: 'switch', for: 'end-keys' }, h('span', {}, 'Zrušit i\u00a0klíče pro Zkratky v\u00a0iPhonu'), ending))) return;
+      { more: hasKeys && h('label', { class: 'switch', for: 'end-keys' }, h('span', {}, 'Zrušit i\u00a0klíče pro Zkratky v\u00a0iPhonu'), ending) })) return;
     await api.logOutOthers(ending.checked);
     notice(ending.checked ? 'Ostatní zařízení jsou odhlášená a\u00a0klíče zrušené.' : 'Ostatní zařízení jsou odhlášená.');
   };
@@ -137,7 +143,20 @@ export async function settings({ user, leave, guard, session }) {
     await leave();
   };
 
+  if (google !== 'only') passwordPart.append(passwordForm());
   draw();
   if (google) loadGoogle();
+  // Without passwords there is none of these two.
+  if (google === 'only') return box;
+  api.secondStep().then(({ state }) => {
+    if (state !== 'on') return;
+    fill(step, h('strong', {}, 'Zapnutý. '), 'Po hesle se aplikace zeptá na kód z\u00a0telefonu.');
+    stepLink.textContent = 'Kódy a\u00a0vypnutí';
+  }).catch((problem) => { if (!(problem instanceof api.ApiError)) throw problem; });
+  if (part === 'heslo') requestAnimationFrame(() => {
+    if (signal.aborted) return;
+    passwordPart.scrollIntoView({ block: 'start' });
+    passwordPart.querySelector('#old-password').focus({ preventScroll: true });
+  });
   return box;
 }

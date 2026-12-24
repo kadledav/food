@@ -92,7 +92,7 @@ def corrected(present: dict, sentence: str, diet: bool) -> dict:
     if "půl" in sentence or "pul" in sentence:
         items = [{key: value if key == "name" else value / 2 for key, value in part.items()} for part in items]
     elif "nasucho" in sentence:
-        items = [part for part in items if part["name"] != "tuk z přípravy"]
+        items = [part for part in items if part["name"] != "tuk navíc"]
     else:
         items = [*items, item("máslo", 10, 75, 0, 0, 8, 8.5) | {"fiber": 0}]
     answer = {"title": present["title"], "items": items, "confidence": "medium"}

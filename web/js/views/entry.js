@@ -1,6 +1,6 @@
 // One meal: what the model found in it and the few things to change.
 
-import { asLeft, dayAsLeft, fatAtRest, fatOnWay, isFatUnsent } from '../added-fat.js';
+import { asLeft, dayAsLeft, fatAtRest, fatOnWay, isFatUnsent, setFat } from '../added-fat.js';
 import { dayAddress } from '../address.js';
 import { takeCorrectionBack } from '../amending.js';
 import * as api from '../api.js';
@@ -145,6 +145,8 @@ export async function entry({ date, id, session, signal }) {
       analysis?.state === 'failed' && status('missing', correctionState(shown) ? analysis.failure.message
         : `${known ? 'Nový rozbor se nepovedl, platí původní hodnoty.' : 'Bez hodnot.'} ${failureWords(shown, isTried)}`.trim()),
       corrected(shown, day.diet?.limits, () => change(() => takeCorrectionBack(shown))),
+      shown.before_correction?.fat_twice && entry.added_fat && !diary.isWaiting(shown) && h('p', { class: 'day-line fat-twice' }, `Tuk navíc ${grams(entry.added_fat.grams)} zůstal.`,
+        h('button', { type: 'button', class: 'link', 'data-focus': 'fat-twice', 'aria-label': 'Odebrat tuk navíc', onclick: () => setFat(shown, null) }, 'Odebrat?')),
       analysis?.state === 'failed' && !known && h('a', { class: 'button', href: `${here}/upravit` }, 'Zapsat hodnoty ručně'),
       // With the fat that is only in this phone yet it may be another one.
       entry !== shown && day.diet && status('waiting', noJudgement({ date, offline })),
@@ -296,7 +298,7 @@ export async function entry({ date, id, session, signal }) {
     felt.update(shown);
     drawContents();
     drawCorrection();
-    fill(reuse, shown.items.length > 0 && (reuseSection ??= reusing(() => shown, () => title(shown), signal)));
+    fill(reuse, shown.items.length > 0 && (reuseSection ??= reusing(() => asLeft(shown), () => title(shown), signal)));
     drawAgain();
     drawBar();
   };

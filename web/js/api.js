@@ -162,7 +162,7 @@ export const removeWeight = (date, known, sending) => call('DELETE', `/weights/$
 
 /** The waist by days, and what the last one is next to the height, if that says anything. */
 export const waists = (from, to) => call('GET', `/waists?from=${from}&to=${to}`);
-/** `content` is {cm, known}, as with a weight. */
+/** `content` is {cm, sure, known}, as with a weight; the code is "unusual_waist". */
 export const saveWaist = (date, content, sending) => call('PUT', `/waists/${date}`, content, sending);
 export const removeWaist = (date, known, sending) => call('DELETE', `/waists/${date}`, { known }, sending);
 /** Which weight is kept, an offer to do so, and whether the weight went away from it. */

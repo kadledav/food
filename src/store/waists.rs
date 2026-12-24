@@ -35,20 +35,28 @@ impl Store {
             .collect::<Result<_, _>>()?)
     }
 
-    /// One a day; the last one stays. To be run atomically.
-    pub fn set_waist(&self, user: i64, date: Date, cm: f64, known: Known) -> Result<(), AppError> {
+    /// One a day; the last one stays. `false` when a page that says what it
+    /// knew sends the one that is there already. To be run atomically.
+    pub fn set_waist(
+        &self,
+        user: i64,
+        date: Date,
+        cm: f64,
+        known: Known,
+    ) -> Result<bool, AppError> {
         if !(40.0..=250.0).contains(&cm) || !(2000..=2100).contains(&date.year()) {
             return Err(AppError::invalid("Pas musí být 40 až 250 cm."));
         }
         let cm = tenths(cm);
-        if self.may_replace_waist(user, date, Some(cm), known)? {
+        let replaces = self.may_replace_waist(user, date, Some(cm), known)?;
+        if replaces {
             self.db.execute(
                 "INSERT INTO waist (user_id, date, cm) VALUES (?1, ?2, ?3)
                  ON CONFLICT DO UPDATE SET cm = excluded.cm, revision = revision + 1",
                 params![user, Word(date), cm],
             )?;
         }
-        Ok(())
+        Ok(replaces)
     }
 
     /// To be run atomically.

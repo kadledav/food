@@ -14,10 +14,12 @@
 // Where they differ, the stricter one holds.
 // - The Czech numbers: 155 ambulance, 112 any emergency (portal.gov.cz).
 
+import { remember, remembered } from '../device.js';
 import { announce, h } from '../dom.js';
-import { STRONGEST } from '../troubles.js';
+import { queue } from '../queue.js';
+import { JUST_NOW, STRONGEST } from '../troubles.js';
 
-const ONE = 'Stačí jedno z\u00a0toho:';
+const ONE = 'když máš aspoň jedno z\u00a0toho:';
 const AMBULANCE = ['náhlá prudká bolest', 'bolest do zad se zvracením', 'horečka nebo zimnice', 'žloutne ti kůže nebo oči'];
 const DOCTOR = 'Hned k\u00a0lékaři nebo na pohotovost';
 const SOON = ['bolest déle než půl hodiny', 'bolest se zvracením', 'neudržíš ani vodu', 'tmavá moč a\u00a0světlá stolice'];
@@ -39,18 +41,49 @@ const call = (number, look) => h('a', { class: `button ${look}`, href: `tel:${nu
 export const isUrgent = ({ strength, came, written }) => strength === STRONGEST && !(Date.now() - came > PAST_MS)
   && !(written == null ? Date.now() - came >= UNKNOWN_MS : Date.now() - written * 1000 >= DAY_MS);
 
-/** What to do and why at such a trouble, or null. Somebody in pain reads it: a line for each reason. */
-export const whenToCall = (trouble) => (isUrgent(trouble) ? h('div', { class: 'calling' },
-  h('p', { class: 'calling-whom' }, h('strong', {}, 'Nečekej a\u00a0volej'), ' ', call(155, 'primary'), ' ', h('span', {}, 'nebo ', call(112, 'other'))),
+/** What to do and why. Somebody in pain reads it: a line for each reason. */
+export const wholeCall = () => h('div', { class: 'calling' },
+  h('p', { class: 'calling-whom' }, h('strong', {}, 'Nečekej a\u00a0volej'), ' ', call(155, 'primary'), ' ', h('span', {}, 'nebo ', call(112, 'other'), ',')),
   h('p', {}, ONE),
   list(AMBULANCE),
-  h('p', { class: 'calling-whom' }, h('strong', {}, DOCTOR)),
+  h('p', { class: 'calling-whom' }, h('strong', {}, `${DOCTOR},`)),
   h('p', {}, ONE),
-  list(SOON)) : null);
+  list(SOON));
+/** The same at such a trouble, else null. */
+export const whenToCall = (trouble) => (isUrgent(trouble) ? wholeCall() : null);
 
-/** Tells it also who cannot see that it has just appeared. */
+/** When this phone has shown it on a day the last time, in ms; null after a strong trouble was said again. */
+const SEEN = 'calling';
+/** The server says only the second in which something was written. */
+const SECOND_MS = 1000;
+/** Was it on a day already, also as what the person has just said and waits here? */
+function isSeen({ came, written }) {
+  const at = remembered(SEEN);
+  // A clock that was moved back must not hide a new one.
+  if (at === null || at > Date.now() + SECOND_MS) return false;
+  return written === JUST_NOW || (written == null ? came : written * 1000 + SECOND_MS) <= at;
+}
+/** From now on the days have only one line about what they have shown, until it is said again. */
+export const noteSeen = () => remember(SEEN, Date.now());
+// What waited here has got to the server only now, but it is nothing new.
+queue.addEventListener('sent', ({ detail: { job } }) => { if (['mark', 'trouble'].includes(job.kind) && remembered(SEEN) !== null) remember(SEEN, Date.now() + SECOND_MS); });
+
+/** Of these troubles of a day: `whole` until it was seen there, then `folded`; null when there is nothing to say. */
+export function callingState(troubles) {
+  const urgent = troubles.filter(isUrgent);
+  return urgent.length === 0 ? null : urgent.every(isSeen) ? 'folded' : 'whole';
+}
+
+/** The same in one line, which still says whom to call; `open` shows why. */
+export const foldedCall = (open) => h('div', { class: 'calling folded' },
+  h('p', { class: 'calling-whom' }, h('strong', {}, 'Nečekej a\u00a0volej'), ' ', h('span', {}, call(155, 'link'), 'nebo ', call(112, 'link'))),
+  h('button', { type: 'button', class: 'link', 'aria-expanded': 'false', 'aria-label': 'Kdy volat 155 nebo 112', 'data-focus': 'calling', onclick: open }, 'Kdy?'));
+
+/** Tells it also who cannot see that it has just appeared. Who says it again is told all of it again on the day too. */
 export function sayWhenToCall(trouble) {
-  if (isUrgent(trouble)) announce(`Nečekej a\u00a0volej 155 nebo 112. ${ONE} ${AMBULANCE.join(', ')}. ${DOCTOR}. ${ONE} ${SOON.join(', ')}.`);
+  if (!isUrgent(trouble)) return;
+  remember(SEEN, null);
+  announce(`Nečekej a\u00a0volej 155 nebo 112, ${ONE} ${AMBULANCE.join(', ')}. ${DOCTOR}, ${ONE} ${SOON.join(', ')}.`);
 }
 
 /** Brings the box in `screen` where it can be read, when there is one: whole, or from its first word when it is longer than the screen. */

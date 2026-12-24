@@ -99,6 +99,8 @@ const fattiestPart = ({ fattiest, limits }) => fattiest.length > 0 && h('section
 const paper = (data) => h('article', { class: 'paper' },
   h('h2', {}, 'Jídelníček a potíže'),
   h('p', {}, between(data.from, data.to)),
+  // The app knows no name; on paper a doctor has more patients.
+  h('p', { class: 'by-hand' }, 'Jméno:'),
   !data.diary?.written && !data.troubles?.length && !data.weight?.points.length && !data.waist?.length
     ? h('p', {}, 'V\u00a0tomhle období není nic zapsané.')
     : [

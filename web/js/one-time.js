@@ -33,7 +33,7 @@ function clockWords(serverSeconds) {
 }
 
 /** For whoever has lost the phone and the recovery codes as well. */
-export const ALL_LOST = 'Nemáš telefon ani záložní kódy? Druhý krok ti vypne jiný správce tím, že účtu nastaví nové heslo, nebo příkaz reset-password na serveru.';
+export const ALL_LOST = 'Nemáš telefon ani záložní kódy? Druhý krok ti vypne příkaz reset-password na serveru, nebo jiný správce tím, že účtu nastaví nové heslo.';
 
 /**
  * The refusal of a code in words that help. `isRecovery`: it was surely no code

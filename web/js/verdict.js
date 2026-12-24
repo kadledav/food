@@ -7,13 +7,15 @@ import { grams, gramsLeft, gramsOf, plural, roundedReason, tied } from './format
 /** Before eating: "Můžu tohle?" */
 const ADVICE = { ok: 'V\u00a0pohodě', careful: 'Opatrně', avoid: 'Radši ne' };
 
-/** After eating nothing can be advised, only said what the meal was like. */
-const DIARY = { ok: 'V\u00a0pohodě', careful: 'Na\u00a0hraně', avoid: 'Moc\u00a0tuku' };
-/** Being careful for another reason than fat. */
+const TOO_FAT = 'Moc\u00a0tuku';
 const UNGENTLE = 'Nešetrné';
 const UNSURE = 'Nejisté';
-/** A harmless food in a meal that was over the limit already without it. */
-const ALONE = 'Samo v\u00a0pohodě';
+/** What is known when nobody has said how it was made, the same before eating and after. */
+const FITS = 'Tuk se\u00a0vejde';
+/** After eating nothing can be advised, only said what the meal was like. Which one it is says the server, by `said`: the notifications say the same. */
+const DIARY = { fine: 'V\u00a0pohodě', fine_alone: 'Samo v\u00a0pohodě', too_fat: TOO_FAT, edge: 'Na\u00a0hraně', fits: FITS, ungentle: UNGENTLE, unsure: UNSURE };
+/** For what the phone keeps from a version whose server did not say it. */
+const BY_LEVEL = { ok: DIARY.fine, careful: UNSURE, avoid: TOO_FAT };
 
 /** [name for the server, name for people] of what else than fat may matter. */
 export const FLAGS = {
@@ -27,21 +29,11 @@ export const FLAGS = {
 
 /** Nothing speaks against it, only nobody has said whether it is fried and so on. */
 export const isOnlyAsking = ({ causes }) => causes.length === 1 && causes[0] === 'unknown_flags';
-/** What is known then, the same before eating and after. */
-const FITS = 'Tuk se\u00a0vejde';
 
 /** What is said at the food: it is not to blame for what was eaten before it. */
 const own = (verdict) => verdict.alone ?? verdict;
 
-function diaryWord({ verdict }) {
-  const { level, causes } = own(verdict);
-  // That it fits is not true once the meal is over the limit.
-  if (isOnlyAsking({ causes })) return verdict.alone ? UNSURE : FITS;
-  const byFat = ['meal', 'meal_so_far', 'day'].some((cause) => causes.includes(cause));
-  if (verdict.alone && level === 'ok') return ALONE;
-  if (level !== 'careful' || byFat) return DIARY[level];
-  return causes.includes('flags') ? UNGENTLE : UNSURE;
-}
+const diaryWord = ({ verdict }) => DIARY[verdict.said] ?? BY_LEVEL[own(verdict).level];
 
 /** Their names; none when nobody knows them (null), which only the verdict says. */
 export const flagNames = (flags) => (flags ?? []).map((flag) => FLAGS[flag]).filter(Boolean);
@@ -68,7 +60,7 @@ export const fittingAdvice = ({ verdict, flags }) => short(verdict.level, 'Vejde
  * itself is said; null when there is nothing against it.
  */
 export function byItself({ verdict, flags }) {
-  if (verdict.too_fat) return short('avoid', DIARY.avoid, flagWords(flags));
+  if (verdict.too_fat) return short('avoid', TOO_FAT, flagWords(flags));
   if (flags === null) return short('asking', UNSURE, `, ${CAUSES.unknown_flags}`);
   return flags.length > 0 ? short('careful', UNGENTLE, flagWords(flags)) : null;
 }

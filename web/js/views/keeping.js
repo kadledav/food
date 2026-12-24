@@ -17,8 +17,8 @@ const offered = (offer, answer) => h('section', { class: 'proposal' },
   h('p', {}, h('strong', {}, kilograms(offer.kg)), 'Teď ji můžeš jen držet.'),
   h('p', {}, [energyWords(offer), 'Aplikace pak dá jednou vědět, kdyby se trend vzdálil o\u00a0víc než 1,5\u00a0kg.'].filter(Boolean).join(' ')),
   h('div', { class: 'actions' },
-    h('button', { type: 'button', onclick: answer(() => acceptKeeping(offer.kg), `Držíš ${kilograms(offer.kg)}.`) }, 'Držet'),
-    h('button', { type: 'button', class: 'link', onclick: answer(() => api.refuseKeeping(offer.reached), 'Cíl zůstává, jak je.') }, 'Nechat, jak to je')));
+    h('button', { type: 'button', onclick: answer(() => acceptKeeping(offer.kg), `Držíš ${kilograms(offer.kg)}.`) }, 'Držet a\u00a0hlídat'),
+    h('button', { type: 'button', class: 'link', onclick: answer(() => api.refuseKeeping(offer.reached), 'Cíl zůstává, jak je.') }, 'Teď ne')));
 
 /** The one thing to do, by the word of the server. */
 const ADVICE = {
