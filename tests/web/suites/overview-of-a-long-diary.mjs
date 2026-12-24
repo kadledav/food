@@ -51,6 +51,16 @@ await test('patterns: counted, may be a chance, no diagnosis', async () => {
   assert.ok(x.indexOf('Tučná jídla') > 0 && x.indexOf('Tučná jídla') < x.indexOf('Smažený sýr | před'));
 });
 
+await test('too many foods for patterns and fiber: the rest of the overview stands', async () => {
+  await go('/');
+  network.rule('GET', /troubles\/patterns/, 'refuse');
+  network.rule('GET', /nourishment/, 'refuse');
+  await go('/prehled');
+  await page.locator('.week').waitFor();
+  await settled();
+  assert.doesNotMatch(await text('.overview'), /Co se opakuje|Vláknina|Nejde to|chyba/);
+});
+
 await test('overview: the period first, the last week after its charts, the way to the patterns', async () => {
   await go('/prehled');
   await page.locator('.week').waitFor();

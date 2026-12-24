@@ -27,6 +27,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - Z10 Ručně: vlastní potraviny (hodnoty na 100 g), naposledy použité, kopie dřívějšího jídla.
 - Z11 Záznam má den, čas a druh jídla. Ten se předvyplní podle hodiny, čas u fotky podle okamžiku odeslání.
 - Z12 Záznam nese vlastní kopii hodnot, pozdější změna potraviny historii nemění.
+- Z13 Základní potraviny: vestavěný seznam běžných potravin s hodnotami z USDA FoodData Central ([zakladni-potraviny.md](zakladni-potraviny.md)). Hledá se v něm bez diakritiky a s jakoukoli koncovkou, i bez signálu. Vlastní potraviny a výrobky jsou první, vlastní potravina stejného názvu má přednost. U jídla je vidět, odkud hodnoty jsou.
 
 ## Dotaz před jídlem (Q)
 
@@ -155,7 +156,7 @@ Nechceme: odznaky a série, skóre člověka, půst, fotky a odhady postavy, cha
 - N6 Velká fotka se po 30 dnech smaže, náhled zůstává.
 - N7 Obrazovky se navrhují a zkoušejí pro iPhone 16 Pro a iPhone 18 Pro (402 × 874 bodů, Safari i ikona na ploše): výřez nahoře a lišta dole nic nezakrývají, ovládá se palcem, klávesnice nezakryje pole ani tlačítko, psaní do pole stránku nepřiblíží. Žádná funkce přitom nesmí selhat na jiném telefonu ani na počítači.
 - N8 Je to webová stránka. Na iPhonu jde ze Safari přidat na plochu a pak se chová jako aplikace: vlastní ikona a název, celá obrazovka bez lišty prohlížeče, přihlášení vydrží, focení otevře fotoaparát. Nic z toho nesmí být podmínkou, v běžném Safari funguje vše také.
-- N9 Provoz z internetu: ani přihlášený člověk nesmí vyčerpat paměť kontejneru. Nejvýš 60 nových jídel na den, omezená délka názvů v jednom záznamu a nejvýš dvě velké odpovědi najednou, jedna na člověka. Neúspěšné přihlášení je v logu, bez jména a hesla.
+- N9 Provoz z internetu: ani přihlášený člověk nesmí vyčerpat paměť kontejneru. Nejvýš 60 nových jídel na den, omezená délka názvů v jednom záznamu a nejvýš dvě velké odpovědi najednou, jedna na člověka. Hledání toho, co se opakuje před potížemi, a zpráva pro lékaře se odmítnou, když je v období tolik různých jídel, že by se do paměti nevešla. Neúspěšné přihlášení je v logu, bez jména a hesla.
 
 ## Další verze
 

@@ -510,13 +510,16 @@ async fn guesses_are_logged() {
     let (_other, open) = World::new().await;
     let refused = open.post(PATH, json!({ "password": "neni to ono" })).await;
     assert_eq!(refused.status, 422);
+    let (_third, open) = World::new().await;
+    let change = json!({ "old": "neni to ono", "new": "modra lampa 1" });
+    assert_eq!(open.put("/api/password", change).await.status, 422);
     drop(logged);
     let log = String::from_utf8(log.0.lock().expect("the log").clone()).expect("a text");
     let guesses = log.matches("a right password with a wrong code").count();
     assert_eq!(guesses, 4, "{log}");
     // Of each server one line in ten seconds.
     let lines = log.matches("login failed count=1").count();
-    assert_eq!(lines, 2, "{log}");
+    assert_eq!(lines, 3, "{log}");
     let typed = [&secret, &digits, unknown, &right, &recovery[0], PASSWORD];
     for typed in typed.into_iter().chain(recovery.iter().map(String::as_str)) {
         // Six digits may be a part of a time.

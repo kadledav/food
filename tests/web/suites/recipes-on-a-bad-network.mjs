@@ -75,9 +75,9 @@ await test('lost answers: eaten, read and saved only once', async () => {
 
 await test('what was unknown is filled in, and it was in the pot when it was weighed', async () => {
   await api('POST', '/foods', { name: 'Chilli pasta', per_100: { kcal: 200, protein: 1, carbs: 10, fat: 15, fat_high: 15, fiber: 1 }, flags: ['spicy'], codes: [] });
-  const { id } = await cook({ unknown: ['chilli pasta', 'houby'], cooked_grams: 1500 });
+  const { id } = await cook({ unknown: ['chilli pasta', 'tajná směs'], cooked_grams: 1500 });
   await go(`/moje/${id}`);
-  await button('Doplnit „houby“').click();
+  await button('Doplnit „tajná směs“').click();
   const last = page.locator('.item-edit').last();
   await last.getByLabel('Energie (kcal)').fill('20');
   await last.getByLabel('Tuky (g)').fill('0');

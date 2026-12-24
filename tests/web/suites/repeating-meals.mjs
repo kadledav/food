@@ -58,7 +58,7 @@ await test('Znovu: search without accents', async () => {
   await settled();
   await page.locator('#again-search').fill('kureci');
   await settled();
-  assert.equal(await page.locator('.again-list li').count(), 1);
+  assert.equal(await page.locator('.again-list').first().locator('li').count(), 1);
   await page.locator('#again-search').fill('xyz');
   await page.getByText('Nic takového tu není.').waitFor();
 });

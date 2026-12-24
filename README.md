@@ -197,7 +197,8 @@ nebo co sama neumí, musí udělat proxy a správce serveru:
    nesmí být `internal`.
 5. **Filtr zemí**, když se aplikace používá jen z domova: na firewallu nebo routeru pustit na port 443
    jen adresy vlastní země. Ubere hodně náhodných pokusů, ale cílený útok nezastaví, a v zahraničí
-   aplikace nepůjde. Kdo může, ať ji místo otevření nechá za VPN.
+   aplikace nepůjde. Let's Encrypt ověřuje adresu ze zahraničí, přes filtr by se tak certifikát nemusel obnovit:
+   s ním nastavte v Traefiku ověření přes DNS (`dnsChallenge`). Kdo může, ať aplikaci místo otevření nechá za VPN.
 
 Pro Traefik 3 stačí zaměnit `food.example.com` (také ve `FOOD_PUBLIC_HOST`) a jméno `letsencrypt`:
 
@@ -268,19 +269,22 @@ Samotný Traefik potřebuje v příkazové řádce (nebo totéž v souboru):
 --accessLog.filePath=/logs/access.log
 ```
 
+Traefik svůj přístupový log sám nezkracuje a při útoku poroste rychle: přidejte `logrotate` a Traefiku po něm pošlete
+signál `USR1`, aby soubor otevřel znovu.
+
 Limity platí na adresu, kterou vidí Traefik. Ověřte v jeho logu, že jako `ClientHost` má adresy návštěvníků, a ne
 adresu Dockeru nebo routeru: to by limit platil pro všechny dohromady. `forwardedHeaders.insecure` nezapínejte, adresa by se
 dala podvrhnout.
 
 **Neúspěšná přihlášení.** Aplikace o nich píše do svého logu řádek `WARN food::refusals: login failed count=3`: kolik jich
 bylo od minulého řádku, nejvýš jeden řádek za 10 s, bez zadaného jména a hesla. Patří k nim i špatný kód druhého kroku, nepovedené
-ověření správce a špatný klíč pro Zkratky v iPhonu; ten v přístupovém logu proxy nepoznáte, protože zkratka dostává vždy odpověď `200`. **Adresu návštěvníka nezná,** vidí jen proxy, takže
+ověření správce, špatné současné heslo při jeho změně a špatný klíč pro Zkratky v iPhonu; ten v přístupovém logu proxy nepoznáte, protože zkratka dostává vždy odpověď `200`. **Adresu návštěvníka nezná,** vidí jen proxy, takže
 se z tohohle řádku nikdo zablokovat nedá, hodí se jen k upozornění. Adresy má přístupový log Traefiku. Pro fail2ban (odpověď `422` je
 špatné heslo, `429` příliš mnoho pokusů):
 
 ```ini
 [Definition]
-failregex = "ClientHost":"<HOST>".*"DownstreamStatus":4(?:22|29),.*"RequestPath":"/api/login"
+failregex = "ClientHost":"<HOST>".*"DownstreamStatus":4(?:22|29),.*"RequestPath":"/api/(?:login|setup)["?]
 datepattern = "time":"%%Y-%%m-%%dT%%H:%%M:%%S%%z
 ```
 
@@ -406,3 +410,7 @@ Hodnoty výrobků nalezených podle čárového kódu jsou z databáze
 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Aplikace je drží odděleně
 od vlastních potravin a zdroj uvádí u jídla i v exportu. Součástí repozitáře ani image
 nejsou.
+
+Hodnoty základních potravin jsou z [USDA FoodData Central](https://fdc.nal.usda.gov/),
+volné dílo pod [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Podrobnosti: [docs/zakladni-potraviny.md](docs/zakladni-potraviny.md).

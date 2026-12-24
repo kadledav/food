@@ -214,13 +214,15 @@ impl Auth {
     ) -> Result<String, AppError> {
         password::check_new(new, &session.account.name)?;
         let source = Source::User(session.account.id);
-        self.attempt(&source, now)?;
+        self.attempt(&source, now)
+            .inspect_err(|_| self.refusals.note(now))?;
         let stored = self
             .store
             .lock()?
             .credentials(&session.account.name)?
             .ok_or(AppError::LoggedOut)?;
         if !self.hasher.matches(old, stored.password).await? {
+            self.refusals.note(now);
             return Err(AppError::invalid("Současné heslo nesouhlasí."));
         }
         lock(&self.throttle)?.succeeded(&source);

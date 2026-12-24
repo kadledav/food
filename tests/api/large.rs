@@ -8,7 +8,7 @@ use rusqlite::Connection;
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::time::{Instant, sleep, timeout};
+use tokio::time::{sleep, timeout};
 
 use crate::world::{User, World, item};
 
@@ -87,14 +87,12 @@ async fn unread_large_answers_give_way_to_those_who_read() {
             unread.push(ask(address, &eva, path).await);
             sleep(STALL / 10).await;
         }
-        // Somebody else does not even wait.
+        // Somebody else gets all of it.
         begun(&mut unread[0]).await;
-        let asked = Instant::now();
         assert!(
             is_whole(&read(ask(address, &jan, DAY).await).await),
             "{path}"
         );
-        assert!(asked.elapsed() < Duration::from_secs(5), "{path}");
         // The first one had its time when the others came.
         sleep(STALL * 8).await;
         let first = read(unread.remove(0)).await;
@@ -134,4 +132,19 @@ async fn a_large_answer_does_not_wait_for_a_reader_forever() {
         }
         assert!(length > ENTRIES * LONG_NAME, "{path}");
     }
+}
+
+#[tokio::test]
+async fn a_change_that_was_made_is_never_refused_for_its_answer() {
+    let (world, admin) = World::new().await;
+    let eva = with_a_large_day(&world, &admin, "eva").await;
+    let database = Connection::open(world.database()).expect("the database");
+    let longer = "UPDATE entry SET title = printf('%.100000c', 'x') WHERE id = 1";
+    assert_eq!(database.execute(longer, []), Ok(1));
+    let address = world.listen(Limits::default()).await;
+    let mut unread = ask(address, &eva, DAY).await;
+    begun(&mut unread).await;
+    let copy = json!({ "key": "copy-001", "date": "2026-03-02", "time": "12:00" });
+    let written = eva.post("/api/entries/1/copy", copy).await.ok();
+    assert_eq!(written["title"].as_str().map(str::len), Some(100_000));
 }

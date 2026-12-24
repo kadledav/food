@@ -459,6 +459,7 @@ An item in an answer may have four more fields. They are missing when there is n
   Never add the two up; energy and nutrients are in kcal and grams with both.
 - `source`: where the values come from, `open_food_facts` or `own_food`. Missing: an estimate or
   written by hand. With `open_food_facts` show "Open Food Facts" at the item.
+  A basic food of the pages has none: the server does not know their list.
 - `code`: the barcode it was written by.
 - `added`: `true` for the [added fat](#added-fat).
 
@@ -584,7 +585,9 @@ say so before. A copy of an entry has none.
 
 ### What repeats before troubles
 
-`GET /troubles/patterns?from=&to=` (at most 366 days):
+`GET /troubles/patterns?from=&to=` (at most 366 days). With tens of thousands of different foods in the
+period, which no ordinary diary has, it is a `422` with a message to choose a shorter one, and so is
+`GET /report`: they would not fit in the memory of the server.
 
 ```json
 { "from": "2026-01-01", "to": "2026-03-01", "troubles": 5, "window_hours": 6, "minimum": 3,
@@ -1198,7 +1201,9 @@ averages as incomplete.
 
 ### Fiber, protein and regular meals
 
-`GET /nourishment?from=&to=`: what there should be enough of, only numbers of whole days.
+`GET /nourishment?from=&to=`: what there should be enough of, only numbers of whole days. With tens of
+thousands of different foods in the period it is a `422`, as
+[what repeats before troubles](#what-repeats-before-troubles).
 
 ```json
 { "from": "2026-02-23", "to": "2026-03-01", "days": 6, "enough": true,
