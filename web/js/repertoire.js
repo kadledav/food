@@ -37,7 +37,7 @@ export function matches(name, text) {
  * [{source, title, totals, portion, own, helping, unknown, photo, times, kinds}]: `source` and
  * `totals` are for a job of the queue, `totals` has the energy and the upper estimate of
  * the fat when it is known, `portion` is what they stand for, `own` is the
- * number of the own meal, `helping` what `writeAgain` needs for a part of a
+ * number of the own meal, `left` how many portions of its pot are most likely left (0 without a begun one), `helping` what `writeAgain` needs for a part of a
  * recipe, null for others, `kinds` says how many times it was which kind of meal,
  * `usual` at which kinds it is offered by itself. With `unknown`
  * something in it is in no sum.
@@ -54,11 +54,12 @@ function all() {
     return {
       source: { meal: id }, title, totals: ofPortion(whole, portion), portion, own: id, unknown: unknown.length > 0,
       helping: isRecipe(meal) ? helpingOf(meal, portion) : null,
+      left: meal.pot_left ?? 0,
       photo: same?.photo ?? null, times: same?.count ?? 0, kinds: kinds ?? same?.kinds ?? {}, usual: meal.usual_at ?? [],
     };
   });
   return [...own, ...[...past.values()].map((meal) => ({
-    source: { entry: meal.entry_id }, title: meal.title, totals: { kcal: meal.kcal, fat: meal.fat, fat_high: meal.fat_high }, portion: meal.portion ?? 1, own: null, helping: null, unknown: meal.incomplete,
+    source: { entry: meal.entry_id }, title: meal.title, totals: { kcal: meal.kcal, fat: meal.fat, fat_high: meal.fat_high }, portion: meal.portion ?? 1, own: null, left: 0, helping: null, unknown: meal.incomplete,
     photo: meal.photo ?? null, times: meal.count, kinds: meal.kinds ?? {}, usual: meal.usual_at ?? [],
   }))];
 }
@@ -83,6 +84,22 @@ export function likely(time) {
   const kind = kindAt(time);
   const now = (meal) => meal.kinds[kind] ?? 0;
   return all().sort((a, b) => now(b) - now(a) || b.times - a.times || (b.own !== null) - (a.own !== null));
+}
+
+/** What a cooked pot is for, also when it was not eaten then yet. */
+const POT_KINDS = ['lunch', 'dinner'];
+/**
+ * The first `count` of them. A pot that is begun is among them too, instead of
+ * the last one that is not offered at this time by itself.
+ */
+export function quick(time, count) {
+  const kind = kindAt(time);
+  const list = likely(time);
+  const first = list.slice(0, count);
+  const pot = list.find(({ left, kinds }) => left > 0 && (POT_KINDS.includes(kind) || kinds[kind] > 0));
+  if (!pot || first.includes(pot)) return first;
+  const given = first.length < count ? -1 : first.findLastIndex(({ usual }) => !usual.includes(kind));
+  return [...first.filter((_, index) => index !== given), pot];
 }
 
 /** How many portions of an own meal it was the last time, 1 when nobody knows. */

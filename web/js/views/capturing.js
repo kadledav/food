@@ -5,8 +5,8 @@ import { dayAddress, shownDay } from '../address.js';
 import { capturePhoto, captureText, finishDraft, isAtOnce, pickPhoto, pickPhotos } from '../capture.js';
 import { addPhotos } from '../batch.js';
 import { h, icon, sheet } from '../dom.js';
-import { now } from '../format.js';
-import { likely } from '../repertoire.js';
+import { now, number, plural } from '../format.js';
+import { quick } from '../repertoire.js';
 import { askWeight } from '../weight.js';
 import { againRow } from './again.js';
 import { askFeeling } from './feeling.js';
@@ -14,6 +14,9 @@ import { scanCode } from './scanner.js';
 
 /** How many of the usual meals are one tap away; more would push the rest off the screen. */
 const OFFERED = 3;
+
+/** Others may have eaten from the pot too, so only what the diary knows. */
+const potWords = ({ left }) => left > 0 && h('small', {}, `Načatý hrnec, podle zápisů ještě ${Number.isInteger(left) ? plural(left, 'porce', 'porce', 'porcí') : `${number(left)}\u00a0porce`}`);
 
 function follow(taken) {
   if (taken?.kind === 'question') location.hash = `#/dotaz/${taken.key}`;
@@ -77,7 +80,7 @@ export function capturing(date, analyses) {
         way('write', 'Napsat', () => text(kind)),
         last));
     const code = way('barcode', 'Čárový kód', () => { scanCode(date).then(follow); });
-    const usual = likely(now().time).slice(0, OFFERED);
+    const usual = quick(now().time, OFFERED);
     return [
       h('div', { class: 'ways-more' },
         h('button', { type: 'button', class: 'link', onclick: () => { close(); return askWeight(); } }, 'Zapsat váhu'),
@@ -90,7 +93,7 @@ export function capturing(date, analyses) {
           h('h3', { id: 'ways-again' }, 'Znovu'),
           // Only today has something left.
           date === now().date && h('a', { class: 'button link', href: '#/co-si-dat' }, 'Co si dát')),
-        usual.length > 0 && h('ul', { class: 'again-list', 'aria-labelledby': 'ways-again' }, usual.map((meal) => h('li', {}, againRow(meal, date, close)))),
+        usual.length > 0 && h('ul', { class: 'again-list', 'aria-labelledby': 'ways-again' }, usual.map((meal) => h('li', {}, againRow(meal, date, close, { more: potWords(meal) })))),
         h('div', { class: 'actions' },
           h('a', { class: 'button', href: `#/znovu/${date}` }, usual.length > 0 ? 'Všechna jídla' : 'Co jím často'),
           h('a', { class: 'button', href: `#/novy/${date}` }, 'Zapsat ručně'))),

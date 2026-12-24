@@ -902,7 +902,7 @@ meals holds for recipes, and there is one list. An own meal that is no recipe ha
 
 | Request | Body | Answer |
 |---|---|---|
-| `GET /meals` | | `[Meal]` by title, at most 200, each with `kinds` and `usual_at` as in `/recent` |
+| `GET /meals` | | `[Meal]` by title, at most 200, each with `kinds` and `usual_at` as in `/recent`, and `pot_left` |
 | `POST /meals` | `{key, entry_id, title?, portions?, cooked_grams?}` | `Meal` with the items, flags and `unknown` the entry has now, and its title when `title` is missing or blank; `409` when the title exists |
 | `POST /meals` | `{key, items, unknown?, title?, flags?, portions?, cooked_grams?, draft_id?}`, items as in an entry | the same with these items |
 | `GET /meals/{id}` | | some of it before it is eaten, see below |
@@ -916,6 +916,9 @@ meals holds for recipes, and there is one list. An own meal that is no recipe ha
   cannot be saved (`422`).
 - `PUT` without `portions` keeps them; without `unknown` as in an entry. Without `cooked_grams` it keeps the weight only while the items are
   the same: with other ones nobody knows it any more, so it becomes `null`. `null` forgets it.
+- `pot_left`: how many portions are most likely left of a pot that is begun: `portions` without those
+  written today and in the 3 days before. `null` when none is begun or left, for a meal of one
+  portion, and when troubles came after at least a half of all the times. The diary does not know who else ate from it, so say "by what is written".
 - **Eating**: `portion` is how many portions, 1 when neither is there, more than 0 and at most 20.
   `grams` is how much of the finished food instead, 1 to 5000 and at most 20 portions; `422` without
   `cooked_grams` and with both. The entry has each item in that share, its own copy of the values, and says in

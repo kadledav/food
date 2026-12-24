@@ -1,5 +1,7 @@
 //! Recipes: cooked once, eaten several times.
 
+use jiff::ToSpan;
+use jiff::civil::Date;
 use serde_json::{Value, json};
 
 use crate::products::{YOGURT, yogurt};
@@ -930,4 +932,40 @@ async fn a_recipe_a_label_and_dishes_do_not_mix() {
     let session = admin.get("/api/session").await.ok();
     assert_eq!(session["analyses"]["spent"], 6);
     assert_eq!(admin.get("/api/meals").await.ok(), json!([]));
+}
+
+#[tokio::test]
+async fn a_begun_pot_says_how_much_is_left() {
+    let (_world, admin) = World::new().await;
+    let today: Date = admin.get("/api/session").await.ok()["today"]
+        .as_str()
+        .expect("a date")
+        .parse()
+        .expect("a date");
+    let meal = admin
+        .post("/api/meals", risotto("pot-left-1", json!(1200)))
+        .await;
+    let id = meal.ok()["id"].clone();
+    let left = async || admin.get("/api/meals").await.ok()[0]["pot_left"].clone();
+    let eat = async |ago: i32, portion: f64| {
+        let date = today.saturating_sub(ago.days());
+        let key = format!("pot-eaten-{ago}-{}", portion * 10.0);
+        let eaten = json!({ "key": key, "date": date, "time": "12:00", "portion": portion });
+        admin
+            .post(&format!("/api/meals/{id}/eat"), eaten)
+            .await
+            .ok()
+    };
+    assert_eq!(left().await, Value::Null, "nobody has begun it");
+    eat(9, 1.0).await;
+    assert_eq!(left().await, Value::Null, "that was another pot");
+    eat(1, 1.0).await;
+    assert_eq!(left().await, 3.0);
+    eat(0, 1.5).await;
+    assert_eq!(left().await, 1.5);
+    let more = eat(0, 2.5).await;
+    assert_eq!(left().await, Value::Null, "it must have been cooked again");
+    let path = format!("/api/entries/{}", more["id"]);
+    assert_eq!(admin.call("DELETE", &path, Value::Null).await.status, 204);
+    assert_eq!(left().await, 1.5);
 }
