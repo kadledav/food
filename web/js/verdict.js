@@ -55,7 +55,7 @@ export const shortVerdict = (entry) => (isOnlyAsking(own(entry.verdict)) ? short
   : short(own(entry.verdict).level, diaryWord(entry), flagWords(entry.flags)));
 
 /** In a few words, when neither the part that fits nor the flags say it. */
-const CAUSES = { meal: 'dost\u00a0tuku', meal_so_far: 'dost\u00a0tuku s\u00a0tím, co\u00a0už\u00a0bylo', day: 'na\u00a0dnešek moc\u00a0tuku', unknown_flags: 'neví\u00a0se, jestli je smažené, tučné nebo ostré', incomplete: 'hodnoty nejsou úplné', doubt: 'hodnoty jsou nejisté' };
+const CAUSES = { meal: 'dost\u00a0tuku', meal_so_far: 'dost\u00a0tuku s\u00a0tím, co\u00a0už\u00a0bylo', day: 'na\u00a0dnešek moc\u00a0tuku', incomplete: 'něco v\u00a0tom není započítané', unknown_flags: 'neví\u00a0se, jestli je smažené, tučné nebo ostré', doubt: 'hodnoty jsou nejisté' };
 const why = ({ level, causes, portion }, flags) => shortFitting(portion) || flagWords(flags)
   || (level !== 'ok' && causes.map((cause) => CAUSES[cause]).filter(Boolean).slice(0, 1).map((text) => `, ${text}`).join('')) || '';
 
@@ -143,7 +143,7 @@ export function leftNow({ limits, meal_so_far: { missing }, now }) {
   const start = on[0].toUpperCase() + on.slice(1);
   return [
     left < limits.meal && (left > 0 ? `${start} zbývá ${missing > 0 && left >= 1 ? 'nejvýš ' : ''}${gramsLeft(left)}.` : `${start} už nezbývá nic.`),
-    missing > 0 && `${toMeal(meal)} ${withoutValues(missing)} bez hodnot.`,
+    missing > 0 && `${toMeal(meal)} ${withoutValues(missing)} bez úplných hodnot.`,
   ].filter(Boolean).join(' ') || null;
 }
 /**
@@ -158,7 +158,7 @@ export function mealSoFar({ meal_so_far: before, alone, causes }) {
   const start = toMeal(meal);
   return [
     high > 0 && !isSaid && `${start} už bylo ${high < 1 ? '' : 'nejvýš '}${grams(high)} tuku.`,
-    missing > 0 && `${start} ${withoutValues(missing)} bez hodnot, tuku může být víc.`,
+    missing > 0 && `${start} ${withoutValues(missing)} bez úplných hodnot, tuku může být víc.`,
   ].filter(Boolean).join(' ') || null;
 }
 

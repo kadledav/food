@@ -8,16 +8,17 @@
 // large}, `scan` {barcode, from, moment, note, small, large, answer, waited,
 // wish, typed},
 // `dish` {question, dish, factor, moment}, `again` {source, title,
-// totals, factor, food, flags, moment, others}, `trouble` {title, about, moment}, `mark`
+// totals, factor, food, flags, unknown, moment, others}, `trouble` {title, about, moment}, `mark`
 // {entry, changes, marking, undone}, `correct` {entry, sentence}, `note`
 // {entry, note} for a meal that the server has already, `weight`
 // {date, kg, sure, known, own}, `food` {barcode, title, stored, former,
 // content, typed}: the values of a product from its package, `table` {barcode,
-// small, large, answer}: a photo of them, `takeback` {what, entry}: the job that
+// small, large, answer}: a photo of them, `recipe` {note, small, large, answer,
+// typed, saving}: its text or photo, `takeback` {what, entry}: the job that
 // is taken back, and its entry when it is known. `state` is `draft` (not confirmed by the
 // person yet, so something may still be missing), `waiting`, `sending`,
-// `refused` (the server will not take it as it is) or `answered` (a scan or a
-// table, which stay until the person decides what to do with them). `problem` says why it waits,
+// `refused` (the server will not take it as it is) or `answered` (a scan, a
+// table or a recipe, which stay until the person decides what to do with them). `problem` says why it waits,
 // `others` are entries that look like it but came from something else,
 // `code` names a refusal (`gone`: what it needs was deleted, so another try is
 // of no use), `instead` what the server has then, `tried` that the server may
@@ -27,7 +28,7 @@
 // the entry with its key.
 
 import { addNote, correct, mark } from './amending.js';
-import { addTrouble, ApiError, Conflict, LoginNeeded, OtherUser, removeEntry, removeMade, removeTrouble, sendMeal, sendQuestion, session } from './api.js';
+import { addTrouble, ApiError, Conflict, LoginNeeded, OtherUser, removeEntry, removeMade, removeTrouble, sendMeal, sendQuestion, sendRecipe, session } from './api.js';
 import { forgetJob, forgetLeaving, storeJob, storeLeaving, storedJob, storedJobs, withLeft } from './device.js';
 import { eat, eatAgain } from './eating.js';
 import { keepFood } from './keeping.js';
@@ -53,6 +54,7 @@ const DELIVERIES = {
   meal: (job, sending) => sendMeal({ key: job.key, note: job.note, ...job.moment }, pictures(job), sending),
   question: (job, sending) => sendQuestion({ key: job.key, note: job.note, ...askedAt(job) }, pictures(job), sending),
   table: ({ key, ...job }, sending) => sendQuestion({ key, note: '', reads: 'label' }, pictures(job), sending),
+  recipe: (job, sending) => sendRecipe({ key: job.key, note: job.note }, pictures(job), sending),
   scan: ({ barcode, moment }, sending) => lookUp({ barcode, moment }, sending),
   dish: eat,
   again: eatAgain,
@@ -70,13 +72,13 @@ export const MEAL_JOBS = ['meal', 'dish', 'again'];
 /** The kinds whose key the server does not know: changes of an entry, weights, foods, and what is only looked up. */
 const KEYLESS = ['mark', 'correct', 'note', 'weight', 'food', 'scan'];
 /** The kinds that stay in the phone with their answer. */
-const ANSWERED = ['scan', 'table'];
+const ANSWERED = ['scan', 'table', 'recipe'];
 /**
  * What is sent one after another. Lanes do not wait for each other: an answer
  * does not wait for the photos of meals, and nothing at all for a slow photo.
  * A note may wait for the model.
  */
-const LANES = [['food', 'takeback', 'dish', 'again', 'trouble', 'mark', 'correct', 'weight'], ['scan'], ['question', 'table'], ['meal'], ['note']].map((kinds) => ({ kinds, busy: false, failures: 0, timer: 0 }));
+const LANES = [['food', 'takeback', 'dish', 'again', 'trouble', 'mark', 'correct', 'weight'], ['scan'], ['question', 'table', 'recipe'], ['meal'], ['note']].map((kinds) => ({ kinds, busy: false, failures: 0, timer: 0 }));
 
 /** The values of this product wait to get to the server. */
 const isComing = (barcode) => onItsWay('food').some((food) => food.barcode === barcode);
@@ -131,7 +133,7 @@ export async function countUnsent() {
   await loaded;
   return {
     meals: unsent(...MEAL_JOBS).length, questions: unsent('question', 'table').length,
-    scans: unsent('scan').length + answered('scan').length, weights: unsent('weight').length, others: unsent('trouble', 'mark', 'correct', 'note', 'food').length,
+    scans: unsent('scan').length + answered('scan').length, weights: unsent('weight').length, others: unsent('trouble', 'mark', 'correct', 'note', 'food', 'recipe').length,
   };
 }
 
@@ -496,7 +498,7 @@ async function refusal({ kind, user: whose }) {
   const state = await session().catch((problem) => (problem instanceof OtherUser ? problem : null));
   if (!state || state instanceof OtherUser) return state;
   if (state.state !== 'in' || state.user.id !== whose) return new LoginNeeded('Přihlášení vypršelo.', 401);
-  if (!state.analyses.available && ['meal', 'question', 'table'].includes(kind)) return new ApiError('Rozbor není na serveru zapnutý.', 422);
+  if (!state.analyses.available && ['meal', 'question', 'table', 'recipe'].includes(kind)) return new ApiError('Rozbor není na serveru zapnutý.', 422);
   return null;
 }
 

@@ -12,12 +12,15 @@ import { refreshing } from '../refresh.js';
 import { changeWhen } from '../when.js';
 import { writeAgain } from '../written.js';
 
-/** Writes a meal of the list, as this `kind` of meal if it has one; on another day it asks when it was. `date` null is now. */
-async function write({ source, title, totals, kind = null }, date) {
+/**
+ * Writes a meal of the list or what `helpingOf` says, as this `kind` of meal if it has one; on another
+ * day it asks when it was. `date` null is now.
+ */
+export async function write({ kind = null, ...what }, date) {
   let moment = date === null || date === now().date ? { ...now(), ...(kind && { meal: kind }) } : null;
   if (!moment) await changeWhen({ date }, (chosen) => { moment = chosen; });
   if (!moment) return;
-  const safe = await writeAgain({ source, title, totals, moment });
+  const safe = await writeAgain({ ...what, moment });
   if (!safe) notice('Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se jídlo zapíše.');
   // The day shows what was written, with the way back.
   const address = dayAddress(moment.date);
@@ -31,14 +34,26 @@ function fatWords(fat) {
   const words = `${grams(fat, limit)} tuku`;
   return limit < fat ? h('span', { class: 'too-fat' }, words, h('span', { class: 'visually-hidden' }, ', víc než limit na jídlo')) : words;
 }
-/** The portion when it is known not to be the usual one, then the fat, as everywhere, and the energy. */
-const about = ({ portion = 1, totals: { fat_high: fat, kcal: energy } }) => [!isSame(portion, 1) && portionName(portion), fat !== undefined && fatWords(fat), kcal(energy)]
-  .filter(Boolean).flatMap((part, index) => (index > 0 ? [', ', part] : [part]));
+/** The portion when it is known not to be the usual one, of a pot always, then the fat, as everywhere, and the energy. */
+const about = ({ portion = 1, helping = null, unknown = false, totals: { fat_high: fat, kcal: energy } }) => [(helping || !isSame(portion, 1)) && portionName(portion),
+  fat !== undefined && [unknown && 'nejméně ', fatWords(fat)].filter(Boolean), kcal(energy)]
+  .filter(Boolean).flatMap((part, index) => (index > 0 ? [', ', part].flat() : [part].flat()));
 
-/** One tap writes the meal. `done` closes what the row stands in, `more` is said about the meal too. */
-export function againRow(meal, date, done = () => {}, more = null) {
+/** The screen where one says how much of a recipe; `from` as there. */
+export const helpingAddress = (id, from) => `#/moje/${id}/kolik${from ? `/${from}` : ''}`;
+
+/** One tap writes a part of a pot only when there is nothing to warn about first. */
+const isToLookAt = ({ helping, unknown, totals }) => Boolean(helping) && (unknown || totals.fat > fatLimits()?.meal);
+
+/**
+ * One tap writes the meal, or opens `address`. `done` closes what the row stands in, `more` is
+ * said about the meal too.
+ */
+export function againRow(meal, date, done = () => {}, { more = null, address = isToLookAt(meal) ? helpingAddress(meal.own, date === now().date ? null : date) : null } = {}) {
   const photo = meal.photo ?? photoOf(meal.title);
-  return h('button', { type: 'button', class: photo ? 'again pictured' : 'again', onclick: () => { done(); return write(meal, date); } },
+  const look = photo ? 'again pictured' : 'again';
+  const attributes = address ? { class: look, href: address } : { type: 'button', class: look, onclick: () => { done(); return write(meal.helping ?? meal, date); } };
+  return h(address ? 'a' : 'button', attributes,
     photo && h('img', { class: 'thumbnail', src: photoAddress(photo, 'small'), alt: '', width: 48, height: 48, loading: 'lazy' }),
     h('span', {}, h('strong', {}, meal.title), h('small', {}, about(meal)), more));
 }
@@ -59,7 +74,8 @@ export async function again({ date, signal }) {
       offline && status('missing', 'Bez signálu. Vybrané jídlo se zapíše, jakmile to půjde.'),
       found.length > 0 && h('ul', { class: 'again-list' }, found.map((meal) => h('li', {},
         againRow(meal, date),
-        meal.own !== null && h('a', { class: 'icon-only button', href: `#/moje/${meal.own}`, 'aria-label': `Upravit moje jídlo ${meal.title}` }, icon('write'))))),
+        meal.helping ? h('a', { class: 'icon-only button', href: helpingAddress(meal.own, date === now().date ? null : date), 'aria-label': `Jiné množství: ${meal.title}` }, icon('more'))
+          : meal.own !== null && h('a', { class: 'icon-only button', href: `#/moje/${meal.own}`, 'aria-label': `Upravit moje jídlo ${meal.title}` }, icon('write'))))),
       found.length === 0 && h('p', { class: 'empty' }, all.length > 0 ? 'Nic takového tu není.' : 'Až něco zapíšeš, najdeš to tady a příště to zapíšeš jedním klepnutím.'));
   };
   search.addEventListener('input', draw);
@@ -82,6 +98,7 @@ export async function again({ date, signal }) {
     search,
     list,
     h('p', { class: 'links' },
+      h('a', { class: 'button', href: '#/recept/novy' }, 'Nový recept'),
       h('a', { class: 'button', href: `#/novy/${date}` }, 'Zapsat ručně'),
       h('a', { class: 'button link', href: '#/potraviny' }, 'Vlastní potraviny')),
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: dayAddress(date) }, 'Zpět')));

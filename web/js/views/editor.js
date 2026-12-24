@@ -1,60 +1,138 @@
 // What a meal consists of, rewritten by hand: an entry of the diary, a new
-// one, or an own meal. All three look the same.
+// one, an own meal, or a recipe that was just read. All look the same.
 
 import { dayAddress } from '../address.js';
 import * as api from '../api.js';
 import * as diary from '../diary.js';
-import { confirmed, h, notice, onLeaving } from '../dom.js';
+import { confirmed, fill, h, notice, onLeaving } from '../dom.js';
 import { asStored, rewrite } from '../eating.js';
 import { flagsField } from '../flags.js';
 import { field, form } from '../form.js';
-import { now, onDay } from '../format.js';
+import { kcal, named, now, onDay } from '../format.js';
 import { itemsField } from '../items.js';
 import { mealToMend, sendMended } from '../mending.js';
-import { meetPerson, onDiet } from '../person.js';
+import { mostFat } from '../parts.js';
+import { fatLimits, meetPerson, onDiet } from '../person.js';
+import { ofPortion } from '../portion.js';
+import { potField } from '../pot.js';
 import { dropDraft, keepDraft, leftDraft, ready } from '../queue.js';
-import { loadRepertoire, offers, ownMeal } from '../repertoire.js';
+import { isRecipe, learnMeal, loadRepertoire, offers, ownMeal } from '../repertoire.js';
 import { Changed, holds, orGone, pick, saveOver } from '../saved.js';
+import { unknownField, withoutWords } from '../unknowns.js';
 import { whenChoice } from '../when.js';
 import { forgetWritten } from '../written.js';
+import { remembered } from './remembered.js';
 
 /** So long after the last letter it is kept. */
 const PAUSE_MS = 250;
 
+/** Under this much fat no ingredient is worth a word. */
+const LITTLE_FAT = 1;
+
+/** What a portion of a pot is like. `parts` as from `itemsField`, `portions` null when nobody has said it. */
+function potWords(parts, portions, unknown) {
+  const sum = (name) => parts.reduce((before, part) => before + part[name], 0);
+  const whole = { kcal: sum('kcal'), fat: sum('fat'), fat_high: sum('fat_high') };
+  if (parts.length === 0 || !Object.values(whole).every(Number.isFinite)) return null;
+  const one = ofPortion(whole, 1 / (portions ?? 1));
+  const [fattest] = [...parts].sort((a, b) => b.fat_high - a.fat_high);
+  return [
+    h('p', {}, portions === null ? 'Celý hrnec má' : portions === 1 ? 'Celé to má' : 'Porce má',
+      h('strong', {}, `${mostFat(one, fatLimits()?.meal, unknown.length > 0)} tuku`), `a\u00a0${kcal(one.kcal)}.`),
+    unknown.length > 0 && h('p', {}, withoutWords(unknown)),
+    parts.length > 1 && fattest.fat_high > LITTLE_FAT
+      && h('p', { class: 'hint' }, `Nejvíc tuku${unknown.length > 0 ? ' ze\u00a0známého' : ''} přináší ${named(fattest.name)}, ${mostFat(fattest)} z\u00a0celého hrnce.`),
+  ];
+}
+
 /**
- * `food` is {title, flags, items}, `save` gets the new one and resolves to the
- * address where to go. `intro` stands over the fields, `more` between the name
+ * `food` is {title, flags, items, unknown}, `save` gets the new one and resolves to the
+ * address where to go. A `pot` {portions, cooked_grams, isRead} is asked about too and goes along, as in `potField`.
+ * `intro` stands over the fields, `more` between the name
  * and the items, `unsaved` says that `food` was left half-written. Returns {element, choose,
- * content}, `content` gives `food` as it is now, for later.
+ * content}, `content` gives all of it as it is now, for later.
  */
-function editor({ heading, food, unsaved = false, intro = null, more = null, end = null, back, save, guard }) {
+export function editor({ heading, food, pot = null, unsaved = false, intro = null, more = null, end = null, back, save, guard }) {
   const title = h('input', { id: 'meal-title', maxlength: 100, autocomplete: 'off', value: food.title, placeholder: 'podle první položky' });
   const flags = onDiet() || food.flags?.length ? flagsField(food.flags) : null;
-  const items = itemsField(food.items, { offers, added: (item) => flags?.add(item.flags) });
-  const state = () => JSON.stringify([title.value.trim(), flags?.read()]);
+  const about = h('div', { class: 'impact pot-about', role: 'status' });
+  const unknown = unknownField(food.unknown ?? [], { complete: (name) => items.complete(name), changed: () => items.redraw() });
+  const cooked = pot && potField(pot, { changed: () => items.redraw(), isRead: pot.isRead });
+  const items = itemsField(food.items, {
+    offers,
+    added: (item) => flags?.add(item.flags),
+    isWhole: () => unknown.read().length === 0,
+    offer: (item, settle) => remembered({ items: [item], proposals: [{ ...item.better, position: 0 }] }, 0, null, settle),
+    redrawn: () => {
+      if (!cooked) return;
+      if (items.changed()) cooked.forgetWeight();
+      const words = potWords(items.parts(), cooked.portions(), unknown.read());
+      about.hidden = !words;
+      fill(about, words);
+    },
+  });
+  const state = () => JSON.stringify([title.value.trim(), flags?.read(), unknown.read(), cooked?.state()]);
   const before = state();
   guard(async () => (!unsaved && !items.changed() && state() === before)
     || confirmed('Odejít bez uložení?', 'Změny ještě nejsou uložené.', 'Odejít', 'Zůstat'));
   const element = form({ button: 'Uložit', busy: 'Ukládám…', back: h('a', { class: 'button', href: back }, 'Zpět'), onsubmit: async () => {
     const consists = items.read();
-    const address = await save({ title: title.value.trim() || items.names()[0], flags: flags ? flags.read() : food.flags, items: consists });
+    const address = await save({
+      title: title.value.trim() || items.names()[0], flags: flags ? flags.read() : food.flags, items: consists, unknown: unknown.read(), ...cooked?.read(),
+    });
     guard(null);
     location.replace(address);
   } },
   field('Název jídla', title),
   more,
+  cooked?.element,
+  unknown.element,
   h('section', {}, h('h2', {}, 'Z čeho se skládá'), items.element),
+  cooked?.weighing,
   flags && h('section', {}, h('h2', {}, 'Je v tom něco z tohohle?'), flags.element));
   element.classList.add('editor');
   return {
     choose: items.choose,
-    content: () => ({ title: title.value, flags: flags ? flags.read() : food.flags, items: items.state() }),
-    element: h('section', { class: 'plain-page' }, h('h1', {}, heading), intro, element, end),
+    content: () => ({ title: title.value, flags: flags ? flags.read() : food.flags, items: items.state(), unknown: unknown.read(), ...cooked?.state() }),
+    element: h('section', { class: 'plain-page' }, h('h1', {}, heading), intro, pot && about, element, end),
+  };
+}
+
+/**
+ * Keeps what `screen`, one of the above, has in it while it is being written:
+ * `store(content)` after each pause. Returns {now, stop}: both resolve when
+ * nothing is being stored any more, after `now` all of it is.
+ */
+export function keepWritten(screen, content, store, signal) {
+  // One change after another, so that the last one stays.
+  let keeping = Promise.resolve();
+  let timer = 0;
+  let kept = JSON.stringify(content());
+  const now = () => {
+    clearTimeout(timer);
+    const text = JSON.stringify(content());
+    if (text === kept || signal.aborted) return keeping;
+    kept = text;
+    keeping = keeping.then(() => store(JSON.parse(text)));
+    return keeping;
+  };
+  const soon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(now, PAUSE_MS);
+  };
+  for (const type of ['input', 'change', 'click']) screen.element.addEventListener(type, soon);
+  onLeaving(now, signal);
+  return {
+    now,
+    stop: () => {
+      clearTimeout(timer);
+      return keeping;
+    },
   };
 }
 
 /** What can be added is only a help: without a signal the last known is offered. */
-const prepare = () => Promise.all([meetPerson(), loadRepertoire()]).catch((problem) => {
+export const prepare = () => Promise.all([meetPerson(), loadRepertoire()]).catch((problem) => {
   if (!(problem instanceof api.ApiError) || !problem.passing) throw problem;
 });
 
@@ -89,26 +167,8 @@ export async function newEntry({ date, guard, signal, restart }) {
   const left = draft?.content;
   const when = whenChoice(left?.when ?? (date === now().date ? now() : { date }));
 
-  // One change of the draft after another, so that the last one stays.
-  let keeping = Promise.resolve();
-  let timer = 0;
-  let kept = '';
-  const content = () => ({ ...screen.content(), when: when.state() });
-  const keepNow = () => {
-    clearTimeout(timer);
-    const text = JSON.stringify(content());
-    if (text === kept || signal.aborted) return keeping;
-    kept = text;
-    keeping = keeping.then(async () => { draft = await keepDraft({ kind: 'hand', content: JSON.parse(text) }, draft); });
-    return keeping;
-  };
-  const keepSoon = () => {
-    clearTimeout(timer);
-    timer = setTimeout(keepNow, PAUSE_MS);
-  };
   const drop = async () => {
-    clearTimeout(timer);
-    await keeping;
+    await written.stop();
     if (draft) await dropDraft(draft);
     draft = null;
   };
@@ -135,7 +195,7 @@ export async function newEntry({ date, guard, signal, restart }) {
     save: async (food) => {
       const wanted = { ...when.read(), ...food };
       // The key of the draft goes along, so it is written once also after a reload.
-      await keepNow();
+      await written.now();
       let entry = await api.addEntry({ key: draft.key, ...wanted });
       // An earlier try got there, with what was filled in at that time.
       if (!holds(entry, asStored(wanted))) entry = await rewrite(entry.id, entry.revision, wanted);
@@ -146,11 +206,11 @@ export async function newEntry({ date, guard, signal, restart }) {
       return dayAddress(entry.date);
     },
   });
-  kept = JSON.stringify(content());
-  for (const type of ['input', 'change', 'click']) screen.element.addEventListener(type, keepSoon);
-  onLeaving(keepNow, signal);
+  const written = keepWritten(screen, () => ({ ...screen.content(), when: when.state() }), async (content) => {
+    draft = await keepDraft({ kind: 'hand', content }, draft);
+  }, signal);
   // There is nothing to look at before the first food.
-  if (!left?.items.length) setTimeout(() => screen.choose().then(keepNow));
+  if (!left?.items.length) setTimeout(() => screen.choose().then(written.now));
   return screen.element;
 }
 
@@ -191,26 +251,28 @@ export async function editMeal({ id, guard }) {
     location.replace('#/znovu');
     notice('Jídlo je smazané.');
   };
+  const home = isRecipe(meal) ? `#/moje/${id}/kolik` : '#/znovu';
   return editor({
-    heading: 'Moje jídlo',
+    heading: isRecipe(meal) ? 'Recept' : 'Moje jídlo',
     food: meal,
-    back: '#/znovu',
+    pot: meal,
+    back: home,
     guard,
     end: h('p', { class: 'entry-remove' }, h('button', { type: 'button', class: 'link danger', onclick: remove }, 'Smazat z mých jídel')),
     save: async (food) => {
       const { revision } = meal;
       try {
-        await saveOver({
+        learnMeal(await saveOver({
           revision,
           sent: asStored(food),
           save: () => api.changeMeal(id, { revision, ...food }),
           load: async () => pick(await api.meals(), id, missing),
-        });
+        }));
       } catch (problem) {
         if (problem instanceof Changed) meal = problem.stored;
         throw problem;
       }
-      return '#/znovu';
+      return food.portions > 1 ? `#/moje/${id}/kolik` : '#/znovu';
     },
   }).element;
 }

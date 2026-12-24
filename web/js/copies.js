@@ -29,8 +29,8 @@ export function copiesOf(id) {
  * when the phone could not store the copies.
  */
 export async function copyTo(dates, entry, factor = entry.portion) {
-  const { id, title, flags, totals, time, meal } = entry;
-  const part = isSame(factor, entry.portion) ? { factor: null } : { factor, food: { title, flags, items: portionOf(entry).items } };
+  const { id, title, flags, unknown, totals, time, meal } = entry;
+  const part = isSame(factor, entry.portion) ? { factor: null } : { factor, food: { title, flags, unknown, items: portionOf(entry).items } };
   let safe = true;
   for (const date of dates) {
     const job = await send({ kind: 'again', source: { entry: id }, title, totals, ...part, moment: { date, time, meal } });

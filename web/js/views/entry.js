@@ -15,6 +15,7 @@ import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
 import { orGone } from '../saved.js';
 import { troubleOf } from '../troubles.js';
+import { withoutWords } from '../unknowns.js';
 import { fitting, fullVerdict, mealSoFar } from '../verdict.js';
 import { changeWhen } from '../when.js';
 import { cameLate, corrected, correcting, correctionState, forgetCorrection, LATE, mayCome } from './correcting.js';
@@ -142,13 +143,14 @@ export async function entry({ date, id, session, signal }) {
       corrected(shown, day.diet?.limits, () => change(() => takeCorrectionBack(shown))),
       analysis?.state === 'failed' && !known && h('a', { class: 'button', href: `${here}/upravit` }, 'Zapsat hodnoty ručně'),
       shown.verdict && day.diet && fullVerdict(shown, day.diet.limits),
-      shown.verdict && mealSoFar(shown.verdict) && h('p', { class: 'hint' }, mealSoFar(shown.verdict)));
+      shown.verdict && mealSoFar(shown.verdict) && h('p', { class: 'hint' }, mealSoFar(shown.verdict)),
+      withoutWords(shown.unknown) && h('p', { class: 'fitting' }, withoutWords(shown.unknown)));
     fill(effect, known && day.diet && effectOnDay(), known && energyOnDay());
   };
 
   const effectOnDay = () => {
     const { over, amount, text, bound } = balance(day.diet);
-    const fat = mostFat(shown.totals, day.diet.limits.meal);
+    const fat = mostFat(shown.totals, day.diet.limits.meal, shown.unknown?.length > 0);
     const beyond = `${isToday() ? 'nes jsi' : 'en den je to'} ${bound}${text} přes limit`;
     // It is a part of what is over, not all of it and more.
     if (over && shown.totals.fat_high < amount) return impact(day.diet, shown.totals.fat_high, `${isToday() ? 'D' : 'T'}${beyond}, z\u00a0toho tímhle ${fat}.`);

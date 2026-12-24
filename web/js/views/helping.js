@@ -1,0 +1,198 @@
+// How much of a recipe: a portion, a half more or by weight, with the look at
+// what it does to today before it is eaten.
+
+import * as api from '../api.js';
+import { fill, h, notice } from '../dom.js';
+import { energyEffect, watched } from '../energy.js';
+import { amount as amountInput, numberOf } from '../form.js';
+import { grams, gramsOf, kcal, named, now, number, plural, roundedDown, tied, typed } from '../format.js';
+import { holds, noJudgement, watchHolding } from '../holding.js';
+import { balance, impact, mostFat, status } from '../parts.js';
+import { fatLimits, meetPerson, onDiet } from '../person.js';
+import { isSame, MOST_PORTIONS, ofPortion, portionChoices } from '../portion.js';
+import { withFood } from '../reckoning.js';
+import { refreshing } from '../refresh.js';
+import { helpingOf, isRecipe, lastPortion, learnMeal, loadRepertoire, ownMeal, portionGrams } from '../repertoire.js';
+import { withoutWords } from '../unknowns.js';
+import { advice, askingAdvice, fitting, isOnlyAsking, leftNow } from '../verdict.js';
+import { write } from './again.js';
+
+const PAUSE_MS = 500;
+/** The server takes no more of one food. */
+const MOST_GRAMS = 5000;
+
+/** `from` is where it was opened from: `novy` for a recipe that was just saved, `co-si-dat`, else a day or null. */
+export async function helping({ id, from, session, signal }) {
+  const isNew = from === 'novy';
+  const isSuggested = from === 'co-si-dat';
+  const today = () => session().today;
+  const date = from && !isNew && !isSuggested ? from : null;
+  const isToday = () => date === null || date === today();
+  const back = isNew ? '#/' : isSuggested ? '#/co-si-dat' : `#/znovu${date ? `/${date}` : ''}`;
+  if (!ownMeal(id)) await loadRepertoire();
+  let meal = ownMeal(id);
+  if (!meal) throw new api.ApiError('Tohle jídlo už mezi tvými není.', 404);
+  // For the limits; without a signal the last known ones stay.
+  meetPerson().catch((problem) => { if (!(problem instanceof api.ApiError)) throw problem; });
+
+  /** How many portions, NaN for a weight that makes no sense. */
+  let portion = isNew ? 1 : lastPortion(meal);
+  /** What the server said about each amount: {answer, at} by the portion. */
+  const answers = new Map();
+  let offline = false;
+  const judged = () => {
+    const known = answers.get(portion);
+    return isToday() && known && holds(known.at, today()) ? known.answer : null;
+  };
+  const isEatable = () => portion > 0 && portion <= MOST_PORTIONS;
+  const weight = () => portionGrams(meal);
+
+  const top = h('div', {});
+  const quantity = h('section', {});
+  const verdict = h('div', { class: 'answer-body', role: 'status' });
+  const effect = h('div', { class: 'answer-body' });
+  const lighter = h('div', { class: 'answer-body' });
+  const bar = h('nav', { class: 'bar answer-bar', 'aria-label': 'Co dál' },
+    h('a', { class: 'button', href: back }, isNew ? 'Teď ne' : 'Zpět'),
+    h('button', { type: 'button', class: 'primary', onclick: () => eat() }, 'Zapsat'));
+  const element = h('article', { class: 'answer product helping' }, top, quantity, verdict, effect, lighter, bar);
+
+  const eat = async () => {
+    if (!isEatable()) {
+      own.focus();
+      return;
+    }
+    await write(helpingOf(meal, portion), date);
+  };
+
+  // ── how much ──────────────────────────────────────────────────────────
+
+  const own = amountInput('helping-grams', NaN);
+  let typing = 0;
+  const want = (chosen) => {
+    clearTimeout(typing);
+    portion = chosen;
+    draw();
+    refresh();
+  };
+  const choices = h('div', { class: 'choices portions', role: 'group', 'aria-label': 'Porce' });
+  const room = h('div', { id: 'helping-room' });
+  own.setAttribute('aria-describedby', room.id);
+  const take = (chosen) => {
+    own.value = weight() === null ? '' : typed(Math.round(chosen * weight()));
+    want(chosen);
+  };
+  own.addEventListener('input', () => {
+    clearTimeout(typing);
+    const value = numberOf(own.value);
+    portion = value > 0 && value <= MOST_GRAMS ? value / weight() : NaN;
+    draw();
+    typing = setTimeout(refresh, PAUSE_MS);
+  });
+  const drawQuantity = () => {
+    const answer = judged();
+    const part = answer?.verdict?.portion;
+    fill(choices, portionChoices(lastPortion(meal), part ? part * portion : null).map(({ size, label, name }) => h('button', {
+      type: 'button', 'aria-label': name, 'aria-pressed': String(isSame(size, portion)), 'data-focus': `helping-${size}`, onclick: () => take(size),
+    }, label)));
+    if (weight() === null) {
+      fill(room, answer?.verdict && fitting(answer.verdict, portion) && h('p', { class: 'fitting' }, fitting(answer.verdict, portion)));
+      return;
+    }
+    const most = answer?.most == null ? 0 : roundedDown(answer.most);
+    own.setAttribute('aria-invalid', String(!isEatable()));
+    if (!isEatable()) fill(room, h('p', { class: 'error', role: 'alert' }, `Napiš 1 až ${number(Math.min(MOST_GRAMS, MOST_PORTIONS * weight()))}\u00a0g.`));
+    // Next to a judgement that all is well it would be only a noise.
+    else fill(room, most > 0 && most < portion * weight() && h('p', { class: 'fitting' }, `Vejde se nejvýš asi ${grams(most)}.`,
+      h('button', { type: 'button', class: 'link', 'data-focus': 'most', onclick: () => { own.value = typed(most); want(most / weight()); } }, 'Vzít tolik')));
+  };
+  const drawTop = () => {
+    fill(top, h('div', { class: 'heading' }, h('h1', {}, tied(meal.title)), h('a', { class: 'button link', href: `#/moje/${id}` }, isRecipe(meal) ? 'Upravit recept' : 'Upravit')),
+      h('p', { class: 'hint' }, [isNew && 'Uloženo.', isRecipe(meal) && `Hrnec na ${plural(meal.portions, 'porci', 'porce', 'porcí')}${weight() === null ? '' : `, jedna váží ${grams(weight())}`}.`].filter(Boolean).join(' ')));
+    fill(quantity, h('h2', {}, 'Kolik'), choices,
+      weight() !== null && h('div', { class: 'own-amount' }, h('label', { for: own.id }, 'Podle váhy'), h('span', { class: 'item-grams' }, own, h('span', { 'aria-hidden': 'true' }, 'g'))),
+      room);
+  };
+
+  // ── is it all right ───────────────────────────────────────────────────
+
+  const drawEffect = (totals, answer) => {
+    const after = answer && withFood({ totals: {}, meals: [], diet: answer.diet, energy: answer.energy }, { totals });
+    const spent = after && watched(after);
+    const limits = fatLimits();
+    const least = meal.unknown.length > 0 ? 'nejméně ' : '';
+    const fat = h('strong', {}, `${mostFat(totals, limits?.meal, meal.unknown.length > 0)} tuku`);
+    if (!answer?.diet) {
+      fill(effect,
+        h('p', { class: 'answer-energy' }, onDiet() ? [fat, ` ${kcal(totals.kcal)}`] : [h('strong', {}, `${least}${kcal(totals.kcal)}`), ` ${mostFat(totals)} tuku`]),
+        spent && energyEffect(totals, spent));
+      return;
+    }
+    const { over, text, bound } = balance({ ...after.diet, missing: after.diet.missing + meal.unknown.length });
+    fill(effect,
+      impact(after.diet, totals.fat_high, fat, over ? `pak budeš dnes ${bound}${text} přes limit.` : `pak dnes zbude ${bound}${text}.`),
+      spent && energyEffect(totals, spent));
+  };
+
+  const drawLighter = (answer) => {
+    const less = answer?.lighter;
+    fill(lighter, less && h('section', { class: 'lighter' },
+      h('h2', {}, 'Příště lehčí'),
+      h('p', {}, `Nejvíc tuku${less.incomplete ? ' ze\u00a0známého' : ''} přináší ${named(less.name)}, ${gramsOf(less.fat_high, Math.round(answer.totals.fat_high))}. `
+        + `S\u00a0polovinou by to bylo ${grams(less.half.totals.fat_high)}, bez\u00a0toho úplně ${grams(less.without.totals.fat_high)}.`)));
+  };
+
+  const draw = () => {
+    drawQuantity();
+    if (!isEatable()) {
+      for (const part of [verdict, effect, lighter]) fill(part);
+      return;
+    }
+    const answer = judged();
+    const height = verdict.offsetHeight;
+    verdict.style.minHeight = answer || offline ? '' : `${height}px`;
+    fill(verdict,
+      answer?.verdict && (isOnlyAsking(answer.verdict) ? askingAdvice() : advice(answer)),
+      onDiet() && !answer && isToday() && h('div', { class: 'advice' }, status('waiting', noJudgement({ at: answers.get(portion)?.at, date: today(), offline }))),
+      withoutWords(meal.unknown) && h('p', { class: 'fitting' }, withoutWords(meal.unknown)),
+      answer?.verdict && leftNow(answer.diet) && h('p', { class: 'fitting' }, leftNow(answer.diet)));
+    drawEffect(answer?.totals ?? ofPortion(meal.per_portion, portion), answer);
+    drawLighter(answer);
+  };
+
+  const refresh = refreshing(async () => {
+    const asked = portion;
+    if (!isToday() || !isEatable()) return 'settled';
+    const at = Date.now();
+    try {
+      const answer = await api.mealPart(id, { portion: asked, ...now() });
+      if (signal.aborted) return 'settled';
+      offline = false;
+      if (answer.meal.revision !== meal.revision) {
+        answers.clear();
+        learnMeal(answer.meal);
+        meal = ownMeal(id) ?? answer.meal;
+        drawTop();
+      }
+      answers.set(asked, { answer, at });
+    } catch (problem) {
+      if (problem.status === 404) {
+        location.replace('#/znovu');
+        notice('Tohle jídlo už mezi tvými není.');
+        return 'settled';
+      }
+      if (!(problem instanceof api.ApiError) || !problem.passing) throw problem;
+      offline = true;
+    }
+    if (!signal.aborted) draw();
+    return offline ? 'offline' : 'settled';
+  }, signal);
+
+  watchHolding(() => judged() !== null, { draw, ask: refresh }, signal);
+  signal.addEventListener('abort', () => clearTimeout(typing));
+  if (weight() !== null) own.value = typed(Math.round(portion * weight()));
+  drawTop();
+  draw();
+  refresh();
+  return element;
+}

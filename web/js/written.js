@@ -9,14 +9,15 @@ import { Changed } from './saved.js';
 import { removeTrouble, TROUBLE } from './troubles.js';
 
 /**
- * {key, title, date, isMeal, factor, entry, trouble, restore}: `entry` or `trouble`
+ * {key, title, date, isMeal, weighs, factor, entry, trouble, restore}: `weighs` is
+ * what a portion of a pot weighs, null when nobody knows, undefined for what is from no pot, `entry` or `trouble`
  * once the server has confirmed it, `restore` brings back what it was made from.
  * With `thrown` nothing was written, and that is all.
  */
 let last = null;
 
 /**
- * {title, date, factor, entry, isMeal, thrown, waits}, null when there is nothing to take back:
+ * {title, date, factor, entry, isMeal, weighs, thrown, waits}, null when there is nothing to take back:
  * also when the server refused it, then its row on the day says why.
  */
 export function lastWritten() {
@@ -40,16 +41,16 @@ export const forgetCaptured = () => { captured = null; };
 
 /**
  * `source` and `totals` are as in `repertoire`, `flags` what the person said
- * about it now, `job` what it was in the queue before; `restore` is called when
- * it is taken back. Resolves to false when the phone could not store it.
+ * about it now, `factor`, `food` and `weighs` as `helpingOf` gives them, `job` what it
+ * was in the queue before; `restore` is called when it is taken back. Resolves to false when the phone could not store it.
  */
-export async function writeAgain({ source, title, totals, flags, moment }, job = null, restore = null) {
+export async function writeAgain({ source, title, totals, flags, factor = null, food = null, weighs, moment }, job = null, restore = null) {
   const { key, safe } = await queued.send({
-    kind: 'again', source, title, totals, factor: null, food: null, flags, moment,
+    kind: 'again', source, title, totals, factor, food, flags, moment,
     // What was tried before was only looking it up.
     tried: false, others: diary.knownEntries(moment.date),
   }, job);
-  last = { key, title, date: moment.date, isMeal: true, factor: null, entry: null, restore };
+  last = { key, title, date: moment.date, isMeal: true, weighs, factor, entry: null, restore };
   return safe;
 }
 
