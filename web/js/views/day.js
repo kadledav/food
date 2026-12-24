@@ -280,11 +280,15 @@ function groups(day, rows) {
     const inside = entries.filter((entry) => entry.meal === meal);
     // Not there yet for a meal that was added a moment ago.
     const sum = day.meals.find((one) => one.meal === meal);
-    const over = day.diet && sum && sum.fat_high > day.diet.limits.meal;
+    // Food of one kind may be more meals, and what is one the server knows: its
+    // verdict has a part that fits just when there was too much. The limit
+    // stands next to the sum only when both say the same.
+    const over = sum?.verdict ? sum.verdict.portion !== null : null;
+    const limit = day.diet && over === (sum?.fat_high > day.diet.limits.meal) ? day.diet.limits.meal : null;
     return h('section', {},
       h('h2', {}, mealName(meal),
         sum && sum.missing < inside.length && day.diet && h('small', { class: over ? 'over' : '' },
-          `${sum.missing > 0 ? 'zatím ' : ''}${gramsOf(sum.fat_high, day.diet.limits.meal)} tuku`)),
+          `${sum.missing > 0 ? 'zatím ' : ''}${limit === null ? grams(sum.fat_high) : gramsOf(sum.fat_high, limit)} tuku`)),
       h('ul', {}, entries.map((entry, index) => entry.meal === meal && rows[index])));
   });
 }

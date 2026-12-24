@@ -2,13 +2,17 @@
 // no cause and no diagnosis, and it always says so.
 
 import { h } from '../dom.js';
-import { grams } from '../format.js';
+import { grams, listed } from '../format.js';
 import { FLAGS } from '../verdict.js';
 
 const share = ({ times, before }) => `${before} z\u00a0${times}`;
 
 const plainName = ({ name }) => name.trim().toLowerCase();
 
+/** At most so many names in one sentence. */
+const MOST_NAMES = 4;
+
+/** What is there, each thing once: [[heading, list]]. */
 const lists = ({ meals, items, flags }) => [
   ['Jídla', meals],
   // A meal of one item would be there twice.
@@ -25,16 +29,29 @@ function fatWords({ limit, over, within, average_before: before, average_others:
   ].filter(Boolean).join(' ');
 }
 
+/** What is eaten nearly always cannot be judged, which is not the same as being innocent. */
+function alwaysWords({ always = null }) {
+  if (!always) return [];
+  const names = lists(always).flatMap(([, list]) => list.map(({ name }) => name));
+  const said = names.length > MOST_NAMES ? [...names.slice(0, MOST_NAMES - 1), 'další'] : names;
+  const all = listed(said);
+  return [
+    always.fat && 'Skoro každé jídlo je tu přes limit tuku, takže není s čím srovnávat.',
+    said.length > 0 && `${all[0].toLocaleUpperCase('cs')}${all.slice(1)} ${said.length > 1 ? 'jsou' : 'je'} skoro u každého jídla v tu část dne, takže nejde poznat, jestli na tom záleží.`,
+  ].filter(Boolean);
+}
+
 /**
  * What to say about the period. `numbers` adds the fat also when nothing about
  * it stands out, only as numbers.
  */
 export function patternWords(patterns, { numbers = false } = {}) {
   const { troubles, minimum, window_hours: hours, fat } = patterns;
+  const always = alwaysWords(patterns);
   const plain = numbers && fat && !fat.stands_out && h('p', {}, fatWords(fat));
   if (!stands(patterns)) {
     return [
-      h('p', {}, 'Zatím nic nevyčnívá.'),
+      always.length > 0 ? always.map((words) => h('p', {}, words)) : h('p', {}, 'Zatím nic nevyčnívá.'),
       troubles > 0 && h('p', { class: 'hint' }, troubles < minimum
         ? `Zapsané potíže: ${troubles}. Na porovnání jich musí být aspoň ${minimum}.`
         : `Zapsané potíže: ${troubles}. Porovnává se, co se jedlo před nimi a\u00a0co jindy.`),
@@ -49,6 +66,7 @@ export function patternWords(patterns, { numbers = false } = {}) {
         h('strong', {}, name),
         h('span', {}, `před potížemi ${share(one)}, jiná jídla ve stejnou část dne ${share(others)}`)))))),
     plain,
+    always.map((words) => h('p', { class: 'hint' }, words)),
     h('p', { class: 'hint' }, `Počítá se jídlo označené Nesedlo mi to, nebo nejvýš ${hours}\u00a0h před potížemi bez jídla.`),
   ];
 }

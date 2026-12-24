@@ -13,13 +13,14 @@ function counted(day, { totals, meal }, sign) {
   const kcal = energy && Math.round(sum(energy.eaten, totals.kcal));
   // Of a job it is not known yet which meal the server will put it to.
   const known = meal === null || day.meals.some((one) => one.meal === meal);
-  const meals = known ? day.meals : [...day.meals, { meal, fat_high: 0, missing: 0 }];
+  const meals = known ? day.meals : [...day.meals, { meal, fat_high: 0, missing: 0, verdict: null }];
   return {
     ...day,
     totals: Object.fromEntries(Object.entries(day.totals).map(([name, value]) => [name, sum(value, totals[name] ?? 0)])),
     diet: diet && { ...diet, eaten: fat, left: Math.max(0, tenths(diet.limits.day - fat)) },
     energy: energy && { ...energy, eaten: kcal, left: Math.max(0, energy.target - kcal) },
-    meals: meals.map((one) => (one.meal === meal ? { ...one, fat_high: sum(one.fat_high, totals.fat_high) } : one)),
+    // What is one meal and what it was like only the server says.
+    meals: meals.map((one) => (one.meal === meal ? { ...one, fat_high: sum(one.fat_high, totals.fat_high), verdict: null } : one)),
   };
 }
 
