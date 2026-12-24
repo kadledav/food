@@ -19,6 +19,8 @@ export const MOST_PHOTOS = 10;
 export const MOST_OF_MEAL = 4;
 /** Photos so near to the first one are offered as one meal. */
 const TOGETHER_MS = 20 * 60_000;
+/** Farther from each other nobody is asked whether it was one meal. */
+const JOINABLE_MS = 3 * 3_600_000;
 /**
  * The kind of the drafts; `taken` is null when nobody knows it. What the person
  * chose: `apart` that each photo of its group is another meal, `joined` that its
@@ -137,6 +139,13 @@ export async function meals() {
 
 /** How many entries, each with one analysis, will come of these meals. */
 export const countWritten = (some) => some.reduce((sum, { photos, isTooMany }) => sum + (isTooMany ? written(photos).length : Math.min(1, written(photos).length)), 0);
+
+/** May this meal be offered as a part of the one `before` it? */
+export function canJoin(one, before) {
+  if (one.group === before.group || one.isApart || before.isApart || one.photos.length + before.photos.length > MOST_OF_MEAL) return false;
+  const [last, first] = [before.photos.at(-1).taken, one.photos[0].taken];
+  return !last || instant(first) - instant(last) <= JOINABLE_MS;
+}
 
 /** Changes the drafts of these photos; {moment}, {out}, {apart} or {joined}. */
 export async function change(photos, changes) {

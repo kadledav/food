@@ -121,15 +121,16 @@ await test('each on its own by one tap, and back; one is left out', async () => 
 });
 
 await test('photos far apart are joined by one tap', async () => {
-  await choose([await shot('12:00'), await shot('13:10'), await shot(null)]);
-  await isReady(3);
-  await groups(3);
+  await choose([await shot('12:00'), await shot('13:10'), await shot('18:40'), await shot(null)]);
+  await isReady(4);
+  await groups(4);
+  assert.equal(await button('Patří k předchozímu jídlu').count(), 2, 'not of the dinner');
   await button('Patří k předchozímu jídlu').first().click();
-  await groups(2);
+  await groups(3);
   // What one of them says about the time counts for the other too.
   await until(async () => assert.doesNotMatch(await text('.photos'), /Kdy to bylo/));
   await writeAll();
-  assert.deepEqual(await written(2), ['12:00 lunch x2', '13:10 lunch']);
+  assert.deepEqual(await written(3), ['12:00 lunch x2', '13:10 lunch', '18:40 dinner']);
 });
 
 await test('five taken together: no meal has so many, until one is left out', async () => {

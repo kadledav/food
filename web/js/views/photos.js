@@ -4,7 +4,7 @@
 import { dayAddress } from '../address.js';
 import * as api from '../api.js';
 import {
-  addPhotos, batch, change, countWritten, dropAll, interrupted, isKnown, isPreparing, meals, MOST_OF_MEAL, progress, sendAll,
+  addPhotos, batch, canJoin, change, countWritten, dropAll, interrupted, isKnown, isPreparing, meals, MOST_OF_MEAL, progress, sendAll,
 } from '../batch.js';
 import { pickPhotos } from '../capture.js';
 import { confirmed, fill, h, notice } from '../dom.js';
@@ -126,7 +126,6 @@ export async function photos({ session, guard, signal }) {
     const text = said(moment, now().date);
     const before = shown[index - 1];
     const isFirst = before?.group !== group;
-    const canJoin = before && isFirst && !isApart && !before.isApart && some.length + before.photos.length <= MOST_OF_MEAL;
     const heading = h('h2', {}, isAsking ? 'Kdy to bylo?' : [mealName(moment.meal), h('small', {}, text)]);
     const when = h('button', { type: 'button', class: isAsking ? '' : 'link', 'data-focus': `when-${some[0].key}`, onclick: () => ask(one) }, isAsking ? 'Vybrat den' : 'Změnit');
     // One photo with its time needs only one row.
@@ -138,7 +137,7 @@ export async function photos({ session, guard, signal }) {
       h('ul', {}, isRow ? row(some[0], heading, when) : some.map((photo) => row(photo, photo.taken && h('span', {}, clock(photo.taken.time))))),
       isTooMany ? h('p', { class: 'hint' }, `Do jednoho jídla jdou nejvýš ${MOST_OF_MEAL} fotky. Takhle se každá počítá zvlášť, ty navíc můžeš vynechat.`)
         : left > 1 && !isApart && h('p', { class: 'hint' }, 'Spočítá se najednou, stejný talíř jen jednou.'),
-      canJoin && h('p', {}, h('button', { type: 'button', class: 'link', 'data-focus': `join-${some[0].key}`, onclick: async () => { await change([some[0]], { joined: true }); await read(); } }, 'Patří k\u00a0předchozímu jídlu')));
+      before && canJoin(one, before) && h('p', {}, h('button', { type: 'button', class: 'link', 'data-focus': `join-${some[0].key}`, onclick: async () => { await change([some[0]], { joined: true }); await read(); } }, 'Patří k\u00a0předchozímu jídlu')));
   };
 
   let drawn = '';
