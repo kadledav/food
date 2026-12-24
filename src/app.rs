@@ -92,7 +92,8 @@ impl Background {
 }
 
 /// Gives the account of this name a new random password and logs it out
-/// everywhere. For an administrator who forgot theirs.
+/// everywhere; the second step of logging in is off then. For an administrator
+/// who forgot theirs.
 pub fn reset_password(database: &Path, name: &str) -> Result<String, AppError> {
     // Opening would make an empty database.
     if !database.exists() {
@@ -104,6 +105,9 @@ pub fn reset_password(database: &Path, name: &str) -> Result<String, AppError> {
         .ok_or_else(|| AppError::invalid("Účet s tímhle jménem neexistuje."))?;
     let password = auth::random_hex::<8>()?;
     let hash = password::hash(&password)?;
-    store.atomically(|store| store.set_password(known.account.id, &hash, None))?;
+    store.atomically(|store| {
+        store.set_password(known.account.id, &hash, None)?;
+        store.remove_second_step(known.account.id)
+    })?;
     Ok(password)
 }

@@ -28,6 +28,7 @@ import { photos } from './views/photos.js';
 import { question } from './views/question.js';
 import { newRecipe, readingRecipe } from './views/recipe.js';
 import { doctorReport } from './views/report.js';
+import { secondStep } from './views/second-step.js';
 import { settings } from './views/settings.js';
 import { shortcuts } from './views/shortcuts.js';
 import { suggesting } from './views/suggesting.js';
@@ -60,6 +61,7 @@ const ROUTES = [
   [/^cil$/, (_, context) => goal(context)],
   [/^ucty$/, (_, context) => accounts(context)],
   [/^zkratky$/, (_, context) => shortcuts(context)],
+  [/^druhy-krok$/, (_, context) => secondStep(context)],
   [/^nastaveni$/, (_, context) => settings({ user: session.user, leave, ...context })],
   [/^/, (_, context) => day({ date: session.today, ...context })],
 ];

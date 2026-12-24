@@ -38,6 +38,16 @@ pub enum AppError {
     /// written now.
     #[error("kód teď znamená {}", .0.name)]
     OtherProduct(Box<Item>),
+    /// Only for who proves again who they are.
+    #[error("chybí ověření, kdo to dělá")]
+    ProofNeeded,
+    /// The password is right, but the account wants a code too.
+    #[error("chybí kód druhého kroku")]
+    CodeNeeded,
+    /// Of the second step; with the time of the server, whose clock may be the
+    /// reason.
+    #[error("kód druhého kroku nesouhlasí")]
+    WrongCode { now: i64 },
     /// The weight of a day is not the one that the page knew; the stored one
     /// in kg.
     #[error("váha toho dne se mezitím změnila")]
@@ -105,6 +115,22 @@ impl AppError {
                 "Tohle už v aplikaci není.".to_owned(),
             ),
             Self::Invalid(message) => (StatusCode::UNPROCESSABLE_ENTITY, message.clone()),
+            // Shown only by pages of older versions, the present ones ask for the code.
+            Self::ProofNeeded => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Tohle chce pro jistotu i tvoje heslo. Načti stránku znovu, pak se na něj zeptá."
+                    .to_owned(),
+            ),
+            Self::CodeNeeded => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Tenhle účet chce i kód z aplikace s hesly. Načti stránku znovu, pak se na \
+                 něj zeptá."
+                    .to_owned(),
+            ),
+            Self::WrongCode { .. } => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Kód nesouhlasí, nebo už byl použitý. Počkej na další a zkus ten.".to_owned(),
+            ),
             Self::Doubt { message, .. } => (StatusCode::CONFLICT, message.clone()),
             Self::Conflict(message) => (StatusCode::CONFLICT, message.clone()),
             Self::OtherProduct(item) => (
@@ -167,6 +193,11 @@ impl IntoResponse for AppError {
         let (status, message) = self.answer();
         let body = match &self {
             Self::OtherUser => json!({ "message": message, "code": "other_user" }),
+            Self::ProofNeeded => json!({ "message": message, "code": "proof_needed" }),
+            Self::CodeNeeded => json!({ "message": message, "code": "code_needed" }),
+            Self::WrongCode { now } => {
+                json!({ "message": message, "code": "wrong_code", "now": now })
+            }
             Self::Doubt { code, .. } => json!({ "message": message, "code": code }),
             Self::OtherProduct(item) => {
                 json!({ "message": message, "code": "other_product", "item": item })

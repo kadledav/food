@@ -161,7 +161,8 @@ async fn blocking_and_new_passwords_log_out() {
     assert_eq!(eva.get("/api/profile").await.status, 200);
     assert_eq!(phone.get("/api/profile").await.status, 401);
     // A reset by the administrator keeps none.
-    let reset = json!({ "password": "od spravce 1" });
+    let proof = json!({ "password": PASSWORD });
+    let reset = json!({ "password": "od spravce 1", "proof": proof });
     assert_eq!(admin.put("/api/users/2/password", reset).await.status, 204);
     assert_eq!(eva.get("/api/profile").await.status, 401);
     let eva = eva.logged_in(&world.log_in("eva", "od spravce 1").await);
@@ -187,7 +188,8 @@ async fn an_active_administrator_always_remains() {
     let (_world, admin) = World::new().await;
     let last = json!({ "revision": 1, "role": "user", "blocked": false });
     assert_eq!(admin.put("/api/users/1", last).await.status, 422);
-    let second = json!({ "name": "druha", "password": PASSWORD, "role": "admin" });
+    let proof = json!({ "password": PASSWORD });
+    let second = json!({ "name": "druha", "password": PASSWORD, "role": "admin", "proof": proof });
     admin.post("/api/users", second).await.ok();
     // Both go at the same time, each while the other one is still there.
     let block = json!({ "revision": 1, "role": "admin", "blocked": true });
@@ -238,17 +240,6 @@ async fn new_passwords_are_long_and_old_ones_go_on() {
     let eva = world.visitor().logged_in(&answer);
     let change = json!({ "old": short, "new": "modrá lampa svítí" });
     assert_eq!(eva.put("/api/password", change).await.status, 204);
-}
-
-#[tokio::test]
-async fn an_administrator_needs_the_old_password_for_the_own_one() {
-    let (world, admin) = World::new().await;
-    let new = json!({ "password": "jine zkusebni heslo" });
-    let refused = admin.put("/api/users/1/password", new.clone()).await;
-    assert_eq!(refused.status, 422, "{}", refused.text);
-    assert!(refused.message().contains("Nastavení"), "{}", refused.text);
-    assert_eq!(admin.put("/api/users/9/password", new).await.status, 404);
-    assert_eq!(world.log_in("sprava", PASSWORD).await.status, 204);
 }
 
 #[tokio::test]
@@ -465,8 +456,8 @@ async fn a_device_that_changed_its_password_stays_known() {
 
     let eva = json!({ "name": "eva", "password": PASSWORD, "role": "user" });
     admin.post("/api/users", eva).await.ok();
-    let other = admin
-        .put("/api/users/2/password", json!({ "password": new }))
-        .await;
+    let reset = json!({ "password": new, "proof": { "password": new } });
+    let other = admin.put("/api/users/2/password", reset).await;
+    assert_eq!(other.status, 204, "{}", other.text);
     assert_eq!(other.headers.get("set-cookie"), None);
 }

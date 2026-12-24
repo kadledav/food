@@ -47,6 +47,7 @@ mod summary;
 mod target;
 mod text;
 mod throttle;
+mod totp;
 mod trend;
 mod trouble;
 mod unknown;

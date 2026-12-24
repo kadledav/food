@@ -16,6 +16,8 @@ axum = { version = "=0.8.9", default-features = false, features = ["http1", "jso
 base64 = "=0.23.1"
 getrandom = "=0.4.3"
 hex = "=0.4.3"
+# The one that `anthropic` brings anyway, for one-time codes.
+hmac = "=0.13.0"
 # Directly, for the limits on connections that axum::serve does not have.
 hyper = { version = "=1.12.0", features = ["http1", "server"] }
 hyper-util = { version = "=0.1.21", features = ["server-graceful", "service", "tokio"] }
@@ -26,6 +28,8 @@ reqwest = { version = "=0.13.5", default-features = false, features = ["rustls"]
 rusqlite = { version = "=0.41.1", features = ["blob", "bundled"] }
 serde = { version = "=1.0.228", features = ["derive"] }
 serde_json = "=1.0.157"
+# Of the same authors as `sha2`; authenticator apps know nothing newer for sure.
+sha1 = { version = "=0.11.0", default-features = false }
 sha2 = "=0.11.1"
 subtle = "=2.6.1"
 thiserror = "=2.0.21"

@@ -236,7 +236,7 @@ async fn a_new_password_or_a_blocked_account_ends_the_keys() {
     assert_eq!(eva.get("/api/shortcut-keys").await.ok(), json!([]));
 
     let second = phone(&world, &eva).await;
-    let reset = json!({ "password": PASSWORD });
+    let reset = json!({ "password": PASSWORD, "proof": { "password": PASSWORD } });
     let path = format!("/api/users/{id}/password");
     assert_eq!(admin.put(&path, reset).await.status, 204);
     assert_refused(&second.today().await, "wrong_key", INVALID);
@@ -274,7 +274,7 @@ async fn a_key_asked_for_before_a_new_password_is_not_made_after_it() {
     let late = tokio::spawn(async move { thief.send(request).await.status });
     sleep(Duration::from_millis(50)).await;
     let path = format!("/api/users/{id}/password");
-    let reset = json!({ "password": "modra lampa 1" });
+    let reset = json!({ "password": "modra lampa 1", "proof": { "password": PASSWORD } });
     assert_eq!(admin.put(&path, reset).await.status, 204);
     send.send(Bytes::from_static(b"{\"name\":\"Telefon\"}"))
         .expect("waiting");

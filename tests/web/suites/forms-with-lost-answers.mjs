@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { openLunch } from '../lib/diary.mjs';
 import { day, untilTrue } from '../lib/time.mjs';
-import { start } from '../lib/world.mjs';
+import { PASSWORD, start } from '../lib/world.mjs';
 
 const { browser, page, network, test, end, api, entries, addEntry, settled, fresh, button, dialogButton, openEntry } =
   await start({
@@ -287,6 +287,10 @@ await test('account: lost, then there once and with the new password', async () 
   await err(/neodpovídá/);
   network.clear();
   await page.locator('#account-password').fill('zkusebni-heslo-8');
+  await add();
+  // Another password of an account that is there: who wants it?
+  await err(/už vznikl/);
+  await page.getByLabel('Tvoje heslo', { exact: true }).fill(PASSWORD);
   await add();
   await page.getByText('Účet petra je založený.').waitFor();
   assert.equal((await api('GET', '/users')).length, 2);

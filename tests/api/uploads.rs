@@ -9,7 +9,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::{Instant, sleep, timeout};
 
-use crate::world::{User, World, jpeg};
+use crate::world::{PASSWORD, User, World, jpeg};
 
 /// The same proportions as in the app, only shorter.
 const UPLOAD: Duration = Duration::from_millis(3600);
@@ -185,7 +185,8 @@ async fn an_upload_does_not_outlive_its_session() {
         uploads.push(Upload::start_at(address, &eva, path, key).await);
     }
     sleep(STALL / 3).await;
-    let reset = json!({ "password": "jine zkusebni heslo" });
+    let proof = json!({ "password": PASSWORD });
+    let reset = json!({ "password": "jine zkusebni heslo", "proof": proof });
     let reset = admin.put("/api/users/2/password", reset).await;
     assert_eq!(reset.status, 204, "{}", reset.text);
     for mut upload in uploads {

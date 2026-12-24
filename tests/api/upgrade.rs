@@ -12,7 +12,7 @@ const RELEASE_1: &str = include_str!("release-0.1.0.sql");
 const RELEASE_2: &str = include_str!("release-0.2.0.sql");
 const SCHEMA_3: &str = include_str!("schema-3.sql");
 const SCHEMA_4: &str = include_str!("schema-4.sql");
-const PRESENT: u32 = 9;
+const PRESENT: u32 = 10;
 
 fn version(world: &World) -> u32 {
     let database = Connection::open(world.database()).expect("the database");
@@ -234,6 +234,9 @@ async fn a_database_of_schema_4_keeps_all_it_had() {
     // Fat that was hidden in its items stays there.
     assert_eq!(entry["added_fat"], Value::Null);
     assert!(entry["items"][0].get("added").is_none());
+    // Nobody had a second step of logging in before.
+    let step = eva.get("/api/second-step").await.ok();
+    assert_eq!(step, json!({ "state": "off" }));
     let sources: Vec<_> = (0..3).map(|n| &entry["items"][n]["source"]).collect();
     assert_eq!(sources, ["open_food_facts", "open_food_facts", "own_food"]);
     assert_eq!(entry["items"][1]["unit"], "ml");
@@ -306,11 +309,12 @@ async fn a_database_of_schema_4_keeps_all_it_had() {
 /// one of 0.5.0, which skips over 0.6.0.
 #[tokio::test]
 async fn every_database_ends_the_same() {
-    const LATER: [&str; 4] = [
+    const LATER: [&str; 5] = [
         include_str!("../../src/store/schema-5.sql"),
         include_str!("../../src/store/schema-6.sql"),
         include_str!("../../src/store/schema-7.sql"),
         include_str!("../../src/store/schema-8.sql"),
+        include_str!("../../src/store/schema-9.sql"),
     ];
     async fn ends_as(version_before: u32) -> Vec<(String, String, Option<String>)> {
         let world = World::over(
@@ -346,10 +350,10 @@ async fn every_database_ends_the_same() {
     }
 
     let new = ends_as(0).await;
-    for table in ["shortcut_key", "waist", "keeping"] {
+    for table in ["shortcut_key", "waist", "keeping", "second_step"] {
         assert!(new.iter().any(|(_, name, _)| name == table), "{table}");
     }
-    for before in [4, 5, 6, 7, 8] {
+    for before in [4, 5, 6, 7, 8, 9] {
         assert_eq!(ends_as(before).await, new, "from version {before}");
     }
 }

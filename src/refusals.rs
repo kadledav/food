@@ -1,5 +1,6 @@
 //! Failed logins in the log of the app, for whoever looks after the server;
-//! a wrong key of a shortcut is one too.
+//! a wrong key of a shortcut is one too, and so is a failed proof of who does
+//! what an open phone is not enough for.
 //!
 //! The line never says which name, password or key was tried, and a flood of
 //! guesses cannot fill the disk with it: `count` is how many there were since

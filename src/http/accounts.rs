@@ -5,10 +5,10 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{AppendHeaders, IntoResponse, Response};
 use axum::{Extension, Json};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{Answer, App, Body, Me, Shared, now, session_of};
-use crate::auth::{Login, SESSION_SECONDS};
+use crate::auth::{AccountChange, Login, Proof, SESSION_SECONDS};
 use crate::error::AppError;
 use crate::store::{Account, Role};
 
@@ -136,6 +136,8 @@ pub async fn set_up(State(app): Shared, Body(form): Body<Setup>) -> Result<Respo
 pub struct Name {
     name: String,
     password: String,
+    /// Of the second step, once the answer asked for it.
+    code: Option<String>,
 }
 
 pub async fn log_in(
@@ -146,7 +148,13 @@ pub async fn log_in(
     let device = cookie(&headers, DEVICE);
     let login = app
         .auth
-        .log_in(&form.name, &form.password, device, now())
+        .log_in(
+            &form.name,
+            &form.password,
+            form.code.as_deref(),
+            device,
+            now(),
+        )
         .await?;
     logged_in(&app, &login)
 }
@@ -193,37 +201,51 @@ pub struct NewAccount {
     name: String,
     password: String,
     role: Role,
+    /// Needed for an administrator.
+    proof: Option<Proof>,
 }
 
-pub async fn add(State(app): Shared, Body(new): Body<NewAccount>) -> Answer<Value> {
-    let account = app
+pub async fn add(
+    State(app): Shared,
+    Extension(me): Me,
+    Body(new): Body<NewAccount>,
+) -> Answer<Account> {
+    let NewAccount {
+        name,
+        password,
+        role,
+        proof,
+    } = new;
+    let added = app
         .auth
-        .add_account(&new.name, new.role, &new.password, now())
-        .await?;
-    Ok(Json(json!(account)))
+        .add_account(&me, &name, role, &password, proof.as_ref(), now());
+    Ok(Json(added.await?))
 }
 
 #[derive(Deserialize)]
-pub struct AccountChange {
-    revision: i64,
-    role: Role,
-    blocked: bool,
+pub struct Change {
+    #[serde(flatten)]
+    change: AccountChange,
+    /// Needed when it makes an administrator.
+    proof: Option<Proof>,
 }
 
 pub async fn change(
     State(app): Shared,
+    Extension(me): Me,
     Path(id): Path<i64>,
-    Body(change): Body<AccountChange>,
+    Body(Change { change, proof }): Body<Change>,
 ) -> Answer<Account> {
-    let account = app.store.lock()?.atomically(|store| {
-        store.change_account(id, change.revision, change.role, change.blocked)
-    })?;
-    Ok(Json(account))
+    let changed = app
+        .auth
+        .change_account(&me, id, change, proof.as_ref(), now());
+    Ok(Json(changed.await?))
 }
 
 #[derive(Deserialize)]
 pub struct NewPassword {
     password: String,
+    proof: Option<Proof>,
 }
 
 pub async fn reset_password(
@@ -232,6 +254,8 @@ pub async fn reset_password(
     Path(id): Path<i64>,
     Body(form): Body<NewPassword>,
 ) -> Result<StatusCode, AppError> {
-    app.auth.reset_password(&me, id, &form.password).await?;
+    app.auth
+        .reset_password(&me, id, &form.password, form.proof.as_ref(), now())
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }

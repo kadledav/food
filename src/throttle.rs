@@ -31,6 +31,10 @@ pub enum Source {
     Device(String),
     /// Somebody logged in who proves the password again.
     User(i64),
+    /// Somebody logged in who proves who they are, with a code of the second
+    /// step when that is on. Apart from `User`, where a right password alone
+    /// ends the pauses.
+    Proof(i64),
     /// Setup of the first account.
     Setup,
     /// Anybody with a wrong key for shortcuts. A right one is never counted, so
@@ -88,7 +92,7 @@ impl Throttle {
         // itself must not use it up.
         if !matches!(
             source,
-            Source::Device(_) | Source::User(_) | Source::ShortcutKey
+            Source::Device(_) | Source::User(_) | Source::Proof(_) | Source::ShortcutKey
         ) {
             self.spend(now)?;
         }
@@ -174,6 +178,16 @@ mod tests {
             throttle.attempt(&Source::Device("d".to_owned()), now),
             Ok(())
         );
+    }
+
+    /// What README.md says about guessing codes of the second step counts with it.
+    #[test]
+    fn a_day_of_guessing_has_one_attempt_a_minute() {
+        let mut throttle = Throttle::default();
+        let who = account("alena");
+        let day = START..START + 86_400;
+        let tried = day.filter(|now| throttle.attempt(&who, *now).is_ok());
+        assert_eq!(tried.count(), 1447);
     }
 
     #[test]

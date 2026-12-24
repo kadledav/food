@@ -14,6 +14,7 @@ mod personal;
 mod photos;
 mod queries;
 mod quick;
+mod second_step;
 mod shortcuts;
 mod troubles;
 mod upload;
@@ -242,6 +243,17 @@ pub fn router(
     let private = Router::new()
         .route("/logout", post(accounts::log_out))
         .route("/password", put(accounts::change_password))
+        .route(
+            "/second-step",
+            get(second_step::show).post(second_step::start),
+        )
+        .route("/second-step/confirm", post(second_step::confirm))
+        .route("/second-step/recovery", post(second_step::renew_recovery))
+        .route(
+            "/second-step/recovery/seen",
+            post(second_step::see_recovery),
+        )
+        .route("/second-step/off", post(second_step::turn_off))
         .route(
             "/profile",
             get(personal::profile).put(personal::set_profile),

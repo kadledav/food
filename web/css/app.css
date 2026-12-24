@@ -698,6 +698,24 @@ code { font-family: ui-monospace, monospace; font-size: .95em; overflow-wrap: an
   .guide :is(ol, .points) { padding-inline-start: 0; list-style-position: inside; }
 }
 
+/* ── the second step of logging in ────────────────────────────────────── */
+
+.second-step .panel { padding: min(1.1rem, 5vw); border-radius: 1.25rem; background: var(--panel); }
+/* Large text leaves a small phone no room for wide buttons. */
+.second-step .button, .second-step button { padding-inline: min(1.1rem, 4vw); }
+.second-step .button.primary { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.second-step details { border-top: 1px solid var(--line); }
+.second-step details:first-child { border-top: 0; }
+.second-step details > :not(summary) { margin-block: 0 .8rem; }
+.second-step h2:focus { outline: none; }
+/* One hold of a finger selects it whole. */
+.second-step .secret { display: block; padding: .7rem .8rem; border-radius: .8rem; background: var(--page); font-family: ui-monospace, monospace; font-size: .95em; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.second-step .recovery { margin: 0; font-size: min(1.05rem, 5vw); line-height: 1.7; white-space: pre-wrap; }
+/* All six are to be seen also on a small phone with large text. */
+.digits { font-family: ui-monospace, monospace; font-size: max(16px, min(1.5rem, 9vw)); letter-spacing: .25em; }
+.more-fields { display: grid; gap: 1rem; }
+.more-fields:empty { display: none; }
+
 /* ── a sheet ──────────────────────────────────────────────────────────── */
 
 /* More photos at once. */

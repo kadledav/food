@@ -89,20 +89,34 @@ async function call(method, path, body, { patience = PATIENCE_MS, cancel = null,
   if (response.ok) return data;
   if (data?.code === 'other_user') throw new OtherUser(data.message, response.status);
   const message = data?.message ?? WITHOUT_WORDS[response.status] ?? `Server požadavek odmítl (${response.status}).`;
-  throw new (ERRORS[response.status] ?? ApiError)(message, response.status, data?.code ?? null, data?.stored ?? data?.item ?? null);
+  throw new (ERRORS[response.status] ?? ApiError)(message, response.status, data?.code ?? null, data?.stored ?? data?.item ?? data?.now ?? null);
 }
 
 export const session = () => call('GET', '/session', undefined, { anybody: true });
 export const setUp = (code, name, password) => call('POST', '/setup', { code, name, password }, { anybody: true });
-export const logIn = (name, password) => call('POST', '/login', { name, password }, { anybody: true });
+/** Refused with the code "code_needed" when the account wants a `code` too, and with "wrong_code". */
+export const logIn = (name, password, code) => call('POST', '/login', { name, password, code }, { anybody: true });
 export const logOut = () => call('POST', '/logout');
 export const changePassword = (old, password) => call('PUT', '/password', { old, new: password });
 
+/** The second step of logging in: {state: "off" | "started" | "on", recovery_left, recovery_set, recovery_seen}. */
+export const secondStep = () => call('GET', '/second-step');
+/** The only answer with the `secret` for an authenticator app. */
+export const startSecondStep = (password) => call('POST', '/second-step', { password });
+/** The only answers with the codes of `recovery`, with the number of their `recovery_set`. */
+export const confirmSecondStep = (code) => call('POST', '/second-step/confirm', { code });
+export const renewRecoveryCodes = (proof) => call('POST', '/second-step/recovery', proof);
+/** The person has the codes of this set. */
+export const recoverySeen = (set) => call('POST', '/second-step/recovery/seen', { recovery_set: set });
+export const endSecondStep = (proof) => call('POST', '/second-step/off', proof);
+
 /** Accounts, for an administrator. */
 export const accounts = () => call('GET', '/users');
-export const addAccount = (name, password, role) => call('POST', '/users', { name, password, role });
+/** `proof` of who does it, {password, code}, is needed for an administrator. */
+export const addAccount = (name, password, role, proof) => call('POST', '/users', { name, password, role, proof });
+/** With a `proof` in the content when somebody becomes an administrator by it, or gets in again as one. */
 export const changeAccount = (id, content) => call('PUT', `/users/${id}`, content);
-export const resetPassword = (id, password) => call('PUT', `/users/${id}/password`, { password });
+export const resetPassword = (id, password, proof) => call('PUT', `/users/${id}/password`, { password, proof });
 
 /** Keys for shortcuts of an iPhone, as {id, name, created, used}. */
 export const shortcutKeys = () => call('GET', '/shortcut-keys');

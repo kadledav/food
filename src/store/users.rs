@@ -109,7 +109,7 @@ impl Store {
             .collect::<Result<_, _>>()?)
     }
 
-    fn account(&self, id: i64) -> Result<Account, AppError> {
+    pub fn account(&self, id: i64) -> Result<Account, AppError> {
         self.db
             .prepare_cached(&format!("SELECT {ACCOUNT} FROM user WHERE id = ?1"))?
             .query_row([id], read_account)
@@ -167,7 +167,8 @@ impl Store {
     }
 
     /// Sets a new password and logs the account out, except the session
-    /// `keep`. Keys for shortcuts end too. To be run atomically.
+    /// `keep`. Keys for shortcuts end too, and so does a second step that was only
+    /// begun, maybe by somebody else. To be run atomically.
     pub fn set_password(
         &self,
         id: i64,
@@ -181,6 +182,7 @@ impl Store {
         if changed == 0 {
             return Err(AppError::NotFound);
         }
+        self.end_started_second_step(id)?;
         self.log_out(id, keep)
     }
 

@@ -1,7 +1,11 @@
 //! Logging in: passwords, sessions, known devices and the first account.
 
+mod proof;
+mod second_step;
+
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use tokio::sync::Semaphore;
@@ -14,6 +18,9 @@ use crate::store::{
 };
 use crate::text::{fits, tidy};
 use crate::throttle::{Source, Throttle};
+
+pub use proof::Proof;
+pub use second_step::{RecoveryCodes, State as SecondStepState};
 
 /// A device stays logged in this long after it was last used, and is known
 /// for as long after a login.
@@ -29,6 +36,14 @@ pub struct Auth {
     refusals: Refusals,
     /// While there is no account; whoever reads the log may make the first.
     setup_code: Mutex<Option<String>>,
+}
+
+/// How an account is to be, over the state with `revision`.
+#[derive(Deserialize)]
+pub struct AccountChange {
+    revision: i64,
+    role: Role,
+    blocked: bool,
 }
 
 /// What a browser gets after logging in.
@@ -94,14 +109,16 @@ impl Auth {
             .lock()?
             .credentials(&name)?
             .ok_or(AppError::NotFound)?;
-        self.start_session(&credentials, now)
+        self.start_session(&credentials, None, now)
     }
 
+    /// `code` is of the second step, `None` when nobody was asked for one yet.
     /// `device` is the token of a device that was logged in before.
     pub async fn log_in(
         &self,
         name: &str,
         password: &str,
+        code: Option<&str>,
         device: Option<&str>,
         now: i64,
     ) -> Result<Login, AppError> {
@@ -125,11 +142,16 @@ impl Auth {
         let Some(credentials) = credentials.filter(|_| matches) else {
             return Err(wrong());
         };
-        lock(&self.throttle)?.succeeded(&source);
         if credentials.account.blocked {
+            lock(&self.throttle)?.succeeded(&source);
             return Err(AppError::invalid("Tenhle účet je zablokovaný."));
         }
-        self.start_session(&credentials, now)
+        let login = self
+            .start_session(&credentials, code, now)
+            .inspect_err(|error| self.note_wrong_code(error, now))?;
+        // Not sooner: a right password alone must not bring new guesses of codes.
+        lock(&self.throttle)?.succeeded(&source);
+        Ok(login)
     }
 
     fn source(&self, name: &str, device: Option<&str>, now: i64) -> Result<Source, AppError> {
@@ -141,13 +163,20 @@ impl Auth {
         Ok(Source::Account(name_key(name)))
     }
 
-    fn start_session(&self, credentials: &Credentials, now: i64) -> Result<Login, AppError> {
+    /// For who proved the password; the second step is checked here.
+    fn start_session(
+        &self,
+        credentials: &Credentials,
+        code: Option<&str>,
+        now: i64,
+    ) -> Result<Login, AppError> {
         let login = Login {
             session: random_hex::<32>()?,
             device: random_hex::<32>()?,
         };
         let expires = now + SESSION_SECONDS;
         self.store.lock()?.atomically(|store| {
+            second_step::pass(store, credentials.account.id, code, now)?;
             store.add_session(credentials, &digest(&login.session), expires)?;
             store.add_device(credentials.account.id, &digest(&login.device), expires)
         })?;
@@ -248,42 +277,89 @@ impl Auth {
 
     // ── for administrators ─────────────────────────────────────────────────
 
+    /// Another administrator needs a proof of who makes one.
     pub async fn add_account(
         &self,
+        admin: &Session,
         name: &str,
         role: Role,
         password: &str,
+        proof: Option<&Proof>,
         now: i64,
     ) -> Result<Account, AppError> {
         let name = checked_name("Jméno", name)?;
         let hash = self.new_hash(password, &name).await?;
-        self.store.lock()?.add_account(&name, role, &hash, now)
+        let add = |store: &Store| store.add_account(&name, role, &hash, now);
+        match (role, proof) {
+            (Role::User, _) => add(&*self.store.lock()?),
+            (Role::Admin, None) => Err(AppError::ProofNeeded),
+            (Role::Admin, Some(proof)) => self.proved(admin, proof, now, add).await,
+        }
     }
 
-    /// Sets a password of somebody else's account and logs it out. The own one
-    /// needs the old password, see `change_password`: whoever finds the page
-    /// open must not take the account over.
+    /// Changes the role and blocking. Whoever makes somebody an administrator,
+    /// or lets a blocked one in again, has to prove who they are.
+    pub async fn change_account(
+        &self,
+        admin: &Session,
+        id: i64,
+        change: AccountChange,
+        proof: Option<&Proof>,
+        now: i64,
+    ) -> Result<Account, AppError> {
+        let rules = |account: &Account| account.role == Role::Admin && !account.blocked;
+        let work = |store: &Store| {
+            let before = store.account(id)?;
+            let after = store.change_account(id, change.revision, change.role, change.blocked)?;
+            Ok((!rules(&before) && rules(&after), after))
+        };
+        if let Some(proof) = proof {
+            let (_, account) = self.proved(admin, proof, now, work).await?;
+            return Ok(account);
+        }
+        self.store.lock()?.atomically(|store| match work(store)? {
+            (true, _) => Err(AppError::ProofNeeded),
+            (false, account) => Ok(account),
+        })
+    }
+
+    /// Sets a password of somebody else's account, logs it out and turns its
+    /// second step off, as whoever lost everything has to get in again. The own
+    /// one needs the old password, see `change_password`: whoever finds the
+    /// page open must not take the account over.
     pub async fn reset_password(
         &self,
         admin: &Session,
         id: i64,
         password: &str,
+        proof: Option<&Proof>,
+        now: i64,
     ) -> Result<(), AppError> {
         if id == admin.account.id {
             return Err(AppError::invalid(
                 "Svoje heslo změň v Nastavení, je k tomu potřeba to současné.",
             ));
         }
-        let accounts = self.store.lock()?.accounts()?;
-        let account = accounts.iter().find(|account| account.id == id);
-        let name = &account.ok_or(AppError::NotFound)?.name;
-        let hash = self.new_hash(password, name).await?;
-        self.store.lock()?.set_password(id, &hash, None)
+        let proof = proof.ok_or(AppError::ProofNeeded)?;
+        let name = self.store.lock()?.account(id)?.name;
+        let hash = self.new_hash(password, &name).await?;
+        self.proved(admin, proof, now, |store| {
+            store.set_password(id, &hash, None)?;
+            store.remove_second_step(id)
+        })
+        .await
     }
 
     async fn new_hash(&self, password: &str, name: &str) -> Result<String, AppError> {
         password::check_new(password, name)?;
         self.hasher.hash(password).await
+    }
+
+    /// A wrong code is a failed login too; one that is only missing is not.
+    fn note_wrong_code(&self, error: &AppError, now: i64) {
+        if matches!(error, AppError::WrongCode { .. }) {
+            self.refusals.note(now);
+        }
     }
 
     fn attempt(&self, source: &Source, now: i64) -> Result<(), AppError> {
