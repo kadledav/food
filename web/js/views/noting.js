@@ -3,7 +3,7 @@
 
 import { confirmed, h, notice, sheet } from '../dom.js';
 import { form } from '../form.js';
-import { bringBack, discard, noteMeal, onItsWay, queue, send, takeBack, unsent } from '../queue.js';
+import { bringBack, discard, MEAL_JOBS, noteMeal, queue, send, takeBack, unsent } from '../queue.js';
 import { forgetCaptured, noteThrown } from '../written.js';
 
 /** It may become a correction, and those are not longer. */
@@ -45,7 +45,7 @@ export async function askNote({ key = null, id = null, note: known = '' }) {
 
 /** Takes back the meal of a job. One that has never left the phone can still be brought back. */
 export async function undoJob(key, { title, date }) {
-  const job = onItsWay('meal').find((one) => one.key === key);
+  const job = unsent(...MEAL_JOBS).find((one) => one.key === key);
   if (!job) return;
   forgetCaptured();
   // The change of the queue shows it.

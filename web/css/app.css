@@ -245,7 +245,7 @@ form > button { justify-self: stretch; }
 .meals h2 small { font-family: system-ui, sans-serif; font-weight: 500; color: var(--muted); }
 .meals h2 small.over { color: var(--avoid); font-weight: 700; }
 .meal { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .65rem; align-items: start; padding: .75rem 0; text-decoration: none; }
-li + li > .meal, .meal + .meal { border-top: 1px solid var(--line); }
+li + li > .meal, li + li.meal, .meal + .meal { border-top: 1px solid var(--line); }
 .thumbnail { display: grid; place-items: center; width: min(4.25rem, 19vw); height: min(4.25rem, 19vw); border-radius: .9rem; object-fit: cover; background: var(--line); color: var(--muted); }
 .meal-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: .2rem; justify-items: start; }
 .meal-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
@@ -257,6 +257,7 @@ li + li > .meal, .meal + .meal { border-top: 1px solid var(--line); }
 .verdict.short > span, .dish-text { min-width: 0; }
 .meal-best { font-size: .9rem; }
 .counting .meal-title { text-decoration: none; }
+.deleted { align-items: center; color: var(--muted); }
 .meal-actions { display: flex; flex-wrap: wrap; gap: 0 1.1rem; }
 .meal-actions > .link { padding-inline: 0; }
 li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }

@@ -895,3 +895,24 @@ async fn a_harmless_food_is_judged_by_itself_in_a_meal_over_the_limit() {
     let day = admin.get("/api/days/2026-03-01").await.ok();
     assert_eq!(day["meals"][0]["verdict"]["level"], "avoid");
 }
+
+#[tokio::test]
+async fn a_deletion_that_waited_spares_what_was_changed_since() {
+    let (_world, admin) = World::new().await;
+    let new = |key: &str| json!({ "key": key, "items": [item("chléb", 60.0, 150.0, 1.0)] });
+    let entry = admin.post("/api/entries", new("changed-01")).await.ok();
+    let path = format!("/api/entries/{}", entry["id"]);
+    admin.post(&format!("{path}/trouble"), json!({})).await.ok();
+    let change = json!({ "revision": 1, "date": entry["date"], "time": entry["time"],
+        "title": "Chléb", "flags": [], "items": [item("chléb", 90.0, 225.0, 2.0)] });
+    admin.put(&path, change).await.ok();
+    let late = admin.delete(&format!("{path}?revision=1")).await;
+    assert_eq!(late.status, 409);
+    assert_eq!(late.json()["code"], "entry_changed");
+    let kept = admin.get(&path).await.ok();
+    assert_eq!(kept["title"], "Chléb");
+    assert_eq!(kept["trouble"]["entry_id"], entry["id"]);
+    let path = format!("{path}?revision={}", kept["revision"]);
+    assert_eq!(admin.delete(&path).await.status, 204);
+    assert_eq!(admin.delete(&path).await.status, 404);
+}

@@ -258,7 +258,7 @@ arrive and no id is known.
 | `POST /entries` | `{key, date?, time?, meal?, title?, portion?, flags?, items, unknown?}` | `Entry` |
 | `GET /entries/{id}` | | `Entry` |
 | `PUT /entries/{id}` | `{revision, date, time, meal?, title, portion?, flags, items, unknown?}` | `Entry` |
-| `DELETE /entries/{id}` | | `204`, with its photo |
+| `DELETE /entries/{id}?revision=` | | `204`, with its photo; with the optional `revision` only the entry that was shown: `409` with `code: "entry_changed"` when it is another one meanwhile |
 | `POST /entries/{id}/copy` | `{key, date?, time?, meal?}` | the new `Entry` |
 | `POST /entries/{id}/copies` | `{key, dates, time?, meal?}` | the new `[Entry]` in the order of dates |
 | `POST /entries/{id}/note` | `{note}` | `Entry`, see [A note for an analysis that waits](#a-note-for-an-analysis-that-waits) |

@@ -23,7 +23,8 @@
 // `code` names a refusal (`gone`: what it needs was deleted, so another try is
 // of no use), `instead` what the server has then, `tried` that the server may
 // already have it, `slow` that it is being sent for too long, `kept` that the
-// phone has stored it, `first` the note of a meal as it left the phone, `turn` grows each time it is kept. The pictures are ArrayBuffers, which every Safari can
+// phone has stored it, `first` the note of a meal as it left the phone, `turn` grows each time it is kept,
+// `until` that a deletion starts only then and can be undone till that time. The pictures are ArrayBuffers, which every Safari can
 // store. A draft of the kind `hand` {content} is never sent: its screen makes
 // the entry with its key.
 
@@ -43,6 +44,8 @@ const LONGEST_PAUSE_MS = 30_000;
 const SLOW_MS = 10_000;
 /** What was being sent when the signal came back belongs to the old one. */
 const FRESH_MS = 3000;
+/** For so long after a meal was deleted it is only hidden, so that it can come back whole. */
+const HOLD_MS = 7000;
 
 /** The server does not take an older time of asking, then it is the time of sending. */
 const OLDEST_ASKED_MS = 6.9 * 86_400_000;
@@ -64,7 +67,7 @@ const DELIVERIES = {
   note: addNote,
   weight: weigh,
   food: keepFood,
-  takeback: ({ key, what, entry }, sending) => (entry ? removeEntry(entry.id, sending) : what.trouble ? removeTrouble(what.trouble, sending) : removeMade(key, sending))
+  takeback: ({ key, what, entry }, sending) => (entry ? removeEntry(entry, sending) : what.trouble ? removeTrouble(what.trouble, sending) : removeMade(key, sending))
     .catch((problem) => { if (problem.status !== 404) throw problem; }),
 };
 /** The kinds that will be entries of the diary. */
@@ -83,11 +86,17 @@ const LANES = [['food', 'takeback', 'dish', 'again', 'trouble', 'mark', 'correct
 /** The values of this product wait to get to the server. */
 const isComing = (barcode) => onItsWay('food').some((food) => food.barcode === barcode);
 /** What is about a product goes only after its values, so that the server knows it already. */
-const isBehind = ({ kind, barcode, source }) => isComing(kind === 'scan' ? barcode : source?.item?.code);
+const isBehindFood = ({ kind, barcode, source }) => isComing(kind === 'scan' ? barcode : source?.item?.code);
+
+/** Can this deletion still be undone? It has not started yet then. */
+export const isHeld = ({ until = 0 }) => until > Date.now();
+/** The deletion of the entry that `job` changes, which makes the change needless. */
+const isLeavingWith = ({ kind, entry }) => kind !== 'takeback' && entry && unsent('takeback').some((job) => job.entry?.id === entry.id);
+const isBehind = (job) => isHeld(job) || isLeavingWith(job) || isBehindFood(job);
 
 /**
  * Tells `change`, `handed` (detail: {job}, a new one), `sent` (detail: {job, result}), `gone` (detail: {job}, what
- * was taken back) and `logout`.
+ * was taken back), `spared` (detail: {job}, an entry that was changed before it was deleted) and `logout`.
  */
 export const queue = new EventTarget();
 const tell = (type, detail) => queue.dispatchEvent(new CustomEvent(type, { detail }));
@@ -97,7 +106,11 @@ const jobs = new Map();
 const running = new Map();
 const loaded = storedJobs().then(withLeft).then(
   // Older versions of the app did not write down whether it was tried.
-  (stored) => { for (const job of stored) jobs.set(job.key, { kind: 'meal', tried: true, ...job, kept: true, slow: false }); },
+  (stored) => {
+    for (const job of stored) jobs.set(job.key, { kind: 'meal', tried: true, ...job, kept: true, slow: false });
+    // The page was closed in between, so the way back is offered once more.
+    for (const job of jobs.values()) if (job.until && !job.tried) job.until = Date.now() + HOLD_MS;
+  },
   () => {},
 );
 
@@ -270,6 +283,28 @@ export async function takeBack(entry, what) {
 }
 
 /**
+ * Deletes an entry of the diary, though not at once: until then `keepEntry`
+ * takes the deletion back and nothing has happened. With a `revision` in
+ * `entry` it spares what was changed meanwhile. Resolves to false when the
+ * phone could not store it.
+ */
+export async function deleteEntry(entry, what) {
+  const { safe } = await send({ kind: 'takeback', what, entry, until: Date.now() + HOLD_MS });
+  return safe;
+}
+
+/** Resolves to false when it is too late. */
+export async function keepEntry(key) {
+  const job = jobs.get(key);
+  if (!job || job.tried) return false;
+  await drop(key);
+  tell('change');
+  // What waited behind the deletion.
+  sendNow();
+  return true;
+}
+
+/**
  * One that was refused may pass now, for example after a repair of the server,
  * or with `changes` in what it needs. One that is being sent starts again.
  */
@@ -358,17 +393,20 @@ async function pass(lane, asked = false) {
       tried.add(next);
       if (outcome === 'done') continue;
       // What stopped this one holds the others too.
-      for (const job of waiting()) job.problem = next.problem;
+      for (const job of waiting()) if (!isHeld(job)) job.problem = next.problem;
       tell('change');
       break;
     }
   } finally {
     lane.busy = false;
   }
-  if (!paused && waiting().length > 0) {
+  if (paused) return;
+  const [held, due] = [true, false].map((which) => waiting().filter((job) => isHeld(job) === which));
+  if (due.length > 0) {
     lane.timer = setTimeout(pass, Math.min(FIRST_PAUSE_MS * 2 ** lane.failures, LONGEST_PAUSE_MS), lane);
     lane.failures += 1;
   }
+  for (const { until } of held) setTimeout(sendNow, until - Date.now() + 1, { kind: 'takeback' });
 }
 
 /** The entry `id` is of a job that is done, so none of the others has made it. */
@@ -441,7 +479,10 @@ async function deliver(job) {
       await drop(job.key);
       if (job.note !== note) await sendLateNote(job, result);
     }
-    if (job.kind === 'takeback') tell('gone', { job });
+    if (job.kind === 'takeback') {
+      if (job.entry) await Promise.all(unsent('mark', 'correct', 'note').filter(({ entry }) => entry.id === job.entry.id).map(({ key }) => drop(key)));
+      tell('gone', { job });
+    }
     else {
       if (MEAL_JOBS.includes(job.kind)) await disown(result.id);
       tell('sent', { job, result });
@@ -459,6 +500,12 @@ async function deliver(job) {
     if (stopped && problem.unreachable) {
       settle('waiting', job.problem);
       return 'stopped';
+    }
+    if (problem.code === 'entry_changed') {
+      await drop(job.key);
+      tell('spared', { job });
+      tell('change');
+      return 'done';
     }
     if (problem instanceof Conflict && problem.code === null) {
       // It did arrive once, and was deleted since.
