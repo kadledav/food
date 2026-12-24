@@ -2,7 +2,7 @@
 
 import { photoAddress } from './api.js';
 import { h, icon, sheet } from './dom.js';
-import { brief, grams, gramsLeft, kcal, number, plural, range, tied } from './format.js';
+import { brief, grams, gramsLeft, kcal, measure, number, plural, range, tied } from './format.js';
 import { portionChoices } from './portion.js';
 
 /** A round step that cuts the limit into three to six parts. */
@@ -98,6 +98,11 @@ export async function askPortion(question, { about = [], fits = null } = {}) {
   return chosen;
 }
 
+/** Where the values of an item come from, when they are no estimate. */
+const SOURCES = { open_food_facts: 'Open\u00a0Food\u00a0Facts', own_food: 'vlastní potravina' };
+/** Is everything in it known from packages? */
+export const isMeasured = ({ items }) => items.length > 0 && items.every(({ source }) => source in SOURCES);
+
 /**
  * What a meal consists of and its values; `change` leads to where they are
  * changed, `under(position)` may add something to an item.
@@ -107,7 +112,7 @@ export function contents({ items, totals }, limits, hint, change = null, under =
   return h('section', {},
     h('div', { class: 'heading' }, h('h2', {}, 'Z čeho se to skládá'), change && h('a', { class: 'button link', href: change }, 'Upravit')),
     h('ul', { class: 'items' }, items.map((item, position) => h('li', {},
-      h('span', {}, h('strong', {}, item.name), h('small', {}, `${grams(item.grams)}, ${kcal(item.kcal)}`)),
+      h('span', {}, h('strong', {}, item.name), h('small', {}, [measure(item), kcal(item.kcal), SOURCES[item.source]].filter(Boolean).join(', '))),
       h('span', { class: 'items-fat' }, fatRange(item, limits), h('small', {}, 'tuku')),
       under(position)))),
     h('dl', { class: 'values' },

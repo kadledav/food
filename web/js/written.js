@@ -23,9 +23,13 @@ export function lastWritten() {
 }
 export const forgetWritten = () => { last = null; };
 
-/** `source` and `totals` are as in `repertoire`. Resolves to false when the phone could not store it. */
-export async function writeAgain({ source, title, totals, moment }) {
-  const { key, safe } = await queued.send({ kind: 'again', source, title, totals, factor: null, moment });
+/**
+ * `source` and `totals` are as in `repertoire`, `flags` what the person said
+ * about it now, `job` what it was in the queue before. Resolves to false when
+ * the phone could not store it.
+ */
+export async function writeAgain({ source, title, totals, flags, moment }, job = null) {
+  const { key, safe } = await queued.send({ kind: 'again', source, title, totals, factor: null, food: null, flags, moment }, job);
   last = { key, title, date: moment.date, isMeal: true, factor: null, entry: null };
   return safe;
 }

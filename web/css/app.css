@@ -449,6 +449,26 @@ h2 + .unsent-weight { padding-top: 0; border-top: 0; }
 .offer { display: grid; justify-content: start; justify-items: start; gap: .1rem; width: 100%; min-height: 3.2rem; padding: .4rem 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; text-align: start; overflow-wrap: anywhere; }
 .offer small { color: var(--muted); font-weight: 400; }
 
+/* ── a scanned product ────────────────────────────────────────────────── */
+
+.product .thumbnail { width: min(3.6rem, 17vw); height: min(3.6rem, 17vw); }
+.amounts > button { flex: 1 1 6.2rem; flex-direction: column; gap: .05rem; padding: .4rem .5rem; border-radius: 1.2rem; }
+.amounts small { font-weight: 400; }
+.amounts > [aria-pressed="true"] { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.own-amount { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1rem; }
+.own-amount > label { font-weight: 600; }
+.product .fitting { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .6rem; }
+.doubts { display: grid; justify-items: start; gap: .5rem; padding: .9rem 1rem; border: 1.5px solid var(--careful); border-radius: 1.25rem; background: var(--panel); }
+.credit a { overflow-wrap: anywhere; }
+/* Writing it and going back to the photo are as easy to hit as each other. */
+.product-bar > .other, .product-bar > .primary { flex: 1 1 7rem; max-width: 24rem; min-height: 3.2rem; font-family: var(--round); font-size: 1.05rem; padding-inline: .6rem; }
+.product-bar > .other { border: 2px solid var(--action); }
+.product-bar > .button:not(.primary) { flex: 0 1 auto; }
+.button.primary { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.scanner { position: relative; flex: 0 1 auto; min-height: 9rem; overflow: hidden; border-radius: 1.25rem; background: #000; }
+.scanner video { display: block; width: 100%; height: min(42dvh, 22rem); object-fit: cover; }
+.scanner i { position: absolute; inset: 50% 8% auto; height: 2px; background: var(--on-action); opacity: .8; }
+
 /* ── the overview ─────────────────────────────────────────────────────── */
 
 .plain-page-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; }

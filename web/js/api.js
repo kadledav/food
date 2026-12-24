@@ -84,7 +84,7 @@ async function call(method, path, body, { patience = PATIENCE_MS, cancel = null,
   if (response.ok) return data;
   if (data?.code === 'other_user') throw new OtherUser(data.message, response.status);
   const message = data?.message ?? `Server požadavek odmítl (${response.status}).`;
-  throw new (ERRORS[response.status] ?? ApiError)(message, response.status, data?.code ?? null, data?.stored ?? null);
+  throw new (ERRORS[response.status] ?? ApiError)(message, response.status, data?.code ?? null, data?.stored ?? data?.item ?? null);
 }
 
 export const session = () => call('GET', '/session', undefined, { anybody: true });
@@ -171,6 +171,17 @@ export const removeQuestion = (id) => call('DELETE', `/queries/${id}`);
 export const askAgain = (id, request) => call('POST', `/queries/${id}/analyse`, request);
 /** Writes a dish into the diary; a `key` makes a repetition safe. */
 export const eatDish = (id, position, request, cancel) => call('POST', `/queries/${id}/dishes/${position}/eat`, request, { cancel });
+
+/**
+ * What a barcode stands for and whether it suits. `about` may have the moment
+ * {date, time, meal} and what to judge: `amount`, and `flags` as a list.
+ */
+export function product(code, { flags, ...about } = {}, cancel) {
+  const asked = Object.entries(about).filter(([, value]) => value !== undefined && value !== '');
+  // Empty is an answer: none of them.
+  if (flags) asked.push(['flags', flags.join(',')]);
+  return call('GET', `/barcodes/${code}${asked.length > 0 ? `?${new URLSearchParams(asked)}` : ''}`, undefined, { cancel });
+}
 
 /** What is eaten again and again. */
 export const recent = () => call('GET', '/recent');

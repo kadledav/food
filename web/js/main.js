@@ -21,6 +21,7 @@ import { food, foods } from './views/foods.js';
 import { goal } from './views/goal.js';
 import { history as pastQuestions } from './views/history.js';
 import { overview } from './views/overview.js';
+import { packageForm, product } from './views/product.js';
 import { question } from './views/question.js';
 import { doctorReport } from './views/report.js';
 import { settings } from './views/settings.js';
@@ -40,6 +41,8 @@ const ROUTES = [
   [/^potraviny$/, () => foods()],
   [/^potraviny\/(nova|\d+)$/, ([id], context) => food({ id: id === 'nova' ? null : Number(id), ...context })],
   [/^dotaz\/([\w-]+)$/, ([name], context) => question({ name, ...context })],
+  [/^kod\/([\w-]+)$/, ([key], context) => product({ key, ...context })],
+  [/^kod\/([\w-]+)\/obal$/, ([key], context) => packageForm({ key, ...context })],
   [/^dotazy$/, (_, context) => pastQuestions(context)],
   [/^prehled(\/vaha)?$/, (_, context) => overview(context)],
   [/^pro-lekare$/, (_, context) => doctorReport(context)],
@@ -149,7 +152,7 @@ function route() {
   const where = address();
   // Only lists are long; an entry and an answer always start at the top, and so
   // does the overview when it is opened for a weight to decide about.
-  if (/^(zaznam|dotaz|novy|moje|potraviny|prehled)\//.test(where)) scrolled.delete(where);
+  if (/^(zaznam|dotaz|kod|novy|moje|potraviny|prehled)\//.test(where)) scrolled.delete(where);
   const [pattern, view] = ROUTES.find(([one]) => one.test(where));
   return show((signal) => view(where.match(pattern).slice(1), { session: () => session, signal, guard: (ask) => { mayLeave = ask; }, restart: route }), where);
 }

@@ -22,6 +22,10 @@ const tiny = (value) => value > 0 && value < 1;
 
 /** "9 g". `limit` is the one that the value is compared with nearby. */
 export const grams = (value, limit) => (tiny(value) ? `do${NBSP}1${NBSP}g` : `${whole.format(rounded(value, limit))}${NBSP}g`);
+/** How much of a food or a drink it is: `grams` of a drink may be millilitres. */
+export const measure = ({ grams: value, unit }) => (unit === 'ml' ? `${whole.format(value)}${NBSP}ml` : grams(value));
+/** "ve 100 g" */
+export const inHundred = (unit) => `ve${NBSP}100${NBSP}${unit === 'ml' ? 'ml' : 'g'}`;
 /** "41 z 50 g" */
 export const gramsOf = (value, limit) => `${tiny(value) ? `méně než${NBSP}1` : whole.format(rounded(value, limit))} z${NBSP}${number(limit)}${NBSP}g`;
 /** What is left: a half goes down, as the eaten half next to it goes up. */
@@ -65,11 +69,12 @@ export function plural(count, one, few, many) {
 export const listed = (words) => words.join(', ').replace(/, ([^,]*)$/, ' a $1');
 
 /** "2 jídla a 1 dotaz", empty when there is nothing. */
-export const unsentWords = ({ meals, questions, weights, others }) => listed([
+export const unsentWords = ({ meals, questions, scans, weights, others }) => listed([
   meals > 0 && plural(meals, 'jídlo', 'jídla', 'jídel'),
   questions > 0 && plural(questions, 'dotaz', 'dotazy', 'dotazů'),
+  scans > 0 && plural(scans, 'načtený kód', 'načtené kódy', 'načtených kódů'),
   weights > 0 && plural(weights, 'vážení', 'vážení', 'vážení'),
-  others > 0 && (meals + questions + weights > 0 ? plural(others, 'jiný zápis', 'jiné zápisy', 'jiných zápisů') : plural(others, 'zápis', 'zápisy', 'zápisů')),
+  others > 0 && (meals + questions + scans + weights > 0 ? plural(others, 'jiný zápis', 'jiné zápisy', 'jiných zápisů') : plural(others, 'zápis', 'zápisy', 'zápisů')),
 ].filter(Boolean));
 
 /** What a person typed: "27,5" as well as "27.5". NaN when it is no number. */

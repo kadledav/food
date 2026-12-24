@@ -4,6 +4,7 @@ import { dayAddress } from '../address.js';
 import { ApiError } from '../api.js';
 import * as diary from '../diary.js';
 import { energyLine, watched } from '../energy.js';
+import { scanName, scans } from '../scans.js';
 import { announce, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
 import { brief, addDays, clock, dayName, dayOfMonth, grams, gramsOf, kcal, kilograms, longDay, mealName, momentOf, now, plural, shortDay, shortWeekday } from '../format.js';
@@ -47,6 +48,8 @@ export function day({ date, session, signal }) {
 
   /** Questions without an answer and with one that was not looked at yet. */
   const asked = () => (date === today ? [...unsent('question'), ...questions.unseen()] : []);
+  /** Barcodes that were read and are not written yet; like the questions they stand on today. */
+  const scanned = () => (date === today ? scans() : []);
   const queuedRows = keeper((meal) => meal.key, (meal) => queuedRow(meal, today));
   const entryRows = keeper(({ entry }) => entry.id, entryRow);
 
@@ -63,7 +66,7 @@ export function day({ date, session, signal }) {
     const entries = [...present?.entries ?? []].reverse().map((entry) => ({
       entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, correction: correctionOnWay(entry),
     }));
-    const shape = JSON.stringify([shown, entries.map(({ upset, correction }) => [upset, correction]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes }) => [key, state, why, slow, id, analysis, dishes])]);
+    const shape = JSON.stringify([shown, entries.map(({ upset, correction }) => [upset, correction]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes }) => [key, state, why, slow, id, analysis, dishes]), scanned().map(({ key, state, problem: why, slow, answer }) => [key, state, why, slow, answer])]);
     if (shape === drawn) return;
     drawn = shape;
     fill(top,
@@ -80,8 +83,10 @@ export function day({ date, session, signal }) {
       problem: why ?? (state === 'waiting' && waiting.some((one) => one.kind === kind && one.state === 'sending') ? 'Čeká, až se odešle předchozí.' : null),
     })).reverse());
     const open = asked().map(askedRow);
+    const undecided = scanned().map(scannedRow).reverse();
     fill(list,
       open.length > 0 && h('section', {}, h('h2', {}, 'Můžu tohle?'), h('ul', {}, open)),
+      undecided.length > 0 && h('section', {}, h('h2', {}, 'Načtené kódy'), h('ul', {}, undecided)),
       rows.length > 0 && h('section', {}, h('h2', {}, 'Čeká na odeslání'), h('ul', {}, rows)),
       present && groups(present, entryRows(entries)),
       present && troublesOf(present).length > 0 && h('section', {}, h('h2', {}, TROUBLE), h('ul', {}, troublesOf(present).map((trouble) => troubleRow(trouble, changed)))),
@@ -327,7 +332,8 @@ function queuedRow({ key, kind, state, slow, tried, name, problem, code, moment 
       h('strong', { class: 'meal-title' }, brief(name) || 'Jídlo z fotky'),
       state === 'refused' ? status('avoid', problem) : status('sending', back ? 'Smaže se, až bude signál' : present),
       (state !== 'sending' || slow) && h('span', { class: 'actions' },
-        (state === 'refused' || problem || slow) && code !== 'gone' && h('button', { type: 'button', onclick: () => tryAgain(key) }, back ? 'Zkusit teď' : state === 'waiting' ? 'Odeslat teď' : 'Zkusit znovu'),
+        (state === 'refused' || problem || slow) && !['gone', 'other_product'].includes(code) && h('button', { type: 'button', onclick: () => tryAgain(key) }, back ? 'Zkusit teď' : state === 'waiting' ? 'Odeslat teď' : 'Zkusit znovu'),
+        code === 'other_product' && h('a', { class: 'button', href: `#/kod/${key}` }, 'Ukázat výrobek'),
         // The day may be what the server does not like.
         state === 'refused' && kind === 'meal' && h('button', { type: 'button', class: 'link', onclick: () => changeWhen(moment, (next) => tryAgain(key, { moment: next })) }, 'Změnit čas'),
         !back && h('button', { type: 'button', class: 'link', onclick: remove }, 'Smazat'))),
@@ -358,6 +364,21 @@ function askedRow({ id, key, state, problem, slow, note, small, analysis, dishes
       sent && analysis.state === 'failed' && status('missing', 'Nepovedlo se'),
       sent && analysis.state === 'done' && dishes.length > 0 && answerLine({ dishes })),
     h('span', { class: 'meal-side' }, h('time', {}, clock(time)))));
+}
+
+/** A barcode that waits for a signal, or for the person to say how much of it. */
+function scannedRow(job) {
+  const { key, state, problem, slow, answer, created } = job;
+  const line = answer?.verdict && shortAdvice({ verdict: answer.verdict, flags: answer.product.flags });
+  return h('li', {}, h('a', { class: 'meal', href: `#/kod/${key}`, 'data-focus': `scan-${key}` },
+    unsentThumbnail(job),
+    h('span', { class: 'meal-text' },
+      h('strong', { class: 'meal-title' }, scanName(job)),
+      state === 'refused' ? status('avoid', problem)
+        : state !== 'answered' ? status('sending', problem ? 'Čeká na signál, zjistí se samo' : slow ? 'Hledá se dlouho' : 'Hledá se')
+          : line || status('missing', answer.message ?? 'Vyber, kolik'),
+      state === 'answered' && line && h('span', { class: 'meal-question' }, 'Ještě nezapsané')),
+    h('span', { class: 'meal-side' }, h('time', {}, clock(momentOf(created).time)))));
 }
 
 /** The way to the days that the strip does not have. */

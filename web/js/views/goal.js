@@ -45,16 +45,6 @@ export function goalWords({ profile, target }) {
   return `${goal}${pace}${target ? `, ${kcal(target.kcal)} na den` : ''}`;
 }
 
-/** One of a few, as buttons of a radio group. */
-function choice(name, title, options, value, onchange = () => {}) {
-  const inputs = options.map(([key]) => h('input', { type: 'radio', name, value: key, checked: key === value, class: 'visually-hidden', onchange }));
-  return {
-    element: h('fieldset', { class: 'one-of' }, h('legend', {}, title),
-      h('div', { class: 'choices' }, options.map(([, label], index) => h('label', {}, inputs[index], h('span', {}, label))))),
-    read: () => inputs.find((input) => input.checked)?.value ?? null,
-  };
-}
-
 const select = (id, options, value) => {
   const element = h('select', { id }, h('option', { value: '' }, 'Vyber'), options.map(([key, label]) => h('option', { value: key }, label)));
   element.value = value ?? '';

@@ -4,7 +4,7 @@
 import { ApiError } from './api.js';
 import { fill, h, icon, sheet } from './dom.js';
 import { amount, field, numberOf } from './form.js';
-import { grams, kcal, range, typed } from './format.js';
+import { kcal, measure, range, typed } from './format.js';
 import { matches } from './repertoire.js';
 
 const VALUES = [
@@ -57,6 +57,9 @@ function itemRow(item, { changed, remove, open }) {
   let base = { grams: item.grams, values: valuesOf(item) };
   /** Of an own food: the server counts its values itself until they are rewritten. */
   let food = item.food_id ?? null;
+  /** Goes back as it came: the server knows whether the values are still those of the package. */
+  const origin = Object.fromEntries(['unit', 'source', 'code'].filter((name) => item[name] != null).map((name) => [name, item[name]]));
+  const inMillilitres = item.unit === 'ml';
 
   const totals = () => {
     const share = numberOf(weight.value) / base.grams;
@@ -94,10 +97,10 @@ function itemRow(item, { changed, remove, open }) {
     h('div', { class: 'item-line' }, name,
       h('button', { type: 'button', class: 'icon-only', 'aria-label': `Odebrat ${item.name || 'položku'}`, onclick: remove }, icon('remove'))),
     h('div', { class: 'item-line' },
-      h('span', { class: 'item-grams' }, weight, h('span', { 'aria-hidden': 'true' }, 'g')),
+      h('span', { class: 'item-grams' }, weight, h('span', { 'aria-hidden': 'true' }, inMillilitres ? 'ml' : 'g')),
       h('span', { class: 'item-said' }, said, toggle)),
     detail);
-  weight.setAttribute('aria-label', 'Gramy');
+  weight.setAttribute('aria-label', inMillilitres ? 'Mililitry' : 'Gramy');
   // Not before the row is in the list, which `changed` sums up.
   queueMicrotask(draw);
   return {
@@ -105,7 +108,7 @@ function itemRow(item, { changed, remove, open }) {
     totals,
     name: () => name.value.trim(),
     /** As it is written, to go on with later. */
-    state: () => ({ name: name.value, ...base.values, grams: base.grams, weight: weight.value, food_id: food }),
+    state: () => ({ name: name.value, ...base.values, grams: base.grams, weight: weight.value, food_id: food, ...origin }),
     focus: () => (item.name ? weight : name).focus(),
     /** As the server takes it; throws an ApiError when something is missing. */
     read: () => {
@@ -117,15 +120,15 @@ function itemRow(item, { changed, remove, open }) {
       const size = numberOf(weight.value);
       if (!(size > 0)) {
         weight.focus();
-        throw new ApiError(`${title}: gramy zadej jako číslo větší než nula.`, 422);
+        throw new ApiError(`${title}: ${inMillilitres ? 'mililitry' : 'gramy'} zadej jako číslo větší než nula.`, 422);
       }
       if (food !== null && title === item.name) return { food_id: food, grams: size };
       const exact = totals();
-      if (Object.values(exact).every((value) => value >= 0)) return { name: title, grams: size, ...exact };
+      if (Object.values(exact).every((value) => value >= 0)) return { name: title, grams: size, ...exact, ...origin };
       // Something is not filled in, or makes no sense.
       if (detail.hidden) toggle.click();
       const written = values.read(title);
-      return { name: title, grams: size, ...written, fat_high: Math.max(exact.fat_high || 0, written.fat) };
+      return { name: title, grams: size, ...written, fat_high: Math.max(exact.fat_high || 0, written.fat), ...origin };
     },
   };
 }
@@ -174,7 +177,7 @@ export function itemsField(items, { offers, added }) {
         const text = search.value.trim();
         fill(found,
           offers().filter(({ name }) => matches(name, text)).slice(0, 30).map((item) => h('li', {}, h('button', { type: 'button', class: 'offer', onclick: () => pick(item) },
-            h('strong', {}, item.name), h('small', {}, item.about ?? `${grams(item.grams)}, ${kcal(item.kcal)}, ${range(item.fat, item.fat_high)} tuku`)))));
+            h('strong', {}, item.name), h('small', {}, item.about ?? `${measure(item)}, ${kcal(item.kcal)}, ${range(item.fat, item.fat_high)} tuku`)))));
       };
       search.addEventListener('input', show);
       show();

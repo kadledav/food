@@ -24,6 +24,16 @@ export function amount(id, value, attrs = {}) {
 /** What is written in it, NaN when it is no number. */
 export const numberOf = parsed;
 
+/** One of a few `options` [[value, label]], as buttons of a radio group. Returns {element, read}. */
+export function choice(name, title, options, value, onchange = () => {}) {
+  const inputs = options.map(([key]) => h('input', { type: 'radio', name, value: key, checked: key === value, class: 'visually-hidden', onchange }));
+  return {
+    element: h('fieldset', { class: 'one-of' }, h('legend', {}, title),
+      h('div', { class: 'choices' }, options.map(([, label], index) => h('label', {}, inputs[index], h('span', {}, label))))),
+    read: () => inputs.find((input) => input.checked)?.value ?? null,
+  };
+}
+
 /**
  * A form with one button; a refusal is shown above it, or at the input that
  * `culprit(problem)` returns. `quiet` is for a side matter. A long form has the

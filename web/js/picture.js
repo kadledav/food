@@ -8,8 +8,8 @@ const LARGE = { side: 1280, bytes: 600_000 };
 const SMALL = { side: 400, bytes: 40_000 };
 const QUALITIES = [0.82, 0.7, 0.55, 0.4];
 
-/** Resolves to JPEGs {small, large}. */
-export async function reduced(file) {
+/** Resolves to JPEGs {small, large}. `opened` gets the whole photo before it is made small, for as long as it runs. */
+export async function reduced(file, opened = () => {}) {
   const address = URL.createObjectURL(file);
   try {
     const image = new Image();
@@ -17,6 +17,7 @@ export async function reduced(file) {
     await image.decode().catch(() => {
       throw new ApiError('Tenhle soubor se nedá otevřít jako fotka. Zkus jinou.', 422);
     });
+    opened(image);
     const canvas = drawn(image, image.naturalWidth, image.naturalHeight, LARGE.side);
     const large = await jpeg(canvas, LARGE.bytes);
     const small = await jpeg(drawn(canvas, canvas.width, canvas.height, SMALL.side), SMALL.bytes);

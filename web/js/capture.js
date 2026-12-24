@@ -2,10 +2,13 @@
 // button. What is filled in is kept in the phone all the time.
 
 import { ApiError } from './api.js';
+import { isOfShop } from './barcode.js';
 import { confirmed, fill, h, notice, sheet } from './dom.js';
 import { addDays, clock, momentOf, now, onDay, said, shortDay } from './format.js';
 import { reduced } from './picture.js';
 import { dropDraft, keepDraft, leftDraft, send } from './queue.js';
+import { startScan } from './scans.js';
+import { codeInImage } from './scanning.js';
 import { takenAt } from './taken.js';
 import { whenChoice } from './when.js';
 
@@ -14,6 +17,8 @@ const NOTE_CHARS = 500;
 const PAUSE_MS = 250;
 /** A photo older than this was probably not taken for the present meal. */
 const FRESH_MS = 15 * 60_000;
+/** For so long a barcode is looked for in a photo. */
+const CODE_MS = 700;
 
 const WORDS = {
   meal: {
@@ -58,9 +63,14 @@ export function pickPhoto({ camera }) {
 
 /**
  * `kind` is `meal` or `question`, `date` the day the person looks at. Resolves
- * to {kind, key, date} of what was handed over for sending, or null.
+ * to {kind, key, date} of what was handed over for sending, or null. The kind
+ * is `scan` when there was a barcode in the photo: the product is offered first,
+ * unless the person has begun to fill in the form.
  */
 export const capturePhoto = (file, { kind, date, camera }) => capture({ kind, way: 'photo', moment: startOf(date), file, camera });
+
+/** A photo of the table of values; `labelled` {code, unit} is the product that it belongs to. */
+export const captureLabel = (file, { date, labelled }) => capture({ kind: 'meal', way: 'photo', moment: startOf(date), file, camera: true, labelled });
 
 export const captureText = ({ kind, date }) => capture({ kind, way: 'text', moment: startOf(date) });
 
@@ -70,10 +80,14 @@ export const captureText = ({ kind, date }) => capture({ kind, way: 'text', mome
  * `analyses`: is there a model for the other ones?
  */
 export async function finishDraft(analyses) {
-  const draft = await leftDraft();
+  const draft = await leftDraft('meal', 'question') ?? await leftDraft('hand');
   if (!draft || document.querySelector('dialog[open]')) return null;
   if (draft.kind === 'hand') return { kind: 'hand', date: draft.content.when.date };
   if (!analyses) return null;
+  return resume(draft);
+}
+
+function resume(draft) {
   const { kind, moment, small, created } = draft;
   // Version 0.1.0 kept only the day. The photo was taken when the draft was made.
   const began = momentOf(created);
@@ -84,17 +98,20 @@ export async function finishDraft(analyses) {
 /** The present is known; at what time something was eaten on another day is not. */
 const startOf = (date) => (date === now().date ? now() : { date });
 
-async function capture({ kind, way, moment, file = null, camera = false, draft = null }) {
+async function capture({ kind, way, moment, file = null, camera = false, draft = null, labelled = draft?.labelled ?? null }) {
   const words = WORDS[kind];
   const note = h('textarea', {
     id: 'note', rows: way === 'photo' ? 1 : 3, maxlength: NOTE_CHARS, enterkeyhint: 'done', autofocus: way === 'text',
-    placeholder: words.example[way],
+    placeholder: labelled ? 'třeba: 50 g' : words.example[way],
   });
   note.value = draft?.note ?? '';
   const when = kind === 'meal' ? whenChoice(moment) : null;
   const error = h('p', { class: 'error', role: 'alert' });
   const picture = h('div', { class: 'capture-photo' });
   const offer = h('div', {});
+  const product = h('div', {});
+  /** Has the person done anything with the form? Then nothing replaces it. */
+  let touched = draft !== null;
   let pictures = draft?.small ? { small: draft.small, large: draft.large } : null;
   let taken = null;
 
@@ -106,7 +123,7 @@ async function capture({ kind, way, moment, file = null, camera = false, draft =
     clearTimeout(timer);
     if (taken) return keeping;
     keeping = keeping.then(async () => {
-      if (pictures || written()) draft = await keepDraft({ kind, note: note.value, moment: when?.state() ?? {}, small: null, large: null, ...pictures }, draft);
+      if (pictures || written()) draft = await keepDraft({ kind, note: note.value, moment: when?.state() ?? {}, small: null, large: null, ...pictures, ...(labelled && { labelled }) }, draft);
       else if (draft) await drop();
     });
     return keeping;
@@ -134,18 +151,22 @@ async function capture({ kind, way, moment, file = null, camera = false, draft =
     fill(picture, 'Připravuju fotku…');
     fill(offer);
     error.textContent = '';
+    fill(product);
     try {
-      const { small, large } = await reduced(chosen);
+      let looking = null;
+      // In the photo of a table the product is known already.
+      const { small, large } = await reduced(chosen, (image) => { looking = labelled ? null : codeInImage(image, CODE_MS); });
       pictures = { small: await small.arrayBuffer(), large: await large.arrayBuffer() };
       show();
       if (when && !fromCamera) offerTime(await takenAt(chosen));
       keepNow();
+      looking?.then((code) => { if (code && !isOfShop(code)) offerProduct(code, chosen); });
     } catch (problem) {
       if (!(problem instanceof ApiError)) console.error(problem);
       pictures = null;
       fill(picture, h('div', { class: 'capture-failed' },
         h('p', { role: 'alert' }, problem instanceof ApiError ? problem.message : 'Fotku se nepodařilo připravit.'),
-        h('button', { type: 'button', onclick: () => { pickPhoto({ camera: false }).then((another) => { preparing = take(another, false); }); } }, 'Vybrat jinou fotku')));
+        h('button', { type: 'button', onclick: () => { pickPhoto({ camera: false }).then((another) => { latest = another; preparing = take(another, false); }); } }, 'Vybrat jinou fotku')));
     } finally {
       picture.removeAttribute('aria-busy');
     }
@@ -158,15 +179,29 @@ async function capture({ kind, way, moment, file = null, camera = false, draft =
       h('span', {}, `Vyfoceno ${at.date < addDays(now().date, -1) ? `${shortDay(at.date)} ${clock(at.time)}` : said(at, now().date)}`),
       h('button', { type: 'button', class: 'link', onclick: () => { when.use(at); fill(offer); keepSoon(); } }, 'Použít ten čas')));
   };
+  let latest = file;
+  /** The product instead of the form: the photo goes along, for the way back. */
+  let turnInto = () => {};
+  const offerProduct = (barcode, from) => {
+    if (taken || from !== latest) return;
+    if (!touched) {
+      turnInto(barcode);
+      return;
+    }
+    fill(product, h('p', { class: 'capture-when' },
+      h('span', {}, 'Na fotce je čárový kód'),
+      h('button', { type: 'button', class: 'link', onclick: () => turnInto(barcode) }, 'Ukázat výrobek')));
+  };
   let preparing = Promise.resolve();
   if (file) preparing = take(file, camera);
   else if (pictures) show();
+  if (draft?.barcode) offerProduct(draft.barcode, latest);
 
   const shown = new AbortController();
   document.addEventListener('visibilitychange', () => { if (document.hidden) keepNow(); }, { signal: shown.signal });
   document.addEventListener('newday', () => when?.renew(), { signal: shown.signal });
 
-  await sheet(words.title[way], (close, leave) => {
+  await sheet(labelled ? 'Tabulka z obalu' : words.title[way], (close, leave) => {
     const submit = h('button', { type: 'submit', class: 'primary' }, words.button);
     const save = async () => {
       error.textContent = '';
@@ -192,12 +227,22 @@ async function capture({ kind, way, moment, file = null, camera = false, draft =
         submit.removeAttribute('aria-busy');
       }
     };
-    return h('form', { class: 'capture', onsubmit: save, oninput: keepSoon, onchange: keepSoon },
+    turnInto = async (barcode) => {
+      await keepNow();
+      if (taken || !draft) return;
+      const { key } = await startScan({ barcode, moment: when?.state() ?? moment, from: kind, note: note.value }, draft);
+      draft = null;
+      taken = { kind: 'scan', key };
+      close();
+    };
+    const touch = () => { touched = true; };
+    return h('form', { class: 'capture', onsubmit: save, oninput: keepSoon, onchange: keepSoon, onpointerdown: touch, onkeydown: touch },
       way === 'photo' && picture,
       h('label', { for: 'note', class: way === 'photo' ? '' : 'visually-hidden' }, way === 'photo' ? 'Poznámka, když je potřeba' : words.label),
       note,
       when ? when.element : h('p', { class: 'hint' }, 'Do jídelníčku se zatím nic nezapíše.'),
       offer,
+      product,
       error,
       h('div', { class: 'actions' },
         h('button', { type: 'button', onclick: leave }, way === 'photo' ? 'Zahodit' : 'Zrušit'),

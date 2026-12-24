@@ -3,7 +3,7 @@
 
 import * as api from './api.js';
 import { remember, remembered } from './device.js';
-import { kcal } from './format.js';
+import { inHundred, kcal } from './format.js';
 import { kindAt } from './when.js';
 
 /** {meals, recent, items, foods} as the server gives them. */
@@ -65,8 +65,8 @@ export const ownFoods = () => known?.foods ?? [];
 
 /** Single foods to be put into a meal, own ones first, in the shape for `itemsField`. */
 export const offers = () => [
-  ...ownFoods().map(({ id, name, per_100: values, flags }) => ({
-    name, grams: 100, ...values, flags: flags ?? undefined, food_id: id, about: `vlastní potravina, ${kcal(values.kcal)} ve 100\u00a0g`,
+  ...ownFoods().map(({ id, name, per_100: values, flags, unit }) => ({
+    name, grams: 100, ...values, flags: flags ?? undefined, food_id: id, unit, about: `vlastní potravina, ${kcal(values.kcal)} ${inHundred(unit)}`,
   })),
   ...(known?.items ?? []).filter(({ name }) => !ownFoods().some((food) => plain(food.name) === plain(name))),
 ];

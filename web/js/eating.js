@@ -25,20 +25,31 @@ export async function eat({ key, question, dish, factor, moment }, cancel) {
   return entry;
 }
 
+/** A product by its barcode; the server takes its own values, or `item` when it does not know the code any more. */
+const eatProduct = ({ key, item, flags, moment }, cancel) => {
+  const { code, grams, source } = item;
+  const write = (what) => api.addEntry({ key, ...moment, ...(flags && { flags }), items: [what] }, cancel);
+  return write({ code, grams, source }).catch((problem) => {
+    if (problem.status !== 422) throw problem;
+    return write(item);
+  });
+};
+
 /**
  * Something eaten before: `source` is {meal} of the own meals or {entry} of the
- * diary, by their numbers. `factor` is its portion, null as it was. `food`
+ * diary, by their numbers, or {item} of a scanned product, with what the person
+ * said about its `flags`. `factor` is its portion, null as it was. `food`
  * {title, flags, items} is the whole portion when the part is known already:
  * then it is written at once, never as the whole first.
  */
-export async function eatAgain({ key, source, factor, food = null, moment }, cancel) {
+export async function eatAgain({ key, source, factor, food = null, flags, moment }, cancel) {
   if (food && factor !== null) {
     const { title, flags, items } = food;
     const part = await api.addEntry({ key, title, flags, portion: factor, items: scaled(items, factor), ...moment }, cancel);
     rememberPortion(part, food);
     return part;
   }
-  const entry = source.meal
+  const entry = source.item ? await eatProduct({ key, item: source.item, flags, moment }, cancel) : source.meal
     ? await api.eatMeal(source.meal, { key, ...moment, portion: factor ?? 1 }, cancel)
     : await api.copyEntry(source.entry, { key, ...moment }, cancel);
   // An earlier try may have written it with the portion chosen before.
@@ -48,11 +59,12 @@ export async function eatAgain({ key, source, factor, food = null, moment }, can
 /**
  * How a meal that is sent looks when it is stored, for `holds`: only what is
  * sure. What is not said follows from the rest, the flags from the items and
- * the kind of meal from the time. The values of an own food are counted there.
+ * the kind of meal from the time. The values of an own food are counted there,
+ * and whether an item still is what its package says is decided there.
  */
 export const asStored = ({ items, ...content }) => ({
   ...Object.fromEntries(Object.entries(content).filter(([, value]) => value !== null && value !== undefined)),
-  items: items.map((item) => (item.food_id ? { name: ownFoods().find(({ id }) => id === item.food_id)?.name ?? '', grams: item.grams } : item)),
+  items: items.map(({ source, code, ...item }) => (item.food_id ? { name: ownFoods().find(({ id }) => id === item.food_id)?.name ?? '', grams: item.grams } : item)),
 });
 
 /**

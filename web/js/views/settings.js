@@ -72,7 +72,7 @@ export async function settings({ user, leave, guard }) {
 
   const logOut = async () => {
     const waiting = unsentWords(await countUnsent());
-    const draft = await leftDraft();
+    const draft = await leftDraft('meal', 'question', 'hand');
     const text = [
       waiting && `Ještě není odesláno: ${waiting}. Zůstane to v tomhle telefonu a odešle se, až se zase přihlásíš.`,
       draft && `${draft.kind === 'question' ? 'Rozepsaný dotaz' : 'Rozepsané jídlo'}${draft.small ? ' i s fotkou' : ''} se zahodí.`,

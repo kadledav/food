@@ -2,19 +2,21 @@
 // question. The other ways are behind "Jinak".
 
 import { dayAddress, shownDay } from '../address.js';
-import { capturePhoto, captureText, finishDraft, pickPhoto } from '../capture.js';
+import { captureLabel, capturePhoto, captureText, finishDraft, pickPhoto } from '../capture.js';
 import { h, icon, sheet } from '../dom.js';
 import { now } from '../format.js';
 import { likely } from '../repertoire.js';
 import { askWeight } from '../weight.js';
 import { againRow } from './again.js';
 import { askTrouble } from './feeling.js';
+import { scanCode } from './scanner.js';
 
 /** How many of the usual meals are one tap away; more would push the rest off the screen. */
 const OFFERED = 3;
 
 function follow(taken) {
   if (taken?.kind === 'question') location.hash = `#/dotaz/${taken.key}`;
+  else if (taken?.kind === 'scan') location.hash = `#/kod/${taken.key}`;
   else if (taken?.kind === 'hand') location.hash = `#/novy/${taken.date}`;
   // The day where it was written, so that it does not seem to be lost.
   else if (taken && taken.date !== shownDay()) location.hash = dayAddress(taken.date);
@@ -23,6 +25,20 @@ function follow(taken) {
 }
 
 export const continueDraft = (analyses) => finishDraft(analyses).then(follow);
+
+/**
+ * A photo instead of the scan on whose screen it was asked for: of the table of
+ * values, `labelled` {code, unit} says of what, or of the meal itself. `done` is
+ * called when it was handed over, then comes the day where it stands.
+ */
+export async function photographInstead(date, labelled, done) {
+  const file = await pickPhoto({ camera: true });
+  const taken = await (labelled ? captureLabel(file, { date, labelled }) : capturePhoto(file, { kind: 'meal', date, camera: true }));
+  if (!taken) return;
+  await done();
+  if (taken.kind === 'scan') follow(taken);
+  else location.replace(dayAddress(taken.date));
+}
 
 /** `analyses`: is there a model that would look at a photo? */
 export function capturing(date, analyses) {
@@ -51,6 +67,7 @@ export function capturing(date, analyses) {
           h('a', { class: 'button', href: `#/novy/${date}` }, 'Zapsat ručně'))),
       analyses && ways('meal', 'Nové jídlo'),
       analyses && ways('question', 'Můžu tohle?'),
+      h('button', { type: 'button', onclick: () => { close(); scanCode(date).then(follow); } }, icon('barcode'), 'Čárový kód'),
       h('div', { class: 'ways-more' },
         h('button', { type: 'button', class: 'link', onclick: () => { close(); return askWeight(); } }, 'Zapsat váhu'),
         h('button', { type: 'button', class: 'link', onclick: () => { close(); return askTrouble(date); } }, 'Potíže'),
