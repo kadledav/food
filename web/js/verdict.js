@@ -45,8 +45,12 @@ const flagWords = (flags) => flagNames(flags).map((name) => `, ${name}`).join(''
 const short = (level, word, rest) => h('span', { class: `verdict short ${level}` }, icon(level === 'asking' ? 'ask' : level),
   h('span', {}, h('strong', {}, word), rest));
 
+/** Was it all right only for what the server knows of that day? What the food is by itself does not depend on the rest. */
+const isUnsure = ({ verdict }, isPartial) => isPartial && !verdict.alone && verdict.level === 'ok';
+
 /** One line for the day: the grams stand next to it. */
-export const shortVerdict = (entry) => (isOnlyAsking(own(entry.verdict)) ? short('asking', diaryWord(entry), `, ${CAUSES.unknown_flags}`)
+export const shortVerdict = (entry, isPartial = false) => (isUnsure(entry, isPartial) ? short('careful', UNSURE, ', něco se nepočítá')
+  : isOnlyAsking(own(entry.verdict)) ? short('asking', diaryWord(entry), `, ${CAUSES.unknown_flags}`)
   : short(own(entry.verdict).level, diaryWord(entry), flagWords(entry.flags)));
 
 /** In a few words, when neither the part that fits nor the flags say it. */
@@ -87,8 +91,9 @@ function overBefore({ alone, meal_so_far: { meal, fat_high: high } }, limits) {
 }
 
 /** The word and the whole reason. */
-export function fullVerdict(entry, limits) {
+export function fullVerdict(entry, limits, isPartial = false) {
   const { verdict } = entry;
+  if (isUnsure(entry, isPartial)) return h('p', { class: 'verdict careful' }, icon('careful'), h('span', {}, h('strong', {}, `${UNSURE}.`)));
   const { level, reason } = own(verdict);
   const mark = isOnlyAsking(own(verdict)) ? 'ask' : level;
   const said = whole(reason);
@@ -132,8 +137,8 @@ export function againstAtOnce({ level, isOver, left, all }, eaten, limits, flags
   return flags?.length > 0 ? flagNames(flags).join(', ') : null;
 }
 /** The same place once the dish was eaten. */
-export const eatenAdvice = (dish, limits) => inLarge(own(dish.verdict), diaryWord(dish),
-  [reasonOf(own(dish.verdict)), dish.verdict.alone && overBefore(dish.verdict, limits)].filter(Boolean).join(' '));
+export const eatenAdvice = (dish, limits, isPartial = false) => (isUnsure(dish, isPartial) ? inLarge({ level: 'careful' }, UNSURE, null) : inLarge(own(dish.verdict), diaryWord(dish),
+  [reasonOf(own(dish.verdict)), dish.verdict.alone && overBefore(dish.verdict, limits)].filter(Boolean).join(' ')));
 
 /** Then it is not a warning: what is true, and the question belongs under it. */
 export const askingAdvice = (isPartial = false) => (isPartial ? inLarge({ level: 'careful' }, ADVICE.careful, null)

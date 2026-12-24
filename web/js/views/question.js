@@ -149,8 +149,10 @@ export async function question({ name, session, signal }) {
     return waiting.problem || waiting.slow || !navigator.onLine ? 'Verdikt pro tuhle porci přijde se signálem.' : 'Verdikt pro tuhle porci se zjišťuje.';
   };
 
-  /** Is something eaten today not in what is said about the dish? That it was refused itself is said at it. */
-  const isPartial = (dish) => uncountedWords(session().today, eating(dish)?.key) !== null;
+  /** The day that the verdict of the dish is about. */
+  const dayOf = (dish) => written(dish)?.date ?? session().today;
+  /** Is something eaten that day not in what is said about the dish? That it was refused itself is said at it. */
+  const isPartial = (dish) => uncountedWords(dayOf(dish), eating(dish)?.key) !== null;
 
   /** What this phone or the server has done with the dish. */
   const outcome = (mark, text, more, ...buttons) => h('div', { class: 'written' },
@@ -236,7 +238,7 @@ export async function question({ name, session, signal }) {
   const single = (dish) => {
     const done = written(dish);
     return [
-      !dish.verdict ? energy(done ?? dish) : unjudged(dish) ? h('div', { class: 'advice' }, status('waiting', unjudged(dish))) : isEaten(dish) ? eatenAdvice(dish, shown.diet.limits) : advice(dish, isPartial(dish)),
+      !dish.verdict ? energy(done ?? dish) : unjudged(dish) ? h('div', { class: 'advice' }, status('waiting', unjudged(dish))) : isEaten(dish) ? eatenAdvice(dish, shown.diet.limits, isPartial(dish)) : advice(dish, isPartial(dish)),
       dish.typical && !done && h('p', { class: 'hint' }, 'Obvyklé hodnoty takového jídla, tahle porce může být jiná.'),
       before(dish),
       dish.verdict ? effect(dish) : energyOf(dish),
@@ -265,7 +267,7 @@ export async function question({ name, session, signal }) {
     if (spent && !written(dish)) return byItself(dish);
     // Why there is no verdict is said once for all of them.
     if (unjudged(dish)) return h('span', { class: 'dish-fat' }, eating(dish) ? unjudged(dish) : kcal(totals.kcal));
-    return isEaten(dish) ? shortVerdict(dish) : shortAdvice(dish, isPartial(dish));
+    return isEaten(dish) ? shortVerdict(dish, isPartial(dish)) : shortAdvice(dish, isPartial(dish));
   };
 
   const row = (dish) => {
@@ -323,7 +325,7 @@ export async function question({ name, session, signal }) {
       !offline && !confirmed && late && dishes.length !== 1 && status('waiting', isStuck(session().today) ? noJudgement({ date: session().today, offline }) : 'Ověřuje se, jestli odpověď ještě platí.'),
       questions.isWaiting(shown) && status('waiting', known ? 'Zjišťuje se znovu, zatím platí původní odpověď.' : 'Zjišťuje se. Můžeš to zavřít, odpověď najdeš na dnešku.'),
       analysis.state === 'failed' && status('missing', `${known ? 'Nový rozbor se nepovedl, platí původní odpověď.' : 'Bez odpovědi.'} ${analysis.failure.message}`),
-      known && shown.diet && !dishes.every(isEaten) && uncounted(session().today, dishes.length === 1 ? eating(dishes[0])?.key : null),
+      known && shown.diet && (dishes.length === 1 ? uncounted(dayOf(dishes[0]), eating(dishes[0])?.key) : uncounted(session().today)),
       known && shown.diet && confirmed && !offline && Date.now() - questions.askedAt(shown) > OLD_MS
         && status('waiting', 'Zbývající tuk se počítá k tomuhle okamžiku, ne k době dotazu.'),
     ];
@@ -391,7 +393,7 @@ export async function question({ name, session, signal }) {
     if (!waiting && !shown) return;
     if (shown) lookWhatIsLeft();
     const states = unsent('question', ...MEAL_JOBS, 'takeback').map(({ key, kind, state, problem, slow }) => [key, kind, state, problem, slow]);
-    const shape = JSON.stringify([shown, offline, isConfirmed(), uncountedWords(session().today), spent, shown?.dishes.map(unjudged), late, states, diary.knownDay(session().today), [...elsewhere], [...recent]]);
+    const shape = JSON.stringify([shown, offline, isConfirmed(), uncountedWords(session().today), spent, shown?.dishes.map((dish) => [unjudged(dish), isPartial(dish)]), late, states, diary.knownDay(session().today), [...elsewhere], [...recent]]);
     if (shape === drawn) return;
     drawn = shape;
     drawTop();

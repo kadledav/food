@@ -27,6 +27,7 @@
 // already have it, `slow` that it is being sent for too long, `kept` that the
 // phone has stored it, `first` the note of a meal as it left the phone, `turn` grows each time it is kept,
 // `absorbed` the keys of the drafts that it was put together from,
+// `wasRefused` that it is a refused meal which the person is putting right,
 // `outrun` that it did not get through, so the others go before it,
 // `until` that a deletion starts only then and can be undone till that time. The pictures are ArrayBuffers, which every Safari can
 // store. A draft of the kind `hand` {content} is never sent: its screen makes
@@ -36,6 +37,7 @@ import { addFat, addNote, correct, mark } from './amending.js';
 import { addTrouble, ApiError, Conflict, LoginNeeded, OtherUser, removeEntry, removeMade, removeTrouble, sendMeal, sendQuestion, sendRecipe, session } from './api.js';
 import { forgetJob, forgetLeaving, replaceDrafts, storeJob, storeLeaving, storedJob, storedJobs, withLeft } from './device.js';
 import { eat, eatAgain } from './eating.js';
+import { now } from './format.js';
 import { keepFood } from './keeping.js';
 import { newKey } from './key.js';
 import { lookUp } from './looking.js';
@@ -145,6 +147,16 @@ export const unsentBut = (...kinds) => mine('waiting', 'sending', 'refused').fil
 
 /** Of these what gets to the server without the person: the rest was refused. */
 export const onItsWay = (...kinds) => unsent(...kinds).filter(({ state }) => state !== 'refused');
+
+/**
+ * Meals of the day `date` that were eaten and the server gets only when the
+ * person puts them right: refused ones, and those being put right, which are
+ * scans or drafts meanwhile (`wasRefused`). `own` is the key of one to leave out.
+ */
+export const unsettled = (date, own = null) => [...jobs.values()].filter((job) => job.user === user && job.key !== own
+  && (MEAL_JOBS.includes(job.kind) && job.state === 'refused' || job.wasRefused && (job.kind === 'scan' || job.state === 'draft'))
+  // A form without a time is about now.
+  && (job.moment?.date ?? now().date) === date);
 
 /** What has its answer and waits for the person. */
 export const answered = (...kinds) => mine('answered').filter(({ kind }) => kinds.includes(kind));

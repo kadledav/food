@@ -476,10 +476,10 @@ function groups(day, rows, waiting, deleted) {
   });
 }
 
-/** The note that is on its way to an entry: {text, problem, isRefused}, null without one. */
+/** The note that is on its way to an entry: {key, text, problem, isRefused}, null without one. */
 function wordsOnWay(entry) {
   const job = noteOnWay(entry);
-  return job && { text: job.note, problem: job.problem, isRefused: job.state === 'refused' };
+  return job && { key: job.key, text: job.note, problem: job.problem, isRefused: job.state === 'refused' };
 }
 
 /**
@@ -561,10 +561,12 @@ function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJus
         (limits || !known) && h('span', { class: 'visually-hidden' }, known ? ' tuku' : ' hodnoty chybí')),
       h('time', {}, clock(entry.time)))),
   // It has just come, so what could be done with it a moment ago still can be.
-  isJust && h('p', { class: 'meal-actions' },
+  // A note that was refused waits for the person, however long.
+  (isJust || note?.isRefused) && h('p', { class: 'meal-actions' },
     h('button', { type: 'button', class: 'link', 'data-focus': `note-${entry.id}`, onclick: () => askNote({ id: entry.id, note: note?.text }) }, note ? 'Změnit poznámku' : 'Přidat poznámku'),
-    instead,
-    undo && h('button', { type: 'button', class: 'link', 'data-focus': `undo-${entry.id}`, onclick: undo }, 'Vrátit')));
+    note?.isRefused && h('button', { type: 'button', class: 'link', onclick: () => discard(note.key) }, 'Zahodit'),
+    isJust && instead,
+    isJust && undo && h('button', { type: 'button', class: 'link', 'data-focus': `undo-${entry.id}`, onclick: undo }, 'Vrátit')));
 }
 
 /** Does a scan or one of the `jobs` say that this product waits? */

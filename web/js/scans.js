@@ -33,17 +33,17 @@ export const scanName = (scan) => answerOf(scan)?.product?.name ?? `Kód ${print
  * `moment` is when it is eaten, `from` the kind of the capture it came from
  * (`meal` or `question`), `draft` that capture with its photo, `wish` {amount,
  * flags} what the person has chosen already, `replaces` {key, id, title, moment}
- * the meal that goes once the product is written. Resolves as `send`.
+ * the meal that goes once the product is written, `wasRefused` as in the queue. Resolves as `send`.
  */
-export const startScan = ({ barcode, moment, from = 'meal', note = '', wish = null, waited = false, replaces = null }, draft = null) => send({
-  kind: 'scan', barcode, moment, from, note, wish, replaces, typed: null, answer: null, offered: null, waited, tried: false,
+export const startScan = ({ barcode, moment, from = 'meal', note = '', wish = null, waited = false, replaces = null, wasRefused = false }, draft = null) => send({
+  kind: 'scan', barcode, moment, from, note, wish, replaces, typed: null, answer: null, offered: null, waited, tried: false, wasRefused: wasRefused || Boolean(draft?.wasRefused),
 }, draft);
 
 /** A product that the server did not write, for example because its code stands for something else by now: it is to be decided again. */
 export async function reopen(key) {
   const job = unsent('again').find((one) => one.key === key && one.state === 'refused' && one.source.item);
   // It was written once, so leaving the screen must not lose it.
-  if (job) await startScan({ ...job, waited: true, wish: { amount: job.source.item.grams, flags: job.flags } }, job);
+  if (job) await startScan({ ...job, waited: true, wasRefused: true, wish: { amount: job.source.item.grams, flags: job.flags } }, job);
 }
 
 /** Asks about the same code once more, for example after it was saved as an own food. What is known `about` the product stays until then. */

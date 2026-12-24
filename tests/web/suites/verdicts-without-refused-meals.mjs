@@ -3,11 +3,12 @@
 
 import assert from 'node:assert/strict';
 
+import { unknownCode } from '../lib/codes.mjs';
 import { day, until } from '../lib/time.mjs';
 import { item, newKey, start } from '../lib/world.mjs';
 
 const {
-  page, network, test, end, api, addMeal, fresh, go, button, reads, text, typeCode, ask, settled,
+  page, network, test, end, api, addMeal, fresh, go, button, reads, text, typeCode, ask, settled, choosePhoto, photo, eat,
 } = await start({ beforeEach: 'startOver', analysisDelay: 0.2 });
 
 const LIGHT = '8590000000015';
@@ -90,6 +91,110 @@ await test('more of them, and a refused change of a meal, have their own words',
   await refuse();
   await refuse();
   await reads(/Nepočítají se jídla, která server odmítl\. Vyřeš je v deníku\./);
+});
+
+/** The phone judges a table by itself: 6 g of fat. */
+const tableIs = async (word) => {
+  network.rewrite = (path, body) => {
+    if (!/^\/api\/queries\/\d+$/.test(path)) return null;
+    const query = JSON.parse(body);
+    if (query.analysis?.state !== 'done') return null;
+    Object.assign(query.label.per_100, { kcal: 344, fat: 6, fat_high: 6, saturated_fat: 0 });
+    return JSON.stringify(query);
+  };
+  await typeCode(unknownCode());
+  await choosePhoto(await photo({ hue: 200 }), 'Vyfotit tabulku');
+  await reads(word);
+  network.rewrite = null;
+};
+const refuseProduct = async (date) => {
+  const rule = network.rule('POST', /^\/api\/entries/, 'refuse', 99);
+  await page.evaluate(async ({ code, moment }) => {
+    const { send } = await import('/js/queue.js');
+    const values = { kcal: 500, protein: 5, carbs: 50, fat: 30, fat_high: 30, fiber: 1 };
+    await send({ kind: 'again', source: { item: { name: 'Bílý jogurt', grams: 100, code, source: 'open_food_facts', unit: 'g', ...values } }, title: 'Bílý jogurt', totals: values, factor: null, flags: [], barcode: code, moment });
+  }, { code: LIGHT, moment: { date, time: '08:00', meal: 'breakfast' } });
+  // It is tried in more than one way before it is given up.
+  await until(async () => assert.equal(await page.evaluate(async () => (await import('/js/queue.js')).unsent('again')[0]?.state), 'refused'));
+  rule.times = 0;
+};
+/** Opens the refused row to be put right and leaves it as it was. */
+const lookAtTheRefused = async (screen) => {
+  await go('/');
+  await button('Upravit').click();
+  await page.locator(screen).waitFor();
+  await settled();
+};
+
+await test('a refused product that is just being put right was eaten too', async () => {
+  await refuseProduct(day());
+  await lookAtTheRefused('.advice-word');
+  // It is not missing in what is said about itself.
+  assert.doesNotMatch(await text(), /Nepočítá se/);
+  await go('/');
+  await reads(/Načtené kódy/);
+  await tableIs(/Posoudí se, až hodnoty potvrdíš.*Nepočítá se jídlo, které server odmítl/);
+  assert.doesNotMatch(await text(), /Tuk se vejde/);
+  await page.reload();
+  await reads(UNCOUNTED);
+});
+
+await test('the same of another day changes nothing', async () => {
+  await refuseProduct(day(-2));
+  await lookAtTheRefused('.advice-word');
+  await go('/');
+  await tableIs(/Tuk se vejde/);
+  assert.doesNotMatch(await text(), /Nepočítá se/);
+});
+
+await test('a refused meal whose form is open again was eaten too', async () => {
+  await refuse();
+  await lookAtTheRefused('.capture');
+  await page.evaluate(async () => {
+    const { startScan } = await import('/js/scans.js');
+    const { now } = await import('/js/format.js');
+    const { key } = await startScan({ barcode: '8590000000015', moment: now() });
+    location.hash = `#/kod/${key}`;
+  });
+  await isCareful();
+  await reads(UNCOUNTED);
+});
+
+await test('a refused note can be thrown away also later, and its warning with it', async () => {
+  const { id } = await addMeal('Kuře', 2, 'breakfast', { time: '08:00' });
+  await fresh();
+  const rule = network.rule('POST', /^\/api\/entries/, 'refuse', 1);
+  await page.evaluate(async (entry) => { await (await import('/js/queue.js')).send({ kind: 'note', entry: { id: entry }, note: 'smažené' }); }, id);
+  await until(() => assert.equal(rule.hits, 1));
+  await page.reload();
+  await reads(/Poznámka se nepřidala/);
+  await button('Zahodit').click();
+  await until(async () => assert.doesNotMatch(await text(), /Poznámka se nepřidala/));
+  await typeCode(LIGHT);
+  await isCalm();
+  assert.doesNotMatch(await text(), /Nepočítá se/);
+});
+
+await test('what was eaten: neither its screen nor the answer calms', async () => {
+  const { id } = await addMeal('Jablko', 1, 'lunch', { time: '12:00', flags: [] });
+  await fresh();
+  await go(`/zaznam/${day()}/${id}`);
+  await reads(/V pohodě/);
+  await refuse(day(-2));
+  assert.doesNotMatch(await text(), /Nepočítá se/);
+  await refuse();
+  await reads(/Nejisté\. \| Nepočítá se jídlo, které server odmítl/);
+  assert.doesNotMatch(await text(), /V pohodě/);
+});
+
+await test('a dish that was asked about and eaten', async () => {
+  await ask('misa ovoce na svaci');
+  await eat('celá porce');
+  await page.getByText('Zapsáno dnes').waitFor();
+  await until(async () => assert.match((await word())[0], /pohodě|vejde/));
+  await refuse();
+  await until(async () => assert.deepEqual(await word(), ['Nejisté', 'advice careful']));
+  await reads(UNCOUNTED);
 });
 
 await end();

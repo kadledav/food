@@ -12,7 +12,7 @@ const refusedOf = (key, kinds) => unsent(...kinds).find((job) => job.key === key
 /** One that was described for the model is a draft again, with its photo, for the form it came from. */
 export async function backToForm(key) {
   const job = refusedOf(key, ['meal', 'question']);
-  if (job) await keepDraft({ moment: job.moment ?? {}, problem: null, code: null, tried: false }, job);
+  if (job) await keepDraft({ moment: job.moment ?? {}, problem: null, code: null, tried: false, wasRefused: job.kind === 'meal' }, job);
 }
 
 /** A sum as one item: {values, unknown}, `unknown` are the names of those that it does not say. */
