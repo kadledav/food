@@ -740,6 +740,33 @@ mod tests {
     }
 
     #[test]
+    fn kj_and_kcal_of_a_table_have_to_be_the_same_energy() {
+        let read = |kcal: Value, fat: f64, carbs: Value| {
+            let table = read_table(|label| {
+                (label["kj"], label["kcal"]) = (json!(1891), kcal);
+                (label["fat"], label["saturated_fat"]) = (json!(fat), json!(null));
+                (label["carbs"], label["sugars"]) = (carbs, json!(null));
+                (label["fiber"], label["protein"]) = (json!(null), json!(7.5));
+            });
+            let table = table.expect("a table");
+            (table.per_100.kcal, table.per_100.fat_high, table.doubts)
+        };
+        let (two, more) = (Doubt::TwoEnergies, Doubt::MoreEnergy);
+        // A fat of 18 read as 9 or 8, with the energy that fits it.
+        for (kcal, fat) in [(365, 9.0), (352, 8.0)] {
+            let doubted = (Some(452.0), Some(19.3), vec![two, more]);
+            assert_eq!(read(json!(kcal), fat, json!(62)), doubted);
+        }
+        let without = read(json!(152), 18.0, json!(null));
+        assert_eq!(without, (Some(452.0), Some(18.0), vec![two]));
+        // One energy alone, or two that agree.
+        let one = read(json!(null), 8.0, json!(62));
+        assert_eq!(one, (Some(452.0), Some(19.3), vec![more]));
+        let right = read(json!(452), 18.0, json!(62));
+        assert_eq!(right, (Some(452.0), Some(18.0), vec![]));
+    }
+
+    #[test]
     fn no_table_is_no_label() {
         type Change = fn(&mut Value);
         let cases: [Change; 4] = [

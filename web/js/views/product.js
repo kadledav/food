@@ -413,7 +413,7 @@ export async function product({ key, session, signal }) {
 }
 
 /** Which values each doubt is about; about the fat its upper estimate says it. */
-const DOUBTED = { kj_as_kcal: ['kcal'], energy: ['kcal'], parts: ['carbs'], per_serving: ['kcal', 'protein', 'carbs', 'fat'] };
+const DOUBTED = { kj_as_kcal: ['kcal'], energy: ['kcal'], two_energies: ['kcal'], parts: ['carbs'], per_serving: ['kcal', 'protein', 'carbs', 'fat'] };
 /** {name: hint} of the values that have to be read from the package. */
 function doubtedValues({ per_100: values, doubts }) {
   const names = new Set(doubts.flatMap(({ code }) => DOUBTED[code] ?? []));
