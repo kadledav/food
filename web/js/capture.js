@@ -1,6 +1,7 @@
 // Taking a meal or a question down: a photo or a text, an optional note, one
 // button. What is filled in is kept in the phone all the time. A meal from the
-// camera is written at once: what it was and when is known then.
+// camera is written at once: what it was and when is known then. So is a
+// question with any photo, it has no time and a note can be added to its answer.
 
 import { ApiError } from './api.js';
 import { isOfShop } from './barcode.js';
@@ -74,10 +75,12 @@ export function pickPhotos({ camera, many = false }) {
  * to {kind, key, date} of what was handed over for sending, or null. The kind
  * is `scan` when the photo was of a barcode: the product comes first then, unless
  * the person has begun to fill in the form. A small code is only mentioned there.
- * What was just photographed for a meal of today needs no form.
+ * What was just photographed for a meal of today needs no form, nor does a question.
  */
-export const capturePhoto = (file, { kind, date, camera }) => (kind === 'meal' && camera && date === now().date
-  ? inTurn(writePhoto(file)) : capture({ kind, way: 'photo', moment: startOf(date), file, camera }));
+export const capturePhoto = (file, { kind, date, camera }) => (isAtOnce({ kind, date, camera })
+  ? inTurn(sendPhoto(file, { kind, camera, moment: startOf(date) })) : capture({ kind, way: 'photo', moment: startOf(date), file, camera }));
+/** Is there nothing to ask the person about the photo? */
+export const isAtOnce = ({ kind, date, camera }) => kind === 'question' || (camera && date === now().date);
 
 export const captureText = ({ kind, date }) => capture({ kind, way: 'text', moment: startOf(date) });
 
@@ -129,31 +132,32 @@ function productsOf(found) {
 /** Both pictures as they are kept. */
 const stored = async ({ small, large }) => ({ small: await small.arrayBuffer(), large: await large.arrayBuffer() });
 
-/** Writes the meal without a word; only a photo that cannot be used gets the form, which says why. */
-async function writePhoto(file) {
-  const moment = now();
+/** Sends the photo without a word; only one that cannot be used gets the form, which says why. */
+async function sendPhoto(file, { kind, camera, moment }) {
   let looking = null;
   let pictures;
   try {
     pictures = await stored(await reduced(file, (image) => { looking = codesInImage(image, CODE_MS); }));
   } catch (problem) {
     if (!(problem instanceof ApiError)) console.error(problem);
-    return fillIn({ kind: 'meal', way: 'photo', moment, file, camera: true });
+    return fillIn({ kind, way: 'photo', moment, file, camera });
   }
   // Until it is known what is on it, it is kept as if the form was open.
-  const draft = await keepDraft({ kind: 'meal', note: '', moment, taken: null, ...pictures });
+  const draft = await keepDraft({ kind, note: '', moment, taken: null, ...pictures });
   const { subject, codes } = productsOf(await looking);
   if (subject) {
-    const { key } = await startScan({ barcode: subject, moment, from: 'meal', note: '' }, draft);
+    const { key } = await startScan({ barcode: subject, moment, from: kind, note: '' }, draft);
     return { kind: 'scan', key };
   }
-  // A small code may be all that there is to say about it, but only the person knows.
-  const { key, safe } = await send({ kind: 'meal', note: '', moment, codes }, draft);
-  if (!safe) notice(WORDS.meal.unsafe);
-  return { kind: 'meal', key, date: moment.date };
+  // A small code may be all that there is to say about it, but only the person
+  // knows. A meal offers the product on its row, a question before the model is asked.
+  if (kind === 'question' && codes.length > 0) return fillIn({ kind, way: 'photo', moment, draft: { ...draft, ...pictures }, codes });
+  const { key, safe } = await send({ kind, note: '', moment, codes }, draft);
+  if (!safe) notice(WORDS[kind].unsafe);
+  return { kind, key, date: moment.date };
 }
 
-async function fillIn({ kind, way, moment, file = null, camera = false, draft = null }) {
+async function fillIn({ kind, way, moment, file = null, camera = false, draft = null, codes = [] }) {
   const words = WORDS[kind];
   const note = h('textarea', {
     id: 'note', rows: way === 'photo' ? 1 : 3, maxlength: NOTE_CHARS, enterkeyhint: 'done', autofocus: way === 'text',
@@ -273,7 +277,8 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
     show();
     offerTime();
   }
-  if (draft?.barcode) offerProduct([draft.barcode], latest);
+  const offered = draft?.barcode ? [draft.barcode] : codes;
+  if (offered.length > 0) offerProduct(offered, latest);
 
   const shown = new AbortController();
   onLeaving(keepNow, shown.signal);

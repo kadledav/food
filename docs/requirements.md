@@ -31,7 +31,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 
 ## Dotaz před jídlem (Q)
 
-- Q1 Režim „Můžu tohle?“: fotka jídla, jídelního lístku nebo obalu, případně jen text. Vrátí, co to obsahuje, odhad hodnot a vhodnost podle diety s krátkým důvodem. Do jídelníčku se nic nezapíše a do denních součtů se to nepočítá.
+- Q1 Režim „Můžu tohle?“: fotka jídla, jídelního lístku nebo obalu, případně jen text. Vrátí, co to obsahuje, odhad hodnot a vhodnost podle diety s krátkým důvodem. Do jídelníčku se nic nezapíše a do denních součtů se to nepočítá. Fotka odchází hned, bez formuláře; poznámku jde dodat u odpovědi. Čárový kód přes velkou část fotky odpoví rovnou výrobkem bez rozboru, u malého se aplikace nejdřív zeptá.
 - Q2 U jídelního lístku vyhodnotí každé rozpoznané jídlo zvlášť a seřadí je od nejvhodnějšího. Vhodnost počítá stejný modul jako u zápisu, včetně tuku, který dnes ještě zbývá.
 - Q3 U jídla může přidat jednu radu, jak ho upravit („bez omáčky“, „dušené místo smaženého“).
 - Q4 „Dám si tohle“ zapíše vybrané jídlo do jídelníčku bez dalšího volání modelu.
@@ -116,7 +116,7 @@ Hrnec se uvaří jednou a jí se několikrát. Každý talíř z něj nemá být
 - R2 Hodnoty na porci a na 100 g hotového jídla, včetně horního odhadu tuku. Vyvařená nebo nasáklá voda mění hmotnost, nikdy hodnoty. Bez zvážení hotového jídla se jí jen po porcích, aplikace gramy neodhaduje ani nesčítá ze surovin.
 - R3 Neznámé zůstává neznámé: surovina, u které hodnoty nejde zjistit, zůstane u receptu i u snědeného záznamu pod svým jménem, aby šla doplnit později. Recept ani záznam s ní nikdy nevypadají jako úplné: součty, vhodnost (nejlépe „opatrně“) i lehčí verze říkají, že část chybí, a aplikace netvrdí, že se vejdou. Sůl, koření, bylinky a voda neznámé nejsou, mají nuly.
 - R4 Založení s nejmenší námahou: z věty nebo vloženého textu („300 g kuřecích prsou, 2 lžíce oleje, 200 g rýže, pro 4“), z fotky receptu, nebo ze záznamu v deníku. Rozbor jde stejnou cestou jako jídlo (Z4, Z8, N4). Vznikne návrh, uloží se, až ho člověk potvrdí nebo opraví.
-- R5 Jídlo z receptu: porce, jejich část i násobek, nebo gramy. Před zapsáním je vidět vhodnost a dopad na den jako u dotazu (Q2, O2). Ze seznamu „Znovu“ se jedním klepnutím zapíše tolik co minule; s neznámou surovinou nebo s tukem nad limit na jídlo se nejdřív ukáže vhodnost. Zápis je obyčejný záznam s vlastní kopií hodnot (Z12), opakovaný požadavek ho nezapíše dvakrát.
+- R5 Jídlo z receptu: porce, jejich část i násobek, nebo gramy. Před zapsáním je vidět vhodnost a dopad na den jako u dotazu (Q2, O2). Ze seznamu „Znovu“ se jedním klepnutím zapíše tolik co minule; s neznámou surovinou nebo s tukem nad limit na jídlo se nejdřív ukáže vhodnost. Zápis je obyčejný záznam s vlastní kopií hodnot (Z12), opakovaný požadavek ho nezapíše dvakrát. Načatý hrnec, ze kterého podle zápisů něco zbývá, je mezi rychlými jídly pod „Jinak“, obvyklé jídlo nevytlačí. Kolik toho bylo podle váhy, ukazuje aplikace v gramech, ne jako zlomek porce.
 - R6 Lehčí verze: která surovina přináší nejvíc tuku a kolik by měla porce bez ní nebo s polovinou. Počítá aplikace, ne model.
 - R7 Vlastní jídla a recepty jsou v exportu JSON.
 

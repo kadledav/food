@@ -1230,3 +1230,114 @@ async fn the_export_names_the_source() {
     );
     assert_eq!(json["entries"][0]["items"][0]["source"], "open_food_facts");
 }
+
+#[tokio::test]
+async fn twice_as_much_is_counted_from_the_package() {
+    let (world, admin) = World::new().await;
+    let milk = Say::Product(product("Mléko", (1000.0, "g"), [47.0, 3.4, 4.8, 1.5]));
+    world.products.set(YOGURT, milk);
+    scan(&admin, YOGURT).await;
+    let curd = json!({ "name": "Tvaroh", "flags": [], "per_100": { "kcal": 47, "protein": 3.4, "carbs": 4.8, "fat": 1.5 } });
+    let curd = admin.post("/api/foods", curd).await.ok();
+    let items = json!([{ "code": YOGURT, "grams": 150 }, { "food_id": curd["id"], "grams": 150 },
+                       item("kaše", 150.0, 71.0, 2.3)]);
+    let new = json!({ "key": "exact-001", "date": DAY, "time": "12:00", "title": "Snídaně", "items": items });
+    let entry = admin.post("/api/entries", new).await.ok();
+    let fat = |entry: &Value| [0, 1, 2].map(|n| entry["items"][n]["fat"].as_f64().expect("fat"));
+    assert_eq!(fat(&entry), [2.3; 3]);
+    // As the page counts it: from the rounded values.
+    let times = async |entry: &Value, times: f64| {
+        let mut items = entry["items"].clone();
+        for item in items.as_array_mut().expect("items") {
+            for name in [
+                "grams", "kcal", "protein", "carbs", "fat", "fat_high", "fiber",
+            ] {
+                item[name] = json!(item[name].as_f64().expect("a number") * times);
+            }
+        }
+        let change = json!({ "revision": entry["revision"], "date": DAY, "time": "12:00", "title": "Snídaně",
+                             "portion": times, "flags": [], "items": items });
+        let path = format!("/api/entries/{}", entry["id"]);
+        admin.put(&path, change).await.ok()
+    };
+    let double = times(&entry, 2.0).await;
+    assert_eq!(
+        fat(&double),
+        [4.5, 4.5, 4.6],
+        "of an estimate nothing better is known"
+    );
+    assert_eq!(double["items"][0]["source"], "open_food_facts");
+    assert_eq!(fat(&times(&double, 0.5).await)[..2], [2.3, 2.3]);
+}
+
+#[tokio::test]
+async fn more_of_a_crumb_is_counted_from_the_package() {
+    let (world, admin) = World::new().await;
+    // Fat in 100 g, the crumb, the amount after it, its fat, the one that rounded values would give.
+    for (n, (fat, crumb, grams, exact, rough)) in
+        [(3.5, 10.0, 250.0, 8.8, 10.0), (0.9, 5.0, 150.0, 1.4, 0.0)]
+            .into_iter()
+            .enumerate()
+    {
+        let milk = product("Mléko", (1000.0, "g"), [50.0, 3.4, 4.8, fat]);
+        let code = [YOGURT, COLA][n];
+        world.products.set(code, Say::Product(milk));
+        scan(&admin, code).await;
+        let entry = eat(&admin, &format!("crumb-more-{n}"), code, crumb)
+            .await
+            .ok();
+        let path = format!("/api/entries/{}", entry["id"]);
+        let times = grams / crumb;
+        let mut more = entry["items"][0].clone();
+        for name in [
+            "grams", "kcal", "protein", "carbs", "fat", "fat_high", "fiber",
+        ] {
+            more[name] = json!(more[name].as_f64().expect("a number") * times);
+        }
+        assert!((more["fat"].as_f64().expect("fat") - rough).abs() < 1e-9);
+        let put = async |revision: &Value, item: &Value| {
+            let change = json!({ "revision": revision, "date": DAY, "time": "12:00", "title": "Mléko", "flags": [], "items": [item] });
+            admin.put(&path, change).await.ok()
+        };
+        // Nobody asks where it is from by its rounded values.
+        let changed = put(&entry["revision"], &more).await;
+        let item = &changed["items"][0];
+        assert_eq!(
+            (&item["fat"], &item["source"]),
+            (&json!(exact), &json!("open_food_facts"))
+        );
+        // What is written by hand holds, with another amount and with the same one.
+        let mut by_hand = item.clone();
+        by_hand["fat"] = json!(exact + 0.1);
+        by_hand["fat_high"] = by_hand["fat"].clone();
+        let changed = put(&changed["revision"], &by_hand).await;
+        assert_eq!(changed["items"][0]["fat"], by_hand["fat"]);
+        by_hand["grams"] = json!(grams * 2.0);
+        by_hand["fat"] = json!(exact * 2.0 + 1.0);
+        by_hand["fat_high"] = by_hand["fat"].clone();
+        let changed = put(&changed["revision"], &by_hand).await;
+        assert_eq!(changed["items"][0]["fat"], by_hand["fat"]);
+    }
+}
+
+#[tokio::test]
+async fn a_new_entry_of_more_portions_is_counted_from_the_package() {
+    let (world, admin) = World::new().await;
+    let milk = product("Mléko", (1000.0, "g"), [47.0, 3.4, 4.8, 1.5]);
+    world.products.set(YOGURT, Say::Product(milk));
+    scan(&admin, YOGURT).await;
+    let one = eat(&admin, "portions-1", YOGURT, 150.0).await.ok()["items"][0].clone();
+    let double = |fat: f64| {
+        let mut item = one.clone();
+        for name in ["grams", "kcal", "protein", "carbs", "fiber"] {
+            item[name] = json!(item[name].as_f64().expect("a number") * 2.0);
+        }
+        (item["fat"], item["fat_high"]) = (json!(fat), json!(fat));
+        item
+    };
+    for (key, fat, stored) in [("portions-2", 4.6, 4.5), ("portions-3", 5.2, 5.2)] {
+        let new = json!({ "key": key, "date": DAY, "time": "12:00", "title": "Mléko", "portion": 2, "items": [double(fat)] });
+        let entry = admin.post("/api/entries", new).await.ok();
+        assert_eq!(entry["items"][0]["fat"], stored, "{key}");
+    }
+}

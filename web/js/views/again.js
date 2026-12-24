@@ -6,7 +6,7 @@ import { fill, h, icon, notice } from '../dom.js';
 import { isTooFat } from '../fitting.js';
 import { grams, kcal, now } from '../format.js';
 import { status } from '../parts.js';
-import { isSame, portionName } from '../portion.js';
+import { helpingName, isSame } from '../portion.js';
 import { fatLimits, meetPerson } from '../person.js';
 import { likely, loadRepertoire, offers, photoOf } from '../repertoire.js';
 import { refreshing } from '../refresh.js';
@@ -37,7 +37,7 @@ function fatWords(fat) {
   return limit < fat ? h('span', { class: 'too-fat' }, words, h('span', { class: 'visually-hidden' }, ', víc než limit na jídlo')) : words;
 }
 /** The portion when it is known not to be the usual one, of a pot always, then the fat, as everywhere, and the energy. */
-export const about = ({ portion = 1, helping = null, unknown = false, totals: { fat_high: fat, kcal: energy } }) => [(helping || !isSame(portion, 1)) && portionName(portion),
+export const about = ({ portion = 1, helping = null, unknown = false, totals: { fat_high: fat, kcal: energy } }) => [(helping || !isSame(portion, 1)) && helpingName(portion, helping?.weighs),
   fat !== undefined && [unknown && 'nejméně ', fatWords(fat)].filter(Boolean), kcal(energy)]
   .filter(Boolean).flatMap((part, index) => (index > 0 ? [', ', part].flat() : [part].flat()));
 

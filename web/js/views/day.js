@@ -15,7 +15,7 @@ import { backToForm, mendAddress } from '../mending.js';
 import { brief, addDays, clock, dayName, dayTitle, dayOfMonth, grams, gramsLeft, gramsOf, kcal, kilograms, longDay, mealName, momentOf, named, now, outOf, plural, shortDay, shortWeekday } from '../format.js';
 import { askPortion, balance, butter, failureWords, mostFat, questionTitle, status, thumbnail, title } from '../parts.js';
 import { isLosing, meetPerson, person } from '../person.js';
-import { portionName } from '../portion.js';
+import { helpingName, portionName } from '../portion.js';
 import { nextOffer } from '../offering.js';
 import * as questions from '../questions.js';
 import { discard, isHeld, keepEntry, MEAL_JOBS, onItsWay, queue, tryAgain, unsent } from '../queue.js';
@@ -40,6 +40,8 @@ import { usualRow } from './usual.js';
 
 /** After this long the shown day is said to be an older one. */
 const SLOW_MS = 3000;
+/** Between a meal and what stands over the page under it. */
+const GAP = 8;
 /** What was only to be read: that the server forgets it later is no news. */
 const READ_ONLY = ['table', 'recipe'];
 
@@ -186,12 +188,26 @@ export function day({ date, session, signal }) {
     if (text === drawnWritten) return;
     drawnWritten = text;
     const isFromPot = here?.weighs !== undefined;
+    const amountOf = ({ factor, weighs }) => (isFromPot ? helpingName(factor, weighs, true) : [null, 1].includes(factor) ? '' : portionName(factor));
     fill(justWritten, here && h('div', { class: 'written' },
-      h('p', {}, icon(here.thrown ? 'remove' : here.waits ? 'sending' : 'ok'), h('span', {}, h('strong', {}, here.thrown ? 'Zahozeno' : here.waits ? 'Zapíše se později' : 'Zapsáno'), ` ${here.title}${isFromPot || ![null, 1].includes(here.factor) ? `, ${portionName(here.factor)}` : ''}`)),
+      h('p', {}, icon(here.thrown ? 'remove' : here.waits ? 'sending' : 'ok'), h('span', {}, h('strong', {}, here.thrown ? 'Zahozeno' : here.waits ? 'Zapíše se později' : 'Zapsáno'), ` ${[here.title, amountOf(here)].filter(Boolean).join(', ')}`)),
       h('span', { class: 'written-actions' },
         here.isMeal && h('button', { type: 'button', class: 'link', 'data-focus': 'written-portion', onclick: () => resize(here) }, isFromPot ? 'Jiné množství' : 'Změnit porci'),
         h('button', { type: 'button', class: 'link', 'data-focus': 'written-undo', 'aria-label': `Vrátit: ${here.title}`, onclick: undo }, 'Vrátit'))));
   };
+
+  /** Has the person moved the page since the last meal was written? Then it stays where it is. */
+  let moved = null;
+  for (const type of ['pointerdown', 'wheel', 'keydown']) addEventListener(type, () => { moved = lastWritten()?.key ?? null; }, { signal, passive: true });
+  /** What was just written must be seen whole, also how it suits, which comes later: the line about it may stand over it. */
+  const uncover = () => requestAnimationFrame(() => {
+    const last = lastWritten();
+    const row = last?.entry && last.date === date && last.key !== moved && list.querySelector(`[data-focus="entry-${last.entry.id}"]`);
+    const line = justWritten.firstElementChild;
+    if (signal.aborted || !row || !line) return;
+    const [{ top, bottom }, { top: edge }] = [row, line].map((one) => one.getBoundingClientRect());
+    if (bottom > edge && top < innerHeight) scrollBy({ top: Math.min(bottom - edge + GAP, top), behavior: 'instant' });
+  });
 
   const drawStrip = () => {
     const first = strip.childElementCount === 0;
@@ -268,6 +284,7 @@ export function day({ date, session, signal }) {
     }
     if (!signal.aborted) {
       draw();
+      uncover();
       lookForOffer(at);
     }
     if (problem) return 'offline';
@@ -295,6 +312,7 @@ export function day({ date, session, signal }) {
     shown = diary.knownDay(date);
     draw();
     drawWritten();
+    uncover();
     refresh();
   };
   queue.addEventListener('sent', changed, { signal });
@@ -422,7 +440,7 @@ function stripDay({ date, eaten, limit, missing }, shown, today) {
     'aria-label': `${dayName(date, today)}, ${said}`,
     'data-focus': date,
   },
-  h('span', { class: 'strip-weekday' }, date === today ? 'dnes' : date > today ? 'zítra' : shortWeekday(date)),
+  h('span', { class: 'strip-weekday' }, date === today ? 'dnes' : date === addDays(today, 1) ? 'zítra' : shortWeekday(date)),
   bar,
   h('span', { class: 'strip-number' }, dayOfMonth(date), missing > 0 && '?'));
 }

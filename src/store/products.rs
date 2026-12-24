@@ -213,6 +213,58 @@ impl Store {
         })
     }
 
+    /// The item with values counted from its food, when it is only another
+    /// amount of one in `old`, or so many portions (`portion`) of what the food
+    /// is now: twice as much of a rounded number would be twice as wrong. `None`
+    /// when it is not, or when the food has other values than what was eaten.
+    pub(super) fn another_amount(
+        &self,
+        user: i64,
+        item: &Item,
+        portion: Option<f64>,
+        old: &[Item],
+    ) -> Result<Option<Item>, AppError> {
+        let says_nothing = item.source.is_none() && item.code.is_none();
+        let is_from = |old: &&Item| {
+            let is_same = (old.source, &old.code) == (item.source, &item.code);
+            old.unit == item.unit
+                && old.source.is_some()
+                && (is_same || (says_nothing && old.name == item.name))
+        };
+        let old: Vec<_> = old.iter().filter(is_from).collect();
+        // Who changes the values of the same amount means it.
+        if old.iter().any(|old| old.grams == item.grams) {
+            return Ok(None);
+        }
+        let before = old.into_iter().find(|old| item.is_multiple_of(old));
+        let origin = before.unwrap_or(item);
+        let food = match (origin.source, &origin.code) {
+            (Some(_), Some(code)) => self.food_by_code(user, code)?,
+            (Some(Origin::OwnFood), None) => self.food_named(user, &origin.name)?,
+            _ => return Ok(None),
+        };
+        let now = |grams: f64| {
+            let now = match &origin.code {
+                Some(code) => self.item_by_code(food.as_ref(), code, grams).ok(),
+                None => food.as_ref().and_then(|food| food.portion(grams).ok()),
+            };
+            now.filter(|now| (now.unit, now.source) == (origin.unit, origin.source))
+        };
+        let is_still =
+            |before: &Item| now(before.grams).is_some_and(|now| now.values == before.values);
+        let is_part = |portion: f64| {
+            let whole = now(item.grams / portion);
+            portion != 1.0 && whole.is_some_and(|whole| item.is_multiple_of(&whole))
+        };
+        if !before.is_some_and(is_still) && !portion.is_some_and(is_part) {
+            return Ok(None);
+        }
+        Ok(now(item.grams).map(|exact| Item {
+            name: item.name.clone(),
+            ..exact
+        }))
+    }
+
     fn was_eaten(
         &self,
         user: i64,

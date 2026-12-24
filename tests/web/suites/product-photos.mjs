@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 
-import { codePhoto, twoCodesPhoto } from '../lib/barcode-pictures.mjs';
+import { codePhoto, slantedPhoto, twoCodesPhoto } from '../lib/barcode-pictures.mjs';
 import { takenAt } from '../lib/photos.mjs';
 import { day, sleep, until } from '../lib/time.mjs';
 import { BISCUITS, start, YOGURT } from '../lib/world.mjs';
@@ -55,7 +55,8 @@ await test('a photo with a code: the product instead of the form; back to the ph
 
 await test('who has begun to write is not disturbed', async () => {
   await go('/');
-  const [ch] = await Promise.all([page.waitForEvent('filechooser'), button('Můžu tohle?').click()]);
+  await button('Jinak').click();
+  const [ch] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Galerie' }).click()]);
   await page.evaluate(() => {
     const o = new MutationObserver(() => {
       const n = document.querySelector('#note');
@@ -74,10 +75,25 @@ await test('who has begun to write is not disturbed', async () => {
   await button('Rozebrat fotku').click();
   await page.locator('.capture img').waitFor();
   assert.equal(await page.locator('#note').inputValue(), 's čajem');
-  assert.match(await text('dialog h2'), /Můžu tohle/);
+  assert.match(await text('dialog h2'), /Nové jídlo/);
   await throwAway();
   await settled();
   assert.equal(await page.locator('dialog').count(), 0);
+});
+
+await test('a question: a product answers without the model, a small code asks first', async () => {
+  await choosePhoto(codePhoto(BISCUITS), 'Můžu tohle?');
+  await page.locator('.product .advice').waitFor();
+  assert.ok(!network.seen.some((s) => /POST .*queries/.test(s)));
+  await startOver();
+  await choosePhoto(slantedPhoto(BISCUITS, 0.3), 'Můžu tohle?');
+  await page.getByText('Na fotce je čárový kód').waitFor();
+  assert.match(await text('dialog h2'), /Můžu tohle/);
+  assert.ok(!network.seen.some((s) => /POST .*queries/.test(s)));
+  await button('Zjistit').click();
+  await page.locator('.answer .advice').waitFor();
+  assert.ok(network.seen.some((s) => /POST .*queries/.test(s)), network.seen.join());
+  assert.equal(await count(), 0);
 });
 
 await test('a photo without a code stays a photo', async () => {

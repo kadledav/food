@@ -38,6 +38,21 @@ await test('a photo is written at once, nothing moves, then the values', async (
   // Later it is a row as any other.
 });
 
+await test('two photos one after another: the button has its name back', async () => {
+  await fresh();
+  await page.evaluate(() => {
+    const { toBlob } = HTMLCanvasElement.prototype;
+    let ms = 3000;
+    HTMLCanvasElement.prototype.toBlob = function late(...how) { setTimeout(() => toBlob.apply(this, how), ms); ms += 500; };
+  });
+  await shoot();
+  await button('Zapisuju…').waitFor();
+  await choosePhoto(await photo({ hue: 200 }), 'Zapisuju…');
+  await untilTrue(async () => (await entries()).length === 2, 30000);
+  await button('Vyfotit').waitFor({ timeout: 10000 });
+  assert.equal(await button('Zapisuju…').count(), 0);
+});
+
 await test('a note while the phone has no signal goes with the photo', async () => {
   await fresh();
   network.down = true;

@@ -468,8 +468,8 @@ arrive and no id is known.
 | `POST /entries/{id}/added-fat` | `{revision, grams}` | `Entry` with so much [added fat](#added-fat), `null` takes it back |
 | `POST /entries/{id}/label` | `{revision, save, code?, unit?}` | `{food: Food or null, entry}`; saving replaces a food of the same name, which keeps its codes; `code` is remembered with it; `unit: "ml"` when the table on the package is for 100 ml |
 
-`date` may be at the latest tomorrow of the server's day (the phone's time zone may be
-ahead) and not before the year 2000, else `422`. A day takes at most 60 entries, one more is `422`
+`date` may be at most 7 days after the server's day (the clock of the server may be behind that of
+the phone, or the phone in a time zone that is ahead) and not before the year 2000, else `422`. A day takes at most 60 entries, one more is `422`
 (days of older versions may have more, they are shown and exported whole). This holds wherever an entry gets its
 date: here, in `/entries/analyse`, and when a dish of a query or an own meal is eaten.
 
@@ -498,7 +498,10 @@ An item in an answer may have four more fields. They are missing when there is n
 
 Send them back as they came. The server keeps `source` and `code` only while the values are still
 those of that food (another amount is fine), so an item changed by hand is the user's own again. A
-changed entry also keeps them, and `unit`, when the page leaves them out.
+changed entry also keeps them, and `unit`, when the page leaves them out. When an item with a `source` is only another
+amount of the stored one, or the `portion` of the entry times what its food has now, the server counts its values from the
+food, so they may differ from the sent ones, which were multiplied from rounded numbers. Not when the food has other values
+by now, nor when a value was changed by hand. An estimate has only the rounded ones.
 
 `flags` of the entry are what the user says about all of it. When they are `null` or
 missing, they follow from the items: from own foods, from `flags` of whole items,
@@ -590,7 +593,8 @@ name, "Jogurt 0 %" is not "Jogurt 10 %", but an amount does not: "2 rohlíky", "
 - With `entry_id` it belongs to a meal, one to each at most, and is in its entry as `trouble`.
   Without one (`null`) it only has a time and is in the day under `troubles`.
 - `strength`: 1 to 3 or `null`. `hours`: how long after the meal it came, 0 to 48 or `null`,
-  always `null` without a meal; `422` when it would be in the future. `note`: at most 200 characters, may be empty.
+  always `null` without a meal; `422` when so much time has not passed since the meal yet, by the time that really
+  passed, also in the nights when the clock is moved (not checked for a meal later than the server's present). `note`: at most 200 characters, may be empty.
 - `date` and `time`: when it came. With a meal it is the time of the meal plus `hours`, so it
   moves with the entry.
 - `written`: when it was written or changed the last time, in seconds since 1970. `null` when the request that
@@ -944,7 +948,7 @@ meals holds for recipes, and there is one list. An own meal that is no recipe ha
 
 | Request | Body | Answer |
 |---|---|---|
-| `GET /meals` | | `[Meal]` by title, at most 200, each with `kinds` and `usual_at` as in `/recent` |
+| `GET /meals` | | `[Meal]` by title, at most 200, each with `kinds` and `usual_at` as in `/recent`, and `pot_left` |
 | `POST /meals` | `{key, entry_id, title?, portions?, cooked_grams?}` | `Meal` with the items, flags and `unknown` the entry has now, and its title when `title` is missing or blank; `409` when the title exists |
 | `POST /meals` | `{key, items, unknown?, title?, flags?, portions?, cooked_grams?, draft_id?}`, items as in an entry | the same with these items |
 | `GET /meals/{id}` | | some of it before it is eaten, see below |
@@ -958,6 +962,10 @@ meals holds for recipes, and there is one list. An own meal that is no recipe ha
   cannot be saved (`422`).
 - `PUT` without `portions` keeps them; without `unknown` as in an entry. Without `cooked_grams` it keeps the weight only while the items are
   the same: with other ones nobody knows it any more, so it becomes `null`. `null` forgets it.
+- `pot_left`: how many portions are most likely left of a pot that is begun: `portions` without those
+  written from it, also the ones put aside for the next days. A pot goes on while no more than 3 days are between two portions; one
+  that is finished stays so, and what is written up to the 3rd day after it was begun is not from a new one. `null` when none is begun or left, for a meal of one
+  portion, and when troubles came after at least a half of all the times. The diary does not know who else ate from it, so say "by what is written".
 - **Eating**: `portion` is how many portions, 1 when neither is there, more than 0 and at most 20.
   `grams` is how much of the finished food instead, 1 to 5000 and at most 20 portions; `422` without
   `cooked_grams` and with both. The entry has each item in that share, its own copy of the values, and says in

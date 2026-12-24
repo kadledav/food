@@ -137,6 +137,16 @@ impl Store {
             .ok_or(AppError::NotFound)
     }
 
+    pub(super) fn food_named(&self, user: i64, name: &str) -> Result<Option<Food>, AppError> {
+        Ok(self
+            .db
+            .prepare_cached(&format!(
+                "SELECT {FOOD} FROM food WHERE user_id = ?1 AND name_key = ?2"
+            ))?
+            .query_row(params![user, name.to_lowercase()], read_food)
+            .optional()?)
+    }
+
     /// To be run atomically.
     pub fn add_food(&self, user: i64, food: &NewFood) -> Result<Food, AppError> {
         let (name, values) = checked(food)?;
@@ -157,13 +167,7 @@ impl Store {
         code: Option<&str>,
     ) -> Result<Food, AppError> {
         let mut codes = checked_codes(code)?;
-        let replaced = self
-            .db
-            .prepare_cached(&format!(
-                "SELECT {FOOD} FROM food WHERE user_id = ?1 AND name_key = ?2"
-            ))?
-            .query_row(params![user, label.name.to_lowercase()], read_food)
-            .optional()?;
+        let replaced = self.food_named(user, &label.name)?;
         let mut flags = None;
         if let Some(mut replaced) = replaced {
             self.remove_food(user, replaced.id)?;

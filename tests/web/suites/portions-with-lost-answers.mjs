@@ -71,4 +71,32 @@ await test('portion: a lost answer, then the same tap', async () => {
   assert.equal((await api('GET', '/entries/' + e.id)).totals.fat_high, 4.1);
 });
 
+await test('portion: twice as much of a product is counted from its package, also when the answer gets lost', async () => {
+  const food = await api('POST', '/foods', { name: 'Tvaroh', flags: [], per_100: { kcal: 47, protein: 3.4, carbs: 4.8, fat: 1.5 } });
+  const e = await addEntry(0, '00:01', 'breakfast', 'Tvaroh', [{ food_id: food.id, grams: 150 }]);
+  assert.equal(e.totals.fat, 2.3);
+  await openEntry(e.id);
+  network.rule('PUT', ENTRY, 'lose', 9);
+  // Nor can the page read how it ended.
+  network.rule('GET', /^\/api\/(days|entries)/, 'cut', 99);
+  await button('dvě porce').click();
+  await page.getByText(/Server neodpovídá|nedorazila/).first().waitFor();
+  network.clear();
+  await button('dvě porce').click();
+  await untilTrue(async () => (await button('dvě porce').getAttribute('aria-pressed')) === 'true');
+  await settled();
+  assert.equal(await page.getByText('mezitím změnil').count(), 0);
+  assert.equal((await api('GET', '/entries/' + e.id)).totals.fat, 4.5);
+});
+
+await test('tomorrow: two portions of a product are counted from its package', async () => {
+  const food = await api('POST', '/foods', { name: 'Tvaroh', flags: [], per_100: { kcal: 47, protein: 3.4, carbs: 4.8, fat: 1.5 } });
+  const e = await addEntry(0, '00:01', 'breakfast', 'Tvaroh', [{ food_id: food.id, grams: 150 }]);
+  await openEntry(e.id);
+  await tomorrow('dvě porce');
+  await reads(/Zapsáno na zítřek/, '.copied', 30000);
+  const [copy] = await entries(1);
+  assert.deepEqual([copy.portion, copy.totals.fat], [2, 4.5]);
+});
+
 await end();

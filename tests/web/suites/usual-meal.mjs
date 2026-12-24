@@ -215,4 +215,30 @@ await test('a lost answer writes it once', async () => {
   assert.equal(await row.count(), 0);
 });
 
+await test('the line about what was written does not stand over how it suits', async () => {
+  await usual('Čočka na kyselo', { from: 1, times: 4 });
+  const covered = () => page.evaluate(() => {
+    const [row, line] = ['[data-focus^=entry-]', '.just-written .written'].map((one) => document.querySelector(one).getBoundingClientRect());
+    return row.bottom > line.top || row.top < 0;
+  });
+  try {
+    for (const height of [600, 660, 720, 780, 874]) {
+      await page.setViewportSize({ width: 402, height });
+      await fresh();
+      await button('Zapsat Čočka na kyselo').click();
+      await page.locator('[data-focus^=entry-] .verdict').waitFor();
+      await settled();
+      assert.equal(await covered(), false, `${height} points`);
+      // From then on the page belongs to the person.
+      await page.evaluate(() => { dispatchEvent(new Event('pointerdown')); scrollTo(0, 0); });
+      await online();
+      await settled();
+      assert.equal(await page.evaluate(() => scrollY), 0);
+      await api('DELETE', `/entries/${(await entries())[0].id}`);
+    }
+  } finally {
+    await page.setViewportSize({ width: 402, height: 874 });
+  }
+});
+
 await end();

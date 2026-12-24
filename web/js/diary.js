@@ -12,6 +12,8 @@ import { STRONGEST } from './troubles.js';
 
 /** How many days back the strip goes. */
 const STRIP_DAYS = 28;
+/** The server takes no later ones. */
+const DAYS_AHEAD = 7;
 
 const days = new Map();
 let strip = null;
@@ -163,11 +165,12 @@ queue.addEventListener('gone', ({ detail: { job } }) => {
 
 /**
  * The last days up to `today`: [{date, eaten, limit, missing}], `eaten` null
- * without a record. Tomorrow is there only with one: something was put aside.
+ * without a record. Later ones are there only up to the last with one: something
+ * was put aside for tomorrow, or a clock was wrong and it must not get lost.
  */
 export function lastDays(today) {
-  const tomorrow = addDays(today, 1);
-  const length = STRIP_DAYS + (strip?.days.some(({ date }) => date === tomorrow) ? 1 : 0);
+  let length = STRIP_DAYS + DAYS_AHEAD;
+  while (length > STRIP_DAYS && !strip?.days.some(({ date }) => date === addDays(today, length - STRIP_DAYS))) length -= 1;
   return Array.from({ length }, (_, index) => {
     const date = addDays(today, index - STRIP_DAYS + 1);
     const known = strip?.days.find((day) => day.date === date);
@@ -176,7 +179,7 @@ export function lastDays(today) {
 }
 
 export async function loadLastDays(today) {
-  const { days: read, fat_limit } = await api.statistics(addDays(today, 1 - STRIP_DAYS), addDays(today, 1));
+  const { days: read, fat_limit } = await api.statistics(addDays(today, 1 - STRIP_DAYS), addDays(today, DAYS_AHEAD));
   strip = { days: read.map(({ date, fat_high, missing: count }) => ({ date, fat_high, missing: count ?? 0 })), fat_limit };
   remember('strip', strip);
 }
