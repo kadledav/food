@@ -5,7 +5,7 @@
 //
 // A job: {kind, key, user, state, created, problem, tried, slow} and what its
 // kind needs: `meal` {note, moment, small, large}, `question` {note, small,
-// large}, `scan` {barcode, from, moment, note, small, large, answer, waited,
+// large}, `scan` {barcode, from, moment, note, small, large, answer, about, waited,
 // wish, typed},
 // `dish` {question, dish, factor, moment}, `again` {source, title,
 // totals, factor, food, flags, unknown, moment, others}, `trouble` {title, about, moment}, `mark`

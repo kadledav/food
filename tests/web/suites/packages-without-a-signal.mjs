@@ -150,4 +150,54 @@ await testProduct('an own food is known also without a signal', async () => {
   assert.deepEqual([item.source, item.code, item.fat, flags], ['own_food', code, 8.5, []]);
 });
 
+const HAM = '8590000000046';
+/** "Doplnit podle obalu" of a product whose fat Open Food Facts does not know. */
+const fillIn = async (fat) => {
+  await page.getByLabel('Tuky (g)').fill(fat);
+  await button('Uložit', { exact: true }).click();
+  await productIsShown();
+};
+
+await testProduct('a known product without its fat: filled in without a signal, eaten, and there once', async () => {
+  await typeCode(HAM);
+  await reads(/chybí/);
+  network.down = true;
+  await link('Opsat z obalu').click();
+  assert.equal(await page.getByLabel('Energie (kcal)').inputValue(), '112');
+  await fillIn('3');
+  // What is printed on the package is known still.
+  await button(/celé balení/).click();
+  await reads(/112 kcal/);
+  // One more look at the package, before the first values could leave.
+  await link('Upravit').click();
+  await fillIn('4');
+  await reads(/4 g tuku/);
+  await writeIt();
+  await page.reload();
+  await page.locator('.left').waitFor();
+  await signalIsBack();
+  const { items: [item], flags } = await theEntry();
+  const all = await foods();
+  assert.deepEqual([all.length, all[0].per_100.fat, all[0].codes], [1, 4, [HAM]]);
+  assert.deepEqual([item.fat, item.grams, item.source, flags], [4, 100, 'own_food', null]);
+});
+
+await testProduct('the answer to the values is lost and they are put right meanwhile: one food, with the later ones', async () => {
+  await typeCode(HAM);
+  await reads(/chybí/);
+  const lost = network.rule('POST', /\/foods/, 'lose', 2);
+  await link('Opsat z obalu').click();
+  await fillIn('3');
+  await untilTrue(async () => lost.hits > 0);
+  await link('Upravit').click();
+  await fillIn('4');
+  await until(async () => {
+    const all = await foods();
+    assert.deepEqual([all.length, all[0].per_100.fat], [1, 4]);
+  }, 25_000);
+  // For another try that must not come.
+  await sleep(3000);
+  assert.equal((await foods()).length, 1);
+});
+
 await end();

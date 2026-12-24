@@ -58,13 +58,15 @@ export function itemOf({ name, unit, source, code, per_100: values }, amount) {
 export function ownAnswer(barcode, about = null) {
   const product = known(barcode, about);
   if (!product) return null;
+  // Printed on the package, so other values change nothing about it.
+  const { serving = null, package: whole = null } = about?.unit === product.unit ? about : {};
   const { name, per_100, unit, flags, food, missing = [], doubts = [], unchecked = false } = product;
   const last = lastAmount(barcode, unit);
   const amount = { value: last ?? USUAL, unit, from: last === null ? 'usual' : 'last' };
   return {
     code: barcode, state: 'found', message: null, own: true, unchecked,
     product: {
-      source: 'own_food', food, name, brand: null, quantity: null, unit, per_100, missing, serving: null, package: null,
+      source: 'own_food', food, name, brand: null, quantity: null, unit, per_100, missing, serving, package: whole,
       flags, flags_from: unchecked ? about?.flags_from ?? null : flags ? 'own_food' : null, doubts, credit: null,
     },
     amount, item: ownItem(product, barcode, amount.value), verdict: null, after: null, most: null, diet: null, energy: null, asked: {},
