@@ -114,7 +114,7 @@ export function day({ date, session, signal }) {
   /** What the server did not take goes back to where it came from. */
   const mend = async (job) => {
     if (job.kind === 'food') location.hash = `#/obal/${job.key}`;
-    else if (job.kind === 'trouble') await askTrouble(job.moment.date, null, unsent('trouble').find(({ key }) => key === job.key));
+    else if (job.kind === 'trouble') await askTrouble(null, unsent('trouble').find(({ key }) => key === job.key));
     else if (job.kind !== 'meal') location.hash = mendAddress(job);
     else {
       await backToForm(job.key);

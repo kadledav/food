@@ -465,6 +465,12 @@ h2 + .unsent-weight { padding-top: 0; border-top: 0; }
 [aria-pressed="true"]:is(.chip, .calendar > button) { background: var(--action); border-color: var(--action); color: var(--on-action); }
 .choices > .chip { flex: 0 1 auto; font-weight: 500; }
 .chip[aria-pressed="true"]::before { content: "✓"; }
+.from { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+.from > button { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 .8rem; border-radius: 1.4rem; text-align: left; }
+.from > button > strong { flex: 1 1 9rem; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.from > button > span { color: var(--muted); font-size: .95rem; font-weight: 400; }
+.from > [aria-pressed="true"] { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.from > [aria-pressed="true"] > span { color: inherit; }
 
 .item-edit { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; padding: .8rem 0; border-top: 1px solid var(--line); }
 .item-line { display: flex; align-items: center; gap: .6rem; }

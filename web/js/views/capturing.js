@@ -8,7 +8,7 @@ import { now } from '../format.js';
 import { likely } from '../repertoire.js';
 import { askWeight } from '../weight.js';
 import { againRow } from './again.js';
-import { askTrouble } from './feeling.js';
+import { askFeeling } from './feeling.js';
 import { scanCode } from './scanner.js';
 
 /** How many of the usual meals are one tap away; more would push the rest off the screen. */
@@ -78,7 +78,7 @@ export function capturing(date, analyses) {
       h('button', { type: 'button', onclick: () => { close(); scanCode(date).then(follow); } }, icon('barcode'), 'Čárový kód'),
       h('div', { class: 'ways-more' },
         h('button', { type: 'button', class: 'link', onclick: () => { close(); return askWeight(); } }, 'Zapsat váhu'),
-        h('button', { type: 'button', class: 'link', onclick: () => { close(); return askTrouble(date); } }, 'Potíže'),
+        h('button', { type: 'button', class: 'link', onclick: () => { close(); return askFeeling(date); } }, 'Potíže'),
         analyses && h('a', { class: 'button link', href: '#/dotazy' }, 'Minulé dotazy')),
       h('button', { type: 'button', onclick: close }, 'Zavřít'),
     ].filter(Boolean);
