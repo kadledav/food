@@ -622,7 +622,7 @@ summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem);
 .capture-photo:has(.capture-failed) { flex: none; }
 .capture-failed { display: grid; justify-items: center; gap: .8rem; padding: 1rem; color: var(--ink); text-align: center; }
 .capture-failed p { font-weight: 600; }
-.sheet-panel:has(> .capture) { --end: max(1rem, calc(env(safe-area-inset-bottom) - var(--keyboard))); scroll-padding-bottom: 7rem; }
+.sheet-panel:has(> .capture) { --end: max(1rem, calc(env(safe-area-inset-bottom) - var(--keyboard))); padding-bottom: var(--end); scroll-padding-bottom: 7rem; }
 /* Always at the same place, however long the form is and however large its
    text: "Rozebrat fotku" of a product stands there too (.with-photo), so that a
    tap that was meant for "Zapsat" does nothing else. */
@@ -654,6 +654,8 @@ summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem);
   .bar { padding-block: .3rem calc(.3rem + env(safe-area-inset-bottom)); }
   .capture-bar > button { flex-direction: row; gap: .5rem; min-height: 3rem; }
   .capture-bar .side { flex-basis: 7rem; }
+  /* As much lower as the bar is, see .capture .actions. */
+  .sheet-panel:has(> .capture) { --end: max(.6rem, calc(env(safe-area-inset-bottom) - var(--keyboard))); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
