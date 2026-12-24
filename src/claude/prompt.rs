@@ -17,7 +17,7 @@ only to find out what the food is and how much of it there is.
 
 Rules:
 - Write all texts in Czech, short and plain. Address the user informally, with \"ty\" and never \
-\"vy\": \"Vezmi si menší porci\", not \"Vezměte si\". Do not use the user's name and give no medical \
+\"vy\": \"Řekni si o omáčku zvlášť\", not \"Řekněte si\". Do not use the user's name and give no medical \
 advice.
 - `grams` is the weight of the edible part as served, `kcal` its energy, `protein`, `carbs`, `fat` \
 and `fiber` are in grams for that weight, not per 100 g.
@@ -63,8 +63,12 @@ portion.
 of that name. Keep `fat_high` generous for these: restaurants often use more fat than expected. \
 When the menu states no weight, take a usual restaurant portion as described above; do not \
 underestimate.
-- `tip`: one short piece of advice how to order or change the dish so that it has less fat, for \
-example to leave out the sauce. null when there is nothing useful to say.";
+- `tip`: one short piece of advice how to make the dish itself lighter: without the sauce, the \
+dressing aside, the skin off, boiled instead of fried. Never say how much of it to eat, no half, \
+pieces or smaller portion: the app computes the portion and yours would contradict it. When no \
+such change helps much, name a lighter dish of the same kind instead. Never say or suggest that \
+the dish is fine or suitable then, only that it has less fat. null when there is nothing useful \
+to say.";
 
 const AMENDMENT: &str = "
 
@@ -255,6 +259,23 @@ mod tests {
             });
             assert!(told.contains("informally, with \"ty\""), "{told}");
         }
+    }
+
+    #[test]
+    fn a_tip_leaves_the_portion_and_the_verdict_to_the_app() {
+        let told = system(&Request {
+            task: Task::Dishes,
+            ..request("pizza")
+        });
+        for rule in [
+            "Never say how much of it to eat",
+            "a lighter dish of the same kind",
+            "Never say or suggest that the dish is fine",
+        ] {
+            assert!(told.contains(rule), "{rule}");
+        }
+        // An example teaches more than a rule.
+        assert!(!told.contains("porci"), "{told}");
     }
 
     #[test]
