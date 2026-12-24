@@ -1,0 +1,156 @@
+// The scanner with a made-up camera, in both browsers.
+
+import assert from 'node:assert/strict';
+
+import { codePhoto, twoCodesPhoto } from '../lib/barcode-pictures.mjs';
+import { sleep, until } from '../lib/time.mjs';
+import { start, YOGURT, BISCUITS } from '../lib/world.mjs';
+
+const { page, test, end, settled, go, fresh, button, link, text, setHidden, choosePhoto } = await start({
+  prepare: (context) => context.addInitScript(madeUpCamera),
+});
+
+const openSheet = async () => {
+  await go('/');
+  await button('Jinak').click();
+  await button('Čárový kód').click();
+};
+
+await test('two codes in the scanner: the person takes one', async () => {
+  await openSheet();
+  await choosePhoto(twoCodesPhoto({ code: YOGURT, share: 0.36 }, { code: BISCUITS, share: 0.3 }), 'Vyfotit kód');
+  await button('8 590000 000015').click();
+  await until(async () => assert.match(await text('.product h1'), /jogurt/));
+  await link('Zpět').click();
+});
+
+const openCamera = async (mode = 'ok') => {
+  await page.evaluate(() => {
+    localStorage.cam = '1';
+  });
+  await fresh();
+  await page.evaluate((m) => {
+    window.__cam.mode = m;
+  }, mode);
+  await button('Jinak').click();
+  await button('Čárový kód').click();
+};
+
+const cameraCalls = () => page.evaluate(() => window.__cam.calls);
+
+const sheet = () => text('dialog[open]');
+
+const showTo = (f) =>
+  page.evaluate(
+    async (u) => {
+      const i = new Image();
+      await new Promise((r, j) => {
+        i.onload = r;
+        i.onerror = j;
+        i.src = URL.createObjectURL(
+          new Blob([Uint8Array.from(atob(u.split(',')[1]), (x) => x.charCodeAt(0))], { type: 'image/png' }),
+        );
+      });
+      window.__cam.img = i;
+    },
+    'data:image/png;base64,' + f.buffer.toString('base64'),
+  );
+
+await test('a hard photo while the camera runs is read', async () => {
+  await openCamera();
+  await page.locator('.scanner video').waitFor();
+  const s = Date.now();
+  await choosePhoto(codePhoto(BISCUITS, { sigma: 1, module: 4, noise: 38 }), 'Vyfotit kód');
+  await page.getByText('Hledám kód').waitFor();
+  await until(async () => assert.match(await text('.product h1'), /Máslové/), 9000);
+  await link('Zpět').click();
+});
+
+await test('two codes before the camera: said, none is taken', async () => {
+  await openCamera();
+  await page.locator('.scanner video').waitFor();
+  await showTo(twoCodesPhoto({ code: YOGURT, share: 0.36 }, { code: BISCUITS, share: 0.3 }));
+  await until(async () => assert.match(await sheet(), /Vidím víc kódů/));
+  await sleep(1500);
+  assert.equal(await page.locator('.product').count(), 0);
+  await showTo(codePhoto(YOGURT));
+  await until(async () => assert.match(await text('.product h1'), /jogurt/));
+  assert.equal(await page.evaluate(() => window.__cam.tracks.filter((x) => x.readyState === 'live').length), 0);
+  await link('Zpět').click();
+});
+
+await test('hidden and back: not asked again; taken away: said, with a way on', async () => {
+  await openCamera();
+  await page.locator('.scanner video').waitFor();
+  assert.match(await sheet(), /20 cm/);
+  await setHidden(true);
+  assert.equal(await page.evaluate(() => window.__cam.tracks[0].readyState), 'ended');
+  await setHidden(false);
+  await settled();
+  assert.equal(await cameraCalls(), 2);
+  assert.equal(await page.evaluate(() => window.__cam.tracks[1].readyState), 'live');
+  assert.match(await sheet(), /20 cm/);
+  for (const v of [true, false, true, false, true]) await setHidden(v);
+  await settled();
+  assert.equal(await page.evaluate(() => window.__cam.tracks.filter((x) => x.readyState === 'live').length), 0, 'hidden again');
+  await page.evaluate(() => {
+    window.__cam.mode = 'refused';
+  });
+  await setHidden(false);
+  await until(async () => assert.match(await sheet(), /přestal dávat obraz/));
+  await button('Zkusit znovu').waitFor();
+  await page.evaluate(() => {
+    window.__cam.mode = 'ok';
+  });
+  await setHidden(true);
+  await setHidden(false);
+  await until(async () => assert.match(await sheet(), /20 cm/));
+  assert.equal(await page.locator('.scanner').isVisible(), true);
+  await page.evaluate(() => {
+    for (const k of window.__cam.tracks) {
+      k.stop();
+      k.dispatchEvent(new Event('ended'));
+    }
+  });
+  await until(async () => assert.match(await sheet(), /přestal dávat obraz/));
+  assert.equal(await page.locator('.scanner').isVisible(), false);
+  for (const n of ['Zkusit znovu', 'Vyfotit kód', 'Najít']) await button(n).waitFor();
+  await page.evaluate(() => {
+    window.__cam.mode = 'refused';
+  });
+  await button('Zkusit znovu').click();
+  await until(async () => assert.match(await sheet(), /není povolený/));
+  await page.evaluate(() => {
+    window.__cam.mode = 'ok';
+  });
+  await button('Zkusit znovu').click();
+  await until(async () => assert.match(await sheet(), /20 cm/));
+  assert.equal(await page.locator('.scanner').isVisible(), true);
+  await button('Zrušit').click();
+});
+
+await test('muted for long, then back', async () => {
+  await openCamera();
+  await page.locator('.scanner video').waitFor();
+  await page.evaluate(() => {
+    const k = window.__cam.tracks[0];
+    Object.defineProperty(k, 'muted', { configurable: true, get: () => window.__muted });
+    window.__muted = true;
+    k.dispatchEvent(new Event('mute'));
+  });
+  await settled();
+  assert.match(await sheet(), /20 cm/);
+  await until(async () => assert.match(await sheet(), /přestal dávat obraz/));
+  await page.evaluate(() => {
+    window.__muted = false;
+    window.__cam.tracks[0].dispatchEvent(new Event('unmute'));
+  });
+  await until(async () => assert.match(await sheet(), /20 cm/));
+  assert.equal(await cameraCalls(), 1);
+  await button('Zrušit').click();
+  await page.evaluate(() => {
+    delete localStorage.cam;
+  });
+});
+
+await end();

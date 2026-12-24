@@ -151,12 +151,12 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--port", type=int, default=8189)
+    parser.add_argument("--port", type=int, default=8189, help="0 takes a free one and says which")
     parser.add_argument("--delay", type=float, default=2, help="seconds before an answer")
     parser.add_argument("--fail", type=int, default=0, help="answer everything with this HTTP status")
     Handler.options = parser.parse_args()
     server = ThreadingHTTPServer(("127.0.0.1", Handler.options.port), Handler)
-    print(f"fake Claude API on http://127.0.0.1:{Handler.options.port}", flush=True)
+    print(f"fake Claude API on http://127.0.0.1:{server.server_port}", flush=True)
     server.serve_forever()
 
 
