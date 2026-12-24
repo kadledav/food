@@ -59,6 +59,7 @@ export async function settings({ user, leave, guard, session }) {
       google !== 'only' && h('section', {},
         h('h2', {}, 'Druhý krok přihlášení'),
         h('p', {}, 'Po hesle ještě kód z\u00a0telefonu. Hodí se, když je aplikace dostupná z\u00a0internetu.'),
+        google === 'also' && user.role === 'admin' && h('p', { class: 'hint' }, 'Chceš přejít na přihlášení jen přes Google? Zapni ho ještě předtím, pak už to nejde. Budeš jím potvrzovat změny účtů.'),
         h('a', { class: 'button', href: '#/druhy-krok' }, 'Nastavit druhý krok')),
       h('section', {},
         h('h2', {}, 'Účet'),

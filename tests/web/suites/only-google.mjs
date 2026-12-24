@@ -36,10 +36,10 @@ await test('nobody is left outside without a word', async () => {
   const other = await phone.newPage();
   await other.goto(network.url);
   await button('Přihlásit se přes Google', {}, other).waitFor();
-  assert.match(await text('#screen', other), /nemůže žádný správce/);
+  assert.match(await text('#screen', other), /nepřihlásil žádný správce/);
   assert.equal(await other.locator('input').count(), 0);
   await phone.close();
-  assert.match(servers.log(), /NO ADMINISTRATOR CAN LOG IN.*food google NAME E-MAIL/);
+  assert.match(servers.log(), /NO ADMINISTRATOR HAS LOGGED IN BY GOOGLE.*food google NAME E-MAIL/);
 });
 
 await test('a login by a password ends, and there is no password to change', async () => {
@@ -70,7 +70,7 @@ await test('a login by a password ends, and there is no password to change', asy
 await test('the login is only one button', async () => {
   await leave();
   assert.equal(await page.locator('input').count(), 0);
-  assert.doesNotMatch(await text(), /nemůže žádný správce/);
+  assert.doesNotMatch(await text(), /žádný správce/);
   await byGoogle();
   await choose(EVA);
   await isIn();
@@ -108,8 +108,10 @@ await test('a proof that has ended is asked for again', async () => {
   network.rewrite = (path, body) => (path === '/api/google' ? JSON.stringify({ ...JSON.parse(body), proved: 300 }) : null);
   await go('/');
   await go('/ucty');
-  network.rewrite = null;
   const row = page.locator('.accounts > li', { hasText: 'petr' });
+  // The list is drawn only after that answer.
+  await row.waitFor();
+  network.rewrite = null;
   await row.getByRole('button', { name: 'Google' }).click();
   await dialogButton('Odebrat, ať se nepřihlásí').click();
   await reads(/už vypršelo/, 'dialog');

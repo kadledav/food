@@ -10,7 +10,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{Request, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::post;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -38,6 +38,10 @@ enum Mood {
     Status(u16, &'static str),
     /// Never answers.
     Silence,
+    /// Sends the question elsewhere, where a good answer waits.
+    Redirect,
+    /// A good answer with so many spaces around.
+    Padded(usize),
 }
 
 #[derive(Default)]
@@ -55,13 +59,26 @@ type Departure = HashMap<String, String>;
 async fn change(State(fake): State<Arc<FakeGoogle>>, body: String) -> Response {
     *fake.asked.lock().expect("a count") += 1;
     let mood = fake.mood.lock().expect("a mood").clone();
+    let spaces = match mood {
+        Mood::Padded(spaces) => spaces,
+        _ => 0,
+    };
     match mood {
-        Mood::Good => {}
+        Mood::Good | Mood::Padded(_) => {}
+        Mood::Redirect => return Redirect::temporary("/elsewhere").into_response(),
         Mood::Status(status, body) => {
             return (StatusCode::from_u16(status).expect("a status"), body).into_response();
         }
         Mood::Silence => std::future::pending().await,
     }
+    token_for(&fake, &body, spaces)
+}
+
+async fn elsewhere(State(fake): State<Arc<FakeGoogle>>, body: String) -> Response {
+    token_for(&fake, &body, 0)
+}
+
+fn token_for(fake: &FakeGoogle, body: &str, spaces: usize) -> Response {
     let form = query(&format!("http://form/?{body}"));
     let refuse =
         |status, error: &str| (status, axum::Json(json!({ "error": error }))).into_response();
@@ -79,7 +96,8 @@ async fn change(State(fake): State<Arc<FakeGoogle>>, body: String) -> Response {
         return refuse(StatusCode::BAD_REQUEST, "invalid_grant");
     };
     let token = format!("e30.{}.c2ln", URL_SAFE_NO_PAD.encode(claims.to_string()));
-    axum::Json(json!({ "access_token": "unused", "id_token": token })).into_response()
+    let answer = json!({ "access_token": "unused", "id_token": token });
+    format!("{}{answer}", " ".repeat(spaces)).into_response()
 }
 
 impl FakeGoogle {
@@ -92,6 +110,7 @@ impl FakeGoogle {
         });
         let router = Router::new()
             .route("/token", post(change))
+            .route("/elsewhere", post(elsewhere))
             .with_state(fake.clone());
         tokio::spawn(async move { axum_serve(listener, router).await });
         fake
@@ -358,6 +377,70 @@ async fn nobody_learns_who_is_here_and_no_account_makes_itself() {
     assert_eq!(place.google_of(2).await["used"], false);
 }
 
+#[tokio::test]
+async fn an_invitation_ends_after_two_weeks() {
+    let place = Place::new().await;
+    place.world.user(&place.admin, "eva").await;
+    let database = rusqlite::Connection::open(place.world.database()).expect("the database");
+    for (days, status) in [(15, 422), (13, 204)] {
+        place.invite(2, json!("eva@example.com")).await;
+        let aged = "UPDATE google SET created = created - ?1 * 86400";
+        database.execute(aged, [days]).expect("an update");
+        let answer = place.log_in_as("7", "eva@example.com", json!({})).await;
+        assert_eq!(answer.status, status, "{days} {}", answer.text);
+    }
+    // Once used it does not end.
+    database
+        .execute("UPDATE google SET created = 0", [])
+        .expect("an update");
+    let answer = place.log_in_as("7", "eva@example.com", json!({})).await;
+    assert_eq!(answer.status, 204, "{}", answer.text);
+}
+
+#[tokio::test]
+async fn returns_without_an_attempt_hold_nobody_up() {
+    let place = Place::new().await;
+    place.link(&place.admin, "1", "sprava@example.com").await;
+    let (stranger, departure) =
+        departs(&place.world.visitor(), "/api/login/google", json!({})).await;
+    for n in 0..100 {
+        let who = if n % 2 == 0 {
+            &stranger
+        } else {
+            &place.world.visitor()
+        };
+        let state = if n % 2 == 0 {
+            "x"
+        } else {
+            departure["state"].as_str()
+        };
+        assert_eq!(returns(who, state, "y").await.status, 409);
+    }
+    let answer = place.log_in_as("1", "sprava@example.com", json!({})).await;
+    assert_eq!(answer.status, 204, "{}", answer.text);
+}
+
+#[tokio::test]
+async fn without_google_nothing_of_an_account_goes_on() {
+    let place = Place::only().await;
+    place.proves("1", json!({})).await.ok();
+    let new = json!({ "name": "eva", "role": "user", "email": "eva@example.com", "proof": {} });
+    place.admin.post("/api/users", new).await.ok();
+    let eva = place.log_in_as("7", "eva@example.com", json!({})).await;
+    // As if it had got there some other way: the address was never used.
+    let database = rusqlite::Connection::open(place.world.database()).expect("the database");
+    database
+        .execute("UPDATE google SET sub = NULL WHERE user_id = 2", [])
+        .expect("an update");
+    assert!(place.is_in(&eva).await);
+    let away = json!({ "email": null, "proof": {} });
+    assert_eq!(
+        place.admin.put("/api/users/2/google", away).await.status,
+        204
+    );
+    assert!(!place.is_in(&eva).await);
+}
+
 // ── answers that were stolen or forged ─────────────────────────────────────
 
 #[tokio::test]
@@ -462,6 +545,7 @@ async fn a_silent_google_is_said_and_nobody_else_notices() {
         (Mood::Status(500, "x"), "neodpovídá"),
         (Mood::Status(302, "x"), "neodpovídá"),
         (Mood::Silence, "neodpovídá"),
+        (Mood::Redirect, "neodpovídá"),
         (
             Mood::Status(401, r#"{"error":"invalid_client"}"#),
             "nastavené",
@@ -477,6 +561,12 @@ async fn a_silent_google_is_said_and_nobody_else_notices() {
         place.google.set(Mood::Status(200, nonsense));
         let answer = place.log_in_as("1", "sprava@example.com", json!({})).await;
         assert_eq!(answer.status, 422, "{nonsense}");
+    }
+    // Whatever is larger than a token has no place in memory.
+    for (spaces, status) in [(1000, 204), (1_000_000, 422)] {
+        place.google.set(Mood::Padded(spaces));
+        let answer = place.log_in_as("1", "sprava@example.com", json!({})).await;
+        assert_eq!(answer.status, status, "{}", answer.text);
     }
     place.google.set(Mood::Good);
     let answer = place.log_in_as("1", "sprava@example.com", json!({})).await;
@@ -516,6 +606,18 @@ async fn adding_and_taking_away_needs_the_person() {
     other.cookies = format!("{}; {}", place.admin.cookies, attempt.expect("one"));
     let hijacked = returns(&other, &departure["state"], &mine("7")).await;
     assert_eq!(hijacked.json()["code"], "lost_attempt", "{}", hijacked.text);
+    // Nor in another login of the same person.
+    time_passes(&place.world);
+    let (phone, departure) = departs(&eva, link, both()).await;
+    let code = place
+        .google
+        .chosen(&departure, "7", "eva@example.com", json!({}));
+    time_passes(&place.world);
+    let again = json!({ "name": "eva", "password": PASSWORD, "code": code_of(&secret, 0) });
+    let again = place.world.visitor().post("/api/login", again).await;
+    assert_eq!(again.status, 204, "{}", again.text);
+    let moved = returns(&keeps(&phone, &again), &departure["state"], &code).await;
+    assert_eq!(moved.json()["code"], "lost_attempt", "{}", moved.text);
     assert_eq!(eva.get("/api/google").await.ok()["link"], Value::Null);
 
     time_passes(&place.world);
@@ -669,10 +771,14 @@ async fn without_passwords_no_login_by_a_password_goes_on() {
 async fn the_command_logs_the_account_out() {
     let place = Place::new().await;
     let eva = place.world.user(&place.admin, "eva").await;
+    turn_on(&place.world, &eva).await;
     // Nothing of Google was there before: whoever is in got there by a password.
     let (is_good, text) = place.command(&["google", "eva", "eva@example.com"], "password");
     assert!(is_good && text.contains("odhlášen"), "{text}");
     assert_eq!(eva.get("/api/profile").await.status, 401);
+    // Without the second step: the phone with it may be lost.
+    let entered = place.world.log_in("eva", PASSWORD).await;
+    assert_eq!(entered.status, 204, "{}", entered.text);
     assert_eq!(place.admin.get("/api/profile").await.status, 200);
 }
 
@@ -819,6 +925,10 @@ async fn the_last_administrator_that_google_lets_in_stays() {
     let removed = place.admin.put("/api/users/2/google", away.clone()).await;
     assert_eq!(removed.status, 204, "{}", removed.text);
     assert_eq!(second.get("/api/profile").await.status, 401);
+    // One that is only invited does not count, the address may be mistyped.
+    let invited = json!({ "email": "druha@example.com", "proof": {} });
+    let invited = place.admin.put("/api/users/2/google", invited).await;
+    assert_eq!(invited.status, 204, "{}", invited.text);
     // The first one is the last now.
     let demote = json!({ "revision": 1, "role": "user", "blocked": false });
     let refused = place.admin.put("/api/users/1", demote).await;
@@ -844,6 +954,11 @@ async fn the_first_administrator_needs_the_code_from_the_log() {
     let code = google.chosen(&departure, "9", "cizi@example.com", json!({}));
     let refused = returns(&early, &departure["state"], &code).await;
     assert!(refused.message().starts_with(STRANGER));
+
+    // The right code does not make an account with a password.
+    let old = json!({ "code": world.setup_code, "name": "eva", "password": PASSWORD });
+    assert_eq!(visitor.post("/api/setup", old).await.status, 409);
+    assert_eq!(visitor.get("/api/session").await.ok()["state"], "setup");
 
     let form = json!({ "code": world.setup_code, "name": " Eva " });
     let (phone, departure) = departs(&visitor, path, form.clone()).await;
@@ -885,10 +1000,13 @@ async fn commands_say_who_may_in_and_let_somebody_in_again() {
     }
     let (is_good, text) = run(&["google", "sprava", "Sprava@Example.com"], "google");
     assert!(is_good && text.contains("sprava@example.com"), "{text}");
+    // Only who has got in by it surely can.
     let state = place.world.visitor().get("/api/session").await.ok();
-    assert_eq!(state.get("stuck"), None);
+    assert_eq!(state["stuck"], true);
     let entered = place.log_in_as("1", "sprava@example.com", json!({})).await;
     assert_eq!(entered.status, 204, "{}", entered.text);
+    let state = place.world.visitor().get("/api/session").await.ok();
+    assert_eq!(state.get("stuck"), None);
     let (_, list) = run(&["google"], "google");
     assert!(!list.contains("žádný správce"), "{list}");
     // Written again, who logged in by the old one is out.

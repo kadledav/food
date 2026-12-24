@@ -6,6 +6,10 @@ use serde::Serialize;
 use super::{Account, Store};
 use crate::error::AppError;
 
+/// An invitation that nobody used ends, as the address may belong to somebody
+/// else later.
+const INVITATION_SECONDS: i64 = 14 * 24 * 3600;
+
 /// What an account has. No `Debug`: the address belongs to a person.
 #[derive(Clone, Serialize)]
 pub struct GoogleLink {
@@ -14,13 +18,17 @@ pub struct GoogleLink {
     pub used: bool,
     /// When it was added or written, in seconds.
     pub since: i64,
+    /// When an invitation ends, `None` when it was used.
+    pub ends: Option<i64>,
 }
 
 fn read_link(row: &Row<'_>) -> rusqlite::Result<GoogleLink> {
+    let (used, since) = (row.get(1)?, row.get(2)?);
     Ok(GoogleLink {
         email: row.get(0)?,
-        used: row.get(1)?,
-        since: row.get(2)?,
+        used,
+        since,
+        ends: (!used).then_some(since + INVITATION_SECONDS),
     })
 }
 
@@ -62,12 +70,14 @@ impl Store {
             .optional()?)
     }
 
-    /// Who was invited by this address and has not come yet.
-    pub fn invited_by_google(&self, email: &str) -> Result<Option<i64>, AppError> {
+    /// Who was invited by this address lately and has not come yet.
+    pub fn invited_by_google(&self, email: &str, now: i64) -> Result<Option<i64>, AppError> {
         Ok(self
             .db
-            .prepare_cached("SELECT user_id FROM google WHERE email = ?1 AND sub IS NULL")?
-            .query_row([email], |row| row.get(0))
+            .prepare_cached(
+                "SELECT user_id FROM google WHERE email = ?1 AND sub IS NULL AND created > ?2",
+            )?
+            .query_row(params![email, now - INVITATION_SECONDS], |row| row.get(0))
             .optional()?)
     }
 
@@ -118,11 +128,12 @@ impl Store {
             .execute("DELETE FROM session WHERE by_google = 0", [])?)
     }
 
-    /// Can an administrator log in by Google?
+    /// Is there an administrator who has logged in by Google and may again? An
+    /// invitation does not count, its address may be mistyped.
     pub fn has_google_admin(&self) -> Result<bool, AppError> {
         Ok(self.db.query_row(
             "SELECT EXISTS (SELECT 1 FROM google JOIN user ON user.id = user_id
-             WHERE role = 'admin' AND blocked = 0)",
+             WHERE role = 'admin' AND blocked = 0 AND sub IS NOT NULL)",
             [],
             |row| row.get(0),
         )?)

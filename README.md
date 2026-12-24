@@ -241,7 +241,8 @@ prohlížeč. Server sám se ale musí dostat na `oauth2.googleapis.com`.
 
 ### Jen Google, bez hesel
 
-Nejdřív připojte Google aspoň jednomu správci a vyzkoušejte, že se jím přihlásí. Pak nastavte
+Nejdřív připojte Google aspoň jednomu správci a vyzkoušejte, že se jím přihlásí. Správcům teď zapněte
+i druhý krok, později už to nejde: chrání pak správu účtů na odemčeném telefonu (viz níže). Potom nastavte
 `FOOD_LOGIN=google` a restartujte. Přihlášení heslem, změnu i nové heslo a druhý krok server od té
 chvíle odmítá. Kdo se dřív přihlásil heslem, je odhlášený a přihlásí se znovu přes Google; co v telefonu
 čeká na odeslání, tam zůstane. Hesla v databázi zůstanou uložená (jako otisky) a po
@@ -249,7 +250,7 @@ odebrání `FOOD_LOGIN` zase platí.
 
 - **Kdo se může přihlásit**, vypíše `docker compose exec food /food google`.
 - **Nikdo se nemůže přihlásit?** Aplikace to řekne na přihlašovací stránce i v logu
-  (`NO ADMINISTRATOR CAN LOG IN`). Účtu připíšete e-mail tímhle příkazem, funguje vždy, i když
+  (`NO ADMINISTRATOR HAS LOGGED IN BY GOOGLE YET`). Účtu připíšete e-mail tímhle příkazem, funguje vždy, i když
   správce o svůj Google přišel. Účet všude odhlásí a vypne mu druhý krok:
 
   ```sh
@@ -257,15 +258,16 @@ odebrání `FOOD_LOGIN` zase platí.
   ```
 
 - **Prázdná databáze:** první správce napíše jednorázový kód z logu a jméno a pokračuje ke Googlu.
-- **Poslednímu správci**, který se přes Google dostane dovnitř, aplikace Google odebrat nedovolí,
-  ani ho zablokovat.
+- **Poslednímu správci**, který se už přes Google přihlásil, aplikace Google odebrat nedovolí,
+  ani ho zablokovat. Jen pozvaný se nepočítá, v jeho adrese může být překlep.
 
 ### Co je dobré vědět
 
 - **Připsaný e-mail je pozvánka.** Platí pro první přihlášení, pak je účet svázaný s konkrétním účtem
   Googlu, ať se e-mail změní jakkoli. Do té doby se dostane dovnitř každý, kdo má u Googlu tenhle
-  e-mail ověřený. Překlep tak může pustit cizího člověka, a u adresy mimo Gmail i toho, kdo ji měl
-  před vámi. Bezpečnější je připojit si účet v Nastavení.
+  e-mail ověřený, proto nepoužitá pozvánka po 14 dnech končí. Překlep může pustit cizího člověka.
+  Google ručí jen za adresy `@gmail.com` a firemní Google Workspace, u jiné se může přihlásit i ten, kdo ji
+  měl dřív. Zvěte proto ty první, nebo ať si každý účet připojí sám v Nastavení.
 - **Kdo někdy znal heslo**, mohl si k účtu připojit svůj Google a nové heslo ho samo neodpojí. Proto je
   připojený účet i s datem vidět v Nastavení a při změně hesla jde rovnou odpojit. Nové heslo od
   správce nebo z příkazu `reset-password` Google odpojí vždy. Každé připojení i odpojení je v logu.
@@ -280,6 +282,12 @@ odebrání `FOOD_LOGIN` zase platí.
 - **iPhone, ikona na ploše:** cesta ke Googlu a zpět má zůstat v aplikaci na ploše, na skutečném
   telefonu to ale ještě nikdo nevyzkoušel. Kdyby se Google otevřel v Safari, přihlášení skončí větou, že začalo
   v jiném prohlížeči. Než zapnete `FOOD_LOGIN=google`, zkuste to z ikony na svém telefonu.
+- **Omezení na proxy.** Aplikace dokončí nejvýš 60 přihlášení přes Google za minutu z neznámých
+  zařízení, dohromady od všech. Kdo by ten počet schválně vyčerpával, zdrží přihlášení nového telefonu
+  (zařízení, která se už někdy přihlásila, ne). U aplikace dostupné z internetu proto na proxy omezte
+  počet požadavků z jedné adresy, třeba na 20 za minutu, pro `/api/login`, `/api/login/google`,
+  `/api/login/google/finish`, `/api/setup` a `/api/setup/google`. Pravidlo pro předpony `/api/login`
+  a `/api/setup` pokryje všechny.
 - **Když Google neodpovídá**, přihlásit se přes něj nejde. Přihlášených zařízení se to netýká,
   ta Google nepotřebují.
 - **Co Google ví:** že a kdy jste se do aplikace přihlásili a její adresu. O jídle nic. Aplikace si od něj uloží

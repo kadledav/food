@@ -141,7 +141,7 @@ fn invite(name: &str, email: &str) -> Outcome {
     writeln!(
         std::io::stdout(),
         "Účet {name} teď otevře Google s e-mailem {email}. Všude je odhlášený a druhý krok \
-         přihlášení má vypnutý."
+         přihlášení má vypnutý. Pozvánka platí 14 dní."
     )?;
     Ok(())
 }

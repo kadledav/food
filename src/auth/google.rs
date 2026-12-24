@@ -83,7 +83,7 @@ impl Auth {
         Ok(())
     }
 
-    /// Nobody who administers the app could log in.
+    /// Nobody who administers the app has a way in that surely works.
     pub fn is_stuck(&self) -> Result<bool, AppError> {
         Ok(self.only_google
             && self.setup_code()?.is_none()
@@ -135,7 +135,7 @@ impl Auth {
             let known = store.user_of_google(&identity.sub)?;
             let user = match (known, &identity.email) {
                 (Some(user), _) => Some(user),
-                (None, Some(email)) => store.invited_by_google(email)?,
+                (None, Some(email)) => store.invited_by_google(email, now)?,
                 (None, None) => None,
             };
             let Some(user) = user else {
@@ -277,6 +277,10 @@ impl Auth {
         let email = email.map(checked_email).transpose()?;
         self.proved(admin, proof, now, |store| {
             store.account(id)?;
+            // Also whoever has got in some other way: nothing else would end that.
+            if self.only_google || email.is_none() {
+                store.log_out(id, None)?;
+            }
             self.keeping_an_admin(store, |store| replace(store, id, email.as_deref(), now))
         })
         .await?;
@@ -365,6 +369,29 @@ pub fn checked_email(email: &str) -> Result<String, AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_proof_holds_five_minutes_in_its_session() {
+        let session = |digest: &str| Session {
+            account: Account {
+                id: 1,
+                revision: 1,
+                name: "eva".to_owned(),
+                role: Role::Admin,
+                blocked: false,
+            },
+            digest: digest.to_owned(),
+            expires: i64::MAX,
+        };
+        let (proved, mine, other) = (Proved::default(), session("a"), session("b"));
+        let now = 1_800_000_000;
+        proved.add(&mine, now);
+        assert_eq!(proved.left(&mine, now), 300);
+        assert_eq!(proved.left(&mine, now + 299), 1);
+        assert_eq!(proved.left(&mine, now + 300), 0);
+        assert_eq!(proved.left(&mine, now + 9000), 0);
+        assert_eq!(proved.left(&other, now), 0);
+    }
 
     #[test]
     fn an_address_is_plain_and_in_lower_case() {

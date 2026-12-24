@@ -12,7 +12,7 @@ import { Changed, pick, saveOver } from '../saved.js';
 const secret = (id) => h('input', { id, type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', required: true, minlength: 8, maxlength: 200 });
 const nameInput = () => h('input', { id: 'account-name', required: true, maxlength: 40, autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
 const emailInput = (value = '') => h('input', { id: 'google-email', type: 'email', value, required: true, maxlength: 254, autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
-const EMAIL_HINT = 'Přesně ten, kterým se hlásí ke Googlu. Kdo má ten účet, dostane se sem: zkontroluj každé písmeno.';
+const EMAIL_HINT = 'Přesně ten, kterým se hlásí ke Googlu. Kdo má ten účet, dostane se sem: zkontroluj každé písmeno. Zvi adresu @gmail.com nebo firemní u\u00a0Googlu, za jiné Google neručí. Pozvánka platí 14\u00a0dní.';
 /** A proof by Google that ends so soon is not worth beginning with. */
 const ENOUGH_MS = 30_000;
 const PASSWORD_HINT = 'Aspoň 8 znaků. Předej ho a řekni, ať si ho v nastavení změní.';
@@ -45,7 +45,8 @@ export async function accounts({ session }) {
     if (!isOnlyGoogle || provedUntil - Date.now() > ENOUGH_MS) return open();
     return sheet('Potvrď, že jsi to ty', (close) => [
       form({ button: 'Potvrdit přes Google', busy: 'Otevírám Google…', onsubmit: () => depart(api.proveByGoogle) },
-        h('p', {}, 'Aby to za tebe neudělal někdo, komu se dostane do ruky tvůj telefon. Vrátíš se sem a\u00a0na všechno tady budeš mít 5\u00a0minut.')),
+        h('p', {}, 'Vrátíš se sem a\u00a0na všechno tady budeš mít 5\u00a0minut.'),
+        own.state !== 'on' && h('p', { class: 'hint' }, 'Google se přitom nemusí zeptat na heslo. Kdo drží tvůj odemčený telefon, tím nejspíš projde.')),
       cancel(close),
     ]);
   };
@@ -207,7 +208,9 @@ export async function accounts({ session }) {
   const googleWords = (one) => {
     if (!google) return null;
     if (!one.google) return isOnlyGoogle ? 'Bez Googlu, nepřihlásí se' : null;
-    return `Google: ${one.google.email}${one.google.used ? '' : ' (ještě se nepřihlásil)'}`;
+    const { email, used, ends } = one.google;
+    if (used) return `Google: ${email}`;
+    return `Google: ${email} (${ends * 1000 > Date.now() ? 'ještě se nepřihlásil' : 'pozvánka vypršela'})`;
   };
   const row = (one) => {
     const { id, name, role, blocked } = one;

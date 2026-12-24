@@ -82,8 +82,8 @@ fn tell_about_google(public_hosts: &[String], auth: &Auth) -> Result<(), AppErro
     tracing::info!(only, "login by Google; its redirect addresses: {addresses}");
     if auth.is_stuck()? {
         tracing::warn!(
-            "NO ADMINISTRATOR CAN LOG IN: FOOD_LOGIN=google, but none has a Google account. \
-             Let one in with: /food google NAME E-MAIL"
+            "NO ADMINISTRATOR HAS LOGGED IN BY GOOGLE YET, and FOOD_LOGIN=google allows nothing \
+             else. See who is invited with: /food google, invite with: /food google NAME E-MAIL"
         );
     }
     Ok(())
@@ -161,6 +161,7 @@ pub fn invite_by_google(database: &Path, name: &str, email: &str) -> Result<Stri
 /// Who may log in by Google, a line for each account.
 pub fn google_accounts(database: &Path) -> Result<String, AppError> {
     let store = existing(database)?;
+    let now = Timestamp::now().as_second();
     let lines = store.accounts_with_google()?;
     let lines = lines.into_iter().map(|(account, google)| {
         let role = match account.role {
@@ -174,6 +175,9 @@ pub fn google_accounts(database: &Path) -> Result<String, AppError> {
         };
         let google = match google {
             Some(google) if google.used => google.email,
+            Some(google) if google.ends.is_some_and(|ends| ends <= now) => {
+                format!("{} (pozvánka vypršela, zadej ji znovu)", google.email)
+            }
             Some(google) => format!("{} (ještě se nepřihlásil)", google.email),
             None => "bez Googlu".to_owned(),
         };
@@ -182,7 +186,7 @@ pub fn google_accounts(database: &Path) -> Result<String, AppError> {
     let mut text: String = lines.collect();
     if !store.has_google_admin()? {
         text.push_str(
-            "Přes Google se nemůže přihlásit žádný správce. Přidáš ho takhle: \
+            "Přes Google se ještě nepřihlásil žádný správce. Pozveš ho takhle: \
              /food google JMÉNO E-MAIL\n",
         );
     }

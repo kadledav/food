@@ -23,7 +23,7 @@ export function login(done, { expired, google, stuck, told }) {
     // A stranger may be reading it: nothing about what the phone keeps.
     expired && h('p', { class: 'message' }, 'Přihlášení vypršelo. Přihlas se znovu, nic se neztratilo.'),
     told && h('p', { class: 'error', role: 'alert' }, told),
-    stuck && h('p', { class: 'message' }, 'Přihlásit se teď nemůže žádný správce. Jak to napravit, je v\u00a0logu serveru.'),
+    stuck && h('p', { class: 'message' }, 'Přes Google se tu ještě nepřihlásil žádný správce. Jak dovnitř někoho pustit, je v\u00a0logu serveru.'),
     google !== 'only' && byPassword(done),
     google && byGoogle(google === 'also'));
 }
