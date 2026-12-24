@@ -363,6 +363,8 @@ say so before. A copy of an entry has none.
   (every day, every other day, on weekdays). It takes time: a dinner eaten every 6 days with
   troubles after 60 % of them is listed within 2 months in about 3 diaries of 4, within 3 in 9 of 10.
   What was eaten *because* of a bad week (tea, dry bread) cannot be told from a cause.
+  When troubles and the menu both follow the days of the week (troubles on Mondays, the same
+  dinner on Sundays), that dinner can be listed: the calendar really connects them.
 - `fat` compares meals by the upper estimate with the limit of a meal of the profile (also with
   the diet off, then its usual value). It is what to think of first: with `stands_out` show it
   above the lists, without it only as numbers, not as a finding. The averages are in grams a meal,
@@ -392,8 +394,9 @@ its photo is deleted after 30 days.
   of the menu. `position` (from 0) names a dish, it is not its place in the list.
 - Verdicts are made at every reading, from the limits, what was eaten today and what was eaten
   today at the meal that is usual at the present time of the day (without a pause of more than 4
-  hours, as above). That is `diet.meal_so_far`,
-  always there with the diet, with zeros when nothing was; in the verdict of a dish it is
+  hours, as above, also with what is written for a little later). When nothing of that kind was
+  written in the 4 hours before now, the next meal of that kind that is written for later today
+  counts: the food would be a part of it. That is `diet.meal_so_far`, always there with the diet, with zeros when nothing was; in the verdict of a dish it is
   `null` then.
   Without the diet `verdict` and `diet` are `null`.
 - `typical`: the values are only usual for a dish of that name; say so.
@@ -475,7 +478,8 @@ that have an entry:
 This `verdict` compares only the fat of all of it with the limit of a meal: no flags and
 no limit of the day. It is `null` with the diet off and when no entry of that kind has
 values. With a pause of more than 4 hours in one kind there are more meals of it: `fat_high` is
-still the sum of the day, and `verdict` is that of the worst of them.
+still the sum of the day, and `verdict` is that of the worst of them,
+by the level and then by `fat_high`.
 
 `troubles` of a day are those without a meal; the others are in their entries.
 
@@ -550,7 +554,8 @@ averages as incomplete.
 - At most 5, the best first, from own meals and from what was eaten at least twice in the last
   90 days up to the last entry. Without the model, so the same question has the same answer.
 - Each fits the energy that is left (with a target) and, with the diet on, by the upper estimate
-  the rest of the fat of today and of that meal: `verdict.portion` is always `null` (see an entry,
+  the rest of the fat of today and of that meal (the same one as `diet.meal_so_far` of a query,
+  only of the kind that is asked for): `verdict.portion` is always `null` (see an entry,
   also for food with next to no fat). Never what was eaten today.
 - Only what the user eats at that kind of meal (lunch and dinner count as one, all snacks too) or
   an own meal that was not eaten in that time. No two have the same main item.

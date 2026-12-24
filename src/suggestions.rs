@@ -8,12 +8,12 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::{Allowance, Left};
-use crate::diet::{Before, Level, MealSoFar, Verdict, verdict};
+use crate::diet::{Level, Verdict, verdict};
 use crate::error::AppError;
 use crate::habits::{Habit, habits, key};
 use crate::meal::Meal;
 use crate::nutrition::{Flags, Values};
-use crate::sitting::so_far;
+use crate::sitting::Today;
 use crate::store::{OwnMeal, Store, When};
 use crate::text::food_key;
 
@@ -26,7 +26,7 @@ pub struct Suggestions {
     meal: Meal,
     left: Left,
     /// Entries of today without values.
-    missing: u32,
+    missing: usize,
     suggestions: Vec<Suggestion>,
     left_out: LeftOut,
 }
@@ -108,14 +108,10 @@ pub fn suggestions(
 ) -> Result<Suggestions, AppError> {
     let today = now.date();
     let allowance = Allowance::new(store, user, today)?;
-    let day = store.days(user, today, today)?.pop();
-    let missing = day.as_ref().map_or(0, |day| day.missing);
-    let eaten = day.map(|day| day.values).unwrap_or_default();
+    let day = Today::new(store, user, When::new(today, now.time(), meal, today)?)?;
+    let eaten = day.eaten();
     let left = allowance.left(&eaten);
-    let before = Before {
-        day: eaten.fat_high,
-        meal: at_the_meal(store, user, now, meal)?,
-    };
+    let before = day.before(&[]);
 
     let mut left_out = LeftOut::default();
     let mut fitting = Vec::new();
@@ -177,24 +173,10 @@ pub fn suggestions(
     Ok(Suggestions {
         meal,
         left,
-        missing,
+        missing: day.missing(),
         suggestions: suggestions.collect(),
         left_out,
     })
-}
-
-/// What was eaten today at the meal that the suggestions are for. One that is
-/// written for later today is that meal, whatever the time is now.
-fn at_the_meal(store: &Store, user: i64, now: When, meal: Meal) -> Result<MealSoFar, AppError> {
-    let today = now.date();
-    let mut eaten = Vec::new();
-    store.each_eaten(user, today, today, |entry| {
-        eaten.push((entry.when, Some(entry.values)));
-    })?;
-    let written = eaten.iter().map(|(when, _)| *when);
-    let mut planned = written.filter(|when| when.meal() == meal && when.at() > now.at());
-    let at = planned.next_back().map_or(now.time(), |when| when.time());
-    Ok(so_far(&When::new(today, at, meal, today)?, &eaten))
 }
 
 /// Own meals and habits that suit this kind of meal, each title once.
