@@ -110,7 +110,9 @@ export const rewrite = ({ id, revision, items }, content, sending) => saveOver({
 export async function resize(entry, factor, sending) {
   const { items } = portionOf(entry);
   const { id, revision, date, time, meal, title, flags } = entry;
-  const fresh = await rewrite({ id, revision, items }, { date, time, meal, title, flags, portion: factor, items: scaled(items, factor) }, sending);
+  // Of a part whose whole this phone does not know, the whole is only counted from
+  // it: then the amount is another one of what the entry has.
+  const fresh = await rewrite({ id, revision, items: [...items, ...entry.items] }, { date, time, meal, title, flags, portion: factor, items: scaled(items, factor) }, sending);
   rememberPortion(fresh, { items });
   return fresh;
 }
