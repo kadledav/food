@@ -274,6 +274,7 @@ async fn every_failure_is_explained_and_can_be_repeated() {
         json!({ "title": "x", "items": [], "confidence": "low", "question": null, "label": null });
     for (reply, code) in [
         (Reply::Status(400), "misconfigured"),
+        (Reply::Redirect, "misconfigured"),
         (
             Reply::BadRequest("messages.0.content.0.image.source.base64: invalid image"),
             "bad_request",
