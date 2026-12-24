@@ -56,11 +56,13 @@ export function corrected(entry, limits, undo) {
 }
 
 /**
- * Returns {element, update}: `update` takes the entry, or null when it cannot
- * be corrected now. `sent` is called once the sentence is on its way,
- * `stopped` when it was cancelled, `refused` when the server did not take it: the entry may be another one now.
+ * Returns {element, update, writing}: `element` says what becomes of a sentence
+ * on its way, `update` takes the entry, or null when it cannot be corrected now,
+ * `writing` makes the form. `stopped` is called when a sentence was cancelled,
+ * `refused` when the server did not take it: the entry may be another one now,
+ * and `again` when it is to be written anew.
  */
-export function correcting({ sent, stopped, refused }) {
+export function correcting({ stopped, refused, again }) {
   const element = h('div', {});
   let drawn = null;
   /** The entry as it is shown now: the sentence is about this one. */
@@ -74,9 +76,14 @@ export function correcting({ sent, stopped, refused }) {
       (problem || slow) && h('button', { type: 'button', onclick: () => tryAgain(job.key) }, 'Odeslat teď'),
       h('button', { type: 'button', class: 'link', onclick: async () => { await cancel({ sentence, ...job }); stopped(); } }, 'Zrušit opravu')));
 
-  /** `last` is the job that the server did not take, if any. */
-  const writing = (last, sentence) => {
-    const text = h('textarea', { id: 'correction', rows: 2, maxlength: SENTENCE_CHARS, enterkeyhint: 'done', required: true, placeholder: 'třeba: bylo to na másle' }, sentence);
+  /** The sentence that did not work out, to be put right. */
+  const triedBefore = () => correctionOf(shown)?.sentence ?? (correctionState(shown) === 'failed' ? shown.analysis.correction : '');
+  /** The form for the sentence, `done` is called once it is handed over. Returns {element, isWritten}. */
+  const writing = (done) => {
+    // The job that the server did not take, if any.
+    const last = correctionOf(shown);
+    const before = triedBefore();
+    const text = h('textarea', { id: 'correction', rows: 2, maxlength: SENTENCE_CHARS, enterkeyhint: 'done', required: true, placeholder: 'třeba: bylo to na másle' }, before);
     const submit = async () => {
       const words = text.value.trim();
       if (!words) {
@@ -88,25 +95,24 @@ export function correcting({ sent, stopped, refused }) {
       // In the place of the refused one, so that there is always just one sentence.
       const { safe } = await send({ kind: 'correct', entry: { id, revision, correction: analysis?.correction ?? null }, sentence: words }, last && { key: last.key });
       if (!safe) notice('Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se oprava odešle.');
-      sent();
+      done();
     };
-    return h('section', {},
-      h('h2', {}, 'Bylo to jinak?'),
-      last && status('missing', last.problem),
-      form({ button: 'Opravit větou', onsubmit: submit, quiet: true }, field('Napiš, co je jinak', text, 'Zbytek zůstane. Opravu jde vzít zpátky.')));
+    return {
+      element: h('section', {}, last && status('missing', last.problem),
+        form({ button: 'Opravit větou', onsubmit: submit }, field('Napiš, co je jinak', text, 'Zbytek zůstane. Opravu jde vzít zpátky.'))),
+      isWritten: () => text.value.trim() !== before,
+    };
   };
 
-  /** Drawn only when the state changes, so that it does not take a half-written sentence away. */
   const update = (entry) => {
     const job = entry && correctionOf(entry);
-    const failed = entry && correctionState(entry) === 'failed' ? entry.analysis.correction : '';
-    const sentence = job?.sentence ?? failed;
-    const state = entry && JSON.stringify([entry.id, sentence, job && [job.key, job.state, job.problem, job.slow]]);
+    const state = entry && JSON.stringify([entry.id, job && [job.key, job.sentence, job.state, job.problem, job.slow]]);
     shown = entry;
     if (drawn === state) return;
     drawn = state;
-    fill(element, entry && (job && job.state !== 'refused' ? onWay(job) : writing(job, sentence)));
+    fill(element, job && (job.state === 'refused' ? h('section', {}, h('h2', {}, 'Oprava'), h('p', {}, job.sentence), status('missing', job.problem),
+      h('div', { class: 'actions' }, h('button', { type: 'button', onclick: again }, 'Opravit znovu'), h('button', { type: 'button', class: 'link', onclick: () => discard(job.key) }, 'Zahodit'))) : onWay(job)));
     if (job?.state === 'refused') refused();
   };
-  return { element, update };
+  return { element, update, writing };
 }

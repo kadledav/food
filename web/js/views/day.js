@@ -11,8 +11,8 @@ import { followTables, tableState } from '../tables.js';
 import { announce, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
 import { backToForm, mendAddress } from '../mending.js';
-import { brief, addDays, clock, dayName, dayOfMonth, grams, gramsLeft, gramsOf, kcal, kilograms, longDay, mealName, momentOf, now, outOf, plural, shortDay, shortWeekday } from '../format.js';
-import { askPortion, balance, butter, mostFat, questionTitle, status, thumbnail, title } from '../parts.js';
+import { brief, addDays, clock, dayName, dayOfMonth, grams, gramsLeft, gramsOf, kcal, kilograms, longDay, mealName, momentOf, named, now, outOf, plural, shortDay, shortWeekday } from '../format.js';
+import { askPortion, balance, butter, failureWords, mostFat, questionTitle, status, thumbnail, title } from '../parts.js';
 import { isLosing, meetPerson } from '../person.js';
 import { portionName } from '../portion.js';
 import { nextOffer } from '../offering.js';
@@ -287,23 +287,22 @@ function roomNow({ now: room, meals }) {
 /** `when` is {today, past, now, partly}, `now` as in the day, `partly` as from `withJobs`. */
 function summary(day, when) {
   const { missing } = day;
-  const failed = day.entries.filter((entry) => entry.items.length === 0 && !diary.isWaiting(entry)).length;
+  const failed = day.entries.filter((entry) => entry.items.length === 0 && !diary.isWaiting(entry));
   const partly = day.entries.filter((entry) => entry.items.length > 0 && entry.unknown?.length > 0).length + when.partly;
-  const lacking = [failed > 0 && missingWords(failed), partly > 0 && partlyWords(partly)].filter(Boolean);
-  const incomplete = lacking.length > 0 && h('p', { class: 'incomplete' }, icon('missing'), h('span', {}, lacking.join(' ')));
+  const lacking = [...failed.map(emptyMeal), partly > 0 && h('p', { class: 'incomplete' }, icon('missing'), h('span', {}, partlyWords(partly)))];
   const energy = watched(day);
-  const counting = countingWords(missing - failed - partly);
+  const counting = countingWords(missing - failed.length - partly);
   return [
     day.diet ? fatLeft({ ...day.diet, missing }, when, counting) : energy ? energyLeft(energy, day.totals, when, counting) : energyFirst(day, counting),
     day.diet && energy && energyLine(energy, when),
-    incomplete,
+    lacking,
     values(day, day.diet && !energy),
   ];
 }
 
-/** Meals that will not get their values without the person. */
-const missingWords = (failed) => (failed === 1 ? 'V součtu chybí jedno jídlo. Samo se nedoplní, otevři ho.'
-  : `V součtu chybí ${plural(failed, '', 'jídla', 'jídel')}. Sama se nedoplní, otevři je.`);
+/** A meal that will not get its values without the person, with the way to them. */
+const emptyMeal = (entry) => h('a', { class: 'incomplete', href: `#/zaznam/${entry.date}/${entry.id}`, 'data-focus': `fill-${entry.id}` }, icon('missing'),
+  h('span', {}, `${named(title(entry))} nemá hodnoty. `, h('strong', {}, 'Doplnit')));
 /** Meals with something in them that nobody knows the values of. */
 const partlyWords = (count) => (count === 1 ? 'V součtu chybí část jednoho jídla, ve skutečnosti je to víc.' : `V součtu ${plural(count, 'není celé', 'nejsou celá', 'není celých')} ${count < 5 ? 'jídla' : 'jídel'}, ve skutečnosti je to víc.`);
 /** Meals whose values are just coming: a part of the line about what was eaten, so that nothing moves. */
@@ -469,7 +468,7 @@ function entryRow({ entry, limits, upset, unmarked, correction, note, isJust }) 
       waiting && status('waiting', correctionState(entry) ? 'Opravuje se' : known ? 'Počítá se znovu' : 'Čeká se na hodnoty'),
       correction && status('sending', correction),
       note && status(note.isRefused ? 'missing' : 'sending', note.isRefused ? `Poznámka se nepřidala. ${note.problem}` : note.problem ?? 'Přidává se poznámka'),
-      analysis?.state === 'failed' && status('missing', correctionState(entry) ? 'Oprava se nepovedla' : known ? 'Nový rozbor se nepovedl' : `Bez hodnot, čeká na tebe. ${analysis.failure.message}`),
+      analysis?.state === 'failed' && status('missing', correctionState(entry) ? 'Oprava se nepovedla' : known ? 'Nový rozbor se nepovedl' : `Bez hodnot, čeká na tebe. ${failureWords(entry)}`.trim()),
       !waiting && entry.verdict && shortVerdict(entry),
       !waiting && known && entry.unknown?.length > 0 && status('missing', 'Něco v\u00a0tom není započítané'),
       upset && (unmarked ? status('missing', 'Potíže se nezapsaly, otevři jídlo') : status('feeling', 'Nesedlo mi to')),
