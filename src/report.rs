@@ -11,7 +11,7 @@ use crate::error::AppError;
 use crate::meal::Clock;
 use crate::nutrition::{Flags, Values, tenths};
 use crate::patterns::{Patterns, patterns};
-use crate::store::{Eaten, Store, Trouble};
+use crate::store::{Eaten, Store, Trouble, Waist};
 use crate::target::Target;
 use crate::trend::{Point, points};
 use crate::trouble::is_before;
@@ -34,6 +34,7 @@ pub struct Report {
     target: Option<Target>,
     fat: Fat,
     weight: Weight,
+    waist: Vec<Waist>,
     troubles: Vec<TroubleView>,
     patterns: Patterns,
     fattiest: Vec<Fattiest>,
@@ -217,6 +218,7 @@ pub fn report(
             change: ends.map(|(first, last)| tenths(last.trend - first.trend)),
             points,
         },
+        waist: store.waists(user, from, to)?,
         troubles,
         patterns: patterns(store, user, from, to)?,
         fattiest: fattiest.collect(),

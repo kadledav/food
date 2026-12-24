@@ -169,7 +169,22 @@ impl Profile {
         {
             self.check_direction(weight)?;
         }
+        if old.goal != self.goal && self.goal == Some(Goal::Lose) && !self.may_lose(lately) {
+            return Err(AppError::invalid(
+                "Váha je na spodní hranici zdravého rozmezí nebo pod ní, hubnout by ti teď \
+                 nedělalo dobře. Zvol raději držet váhu nebo přibrat.",
+            ));
+        }
         self.check_by_hand(old, weight_kg, today)
+    }
+
+    /// May losing weight be a new goal? Not for who weighs no more than what is
+    /// just healthy.
+    pub fn may_lose(&self, lately: Option<Weighed>) -> bool {
+        !self
+            .height_cm
+            .zip(lately)
+            .is_some_and(|(height, weight)| weight.trend <= lowest_healthy_weight(height))
     }
 
     /// The target weight is where the goal leads to. The trend may be a little
@@ -321,11 +336,35 @@ impl Profile {
         }
     }
 
+    /// The same with the goal to keep the weight.
+    pub fn keeping(&self) -> Self {
+        Self {
+            goal: Some(Goal::Keep),
+            ..self.clone()
+        }
+    }
+
+    /// `None` when the year of birth is not filled in.
+    fn age(&self, day: Date) -> Option<f64> {
+        Some(f64::from(day.year() - self.birth_year?).max(0.0))
+    }
+
+    /// Is it known to be one?
+    pub fn is_minor(&self, day: Date) -> bool {
+        self.age(day).is_some_and(target::is_minor)
+    }
+
+    /// What to compare the waist with, `None` when that would tell nothing.
+    pub fn height_for_waist(&self, weight_kg: Option<f64>, day: Date) -> Option<f64> {
+        let (height, age, weight) = (self.height_cm?, self.age(day)?, weight_kg?);
+        target::waist_tells(age, height, weight).then_some(height)
+    }
+
     /// `None` when something is not filled in.
     pub fn body(&self, weight_kg: Option<f64>, day: Date) -> Option<Body> {
         Some(Body {
             sex: self.sex?,
-            age: f64::from(day.year() - self.birth_year?).max(0.0),
+            age: self.age(day)?,
             height_cm: self.height_cm?,
             weight_kg: weight_kg?,
             activity: self.activity?,

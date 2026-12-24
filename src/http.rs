@@ -5,6 +5,7 @@ mod barcodes;
 mod diary;
 mod drafts;
 mod entries;
+mod figure;
 mod meals;
 mod personal;
 mod photos;
@@ -289,6 +290,15 @@ pub fn router(
         .route("/energy", get(personal::energy))
         .route("/energy/accept", post(personal::accept_energy))
         .route("/energy/refuse", post(personal::refuse_energy))
+        .route("/waists", get(figure::waists))
+        .route(
+            "/waists/{date}",
+            put(figure::set_waist).delete(figure::remove_waist),
+        )
+        .route("/keeping", get(figure::keeping))
+        .route("/keeping/accept", post(figure::accept_keeping))
+        .route("/keeping/refuse", post(figure::refuse_keeping))
+        .route("/keeping/told", post(figure::note_told))
         .route("/keys/{key}", delete(entries::take_back))
         .route("/photos/{id}/{size}/{version}", get(photos::show))
         .merge(admin)

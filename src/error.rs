@@ -39,6 +39,9 @@ pub enum AppError {
     /// in kg.
     #[error("váha toho dne se mezitím změnila")]
     WeightChanged(Option<f64>),
+    /// The same for the waist, in cm.
+    #[error("pas toho dne se mezitím změnil")]
+    WaistChanged(Option<f64>),
     /// Too many attempts; seconds until the next one.
     #[error("další pokus za {0} s")]
     Wait(i64),
@@ -118,6 +121,18 @@ impl IntoResponse for AppError {
                     },
                 ),
             ),
+            Self::WaistChanged(stored) => (
+                StatusCode::CONFLICT,
+                stored.map_or_else(
+                    || "Pas z toho dne je mezitím smazaný.".to_owned(),
+                    |cm| {
+                        format!(
+                            "Pro ten den je mezitím uložený jiný pas, {} cm.",
+                            decimal(cm)
+                        )
+                    },
+                ),
+            ),
             Self::TooMany(message) => (StatusCode::TOO_MANY_REQUESTS, message.clone()),
             Self::Wait(seconds) => (
                 StatusCode::TOO_MANY_REQUESTS,
@@ -146,6 +161,9 @@ impl IntoResponse for AppError {
             }
             Self::WeightChanged(stored) => {
                 json!({ "message": message, "code": "weight_changed", "stored": stored })
+            }
+            Self::WaistChanged(stored) => {
+                json!({ "message": message, "code": "waist_changed", "stored": stored })
             }
             _ => json!({ "message": message }),
         };

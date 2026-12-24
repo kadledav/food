@@ -9,7 +9,7 @@ use crate::error::AppError;
 use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flags, Item, Origin, Unit, Values, total};
 use crate::recipe::Yield;
-use crate::store::{About, Entry, OwnMeal, SharedStore, Trouble};
+use crate::store::{About, Entry, OwnMeal, SharedStore, Trouble, Waist};
 use crate::unknown::Unknown;
 
 /// How many entries or troubles are in memory at once.
@@ -18,7 +18,7 @@ const PART: u32 = 50;
 const HEADER: &str = "Den;Čas;Druh jídla;Jídlo;Položka;Množství;Energie (kcal);\
     Bílkoviny (g);Sacharidy (g);Tuky (g);Tuky – horní odhad (g);Vláknina (g);\
     Potíže;Síla potíží;Potíže po (h);Poznámka k potížím;\
-    Jednotka;Zdroj hodnot;Čárový kód\r\n";
+    Jednotka;Zdroj hodnot;Čárový kód;Pas (cm)\r\n";
 
 /// Their licence wants it wherever their data go.
 const CREDIT: &str = "Hodnoty se zdrojem open_food_facts jsou z databáze Open Food Facts \
@@ -151,6 +151,8 @@ impl Export {
                 if self.format == Format::Json {
                     part.push_str("\n],\"weights\":[");
                     part.push_str(&self.weights()?);
+                    part.push_str("],\"waists\":[");
+                    part.push_str(&self.waists()?.join(","));
                     part.push_str("],\"troubles\":[");
                 }
                 Progress::Troubles(None)
@@ -190,10 +192,13 @@ impl Export {
         self.progress = match troubles.pop() {
             Some(last) if full => Progress::Troubles(Some(last)),
             _ => {
-                if self.format == Format::Json {
-                    part.push_str("\n],\"own_meals\":[");
-                    part.push_str(&self.own_meals()?);
-                    part.push_str("]}\n");
+                match self.format {
+                    Format::Csv => part.extend(self.waists()?),
+                    Format::Json => {
+                        part.push_str("\n],\"own_meals\":[");
+                        part.push_str(&self.own_meals()?);
+                        part.push_str("]}\n");
+                    }
                 }
                 Progress::End
             }
@@ -217,6 +222,20 @@ impl Export {
         let weights = store.weights(self.user, self.from, self.to)?;
         let weights: Result<Vec<_>, _> = weights.iter().map(serde_json::to_string).collect();
         Ok(weights.map_err(AppError::internal)?.join(","))
+    }
+
+    /// Each as an object, or as a row of its own with only the day and the last
+    /// cell. Also one a day at most.
+    fn waists(&self) -> Result<Vec<String>, AppError> {
+        let waists = self.store.lock()?.waists(self.user, self.from, self.to)?;
+        let empty = ";".repeat(HEADER.matches(';').count());
+        let waists = waists
+            .iter()
+            .map(|Waist { date, cm, .. }| match self.format {
+                Format::Csv => format!("{date}{empty}{}\r\n", cm.to_string().replace('.', ",")),
+                Format::Json => json!({ "date": date, "cm": cm }).to_string(),
+            });
+        Ok(waists.collect())
     }
 
     fn beginning(&self) -> String {
@@ -312,10 +331,10 @@ fn trouble_cells(trouble: Option<&About>) -> String {
     format!(";ano;{strength};{hours};{}", cell(&about.note))
 }
 
-/// The last cells of a row, with its end.
+/// The last cells of a row that has no waist, with its end.
 fn source_cells(item: Option<&Item>) -> String {
     let Some(item) = item else {
-        return ";;;\r\n".to_owned();
+        return ";;;;\r\n".to_owned();
     };
     let unit = match item.unit {
         Unit::G => "g",
@@ -327,7 +346,7 @@ fn source_cells(item: Option<&Item>) -> String {
         Some(Origin::OpenFoodFacts) => "Open Food Facts (ODbL)",
     };
     let code = item.code.as_ref().map_or("", Barcode::as_str);
-    format!(";{unit};{source};{code}\r\n")
+    format!(";{unit};{source};{code};\r\n")
 }
 
 /// A text that no spreadsheet takes for a formula, always in quotes. The

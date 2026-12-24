@@ -102,6 +102,17 @@ Hrnec se uvaří jednou a jí se několikrát. Každý talíř z něj nemá být
 - R6 Lehčí verze: která surovina přináší nejvíc tuku a kolik by měla porce bez ní nebo s polovinou. Počítá aplikace, ne model.
 - R7 Vlastní jídla a recepty jsou v exportu JSON.
 
+## Udržet váhu a pas (K)
+
+Kolísání váhy zatěžuje žlučník víc než váha sama, proto dosažením cíle práce nekončí.
+
+- K1 Jakmile trend váhy dojde na cílovou váhu, aplikace nabídne „Držet“, jedním klepnutím. Cíl energie pak vychází ze záměru „držet váhu“, počítá se na jediném místě. Nabídka po odmítnutí u téže cílové váhy už nepřijde. Dětem se nenabízí.
+- K2 Když se trend od držené váhy vzdálí o víc než 1,5 kg, aplikace to řekne jednou, klidně a s jednou věcí, kterou jde udělat. Pak mlčí, dokud se trend nevrátí (na 1 kg a blíž) a znovu nevzdálí. Rozhoduje trend aspoň ze tří vážení za týden a víc, ne jedno číslo. Vracet se má pomalu, rychlé hubnutí je pro žlučník rizikem (L1).
+- K3 Obvod pasu je nepovinné číslo vedle váhy: den a centimetry na desetiny, jeden za den, s grafem pod váhou. Oprava, smazání, druhý telefon i zápis bez signálu fungují jako u váhy. K měření aplikace nevyzývá.
+- K4 Pas se neznámkuje, nic u něj není červené. Poměr k výšce a doporučení držet pas pod polovinou výšky se ukáže jen dospělým se známou výškou a váhou, ne při podváze a ne při BMI 35 a víc. Věta je stejná, ať číslo vyjde jakkoli.
+- K5 Pas je v exportu CSV i JSON a ve zprávě pro lékaře, tam jen když nějaký je.
+- K6 Záměr „zhubnout“ se nenabídne tomu, kdo je na spodní hranici zdravé váhy nebo pod ní.
+
 Nechceme: odznaky a série, skóre člověka, půst, fotky a odhady postavy, chat s modelem nad historií, reklamy.
 
 ## Provoz (N)
@@ -120,3 +131,4 @@ Nechceme: odznaky a série, skóre člověka, půst, fotky a odhady postavy, cha
 - 0.2: štíhlá linie L6 až L9, méně práce M1 až M5, hledání v Open Food Facts (data držet odděleně kvůli ODbL), čárové kódy.
 - 0.3: připomínka a nasycené tuky, cukry a sůl (M6, M8), podrobnější statistiky. Pitný režim a aktivity jen když se ukáže, že chybí; s hlídáním tuku nesouvisí.
 - 0.6: recepty (R).
+- 0.9: udržet váhu a pas (K).
