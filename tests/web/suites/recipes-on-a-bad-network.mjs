@@ -128,7 +128,7 @@ await test('a copy that waits in the phone is incomplete at once too', async () 
   network.down = true;
   await button('Zapsat znovu teď').click();
   await page.waitForURL(/#\/$/);
-  await reads(/U jednoho jídla nejsou hodnoty úplné/);
+  await reads(/chybí část jednoho jídla/);
   network.down = false;
   await online();
   const [copy] = await count(1);

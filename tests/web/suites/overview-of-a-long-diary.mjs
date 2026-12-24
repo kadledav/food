@@ -188,7 +188,7 @@ for (const without of [false, true])
         /^Pochybný jogurt \| až 30 g tuku \| Smažený sýr \| až 25 g tuku, 2krát \| Rohlík \| 3 g tuku$/,
       );
       assert.deepEqual((await bars()).map(parseFloat).map(Math.round), [100, 83, 10]);
-      assert.match(await text('.week'), /mohlo být v jídle Pochybný jogurt, možná až 30 g/);
+      assert.match(await text('.week'), /mohlo být v jídle „Pochybný jogurt“, možná až 30 g/);
       if (!without) {
         await page.locator('.sources').scrollIntoViewIfNeeded();
       }

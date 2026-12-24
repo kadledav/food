@@ -134,12 +134,13 @@ async function writePhoto(file) {
   }
   // Until it is known what is on it, it is kept as if the form was open.
   const draft = await keepDraft({ kind: 'meal', note: '', moment, taken: null, ...pictures });
-  const { subject } = productsOf(await looking);
+  const { subject, codes } = productsOf(await looking);
   if (subject) {
     const { key } = await startScan({ barcode: subject, moment, from: 'meal', note: '' }, draft);
     return { kind: 'scan', key };
   }
-  const { key, safe } = await send({ kind: 'meal', note: '', moment }, draft);
+  // A small code may be all that there is to say about it, but only the person knows.
+  const { key, safe } = await send({ kind: 'meal', note: '', moment, codes }, draft);
   if (!safe) notice(WORDS.meal.unsafe);
   return { kind: 'meal', key, date: moment.date };
 }

@@ -87,17 +87,17 @@ export const troubleWords = ({ strength, hours, note }) => [
 ].filter(Boolean).join(', ');
 
 const DAY_MS = 24 * 3_600_000;
-/** More would push the rest of the sheet away. */
+/** Those of the day before only so far; what was eaten on the same day may be it any time. */
 const OFFERED = 3;
 /** How long the sheet may wait for yesterday, only just after midnight. */
 const PATIENCE_MS = 1500;
 
-/** The last meals eaten before `moment`; without its time those of the end of the day. */
+/** All meals of the day and the last ones eaten before `moment`; without its time those of the end of the day. */
 function mealsBefore({ date, time }) {
   const until = momentMs({ date, time: time || '23:59' });
   return [addDays(date, -1), date].flatMap((day) => diary.knownDay(day)?.entries ?? [])
     .filter((entry) => momentMs(entry) <= until && until - momentMs(entry) < DAY_MS)
-    .sort((a, b) => momentMs(b) - momentMs(a)).slice(0, OFFERED);
+    .sort((a, b) => momentMs(b) - momentMs(a)).filter((entry, index) => index < OFFERED || entry.date === date);
 }
 /** After midnight what it may be from was eaten on the day before, and that may not be here yet. */
 const lookBack = async ({ date, time }, today) => {

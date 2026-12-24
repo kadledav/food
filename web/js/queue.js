@@ -293,6 +293,14 @@ export async function deleteEntry(entry, what) {
   return safe;
 }
 
+/** Something else was written instead of the meal of the job `key`, `id` is of its entry when the server has it. */
+export async function replaceMeal({ key, id, title, moment }) {
+  if (id !== null) await deleteEntry({ id, revision: null }, { kind: 'meal', title, moment });
+  else if (jobs.has(key)) await discard(key);
+  // It has got there meanwhile, and only its key is known.
+  else await send({ key, kind: 'takeback', what: { kind: 'meal', title, moment, tried: true }, entry: null });
+}
+
 /** Resolves to false when it is too late. */
 export async function keepEntry(key) {
   const job = jobs.get(key);

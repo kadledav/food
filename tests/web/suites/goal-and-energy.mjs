@@ -152,7 +152,7 @@ await test('entry and answer: the effect on energy', async () => {
   await settled();
   const d2 = await today();
   x = await text('.energy-effect');
-  assert.match(x, new RegExp(`pak dnes zbývá ${nb(d2.energy.left)} kcal`));
+  assert.match(x, new RegExp(`dnes zbývá ${nb(d2.energy.left)} kcal`));
 });
 
 await test('over the target: said kindly, not in red', async () => {

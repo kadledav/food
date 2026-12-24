@@ -4,7 +4,7 @@
 import * as api from '../api.js';
 import { pickPhoto } from '../capture.js';
 import { confirmed, fill, h, icon, notice, onLeaving } from '../dom.js';
-import { field, form } from '../form.js';
+import { field, form, tooLong } from '../form.js';
 import { status } from '../parts.js';
 import { dropDraft, keepDraft, leftDraft, queue, ready, tryAgain } from '../queue.js';
 import { followRecipes, keepChanges, readAgain, readRecipe, recipeName, recipeOf, recipeState, recipes, saveRecipe, throwRecipe } from '../recipes.js';
@@ -34,7 +34,7 @@ export const recipesShape = () => recipes().map((job) => [job.key, recipeName(jo
 export async function newRecipe({ session, signal }) {
   const { analyses } = session();
   let draft = await leftDraft('recipe');
-  const note = h('textarea', { id: 'recipe-text', class: 'long', rows: 6, maxlength: LONGEST,
+  const note = h('textarea', { id: 'recipe-text', class: 'long', rows: 6,
     placeholder: 'třeba: Kuřecí rizoto pro 4: 400 g kuřecích prsou, 250 g rýže, 2 lžíce oleje, cibule' });
   note.value = draft?.note ?? '';
 
@@ -54,7 +54,9 @@ export async function newRecipe({ session, signal }) {
     });
     return keeping;
   };
+  const error = h('p', { class: 'error', role: 'alert' });
   note.addEventListener('input', () => {
+    error.textContent = tooLong(note.value.trim(), LONGEST) ?? '';
     clearTimeout(timer);
     timer = setTimeout(keep, PAUSE_MS);
   });
@@ -67,13 +69,16 @@ export async function newRecipe({ session, signal }) {
       note.focus();
       throw new api.ApiError('Napiš, co v tom je, nebo recept vyfoť.', 422);
     }
+    if (tooLong(text, LONGEST)) {
+      note.focus();
+      throw new api.ApiError(tooLong(text, LONGEST), 422);
+    }
     await keep();
     const { key, safe } = await readRecipe({ note: text, file }, draft);
     isSent = true;
     if (!safe) notice(NO_ROOM);
     location.replace(`#/recept/${key}`);
   };
-  const error = h('p', { class: 'error', role: 'alert' });
   /** The picker may never answer, so nothing waits for it. */
   const photograph = (camera) => () => {
     pickPhoto({ camera }).then(read).catch((problem) => {

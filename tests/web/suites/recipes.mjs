@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 
-import { until, untilTrue } from '../lib/time.mjs';
+import { day, until, untilTrue } from '../lib/time.mjs';
 import { item, newKey, start } from '../lib/world.mjs';
 
 const {
@@ -62,8 +62,6 @@ await test('with an ingredient that nobody knows nothing looks complete', async 
   await isSaved();
   await reads(/Nezapočítané: chilli pasty/);
   await reads(/nejméně [^|]*g tuku/);
-  // The energy is not sure either.
-  await reads(/nejméně [\d ]+ kcal/);
   await link('Teď ne').click();
   // One tap would write something that has to be looked at first.
   await go('/znovu');
@@ -72,7 +70,7 @@ await test('with an ingredient that nobody knows nothing looks complete', async 
   await button('Zapsat', { exact: true }).click();
   const [entry] = await count(1);
   assert.deepEqual(entry.unknown, ['chilli pasty']);
-  await reads(/U jednoho jídla nejsou hodnoty úplné/);
+  await reads(/chybí část jednoho jídla/);
   await page.locator(`[data-focus=entry-${entry.id}]`).click();
   await reads(/Nezapočítané: chilli pasty/);
   await reads(/neví se, kolik má tuku a energie/);
@@ -81,7 +79,44 @@ await test('with an ingredient that nobody knows nothing looks complete', async 
 await test('over the limit by a trifle, with something in no sum: at least so much', async () => {
   await api('POST', '/entries', { key: newKey(), title: 'Řízek', flags: [], items: [item('řízek', 300, 900, 30, 60, 50.4)], unknown: ['omáčka'] });
   await go('/');
-  await reads(/Dnes přes limit nejméně o 0,4 g tuku/);
+  await reads(/Dnes přes limit nejméně o[ |]+0,4 g tuku/);
+});
+
+await test('losing weight: the energy of something incomplete is only a bound', async () => {
+  const { profile, revision } = await api('GET', '/profile');
+  const weight = { date: day(), kg: 80 };
+  await api('PUT', `/weights/${weight.date}`, { kg: weight.kg });
+  await api('PUT', '/profile', { revision, profile: { ...profile, goal: 'lose', pace: 0.25, height_cm: 170, birth_year: 1985, sex: 'female', activity: 'light', target_weight_kg: 70 } });
+  const { id } = await api('POST', '/meals', { key: newKey(), title: 'Rizoto', items: [item('rýže', 200, 700, 14, 150, 2)], flags: [], unknown: ['pasta'], portions: 2 });
+  await go(`/moje/${id}/kolik`);
+  await reads(/nejméně 350 kcal, pak dnes zbude nejvýš/);
+  await api('PUT', '/profile', { revision: (await api('GET', '/profile')).revision, profile });
+});
+
+await test('a filled in ingredient was in the pot when it was weighed', async () => {
+  const { id } = await api('POST', '/meals', { key: newKey(), title: 'Omáčka', items: [item('rajčata', 1000, 200, 10, 40, 2)], flags: [], unknown: ['koření'], portions: 4, cooked_grams: 1400 });
+  await go(`/moje/${id}`);
+  await button(/Doplnit „koření“/).click();
+  const grams = page.getByLabel('Hotové jídlo váží (g)');
+  assert.equal(await grams.inputValue(), '1400');
+  for (const [label, value] of [['Energie (kcal)', '10'], ['Tuky (g)', '1'], ['Bílkoviny (g)', '0'], ['Sacharidy (g)', '1']]) await page.getByLabel(label).last().fill(value);
+  assert.equal(await grams.inputValue(), '1400');
+  // Something else is another pot.
+  await page.getByLabel('Gramy').first().fill('700');
+  await until(async () => assert.equal(await grams.inputValue(), ''));
+});
+
+await test('a pasted recipe that is too long is not cut', async () => {
+  await go('/recept/novy');
+  const long = `${'mouka 100 g, '.repeat(250)}200 g másla`;
+  await page.locator('#recipe-text').fill(long);
+  await reads(/Text je moc dlouhý, o 26\d znaků/);
+  await button('Přečíst').click();
+  await settled();
+  assert.equal(await page.locator('#recipe-text').inputValue(), long);
+  assert.deepEqual(await drafts(), []);
+  await page.locator('#recipe-text').fill('200 g másla');
+  assert.doesNotMatch(await text(), /moc dlouhý/);
 });
 
 await test('a weighed pot is eaten by grams, and never more is offered than there is', async () => {
@@ -129,7 +164,7 @@ await test('a photo waits for the signal; what was changed survives a reload', a
   network.down = true;
   await choosePhoto(await photo({ hue: 100 }), 'Vyfotit recept');
   await reads(/Čeká na signál/);
-  await link('Zpět na dnešek').click();
+  await link('Zpět', { exact: true }).click();
   await reads(/Nové recepty/);
   network.down = false;
   await online();

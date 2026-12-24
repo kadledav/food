@@ -68,7 +68,7 @@ await test('accounts: add, new password, block, unblock', async () => {
   await page.locator('.accounts li', { hasText: 'Petr' }).waitFor();
   await add('Petr', 'heslo-pro-petra');
   await page.locator('dialog .error').waitFor();
-  await button('Zavřít').click();
+  await button('Zrušit').click();
   assert.equal(await page.locator('.accounts li', { hasText: 'eva' }).getByRole('button').count(), 0);
   const row = page.locator('.accounts li', { hasText: 'Petr' });
   await row.getByRole('button', { name: 'Nové heslo' }).click();
