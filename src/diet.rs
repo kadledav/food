@@ -64,10 +64,9 @@ pub struct Verdict {
 }
 
 impl Verdict {
-    /// The same about values that may be wrong: never that it is fine.
+    /// The same about values that may be wrong: never that it is fine. Why
+    /// they may be is for the doubts themselves to say, not for `reason`.
     pub fn doubted(mut self) -> Self {
-        let why = "Některé hodnoty jsou pochybné, zkontroluj je podle obalu.";
-        self.reason = format!("{} {why}", self.reason);
         self.level = self.level.max(Level::Careful);
         self.causes.push(Cause::Doubt);
         self

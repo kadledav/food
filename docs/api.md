@@ -533,13 +533,13 @@ without a name: who scans the same can tell from `fetched` or the speed that som
   - `asked`: the parameter. So after a tap on "Nic z toho" ask again with `flags=` to show the right verdict.
 - `doubts`: `[{code, message}]`, why the values may be wrong. Show the sentences and say "Zkontroluj to
   podle obalu", with the same form as above. Never for own foods. With any of them the `verdict` is at best
-  `careful`, with the cause `doubt`.
+  `careful`, with the cause `doubt`; its `reason` says nothing about them, so show both.
 
 | Doubt | Meaning |
 |---|---|
 | `impossible` | a value that cannot be was thrown away, it is `null` now |
 | `kj_as_kcal` | the energy was given in kJ as if it were kcal, it is converted |
-| `more_energy` | more energy than the nutrients have; `fat_high` is the fat that would explain it |
+| `more_energy` | more energy than the nutrients have; `fat_high` is the fat that would explain it. Not for alcoholic drinks, by their category in Open Food Facts |
 | `energy` | less energy than the nutrients have (also right with sweeteners) |
 | `saturated_fat` | more saturated fat than fat: the fat is wrong, it is `null` now |
 | `parts` | more sugars than carbohydrates |
@@ -548,7 +548,7 @@ without a name: who scans the same can tell from `fetched` or the speed that som
 | `empty` | all is zero, nobody filled it in: all is `null` now (water: save it as an own food) |
 | `not_per_100` | the values are not said to be of 100 g or 100 ml: all is `null` now |
 | `approximate` | a value is only "about"; `fat_high` has what labels may be wrong by when it is the fat |
-| `fat_fell` | the fat was higher when it was asked for the last time; that is `fat_high` now |
+| `fat_fell` | the fat was much higher the last time, when nothing spoke against it; that is `fat_high` now. The first scan after a day asks again: when the fat is still the same, it is true and the doubt ends |
 
 **Prepared food** (an instant soup, cocoa made with milk): Open Food Facts has only values of the prepared
 food; those of the food as sold win when it has both. So every amount is of the prepared food, as it was

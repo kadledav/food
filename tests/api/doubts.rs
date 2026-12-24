@@ -43,11 +43,10 @@ async fn energy_without_fat_is_told_and_counted() {
     let little = judged(&admin, 100.0).await;
     assert_eq!(little["verdict"]["level"], "careful");
     assert_eq!(little["verdict"]["causes"], json!(["doubt"]));
-    let reason = little["verdict"]["reason"].as_str().expect("a sentence");
-    assert!(
-        reason.contains("3,2 g") && reason.contains("pochybné"),
-        "{reason}"
-    );
+    // Why the values are doubted is said once, by the doubts.
+    assert_eq!(little["verdict"]["reason"], "Nejvýš 3,2 g tuku.");
+    let message = little["product"]["doubts"][0]["message"].as_str();
+    assert!(message.is_some_and(|message| message.contains("tuku může být víc")));
     assert_eq!(little["most"], 470.0);
     let most = judged(&admin, 470.0).await;
     assert_eq!(most["verdict"]["portion"], Value::Null);
@@ -117,11 +116,11 @@ async fn fat_that_cannot_be_right_is_missing() {
     }
 }
 
-/// Makes the server ask again about what it knows.
-fn grow_old(world: &World) {
+/// As if it was found so many days earlier.
+fn grow_old(world: &World, days: u32) {
     let database = rusqlite::Connection::open(world.database()).expect("the database");
     let sql = "UPDATE product SET fetched = fetched - ?1, checked = checked - ?1";
-    database.execute(sql, [40 * 24 * 3600]).expect("older");
+    database.execute(sql, [days * 24 * 3600]).expect("older");
 }
 
 #[tokio::test]
@@ -169,7 +168,7 @@ async fn prepared_food_counts_as_it_is_eaten() {
     let powder = [410.0, 10.0, 60.0, 14.0];
     for (values, preparation, from) in [(powder, "as_sold", "serving"), (bowl, "prepared", "last")]
     {
-        grow_old(&world);
+        grow_old(&world, 40);
         world.products.set(YOGURT, soup(15.0, preparation, values));
         let found = scan(&admin, YOGURT).await;
         assert_eq!(found["amount"]["from"], from, "{preparation}");
@@ -209,7 +208,7 @@ async fn fat_that_vanished_from_a_known_product_is_doubted() {
     admin.start_diet().await;
     world.products.set(YOGURT, yogurt());
     scan(&admin, YOGURT).await;
-    grow_old(&world);
+    grow_old(&world, 40);
     let light = product("Bílý jogurt", (150.0, "g"), [38.0, 4.1, 5.2, 0.0]);
     world.products.set(YOGURT, Say::Product(light));
     let found = scan(&admin, YOGURT).await;
@@ -220,6 +219,58 @@ async fn fat_that_vanished_from_a_known_product_is_doubted() {
         (&json!(0.0), &json!(3.0))
     );
     assert_eq!(judged(&admin, 100.0).await["verdict"]["level"], "careful");
+    // Asked again a day later, not a month.
+    let asked = world.products.questions().len();
+    scan(&admin, YOGURT).await;
+    assert_eq!(world.products.questions().len(), asked);
+    grow_old(&world, 1);
+    let found = scan(&admin, YOGURT).await;
+    assert_eq!(world.products.questions().len(), asked + 1);
+    assert_eq!(found["product"]["doubts"], json!([]));
+    assert_eq!(found["product"]["per_100"]["fat_high"], 0.0);
+    grow_old(&world, 1);
+    scan(&admin, YOGURT).await;
+    assert_eq!(world.products.questions().len(), asked + 1);
+}
+
+#[tokio::test]
+async fn nonsense_does_not_stay_when_better_values_come() {
+    let (world, admin) = World::new().await;
+    // More fat than its energy allows, then somebody deletes it.
+    let wrong = product("Bílý jogurt", (150.0, "g"), [66.0, 4.1, 5.2, 62.5]);
+    world.products.set(YOGURT, Say::Product(wrong));
+    let found = scan(&admin, YOGURT).await;
+    assert_eq!(found["product"]["doubts"][0]["code"], "energy");
+    let mut without = product("Bílý jogurt", (150.0, "g"), [66.0, 4.1, 5.2, 3.0]);
+    without["nutrition"]["aggregated_set"]["nutrients"]["fat"] = Value::Null;
+    for (say, fat) in [(Say::Product(without), Value::Null), (yogurt(), json!(3.0))] {
+        grow_old(&world, 40);
+        world.products.set(YOGURT, say);
+        let found = scan(&admin, YOGURT).await;
+        assert_eq!(found["product"]["per_100"]["fat_high"], fat);
+    }
+}
+
+#[tokio::test]
+async fn beer_has_no_fat() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let mut beer = product("Světlý ležák", (500.0, "ml"), [43.0, 0.5, 3.6, 0.0]);
+    beer["categories_tags"] = json!(["en:beverages", "en:alcoholic-beverages"]);
+    world.products.set(YOGURT, Say::Product(beer));
+    scan(&admin, YOGURT).await;
+    let (asked, _) = &world.products.questions()[0];
+    assert!(
+        asked
+            .query()
+            .is_some_and(|query| query.contains("categories_tags"))
+    );
+    let found = judged(&admin, 500.0).await;
+    assert_eq!(found["product"]["doubts"], json!([]));
+    assert_eq!(
+        (&found["item"]["fat_high"], &found["verdict"]["level"]),
+        (&json!(0.0), &json!("ok"))
+    );
 }
 
 #[tokio::test]
