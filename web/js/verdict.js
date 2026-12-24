@@ -52,8 +52,8 @@ export const fittingAdvice = ({ verdict, flags }) => short(verdict.level, 'Vejde
 export const saidAdvice = ({ verdict }) => `${ADVICE[verdict.level]}. ${whole(verdict.reason)}`;
 
 const whole = (reason) => tied(roundedReason(reason));
-/** Why not, null when nothing speaks against it: then it says only the grams. */
-export const reasonOf = ({ level, reason }) => (level === 'ok' ? null : whole(reason));
+/** Why not, null when nothing speaks against the food itself: then it says only the grams. */
+export const reasonOf = ({ causes, reason }) => (causes.every((cause) => cause === 'doubt') ? null : whole(reason));
 
 const reasoned = (verdict, word) => h('p', { class: `verdict ${verdict.level}` }, icon(verdict.level),
   h('span', {}, h('strong', {}, `${word}.`), ` ${whole(verdict.reason)}`));
@@ -69,15 +69,6 @@ const inLarge = ({ level }, word, reason) => h('div', { class: `advice ${level}`
 export const advice = ({ verdict }) => inLarge(verdict, ADVICE[verdict.level], reasonOf(verdict));
 /** The same place once the dish was eaten. */
 export const eatenAdvice = (dish) => inLarge(dish.verdict, diaryWord(dish), reasonOf(dish.verdict));
-
-/** The server ends the reason with it when a value is doubted. */
-const DOUBTED = 'Některé hodnoty jsou pochybné, zkontroluj je podle obalu.';
-/** The same where the page itself says what is doubted. */
-export function doubtedAdvice({ verdict }) {
-  const { level, reason, causes } = verdict;
-  const others = causes.some((cause) => cause !== 'doubt');
-  return inLarge(verdict, ADVICE[level], others ? whole(reason.replace(DOUBTED, '').trim()) : null);
-}
 
 /** Nothing speaks against it, only nobody has said whether it is fried and so on. */
 export const isOnlyAsking = ({ causes }) => causes.length === 1 && causes[0] === 'unknown_flags';

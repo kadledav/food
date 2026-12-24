@@ -16,7 +16,7 @@ import { withFood } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { forgetScan, isKept, judge, keepAnswer, leaveScan, lookAgain, moveScan, reopen, scanName, scanOf, toCapture, writeScan } from '../scans.js';
 import { unsentThumbnail } from '../unsent.js';
-import { advice, askingAdvice, doubtedAdvice, isOnlyAsking, mealSoFar } from '../verdict.js';
+import { advice, askingAdvice, isOnlyAsking, mealSoFar } from '../verdict.js';
 import { changeWhen } from '../when.js';
 import { photographInstead } from './capturing.js';
 import { foodForm } from './foods.js';
@@ -208,7 +208,7 @@ export async function product({ key, session, signal }) {
     // The question stands right under what it is about, and stays there.
     if (isAsking && !flagsPart.hidden && flagsPart.previousElementSibling !== verdict) verdict.after(flagsPart);
     fill(verdict,
-      isAsking ? askingAdvice() : isJudged && judged ? (warning ? doubtedAdvice : advice)({ verdict: judged }) : h('div', { class: 'advice' }, status('waiting', offline ? 'Verdikt pro tuhle volbu přijde se signálem.' : 'Verdikt se zjišťuje.')),
+      isAsking ? askingAdvice() : isJudged && judged ? advice({ verdict: judged }) : h('div', { class: 'advice' }, status('waiting', offline ? 'Verdikt pro tuhle volbu přijde se signálem.' : 'Verdikt se zjišťuje.')),
       warning,
       isJudged && judged && mealSoFar(judged) && h('p', { class: 'fitting' }, mealSoFar(judged)));
     fill(effect,

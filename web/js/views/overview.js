@@ -303,7 +303,7 @@ export async function overview({ session, signal }) {
       repeated.firstElementChild.focus({ preventScroll: true });
     };
     fill(top, needProposal(energy, load),
-      patterns && stands(patterns) && h('p', { class: 'offer' }, h('button', { type: 'button', class: 'link', 'data-focus': 'patterns', onclick: show }, 'Před potížemi se něco opakuje')));
+      patterns && stands(patterns) && h('p', { class: 'quiet-link' }, h('button', { type: 'button', class: 'link', 'data-focus': 'patterns', onclick: show }, 'Před potížemi se něco opakuje')));
     fill(lookBack, weekSummary(summary, { onDiet: onDiet(), isLittle: isLittle(), isAdvised: isAdvised(), isLowest: cannotGoLower(energy) }));
     fill(end,
       needWords(energy),

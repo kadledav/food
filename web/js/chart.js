@@ -41,8 +41,9 @@ export function columns({ label, days, limit, picked, pick }) {
   let slot = 1;
   const paint = (width, height, em) => {
     const floor = height - em * 1.7;
-    // The word for the limit has a line of its own, no column gets in its way.
-    const top = em * (limit ? 2 : 0.8);
+    // The word for the limit has a line of its own, no column gets in its way,
+    // and no question mark over a column.
+    const top = em * ((limit ? 2 : 0.8) + (days.some(({ unsure }) => unsure) ? 0.8 : 0));
     slot = width / days.length;
     const most = Math.max(limit?.value ?? 0, ...days.map(({ value }) => value ?? 0), 1);
     const y = (value) => floor - (value / most) * (floor - top);

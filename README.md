@@ -29,7 +29,8 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
   klepnutí je zapíše bez modelu, porci jde změnit a zápis vrátit. Z jídla
   v deníku jde udělat vlastní jídlo, zkopírovat ho na jiné dny nebo si nechat
   zbytek na zítra. Jídlo jde složit i ručně, také z vlastních potravin.
-- **Co si dát:** pod Jinak. Která z častých jídel se celá vejdou do zbytku dneška,
+- **Co si dát:** pod Jinak, a když se něco z obvyklého vejde, i jako řádek pod dnešními
+  jídly. Která z častých jídel se celá vejdou do zbytku dneška,
   s tukem a energií, zapsat jde klepnutím. Řekne i to, když se nevejde nic, kolik
   jídel vynechala a proč, a když některé dnešní jídlo ještě nemá hodnoty.
 - **Můžu tohle?:** fotka jídla nebo jídelního lístku, případně text. Odpověď
@@ -55,9 +56,9 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
 - **Přehled:** týden a měsíc tuku a energie po dnech, bilance celých dní, odkud
   byl tuk, váha s vyhlazenou čarou. Odhad, kdy bude cílová váha, je schválně
   široký a ukáže se až po šesti týdnech vážení. Váha se zapisuje tady nebo pod
-  Jinak. Nahoře je souhrn minulého týdne: co se povedlo a jedna věc na zkoušku.
+  Jinak. Pod grafy je ohlédnutí za minulým týdnem: co se povedlo a jedna věc na zkoušku.
   Když zápisy a váha dlouho ukazují něco jiného než cíl energie, objeví se návrh
-  nového, platí až po potvrzení. Dole je, co se opakuje před potížemi. Je to jen
+  nového, platí až po potvrzení. Dole je, co se opakuje před potížemi, a když tam něco je, vede k tomu řádek nahoře. Je to jen
   počet, může to být náhoda, a není to diagnóza.
 - **Zpráva pro lékaře:** z Přehledu nebo z Nastavení, nejvýš 92 dní na bílém
   papíře k vytištění nebo uložení do PDF. Neúplné dny jsou označené.

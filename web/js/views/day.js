@@ -136,7 +136,7 @@ export function day({ date, session, signal }) {
 
   /** What the offer was found for: without a change of it nobody is asked again. */
   let offeredFor = '';
-  const drawOffer = (meal) => fill(offer, meal && h('p', { class: 'offer' }, h('a', { class: 'button link', href: `#/co-si-dat/${meal}`, 'data-focus': 'offer' }, `Co si dát ${forMeal(meal)}`)));
+  const drawOffer = (meal) => fill(offer, meal && h('p', { class: 'quiet-link' }, h('a', { class: 'button link', href: `#/co-si-dat/${meal}`, 'data-focus': 'offer' }, `Co si dát ${forMeal(meal)}`)));
   /** Looks after all else is shown, nothing waits for it. */
   const lookForOffer = async () => {
     // What is only in this phone the server cannot count.
