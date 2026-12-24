@@ -147,8 +147,13 @@ export async function start({
   };
   /** Opens an address of the app anew, also when it is the present one. */
   const go = async (hash, where = page) => {
-    await where.goto(`${network.url}/#/x`);
-    await where.goto(`${network.url}/#${hash}`);
+    const address = `${network.url}/#${hash}`;
+    if (where.url() === address) {
+      await where.goto(`${network.url}/#/x`);
+      // A form goes one step back in the history to be left. It must not meet the next step.
+      await settled(where);
+    }
+    await where.goto(address);
     await settled(where);
   };
   /** The screen as after a start: only a new page forgets what was typed. */
@@ -341,6 +346,7 @@ export async function start({
       await page.screenshot({ path: file, timeout: 5000 }).catch(() => {});
       console.log(`FAIL  ${name} (${Date.now() - from} ms)`);
       console.log(String(error.stack ?? error).split('\n').slice(0, 14).join('\n').replace(/^/gm, '      '));
+      if (network.unanswered.length) console.log(`      not answered by the app: ${network.unanswered.slice(-5).join(', ')}`);
       console.log(`      requests: ${network.seen.slice(-12).join(', ')}\n      screenshot: ${file}`);
     }
     network.clear();
@@ -349,7 +355,7 @@ export async function start({
   const end = async () => {
     if (errors.length) {
       failed++;
-      console.log(`FAIL  errors of the page\n${[...new Set(errors)].slice(0, 10).join('\n').replace(/^/gm, '      ')}`);
+      console.log(`FAIL  errors of the page\n${[...new Set(errors)].slice(0, 10).map((error) => error.slice(0, 600)).join('\n').replace(/^/gm, '      ')}`);
     }
     if (failed) console.log(`      log of the app:\n${servers.log().split('\n').slice(-20).join('\n').replace(/^/gm, '      ')}`);
     await browser.close();
