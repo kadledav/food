@@ -68,7 +68,7 @@ export function addedFat() {
     return h('section', {},
       h('div', { class: 'added-fat-row' },
         h('button', { type: 'button', class: 'added-fat-open', 'aria-expanded': String(isOpen), 'data-focus': 'added-fat', onclick: () => { isOpen = !isOpen; draw(); } },
-          h('span', {}, NAME, known === null ? h('small', {}, EXAMPLES) : h('strong', {}, `${gramsText(known)}${isWhole ? '' : ' v\u00a0celé porci'}`)), icon('open')),
+          h('span', {}, NAME, ' ', known === null ? h('small', {}, EXAMPLES) : h('strong', {}, `${gramsText(known)}${isWhole ? '' : ' v\u00a0celé porci'}`)), icon('open')),
         known !== null && h('button', { type: 'button', class: 'link', 'data-focus': 'added-fat-back', 'aria-label': `Odebrat: ${NAME}`, onclick: () => set(null) }, 'Odebrat')),
       isOpen && h('div', { class: 'choices', role: 'group', 'aria-label': NAME },
         SPOONS.map(([size, name]) => chip(size === known, size, () => set(size === known ? null : size), `${name} ${gramsText(size)}`)),

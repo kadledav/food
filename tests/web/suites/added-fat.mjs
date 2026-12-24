@@ -28,6 +28,8 @@ await test('closed until a tap, one more tap adds a spoon, one takes it back', a
   const before = await left();
   await open(salad);
   assert.equal(await row().getAttribute('aria-expanded'), 'false');
+  assert.equal(await text('.added-fat-open'), 'Tuk navíc olej, máslo, zálivka');
+  assert.equal(await button('Tuk navíc olej, máslo, zálivka', { exact: true }).count(), 1);
   assert.equal(await button('Lžička 5 g').count(), 0);
   assert.equal(await back().count(), 0);
   await row().click();
