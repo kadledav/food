@@ -245,6 +245,7 @@ impl Store {
             portion: None,
             items: items.to_vec(),
             unknown: new.unknown.clone(),
+            added_fat: None,
         };
         self.checked_meal(user, &content, &[], &Unknown::default())
     }

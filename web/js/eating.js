@@ -71,6 +71,9 @@ export async function eatAgain({ key, source, factor, food = null, flags, moment
   return factor === null || isSame(factor, entry.portion) ? entry : resize(entry, factor, sending);
 }
 
+/** The server keeps the added fat behind the others. */
+const fatLast = (items) => [...items.filter(({ added }) => !added), ...items.filter(({ added }) => added)];
+
 /**
  * How a meal that is sent looks when it is stored, for `holds`: only what is
  * sure. What is not said follows from the rest, the flags from the items and
@@ -79,7 +82,7 @@ export async function eatAgain({ key, source, factor, food = null, flags, moment
  */
 export const asStored = ({ items, ...content }) => ({
   ...Object.fromEntries(Object.entries(content).filter(([, value]) => value !== null && value !== undefined)),
-  items: items.map(({ source, code, flags, ...item }) => (item.food_id ? { name: ownFoods().find(({ id }) => id === item.food_id)?.name ?? '', grams: item.grams } : item)),
+  items: fatLast(items).map(({ source, code, flags, ...item }) => (item.food_id ? { name: ownFoods().find(({ id }) => id === item.food_id)?.name ?? '', grams: item.grams } : item)),
 });
 
 /**

@@ -150,6 +150,8 @@ export async function editEntry({ date, id, session, guard }) {
   let shown = find(diary.knownDay(date)) ?? find(await diary.loadDay(date, session().today));
   if (!shown) throw new api.ApiError('Tenhle záznam už neexistuje.', 404);
   await prepare();
+  // What the person sees here, whatever another window makes of it until it is saved.
+  const seen = shown.added_fat && { added_fat: { grams: shown.added_fat.grams } };
   const address = `#/zaznam/${date}/${id}`;
   return editor({
     heading: shown.items.length > 0 ? 'Upravit jídlo' : 'Zapsat hodnoty ručně',
@@ -159,7 +161,7 @@ export async function editEntry({ date, id, session, guard }) {
     save: async (food) => {
       const { revision, time, meal } = shown;
       try {
-        await diary.change(() => rewrite(id, revision, { date, time, meal, ...food }));
+        await diary.change(() => rewrite(id, revision, { date, time, meal, ...food, ...(food.items.some(({ added }) => added) && seen) }));
       } catch (problem) {
         if (problem instanceof Changed) shown = problem.stored;
         throw problem;

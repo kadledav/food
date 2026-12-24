@@ -64,6 +64,46 @@ await test('entry editor: changed elsewhere, typed stays, second save wins', asy
   assert.equal(x.time, '13:00');
 });
 
+const withFat = async (grams) => {
+  const e = await mk();
+  return api('POST', `/entries/${e.id}/added-fat`, { revision: e.revision, grams });
+};
+const editorOf = async ({ id }) => {
+  await page.goto(network.url + `/#/zaznam/${day()}/${id}/upravit`);
+  await settled();
+};
+
+await test('entry editor: added fat changed or taken back in another window, the second save means what is here', async () => {
+  for (const elsewhere of [10, null]) {
+    const e = await withFat(5);
+    await editorOf(e);
+    await page.getByLabel('Název jídla').fill('Moje');
+    await api('POST', `/entries/${e.id}/added-fat`, { revision: e.revision, grams: elsewhere });
+    await saveBtn().click();
+    await err(/změnilo jinde/);
+    await saveBtn().click();
+    await page.waitForURL(new RegExp(`${e.id}$`));
+    const { title, added_fat: fat } = await api('GET', '/entries/' + e.id);
+    assert.deepEqual([title, fat?.grams], ['Moje', 5], `it was ${elsewhere}`);
+  }
+});
+
+await test('entry editor: an item added behind the added fat, the answer lost: nobody else changed it', async () => {
+  const e = await withFat(5);
+  await editorOf(e);
+  await button('Přidat položku').click();
+  await page.locator('#add-search').fill('jablko');
+  await page.locator('.offer').first().click();
+  network.rule('PUT', ENTRY, 'lose', 9);
+  await saveBtn().click();
+  await err(/neodpovídá/);
+  network.clear();
+  await saveBtn().click();
+  await page.waitForURL(new RegExp(`${e.id}$`));
+  const { items, revision } = await api('GET', '/entries/' + e.id);
+  assert.deepEqual([items.length, items.at(-1).added, revision], [3, true, e.revision + 1]);
+});
+
 await test('new entry: lost, changed, saved once with the change', async () => {
   await page.goto(network.url + `/#/novy/${day()}`);
   await settled();

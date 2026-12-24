@@ -13,7 +13,7 @@ use super::columns::{
 use super::corrections::{Proposal, still_valid};
 use super::keys::{Made, key_taken};
 use super::{AnalysisView, Budget, Food, Input, PhotoView, Restart, Store, Trouble};
-use crate::added_fat::{self, AddedFat};
+use crate::added_fat::{self, AddedFat, SeenFat};
 use crate::barcode::Barcode;
 use crate::error::AppError;
 use crate::estimate::{Confidence, Label, MAX_TITLE_CHARS, MealEstimate, Task};
@@ -112,6 +112,9 @@ pub struct Content {
     /// Names of what else is in it. Without them a changed entry keeps its
     /// own that are not among the items now.
     pub unknown: Option<Vec<String>>,
+    /// How much of the added fat is meant by its item. Without it a changed
+    /// entry keeps what it has.
+    pub added_fat: Option<SeenFat>,
 }
 
 impl Content {
@@ -826,10 +829,12 @@ impl Store {
         let mut new = self.checked_content(user, &others, &old_items, &stored.unknown)?;
         let portion = new.portion.unwrap_or(stored.portion);
         let new_items = new.items.clone();
-        let fat = match (keeps_fat, stored.added_fat) {
-            (true, None) => return Err(no_added_fat()),
-            (true, fat) => fat,
-            (false, _) => None,
+        let fat = match (keeps_fat, content.added_fat, stored.added_fat) {
+            (false, _, _) => None,
+            // It may have been changed since the page got it.
+            (true, Some(seen), _) => seen.checked().map_err(AppError::Invalid)?,
+            (true, None, None) => return Err(no_added_fat()),
+            (true, None, fat) => fat,
         };
         if let Some(fat) = &fat {
             new.items.push(fat.item(portion));

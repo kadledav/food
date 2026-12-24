@@ -204,6 +204,37 @@ async fn changed_by_hand_it_is_an_item_as_any_other() {
 }
 
 #[tokio::test]
+async fn a_page_that_says_how_much_it_means_gets_that() {
+    let (world, admin) = World::new().await;
+    let entry = estimate(&world, &admin, "chicken-01", chicken()).await;
+    let spoon = say(&admin, &entry, json!(5)).await;
+    let mut body = as_shown(&spoon);
+    body["added_fat"] = spoon["added_fat"].clone();
+    // Meanwhile another window has made it 10 g, and then taken it back.
+    let more = say(&admin, &spoon, json!(10)).await;
+    body["revision"] = more["revision"].clone();
+    let five = put(&admin, &more, body.clone()).await;
+    assert_eq!(five["added_fat"], spoon["added_fat"]);
+    let none = say(&admin, &five, Value::Null).await;
+    assert_eq!(none["added_fat"], Value::Null);
+    body["revision"] = none["revision"].clone();
+    body["portion"] = json!(0.5);
+    let half = put(&admin, &none, body.clone()).await;
+    assert_eq!(half["added_fat"], spoon["added_fat"]);
+    assert_eq!(fat_of(&half), [2.5, 2.5]);
+
+    body["revision"] = half["revision"].clone();
+    body["added_fat"] = json!({ "grams": 101 });
+    let path = format!("/api/entries/{}", entry["id"]);
+    assert_eq!(admin.put(&path, body.clone()).await.status, 422);
+    // Without its item it is gone, whatever is said about it.
+    body["added_fat"] = json!({ "grams": 5 });
+    body["items"] = json!([spoon["items"][0]]);
+    let gone = put(&admin, &half, body).await;
+    assert_eq!(gone["added_fat"], Value::Null);
+}
+
+#[tokio::test]
 async fn alone_in_a_meal_it_changes_but_does_not_leave_it_empty() {
     let (world, admin) = World::new().await;
     let entry = estimate(&world, &admin, "chicken-01", chicken()).await;

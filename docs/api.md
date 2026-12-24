@@ -545,6 +545,8 @@ and for taking it back when nothing else is in the meal: delete the entry then. 
   item, leave `added` out: it is an item as any other then and `added_fat` is `null`. The same happens when a page that does
   not know the field sends the entry back. An item that is left out is gone. `422` for two such items, and for one when the
   entry has no `added_fat`. Its place is always the last one.
+- Send `added_fat: {grams}` along with that item, as the page got it (`position` may stay): then it is so much in one whole portion,
+  also when another window has changed it or taken it back meanwhile and the user saves over that. Without the item it says nothing.
 - A copy has it too. A new estimate leaves it.
 - For a correction by a sentence it is an ingredient as any other: "snědl jsem půl" halves it, "bylo to nasucho" takes it
   away. When the model makes a range of it, it stays as an ordinary item and `added_fat` is `null`.
