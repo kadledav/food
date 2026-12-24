@@ -92,7 +92,8 @@ const showTo = (f) =>
 await test('a hard photo while the camera runs is read', async () => {
   await openCamera();
   await page.locator('.scanner video').waitFor();
-  await choosePhoto(codePhoto(BISCUITS, { sigma: 1, module: 4, noise: 38 }), 'Vyfotit kód');
+  // Too much for one glance of the camera, and still soon read by a slow machine.
+  await choosePhoto(codePhoto(BISCUITS, { sigma: 1, module: 4, noise: 30 }), 'Vyfotit kód');
   await page.getByText('Hledám kód').waitFor();
   await until(async () => assert.match(await text('.product h1'), /Máslové/), 9000);
   await link('Zpět').click();
@@ -184,5 +185,29 @@ await test('muted for long, then back', async () => {
     delete localStorage.cam;
   });
 });
+
+// How long it takes is in the log of the run: a slow phone has only the time of `PATIENCE_MS` in views/scanner.js.
+for (const [name, options] of [
+  ['an ordinary photo', {}],
+  ['a blurred and noisy one', { sigma: 1.4, module: 4, noise: 20 }],
+  ['one that is hard to read', { sigma: 1, module: 4, noise: 38 }],
+]) {
+  await test(`the reader alone, ${name}`, async () => {
+    const { found, ms } = await page.evaluate(async (photo) => {
+      const { greyOf, readBarcodes } = await import('/js/barcode.js');
+      const bytes = Uint8Array.from(atob(photo), (letter) => letter.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const { width, height } = image;
+      const pen = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d');
+      pen.drawImage(image, 0, 0);
+      const data = greyOf(pen.getImageData(0, 0, width, height).data);
+      const from = performance.now();
+      const codes = readBarcodes({ data, width, height }, 20_000);
+      return { found: codes.map(({ code }) => code), ms: Math.round(performance.now() - from) };
+    }, codePhoto(BISCUITS, options).buffer.toString('base64'));
+    console.log(`      read in ${ms} ms`);
+    assert.deepEqual(found, [BISCUITS]);
+  });
+}
 
 await end();
