@@ -287,7 +287,7 @@ async fn a_leaner_meal_of_the_same_kind_is_offered() {
     let today = today(&admin).await;
     let monday = i32::from(today.weekday().to_monday_zero_offset());
     let sunday = before(today, monday + 1);
-    for n in 0..3 {
+    for n in 0..4 {
         let day = before(sunday, n);
         eat(&admin, day, "12:00", "Smažený sýr", 800.0, 40.0).await;
         eat(&admin, day, "18:00", "Rizoto", 700.0, 12.0).await;
@@ -309,6 +309,20 @@ async fn a_leaner_meal_of_the_same_kind_is_offered() {
     assert_eq!(
         (&swap["from"]["title"], &swap["to"]["title"]),
         (&json!("Smažený sýr"), &json!("Rizoto"))
+    );
+
+    // Not one that may have more fat than is known.
+    let last = admin.get(&format!("/api/days/{sunday}")).await.ok();
+    let entries = last["entries"].as_array().expect("entries").iter();
+    let risotto = entries.clone().find(|entry| entry["title"] == "Rizoto");
+    let mut change = risotto.expect("the last one").clone();
+    change["unknown"] = json!(["chilli olej"]);
+    let path = format!("/api/entries/{}", change["id"]);
+    admin.put(&path, change).await.ok();
+    let shown = admin.get("/api/summary").await.ok();
+    assert_eq!(
+        (&shown["enough"], &shown["swap"]),
+        (&json!(true), &Value::Null)
     );
 }
 

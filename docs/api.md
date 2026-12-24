@@ -421,7 +421,8 @@ say so before. A copy of an entry has none.
   When troubles and the menu both follow the days of the week (troubles on Mondays, the same
   dinner on Sundays), that dinner can be listed: the calendar really connects them.
 - `fat` compares meals by the upper estimate with the limit of a meal of the profile (also with
-  the diet off, then its usual value). It is what to think of first: with `stands_out` show it
+  the diet off, then its usual value). A meal with something `unknown` in it is left out, unless what is known is
+  over the limit already: so `over` and `within` may be fewer than `all`. It is what to think of first: with `stands_out` show it
   above the lists, without it only as numbers, not as a finding. The averages are in grams a meal,
   over the same kinds of meals, `null` when there is nothing to compare. `null` as a whole with
   fewer than `minimum` troubles, and when no meal is over the limit or all are: there is nothing to
@@ -783,8 +784,9 @@ recipe yet**: the user looks at it, changes what is wrong and saves it.
 | `POST /drafts/{id}/analyse` | `{revision, precise?, note?}` | `Draft`, one more analysis; `422` for a saved one |
 | `DELETE /drafts/{id}` | | `204`; the recipe saved from it stays |
 
-**Saving** is `POST /meals` with `draft_id`, `items`, `title`, `flags`, `portions` and `cooked_grams` as the user
-confirmed them; send the unchanged ones too. `unknown` missing means that of the draft, without what is among the items now. `portions` are needed here (`422` "Napiš, na kolik porcí recept je."). `409` while its analysis runs and when it was
+**Saving** is `POST /meals` with `draft_id`, `items`, `unknown`, `title`, `flags`, `portions` and `cooked_grams` as the user
+confirmed them; send the unchanged ones too. `unknown` (`[]` when there is nothing) and `portions` are needed here, else
+`422`: the draft may have been read again meanwhile, so it says nothing for them. `409` while its analysis runs and when it was
 saved already, also from another phone (`meal_id` says as what). When that recipe is deleted or taken back, the
 draft is open again. A draft is deleted with its photo after 30 days, saved or not.
 
@@ -856,7 +858,7 @@ averages as incomplete.
 { "days": [{ "date": "2026-03-01", "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20, "missing": 1, "finished": true }],
   "average": { "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20 },
   "missing": 1, "target": null, "fat_limit": 50,
-  "fat_sources": [{ "title": "Smažený sýr", "fat": 62, "fat_high": 75, "count": 2,
+  "fat_sources": [{ "title": "Smažený sýr", "fat": 62, "fat_high": 75, "count": 2, "incomplete": false,
                     "entry": { "id": 31, "date": "2026-03-01" } }] }
 ```
 
@@ -871,7 +873,8 @@ averages as incomplete.
   period with today.
 - `fat_sources`: up to five titles that brought the most fat in the period, with the `entry` that had
   the most of it, `count` is how many times. They are in the order of `fat`, or of a third of `fat_high`
-  when that is more: so doubtful food is there too, and its `fat` may be 0. Show the range then.
+  when that is more: so doubtful food is there too, and its `fat` may be 0. Show the range then. `incomplete` as in `/recent`: some of
+  them has something `unknown`, so say "nejméně" with the fat.
   Empty when nothing had any fat.
 
 ### The last 7 days
@@ -949,7 +952,7 @@ averages as incomplete.
   "fat": { "limit": 50, "days": 4, "average": 47.5 },
   "energy": { "target": 1800, "days": 5, "average": 1790 },
   "weight": { "trend": 64.9, "per_week": -0.3 },
-  "fat_sources": [{ "title": "Smažený sýr", "fat": 31, "fat_high": 38, "count": 1,
+  "fat_sources": [{ "title": "Smažený sýr", "fat": 31, "fat_high": 38, "count": 1, "incomplete": false,
                     "entry": { "id": 31, "date": "2026-02-26" } }],
   "change": { "fat": -4.5, "energy": -60 },
   "swap": { "meal": "dinner", "from": { "entry_id": 31, "title": "Smažený sýr", "fat": 38, "kcal": 780 },

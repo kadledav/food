@@ -28,7 +28,7 @@ pub struct Draft {
     flags: Option<Flags>,
     items: Vec<Item>,
     /// Ingredients that it could not read or does not know the values of.
-    pub(super) unknown: Unknown,
+    unknown: Unknown,
     totals: Option<Values>,
     /// `None` also when the recipe does not say.
     portions: Option<u32>,
@@ -38,8 +38,8 @@ pub struct Draft {
     confidence: Option<Confidence>,
     proposals: Vec<ProposalView>,
     /// What it was saved as.
-    pub(super) meal_id: Option<i64>,
-    pub(super) analysis: AnalysisView,
+    meal_id: Option<i64>,
+    analysis: AnalysisView,
 }
 
 /// What the columns of a draft hold.
@@ -211,8 +211,8 @@ impl Store {
         self.remove_analysis(analysis)
     }
 
-    /// The draft that is to be saved as a recipe, only once.
-    pub(super) fn draft_to_save(&self, user: i64, id: i64) -> Result<Draft, AppError> {
+    /// May the draft be saved as a recipe? Only once.
+    pub(super) fn check_draft_to_save(&self, user: i64, id: i64) -> Result<(), AppError> {
         let draft = self.draft(user, id)?;
         if draft.meal_id.is_some() {
             return Err(AppError::conflict("Tenhle recept už je uložený."));
@@ -220,7 +220,7 @@ impl Store {
         if draft.analysis.is_under_way() {
             return Err(AppError::conflict("Rozbor ještě běží. Počkej, až skončí."));
         }
-        Ok(draft)
+        Ok(())
     }
 
     pub(super) fn draft_became(&self, draft: i64, meal: i64) -> Result<(), AppError> {

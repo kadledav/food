@@ -290,7 +290,12 @@ async fn a_text_becomes_a_recipe_when_it_is_confirmed() {
     assert_eq!(admin.get("/api/drafts").await.ok(), json!([draft]));
 
     // Confirmed with what the user corrected, and only by its owner.
-    let save = |key: &str| with(risotto(key, json!(900)), json!({ "draft_id": draft["id"] }));
+    let save = |key: &str| {
+        with(
+            risotto(key, json!(900)),
+            json!({ "draft_id": draft["id"], "unknown": [] }),
+        )
+    };
     let eva = world.user(&admin, "eva").await;
     let path = format!("/api/drafts/{}", draft["id"]);
     assert_eq!(eva.post("/api/meals", save("stolen-001")).await.status, 404);
@@ -404,12 +409,16 @@ async fn what_is_unknown_never_looks_complete() {
     assert_eq!(draft["confidence"], "low");
     assert_eq!(draft["items"].as_array().map(Vec::len), Some(2));
 
-    // Saved without a word about them they stay, but for the one that was
-    // filled in.
+    // Nothing is guessed about them: not even that they are those of the
+    // draft, which may have been read again on another phone.
     let save = with(
         risotto("saved-0001", json!(1000)),
         json!({ "draft_id": draft["id"] }),
     );
+    let refused = admin.post("/api/meals", save.clone()).await;
+    assert_eq!(refused.status, 422, "{}", refused.text);
+    assert_eq!(admin.get("/api/meals").await.ok(), json!([]));
+    let save = with(save, json!({ "unknown": ["chilli olej"] }));
     let meal = admin.post("/api/meals", save).await.ok();
     assert_eq!(meal["unknown"], json!(["chilli olej"]));
     let path = format!("/api/meals/{}", meal["id"]);
@@ -454,6 +463,18 @@ async fn what_is_unknown_never_looks_complete() {
         (&sums["missing"], &sums["days"][0]["missing"]),
         (&json!(1), &json!(1))
     );
+    // Eaten once more with all of it known, and that has more fat.
+    let whole = json!({ "key": "whole-0001", "date": "2026-03-04", "time": "12:00",
+        "title": "Rizoto", "flags": [], "items": [part("olej", 20.0, 180.0, 20.0, 21.0)] });
+    let whole = admin.post("/api/entries", whole).await.ok();
+    let sums = admin.get(&format!("/api/statistics?{period}")).await.ok();
+    let source = &sums["fat_sources"][0];
+    assert_eq!(
+        (&source["count"], &source["incomplete"]),
+        (&json!(2), &json!(true))
+    );
+    assert_eq!(source["entry"]["id"], whole["id"], "the fattest one");
+    admin.delete(&format!("/api/entries/{}", whole["id"])).await;
     let report = admin.get(&format!("/api/report?{period}")).await.ok();
     assert_eq!(
         (&report["diary"]["missing"], &report["diary"]["complete"]),
@@ -540,6 +561,42 @@ async fn what_is_unknown_never_looks_complete() {
         (&cleared["unknown"], &cleared["verdict"]["level"]),
         (&json!([]), &json!("ok"))
     );
+}
+
+#[tokio::test]
+async fn the_hand_is_not_sent_with_a_recipe() {
+    let (world, admin) = World::new().await;
+    let profile = json!({ "revision": 0, "profile": { "hand_cm": 18.5 } });
+    admin.put("/api/profile", profile).await.ok();
+    admin.eat("a-meal-001", "polévka").await;
+    admin.finished("entries", &json!(1)).await;
+    world.fake.set(Reply::Json(reading(json!([]), json!(4))));
+    read(&admin, "draft-0001", "rizoto").await;
+    let requests = world.fake.requests();
+    let has_hand = |(_, request): &(_, Value)| request["messages"].to_string().contains("18.5");
+    let sent: Vec<_> = requests.iter().map(has_hand).collect();
+    assert_eq!(sent, [true, false], "only a photo of a meal is measured");
+}
+
+/// One item of the name could be read, the other one could not.
+#[tokio::test]
+async fn an_item_of_the_same_name_makes_nothing_known() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    world
+        .fake
+        .set(Reply::Json(reading(json!(["Olej"]), json!(4))));
+    let draft = read(&admin, "draft-0001", "rizoto, olej a olej").await;
+    assert_eq!(draft["unknown"], json!(["Olej"]));
+    let save = with(
+        risotto("saved-0001", json!(1000)),
+        json!({ "draft_id": draft["id"], "unknown": draft["unknown"] }),
+    );
+    let meal = admin.post("/api/meals", save).await.ok();
+    assert_eq!(meal["unknown"], json!(["Olej"]));
+    let path = format!("/api/meals/{}?{NOON}", meal["id"]);
+    let verdict = &admin.get(&path).await.ok()["verdict"];
+    assert_eq!(verdict["causes"], json!(["incomplete"]));
 }
 
 #[tokio::test]
@@ -741,7 +798,7 @@ async fn two_phones_do_not_make_two_of_it() {
     let save = |key: &str, title: &str| {
         with(
             risotto(key, json!(1000)),
-            json!({ "draft_id": id, "title": title }),
+            json!({ "draft_id": id, "unknown": [], "title": title }),
         )
     };
     let (one, other) = tokio::join!(
@@ -789,7 +846,7 @@ async fn two_phones_do_not_make_two_of_it() {
     world.fake.received(3).await;
     let early = with(
         risotto("saved-0003", Value::Null),
-        json!({ "draft_id": draft["id"], "title": "Guláš" }),
+        json!({ "draft_id": draft["id"], "unknown": [], "title": "Guláš" }),
     );
     assert_eq!(admin.post("/api/meals", early.clone()).await.status, 409);
     let running = admin.get(&path).await.ok();

@@ -256,6 +256,46 @@ fn what_is_eaten_only_with_the_cheese_goes_with_it() {
 }
 
 #[test]
+fn unknown_fat_is_not_within_the_limit() {
+    let diary = |incomplete: &[(i64, f64)]| {
+        // Rich dinners on every fifth day, each before a trouble.
+        let mut meals: Vec<_> = (0..40)
+            .map(|day| {
+                let title = DINNERS[day as usize % 6];
+                let fat = if day % 5 == 0 { 30.0 } else { 5.0 };
+                eaten(day, day as i32, 18, title, &[title], fat)
+            })
+            .collect();
+        for (day, fat) in incomplete {
+            let meal = &mut meals[*day as usize];
+            meal.incomplete = true;
+            (meal.values.fat, meal.values.fat_high) = (*fat, *fat);
+        }
+        find(meals, (0..40).step_by(5).map(|day| day * 24 + 20))
+    };
+    let counts = |patterns: &Patterns| {
+        let fat = patterns.fat.as_ref().expect("something to compare");
+        (fat.over, fat.within, fat.average_before, fat.average_others)
+    };
+    let count = |times, before| Count { times, before };
+    let averages = (Some(30.0), Some(5.0));
+    let complete = diary(&[]);
+    let expected = (count(8, 8), count(32, 0), averages.0, averages.1);
+    assert_eq!(counts(&complete), expected);
+    // Two of the rich ones look lean, and one of the others is not whole.
+    let some = diary(&[(0, 2.0), (5, 2.0), (7, 2.0)]);
+    let expected = (count(6, 6), count(31, 0), averages.0, averages.1);
+    assert_eq!(counts(&some), expected);
+    assert_eq!(some.all, count(40, 8), "all else is as before");
+    // What is known is already too much.
+    let rich = diary(&[(0, 30.0)]);
+    assert_eq!(counts(&rich), counts(&complete));
+    // The comparison is of those that are known too.
+    let group = |diary: &Patterns| diary.fat.as_ref().is_some_and(|fat| fat.stands_out);
+    assert!(group(&some) && group(&complete));
+}
+
+#[test]
 fn fat_is_the_first_to_think_of() {
     // Another rich dinner every time: nothing but the fat repeats.
     let mut meals = Vec::new();

@@ -179,6 +179,28 @@ mod tests {
     }
 
     #[test]
+    fn what_is_not_whole_is_missing() {
+        let entry = |fat: Option<f64>, incomplete| Known {
+            id: 0,
+            when: at(1, "12:00", Meal::Lunch),
+            values: fat.map(|fat_high| Values {
+                fat_high,
+                ..Values::default()
+            }),
+            incomplete,
+        };
+        let today = Today {
+            now: at(1, "12:00", Meal::Lunch),
+            entries: vec![
+                entry(Some(1.0), false),
+                entry(Some(2.0), true),
+                entry(None, false),
+            ],
+        };
+        assert_eq!((today.eaten().fat_high, today.missing()), (3.0, 2));
+    }
+
+    #[test]
     fn only_the_present_meal_counts() {
         use Meal::{Dinner, LateSnack, Lunch};
         let entries = [
