@@ -17,6 +17,15 @@ const MAX_PRODUCTS: u32 = 5000;
 /// it too.
 const EARLIER: u32 = 20;
 
+/// The last ones of the same name and source, from the newest.
+fn same_food() -> String {
+    format!(
+        "SELECT {ITEM_START}, {VALUES}, {ITEM_END} FROM item CROSS JOIN entry ON id = entry_id
+         WHERE user_id = ?1 AND name = ?2 AND source = ?3 AND code IS ?4
+         ORDER BY id DESC LIMIT ?5"
+    )
+}
+
 /// The last ones with a code. CROSS makes SQLite begin with its few items: it
 /// would go through all of the diary to spare itself the sorting.
 const LAST_EATEN: &str = "SELECT name, grams FROM item CROSS JOIN entry ON id = entry_id
@@ -210,11 +219,7 @@ impl Store {
         item: &Item,
         is_same: impl Fn(&Item) -> bool,
     ) -> Result<bool, AppError> {
-        let mut earlier = self.db.prepare_cached(&format!(
-            "SELECT {ITEM_START}, {VALUES}, {ITEM_END} FROM item JOIN entry ON id = entry_id
-             WHERE user_id = ?1 AND name = ?2 AND source = ?3 AND code IS ?4
-             ORDER BY id DESC LIMIT ?5"
-        ))?;
+        let mut earlier = self.db.prepare_cached(&same_food())?;
         let code = item.code.as_ref().map(Barcode::as_str);
         let earlier = earlier.query_map(
             params![user, item.name, item.source.map(Word), code, EARLIER],
@@ -251,11 +256,15 @@ mod tests {
     #[test]
     fn nothing_goes_through_all_of_the_diary() {
         let store = Store::in_memory().expect("a store");
-        for query in [LAST_EATEN, LAST_FLAGS] {
+        for (query, index) in [
+            (LAST_EATEN, "item_code (code=?)"),
+            (LAST_FLAGS, "item_code (code=?)"),
+            (&same_food(), "item_known (name=?)"),
+        ] {
             let plan = plan(&store, query);
             let first = plan.lines().next().expect("a step");
             assert!(first.starts_with("SEARCH item USING"), "{plan}");
-            assert!(first.ends_with("INDEX item_code (code=?)"), "{plan}");
+            assert!(first.ends_with(index), "{plan}");
             assert!(!plan.contains("entry_day"), "{plan}");
         }
     }
