@@ -1217,11 +1217,11 @@ async fn the_export_names_the_source() {
         "{csv}"
     );
     assert!(
-        rows[1].ends_with(&format!(";ml;Open Food Facts (ODbL);{COLA}")),
+        rows[1].ends_with(&format!(";ml;Open Food Facts (ODbL);{COLA};")),
         "{csv}"
     );
-    assert!(rows[2].ends_with(";g;vlastní potravina;"), "{csv}");
-    assert!(rows[3].ends_with(";g;;"), "{csv}");
+    assert!(rows[2].ends_with(";g;vlastní potravina;;"), "{csv}");
+    assert!(rows[3].ends_with(";g;;;"), "{csv}");
     let json = admin.get(&format!("/api/export/json?{period}")).await.ok();
     assert!(
         json["open_food_facts"]

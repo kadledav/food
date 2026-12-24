@@ -10,7 +10,9 @@ mod corrections;
 mod drafts;
 mod entries;
 mod foods;
+mod keepings;
 mod keys;
+mod known;
 mod meals;
 mod photos;
 mod products;
@@ -19,6 +21,7 @@ mod queries;
 mod shortcut_keys;
 mod troubles;
 mod users;
+mod waists;
 
 use std::fs::OpenOptions;
 use std::io::ErrorKind;
@@ -40,19 +43,22 @@ pub use entries::{
     RecentItem, When,
 };
 pub use foods::{Food, NewFood};
+pub use keepings::Kept;
+pub use known::Known;
 pub use meals::{Helping, NewMeal, OwnMeal, YieldChange};
 pub use products::{FlagsFrom, StoredProduct};
-pub use profiles::{KnownWeight, Weight};
+pub use profiles::Weight;
 pub use queries::{Dish, Query, Question};
 pub use shortcut_keys::{KeyHolder, ShortcutKey};
 pub use troubles::{About, Trouble};
 pub use users::{Account, Credentials, Role, Session, name_key};
+pub use waists::Waist;
 
 /// Each step makes the next version of the schema from the one before it, the
 /// first one from nothing. A released step never changes: whatever the schema
 /// needs later is a new step, which must take every database of the version
 /// before.
-const STEPS: [&str; 8] = [
+const STEPS: [&str; 9] = [
     include_str!("store/schema.sql"),
     include_str!("store/schema-2.sql"),
     include_str!("store/schema-3.sql"),
@@ -61,6 +67,7 @@ const STEPS: [&str; 8] = [
     include_str!("store/schema-6.sql"),
     include_str!("store/schema-7.sql"),
     include_str!("store/schema-8.sql"),
+    include_str!("store/schema-9.sql"),
 ];
 /// How long to wait for another process that has the database locked. Short,
 /// because the only thread waits with it.
@@ -227,10 +234,8 @@ mod tests {
     fn a_database_of_another_version_is_refused() {
         let store = Store::in_memory().expect("a store");
         store.make_schema().expect("nothing to do");
-        store
-            .db
-            .execute_batch(&format!("PRAGMA user_version = {}", STEPS.len() + 1))
-            .expect("another version");
+        let next = format!("PRAGMA user_version = {}", STEPS.len() + 1);
+        store.db.execute_batch(&next).expect("another version");
         assert!(store.make_schema().is_err());
     }
 

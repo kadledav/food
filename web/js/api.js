@@ -122,6 +122,19 @@ export const weights = (from, to) => call('GET', `/weights/trend?from=${from}&to
 export const saveWeight = (date, content, sending) => call('PUT', `/weights/${date}`, content, sending);
 export const removeWeight = (date, known, sending) => call('DELETE', `/weights/${date}`, { known }, sending);
 
+/** The waist by days, and what the last one is next to the height, if that says anything. */
+export const waists = (from, to) => call('GET', `/waists?from=${from}&to=${to}`);
+/** `content` is {cm, known}, as with a weight. */
+export const saveWaist = (date, content, sending) => call('PUT', `/waists/${date}`, content, sending);
+export const removeWaist = (date, known, sending) => call('DELETE', `/waists/${date}`, { known }, sending);
+/** Which weight is kept, an offer to do so, and whether the weight went away from it. */
+export const keeping = () => call('GET', '/keeping');
+export const acceptKeeping = (revision, kg) => call('POST', '/keeping/accept', { revision, kg });
+/** `reached` is the target weight of the offer. */
+export const refuseKeeping = (reached) => call('POST', '/keeping/refuse', { reached });
+/** The person knows what the weighing of that day said. */
+export const keepingTold = (date) => call('POST', '/keeping/told', { date });
+
 /** The last finished week, from Monday to Sunday. */
 export const summary = () => call('GET', '/summary');
 /** What was eaten before troubles more often than at other times. */

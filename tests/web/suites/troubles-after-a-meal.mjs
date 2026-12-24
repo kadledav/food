@@ -21,7 +21,8 @@ await test('after which meal', async () => {
   await fresh();
   await open();
   assert.equal(await page.locator('dialog [aria-pressed="true"]').count(), 0);
-  assert.equal(await page.locator('.from button').count(), 4);
+  // All four meals of the day, and "I do not know".
+  assert.equal(await page.locator('.from button').count(), 5);
   await button('Zapsat', { exact: true }).click();
   await reads(/Vyber, po čem to bylo/, 'dialog');
   await page.locator('.from button', { hasText: 'Pečená treska' }).click();

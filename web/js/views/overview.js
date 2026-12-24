@@ -12,12 +12,16 @@ import { eatenFat, status } from '../parts.js';
 import { refreshing } from '../refresh.js';
 import { queue } from '../queue.js';
 import { againWords, askWeight, doubtfulWeights, dropWeight, resendWeight, unsentWeights } from '../weight.js';
+import { keepingWords } from './keeping.js';
 import { cannotGoLower, needProposal, needWords } from './need.js';
 import { patternWords, strongest } from './patterns.js';
+import { waistPart } from './waist.js';
 import { weekSummary } from './week.js';
 
 const PERIODS = [[7, 'Týden'], [30, 'Měsíc']];
 const WEIGHT_DAYS = 90;
+/** It is measured once a month or so. */
+const WAIST_DAYS = 365;
 /** Troubles do not come often, so it takes months to see something. */
 const PATTERN_DAYS = 90;
 /** So many meals with the most fat are shown at first. */
@@ -49,7 +53,7 @@ function weekWords({ days, energy, fat, low_days: low, low_under: least }, weigh
 }
 
 /** Where the weight is going, in words. */
-function weightWords({ now, goal }) {
+function weightWords({ now, goal }, kept) {
   if (!now) return [h('p', { class: 'hint' }, 'Za poslední čtyři týdny tu není žádné vážení. Stačí jednou až dvakrát týdně.')];
   const { per_week: change } = now;
   const speed = change === null ? 'Změnu za týden ukáže pár dalších vážení.'
@@ -58,6 +62,7 @@ function weightWords({ now, goal }) {
     h('p', { class: 'weight-now' }, h('strong', {}, kilograms(now.trend)), h('span', {}, ' po vyhlazení výkyvů')),
     h('p', {}, speed),
     goal && h('p', {}, goal.estimate ? `Na ${kilograms(goal.kg)} to při stejném tempu vychází ${whenWords(goal.estimate)}.` : goal.reason?.message),
+    kept && h('p', {}, `Držíš ${kilograms(kept.kg)}.`),
   ];
 }
 /** A wide range on purpose, so months are exact enough. */
@@ -149,6 +154,7 @@ export async function overview({ session, signal }) {
   /** What the last finished week was like: another question than the chosen days, so it is apart from them. */
   const lookBack = h('div', { class: 'plain-page-part' });
   const weightBox = h('section', {});
+  const waist = waistPart({ today, reload: () => load() });
   const end = h('div', { class: 'plain-page-part' });
 
   const move = async (by) => {
@@ -278,6 +284,10 @@ export async function overview({ session, signal }) {
   };
   const drawWeight = () => {
     const trend = known.weight;
+    const kept = known.keeping?.kept;
+    // The trend stays around a weight that is kept and would run through a word
+    // at its line; the sentence over the chart says which one it is.
+    const goal = trend?.goal ? { value: trend.goal.kg, text: `cíl ${kilograms(trend.goal.kg)}` } : kept && { value: kept.kg, text: null };
     const points = trend?.points ?? [];
     const chosen = h('p', { class: 'chosen', role: 'status' });
     const first = points[0]?.date;
@@ -293,12 +303,12 @@ export async function overview({ session, signal }) {
     fill(weightBox,
       h('div', { class: 'heading' }, h('h2', {}, 'Váha'), h('button', { type: 'button', 'data-focus': 'weigh', onclick: () => write(null) }, 'Zapsat váhu')),
       unsentWeights().filter(({ state }) => state !== 'refused').map(unsentWeight),
-      trend && weightWords(trend),
+      trend && weightWords(trend, kept),
       points.length > 1 && [
         course({
           label: `Váha od ${longDay(first)} do ${longDay(points.at(-1).date)}`,
           points: points.map(({ date, kg, trend: smooth }) => ({ at: (Date.parse(date) - Date.parse(first)) / span, value: kg, trend: smooth })),
-          goal: trend.goal && { value: trend.goal.kg, text: `cíl ${kilograms(trend.goal.kg)}` },
+          goal,
           write: (value) => number(value), ends: [shortDay(first), shortDay(points.at(-1).date)],
           picked: () => point, pick: (index) => { if (index !== point) { point = index; drawChosen(); } },
         }).element,
@@ -323,7 +333,7 @@ export async function overview({ session, signal }) {
       repeated.scrollIntoView({ block: 'start' });
       repeated.firstElementChild.focus({ preventScroll: true });
     };
-    fill(top, needProposal(energy, load),
+    fill(top, keepingWords(known.keeping, load) ?? needProposal(energy, load),
       patterns && strongest(patterns) && h('p', { class: 'quiet-link' }, h('button', { type: 'button', class: 'link', 'data-focus': 'patterns', onclick: show }, strongest(patterns))));
     fill(lookBack, weekSummary(summary, { onDiet: onDiet(), isLittle: isLittle(), isAdvised: isAdvised(), isLowest: cannotGoLower(energy) }));
     fill(end,
@@ -342,7 +352,7 @@ export async function overview({ session, signal }) {
       drawSwitcher();
       drawBody();
     }
-    const rest = JSON.stringify([known.summary, known.energy, known.patterns, isLosing(), onDiet(), isLittle(), isAdvised()]);
+    const rest = JSON.stringify([known.summary, known.energy, known.keeping, known.patterns, isLosing(), onDiet(), isLittle(), isAdvised()]);
     if (rest !== drawnRest) {
       drawnRest = rest;
       drawRest();
@@ -352,17 +362,18 @@ export async function overview({ session, signal }) {
       drawnDoubts = asked;
       fill(doubts, doubtfulWeights().length > 0 && h('section', {}, h('h2', {}, 'Váha čeká na tvoje rozhodnutí'), doubtfulWeights().map(unsentWeight)));
     }
-    const weight = JSON.stringify([known.weight ?? null, known.energy ?? null, unsentWeights().map(({ key, kg, state, problem }) => [key, kg, state, problem])]);
+    const weight = JSON.stringify([known.weight ?? null, known.keeping?.kept, known.energy ?? null, unsentWeights().map(({ key, kg, state, problem }) => [key, kg, state, problem])]);
     if (weight !== weightBox.dataset.shape) {
       weightBox.dataset.shape = weight;
       drawWeight();
     }
+    waist.draw(known.waist);
   };
 
   const load = refreshing(async () => {
     const [name, last, days] = [nameOf(), to, length];
     try {
-      const [statistics, week, weight, summary, energy, patterns] = await Promise.all([
+      const [statistics, week, weight, summary, energy, patterns, keeping, waists] = await Promise.all([
         api.statistics(addDays(last, 1 - days), last),
         // The balance is about the last seven days, so it stands with them only.
         days === 7 && last === today ? api.week(today) : null,
@@ -370,13 +381,15 @@ export async function overview({ session, signal }) {
         api.summary(),
         api.energy(),
         api.patterns(addDays(today, 1 - PATTERN_DAYS), today),
+        api.keeping(),
+        api.waists(addDays(today, 1 - WAIST_DAYS), today),
         // The words follow the diet and the goal, which may have changed in another phone.
         loadPerson(),
       ]);
-      Object.assign(known, { [name]: { statistics, week }, weight, summary, energy, patterns });
+      Object.assign(known, { [name]: { statistics, week }, weight, summary, energy, patterns, keeping, waist: waists });
       offline = false;
       missing = false;
-      const kept = Object.fromEntries(['weight', 'summary', 'energy', 'patterns', ...PERIODS.map(([count]) => `last-${count}`)].filter((one) => known[one]).map((one) => [one, known[one]]));
+      const kept = Object.fromEntries(['weight', 'summary', 'energy', 'patterns', 'keeping', 'waist', ...PERIODS.map(([count]) => `last-${count}`)].filter((one) => known[one]).map((one) => [one, known[one]]));
       remember('overview', kept);
     } catch (problem) {
       if (!(problem instanceof api.ApiError) || !problem.passing) throw problem;
@@ -387,12 +400,12 @@ export async function overview({ session, signal }) {
     return offline || missing ? 'offline' : 'settled';
   }, signal);
   queue.addEventListener('change', draw, { signal });
-  queue.addEventListener('sent', ({ detail: { job } }) => { if (job.kind === 'weight') load(); }, { signal });
+  queue.addEventListener('sent', ({ detail: { job } }) => { if (['weight', 'waist'].includes(job.kind)) load(); }, { signal });
   draw();
   load();
 
   return h('section', { class: 'plain-page overview' },
     h('h1', {}, 'Přehled'),
-    doubts, top, switcher, body, weightBox, lower, lookBack, end,
+    doubts, top, switcher, body, weightBox, waist.element, lower, lookBack, end,
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/' }, 'Zpět na dnešek')));
 }

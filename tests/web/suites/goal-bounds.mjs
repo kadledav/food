@@ -110,13 +110,25 @@ await test('too much from an older version: the warning, and without a goal the 
 });
 
 await test('losing under the healthy range: said kindly, nothing is taken off', async () => {
-  await api('PUT', '/weights/' + day(-1), { kg: 52, sure: true });
   await changeProfile({ goal: 'lose', manual: M });
+  await api('PUT', '/weights/' + day(-1), { kg: 52, sure: true });
   await goAnew('/cil');
   const b = (await api('GET', '/profile')).target.bounds;
   assert.equal(b.kcal, 'under_healthy');
   assert.match(await text('.goal'), /Váha je pod zdravým rozmezím, proto se nic neubírá\. Nejlíp ti s tím poradí lékař\./);
   await api('PUT', '/weights/' + day(-1), { kg: 70, sure: true });
+});
+
+await test('at the healthy limit losing is not offered as a new goal', async () => {
+  await changeProfile({ goal: 'keep', manual: M });
+  await api('PUT', '/weights/' + day(-1), { kg: 54.8, sure: true });
+  await goAnew('/cil');
+  const wants = page.getByRole('group', { name: 'Co chceš' });
+  assert.deepEqual(await wants.locator('label').allInnerTexts(), ['Držet váhu', 'Přibrat', 'Bez cíle']);
+  assert.match(await text('.goal'), /Hubnutí tu není, váha je na spodní hranici zdravého rozmezí nebo pod ní\./);
+  await api('PUT', '/weights/' + day(-1), { kg: 70, sure: true });
+  await goAnew('/cil');
+  assert.equal(await wants.getByText('Zhubnout').count(), 1);
 });
 
 await end();

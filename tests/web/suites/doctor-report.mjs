@@ -90,7 +90,7 @@ await test('the paper: diary first, incomplete days marked, troubles with meals'
   assert.match(x, /tlak po jídle/);
   assert.match(x, /odhad/);
   assert.match(x, /Může to být náhoda/);
-  assert.ok(x.indexOf('Zápisy') < x.indexOf('Tuk'));
+  assert.ok(x.indexOf('Souhrn') < x.indexOf('Tuk po dnech') && x.indexOf('Tuk po dnech') < x.indexOf('Zápisy'));
   assert.match(await page.title(), /^Jídelníček \d+\. \d+\. \d{4} až/);
   await button('Vytisknout nebo uložit PDF').click();
   assert.equal(await page.evaluate(() => window.printed), 1);

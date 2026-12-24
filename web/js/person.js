@@ -79,6 +79,20 @@ export async function acceptEnergy(kcal) {
   }
 }
 
+/** Makes keeping `kg` the goal. When the answer was lost, the profile tells whether it is done. */
+export async function acceptKeeping(kg) {
+  try {
+    return know(await api.acceptKeeping(known.revision, kg));
+  } catch (problem) {
+    if (!problem.unreachable && !(problem instanceof api.Conflict)) throw problem;
+    if ((await loadPerson()).profile.goal === 'keep') return known;
+    if (problem.unreachable) throw problem;
+    return know(await api.acceptKeeping(known.revision, kg));
+  } finally {
+    changed.note();
+  }
+}
+
 /** {meal, day} in grams of fat, null when it is not watched. */
 export const fatLimits = () => (known?.profile.diet.enabled ? known.profile.diet.limits : null);
 export const onDiet = () => known?.profile.diet.enabled ?? false;

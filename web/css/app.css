@@ -733,7 +733,8 @@ code { font-family: ui-monospace, monospace; font-size: .95em; overflow-wrap: an
    tap that was meant for "Zapsat" does nothing else. */
 .capture .actions { position: sticky; bottom: 0; flex-wrap: nowrap; background: var(--page); box-shadow: 0 var(--end) 0 var(--page), 0 -.5rem 0 var(--page); }
 .capture .primary { flex: 1 1 60%; min-height: 3.6rem; font-size: 1.2rem; font-family: var(--round); }
-.capture .actions > button:not(.primary) { flex: 0 1 auto; }
+/* At least as wide as "Zpět" next to "Rozebrat fotku", so that "Zapsat" stays inside its place. */
+.capture .actions > button:not(.primary) { flex: 0 0 auto; padding-inline: 1.1rem; }
 .when { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: .7rem; }
 .when .field:last-child { grid-column: 1 / -1; }
 

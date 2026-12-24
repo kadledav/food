@@ -12,7 +12,7 @@ const RELEASE_1: &str = include_str!("release-0.1.0.sql");
 const RELEASE_2: &str = include_str!("release-0.2.0.sql");
 const SCHEMA_3: &str = include_str!("schema-3.sql");
 const SCHEMA_4: &str = include_str!("schema-4.sql");
-const PRESENT: u32 = 8;
+const PRESENT: u32 = 9;
 
 fn version(world: &World) -> u32 {
     let database = Connection::open(world.database()).expect("the database");
@@ -306,10 +306,11 @@ async fn a_database_of_schema_4_keeps_all_it_had() {
 /// one of 0.5.0, which skips over 0.6.0.
 #[tokio::test]
 async fn every_database_ends_the_same() {
-    const LATER: [&str; 3] = [
+    const LATER: [&str; 4] = [
         include_str!("../../src/store/schema-5.sql"),
         include_str!("../../src/store/schema-6.sql"),
         include_str!("../../src/store/schema-7.sql"),
+        include_str!("../../src/store/schema-8.sql"),
     ];
     async fn ends_as(version_before: u32) -> Vec<(String, String, Option<String>)> {
         let world = World::over(
@@ -345,8 +346,10 @@ async fn every_database_ends_the_same() {
     }
 
     let new = ends_as(0).await;
-    assert!(new.iter().any(|(_, name, _)| name == "shortcut_key"));
-    for before in [4, 5, 6, 7] {
+    for table in ["shortcut_key", "waist", "keeping"] {
+        assert!(new.iter().any(|(_, name, _)| name == table), "{table}");
+    }
+    for before in [4, 5, 6, 7, 8] {
         assert_eq!(ends_as(before).await, new, "from version {before}");
     }
 }

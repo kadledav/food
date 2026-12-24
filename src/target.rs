@@ -48,6 +48,11 @@ const ABOVE_LOW: f64 = 1.15;
 /// Bounds of the healthy body mass index.
 const BMI_LOW: f64 = 18.5;
 const BMI_HIGH: f64 = 25.0;
+/// From here on a waist over a half of the height says nothing new. The British
+/// guideline that has the half of the height, NICE NG246 "Overweight and
+/// obesity management" (2025), is for adults with a lower body mass index.
+/// <https://www.nice.org.uk/guidance/ng246>
+const BMI_WAIST: f64 = 35.0;
 /// So close to the weight where losing or gaining ends less is taken off or
 /// added, bit by bit: a tenth of a kilogram must not change the target much.
 pub const FADE_KG: f64 = 1.0;
@@ -280,6 +285,17 @@ pub fn lowest_healthy_weight(height_cm: f64) -> f64 {
     (weight_at(BMI_LOW, height_cm) * 10.0 - 1e-6).ceil() / 10.0
 }
 
+/// Does the waist next to the height tell anything about this person? Not about
+/// the young, nor about the thin, who should not try to have it smaller.
+pub fn waist_tells(age: f64, height_cm: f64, weight_kg: f64) -> bool {
+    let healthy = weight_at(BMI_LOW, height_cm)..weight_at(BMI_WAIST, height_cm);
+    !is_minor(age) && healthy.contains(&weight_kg)
+}
+
+pub fn is_minor(age: f64) -> bool {
+    age < ADULT_YEARS
+}
+
 /// Less is not safe for anybody of that sex.
 fn lowest_energy(sex: Option<Sex>) -> f64 {
     match sex {
@@ -366,7 +382,7 @@ impl Body {
     }
 
     fn is_minor(&self) -> bool {
-        self.age < ADULT_YEARS
+        is_minor(self.age)
     }
 
     /// The least energy that is safe, in whole tens, and why it is so much.

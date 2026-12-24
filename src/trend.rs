@@ -31,6 +31,13 @@ const AHEAD: Reach = Reach {
     min_weights: 6,
     min_span_days: 42.0,
 };
+/// For what is said about the weight on its own, so that a single day full of
+/// water does not make it.
+const STEADY: Reach = Reach {
+    window_days: 28,
+    min_weights: 3,
+    min_span_days: 7.0,
+};
 /// In days squared: how much the line resists following a few days. Two
 /// weights a day apart hardly tilt it, four weeks of them do almost fully.
 const STIFFNESS: f64 = 30.0;
@@ -86,7 +93,7 @@ pub struct Course {
 
 #[derive(Debug, Serialize)]
 pub struct Now {
-    trend: f64,
+    pub trend: f64,
     /// In kg, `None` with too few weights.
     per_week: Option<f64>,
 }
@@ -220,12 +227,7 @@ impl Line {
         day: Date,
     ) -> Result<Estimate, Code> {
         let way = target - kg;
-        let reached = match goal {
-            Some(Goal::Lose) => way >= -NEAR_GOAL,
-            Some(Goal::Gain) => way <= NEAR_GOAL,
-            Some(Goal::Keep) | None => way.abs() < NEAR,
-        };
-        if reached {
+        if is_reached(kg, target, goal) {
             return Err(Code::Reached);
         }
         if !self.enough {
@@ -258,6 +260,16 @@ impl Line {
     }
 }
 
+/// Is who weighs `kg` there, or even past it?
+pub fn is_reached(kg: f64, target: f64, goal: Option<Goal>) -> bool {
+    let way = target - kg;
+    match goal {
+        Some(Goal::Lose) => way >= -NEAR_GOAL,
+        Some(Goal::Gain) => way <= NEAR_GOAL,
+        Some(Goal::Keep) | None => way.abs() < NEAR,
+    }
+}
+
 fn since(day: Date, reach: &Reach) -> Date {
     day.saturating_sub(reach.window_days.days())
 }
@@ -279,6 +291,17 @@ pub fn now(store: &Store, user: i64, day: Date) -> Result<Option<(Date, Now)>, A
     let weights = lately(store, user, day)?;
     let last = weights.last().map(|last| last.date);
     Ok(last.map(|last| (last, line(&weights, last, &LATELY).now())))
+}
+
+/// The same as a number, `None` when a few weights make it.
+pub fn steady(store: &Store, user: i64, day: Date) -> Result<Option<(Date, f64)>, AppError> {
+    let weights = lately(store, user, day)?;
+    let line = weights
+        .last()
+        .map(|last| (last.date, line(&weights, last.date, &STEADY)));
+    Ok(line
+        .filter(|(_, line)| line.enough)
+        .map(|(day, line)| (day, hundredths(line.kg))))
 }
 
 /// Of all these weights, which are in the order of days; `None` without one.
@@ -362,7 +385,11 @@ pub fn trend(
         (last.date, of(&LATELY), of(&AHEAD))
     });
     let (_, profile) = store.profile(user)?;
-    let goal = profile.target_weight_kg.map(|kg| {
+    // Who keeps the weight is on no way.
+    let wanted = profile
+        .target_weight_kg
+        .filter(|_| profile.goal != Some(Goal::Keep));
+    let goal = wanted.map(|kg| {
         let estimate = match last {
             Some((day, now, ahead)) => ahead.reaches(now.kg, kg, profile.goal, day),
             None => Err(Code::FewData),

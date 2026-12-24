@@ -39,7 +39,7 @@ use crate::notice::{self, SoFar, Today};
 use crate::overview::{self, DayView};
 use crate::photo::Photo;
 use crate::server::Pace;
-use crate::store::{AnalysisView, Input, KeyHolder, KnownWeight, Question, Restart, Store};
+use crate::store::{AnalysisView, Input, KeyHolder, Known, Question, Restart, Store};
 use crate::text::tidy;
 
 /// A photo and its thumbnail at their limits, in base64 with line breaks.
@@ -652,7 +652,7 @@ async fn weight(
     let kilograms = Kilograms {
         kg,
         sure: false,
-        known: KnownWeight::Nothing,
+        known: Known::Nothing,
     };
     let weigh = || weigh(&app, holder.user, date, &kilograms);
     let (refusal, message) = match app.doubts.limited(holder, now.date(), weigh) {

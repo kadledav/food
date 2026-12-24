@@ -20,6 +20,7 @@ mod estimate;
 mod export;
 mod habits;
 mod http;
+mod keeping;
 mod lookup;
 mod meal;
 mod need;
@@ -47,6 +48,7 @@ mod throttle;
 mod trend;
 mod trouble;
 mod unknown;
+mod waist;
 mod week;
 mod whole_grams;
 

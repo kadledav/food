@@ -13,6 +13,7 @@ export const kcal = (value) => `${whole.format(value)}${NBSP}kcal`;
 // rules in src/whole_grams.rs: change both or none.
 
 export const kilograms = (value) => `${decimal.format(value)}${NBSP}kg`;
+export const centimetres = (value) => `${decimal.format(value)}${NBSP}cm`;
 /** Whole grams that stay on the side of the limit where the value is. */
 function rounded(value, limit) {
   const near = Math.round(value);

@@ -10,12 +10,20 @@ use serde_json::{Value, json};
 use super::{Answer, App, Body, Me, Period, Shared};
 use crate::allowance::Allowance;
 use crate::error::AppError;
+use crate::keeping;
 use crate::need::{self, Need};
 use crate::profile::{Profile, Weighed};
-use crate::store::{Correction, Food, KnownWeight, NewFood, Weight};
+use crate::store::{Correction, Food, Known, NewFood, Store, Weight};
 use crate::trend::{self, Trend};
 
-fn show_profile(app: &App, user: i64) -> Answer<Value> {
+/// The present weight, `None` when nobody knows it.
+fn lately(store: &Store, user: i64, today: Date) -> Result<Option<Weighed>, AppError> {
+    let trend = trend::weight_on(store, user, today)?;
+    let last = trend::last_weight(store, user, today)?;
+    Ok(trend.zip(last).map(|(trend, last)| Weighed { trend, last }))
+}
+
+pub(super) fn show_profile(app: &App, user: i64) -> Answer<Value> {
     let today = app.today();
     let store = app.store.lock()?;
     let (revision, profile) = store.profile(user)?;
@@ -24,6 +32,7 @@ fn show_profile(app: &App, user: i64) -> Answer<Value> {
         "revision": revision,
         "profile": profile,
         "weight_kg": weight,
+        "may_lose": profile.may_lose(lately(&store, user, today)?),
         "target": Allowance::new(&store, user, today)?.target,
     })))
 }
@@ -47,14 +56,14 @@ pub async fn set_profile(
     app.store.lock()?.atomically(|store| {
         let old = store.profile_at(user, change.revision)?;
         let weight = trend::weight_on(store, user, today)?;
-        let last = trend::last_weight(store, user, today)?;
-        let lately = weight
-            .zip(last)
-            .map(|(trend, last)| Weighed { trend, last });
+        let lately = lately(store, user, today)?;
         change.profile.check_change(&old, weight, lately, today)?;
         store.set_profile(user, change.revision, &change.profile)?;
         if old.activity.is_some() && change.profile.activity != old.activity {
             need::activity_changed(store, user, today)?;
+        }
+        if change.profile.goal != old.goal {
+            keeping::goal_changed(store, user, &change.profile, today)?;
         }
         Ok(())
     })?;
@@ -92,7 +101,7 @@ pub struct Kilograms {
     #[serde(default)]
     pub sure: bool,
     #[serde(default)]
-    pub known: KnownWeight,
+    pub known: Known,
 }
 
 pub async fn set_weight(
@@ -131,7 +140,7 @@ pub(super) fn weigh(
 #[serde(deny_unknown_fields)]
 pub struct Removal {
     #[serde(default)]
-    known: KnownWeight,
+    pub(super) known: Known,
 }
 
 pub async fn remove_weight(
@@ -140,7 +149,7 @@ pub async fn remove_weight(
     Path(date): Path<Date>,
     removal: Option<Body<Removal>>,
 ) -> Result<StatusCode, AppError> {
-    let known = removal.map_or(KnownWeight::Untold, |Body(removal)| removal.known);
+    let known = removal.map_or(Known::Untold, |Body(removal)| removal.known);
     app.store
         .lock()?
         .atomically(|store| store.remove_weight(me.account.id, date, known))?;

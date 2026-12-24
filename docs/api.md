@@ -966,7 +966,7 @@ by the level and then by `fat_high`.
 
 `troubles` of a day are those without a meal; the others are in their entries.
 
-The JSON export has `weights: [{date, kg}]` of the period too, and at its end `own_meals`: all own meals and
+The JSON export has `weights: [{date, kg}]` and `waists: [{date, cm}]` of the period too, and at its end `own_meals`: all own meals and
 recipes whatever the period is, `[{title, flags, items, unknown, totals, portions, cooked_grams, per_portion, per_100}]`. What is `unknown` in an
 entry has its names in the JSON and in the CSV a row with a name and empty numbers.
 When something goes wrong on the way, the connection breaks off without the end of the answer, so the browser
@@ -980,13 +980,14 @@ is made otherwise.
 The exports have the troubles too: in JSON `trouble: {strength, hours, note}` or `null` in each
 entry and those without a meal in `troubles` at the end; in CSV in four columns ("Potíže" has
 "ano"), in every row of the entry like its title, and those without a meal in rows of their own at
-the end. Texts of the user are always in quotes, and `=`, `+`, `-` and `@` where a cell could begin
+the end. The waist is in the last column, "Pas (cm)", each in a row of its own after all others with only the
+day and that cell. Texts of the user are always in quotes, and `=`, `+`, `-` and `@` where a cell could begin
 (also after a comma inside the text) have an apostrophe before them, so that no spreadsheet runs
 them as a formula.
 
 Values from Open Food Facts are marked in both, as their licence wants: in JSON by `source`, `code`
-and `unit` of the items and by one sentence in `open_food_facts` at the top, in CSV by the three last
-columns, "Jednotka" (g or ml), "Zdroj hodnot" ("Open Food Facts (ODbL)", "vlastní potravina" or empty
+and `unit` of the items and by one sentence in `open_food_facts` at the top, in CSV by the three
+columns before the last, "Jednotka" (g or ml), "Zdroj hodnot" ("Open Food Facts (ODbL)", "vlastní potravina" or empty
 for an estimate and what was written by hand) and "Čárový kód".
 
 **`missing`** is the number of entries without values (analysis waiting or failed) or with only some of
@@ -1138,6 +1139,7 @@ averages as incomplete.
   "fat": { "limit": 50, "over": 9, "average": 44.5,
            "days": [{ "date": "2026-01-01", "fat": 38, "fat_high": 47, "kcal": 1750, "finished": true, "complete": true, "low": false }] },
   "weight": { "points": [{ "date": "2026-01-01", "kg": 65.4, "trend": 64.91 }], "change": -1.8 },
+  "waist": [{ "date": "2026-01-10", "cm": 82.5, "revision": 1 }],
   "troubles": [{ "id": 4, "entry_id": null, "date": "2026-02-03", "time": "21:00", "strength": 2, "hours": null, "note": "",
                  "meals": [{ "entry_id": 31, "date": "2026-02-03", "time": "18:30", "title": "Smažený sýr", "fat": 31, "fat_high": 38, "flags": ["fried"], "doubted": false, "incomplete": false }] }],
   "patterns": {},
@@ -1156,6 +1158,7 @@ averages as incomplete.
   `null` without one, `fat.limit` and `over` when there is nothing to compare with.
 - `weight.change`: from the first trend of the period to the last one, `null` with fewer than two
   weights.
+- `waist`: as in `/waists`. When it is `[]`, leave its heading out.
 - `troubles` from the earliest, at most 200 (`patterns.troubles` is the number of all), with the
   marked meal or, without one, the meals of the 6 hours before (at most 10).
 - `doubted` of a meal: the fat of a product in it may be a mistake. `fat` is then what is written down
@@ -1187,7 +1190,7 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
 ## Profile, weights, own foods
 
 ```json
-{ "revision": 1, "weight_kg": 65,
+{ "revision": 1, "weight_kg": 65, "may_lose": true,
   "target": { "kcal": 1610, "protein": 91, "carbs": 190, "fat": 54, "fiber": 25,
               "bounds": { "kcal": null, "protein": null, "carbs": null, "fat": null, "fiber": null } },
   "profile": { "height_cm": 170, "birth_year": 1990, "sex": "female", "activity": "light", "goal": "lose",
@@ -1204,6 +1207,8 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
   with a kind message that says the lowest weight. With `lose` it may not be over the present
   weight and with `gain` not under it: `422` "Cílová váha je vyšší než současná, …", judged when
   the goal or this value is changed, and only by a weight of the last 28 days. A weight that crosses it later is fine, `reached` says so.
+- `may_lose`: `false` when the trend is at the lowest healthy weight (BMI 18.5) or under it, by a weight of the last 28
+  days. Do not offer `lose` then: as a new goal it is refused with a kind `422`. Who has it already may keep it.
 - `birth_year`: not in the future and an age of at most 120, else `422`.
 - `adjustment_kcal`: how much the real need differs from the computed one, -1000 to 1000. Set by
   accepting a proposal (below); offer only to put it back to `0`. The server puts it there when
@@ -1310,7 +1315,7 @@ barcodes it is found by, at most 20; sent, they replace all it had. A code is ch
   matter, draw it as a line between the points.
 - `now` is the trend at the last weight up to today, whatever the period is, `null` without
   one in the last 28 days. `per_week` is the change in kg, `null` with too few weights.
-- `goal`: `null` without a target weight. `estimate` is the range of days when the trend
+- `goal`: `null` without a target weight and with the goal `keep`. `estimate` is the range of days when the trend
   reaches it if it goes on like this, from the weights of the last 56 days. It is wide on
   purpose: in simulations with water that comes and goes for days it held in at least 7 cases
   of 10. Say "asi" and rather months than days. `per_week` comes much earlier: show it until
@@ -1325,6 +1330,54 @@ barcodes it is found by, at most 20; sent, they replace all it had. A code is ch
 | `unclear` | it goes there, but so unevenly that it may as well stand still |
 | `not_before` | the likely day is within two years, but it may be later: only the near end is known, it is in `earliest` (else `null`). `message`: "Na 63 kg to při stejném tempu vychází nejdřív asi na duben 2027, přesněji to zatím nejde říct." |
 | `too_far` | at the likely pace later than in two years |
+
+### Keeping the weight
+
+`GET /keeping` says what there is to say about a weight that was reached. Each part may be `null`, and mostly all are:
+
+```json
+{ "offer": { "reached": 60, "kg": 60, "kcal": 1890, "present": 1860 },
+  "kept": { "kg": 60, "since": "2026-05-01" },
+  "away": { "by": 1.6, "trend": 61.6, "date": "2026-07-20", "advice": "lose_slowly" } }
+```
+
+- `offer`: the trend has reached the target weight (`reached`) with the goal `lose` or `gain`. `kg` is what would be kept:
+  the target weight, or the present one when that is more than 1.5 kg past it, never one under BMI 18.5. `kcal` is the
+  target of energy after a yes, `present` the one now, both `null` without a target. Offer it with one tap.
+- `kept`: from the day when `keep` became the goal, by the offer or in the profile, as long as it is. `null` when nobody
+  knew the weight then, and for profiles that had the goal before this was known.
+- `away`: the trend is more than 1.5 kg from it, `by` is negative when it is lower. Say it calmly, with only the one thing to
+  do in `advice`: `lose_slowly`, `eat_more`, or `doctor` when the weight is under the healthy range. It stays until the
+  page sends its `date` to `/keeping/told`, then it is quiet until the trend was at most 1 kg away and left again.
+- A trend counts here from three weights over at least a week in the last 28 days, so that one day full of water says
+  nothing. Up to the year of the 18th birthday there is neither an offer nor `away`.
+
+| Request | Body | Answer |
+|---|---|---|
+| `POST /keeping/accept` | `{revision, kg}`, the revision of the profile and `offer.kg` | the profile, its goal is `keep`; `409` when the offer or the profile is another one by now |
+| `POST /keeping/refuse` | `{reached}` | `204`; with this target weight it is never offered again |
+| `POST /keeping/told` | `{date}`, that of `away` | `204`, also when it came late or twice |
+
+### Waist
+
+`GET /waists?from=&to=`, at most 366 days:
+
+```json
+{ "points": [{ "date": "2026-03-01", "cm": 82.5, "revision": 1 }], "ratio": { "share": 0.49, "half": 85 } }
+```
+
+- One a day, 40 to 250 cm in tenths. `revision` grows with each change of that day.
+- `ratio`: the last one of the period next to the height, `share` of it and `half` of the height in cm. `null` when it would tell
+  nothing: without a height, a year of birth or a weight, up to the year of the 18th birthday, under BMI 18.5 and from BMI 35 up.
+  "Under a half of the height" is a British recommendation (NICE). Never a judgement: say the same whatever the number is,
+  without a colour. Never ask anybody to measure.
+
+| Request | Body | Answer |
+|---|---|---|
+| `PUT /waists/{date}` | `{cm, known?}` | `204`; `409` with `code: "waist_changed"` and `stored` |
+| `DELETE /waists/{date}` | none or `{known?}` | `204`, also when there is none; `409` as above |
+
+`known` and `stored` work as with a [weight](#profile-weights-own-foods), in cm.
 
 ### Energy by what really happens
 

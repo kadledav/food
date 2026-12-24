@@ -75,7 +75,8 @@ const STEPS = [0.2, 0.5, 1, 2, 5, 10, 20, 50];
 
 /**
  * Measured `points` {at, value, trend} as dots with a line through the trend.
- * `at` goes from 0 to 1. `goal` {value, text} is a line when it is near.
+ * `at` goes from 0 to 1. `goal` {value, text} is a line when it is near, `text`
+ * may be null.
  * `write` words a value of the axis, `ends` are the names of both ends.
  */
 export function course({ label, points, goal, write, ends, picked, pick }) {
@@ -98,7 +99,7 @@ export function course({ label, points, goal, write, ends, picked, pick }) {
     places = points.map(({ at }) => x(at));
     const chosen = picked();
     const parts = marks.flatMap((mark) => [line(left, y(mark), width, y(mark), 'chart-grid'), text(left - em * 0.4, y(mark) + em * 0.3, write(mark), 'end', 'chart-name')]);
-    if (near) parts.push(line(left, y(near.value), width, y(near.value), 'chart-limit'), text(width, y(near.value) - em * 0.35, near.text, 'end', 'chart-word'));
+    if (near) parts.push(line(left, y(near.value), width, y(near.value), 'chart-limit'), near.text && text(width, y(near.value) - em * 0.35, near.text, 'end', 'chart-word'));
     if (chosen !== null) parts.push(line(places[chosen], top, places[chosen], floor, 'chart-cursor'));
     const dot = (index, r) => svg('circle', { cx: places[index], cy: y(points[index].value), r, class: 'chart-dot' });
     // The line is over the dots, so that many of them do not hide it.
