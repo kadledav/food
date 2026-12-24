@@ -191,6 +191,54 @@ const CRISPS: &[&str] = &[
     "classic",
     "extra",
 ];
+/// Plain milk and what is made only of it.
+const DAIRY: &[&str] = &[
+    "jogurt", "yogurt", "yoghurt", "joghurt", "mleko", "mlieko", "milk", "tvaroh", "kefir",
+    "podmasli",
+];
+/// Whole words that say nothing else than how fat or fresh it is.
+const PLAIN_DAIRY: &[&str] = &[
+    "bily",
+    "bile",
+    "biely",
+    "biele",
+    "white",
+    "plain",
+    "selsky",
+    "selske",
+    "farmarsky",
+    "farmarske",
+    "recky",
+    "recke",
+    "cerstvy",
+    "cerstve",
+    "trvanlive",
+    "polotucny",
+    "polotucne",
+    "plnotucny",
+    "plnotucne",
+    "nizkotucny",
+    "nizkotucne",
+    "odtucneny",
+    "odtucnene",
+    "tucny",
+    "tucne",
+    "tuku",
+    "mekky",
+    "jemny",
+    "kravsky",
+    "kravske",
+    "prirodni",
+    "natural",
+    "tradicni",
+    "klasicky",
+    "klasicke",
+    "bio",
+    "bezlaktozovy",
+    "bezlaktozove",
+];
+/// From here on it is cream, whatever it is called.
+const FAT_OF_CREAM: f64 = 11.0;
 const UNITS: &[&str] = &["", "g", "kg", "ml", "cl", "dl", "l", "ks"];
 
 /// Beginnings of words by which food may be spicy, bloating or with alcohol: for
@@ -408,18 +456,29 @@ fn has_strength(name: &str) -> bool {
 enum Named {
     Harmless,
     Crisps,
+    Dairy,
 }
 
 fn named(name: &str, brand: &str) -> Option<Named> {
-    if has_strength(name) || hints(brand) {
+    if hints(brand) {
         return None;
     }
+    let is_strong = has_strength(name);
+    // Its per cent are of fat, degrees are of nothing that is known.
+    let has_degrees = name.contains('°');
     let brand = words(brand);
     let mut name = words(name);
     name.retain(|word| !brand.contains(word));
     let has = |some: &[&str]| name.iter().any(|word| some.contains(&word.as_str()));
     let are_all =
         |is_known: &dyn Fn(&str) -> bool| name.iter().all(|word| is_amount(word) || is_known(word));
+    let is_dairy = |word: &str| DAIRY.contains(&word) || PLAIN_DAIRY.contains(&word);
+    if has(DAIRY) && !has_degrees && are_all(&is_dairy) {
+        return Some(Named::Dairy);
+    }
+    if is_strong {
+        return None;
+    }
     let is_stem = |word: &str| {
         let ends = STEMS.iter().filter_map(|stem| word.strip_prefix(stem));
         ends.into_iter().any(|end| ENDS.contains(&end))
@@ -440,6 +499,11 @@ fn named(name: &str, brand: &str) -> Option<Named> {
         && has(&["chips", "chipsy", "crisps", "lupinky", "lupienky"]);
     let are_crisps = has(&["bramburky"]) || of_potatoes;
     (are_crisps && are_all(&|word| CRISPS.contains(&word))).then_some(Named::Crisps)
+}
+
+/// Is it only plain milk, yogurt or curd by its name?
+pub fn is_dairy(name: &str, brand: &str) -> bool {
+    named(name, brand) == Some(Named::Dairy)
 }
 
 /// May food with this name have flags that another name of it does not tell?
@@ -463,6 +527,8 @@ pub fn flags(
     }
     match named(name, brand)? {
         Named::Harmless => (0.0..=NO_FAT).contains(&fat).then(Flags::new),
+        // How fat it is, the number says.
+        Named::Dairy => (0.0..FAT_OF_CREAM).contains(&fat).then(Flags::new),
         Named::Crisps => (FAT_OF_CRISPS.contains(&fat)).then(|| Flags::from([Flag::Fried])),
     }
 }
@@ -621,6 +687,38 @@ mod tests {
         // Enough for a spoon of cream, or not known.
         assert_eq!(flags("Džem", "", &[], Some(0.6), None), None);
         assert_eq!(flags("Džem", "", &[], None, None), None);
+    }
+
+    #[test]
+    fn plain_dairy_is_neither_fried_nor_spicy() {
+        for (name, fat) in [
+            ("Bílý jogurt", 3.0),
+            ("Selský jogurt bílý", 4.5),
+            ("Selský jogurt bílý 200 g", 4.5),
+            ("Mléko", 3.5),
+            ("Čerstvé mléko plnotučné 3,5 % tuku 1 l", 3.5),
+            ("Tvaroh", 0.3),
+            ("Tvaroh polotučný", 4.6),
+            ("Kefír", 1.1),
+            ("Podmáslí", 0.5),
+        ] {
+            assert_eq!(told(name, fat), Some([].into()), "{name}");
+        }
+        for (name, fat) in [
+            ("Smetanový jogurt", 8.0),
+            ("Jogurt s ořechy", 6.0),
+            ("Jogurt s chilli", 3.0),
+            ("Kokosové mléko", 4.0),
+            ("Ovesné mléko", 1.5),
+            ("Mléko 12°", 3.5),
+            ("Tvaroh s pažitkou", 4.0),
+            ("Tzatziki", 4.0),
+            ("Bílý", 3.0),
+            ("Bílý jogurt", 15.0),
+        ] {
+            assert_eq!(told(name, fat), None, "{name}");
+        }
+        assert_eq!(flags("Kefír", "", &[], Some(1.0), Some(0.8)), None);
     }
 
     #[test]

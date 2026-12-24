@@ -525,7 +525,11 @@ mod tests {
     #[test]
     fn a_category_that_is_no_text_settles_nothing() {
         let flags = |tags: Value| {
-            let milk = read(|product| product["categories_tags"] = tags);
+            let milk = read(|product| {
+                (product["product_name"], product["product_name_cs"]) =
+                    (json!("Nápoj"), json!("Nápoj"));
+                product["categories_tags"] = tags;
+            });
             milk.settled_flags().cloned()
         };
         assert_eq!(flags(json!(["en:milks"])), Some([].into()));

@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::barcode::Barcode;
+use crate::evident;
 use crate::nutrition::{Flags, Item, MAX_GRAMS, MAX_NAME_CHARS, Origin, RawValues, Unit, tenths};
 use crate::text::{tidy, tidy_within};
 
@@ -646,8 +647,15 @@ impl Product {
 
     /// The flags that its kind settles, `None` when nobody knows them. A kind is
     /// told also by the fat, so with values in doubt it may be something else.
+    /// Too little energy makes no plain yogurt fried, though.
     pub fn settled_flags(&self) -> Option<&Flags> {
-        self.flags.as_ref().filter(|_| self.is_believable())
+        let is_plain = || {
+            let is_light = |doubt: &Doubt| [Doubt::Energy, Doubt::Prepared].contains(doubt);
+            self.doubts.iter().all(is_light)
+                && evident::is_dairy(&self.name, self.brand.as_deref().unwrap_or_default())
+        };
+        let flags = self.flags.as_ref();
+        flags.filter(|_| self.is_believable() || is_plain())
     }
 
     /// Are the values and amounts of the food as it is eaten, not as sold?
@@ -1205,6 +1213,25 @@ mod tests {
         let doubted = light.clone().after(&first);
         assert_eq!(doubted.doubts, [Doubt::MoreEnergy, Doubt::FatFell]);
         assert_eq!(light.clone().after(&doubted), light);
+    }
+
+    #[test]
+    fn a_plain_yogurt_with_little_energy_is_still_not_fried() {
+        let settled = |name: &str, kcal: f64| {
+            let product = with(|product| {
+                product.name = name.to_owned();
+                product.per_100.kcal = Some(kcal);
+                product.flags = Some(Flags::new());
+            });
+            (product.doubts.clone(), product.settled_flags().cloned())
+        };
+        let none = Some(Flags::new());
+        assert_eq!(
+            settled("Selský jogurt bílý", 30.0),
+            (vec![Doubt::Energy], none)
+        );
+        assert_eq!(settled("Bonbony", 30.0).1, None);
+        assert_eq!(settled("Selský jogurt bílý", 160.0).1, None);
     }
 
     #[test]
