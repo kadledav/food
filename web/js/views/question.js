@@ -178,7 +178,7 @@ export async function question({ name, session, signal }) {
     }
     if (done?.date && done.date !== day.date) {
       const left = dish.after?.fat;
-      return h('div', { class: 'impact' }, h('p', {}, fat, left > 0 ? `ten den pak zbývalo ${gramsLeft(left)}.` : 'ten den pak už nezbývalo nic.'));
+      return h('div', { class: 'impact' }, h('p', {}, fat, left != null && (left > 0 ? `ten den pak zbývalo ${gramsLeft(left)}.` : 'ten den pak už nezbývalo nic.')));
     }
     const { diet } = done ? day : withFood(day, dish);
     const { over, text, bound } = balance(diet);

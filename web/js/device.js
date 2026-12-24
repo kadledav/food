@@ -85,6 +85,17 @@ export function remembered(name) {
   }
 }
 
+/** Copies of what the server said, only to have something to show before it answers. */
+const COPIES = ['day', 'strip', 'repertoire', 'answers', 'overview'];
+
+export function forgetCopies() {
+  try {
+    for (const name of COPIES) localStorage.removeItem(placeOf(name));
+  } catch {
+    // Nothing could be written either.
+  }
+}
+
 /** Everything of the others, and all when nobody is logged in; but not what was not sent yet. */
 export function forgetOthers() {
   try {

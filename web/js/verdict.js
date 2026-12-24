@@ -29,17 +29,19 @@ function diaryWord({ verdict: { level, causes } }) {
   return causes.includes('flags') ? UNGENTLE : UNSURE;
 }
 
-const flagNames = (flags) => (flags ?? []).map((flag) => FLAGS[flag]).filter(Boolean).map((name) => `, ${name}`).join('');
+/** Their names; none when nobody knows them (null), which only the verdict says. */
+export const flagNames = (flags) => (flags ?? []).map((flag) => FLAGS[flag]).filter(Boolean);
+const flagWords = (flags) => flagNames(flags).map((name) => `, ${name}`).join('');
 
 const short = (level, word, rest) => h('span', { class: `verdict short ${level}` }, icon(level),
   h('span', {}, h('strong', {}, word), rest));
 
 /** One line for the day: the grams stand next to it. */
-export const shortVerdict = (entry) => short(entry.verdict.level, diaryWord(entry), flagNames(entry.flags));
+export const shortVerdict = (entry) => short(entry.verdict.level, diaryWord(entry), flagWords(entry.flags));
 
 /** In a few words, when neither the part that fits nor the flags say it. */
 const CAUSES = { meal: 'dost\u00a0tuku', meal_so_far: 'dost\u00a0tuku s\u00a0tím, co\u00a0už\u00a0bylo', day: 'na\u00a0dnešek moc\u00a0tuku', unknown_flags: 'neví\u00a0se, jestli je šetrné' };
-const why = ({ level, causes, portion }, flags) => shortFitting(portion) || flagNames(flags)
+const why = ({ level, causes, portion }, flags) => shortFitting(portion) || flagWords(flags)
   || (level !== 'ok' && causes.map((cause) => CAUSES[cause]).filter(Boolean).slice(0, 1).map((text) => `, ${text}`).join('')) || '';
 
 /** One line for a menu: how much of it would fit, or what else is wrong. */

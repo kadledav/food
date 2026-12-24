@@ -1,7 +1,7 @@
 // Who is logged in, which screen is shown and what happens when one fails.
 
 import * as api from './api.js';
-import { forgetOthers, remember, rememberFor, remembered } from './device.js';
+import { forgetCopies, forgetOthers, remember, rememberFor, remembered } from './device.js';
 import * as diary from './diary.js';
 import { closeSheets, h, notice } from './dom.js';
 import { portionName, isSame } from './portion.js';
@@ -93,18 +93,53 @@ async function show(make, where = null) {
   // A photo that is not written down yet stays over any screen.
   closeSheets('.capture');
   screen.replaceChildren(content);
+  unloaded = null;
   watchBar(screen.querySelector('.bar'));
   if (!document.querySelector('dialog[open]')) screen.focus({ preventScroll: true });
   scrollTo({ top: scrolled.get(where) ?? 0, behavior: 'instant' });
 }
 
+/** One sentence for the person; a mistake of the page itself goes to the console too. */
+function sayProblem(problem) {
+  if (problem instanceof api.ApiError) return problem.message;
+  console.error(problem);
+  return 'V\u00a0aplikaci nastala chyba.';
+}
+
+/**
+ * After a mistake of the page all is read from the server again: what it
+ * stumbled on may be remembered, and then it would stumble every time.
+ */
+function tryAgain(problem) {
+  if (!(problem instanceof api.ApiError)) {
+    forgetCopies();
+    diary.forget();
+    repertoire.forget();
+    questions.forget();
+    questions.recall();
+  }
+  return shownAddress === null ? begin() : route();
+}
+
 function failed(problem) {
-  if (!(problem instanceof api.ApiError)) console.error(problem);
   return h('section', { class: 'account' },
     h('h1', {}, 'Nejde to načíst'),
-    h('p', {}, problem instanceof api.ApiError ? problem.message : 'V aplikaci nastala chyba.'),
-    h('button', { type: 'button', class: 'primary', onclick: () => (shownAddress === null ? begin() : route()) }, 'Zkusit znovu'),
+    h('p', {}, sayProblem(problem)),
+    h('button', { type: 'button', class: 'primary', onclick: () => tryAgain(problem) }, 'Zkusit znovu'),
     session && address() !== '' && h('p', {}, h('a', { href: '#/' }, 'Na dnešek')));
+}
+
+/** What stands over a screen that is shown but could not load the rest, or null. */
+let unloaded = null;
+/** What the screen shows stays there: the camera works, and so does what is half written. */
+function tellLoaded(problem) {
+  const text = problem && sayProblem(problem);
+  if (text && unloaded?.dataset.problem === text) return;
+  unloaded?.remove();
+  unloaded = text && h('div', { class: 'unloaded', role: 'alert', 'data-problem': text },
+    h('p', {}, h('strong', {}, 'Nejde to načíst. '), text),
+    h('button', { type: 'button', onclick: () => tryAgain(problem) }, 'Zkusit znovu'));
+  if (unloaded) screen.prepend(unloaded);
 }
 
 function route() {
@@ -262,6 +297,7 @@ function checkDay() {
 }
 
 addEventListener('hashchange', moved);
+document.addEventListener('loaded', ({ detail: problem }) => tellLoaded(problem));
 setInterval(checkDay, DAY_CHECK_MS);
 addEventListener('scroll', () => { if (shownAddress !== null) scrolled.set(shownAddress, scrollY); }, { passive: true });
 history.scrollRestoration = 'manual';

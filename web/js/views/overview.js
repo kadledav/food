@@ -223,7 +223,7 @@ export async function overview({ session, signal }) {
     const shown = known[nameOf()];
     fill(body,
       offline && status('missing', shown ? 'Bez signálu. Tohle je poslední známý stav.' : 'Bez signálu. Tohle období telefon nezná, zkus to později.'),
-      !shown && !offline && h('p', { class: 'hint' }, missing ? 'Tohle období se nepovedlo načíst.' : 'Načítá se…'),
+      !shown && !offline && h('p', { class: `hint ${missing ? '' : 'loading'}` }, missing ? 'Tohle období se nepovedlo načíst.' : 'Načítá se…'),
       shown?.week && h('section', { class: 'balance' }, h('h2', {}, 'Posledních 7 dní'), weekWords(shown.week, shown.statistics.fat_limit !== null)),
       shown && (shown.statistics.days.length > 0 ? daily(shown)
         : h('p', { class: 'empty' }, 'V tomhle období není nic zapsané.')),

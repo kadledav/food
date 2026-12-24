@@ -6,8 +6,9 @@ import { fill, h } from '../dom.js';
 import { field } from '../form.js';
 import { addDays, clock, fullDay, grams, kcal, kilograms, number, plural, shortDay } from '../format.js';
 import { status } from '../parts.js';
+import { telling } from '../refresh.js';
 import { strengthName } from '../troubles.js';
-import { FLAGS } from '../verdict.js';
+import { flagNames } from '../verdict.js';
 import { patternWords } from './patterns.js';
 
 const MOST_DAYS = 92;
@@ -17,7 +18,6 @@ const tight = (text) => text.replaceAll(' ', '\u00a0');
 const between = (from, to) => `${tight(fullDay(from))} až ${tight(fullDay(to))}`;
 const daysOf = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
 const signed = (kg) => `${kg > 0 ? '+' : kg < 0 ? '−' : ''}${kilograms(Math.abs(kg))}`;
-const flagWords = (flags) => flags.map((flag) => FLAGS[flag]).filter(Boolean);
 
 /** What the whole paper stands on. */
 const diaryPart = ({ diary: { days, written, complete, missing } }) => h('section', {}, h('h3', {}, 'Zápisy'),
@@ -37,8 +37,10 @@ function fatPart({ limits, fat: { limit, over, average, days }, diary: { complet
     days.length > 0 && [
       h('ul', { class: 'paper-days' }, days.map((one) => h('li', {},
         h('span', {}, tight(shortDay(one.date))),
-        h('span', {}, `${grams(fatOf(one, limited), limit)}${one.complete ? '' : '\u00a0*'}`),
-        h('span', {}, kcal(one.kcal))))),
+        // Zeros of a day without any values are not known to be true.
+        one.kcal > 0 || one.fat_high > 0 || one.complete
+          ? [h('span', {}, `${grams(fatOf(one, limited), limit)}${one.complete ? '' : '\u00a0*'}`), h('span', {}, kcal(one.kcal))]
+          : h('span', {}, 'bez hodnot\u00a0*')))),
       days.some(({ complete: whole }) => !whole) && h('p', { class: 'fine' }, '* Neúplný den, skutečné hodnoty jsou nejspíš vyšší.'),
     ]);
 }
@@ -47,7 +49,7 @@ const weightPart = ({ weight: { points, change } }) => points.length > 0 && h('s
   change !== null && h('p', {}, `Vyhlazená váha od ${kilograms(points[0].trend)} do ${kilograms(points.at(-1).trend)}, změna ${signed(change)}.`),
   h('ul', { class: 'paper-days weights' }, points.map(({ date, kg }) => h('li', {}, h('span', {}, tight(shortDay(date))), h('span', {}, kilograms(kg))))));
 
-const mealWords = ({ title, fat, fat_high: high, flags }, limited) => [title, `${grams(limited ? high : fat)} tuku`, ...flagWords(flags)].join(', ');
+const mealWords = ({ title, fat, fat_high: high, flags }, limited) => [title, `${grams(limited ? high : fat)} tuku`, ...flagNames(flags)].join(', ');
 
 const afterWords = (hours) => (hours === 0 ? 'hned po jídle' : `${number(hours)}\u00a0h po jídle`);
 
@@ -109,7 +111,7 @@ export function doctorReport({ session, signal }) {
     },
   }, label)));
 
-  const load = async () => {
+  const load = telling(async () => {
     const turn = ++asked;
     drawPeriods();
     // A paper of another period must not be printed by mistake.
@@ -119,7 +121,7 @@ export function doctorReport({ session, signal }) {
     const [first, last] = [from.value, to.value];
     if (!first || !last || first > last) return fill(said, h('p', { class: 'error' }, 'Zvol první a poslední den, první musí být dřív.'));
     if (daysOf(first, last) > MOST_DAYS) return fill(said, h('p', { class: 'error' }, `Najednou jde nejvýš ${MOST_DAYS} dní, tedy tři měsíce.`));
-    fill(said, h('p', { class: 'hint' }, 'Načítá se…'));
+    fill(said, h('p', { class: 'hint loading' }, 'Načítá se…'));
     try {
       const data = await report(first, last);
       if (turn !== asked || signal.aborted) return;
@@ -133,7 +135,7 @@ export function doctorReport({ session, signal }) {
       fill(said, status('missing', problem.unreachable ? 'Bez signálu zpráva nejde připravit.' : problem.message),
         h('div', { class: 'actions' }, h('button', { type: 'button', onclick: load }, 'Zkusit znovu')));
     }
-  };
+  }, signal);
 
   from.addEventListener('change', load);
   to.addEventListener('change', load);

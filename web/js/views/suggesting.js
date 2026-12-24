@@ -59,7 +59,7 @@ export function suggesting({ session, signal }) {
     if (shown) kind.value = shown.meal;
     fill(body,
       problem && status('missing', problem),
-      !shown && !problem && h('p', { class: 'hint' }, 'Načítá se…'),
+      !shown && !problem && h('p', { class: 'hint loading' }, 'Načítá se…'),
       shown && [
         leftWords(shown.left, unknown === 0),
         unknown > 0 && status('missing', `${plural(unknown, 'dnešní jídlo tu není započítané', 'dnešní jídla tu nejsou započítaná', 'dnešních jídel tu není započítaných')}, takže ve skutečnosti zbývá míň.`),
