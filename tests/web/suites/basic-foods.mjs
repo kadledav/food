@@ -145,8 +145,10 @@ await test('"Znovu" puts in the one that was tapped, not another of the same nam
     await single(words).click();
     await page.locator('.items-edit > li').waitFor();
     await save();
+    // The draft is given up only after the answer.
+    await page.waitForURL((url) => !url.hash.startsWith('#/novy'));
     const all = await written(before + 1);
-    assert.equal(all.find(({ title }) => title === 'Rohlík' ).items[0].fat, fat);
+    assert.equal(all.find(({ title }) => title === 'Rohlík').items[0].fat, fat);
     await api('DELETE', `/entries/${all.find(({ title }) => title === 'Rohlík').id}`);
   }
 });
