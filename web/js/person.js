@@ -33,6 +33,22 @@ export const meetPerson = async () => (asked ? known : loadPerson());
 /** `profile` is all of it, with the change. */
 export const savePerson = async (profile) => know(await api.saveProfile(known.revision, profile));
 
+/**
+ * Takes the proposed energy; when the answer was lost, the profile tells
+ * whether it is done. The server checks that the proposal still holds, so a
+ * profile changed elsewhere is no reason to ask again.
+ */
+export async function acceptEnergy(kcal) {
+  try {
+    return know(await api.acceptEnergy(known.revision, kcal));
+  } catch (problem) {
+    if (!problem.unreachable && !(problem instanceof api.Conflict)) throw problem;
+    if ((await loadPerson()).target?.kcal === kcal) return known;
+    if (problem.unreachable) throw problem;
+    return know(await api.acceptEnergy(known.revision, kcal));
+  }
+}
+
 export const onDiet = () => known?.profile.diet.enabled ?? false;
 /** Is losing weight the second thing to watch? */
 export const isLosing = () => known?.profile.goal === 'lose' && known.target !== null;

@@ -1,0 +1,133 @@
+// "Nesedlo mi to" on the screen: at a meal one tap marks it and the rest is
+// optional, without a meal there is a short sheet.
+
+import * as api from '../api.js';
+import * as diary from '../diary.js';
+import { fill, h, icon, notice, sheet } from '../dom.js';
+import { field, form } from '../form.js';
+import { clock, now } from '../format.js';
+import { status } from '../parts.js';
+import { tryAgain } from '../queue.js';
+import { markMeal, removeTrouble, strengthName, STRENGTHS, TROUBLE, troubleOf, troubleOnWay, unmarkMeal } from '../troubles.js';
+import { writeTrouble } from '../written.js';
+
+const NOTE_CHARS = 200;
+const HOURS = [0, 1, 2, 3, 4, 6, 12, 24];
+/** The server takes "two hours ago" of a meal written a while late. */
+const ROUNDED_MS = 30 * 60_000;
+const NOT_SAFE = 'Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se to zapíše.';
+
+const momentMs = ({ date, time }) => new Date(`${date}T${time}`).getTime();
+const hoursName = (hours) => (hours === 0 ? 'hned' : `${String(hours).replace('.', ',')}\u00a0h`);
+
+/** One of a few, where a second tap takes the choice back. */
+const chips = (title, name, options, chosen, choose) => h('div', { class: 'part' },
+  h('h3', { id: `feeling-${name}` }, title),
+  h('div', { class: 'choices', role: 'group', 'aria-labelledby': `feeling-${name}` },
+    options.map(([value, label]) => h('button', {
+      type: 'button', class: 'chip', 'aria-pressed': String(value === chosen), 'data-focus': `feeling-${name}-${value}`, onclick: () => choose(value === chosen ? null : value),
+    }, label))));
+
+const noteField = (value) => h('textarea', { id: 'feeling-note', rows: 2, maxlength: NOTE_CHARS, enterkeyhint: 'done' }, value);
+const askNote = (value, save) => sheet('Poznámka k potížím', (close) => {
+  const note = noteField(value);
+  note.setAttribute('autofocus', '');
+  return [
+    form({ button: 'Uložit', onsubmit: async () => { close(); await save(note.value.trim()); } }, field('Jak to bylo', note, 'Nepovinná. Uvidíš ji ty a zpráva pro lékaře.')),
+    h('button', { type: 'button', class: 'link', onclick: close }, 'Zrušit'),
+  ];
+});
+
+/** The part of the screen of a meal. Returns {element, update}; `update` takes the entry. */
+export function feeling() {
+  const element = h('div', {});
+  let shown = null;
+  let drawn = '';
+
+  const say = async (changes) => { if (!await markMeal(shown, changes)) notice(NOT_SAFE); };
+  const marked = ({ strength, hours, note }, way) => {
+    // What is yet to come cannot be said.
+    const passed = Date.now() - momentMs(shown) + ROUNDED_MS;
+    const known = hours === null || HOURS.includes(hours) ? HOURS : [...HOURS, hours].sort((a, b) => a - b);
+    const possible = known.filter((one) => one === hours || one * 3_600_000 <= passed);
+    return h('section', { class: 'upset' },
+      h('div', { class: 'heading' }, h('h2', {}, 'Nesedlo mi to'), h('button', { type: 'button', class: 'link', 'data-focus': 'unmark', onclick: () => unmarkMeal(shown) }, 'Vrátit')),
+      way && [
+        status(way.state === 'refused' ? 'avoid' : 'sending', way.problem ?? 'Odesílá se dlouho, asi je slabý signál'),
+        h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => tryAgain(way.key) }, 'Zkusit znovu')),
+      ],
+      chips('Jak moc', 'strength', STRENGTHS, strength, (value) => say({ strength: value })),
+      chips('Za jak dlouho po jídle', 'hours', possible.map((one) => [one, hoursName(one)]), hours, (value) => say({ hours: value })),
+      note && h('p', { class: 'feeling-note' }, note),
+      h('p', {}, h('button', { type: 'button', class: 'link', 'data-focus': 'feeling-note', onclick: () => askNote(note, (text) => say({ note: text })) }, note ? 'Upravit poznámku' : 'Přidat poznámku')),
+      h('p', { class: 'hint' }, 'Nic z toho není povinné. Přehled časem ukáže, jestli se něco opakuje.'));
+  };
+
+  const update = (entry) => {
+    shown = entry;
+    const trouble = troubleOf(entry);
+    const way = troubleOnWay(entry);
+    const started = momentMs(entry) <= Date.now();
+    // The hours to choose from grow with the time.
+    const shape = JSON.stringify([trouble, way, started, entry.date, entry.time, trouble && Math.floor(Date.now() / ROUNDED_MS)]);
+    if (shape === drawn) return;
+    drawn = shape;
+    fill(element, trouble ? marked(trouble, way)
+      : started && h('p', {}, h('button', { type: 'button', 'data-focus': 'unmark', onclick: () => say({}) }, 'Nesedlo mi to')),
+    !trouble && way && status('sending', 'Vrátí se, až bude signál.'));
+  };
+  return { element, update };
+}
+
+/** "dost, po 2 h" and the note; empty when nothing was said. */
+export const troubleWords = ({ strength, hours, note }) => [
+  strengthName(strength), hours !== null && (hours === 0 ? 'hned po jídle' : `po\u00a0${hoursName(hours)}`), note,
+].filter(Boolean).join(', ');
+
+/** Resolves to true when something changed. `stored` is one of the server to change. */
+export async function askTrouble(date, stored = null) {
+  let changed = false;
+  let strength = stored?.strength ?? null;
+  const today = now().date;
+  const start = stored ?? (date === today ? now() : { date, time: '' });
+  const day = h('input', { type: 'date', id: 'trouble-date', value: start.date, required: true, min: '2000-01-01', max: today });
+  const time = h('input', { type: 'time', id: 'trouble-time', value: start.time, required: true });
+  const note = noteField(stored?.note ?? '');
+  const levels = h('div', {});
+  const draw = () => fill(levels, chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { strength = value; draw(); }));
+  draw();
+  await sheet(stored ? 'Upravit potíže' : 'Není mi po jídle dobře', (close) => {
+    const save = async () => {
+      const moment = { date: day.value, time: time.value.slice(0, 5) };
+      if (momentMs(moment) > Date.now() + 60_000) throw new api.ApiError('Tenhle čas ještě nebyl.', 422);
+      const about = { strength, note: note.value.trim() };
+      if (stored) {
+        try {
+          await diary.change(() => api.changeTrouble(stored.id, { revision: stored.revision, ...moment, ...about, hours: null }));
+        } catch (problem) {
+          if (problem.status !== 409 && problem.status !== 404) throw problem;
+          throw new api.ApiError('Mezitím se to změnilo jinde. Zavři to a otevři znovu.', 422);
+        }
+      } else if (!await writeTrouble(about, moment)) notice(NOT_SAFE);
+      changed = true;
+      close();
+    };
+    return [
+      !stored && h('p', { class: 'hint' }, 'Když víš, po čem to bylo, označ radši to jídlo: otevři ho a klepni na Nesedlo mi to.'),
+      form({ button: stored ? 'Uložit' : 'Zapsat', onsubmit: save },
+        levels, h('div', { class: 'pair' }, field('Kdy', day), field('Čas', time)), field('Poznámka (nepovinná)', note)),
+      stored && h('button', { type: 'button', class: 'danger', onclick: async () => { await removeTrouble(stored); changed = true; close(); } }, 'Smazat'),
+      h('button', { type: 'button', onclick: close }, 'Zavřít'),
+    ].filter(Boolean);
+  });
+  return changed;
+}
+
+/** A trouble without a meal in the list of its day; `changed` is called when it was edited. */
+export const troubleRow = (trouble, changed) => h('li', {}, h('button', {
+  type: 'button', class: 'meal', 'data-focus': `trouble-${trouble.id}`,
+  onclick: async () => { if (await askTrouble(trouble.date, trouble)) changed(); },
+},
+h('span', { class: 'thumbnail' }, icon('feeling')),
+h('span', { class: 'meal-text' }, h('strong', { class: 'meal-title' }, TROUBLE), troubleWords(trouble) && h('span', {}, troubleWords(trouble))),
+h('span', { class: 'meal-side' }, h('time', {}, clock(trouble.time)))));

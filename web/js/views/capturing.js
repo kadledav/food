@@ -8,6 +8,7 @@ import { now } from '../format.js';
 import { likely } from '../repertoire.js';
 import { askWeight } from '../weight.js';
 import { againRow } from './again.js';
+import { askTrouble } from './feeling.js';
 
 /** How many of the usual meals are one tap away; more would push the rest off the screen. */
 const OFFERED = 3;
@@ -39,7 +40,10 @@ export function capturing(date, analyses) {
     const usual = likely(now().time).slice(0, OFFERED);
     return [
       h('section', { class: 'ways' },
-        h('h3', { id: 'ways-again' }, 'Znovu'),
+        h('div', { class: 'heading' },
+          h('h3', { id: 'ways-again' }, 'Znovu'),
+          // Only today has something left.
+          date === now().date && h('a', { class: 'button link', href: '#/co-si-dat' }, 'Co si dát')),
         usual.length > 0 && h('ul', { class: 'again-list', 'aria-labelledby': 'ways-again' }, usual.map((meal) => h('li', {}, againRow(meal, date, close)))),
         h('div', { class: 'actions' },
           h('a', { class: 'button', href: `#/znovu/${date}` }, usual.length > 0 ? 'Všechna jídla' : 'Co jím často'),
@@ -48,6 +52,7 @@ export function capturing(date, analyses) {
       analyses && ways('question', 'Můžu tohle?'),
       h('div', { class: 'ways-more' },
         h('button', { type: 'button', class: 'link', onclick: () => { close(); return askWeight(); } }, 'Zapsat váhu'),
+        h('button', { type: 'button', class: 'link', onclick: () => { close(); return askTrouble(date); } }, 'Potíže'),
         analyses && h('a', { class: 'button link', href: '#/dotazy' }, 'Minulé dotazy')),
       h('button', { type: 'button', onclick: close }, 'Zavřít'),
     ].filter(Boolean);

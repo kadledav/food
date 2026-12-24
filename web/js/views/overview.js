@@ -7,13 +7,18 @@ import { columns, course } from '../chart.js';
 import { remember, remembered } from '../device.js';
 import { fill, h, icon } from '../dom.js';
 import { addDays, dayName, dayOfMonth, grams, gramsOf, kcal, kilograms, longDay, monthName, number, plural, shortDay, shortWeekday } from '../format.js';
-import { isLosing, meetPerson } from '../person.js';
+import { isLosing, loadPerson, onDiet } from '../person.js';
 import { status } from '../parts.js';
 import { refreshing } from '../refresh.js';
 import { askWeight } from '../weight.js';
+import { needProposal, needWords } from './need.js';
+import { patternWords } from './patterns.js';
+import { weekSummary } from './week.js';
 
 const PERIODS = [[7, 'Týden'], [30, 'Měsíc']];
 const WEIGHT_DAYS = 90;
+/** Troubles do not come often, so it takes months to see something. */
+const PATTERN_DAYS = 90;
 /** Closer to the target than this part of it is the same. */
 const EVEN = 0.05;
 
@@ -113,7 +118,10 @@ export async function overview({ session, signal }) {
 
   const switcher = h('div', { class: 'choices periods', role: 'group', 'aria-label': 'Období' });
   const body = h('div', { class: 'plain-page-part' });
+  /** What the last week was like, over the numbers of the chosen days. */
+  const top = h('div', { class: 'plain-page-part' });
   const weightBox = h('section', {});
+  const end = h('div', { class: 'plain-page-part' });
 
   const move = async (by) => {
     to = addDays(to, by * length);
@@ -253,7 +261,18 @@ export async function overview({ session, signal }) {
           h('button', { type: 'button', class: 'again', onclick: () => write({ date, kg }) }, h('strong', {}, kilograms(kg)), h('small', {}, dayName(date, today))))))));
   };
 
+  /** What does not depend on the chosen days: over them and under them. */
+  const drawRest = () => {
+    const { summary, energy, patterns } = known;
+    fill(top, needProposal(energy, load), weekSummary(summary, onDiet()));
+    fill(end,
+      needWords(energy),
+      patterns && h('section', {}, h('h2', {}, 'Co se opakuje před potížemi'), patternWords(patterns)),
+      h('a', { class: 'button', href: '#/pro-lekare' }, 'Zpráva pro lékaře'));
+  };
+
   let drawn = '';
+  let drawnRest = '';
   /** Leaves the screen alone when nothing changed: an open list stays open. */
   const draw = () => {
     const shape = JSON.stringify([length, to, offline, missing, known[nameOf()], isLosing()]);
@@ -261,6 +280,11 @@ export async function overview({ session, signal }) {
       drawn = shape;
       drawSwitcher();
       drawBody();
+    }
+    const rest = JSON.stringify([known.summary, known.energy, known.patterns, isLosing(), onDiet()]);
+    if (rest !== drawnRest) {
+      drawnRest = rest;
+      drawRest();
     }
     const weight = JSON.stringify(known.weight ?? null);
     if (weight !== weightBox.dataset.shape) {
@@ -272,17 +296,21 @@ export async function overview({ session, signal }) {
   const load = refreshing(async () => {
     const [name, last, days] = [nameOf(), to, length];
     try {
-      const [statistics, week, weight] = await Promise.all([
+      const [statistics, week, weight, summary, energy, patterns] = await Promise.all([
         api.statistics(addDays(last, 1 - days), last),
         // The balance is about the last seven days, so it stands with them only.
         days === 7 && last === today ? api.week(today) : null,
         api.weights(addDays(today, 1 - WEIGHT_DAYS), today),
-        meetPerson(),
+        api.summary(),
+        api.energy(),
+        api.patterns(addDays(today, 1 - PATTERN_DAYS), today),
+        // The words follow the diet and the goal, which may have changed in another phone.
+        loadPerson(),
       ]);
-      Object.assign(known, { [name]: { statistics, week }, weight });
+      Object.assign(known, { [name]: { statistics, week }, weight, summary, energy, patterns });
       offline = false;
       missing = false;
-      const kept = Object.fromEntries(['weight', ...PERIODS.map(([count]) => `last-${count}`)].filter((one) => known[one]).map((one) => [one, known[one]]));
+      const kept = Object.fromEntries(['weight', 'summary', 'energy', 'patterns', ...PERIODS.map(([count]) => `last-${count}`)].filter((one) => known[one]).map((one) => [one, known[one]]));
       remember('overview', kept);
     } catch (problem) {
       if (!(problem instanceof api.ApiError) || !problem.passing) throw problem;
@@ -297,6 +325,6 @@ export async function overview({ session, signal }) {
 
   return h('section', { class: 'plain-page overview' },
     h('h1', {}, 'Přehled'),
-    switcher, body, weightBox,
+    top, switcher, body, weightBox, end,
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/' }, 'Zpět na dnešek')));
 }

@@ -70,6 +70,8 @@ const TO_MEAL = {
   breakfast: 'ke\u00a0snídani', morning_snack: 'k\u00a0dopolední svačině', lunch: 'k\u00a0obědu',
   afternoon_snack: 'k\u00a0odpolední svačině', dinner: 'k\u00a0večeři', late_snack: 'k\u00a0pozdní svačině',
 };
+/** "K večeři" */
+export const toMeal = (meal) => TO_MEAL[meal][0].toUpperCase() + TO_MEAL[meal].slice(1);
 const withoutValues = (count) => (count === 1 ? 'je zapsané i\u00a0jídlo' : `${count < 5 ? 'jsou zapsaná' : 'je zapsáno'} i\u00a0${plural(count, '', 'jídla', 'jídel')}`);
 /**
  * What was eaten at the same meal before, null when nothing. Only the number:
@@ -78,8 +80,7 @@ const withoutValues = (count) => (count === 1 ? 'je zapsané i\u00a0jídlo' : `$
 export function mealSoFar({ meal_so_far: before }, past = false) {
   if (!before) return null;
   const { meal, fat_high: fat, missing } = before;
-  const to = TO_MEAL[meal];
-  const start = `${to[0].toUpperCase()}${to.slice(1)}`;
+  const start = toMeal(meal);
   return [
     fat > 0 && `${start} ${past ? 'už bylo' : 'už máš'} ${grams(fat)} tuku.`,
     missing > 0 && `${start} ${withoutValues(missing)} bez hodnot, tuku může být víc.`,

@@ -5,7 +5,7 @@
 import * as api from './api.js';
 import { remember, remembered } from './device.js';
 import { addDays } from './format.js';
-import { queue } from './queue.js';
+import { MEAL_JOBS, queue } from './queue.js';
 import { withEntry, withoutEntry } from './reckoning.js';
 
 /** How many days back the strip goes. */
@@ -85,8 +85,39 @@ function remove(id) {
   }
 }
 
-queue.addEventListener('sent', ({ detail: { job, result } }) => { if (job.kind !== 'question') add(result); });
+/** Gives the known entry with this number another content. */
+function replace(id, next) {
+  for (const day of days.values()) {
+    if (day.entries.some((one) => one.id === id)) know({ ...day, entries: day.entries.map((one) => (one.id === id ? next(one) : one)) });
+  }
+}
+
+/** Takes the trouble with this number away from the known days; `day.troubles` are those without a meal. */
+function dropTrouble(id) {
+  for (const day of days.values()) if (day.troubles?.some((one) => one.id === id)) know({ ...day, troubles: day.troubles.filter((one) => one.id !== id) });
+}
+function addTrouble(trouble) {
+  dropTrouble(trouble.id);
+  const day = days.get(trouble.date);
+  if (day) know({ ...day, troubles: [...(day.troubles ?? []), trouble].sort((a, b) => a.time.localeCompare(b.time)) });
+}
+
+/** Where to put what a job of the queue made, when it was no meal. */
+const MADE = {
+  trouble: (_, trouble) => addTrouble(trouble),
+  // Its values are the same until the model is ready.
+  correct: ({ entry }, fresh) => { if (fresh) replace(entry.id, () => fresh); },
+  mark: ({ entry }, trouble) => replace(entry.id, (one) => ({ ...one, trouble })),
+};
+queue.addEventListener('sent', ({ detail: { job, result } }) => {
+  if (MEAL_JOBS.includes(job.kind)) add(result);
+  else {
+    changes += 1;
+    MADE[job.kind]?.(job, result);
+  }
+});
 queue.addEventListener('gone', ({ detail: { job } }) => {
+  if (job.what?.trouble) dropTrouble(job.what.trouble);
   if (job.entry) remove(job.entry.id);
   // Nobody knows which one it was, so what is being read now may still have it.
   else changes += 1;

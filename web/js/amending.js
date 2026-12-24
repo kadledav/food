@@ -1,0 +1,51 @@
+// Changes what the diary already has. All of it is safe to repeat: the result
+// of an earlier try is recognised, never made twice.
+
+import * as api from './api.js';
+
+const orGone = (problem) => {
+  if (problem.status !== 404) throw problem;
+  return null;
+};
+
+/**
+ * Corrects a meal by a sentence. `entry` is {id, revision, correction} as it
+ * was shown, with the sentence of the correction before. Resolves to the entry,
+ * null when it is not there any more.
+ */
+export async function correct({ entry: { id, revision, correction }, sentence }, cancel) {
+  try {
+    return await api.analyseAgain(id, { revision, correction: sentence }, cancel);
+  } catch (problem) {
+    if (!(problem instanceof api.Conflict)) return orGone(problem);
+    const present = await api.entry(id, cancel).catch(orGone);
+    // An earlier try got through. Browsers repeat a request also by themselves.
+    if (!present || (present.analysis?.correction === sentence && correction !== sentence)) return present;
+    // The sentence was about something else than what is there now, or nobody can tell.
+    throw new api.ApiError('Jídlo se mezitím změnilo. Podívej se na něj a pošli opravu znovu.', 422);
+  }
+}
+
+/**
+ * Makes the trouble of a meal such as the person wants it. `changes` are only
+ * what was said in this phone, null takes the trouble back. `marking` is the
+ * key of the request that makes it, `undone` are those that were taken back
+ * and may still be on their way. Resolves to the trouble, null without one.
+ */
+export async function mark({ entry: { id }, changes, marking, undone }, cancel) {
+  const settle = async () => {
+    for (const key of undone) await api.removeMade(key, cancel);
+    if (!changes) {
+      const { trouble } = await api.entry(id, cancel);
+      return trouble && api.removeTrouble(trouble.id, cancel);
+    }
+    const there = await api.markEntry(id, { key: marking, ...changes }, cancel);
+    if (Object.entries(changes).every(([name, value]) => there[name] === value)) return there;
+    const { revision, strength, hours, note } = there;
+    return api.changeTrouble(there.id, { revision, strength, hours, note, ...changes }, cancel);
+  };
+  return settle()
+    // Another phone was just doing something with it.
+    .catch((problem) => { if (![404, 409].includes(problem.status)) throw problem; return settle(); })
+    .catch(orGone);
+}

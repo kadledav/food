@@ -1,40 +1,50 @@
-// The meal written by one tap a moment ago, so that it can be taken back or
-// its portion changed where it was tapped.
+// What was written by one tap a moment ago, a meal or a trouble, so that it can
+// be taken back, or the portion of a meal changed, where it was tapped.
 
 import * as diary from './diary.js';
 import { resize } from './eating.js';
 import * as queued from './queue.js';
+import { removeTrouble, TROUBLE } from './troubles.js';
 
-/** {key, title, date, factor, entry}: `entry` once the server has confirmed it. */
+/** {key, title, date, isMeal, factor, entry, trouble}: `entry` or `trouble` once the server has confirmed it. */
 let last = null;
 
 /**
- * {title, date, factor, entry, waits}, null when there is nothing to take back:
+ * {title, date, factor, entry, isMeal, waits}, null when there is nothing to take back:
  * also when the server refused it, then its row on the day says why.
  */
 export function lastWritten() {
   if (!last) return null;
-  const job = queued.unsent('again').find(({ key }) => key === last.key);
-  if (!last.entry && (!job || job.state === 'refused')) return null;
-  return { ...last, factor: last.factor ?? last.entry?.portion ?? null, waits: !last.entry && job.problem !== null };
+  const job = queued.unsent('again', 'trouble').find(({ key }) => key === last.key);
+  const sent = last.entry ?? last.trouble;
+  if (!sent && (!job || job.state === 'refused')) return null;
+  return { ...last, factor: last.factor ?? last.entry?.portion ?? null, waits: !sent && job.problem !== null };
 }
 export const forgetWritten = () => { last = null; };
 
 /** `source` and `totals` are as in `repertoire`. Resolves to false when the phone could not store it. */
 export async function writeAgain({ source, title, totals, moment }) {
   const { key, safe } = await queued.send({ kind: 'again', source, title, totals, factor: null, moment });
-  last = { key, title, date: moment.date, factor: null, entry: null };
+  last = { key, title, date: moment.date, isMeal: true, factor: null, entry: null };
+  return safe;
+}
+
+/** A trouble without a meal; `about` is {strength, note}. Resolves as `writeAgain`. */
+export async function writeTrouble(about, moment) {
+  const { key, safe } = await queued.send({ kind: 'trouble', title: TROUBLE, about, moment });
+  last = { key, title: TROUBLE, date: moment.date, isMeal: false, factor: null, entry: null };
   return safe;
 }
 
 queued.queue.addEventListener('sent', ({ detail: { job, result } }) => {
-  if (job.key === last?.key) last = { ...last, entry: result };
+  if (job.key === last?.key) last = { ...last, [job.kind === 'trouble' ? 'trouble' : 'entry']: result };
 });
 
 export async function takeBack() {
-  const { key, title, date, entry } = last;
+  const { key, title, date, entry, trouble } = last;
   last = null;
   if (entry) await queued.takeBack({ id: entry.id }, { kind: 'again', title, moment: { date, time: entry.time } });
+  else if (trouble) await removeTrouble(trouble);
   else await queued.discard(key);
 }
 

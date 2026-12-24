@@ -1,0 +1,151 @@
+// "Pro lékaře": the diary of a period on white paper, to print or to save as a
+// PDF from the phone. The paper says only what was written down.
+
+import { ApiError, LoginNeeded, OtherUser, report } from '../api.js';
+import { fill, h } from '../dom.js';
+import { field } from '../form.js';
+import { addDays, clock, fullDay, grams, kcal, kilograms, number, plural, shortDay } from '../format.js';
+import { status } from '../parts.js';
+import { strengthName } from '../troubles.js';
+import { FLAGS } from '../verdict.js';
+import { patternWords } from './patterns.js';
+
+const MOST_DAYS = 92;
+const PERIODS = [[30, 'Měsíc'], [90, 'Tři měsíce']];
+
+const tight = (text) => text.replaceAll(' ', '\u00a0');
+const between = (from, to) => `${tight(fullDay(from))} až ${tight(fullDay(to))}`;
+const daysOf = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
+const signed = (kg) => `${kg > 0 ? '+' : kg < 0 ? '−' : ''}${kilograms(Math.abs(kg))}`;
+const flagWords = (flags) => flags.map((flag) => FLAGS[flag]).filter(Boolean);
+
+/** What the whole paper stands on. */
+const diaryPart = ({ diary: { days, written, complete, missing } }) => h('section', {}, h('h3', {}, 'Zápisy'),
+  h('p', {}, `Zapsáno ${written} z\u00a0${plural(days, 'dne', 'dnů', 'dnů')}, z\u00a0toho celých ${complete}.`),
+  missing > 0 && h('p', {}, `Bez hodnot: ${plural(missing, 'jídlo', 'jídla', 'jídel')}. V\u00a0součtech chybí.`),
+  h('p', { class: 'fine' }, 'Hodnoty jsou odhad z\u00a0fotek a\u00a0popisů, ne měření. Do průměrů se počítají jen celé dny.'));
+
+/** The upper estimate where a limit is watched, as everywhere in the app. */
+const fatOf = (one, limited) => (limited ? one.fat_high : one.fat);
+
+function fatPart({ limits, fat: { limit, over, average, days }, diary: { complete } }) {
+  const limited = limits !== null;
+  return h('section', {}, h('h3', {}, 'Tuk'),
+    limited && h('p', {}, `Limit ${number(limits.day)}\u00a0g na den a\u00a0${number(limits.meal)}\u00a0g na jídlo. Uvedený je horní odhad.`),
+    !limited && limit !== null && h('p', {}, `Cíl ${number(limit)}\u00a0g na den. Uvedený je pravděpodobný odhad.`),
+    average !== null && h('p', {}, `Průměr celého dne ${grams(average)}.${over === null ? '' : ` Nad ${limited ? 'limitem' : 'cílem'} ${over} z\u00a0${plural(complete, 'celého dne', 'celých dnů', 'celých dnů')}.`}`),
+    days.length > 0 && [
+      h('ul', { class: 'paper-days' }, days.map((one) => h('li', {},
+        h('span', {}, tight(shortDay(one.date))),
+        h('span', {}, `${grams(fatOf(one, limited), limit)}${one.complete ? '' : '\u00a0*'}`),
+        h('span', {}, kcal(one.kcal))))),
+      days.some(({ complete: whole }) => !whole) && h('p', { class: 'fine' }, '* Neúplný den, skutečné hodnoty jsou nejspíš vyšší.'),
+    ]);
+}
+
+const weightPart = ({ weight: { points, change } }) => points.length > 0 && h('section', {}, h('h3', {}, 'Váha'),
+  change !== null && h('p', {}, `Vyhlazená váha od ${kilograms(points[0].trend)} do ${kilograms(points.at(-1).trend)}, změna ${signed(change)}.`),
+  h('ul', { class: 'paper-days weights' }, points.map(({ date, kg }) => h('li', {}, h('span', {}, tight(shortDay(date))), h('span', {}, kilograms(kg))))));
+
+const mealWords = ({ title, fat, fat_high: high, flags }, limited) => [title, `${grams(limited ? high : fat)} tuku`, ...flagWords(flags)].join(', ');
+
+const afterWords = (hours) => (hours === 0 ? 'hned po jídle' : `${number(hours)}\u00a0h po jídle`);
+
+function troublesPart({ troubles, patterns, limits }) {
+  const limited = limits !== null;
+  return h('section', {}, h('h3', {}, 'Potíže'),
+    troubles.length === 0 ? h('p', {}, 'V\u00a0tomhle období žádné zapsané nejsou.') : [
+      h('ul', { class: 'paper-list' }, troubles.map(({ entry_id: marked, date, time, strength, hours, note, meals }) => h('li', {},
+        h('p', {}, h('strong', {}, `${tight(shortDay(date))} ${clock(time)}`),
+          [strengthName(strength) && `síla: ${strengthName(strength)}`, hours !== null && afterWords(hours), note].filter(Boolean).map((text) => `, ${text}`).join('')),
+        meals.length > 0
+          ? h('p', { class: 'fine' }, `${marked === null ? 'Šest hodin předtím' : 'Po jídle'}: ${meals.map((meal) => `${marked === null ? `${clock(meal.time)} ` : ''}${mealWords(meal, limited)}`).join('; ')}`)
+          : h('p', { class: 'fine' }, 'Šest hodin předtím není nic zapsané.')))),
+      patterns.troubles > troubles.length && h('p', { class: 'fine' }, `Vypsaných je prvních ${troubles.length} z\u00a0${patterns.troubles}.`),
+    ]);
+}
+
+const fattiestPart = ({ fattiest, limits }) => fattiest.length > 0 && h('section', {}, h('h3', {}, 'Jídla s nejvíc tuku'),
+  h('ul', { class: 'paper-list' }, fattiest.map(({ trouble, date, ...meal }) => h('li', {},
+    h('p', {}, h('strong', {}, `${tight(shortDay(date))} `), mealWords(meal, limits !== null), trouble && ', potom potíže')))));
+
+const paper = (data) => h('article', { class: 'paper' },
+  h('h2', {}, 'Jídelníček a potíže'),
+  h('p', {}, between(data.from, data.to)),
+  data.diary.written === 0 && data.troubles.length === 0 && data.weight.points.length === 0
+    ? h('p', {}, 'V\u00a0tomhle období není nic zapsané.')
+    : [
+      diaryPart(data), fatPart(data), weightPart(data), troublesPart(data),
+      data.troubles.length > 0 && h('section', {}, h('h3', {}, 'Co se opakuje před potížemi'), patternWords(data.patterns, { numbers: true })),
+      fattiestPart(data),
+    ]);
+
+/** The name of the page becomes the name of the PDF. */
+function nameFor(signal) {
+  const usual = document.title;
+  signal.addEventListener('abort', () => { document.title = usual; });
+  return (name) => { document.title = name ?? usual; };
+}
+
+export function doctorReport({ session, signal }) {
+  const { today } = session();
+  const day = (id, value) => h('input', { type: 'date', id, value, min: '2000-01-01', max: today });
+  const from = day('report-from', addDays(today, 1 - PERIODS[0][0]));
+  const to = day('report-to', today);
+  const periods = h('div', { class: 'choices', role: 'group', 'aria-label': 'Období' });
+  const said = h('div', { role: 'status' });
+  const sheetOfPaper = h('div', {});
+  const print = h('button', { type: 'button', class: 'primary', hidden: true, onclick: () => window.print() }, 'Vytisknout nebo uložit PDF');
+  const rename = nameFor(signal);
+  let asked = 0;
+
+  const drawPeriods = () => fill(periods, PERIODS.map(([days, label]) => h('button', {
+    type: 'button', class: 'chip', 'data-focus': `report-${days}`,
+    'aria-pressed': String(to.value === today && from.value === addDays(today, 1 - days)),
+    onclick: () => {
+      from.value = addDays(today, 1 - days);
+      to.value = today;
+      return load();
+    },
+  }, label)));
+
+  const load = async () => {
+    const turn = ++asked;
+    drawPeriods();
+    // A paper of another period must not be printed by mistake.
+    fill(sheetOfPaper);
+    print.hidden = true;
+    rename(null);
+    const [first, last] = [from.value, to.value];
+    if (!first || !last || first > last) return fill(said, h('p', { class: 'error' }, 'Zvol první a poslední den, první musí být dřív.'));
+    if (daysOf(first, last) > MOST_DAYS) return fill(said, h('p', { class: 'error' }, `Najednou jde nejvýš ${MOST_DAYS} dní, tedy tři měsíce.`));
+    fill(said, h('p', { class: 'hint' }, 'Načítá se…'));
+    try {
+      const data = await report(first, last);
+      if (turn !== asked || signal.aborted) return;
+      fill(said);
+      fill(sheetOfPaper, paper(data));
+      print.hidden = false;
+      rename(`Jídelníček ${fullDay(first)} až ${fullDay(last)}`.replaceAll('\u00a0', ' '));
+    } catch (problem) {
+      if (!(problem instanceof ApiError) || problem instanceof LoginNeeded || problem instanceof OtherUser) throw problem;
+      if (turn !== asked || signal.aborted) return;
+      fill(said, status('missing', problem.unreachable ? 'Bez signálu zpráva nejde připravit.' : problem.message),
+        h('div', { class: 'actions' }, h('button', { type: 'button', onclick: load }, 'Zkusit znovu')));
+    }
+  };
+
+  from.addEventListener('change', load);
+  to.addEventListener('change', load);
+  load();
+  return h('section', { class: 'plain-page report' },
+    h('div', { class: 'plain-page-part not-printed' },
+      h('h1', {}, 'Zpráva pro lékaře'),
+      h('p', {}, 'Vyber období a zprávu si vytiskni, nebo ulož jako PDF. Nikam se sama neposílá.'),
+      periods,
+      h('div', { class: 'pair' }, field('Od', from), field('Do', to)),
+      said, print,
+      h('p', { class: 'hint' }, 'V iPhonu se PDF uloží přes tlačítko sdílení v okně tisku. Když se okno neotevře, otevři tuhle stránku v Safari a dej Sdílet, Tisk.')),
+    sheetOfPaper,
+    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/prehled' }, 'Zpět na přehled')));
+}

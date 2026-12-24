@@ -7,9 +7,10 @@ import { field, form } from './form.js';
 /**
  * `send` gets {precise, note}, without the note when it did not change.
  * Returns {element, update}: `update` takes the present analysis, or null
- * when it cannot be repeated now.
+ * when it cannot be repeated now. `title` and `hint` are for one that has an
+ * answer already.
  */
-export function repeating(send) {
+export function repeating(send, { title = 'Nesedí to?', hint = 'Důkladnější rozbor nahradí současné hodnoty.' } = {}) {
   const element = h('div', {});
   let drawn = null;
 
@@ -30,9 +31,9 @@ export function repeating(send) {
       return send({ precise: !failed || analysis.precise, ...(text !== (analysis.note ?? '') && { note: text }) });
     };
     fill(element, h('section', {},
-      h('h2', {}, failed ? 'Zkusit to znovu' : 'Nesedí to?'),
+      h('h2', {}, failed ? 'Zkusit to znovu' : title),
       form({ button: failed ? 'Zkusit znovu' : 'Zkusit přesněji', onsubmit: submit, quiet: !failed },
-        field('Poznámka pro rozbor', note, failed ? null : 'Důkladnější rozbor nahradí současné hodnoty.'))));
+        field('Poznámka pro rozbor', note, failed ? null : hint))));
   };
   return { element, update };
 }

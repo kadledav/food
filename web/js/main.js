@@ -22,7 +22,9 @@ import { goal } from './views/goal.js';
 import { history as pastQuestions } from './views/history.js';
 import { overview } from './views/overview.js';
 import { question } from './views/question.js';
+import { doctorReport } from './views/report.js';
 import { settings } from './views/settings.js';
+import { suggesting } from './views/suggesting.js';
 import { watchVersions } from './version.js';
 import { watchBar } from './viewport.js';
 import { forgetWritten } from './written.js';
@@ -33,12 +35,14 @@ const ROUTES = [
   [/^zaznam\/(\d{4}-\d\d-\d\d)\/(\d+)\/upravit$/, ([date, id], context) => editEntry({ date, id: Number(id), ...context })],
   [/^novy\/(\d{4}-\d\d-\d\d)$/, ([date], context) => newEntry({ date, ...context })],
   [/^znovu(?:\/(\d{4}-\d\d-\d\d))?$/, ([date], context) => again({ date: date ?? session.today, ...context })],
+  [/^co-si-dat$/, (_, context) => suggesting(context)],
   [/^moje\/(\d+)$/, ([id], context) => editMeal({ id: Number(id), ...context })],
   [/^potraviny$/, () => foods()],
   [/^potraviny\/(nova|\d+)$/, ([id], context) => food({ id: id === 'nova' ? null : Number(id), ...context })],
   [/^dotaz\/([\w-]+)$/, ([name], context) => question({ name, ...context })],
   [/^dotazy$/, (_, context) => pastQuestions(context)],
   [/^prehled$/, (_, context) => overview(context)],
+  [/^pro-lekare$/, (_, context) => doctorReport(context)],
   [/^cil$/, (_, context) => goal(context)],
   [/^ucty$/, (_, context) => accounts(context)],
   [/^nastaveni$/, (_, context) => settings({ user: session.user, leave, ...context })],

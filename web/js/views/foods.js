@@ -1,15 +1,37 @@
 // Own foods with their values in 100 g.
 
 import * as api from '../api.js';
-import { confirmed, h, notice } from '../dom.js';
+import { confirmed, fill, h, notice } from '../dom.js';
 import { flagsField } from '../flags.js';
 import { field, form } from '../form.js';
 import { grams, kcal } from '../format.js';
 import { valueFields } from '../items.js';
 import { meetPerson, onDiet } from '../person.js';
 
+/** Values that the person corrected once, offered at the same thing next time; empty when there are none. */
+function rememberedValues(all) {
+  const section = h('section', {});
+  const forget = async (id) => {
+    await api.removeCorrection(id);
+    all = all.filter((one) => one.id !== id);
+    draw();
+    notice('Už se nenabídne.');
+  };
+  const draw = () => {
+    section.hidden = all.length === 0;
+    fill(section,
+      h('h2', {}, 'Zapamatované opravy'),
+      h('p', { class: 'hint' }, 'Hodnoty na 100 g, jak byly naposledy opravené. U stejné věci se příště nabídnou.'),
+      h('ul', { class: 'again-list' }, all.map(({ id, name, per_100: values }) => h('li', {},
+        h('div', { class: 'again' }, h('strong', {}, name), h('small', {}, `${grams(values.fat_high)} tuku, ${kcal(values.kcal)}`)),
+        h('button', { type: 'button', class: 'link', 'aria-label': `Zapomenout: ${name}`, onclick: () => forget(id) }, 'Zapomenout')))));
+  };
+  draw();
+  return section;
+}
+
 export async function foods() {
-  const all = await api.foods();
+  const [all, corrections] = await Promise.all([api.foods(), api.corrections()]);
   return h('section', { class: 'plain-page' },
     h('h1', {}, 'Vlastní potraviny'),
     h('p', { class: 'hint' }, 'Hodnoty na 100 g. Nabídnou se, když jídlo skládáš ručně.'),
@@ -18,6 +40,7 @@ export async function foods() {
         h('a', { class: 'again', href: `#/potraviny/${id}` }, h('strong', {}, name), h('small', {}, `${grams(values.fat_high)} tuku, ${kcal(values.kcal)}`)))))
       : h('p', { class: 'empty' }, 'Zatím žádná. Když vyfotíš obal s tabulkou hodnot, aplikace výrobek nabídne k uložení.'),
     h('a', { class: 'button', href: '#/potraviny/nova' }, 'Přidat potravinu'),
+    rememberedValues(corrections),
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/znovu' }, 'Zpět')));
 }
 

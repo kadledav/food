@@ -66,5 +66,7 @@ export function exportForm() {
     h('p', {}, 'Co je zapsané v jídelníčku, jako soubor. Tabulku otevře Excel i Numbers, JSON je pro jiné aplikace.'),
     h('div', { class: 'pair' }, field('Od', from), field('Do', to)),
     said, ready,
-    h('div', { class: 'actions' }, way('csv', 'Tabulka (CSV)'), way('json', 'JSON')));
+    h('div', { class: 'actions' }, way('csv', 'Tabulka (CSV)'), way('json', 'JSON')),
+    h('p', { class: 'hint' }, 'V souborech nejsou fotky, dotazy, profil s cíli, vlastní potraviny a jídla ani zapamatované hodnoty. V tabulce chybí i váha a poznámky k jídlům. Není to záloha.'),
+    h('p', {}, h('a', { class: 'button', href: '#/pro-lekare' }, 'Zpráva pro lékaře')));
 }

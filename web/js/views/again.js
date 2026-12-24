@@ -10,9 +10,9 @@ import { refreshing } from '../refresh.js';
 import { changeWhen } from '../when.js';
 import { writeAgain } from '../written.js';
 
-/** Writes a meal of the list; on another day it asks when it was. */
-async function write({ source, title, totals }, date) {
-  let moment = date === now().date ? now() : null;
+/** Writes a meal of the list, as this `kind` of meal if it has one; on another day it asks when it was. */
+async function write({ source, title, totals, kind = null }, date) {
+  let moment = date === now().date ? { ...now(), ...(kind && { meal: kind }) } : null;
   if (!moment) await changeWhen({ date }, (chosen) => { moment = chosen; });
   if (!moment) return;
   const safe = await writeAgain({ source, title, totals, moment });
@@ -26,9 +26,9 @@ async function write({ source, title, totals }, date) {
 /** The fat first, as everywhere; energy for who watches it. */
 const about = ({ totals: { fat_high: fat, kcal: energy } }) => [fat !== undefined && `${grams(fat)} tuku`, kcal(energy)].filter(Boolean).join(', ');
 
-/** One tap writes the meal. `done` closes what the row stands in. */
-export const againRow = (meal, date, done = () => {}) => h('button', { type: 'button', class: 'again', onclick: () => { done(); return write(meal, date); } },
-  h('strong', {}, meal.title), h('small', {}, about(meal)));
+/** One tap writes the meal. `done` closes what the row stands in, `more` is said about the meal too. */
+export const againRow = (meal, date, done = () => {}, more = null) => h('button', { type: 'button', class: 'again', onclick: () => { done(); return write(meal, date); } },
+  h('strong', {}, meal.title), h('small', {}, about(meal)), more);
 
 export async function again({ date, signal }) {
   let offline = false;

@@ -1,0 +1,54 @@
+// "Co se opakuje před potížemi": a count of what was eaten before them. It is
+// no cause and no diagnosis, and it always says so.
+
+import { h } from '../dom.js';
+import { grams } from '../format.js';
+import { FLAGS } from '../verdict.js';
+
+const share = ({ times, before }) => `${before} z\u00a0${times}`;
+
+const plainName = ({ name }) => name.trim().toLowerCase();
+
+const lists = ({ meals, items, flags }) => [
+  ['Jídla', meals],
+  // A meal of one item would be there twice.
+  ['Suroviny', items.filter((item) => !meals.some((meal) => plainName(meal) === plainName(item)))],
+  ['Druh jídla', flags.map((one) => ({ ...one, name: FLAGS[one.flag] ?? one.flag }))],
+].filter(([, list]) => list.length > 0);
+
+const stands = (patterns) => patterns.fat?.stands_out || lists(patterns).length > 0;
+
+function fatWords({ limit, over, within, average_before: before, average_others: others }) {
+  return [
+    `Jídla nad ${grams(limit)} tuku byla před potížemi ${share(over)}, ostatní ${share(within)}.`,
+    before !== null && others !== null && `Před potížemi mělo jídlo v\u00a0průměru ${grams(before)} tuku, jinak ${grams(others)}.`,
+  ].filter(Boolean).join(' ');
+}
+
+/**
+ * What to say about the period. `numbers` adds the fat also when nothing about
+ * it stands out, only as numbers.
+ */
+export function patternWords(patterns, { numbers = false } = {}) {
+  const { troubles, minimum, window_hours: hours, fat } = patterns;
+  const plain = numbers && fat && !fat.stands_out && h('p', {}, fatWords(fat));
+  if (!stands(patterns)) {
+    return [
+      h('p', {}, 'Zatím nic nevyčnívá.'),
+      troubles > 0 && h('p', { class: 'hint' }, troubles < minimum
+        ? `Zapsané potíže: ${troubles}. Na porovnání jich musí být aspoň ${minimum}.`
+        : `Zapsané potíže: ${troubles}. Porovnává se, co se jedlo před nimi a\u00a0co jindy.`),
+      plain,
+    ];
+  }
+  return [
+    h('p', {}, 'Může to být náhoda. Je to jen počet, ne příčina: započítá se i\u00a0to, co se jedlo ve stejnou dobu.'),
+    fat?.stands_out && h('div', {}, h('h3', {}, 'Tučná jídla'), h('p', {}, fatWords(fat))),
+    lists(patterns).map(([title, list]) => h('div', {}, h('h3', {}, title),
+      h('ul', { class: 'patterns' }, list.map(({ name, others, ...one }) => h('li', {},
+        h('strong', {}, name),
+        h('span', {}, `před potížemi ${share(one)}, jiná jídla ve stejnou část dne ${share(others)}`)))))),
+    plain,
+    h('p', { class: 'hint' }, `Počítá se jídlo označené Nesedlo mi to, nebo nejvýš ${hours}\u00a0h před potížemi bez jídla.`),
+  ];
+}

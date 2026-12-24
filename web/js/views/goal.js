@@ -95,8 +95,17 @@ export async function goal({ guard }) {
     sex.element, field('Pohyb', activity));
 
   const result = h('section', {});
+  /** Back to the energy that the form gives, after a proposal of the overview was accepted. */
+  const asComputed = async () => {
+    stored = await savePerson({ ...stored.profile, adjustment_kcal: 0 });
+    drawResult();
+    notice('Cíl se zase počítá jen z údajů nahoře.');
+  };
+  const adjusted = ({ target, profile: { adjustment_kcal: more, manual: { kcal: own } } }) => target && more !== 0 && own === null && h('div', { class: 'part' },
+    h('p', { class: 'hint' }, `Energie je upravená o\u00a0${kcal(Math.abs(more))} ${more > 0 ? 'nahoru' : 'dolů'} podle zápisů a\u00a0váhy.`),
+    h('button', { type: 'button', onclick: asComputed }, 'Zrušit úpravu'));
   const drawResult = () => {
-    fill(result, targets(stored));
+    fill(result, targets(stored), adjusted(stored));
     result.hidden = result.childElementCount === 0;
     // An empty field is the computed value, so it shows which one it is.
     for (const [name] of VALUES) manual[name].placeholder = stored.target ? typed(stored.target[name]) : '';

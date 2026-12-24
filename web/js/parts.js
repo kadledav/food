@@ -98,14 +98,18 @@ export async function askPortion(question, { about = [], fits = null } = {}) {
   return chosen;
 }
 
-/** What a meal consists of and its values; `change` leads to where they are changed. */
-export function contents({ items, totals }, limits, hint, change = null) {
+/**
+ * What a meal consists of and its values; `change` leads to where they are
+ * changed, `under(position)` may add something to an item.
+ */
+export function contents({ items, totals }, limits, hint, change = null, under = () => null) {
   const value = (label, text) => h('div', {}, h('dt', {}, label), h('dd', {}, text));
   return h('section', {},
     h('div', { class: 'heading' }, h('h2', {}, 'Z čeho se to skládá'), change && h('a', { class: 'button link', href: change }, 'Upravit')),
-    h('ul', { class: 'items' }, items.map((item) => h('li', {},
+    h('ul', { class: 'items' }, items.map((item, position) => h('li', {},
       h('span', {}, h('strong', {}, item.name), h('small', {}, `${grams(item.grams)}, ${kcal(item.kcal)}`)),
-      h('span', { class: 'items-fat' }, fatRange(item, limits), h('small', {}, 'tuku'))))),
+      h('span', { class: 'items-fat' }, fatRange(item, limits), h('small', {}, 'tuku')),
+      under(position)))),
     h('dl', { class: 'values' },
       value('Energie', kcal(totals.kcal)),
       value('Tuky', fatRange(totals, limits)),

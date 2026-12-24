@@ -62,9 +62,10 @@ export function plural(count, one, few, many) {
 }
 
 /** "2 jídla a 1 dotaz", empty when there is nothing. */
-export const unsentWords = ({ meals, questions }) => [
+export const unsentWords = ({ meals, questions, others }) => [
   meals > 0 && plural(meals, 'jídlo', 'jídla', 'jídel'),
   questions > 0 && plural(questions, 'dotaz', 'dotazy', 'dotazů'),
+  others > 0 && (meals + questions > 0 ? plural(others, 'jiný zápis', 'jiné zápisy', 'jiných zápisů') : plural(others, 'zápis', 'zápisy', 'zápisů')),
 ].filter(Boolean).join(' a ');
 
 /** What a person typed: "27,5" as well as "27.5". NaN when it is no number. */
@@ -82,6 +83,8 @@ const part = (options) => {
 export const shortWeekday = part({ weekday: 'short' });
 /** "23. 12.", with the year when it is another one. */
 export const shortDay = (iso) => part({ day: 'numeric', month: 'numeric', ...(iso.slice(0, 4) !== now().date.slice(0, 4) && { year: 'numeric' }) })(iso);
+/** "23. 12. 2026", for what leaves the app. */
+export const fullDay = part({ day: 'numeric', month: 'numeric', year: 'numeric' });
 /** Monday is 1, Sunday 7. */
 export const weekdayNumber = (iso) => parse(iso).getUTCDay() || 7;
 export const dayOfMonth = (iso) => String(parse(iso).getUTCDate());

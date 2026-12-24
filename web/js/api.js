@@ -110,6 +110,17 @@ export const weights = (from, to) => call('GET', `/weights/trend?from=${from}&to
 export const saveWeight = (date, kg, sure) => call('PUT', `/weights/${date}`, { kg, sure });
 export const removeWeight = (date) => call('DELETE', `/weights/${date}`);
 
+/** The last finished week, from Monday to Sunday. */
+export const summary = () => call('GET', '/summary');
+/** What was eaten before troubles more often than at other times. */
+export const patterns = (from, to) => call('GET', `/troubles/patterns?from=${from}&to=${to}`);
+/** All of a printed page, at most 92 days. */
+export const report = (from, to) => call('GET', `/report?from=${from}&to=${to}`);
+/** A target that would fit what really happens with the weight, or why there is none. */
+export const energy = () => call('GET', '/energy');
+export const acceptEnergy = (revision, kcal) => call('POST', '/energy/accept', { revision, kcal });
+export const refuseEnergy = () => call('POST', '/energy/refuse', {});
+
 /** `meta` with its `key` makes a repetition safe; both pictures or none. */
 function upload(path, meta, small, large, cancel) {
   const head = new TextEncoder().encode(JSON.stringify(meta));
@@ -117,20 +128,35 @@ function upload(path, meta, small, large, cancel) {
   return call('POST', `${path}?meta=${head.length}&thumb=${small?.size ?? 0}`, body, { patience: small ? UPLOAD_PATIENCE_MS : PATIENCE_MS, cancel });
 }
 export const sendMeal = (meta, { small, large, cancel }) => upload('/entries/analyse', meta, small, large, cancel);
-export const entry = (id) => call('GET', `/entries/${id}`);
+export const entry = (id, cancel) => call('GET', `/entries/${id}`, undefined, { cancel });
 /** `content` has a `key`, which makes a repetition safe. */
 export const addEntry = (content, cancel) => call('POST', '/entries', content, { cancel });
 export const changeEntry = (id, content) => call('PUT', `/entries/${id}`, content);
 export const removeEntry = (id, cancel) => call('DELETE', `/entries/${id}`, undefined, { cancel });
 /** Takes back whatever the request with this key made, or would still make. */
 export const removeMade = (key, cancel) => call('DELETE', `/keys/${key}`, undefined, { cancel });
-export const analyseAgain = (id, request) => call('POST', `/entries/${id}/analyse`, request);
+export const analyseAgain = (id, request, cancel) => call('POST', `/entries/${id}/analyse`, request, { cancel });
+/** Everything as it was before the last correction by a sentence. */
+export const undoCorrection = (id, revision) => call('POST', `/entries/${id}/undo-correction`, { revision });
+/** `request` is {revision, position, apply}: a remembered value is used, or refused. */
+export const settleProposal = (id, request) => call('POST', `/entries/${id}/proposal`, request);
 /** The same food at another time; a `key` makes a repetition safe. */
 export const copyEntry = (id, request, cancel) => call('POST', `/entries/${id}/copy`, request, { cancel });
 export const copyToDays = (id, request) => call('POST', `/entries/${id}/copies`, request);
 /** What was read from a package: `save` keeps it as an own food. */
 export const settleLabel = (id, request) => call('POST', `/entries/${id}/label`, request);
 export const skipQuestion = (id, revision) => call('POST', `/entries/${id}/skip-question`, { revision });
+
+/** Values that the person corrected once; they are offered at later meals. */
+export const corrections = () => call('GET', '/corrections');
+export const removeCorrection = (id) => call('DELETE', `/corrections/${id}`);
+
+/** Marks a meal that did not agree; one that is marked already stays as it is. A `key` makes a repetition safe. */
+export const markEntry = (id, about, cancel) => call('POST', `/entries/${id}/trouble`, about, { cancel });
+/** A trouble without a meal; a `key` makes a repetition safe. */
+export const addTrouble = (content, cancel) => call('POST', '/troubles', content, { cancel });
+export const changeTrouble = (id, content, cancel) => call('PUT', `/troubles/${id}`, content, { cancel });
+export const removeTrouble = (id, cancel) => call('DELETE', `/troubles/${id}`, undefined, { cancel });
 
 /** "May I eat this?" */
 export const sendQuestion = (meta, { small, large, cancel }) => upload('/queries', meta, small, large, cancel);
@@ -144,6 +170,8 @@ export const eatDish = (id, position, request, cancel) => call('POST', `/queries
 
 /** What is eaten again and again. */
 export const recent = () => call('GET', '/recent');
+/** What fits into the rest of today, for this kind of meal or for that of the present time. */
+export const suggestions = (meal) => call('GET', `/suggestions${meal ? `?meal=${meal}` : ''}`);
 export const meals = () => call('GET', '/meals');
 /** `content` is {key, entry_id, title}. */
 export const saveMeal = (content) => call('POST', '/meals', content);
