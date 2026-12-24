@@ -4,7 +4,8 @@ JSON over HTTP, same origin only. Every path starts with `/api`. Texts for the
 user (messages, reasons) are Czech, everything else is English.
 
 - **Login** is an `HttpOnly` cookie, nothing to handle in scripts. `401` means
-  logged out: go to the login page.
+  logged out: go to the login page. With `FOOD_PUBLIC_HOST` it is `__Host-food_session`, which no
+  other host can set; without it, over plain HTTP, `food_session`.
 - **`Food-User: ID`**, an optional header: the user the page belongs to. When somebody else is
   logged in meanwhile, the answer is `401` with `"code": "other_user"` next to `message`, before
   the body is read, and nothing is done. A `401` without `code` is an expired login. Only

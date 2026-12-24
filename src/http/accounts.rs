@@ -12,7 +12,11 @@ use crate::auth::{Login, SESSION_SECONDS};
 use crate::error::AppError;
 use crate::store::{Account, Role};
 
-const SESSION: &str = "food_session";
+/// The session over plain HTTP (development), and in older versions always.
+const PLAIN_SESSION: &str = "food_session";
+/// Over HTTPS. Browsers take a cookie of this name only from this very host,
+/// so none from a neighbouring subdomain can stand in for it.
+const HOST_SESSION: &str = "__Host-food_session";
 /// Proves at the next login that the device is known.
 const DEVICE: &str = "food_device";
 const DEVICE_PATH: &str = "/api/login";
@@ -26,8 +30,21 @@ fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
         .find_map(|cookie| cookie.trim().strip_prefix(name)?.strip_prefix('='))
 }
 
-pub fn session_token(headers: &HeaderMap) -> Option<&str> {
-    cookie(headers, SESSION)
+/// Without a public host the app runs on plain HTTP (development).
+fn is_secure(app: &App) -> bool {
+    app.public_host.is_some()
+}
+
+fn session_name(app: &App) -> &'static str {
+    if is_secure(app) {
+        HOST_SESSION
+    } else {
+        PLAIN_SESSION
+    }
+}
+
+pub fn session_token<'a>(app: &App, headers: &'a HeaderMap) -> Option<&'a str> {
+    cookie(headers, session_name(app))
 }
 
 fn set_cookie(
@@ -37,12 +54,7 @@ fn set_cookie(
     path: &str,
     max_age: i64,
 ) -> Result<(HeaderName, HeaderValue), AppError> {
-    // Without a public host the app runs on plain HTTP (development).
-    let secure = if app.public_host.is_some() {
-        "; Secure"
-    } else {
-        ""
-    };
+    let secure = if is_secure(app) { "; Secure" } else { "" };
     let value = format!(
         "{name}={token}; Path={path}; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
     );
@@ -50,12 +62,23 @@ fn set_cookie(
     Ok((header::SET_COOKIE, value))
 }
 
+fn set_session(
+    app: &App,
+    token: &str,
+    max_age: i64,
+) -> Result<(HeaderName, HeaderValue), AppError> {
+    set_cookie(app, session_name(app), token, "/", max_age)
+}
+
 fn logged_in(app: &App, login: &Login) -> Result<Response, AppError> {
     let cookies = AppendHeaders([
-        set_cookie(app, SESSION, &login.session, "/", SESSION_SECONDS)?,
+        set_session(app, &login.session, SESSION_SECONDS)?,
         set_cookie(app, DEVICE, &login.device, DEVICE_PATH, SESSION_SECONDS)?,
     ]);
-    Ok((cookies, StatusCode::NO_CONTENT).into_response())
+    // The one of older versions is of no use any more.
+    let old = is_secure(app).then(|| set_cookie(app, PLAIN_SESSION, "", "/", 0));
+    let old = old.transpose()?.map(|cookie| AppendHeaders([cookie]));
+    Ok((cookies, old, StatusCode::NO_CONTENT).into_response())
 }
 
 fn known_device(app: &App, device: &str) -> Result<Response, AppError> {
@@ -85,9 +108,9 @@ pub async fn session(State(app): Shared, headers: HeaderMap) -> Result<Response,
             "spent": spent,
         },
     }));
-    match session_token(&headers) {
+    match session_token(&app, &headers) {
         Some(token) if app.auth.prolong(&me, now())? => {
-            let cookie = set_cookie(&app, SESSION, token, "/", SESSION_SECONDS)?;
+            let cookie = set_session(&app, token, SESSION_SECONDS)?;
             Ok((AppendHeaders([cookie]), answer).into_response())
         }
         _ => Ok(answer.into_response()),
@@ -129,10 +152,10 @@ pub async fn log_in(
 }
 
 pub async fn log_out(State(app): Shared, headers: HeaderMap) -> Result<Response, AppError> {
-    if let Some(token) = session_token(&headers) {
+    if let Some(token) = session_token(&app, &headers) {
         app.auth.log_out(token)?;
     }
-    let cookie = set_cookie(&app, SESSION, "", "/", 0)?;
+    let cookie = set_session(&app, "", 0)?;
     // Photos are kept in the cache of the browser.
     let forget = (
         HeaderName::from_static("clear-site-data"),
