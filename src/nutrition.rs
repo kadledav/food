@@ -4,6 +4,8 @@ use std::collections::BTreeSet;
 use std::iter::Sum;
 use std::ops::Add;
 
+use serde::de::IntoDeserializer;
+use serde::de::value::Error as WordError;
 use serde::{Deserialize, Serialize};
 
 use crate::barcode::Barcode;
@@ -97,6 +99,16 @@ pub enum Flag {
 
 /// Where it is optional, `None` means that nobody knows which apply.
 pub type Flags = BTreeSet<Flag>;
+
+/// Reads names separated by commas; an empty text is no flags.
+pub fn flags_of_names(names: &str) -> Result<Flags, String> {
+    let names = names.split(',').filter(|_| !names.is_empty());
+    let flags = names.map(|name| {
+        let flag: Result<Flag, WordError> = Flag::deserialize(name.into_deserializer());
+        flag.map_err(|_| "Tohle označení jídla neznám.".to_owned())
+    });
+    flags.collect()
+}
 
 /// Flags of food made of `parts`. When nothing is known about a part, the
 /// whole has either the flags of the others or unknown ones, never none.

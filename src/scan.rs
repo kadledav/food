@@ -12,7 +12,7 @@ use crate::lookup::{Found, Miss};
 use crate::nutrition::{Flags, Item, MAX_GRAMS, Origin, Unit, tenths};
 use crate::overview::{Judge, PresentFat};
 use crate::product::{Doubt, Needed, Product};
-use crate::store::{Food, Store, When};
+use crate::store::{FlagsFrom, Food, Store, When};
 
 /// What people eat at once when the package has no more.
 const SMALL_GRAMS: f64 = 250.0;
@@ -63,6 +63,8 @@ struct ProductView {
     serving: Option<f64>,
     package: Option<f64>,
     flags: Option<Flags>,
+    /// `None` when they are unknown.
+    flags_from: Option<WhoseFlags>,
     doubts: Vec<DoubtView>,
     credit: Option<Credit>,
 }
@@ -157,8 +159,26 @@ fn message(miss: Miss) -> &'static str {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(untagged)]
+enum WhoseFlags {
+    Asked(Asked),
+    Known(FlagsFrom),
+}
+
+/// For this answer only.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Asked {
+    Asked,
+}
+
+/// Flags to judge by, and who said them.
+type KnownFlags = Option<(Flags, WhoseFlags)>;
+
 impl ProductView {
-    fn own(food: Food, sizes: Sizes) -> Self {
+    fn own(food: Food, sizes: Sizes, flags: KnownFlags) -> Self {
+        let (flags, flags_from) = flags.unzip();
         let values = food.per_100;
         Self {
             source: Origin::OwnFood,
@@ -180,14 +200,16 @@ impl ProductView {
             missing: Vec::new(),
             serving: sizes.serving,
             package: sizes.package,
-            flags: food.flags.clone(),
+            flags,
+            flags_from,
             doubts: Vec::new(),
             credit: None,
             food: Some(food),
         }
     }
 
-    fn open_food_facts(code: &Barcode, product: Product, fetched: Date) -> Self {
+    fn open_food_facts(code: &Barcode, product: Product, fetched: Date, flags: KnownFlags) -> Self {
+        let (flags, flags_from) = flags.unzip();
         let values = product.per_100;
         let doubts = product.doubts.iter().map(|doubt| DoubtView {
             code: *doubt,
@@ -212,7 +234,8 @@ impl ProductView {
             missing: product.missing(),
             serving: product.serving,
             package: product.package,
-            flags: None,
+            flags,
+            flags_from,
             doubts: doubts.collect(),
             credit: Some(Credit {
                 name: "Open Food Facts",
@@ -259,6 +282,8 @@ pub struct Question<'a> {
     pub when: When,
     /// Without it an amount is suggested.
     pub amount: Option<f64>,
+    /// Without them those are used that are known.
+    pub flags: Option<Flags>,
 }
 
 /// Shows what was found and judges the amount of it. `date_of` tells the day
@@ -274,6 +299,7 @@ pub fn scan(
         code,
         when,
         amount: asked,
+        flags: asked_flags,
     } = question;
     if asked.is_some_and(|amount| !(0.1..=MAX_GRAMS).contains(&amount)) {
         return Err(AppError::invalid(format!(
@@ -302,12 +328,25 @@ pub fn scan(
             return Ok(scan);
         }
     };
+    let flags = match asked_flags {
+        Some(flags) => Some((flags, WhoseFlags::Asked(Asked::Asked))),
+        None => {
+            let food = match &found {
+                Found::OwnFood(food) => Some(food),
+                Found::Product(_) => None,
+            };
+            let known = store.flags_by_code(user, &code, food)?;
+            known.map(|(flags, from)| (flags, WhoseFlags::Known(from)))
+        }
+    };
     let view = match &found {
-        Found::OwnFood(food) => ProductView::own(food.clone(), sizes(store, &code, food.unit)?),
+        Found::OwnFood(food) => {
+            ProductView::own(food.clone(), sizes(store, &code, food.unit)?, flags)
+        }
         Found::Product(known) => {
             scan.message = known.product.what_is_missing();
             let fetched = date_of(known.fetched)?;
-            ProductView::open_food_facts(&code, known.product.clone(), fetched)
+            ProductView::open_food_facts(&code, known.product.clone(), fetched, flags)
         }
     };
     let (value, from) = match asked {

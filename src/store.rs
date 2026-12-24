@@ -35,7 +35,7 @@ pub use entries::{
 };
 pub use foods::{Food, NewFood};
 pub use meals::OwnMeal;
-pub use products::StoredProduct;
+pub use products::{FlagsFrom, StoredProduct};
 pub use profiles::{KnownWeight, Weight};
 pub use queries::{Dish, Query};
 pub use troubles::{About, Trouble};

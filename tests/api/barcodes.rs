@@ -447,6 +447,127 @@ async fn wrong_values_are_marked_and_missing_ones_stay_missing() {
 }
 
 #[tokio::test]
+async fn flags_said_once_are_known_the_next_time() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let eva = world.user(&admin, "eva").await;
+    eva.start_diet().await;
+    world.products.set(YOGURT, yogurt());
+    let write = async |key: &str, time: &str, flags: Value, more: Option<Value>| {
+        let mut items = vec![json!({ "code": YOGURT, "grams": 100 })];
+        items.extend(more);
+        let entry =
+            json!({ "key": key, "date": DAY, "time": time, "flags": flags, "items": items });
+        admin.post("/api/entries", entry).await.ok()
+    };
+    let known = async |user: &User| {
+        let found = scan(user, YOGURT).await;
+        let product = &found["product"];
+        assert_eq!(product["flags"].is_null(), product["flags_from"].is_null());
+        json!([
+            product["flags"],
+            product["flags_from"],
+            found["verdict"]["causes"]
+        ])
+    };
+    let unknown = json!([null, null, ["unknown_flags"]]);
+    assert_eq!(known(&admin).await, unknown);
+
+    // Not said, and said about more than this.
+    let silent = write("flags-001", "08:00", Value::Null, None).await;
+    assert_eq!(silent["flags"], Value::Null);
+    let salad = item("salát", 100.0, 20.0, 0.2);
+    write("flags-002", "09:00", json!(["fried"]), Some(salad)).await;
+    assert_eq!(known(&admin).await, unknown);
+
+    // "None of these" is an answer.
+    write("flags-003", "10:00", json!([]), None).await;
+    assert_eq!(known(&admin).await, json!([[], "last", []]));
+    assert_eq!(scan(&admin, YOGURT).await["verdict"]["level"], "ok");
+    let path = format!("/api/barcodes/{YOGURT}?amount=50");
+    assert_eq!(admin.get(&path).await.ok()["product"]["flags_from"], "last");
+    let next = write("flags-004", "11:00", Value::Null, None).await;
+    assert_eq!(next["flags"], json!([]));
+    assert_eq!(known(&eva).await, unknown, "nobody else sees it");
+
+    // The latest answer holds, until it is taken back.
+    let spicy = write("flags-005", "12:00", json!(["spicy"]), None).await;
+    write("flags-006", "07:00", json!(["cream"]), None).await;
+    assert_eq!(known(&admin).await, json!([["spicy"], "last", ["flags"]]));
+    admin.delete(&format!("/api/entries/{}", spicy["id"])).await;
+    assert_eq!(known(&admin).await, json!([[], "last", []]));
+
+    // An own food without flags does not forget them, its own ones win.
+    let mut own = food("Jogurt", 3.0, &[YOGURT]);
+    own["flags"] = Value::Null;
+    let mut own = admin.post("/api/foods", own).await.ok();
+    assert_eq!(known(&admin).await, json!([[], "last", []]));
+    let path = format!("/api/foods/{}", own["id"]);
+    own["flags"] = json!(["cream"]);
+    admin.put(&path, own).await.ok();
+    assert_eq!(
+        known(&admin).await,
+        json!([["cream"], "own_food", ["flags"]])
+    );
+    let entry = write("flags-007", "13:00", Value::Null, None).await;
+    assert_eq!(entry["flags"], json!(["cream"]));
+}
+
+#[tokio::test]
+async fn flags_of_a_question_are_for_its_answer_only() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let ask = async |rest: &str| {
+        let path = format!("/api/barcodes/{YOGURT}?{rest}");
+        admin.get(&path).await
+    };
+    assert_eq!(ask("flags=").await.status, 404, "nobody is asked");
+    world.products.set(YOGURT, yogurt());
+    scan(&admin, YOGURT).await;
+    for (rest, flags, level, amount) in [
+        ("flags=", json!([]), "ok", 150.0),
+        ("flags=&amount=40", json!([]), "ok", 40.0),
+        (
+            "flags=spicy,fried",
+            json!(["fried", "spicy"]),
+            "careful",
+            150.0,
+        ),
+        ("flags=&amount=600", json!([]), "avoid", 600.0),
+    ] {
+        let found = ask(rest).await.ok();
+        let product = &found["product"];
+        assert_eq!(
+            (&product["flags"], &product["flags_from"]),
+            (&flags, &json!("asked"))
+        );
+        assert_eq!(found["verdict"]["level"], level, "{rest}");
+        assert_eq!(
+            (&found["amount"]["value"], &found["most"]),
+            (&json!(amount), &json!(501.0))
+        );
+    }
+    for wrong in ["flags=salty", "flags=fried,", "flags=,", "flags=Fried"] {
+        assert_eq!(ask(wrong).await.status, 422, "{wrong}");
+    }
+    assert_eq!(
+        scan(&admin, YOGURT).await["product"]["flags_from"],
+        Value::Null
+    );
+    assert_eq!(world.products.questions().len(), 1);
+
+    // They go before those of an own food too.
+    let mut own = food("Jogurt", 3.0, &[YOGURT]);
+    own["flags"] = json!(["cream"]);
+    admin.post("/api/foods", own).await.ok();
+    assert_eq!(ask("flags=").await.ok()["verdict"]["level"], "ok");
+    assert_eq!(
+        scan(&admin, YOGURT).await["product"]["flags"],
+        json!(["cream"])
+    );
+}
+
+#[tokio::test]
 async fn millilitres_stay_millilitres() {
     let (world, admin) = World::new().await;
     world.products.set(

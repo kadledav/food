@@ -263,8 +263,8 @@ those of that food (another amount is fine), so an item changed by hand is the u
 changed entry also keeps them, and `unit`, when the page leaves them out.
 
 `flags` of the entry are what the user says about all of it. When they are `null` or
-missing, they follow from the items: from own foods and from `flags` of whole items,
-as `/recent` gives them. If any of those is unknown and the others have none, they are
+missing, they follow from the items: from own foods, from `flags` of whole items,
+as `/recent` gives them, and for a [barcode](#barcodes) from what the user said the last time. If any of those is unknown and the others have none, they are
 unknown. So ask "nothing of this applies?" only when `flags` is `null`.
 
 `PUT` replaces everything, only a missing `portion` stays as it was and a missing `meal` follows
@@ -451,8 +451,12 @@ The phone reads the code, or the user types the digits, and only the digits are 
 "Můžu tohle?" and the first step of writing it down at once. It does not count in the daily limit of
 analyses. All parameters are optional:
 
-- `amount=150`: judges another amount. Everything in the answer is computed again, and nobody outside is
-  asked: `404` when the server does not know the code (any more).
+- `amount=150`: judges another amount.
+- `flags=fried,spicy`: judges it with these flags instead of those it knows; empty (`flags=`) is "none of
+  them". An unknown name is `422`. For this answer only: they are remembered by the entry that is then
+  written with these `flags`. Send `amount` with it, else the suggested one is judged.
+- With `amount` or `flags` everything in the answer is computed again, and nobody outside is asked: `404`
+  when the server does not know the code (any more).
 - `date`, `time`, `meal`: when it is to be eaten, as in an entry; without them now.
 
 ```json
@@ -461,7 +465,7 @@ analyses. All parameters are optional:
                "quantity": "150 g", "unit": "g",
                "per_100": { "kcal": 66, "protein": 4.1, "carbs": 5.2, "fat": 3, "fat_high": 3, "fiber": null,
                             "saturated_fat": 1.9, "sugars": 5.2, "salt": 0.1 },
-               "missing": [], "serving": null, "package": 150, "flags": null, "doubts": [],
+               "missing": [], "serving": null, "package": 150, "flags": null, "flags_from": null, "doubts": [],
                "credit": { "name": "Open Food Facts", "url": "https://world.openfoodfacts.org/product/8590000000015",
                            "licence": "ODbL 1.0", "licence_url": "https://opendatacommons.org/licenses/odbl/1-0/",
                            "fetched": "2026-12-24" } },
@@ -513,8 +517,14 @@ it is looking. Only the digits are sent there, only by the server, nothing about
   filled with what is known, saved by `POST /foods` with the code. An unknown `fiber` counts as 0, as
   everywhere. `saturated_fat`, `sugars` and `salt` are only to be shown, entries do not have them.
 - `serving` and `package`: in `unit`, `null` when unknown or in the other unit.
-- `flags` are never known from Open Food Facts: `null`. So the best verdict is `careful`. The user can say
-  them when writing it down, or once for ever in an own food.
+- `flags`, by which the `verdict` is, and `flags_from`, who said them:
+  - `own_food`: the user, in the own food; these win.
+  - `last`: the user, the last time: the flags of the latest entry with a known list and nothing but this
+    code in it. Show them as chosen ("jako minule") and let them be changed. An empty list is an answer too.
+  - `null`, and `flags` are `null` as well: nobody. Open Food Facts does not know them, so the best verdict
+    is `careful`. Ask "Je v tom něco z tohohle?" and send the answer as `flags` of the entry, `[]` for
+    "Nic z toho": the next scan has them.
+  - `asked`: the parameter. So after a tap on "Nic z toho" ask again with `flags=` to show the right verdict.
 - `doubts`: `[{code, message}]`, why the values may be wrong. Show the sentences and say "Zkontroluj to
   podle obalu", with the same form as above. Never for own foods.
 
@@ -536,12 +546,13 @@ code), `serving` (of the package), `package` (all of it, when it is at most 250 
   what was eaten before; `diet` and `energy` too, they are there with every state.
 - `most`: the largest whole amount that fits both what is left of the limit of the meal and what is left
   of the day ("vejde se nejvýš 180 g"). `0`: not even one gram. `null`: there is no such limit (diet off,
-  no fat, more than 5 kg) or the fat is not known. Of that amount `verdict.portion` is `null`.
+  no fat, more than 5 kg) or the fat is not known. It is only about fat, flags do not change it. Of that amount `verdict.portion` is `null`.
 
 **Writing it down** is a usual entry: `POST /entries` with `{key, date?, time?, meal?, flags?, items:
 [{code, grams}]}`. So everything that holds for entries holds: repeating with the same `key`, undo by key,
 copies, own meals, `/recent`. The code can also be one of more items or be added by `PUT`. The entry has
-its own copy of the values. Own foods win here too. Nobody outside is asked: `422` for a code that
+its own copy of the values. Own foods win here too. Without `flags` the entry gets those that the scan
+shows; send `flags` when the user changed them, that is what the next scan has. Nobody outside is asked: `422` for a code that
 the server does not know, so scan it first.
 
 **Correcting a product**: `POST /foods` with the right values and the code. From then on the scan finds

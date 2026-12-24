@@ -2,6 +2,7 @@
 //! Facts, which are kept apart and belong to nobody.
 
 use rusqlite::{OptionalExtension, params};
+use serde::Serialize;
 
 use super::columns::{ITEM_END, ITEM_START, Json, VALUES, Word, read_item};
 use super::{Food, Store};
@@ -23,6 +24,15 @@ pub struct StoredProduct {
     /// Both in seconds since 1970; `checked` also when nothing newer came.
     pub fetched: i64,
     pub checked: i64,
+}
+
+/// Who said which flags what a code stands for has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FlagsFrom {
+    OwnFood,
+    /// The last entry with nothing but this.
+    Last,
 }
 
 impl Store {
@@ -96,6 +106,32 @@ impl Store {
             .optional()?)
     }
 
+    /// The flags of what the code stands for: those of `food`, the own food
+    /// with this code, or else what the user said the last time. An empty list
+    /// is an answer too.
+    pub fn flags_by_code(
+        &self,
+        user: i64,
+        code: &Barcode,
+        food: Option<&Food>,
+    ) -> Result<Option<(Flags, FlagsFrom)>, AppError> {
+        if let Some(flags) = food.and_then(|food| food.flags.clone()) {
+            return Ok(Some((flags, FlagsFrom::OwnFood)));
+        }
+        // With more items nobody knows which of them the flags are about.
+        let last: Option<Json<Flags>> = self
+            .db
+            .prepare_cached(
+                "SELECT flags FROM item JOIN entry ON id = entry_id
+                 WHERE code = ?2 AND user_id = ?1 AND flags <> 'null'
+                    AND (SELECT count(*) FROM item WHERE entry_id = id) = 1
+                 ORDER BY date DESC, time DESC, id DESC LIMIT 1",
+            )?
+            .query_row(params![user, code.as_str()], |row| row.get(0))
+            .optional()?;
+        Ok(last.map(|Json(flags)| (flags, FlagsFrom::Last)))
+    }
+
     /// So much of what the code stands for. Asks nobody outside.
     pub(super) fn portion_by_code(
         &self,
@@ -103,14 +139,27 @@ impl Store {
         code: &Barcode,
         amount: f64,
     ) -> Result<(Item, Option<Flags>), AppError> {
-        if let Some(food) = self.food_by_code(user, code)? {
-            return Ok((food.portion_by(code, amount)?, food.flags));
+        let food = self.food_by_code(user, code)?;
+        let item = self.item_by_code(food.as_ref(), code, amount)?;
+        let flags = self.flags_by_code(user, code, food.as_ref())?;
+        Ok((item, flags.map(|(flags, _)| flags)))
+    }
+
+    /// `food` is the own food with this code.
+    fn item_by_code(
+        &self,
+        food: Option<&Food>,
+        code: &Barcode,
+        amount: f64,
+    ) -> Result<Item, AppError> {
+        if let Some(food) = food {
+            return food.portion_by(code, amount);
         }
         let known = self
             .product(code)?
             .ok_or_else(|| AppError::invalid("Tenhle čárový kód neznám. Nejdřív ho načti."))?;
         let item = known.product.item(code, amount);
-        Ok((item.map_err(AppError::Invalid)?, None))
+        item.map_err(AppError::Invalid)
     }
 
     /// The item with the source it claims only when its values are really
@@ -124,8 +173,9 @@ impl Store {
         let is_true = match (&item.source, &item.code) {
             (None, None) => return Ok(item),
             (Some(_), Some(code)) => {
-                let now = self.portion_by_code(user, code, item.grams);
-                now.is_ok_and(|(now, _)| is_same(&now)) || self.was_eaten(user, &item, is_same)?
+                let food = self.food_by_code(user, code)?;
+                let now = self.item_by_code(food.as_ref(), code, item.grams);
+                now.is_ok_and(|now| is_same(&now)) || self.was_eaten(user, &item, is_same)?
             }
             (Some(Origin::OwnFood), None) => self.was_eaten(user, &item, is_same)?,
             _ => false,
