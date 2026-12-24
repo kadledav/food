@@ -421,6 +421,16 @@ impl User {
         self.send(request).await
     }
 
+    /// A request as browsers send it when there is no body.
+    pub fn bare(&self, method: &str, path: &str) -> Request<Body> {
+        Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::COOKIE, &self.cookies)
+            .body(Body::empty())
+            .expect("a request")
+    }
+
     pub async fn get(&self, path: &str) -> Answer {
         self.call("GET", path, Value::Null).await
     }

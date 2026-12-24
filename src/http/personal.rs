@@ -12,7 +12,7 @@ use crate::allowance::Allowance;
 use crate::error::AppError;
 use crate::need::{self, Need};
 use crate::profile::{Profile, Weighed};
-use crate::store::{Correction, Food, NewFood, Weight};
+use crate::store::{Correction, Food, KnownWeight, NewFood, Weight};
 use crate::trend::{self, Trend};
 
 fn show_profile(app: &App, user: i64) -> Answer<Value> {
@@ -89,6 +89,8 @@ pub struct Kilograms {
     /// Also when it looks like a mistake.
     #[serde(default)]
     sure: bool,
+    #[serde(default)]
+    known: KnownWeight,
 }
 
 pub async fn set_weight(
@@ -100,8 +102,8 @@ pub async fn set_weight(
     let user = me.account.id;
     app.store.lock()?.atomically(|store| {
         let doubt = trend::doubt(store, user, date, weight.kg)?;
-        store.set_weight(user, date, weight.kg)?;
-        match doubt.filter(|_| !weight.sure) {
+        let written = store.set_weight(user, date, weight.kg, weight.known)?;
+        match doubt.filter(|_| written && !weight.sure) {
             // An error takes the weight back.
             Some(message) => Err(AppError::Doubt {
                 code: "unusual_weight",
@@ -113,12 +115,22 @@ pub async fn set_weight(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+pub struct Removal {
+    #[serde(default)]
+    known: KnownWeight,
+}
+
 pub async fn remove_weight(
     State(app): Shared,
     Extension(me): Me,
     Path(date): Path<Date>,
+    removal: Option<Body<Removal>>,
 ) -> Result<StatusCode, AppError> {
-    app.store.lock()?.remove_weight(me.account.id, date)?;
+    let known = removal.map_or(KnownWeight::Untold, |Body(removal)| removal.known);
+    app.store
+        .lock()?
+        .atomically(|store| store.remove_weight(me.account.id, date, known))?;
     Ok(StatusCode::NO_CONTENT)
 }
 

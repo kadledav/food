@@ -516,3 +516,103 @@ async fn an_unusual_weight_waits_for_a_confirmation() {
     let nonsense = json!({ "kg": 5, "sure": true });
     assert_eq!(weigh(&admin, today, nonsense).await.status, 422);
 }
+
+#[tokio::test]
+async fn a_late_request_does_not_change_a_newer_weight() {
+    let (world, admin) = World::new().await;
+    let day = today(&admin).await;
+    let path = format!("/api/weights/{day}");
+    let stored = async || {
+        let list = format!("/api/weights?from={day}&to={day}");
+        admin.get(&list).await.ok()[0]["kg"].clone()
+    };
+    let put =
+        async |known: Value, kg: f64| weigh(&admin, day, json!({ "kg": kg, "known": known })).await;
+    let delete = async |known: Value| admin.call("DELETE", &path, json!({ "known": known })).await;
+    let changed = |answer: &crate::world::Answer, stored: Value, message: &str| {
+        let expected = json!({ "message": message, "code": "weight_changed", "stored": stored });
+        assert_eq!((answer.status, answer.json()), (409, expected));
+    };
+
+    let gone = "Váha z toho dne je mezitím smazaná.";
+    changed(&put(json!(80), 80.5).await, Value::Null, gone);
+    assert_eq!(put(Value::Null, 80.04).await.status, 204);
+    // Repeated after a lost answer.
+    assert_eq!(put(Value::Null, 80.04).await.status, 204);
+    // Compared as it is stored.
+    assert_eq!(put(json!(80.01), 80.5).await.status, 204);
+    assert_eq!(put(json!(80.5), 81.0).await.status, 204);
+
+    // Those of before come late.
+    let other = "Pro ten den je mezitím uložená jiná váha, 81 kg.";
+    changed(&put(Value::Null, 80.04).await, json!(81.0), other);
+    changed(&put(json!(80), 80.5).await, json!(81.0), other);
+    changed(&delete(json!(80.5)).await, json!(81.0), other);
+    changed(&delete(Value::Null).await, json!(81.0), other);
+    assert_eq!(stored().await, 81.0);
+
+    // Another user has other weights.
+    let eva = world.user(&admin, "eva").await;
+    let hers = json!({ "kg": 60, "known": null });
+    assert_eq!(weigh(&eva, day, hers).await.status, 204);
+
+    // Nonsense in the request must not pass as saying nothing.
+    assert_eq!(delete(json!("81")).await.status, 422);
+    assert_eq!(delete(json!(81)).await.status, 204);
+    assert_eq!(delete(json!(81)).await.status, 204);
+    assert_eq!(stored().await, Value::Null);
+
+    // The pages of 0.3.0 do not say what they knew, nor send a body.
+    for kg in [80, 81] {
+        let answer = weigh(&admin, day, json!({ "kg": kg })).await;
+        assert_eq!(answer.status, 204);
+    }
+    assert_eq!(admin.delete(&path).await.status, 204);
+    weigh(&admin, day, json!({ "kg": 80 })).await;
+    let bare = admin.bare("DELETE", &path);
+    assert_eq!(admin.send(bare).await.status, 204);
+    assert_eq!(stored().await, Value::Null);
+}
+
+#[tokio::test]
+async fn a_changed_weight_is_told_before_an_unusual_one() {
+    let (_world, admin) = World::new().await;
+    let day = today(&admin).await;
+    for ago in 0..5 {
+        weigh(&admin, day - ago.days(), json!({ "kg": 80 })).await;
+    }
+    let put = async |known: i32, sure: bool| {
+        let body = json!({ "kg": 120, "known": known, "sure": sure });
+        weigh(&admin, day, body).await
+    };
+    for sure in [false, true] {
+        assert_eq!(put(79, sure).await.json()["code"], "weight_changed");
+    }
+    assert_eq!(put(80, false).await.json()["code"], "unusual_weight");
+    assert_eq!(put(80, true).await.status, 204);
+    // It is there, so there is nothing to ask.
+    assert_eq!(put(80, false).await.status, 204);
+}
+
+#[tokio::test]
+async fn of_two_weights_at_once_one_wins() {
+    let (_world, admin) = World::new().await;
+    let day = today(&admin).await;
+    let path = format!("/api/weights?from={day}&to={day}");
+    let mut known = Value::Null;
+    for round in 0..20 {
+        let body = |kg: f64| json!({ "kg": kg, "known": known });
+        let [one, two] = [800, 850].map(|tenths| f64::from(tenths + round) / 10.0);
+        let (first, second) =
+            tokio::join!(weigh(&admin, day, body(one)), weigh(&admin, day, body(two)));
+        let (kg, lost) = match (first.status, second.status) {
+            (204, 409) => (one, second),
+            (409, 204) => (two, first),
+            both => panic!("{both:?}"),
+        };
+        assert_eq!(lost.json()["stored"], kg);
+        let stored = admin.get(&path).await.ok()[0]["kg"].clone();
+        assert_eq!(stored, kg);
+        known = stored;
+    }
+}
