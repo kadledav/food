@@ -445,10 +445,10 @@ Bažant pečený | bažant | 169903 | 120 | |
 Křepelka pečená | křepelka | 169902 | 100 | m |
 
 ## Vepřové maso
-Vepřová pečeně | vepřové, vepřové maso, pečené vepřové, vepřo, vepřová pečeně s tukem | 167821 | 120 | m |
+Vepřová pečeně | maso, vepřové, vepřové maso, pečené vepřové, vepřo, vepřová pečeně s tukem | 167821 | 120 | m |
 Vepřová pečeně libová | libové vepřové, vepřové libové pečené, vepřová kotleta pečená | 168233 | 120 | |
 Vepřová kotleta syrová | vepřová kotleta, kotleta syrová, vepřová pečeně syrová | 168238 | 150 | |
-Vepřová kotleta opečená | vepřový plátek, kotleta, vepřový steak, přírodní řízek vepřový | 168292 | 120 |  |
+Vepřová kotleta opečená | vepřový plátek, kotleta, vepřový steak | 168292 | 120 |  |
 Vepřová panenka pečená | vepřová panenka, panenka, panenská svíčková | 168250 | 120 | |
 Vepřová panenka syrová | panenka syrová | 168249 | 150 | |
 Vepřová krkovice pečená | krkovice, vepřová krkovička, krkovička | 168259 | 120 | m |
@@ -459,9 +459,9 @@ Vepřová plec pečená libová | libová plec | 167846 | 120 | m |
 Vepřová plec syrová | plecko syrové | 167843 | 150 | m |
 Vepřová plec syrová libová | libová plec syrová | 167845 | 150 | |
 Vepřová kýta pečená | vepřová kýta, pečená kýta | 168223 | 120 | m |
-Vepřová kýta pečená libová | libová kýta | 168225 | 120 | |
+Vepřová kýta pečená libová | přírodní řízek, přírodní řízek vepřový, libová kýta | 168225 | 120 | |
 Vepřová kýta syrová libová | kýta syrová, vepřový řízek syrový | 168224 | 150 | |
-Vepřové koleno pečené s kůží | koleno, vepřové koleno, vepřová kolena | 168257 | 200 | m |
+Vepřové koleno pečené | koleno, vepřové koleno, vepřová kolena | 168257 | 200 | m |
 Vepřový bůček syrový | bůček, vepřový bůček | 167812 | 100 | m |
 Vepřová žebra pečená | žebra, vepřová žebírka, žebírka, grilovaná žebra | 169178 | 150 | m |
 Mleté vepřové maso syrové | mleté vepřové, vepřové mleté maso | 167902 | 120 | m |
@@ -471,7 +471,7 @@ Vepřová játra syrová | játra syrová | 167862 | 150 | |
 Vepřový jazyk vařený | vepřový jazyk | 168276 | 100 | m |
 
 ## Hovězí a telecí maso
-Hovězí maso dušené | hovězí, hovězí maso, dušené hovězí, hovězí na kostky | 170213 | 120 | m |
+Hovězí maso dušené | hovězí, hovězí maso, dušené hovězí, hovězí na kostky | 170609 | 120 | |
 Hovězí maso dušené libové | libové hovězí | 171203 | 120 |  |
 Hovězí maso na guláš syrové | hovězí syrové, hovězí kližka na guláš, hovězí plec syrová | 171206 | 150 | |
 Hovězí zadní dušené | hovězí zadní, hovězí plátek, dušený hovězí plátek | 170628 | 120 |  |
@@ -529,6 +529,7 @@ Klobása na gril (vinná, bratwurst) | vinná klobása, bílá klobása, grilova
 Měkký salám | salám, gothaj, gothajský salám, junior salám, točený salám | 172013 | 50 | m |
 Trvanlivý salám | suchý salám, uherák, tvrdý salám, salám herkules, poličan, vysočina | 174603 | 30 | m |
 Mortadella | mortadela | 174573 | 40 | m |
+Špek | vepřový špek, špek na kostičky | 168287 | 20 | m |
 Slanina syrová uzená | slanina, anglická slanina, bacon | 168277 | 30 | m |
 Slanina opečená | opečená slanina, smažená slanina, křupavá slanina | 168322 | 20 | m |
 Játrová paštika | paštika, paštiky, játrová pomazánka | 172930 | 30 | m |
@@ -652,7 +653,7 @@ Espresso | presso, ristretto | 171891 | 30 | |
 Čaj zelený | zelený čaj | 171917 | 250 | |
 Čaj bylinkový | bylinkový čaj, bylinný čaj, ovocný čaj, mátový čaj | 173232 | 250 | |
 Čaj heřmánkový | heřmánek, heřmánkový čaj | 174156 | 250 | |
-Kakao s mlékem | horké kakao, kakao nápoj | 171277 | 250 |  |
+Kakao s mlékem | kakao, horké kakao, kakao nápoj | 171277 | 250 |  |
 Pomerančový džus | džus, džus pomerančový, pomerančová šťáva | 169100 | 250 | |
 Pomerančová šťáva čerstvá | fresh, čerstvý pomerančový džus | 169098 | 200 | |
 Jablečný džus | jablečná šťáva, mošt, jablečný mošt, džus jablečný | 173933 | 250 | |

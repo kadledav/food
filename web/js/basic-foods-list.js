@@ -413,10 +413,10 @@ Husa pečená s kůží|husa, pečená husa, husí stehno|150|305|25.2|0|21.9||0
 Husa pečená bez kůže|husa bez kůže|120|238|29|0|12.7||0|m|
 Bažant pečený|bažant|120|239|32.4|0|12.1||0||
 Křepelka pečená|křepelka|100|227|25.1|0|14.1||0|m|
-Vepřová pečeně|vepřové, vepřové maso, pečené vepřové, vepřo, vepřová pečeně s tukem|120|248|27.1|0|14.7||0|m|
+Vepřová pečeně|maso, vepřové, vepřové maso, pečené vepřové, vepřo, vepřová pečeně s tukem|120|248|27.1|0|14.7||0|m|
 Vepřová pečeně libová|libové vepřové, vepřové libové pečené, vepřová kotleta pečená|120|209|28.6|0|9.6||0||
 Vepřová kotleta syrová|vepřová kotleta, kotleta syrová, vepřová pečeně syrová|150|170|20.7|0|9||0||
-Vepřová kotleta opečená|vepřový plátek, kotleta, vepřový steak, přírodní řízek vepřový|120|238|27.6|0|13.3||0||
+Vepřová kotleta opečená|vepřový plátek, kotleta, vepřový steak|120|238|27.6|0|13.3||0||
 Vepřová panenka pečená|vepřová panenka, panenka, panenská svíčková|120|143|26.2|0|3.5||0||
 Vepřová panenka syrová|panenka syrová|150|109|20.9|0|2.2||0||
 Vepřová krkovice pečená|krkovice, vepřová krkovička, krkovička|120|269|23.1|0|18.9||0|m|
@@ -427,9 +427,9 @@ Vepřová plec pečená libová|libová plec|120|230|25.3|0|13.5||0|m|
 Vepřová plec syrová|plecko syrové|150|236|17.2|0|18||0|m|
 Vepřová plec syrová libová|libová plec syrová|150|148|19.6|0|7.1||0||
 Vepřová kýta pečená|vepřová kýta, pečená kýta|120|273|26.8|0|17.6||0|m|
-Vepřová kýta pečená libová|libová kýta|120|211|29.4|0|9.4||0||
+Vepřová kýta pečená libová|přírodní řízek, přírodní řízek vepřový, libová kýta|120|211|29.4|0|9.4||0||
 Vepřová kýta syrová libová|kýta syrová, vepřový řízek syrový|150|136|20.5|0|5.4||0||
-Vepřové koleno pečené s kůží|koleno, vepřové koleno, vepřová kolena|200|317|23.5|0|24||0|m|
+Vepřové koleno pečené|koleno, vepřové koleno, vepřová kolena|200|317|23.5|0|24||0|m|
 Vepřový bůček syrový|bůček, vepřový bůček|100|518|9.3|0|53||0|m|
 Vepřová žebra pečená|žebra, vepřová žebírka, žebírka, grilovaná žebra|150|361|20.9|0|30.9||0|m|
 Mleté vepřové maso syrové|mleté vepřové, vepřové mleté maso|120|263|16.9|0|21.2||0|m|
@@ -437,7 +437,7 @@ Mleté vepřové maso opečené|restované mleté vepřové|100|297|25.7|0|20.8|
 Vepřová játra dušená|vepřová játra, játra|120|165|26|3.8|4.4||0||
 Vepřová játra syrová|játra syrová|150|134|21.4|2.5|3.6||0||
 Vepřový jazyk vařený|vepřový jazyk|100|271|24.1|0|18.6||0|m|
-Hovězí maso dušené|hovězí, hovězí maso, dušené hovězí, hovězí na kostky|120|297|28.9|0|19.2||0|m|
+Hovězí maso dušené|hovězí, hovězí maso, dušené hovězí, hovězí na kostky|120|230|28.4|0|12.4||0||
 Hovězí maso dušené libové|libové hovězí|120|191|32.4|0|6.8||0||
 Hovězí maso na guláš syrové|hovězí syrové, hovězí kližka na guláš, hovězí plec syrová|150|128|21.8|0.2|4.5||0||
 Hovězí zadní dušené|hovězí zadní, hovězí plátek, dušený hovězí plátek|120|214|34|0|7.7||0||
@@ -491,6 +491,7 @@ Klobása na gril (vinná, bratwurst)|vinná klobása, bílá klobása, grilovac�
 Měkký salám|salám, gothaj, gothajský salám, junior salám, točený salám|50|308|15.2|5.5|24.6||0|m|
 Trvanlivý salám|suchý salám, uherák, tvrdý salám, salám herkules, poličan, vysočina|30|425|21.7|1.2|37||0|m|
 Mortadella|mortadela|40|311|16.4|3|25.4||0|m|
+Špek|vepřový špek, špek na kostičky|20|748|5|0|80.5||0|m|
 Slanina syrová uzená|slanina, anglická slanina, bacon|30|393|13.7|0|37.1||0|m|
 Slanina opečená|opečená slanina, smažená slanina, křupavá slanina|20|468|33.9|1.7|35.1||0|m|
 Játrová paštika|paštika, paštiky, játrová pomazánka|30|319|14.2|1.5|28||0|m|
@@ -606,7 +607,7 @@ Espresso|presso, ristretto|30|9|0.1|1.7|0.2||0||
 Čaj zelený|zelený čaj|250|1|0.2|0|0||0||
 Čaj bylinkový|bylinkový čaj, bylinný čaj, ovocný čaj, mátový čaj|250|1|0|0.2|0||0||
 Čaj heřmánkový|heřmánek, heřmánkový čaj|250|1|0|0.2|0||0||
-Kakao s mlékem|horké kakao, kakao nápoj|250|77|3.5|9.7|2.3||1||
+Kakao s mlékem|kakao, horké kakao, kakao nápoj|250|77|3.5|9.7|2.3||1||
 Pomerančový džus|džus, džus pomerančový, pomerančová šťáva|250|49|0.7|11.2|0.1||0.3||
 Pomerančová šťáva čerstvá|fresh, čerstvý pomerančový džus|200|45|0.7|10.2|0.2||0.2||
 Jablečný džus|jablečná šťáva, mošt, jablečný mošt, džus jablečný|250|46|0.1|11.1|0.1||0.2||
@@ -690,6 +691,7 @@ Kapučíno s polotučným mlékem|kapučíno, cappuccino|180|40|2.8|4.4|1.3||0||
 Latte s polotučným mlékem|latte, caffe latte, latte macchiato, káva latte|250|42|2.9|4.5|1.3||0||o
 Káva s polotučným mlékem|káva s mlékem, bílá káva, kafe s mlékem|220|9|0.7|0.9|0.3||0||o
 Vídeňská káva|káva se šlehačkou|200|45|0.4|0.4|4.7|5.8|0|c|o
+Horká čokoláda z plnotučného mléka|horká čokoláda|200|130|3.8|8.7|8.3|10.3|1.4||o
 Čaj s medem|slazený čaj, čaj s cukrem|260|13|0|3.5|0||0||o
 Čaj s citronem a cukrem|čaj s citronem|260|13|0|3.5|0||0||o
 Chléb pšenično-žitný (kmínový)|chléb, chleba, kmínový chléb, konzumní chléb, chléb šumava, krajíc chleba, černý chléb, chléb kváskový|60|234|7|44.8|0.9|1.1|4.8||o
@@ -726,7 +728,7 @@ Krupicová kaše s máslem a kakaem|krupicová kaše, krupičná kaše, krupičk
 Krupicová kaše bez másla|krupicová kaše z mléka, krupička z mléka|300|88|4.3|14|1.4||0.4||o
 Rýžová kaše domácí|rýže s mlékem, rýžová kaše z polotučného mléka|300|118|4.1|21.8|1.4|1.7|0.2||o
 Jáhlová kaše s mlékem|jáhly s mlékem|300|111|4.6|17.5|1.9|2.4|1.4||o
-Müsli sypané|müsli s ovocem, müsli s ořechy|60|396|11.4|57.8|11|13.8|8.2||o
+Müsli sypané|müsli, müsli s ovocem, müsli s ořechy|60|396|11.4|57.8|11|13.8|8.2||o
 Müsli s polotučným mlékem|müsli s mlékem|250|130|5.3|17.7|3.7|4.6|1.9||o
 Česnečka s bramborem|česnečka, česneková polévka|300|46|2.1|5.5|1.6|2|0.6||o
 Bramboračka|bramborová polévka, polévka bramborová|300|62|1.2|8.5|2.3|2.8|1.2||o
@@ -747,9 +749,9 @@ Svíčková omáčka bez masa a knedlíku|svíčková, svíčková omáčka, sv�
 Svíčková s hovězím masem bez knedlíku|svíčková na smetaně, svíčková s masem|300|157|13.5|6.3|8.1|10.1|1.1|c|o
 Kuřecí stehno pečené s kůží|kuřecí, kuřecí stehno, kuřecí stehna, kuřecí čtvrtka, kuřecí maso, kuřecí maso pečené|150|216|23.3|0|12.9||0|m|o
 Mleté maso míchané syrové|mleté, mleté maso, mleté maso vepřové a hovězí, míchané mleté maso|120|258|17|0|20.6||0|m|o
-Mleté maso míchané opečené|opečené mleté maso, restované mleté maso|100|272|24.9|0|18.4||0|m|o
+Mleté maso míchané opečené|opečené mleté, opečené mleté maso, restované mleté maso|100|272|24.9|0|18.4||0|m|o
 Makrela uzená|uzená makrela|100|287|26|0|19.4|24.3|0||o
-Hovězí guláš|guláš, maďarský guláš, hovězí gulášek|250|186|13.9|4.7|11.9|14.9|1.1||o
+Hovězí guláš|guláš, maďarský guláš, hovězí gulášek|250|170|14.2|4.7|10.1|12.6|1.1||o
 Vepřový guláš|guláš z vepřového, guláš vepřový|250|201|11.8|4.6|14.4|18|1.1|m|o
 Segedínský guláš|segedín, guláš segedínský|300|153|8|3.4|11.2|14.1|1.6|mcb|o
 Rajská omáčka bez masa|rajská omáčka, rajská|200|89|2.1|12.2|3.4|4.3|1.4||o
@@ -766,7 +768,7 @@ Smažený kapr|kapr, kapr smažený, kapr v trojobalu|180|264|16.1|12.5|15.9|19.
 Smažené rybí filé|rybí filé v trojobalu, smažená treska, smažená ryba|170|232|15.6|12.8|12.8|16.1|0.7|f|o
 Smažené žampiony|žampiony v trojobalu|150|247|6.4|17.4|16.6|20.8|1.5|f|o
 Sekaná pečená|sekaná, domácí sekaná, fašírka|120|289|18.6|5|21|26.2|0.3|m|o
-Karbanátek smažený|karbanátek, karbanátky, smažený karbanátek, holandský řízek|120|354|18.6|9.1|26.3|32.9|0.6|fm|o
+Karbanátek smažený|karbanátek, karbanátky, smažený karbanátek, holandský řízek|120|314|20|9.1|21.2|26.5|0.6|fm|o
 Boloňská omáčka s masem|boloňská omáčka, bolognese, boloňské ragú, ragú|200|161|8.8|4.7|11.5|14.4|1.3||o
 Špagety s boloňskou omáčkou|boloňské špagety, špagety bolognese, špagety s masem|400|160|7.5|14.9|7|8.8|1.5||o
 Špagety carbonara se smetanou|carbonara, špagety carbonara|350|199|9.3|19.7|8.4|10.5|1.2|cm|o

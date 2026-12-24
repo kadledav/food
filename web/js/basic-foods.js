@@ -12,6 +12,8 @@ const MOST = 20;
 /** The server rounds, so the same values may differ this much. */
 const SAME = { kcal: 1.1, protein: 0.11, carbs: 0.11, fat: 0.11, fat_high: 0.11, fiber: 0.11 };
 
+const written = (text) => text.trim().toLocaleLowerCase('cs').normalize('NFC');
+
 /** A line as tools/basic-foods/build.py writes it. */
 function read(line) {
   const [name, others, usual, ...rest] = line.split('|');
@@ -22,7 +24,7 @@ function read(line) {
     values: { kcal: energy, protein, carbs, fat, fat_high: rest[4] === '' ? fat : high, fiber },
     names: [name, ...others.split(', ').filter(Boolean)].map((text) => {
       const words = wordsOf(text);
-      return { text: plain(text), words, stems: words.map(stem) };
+      return { written: written(text), text: plain(text), words, stems: words.map(stem) };
     }),
   };
 }
@@ -32,8 +34,10 @@ let foods = null;
 const all = () => { foods ??= LIST.split('\n').map(read); return foods; };
 
 /** How far one of the names is from what was typed, Infinity when it is something else. */
-function distance({ text, words, stems }, wanted) {
-  if (text === wanted.text) return 0;
+function distance({ written: exact, text, words, stems }, wanted) {
+  if (exact === wanted.written) return 0;
+  // Only the accents are other ones: horká and hořká.
+  if (text === wanted.text) return 0.5;
   const begun = wanted.stems.map((part) => words.findIndex((word, position) => word.startsWith(part) || stems[position].startsWith(part)));
   if (begun.includes(-1)) return Infinity;
   const isWhole = wanted.stems.every((part) => stems.includes(part));
@@ -47,7 +51,7 @@ function distance({ text, words, stems }, wanted) {
 
 /** Foods for the typed text, the one that is most likely meant first. */
 function found(text) {
-  const wanted = { text: plain(text).trim(), words: wordsOf(text), stems: wordsOf(text).map(stem) };
+  const wanted = { written: written(text), text: plain(text).trim(), words: wordsOf(text), stems: wordsOf(text).map(stem) };
   if (wanted.stems.length === 0) return [];
   return all().map((food) => ({ food, far: Math.min(...food.names.map((name) => distance(name, wanted))) }))
     .filter(({ far }) => far < Infinity).sort((a, b) => a.far - b.far).map(({ food }) => food);
