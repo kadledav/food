@@ -95,7 +95,8 @@ or waiting); the next one gets `429` with a message, so send them one after anot
 for a body that is too large or without a key on the server, `429`), and the browser then
 often reports only a network error. After such an error call `GET /session`: when
 its `state` is `in` and `analyses.available` is `true`, repeat the upload, otherwise
-follow the state.
+follow the state. The login is looked at again when the whole body has come: when it ended
+meanwhile, the answer is `401` and nothing is stored.
 
 ### Analysis
 

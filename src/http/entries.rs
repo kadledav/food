@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Answer, App, Body, Me, Moment, Shared, Shown, now};
+use crate::auth::check_session;
 use crate::error::AppError;
 use crate::meal::{Clock, Meal};
 use crate::overview::{self, EntryView};
@@ -64,6 +65,7 @@ pub async fn add_to_analyse(
     let when = new.moment.when(&app.now())?;
     let budget = app.budget();
     let answer = changed(&app, user, |store| {
+        check_session(store, &me, now())?;
         store.add_entry_to_analyse(user, &new.key, when, &input, budget, now())
     });
     app.analyst.ring();

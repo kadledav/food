@@ -7,6 +7,7 @@ use serde::Deserialize;
 
 use super::entries::{self, Again};
 use super::{Answer, App, Body, Me, Moment, Shared, now};
+use crate::auth::check_session;
 use crate::error::AppError;
 use crate::estimate::Task;
 use crate::overview::{self, EntryView, QueryView};
@@ -93,6 +94,7 @@ pub async fn add(State(app): Shared, Extension(me): Me, request: Request) -> Ans
         asked: new.asked.unwrap_or(now).clamp(now - LONGEST_WAIT, now),
     };
     let answer = changed(&app, user, |store| {
+        check_session(store, &me, now)?;
         store.add_query(user, &new.key, &question, budget, now)
     });
     app.analyst.ring();
