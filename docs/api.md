@@ -153,6 +153,17 @@ a proposal, by a new run) makes `before_correction` `null`; changing the date, t
 limit, when the large photo is gone (except for a correction), and for a query with a dish that is already in
 the diary (some `entry_id` is set): do not offer it then.
 
+### A note for an analysis that waits
+
+`POST /entries/{id}/note` with `{note}` → `Entry`: gives an entry whose analysis is still `pending` another note
+(0 to 500 characters, not empty without a photo). The analysis then starts with this one, so it is still one of the
+daily limit. The last note counts and nothing else changes, so no `revision` is needed. `409` as soon as the
+analysis has started, or when there is none: then read the entry and
+
+- while it is `running`, wait for its end,
+- when it is `done`, send the same words as a `correction`,
+- when it `failed`, run it again with this `note`.
+
 ## Undo by key
 
 `DELETE /keys/{key}` → `204`: takes back the request with that key, for when its answer did not
@@ -240,6 +251,7 @@ arrive and no id is known.
 | `DELETE /entries/{id}` | | `204`, with its photo |
 | `POST /entries/{id}/copy` | `{key, date?, time?, meal?}` | the new `Entry` |
 | `POST /entries/{id}/copies` | `{key, dates, time?, meal?}` | the new `[Entry]` in the order of dates |
+| `POST /entries/{id}/note` | `{note}` | `Entry`, see [A note for an analysis that waits](#a-note-for-an-analysis-that-waits) |
 | `POST /entries/{id}/skip-question` | `{revision}` | `Entry` |
 | `POST /entries/{id}/trouble` | `{key?, strength?, hours?, note?}` | `Trouble`; marked already: the one there is, unchanged |
 | `POST /entries/{id}/proposal` | `{revision, position, apply}` | `Entry`, the item replaced or left, the proposal gone |

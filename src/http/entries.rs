@@ -113,6 +113,24 @@ pub async fn remove(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+pub struct Note {
+    note: String,
+}
+
+pub async fn note(
+    State(app): Shared,
+    Extension(me): Me,
+    Path(id): Path<i64>,
+    Body(new): Body<Note>,
+) -> Answer<EntryView> {
+    let user = me.account.id;
+    changed(&app, user, |store| {
+        store.note_entry(user, id, &new.note)?;
+        Ok(id)
+    })
+}
+
 pub async fn copy(
     State(app): Shared,
     Extension(me): Me,

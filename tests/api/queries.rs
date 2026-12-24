@@ -408,6 +408,7 @@ async fn soup_counts_before_the_main_course() {
     write("course-002", &meal, 14.0).await;
     write("course-003", &json!(another_meal(&query)), 9.0).await;
     world.fake.set(Reply::Status(500));
+    let mystery = json!({ "key": "course-004", "note": "něco", "date": day, "meal": meal });
     admin
         .upload("/api/entries/analyse", &mystery, None)
         .await
