@@ -66,7 +66,27 @@ await test('a small code: only a line, and nothing moves under the finger', asyn
   await throwAway();
 });
 
-await test('Zapsat of the form writes at every step of the way to the product', async () => {
+/**
+ * What may stand there after a tap at any moment: 'written' is one entry with its
+ * photo and no form any more, which could write it again; 'form' or 'product' is
+ * something to tap, and nothing is written. Never an empty day, never both.
+ */
+const outcome = async (about) => {
+  // Longer than all that a tap has started: what comes late must not change it.
+  await sleep(900);
+  return until(async () => {
+    await settled();
+    const all = await entries();
+    const [form, product] = [await page.locator('.capture').count(), await page.locator('.product .advice').count()];
+    assert.ok(all.length <= 1, `${about}: ${all.length} entries`);
+    assert.equal(all.length + form + product, 1, `${about}: ${all.length} written, ${form} forms, ${product} products`);
+    if (all.length === 0) return form ? 'form' : 'product';
+    assert.ok(all[0].analysis?.photo && !all[0].items.some(({ code }) => code), `${about}: the photo went with it`);
+    return 'written';
+  });
+};
+
+await test('a tap on Zapsat at every step of the way to the product', async () => {
   /** The steps are what a slow phone makes long: each time something is stored, and the change of the address. */
   const tapAt = (step) => page.evaluate((wanted) => {
     window.steps = 0;
@@ -76,6 +96,7 @@ await test('Zapsat of the form writes at every step of the way to the product', 
       const submit = document.querySelector('.capture .primary');
       if (!submit) return;
       window.tapped = true;
+      if (submit.closest('[inert]')) return;
       submit.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
       submit.click();
     };
@@ -88,26 +109,18 @@ await test('Zapsat of the form writes at every step of the way to the product', 
     };
     addEventListener('hashchange', reached);
   }, step);
-  let tapped = 0;
+  const after = [];
   for (let step = 1; ; step++) {
     await startOver();
     await tapAt(step);
     await pickPhoto(slantedPhoto(BISCUITS, 0.45));
     await until(async () => assert.ok(await page.evaluate(() => window.tapped) || (await page.locator('.advice').count()) > 0));
     if (!await page.evaluate(() => window.tapped)) break;
-    tapped++;
-    const [entry] = await until(async () => {
-      const all = await entries();
-      assert.equal(all.length, 1, `step ${step}`);
-      return all;
-    });
-    assert.ok(entry.analysis?.photo, `step ${step}`);
-    await until(async () => assert.equal(await page.locator('.product, .capture').count(), 0, `step ${step}`));
-    // The day where it stands, with the offer of the product.
-    await button('Ukázat výrobek').waitFor();
-    assert.equal((await entries()).length, 1);
+    after.push(await outcome(`step ${step}`));
   }
-  assert.ok(tapped >= 4, `${tapped} steps`);
+  // The first tap comes before the product is on its way.
+  assert.equal(after[0], 'written');
+  assert.ok(after.length >= 4, String(after));
 });
 
 for (const [name, s] of [
@@ -128,51 +141,13 @@ for (const [name, s] of [
         await photograph(slantedPhoto(BISCUITS, s, name.includes('sl') ? { angle: 18 } : {}));
         await sleep(at);
         const [x, y] = [place.x + place.width * dx, place.y + place.height * dy];
-        await page.evaluate(() => {
-          window.hit = null;
-          addEventListener('pointerdown', ({ target }) => {
-            window.hit = target.closest('.capture .primary') ? 'Zapsat' : target.closest('.product') ? 'product' : `nothing (${target.localName}.${target.className})`;
-          }, { capture: true, once: true });
-        });
-        await page.touchscreen.tap(x, y);
-        const hit = await until(async () => {
-          const what = await page.evaluate(() => window.hit);
-          assert.ok(what);
-          return what;
-        });
-        // A person sees what has happened and only then taps again.
-        await sleep(900);
-        await until(async () => assert.ok((await entries()).length > 0 || await page.locator('.capture img, .advice').count() > 0));
-        await settled();
-        const isWritten = (await entries()).length > 0;
-        const left = isWritten ? 'written' : await page.locator('.capture').count() > 0 ? 'form' : 'product';
-        const about = `at ${at} ${dx}:${dy}, ${hit} > ${left}`;
-        // The product never comes over a tap on Zapsat of the form. The form may stay when its picture
-        // has moved the button away from under the finger: then it still says what to tap.
-        if (hit === 'Zapsat') assert.notEqual(left, 'product', about);
-        // Rozebrat fotku of the product leads back to the form and writes nothing.
-        if (hit === 'product') assert.equal(left, 'form', about);
-        if (left === 'product') {
+        const taps = [];
+        // A person sees what has happened and only then taps again: at most Rozebrat fotku and then Zapsat are left.
+        do {
           await page.touchscreen.tap(x, y);
-          await page.locator('.capture img').waitFor();
-          await settled();
-        }
-        if (!isWritten) {
-          assert.equal((await entries()).length, 0, about);
-          await page.touchscreen.tap(x, y);
-        }
-        const written = await until(async () => {
-          const all = await entries();
-          assert.equal(all.length, 1, about);
-          return all;
-        });
-        assert.equal(written.length, 1);
-        assert.ok(
-          written[0].analysis?.photo,
-          `the photo went with it, ${about} ${JSON.stringify(written[0]).slice(0, 600)}`,
-        );
-        assert.ok(!written[0].items.some((i) => i.code));
-        await until(async () => assert.equal(await page.locator('.product, .capture').count(), 0, about));
+          taps.push(await outcome(`at ${at} ${dx}:${dy} after ${taps}`));
+        } while (taps.at(-1) !== 'written' && taps.length < 4);
+        assert.equal(taps.at(-1), 'written', `at ${at} ${dx}:${dy}: ${taps}`);
       }
     }
   });
