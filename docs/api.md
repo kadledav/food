@@ -565,9 +565,10 @@ code, not of the powder when it is prepared now or the other way), `serving` (of
 - `item`: what would be written. `verdict` and `after` are as in a dish of a query, for this amount with
   what was eaten before; `diet` and `energy` too, they are there with every state.
 - `most`: the largest whole amount that fits both what is left of the limit of the meal and what is left
-  of the day ("vejde se nejvýš 180 g"). `0`: not even one gram. `null`: there is no such limit (diet off,
+  of the day ("vejde se nejvýš 180 g"). `0`: nothing is left, or not even one gram fits. `null`: there is no such limit (diet off,
   no fat, more than 5 kg), or the fat is not known. It is computed from `fat_high`, only about fat, flags
-  do not change it. Of that amount `verdict.portion` is `null`.
+  do not change it. Of that amount `verdict.portion` is `null`. With nothing left the
+  verdict of a trifle (at most 1 g of fat) may still be `ok`.
 
 **Writing it down** is a usual entry: `POST /entries` with `{key, date?, time?, meal?, flags?, items:
 [{code, grams, source?}]}`. So everything that holds for entries holds: repeating with the same `key`, undo by key,

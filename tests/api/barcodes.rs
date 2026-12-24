@@ -140,6 +140,35 @@ async fn the_meal_so_far_counts() {
 }
 
 #[tokio::test]
+async fn with_nothing_left_no_amount_is_offered() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    world.products.set(YOGURT, yogurt());
+    let lunch = json!({ "key": "lunch-001", "date": DAY, "time": "12:00", "flags": [],
+                        "items": [item("řízek", 200.0, 400.0, 15.0)] });
+    admin.post("/api/entries", lunch).await.ok();
+    let most = async |meal: &str, more: &str| {
+        let path = format!("/api/barcodes/{YOGURT}?date={DAY}&{meal}{more}");
+        let found = admin.get(&path).await.ok();
+        (found["most"].clone(), found["verdict"]["level"].clone())
+    };
+    // The meal has taken all of its limit, another one has not.
+    let lunch = "time=12:30&meal=lunch";
+    let (at_lunch, _) = most(lunch, "").await;
+    assert_eq!(at_lunch, 0.0);
+    // A spoon of it is still all right.
+    let spoon = most(lunch, "&amount=20&flags=").await;
+    assert_eq!(spoon, (json!(0.0), json!("ok")));
+    let dinner = "time=18:30&meal=dinner";
+    assert_eq!(most(dinner, "").await.0, 501.0);
+    // Then the whole day is over.
+    let feast = json!({ "key": "feast-001", "date": DAY, "time": "15:00", "flags": [],
+                        "items": [item("dort", 200.0, 900.0, 40.0)] });
+    admin.post("/api/entries", feast).await.ok();
+    assert_eq!(most(dinner, "").await.0, 0.0);
+}
+
+#[tokio::test]
 async fn a_miss_leads_to_an_own_food() {
     let (world, admin) = World::new().await;
     let eva = world.user(&admin, "eva").await;

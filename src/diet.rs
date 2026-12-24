@@ -141,6 +141,11 @@ impl Before {
         if fat <= hundredths(TRIFLE) {
             return hundredths(limits.meal);
         }
+        self.left(limits)
+    }
+
+    /// What is left of both the meal and the day.
+    fn left(&self, limits: &Limits) -> i64 {
         let rest = hundredths(limits.meal - self.meal.fat_high).max(0);
         rest.min(self.day_left(limits))
     }
@@ -151,8 +156,13 @@ impl Before {
 }
 
 /// The largest whole amount, of at most `most`, of a food with so much fat in
-/// 100 that fits all of it. `None` when even `most` does.
+/// 100 that fits all of it. `None` when even `most` does. With nothing left it
+/// is zero, although a trifle is still not judged worse: nobody should be
+/// invited to it.
 pub fn largest(limits: &Limits, fat_in_100: f64, before: &Before, most: f64) -> Option<f64> {
+    if fat_in_100 > 0.0 && before.left(limits) == 0 {
+        return Some(0.0);
+    }
     let fits = |amount: &u32| {
         // Rounded as an item is.
         let fat = hundredths(tenths(fat_in_100 * f64::from(*amount) / 100.0));
@@ -535,9 +545,9 @@ mod tests {
             (3.0, 10.0, 10.0, Some(168.0)),
             (3.0, 0.0, 48.0, Some(68.0)),
             (100.0, 0.0, 0.0, Some(15.0)),
-            // Nothing is left, but a trifle is always fine.
-            (3.0, 15.0, 60.0, Some(34.0)),
-            (100.0, 15.0, 60.0, Some(1.0)),
+            // One gram is left of the day, or of the meal.
+            (3.0, 0.0, 49.0, Some(34.0)),
+            (100.0, 14.0, 20.0, Some(1.0)),
             (0.1, 0.0, 0.0, None),
             (0.0, 15.0, 60.0, None),
         ] {
@@ -562,6 +572,38 @@ mod tests {
             };
             assert_eq!(portion(amount), None);
             assert!(portion(amount + 1.0).is_some());
+        }
+    }
+
+    #[test]
+    fn with_nothing_left_no_amount_is_offered() {
+        for (meal, day) in [
+            // The day is over the limit, just at it, and so is the meal.
+            (0.0, 60.0),
+            (0.0, 50.0),
+            (20.0, 20.0),
+            (15.0, 15.0),
+        ] {
+            let mut so_far = MealSoFar::nothing(Meal::Lunch);
+            so_far.add(Some(&Values {
+                fat: meal,
+                fat_high: meal,
+                ..Values::default()
+            }));
+            let before = Before { day, meal: so_far };
+            let most = |fat| largest(&LIMITS, fat, &before, 5000.0);
+            for fat in [0.1, 3.0, 100.0] {
+                assert_eq!(most(fat), Some(0.0), "{fat} after {meal} and {day}");
+            }
+            assert_eq!(most(0.0), None);
+            // An apple is still fine.
+            let trifle = Values {
+                fat: 0.4,
+                fat_high: 0.4,
+                ..Values::default()
+            };
+            let verdict = verdict(&LIMITS, &trifle, Some(&Flags::default()), &before);
+            assert_eq!(verdict.level, Level::Ok);
         }
     }
 
