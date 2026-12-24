@@ -13,6 +13,7 @@ mod google;
 mod keys;
 mod meals;
 mod products;
+mod proof;
 mod queries;
 mod recipes;
 mod second_step;

@@ -94,7 +94,7 @@ const CHANGES = [
   [/^web\/js\/(capture|choosing|picture|taken)\.js$|^web\/js\/views\/capturing\.js$/, ['meals', 'barcodes', 'questions', 'layout']],
   [/^web\/js\/(recipes|pot|unknowns)\.js$|^web\/js\/views\/(recipe|helping)\.js$/, ['recipes', 'meals', 'repeating']],
   [/^web\/js\/views\/editor\.js$|^web\/js\/(items|mending)\.js$/, ['meals', 'barcodes', 'repeating', 'recipes']],
-  [/^web\/js\/views\/(account|accounts|settings|export|second-step)\.js$|^web\/js\/(one-time|clipboard)\.js$/, ['people', 'layout', 'meals', 'goal']],
+  [/^web\/js\/views\/(account|accounts|settings|export|second-step)\.js$|^web\/js\/(one-time|proof|clipboard)\.js$/, ['people', 'layout', 'meals', 'goal']],
   [/^web\/js\/version\.js$|^web\/sw\.js$/, ['version', 'repeating', 'questions']],
   [/^web\/js\/viewport\.js$/, ['layout']],
   // The server.
@@ -103,7 +103,7 @@ const CHANGES = [
   [/^src\/(patterns|chance|report|week|overview|summary|habits)\.rs$/, ['overview', 'troubles', 'suggestions']],
   [/^src\/(trend|need|target)\.rs$/, ['goal', 'weight', 'overview']],
   [/^src\/(trouble|http\/troubles|store\/troubles)\.rs$/, ['troubles', 'overview']],
-  [/^src\/(password|throttle|auth|auth\/second_step|totp|export|http\/accounts|http\/second_step|store\/users|store\/second_steps)\.rs$/, ['people']],
+  [/^src\/(password|throttle|auth|auth\/(second_step|proof)|totp|export|http\/accounts|http\/second_step|store\/users|store\/second_steps)\.rs$/, ['people']],
   [/^src\/(http\/queries|store\/queries)\.rs$/, ['questions']],
   [/^src\/recipe\.rs$|^src\/(http|store)\/(drafts|meals)\.rs$/, ['recipes', 'repeating']],
   [/^src\/store\/corrections\.rs$/, ['corrections']],

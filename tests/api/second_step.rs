@@ -12,7 +12,7 @@ const PATH: &str = "/api/second-step";
 const ALPHABET: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 /// What an authenticator app shows now, `later` seconds from now.
-fn code_of(secret: &str, later: i64) -> String {
+pub fn code_of(secret: &str, later: i64) -> String {
     let bits: String = secret
         .chars()
         .map(|character| format!("{:05b}", ALPHABET.find(character).expect("base32")))
@@ -30,14 +30,14 @@ fn code_of(secret: &str, later: i64) -> String {
 }
 
 /// A code that is wrong now and will be in the next minutes.
-fn wrong_code(secret: &str) -> String {
+pub fn wrong_code(secret: &str) -> String {
     let near: Vec<_> = (-5..=20).map(|n| code_of(secret, n * 30)).collect();
     let mut codes = (0..100).map(|n| format!("{n:06}"));
     codes.find(|code| !near.contains(code)).expect("a code")
 }
 
 /// Every used code is long ago.
-fn time_passes(world: &World) {
+pub fn time_passes(world: &World) {
     let database = Connection::open(world.database()).expect("the database");
     database
         .execute("UPDATE second_step SET used = 0", [])
@@ -49,7 +49,7 @@ fn list(codes: &Value) -> Vec<String> {
 }
 
 /// Returns the secret and the recovery codes. No code is used up.
-async fn turn_on(world: &World, user: &User) -> (String, Vec<String>) {
+pub async fn turn_on(world: &World, user: &User) -> (String, Vec<String>) {
     let started = user.post(PATH, json!({ "password": PASSWORD })).await.ok();
     let secret = started["secret"].as_str().expect("a secret").to_owned();
     let code = json!({ "code": code_of(&secret, 0) });
@@ -261,14 +261,11 @@ async fn only_a_reset_by_somebody_else_goes_around_it() {
         world.log_in(name, password).await.json()["code"] == "code_needed"
     };
     turn_on(&world, &eva).await;
-    turn_on(&world, &admin).await;
-    // The own change of a password, also in the list of accounts.
+    let (secret, _) = turn_on(&world, &admin).await;
+    // The own change of a password.
     let change = json!({ "old": PASSWORD, "new": "nove heslo 1" });
     assert_eq!(eva.put("/api/password", change).await.status, 204);
     assert!(is_asked("eva", "nove heslo 1").await);
-    let own = json!({ "password": "nove heslo 2" });
-    assert_eq!(admin.put("/api/users/1/password", own).await.status, 204);
-    assert!(is_asked("sprava", "nove heslo 2").await);
     // Blocking and back.
     for (revision, blocked) in [(1, true), (2, false)] {
         let change = json!({ "revision": revision, "role": "user", "blocked": blocked });
@@ -276,7 +273,7 @@ async fn only_a_reset_by_somebody_else_goes_around_it() {
     }
     assert!(is_asked("eva", "nove heslo 1").await);
 
-    let reset = json!({ "password": "od spravce 1" });
+    let reset = json!({ "password": "od spravce 1", "proof": both(&code_of(&secret, 0)) });
     assert_eq!(admin.put("/api/users/2/password", reset).await.status, 204);
     let eva = world.log_in("eva", "od spravce 1").await;
     assert_eq!(eva.status, 204);

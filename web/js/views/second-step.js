@@ -7,7 +7,8 @@ import { copyText } from '../clipboard.js';
 import { confirmed, fill, h, notice } from '../dom.js';
 import { field, form } from '../form.js';
 import { plural } from '../format.js';
-import { digitsInput, explained, recoveryInput } from '../one-time.js';
+import { digitsInput, explained } from '../one-time.js';
+import { ownPassword, proofOf, whose } from '../proof.js';
 
 /** So few recovery codes that it is time for new ones. */
 const FEW = 2;
@@ -28,9 +29,6 @@ export async function secondStep({ session, signal, guard }) {
   const draw = (...content) => {
     if (!signal.aborted) fill(box, content);
   };
-  /** So that a password manager knows whose password it is. */
-  const whose = () => h('input', { type: 'text', autocomplete: 'username', value: user.name, hidden: true, readonly: true });
-  const passwordInput = (id) => h('input', { type: 'password', id, autocomplete: 'current-password', required: true });
   const part = (...content) => h('section', { class: 'panel' }, content);
 
   /** Draws how it stands on the server; `isUnseen` when there are new recovery codes that did not get here. */
@@ -61,11 +59,11 @@ export async function secondStep({ session, signal, guard }) {
   // ── off ─────────────────────────────────────────────────────────────────
 
   const startForm = (button) => {
-    const password = passwordInput('step-password');
+    const password = ownPassword('step-password');
     return form({ button, onsubmit: async () => {
       const { secret } = await api.startSecondStep(password.value);
       drawStarted(secret);
-    } }, whose(), field('Heslo', password, 'Pro jistotu ho zadej znovu.'));
+    } }, whose(user), field('Heslo', password, 'Pro jistotu ho zadej znovu.'));
   };
   const drawOff = () => draw(
     part(
@@ -145,25 +143,21 @@ export async function secondStep({ session, signal, guard }) {
   // ── on ──────────────────────────────────────────────────────────────────
 
   const bothForm = (name, options, work) => {
-    const password = passwordInput(`${name}-password`);
-    const code = recoveryInput(`${name}-code`, 'one-time-code');
-    return form({ ...options, quiet: true, onsubmit: work(() => [password.value, code.value]) },
-      whose(),
-      field('Heslo', password),
-      field('Kód', code, 'Z\u00a0aplikace, nebo záložní.'));
+    const proof = proofOf(user, name, { needsCode: true, label: 'Heslo' });
+    return form({ ...options, quiet: true, onsubmit: work(proof.given) }, proof.fields);
   };
   const drawOn = (stands, isUnseen) => {
     const left = stands.recovery_left;
     const renewing = h('details', { open: isUnseen || left <= FEW }, h('summary', {}, 'Nové záložní kódy'),
       h('p', { class: 'hint' }, 'Dosavadní přestanou platit.'),
       bothForm('renew', { button: 'Vytvořit nové kódy' }, (read) => settling(stands, async () => {
-        const { recovery } = await api.renewRecoveryCodes(...read());
+        const { recovery } = await api.renewRecoveryCodes(read());
         drawRecovery('Nové záložní kódy', recovery);
       })));
     const ending = h('details', {}, h('summary', {}, 'Vypnout druhý krok'),
       h('p', { class: 'hint' }, 'K\u00a0přihlášení pak bude stačit heslo. Záložní kódy přestanou platit.'),
       bothForm('off', { button: 'Vypnout' }, (read) => settling(stands, async () => {
-        await api.endSecondStep(...read());
+        await api.endSecondStep(read());
         drawOff();
         notice('Druhý krok je vypnutý. Klíč můžeš z\u00a0aplikace smazat.');
       })));

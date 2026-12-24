@@ -35,6 +35,9 @@ pub enum AppError {
     /// written now.
     #[error("kód teď znamená {}", .0.name)]
     OtherProduct(Box<Item>),
+    /// Only for who proves again who they are.
+    #[error("chybí ověření, kdo to dělá")]
+    ProofNeeded,
     /// The password is right, but the account wants a code too.
     #[error("chybí kód druhého kroku")]
     CodeNeeded,
@@ -111,10 +114,15 @@ impl IntoResponse for AppError {
             ),
             Self::Invalid(message) => (StatusCode::UNPROCESSABLE_ENTITY, message.clone()),
             // Shown only by pages of older versions, the present ones ask for the code.
+            Self::ProofNeeded => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Tohle chce pro jistotu i tvoje heslo. Načti stránku znovu, pak se na něj zeptá."
+                    .to_owned(),
+            ),
             Self::CodeNeeded => (
                 StatusCode::UNPROCESSABLE_ENTITY,
-                "Tenhle účet chce při přihlášení i kód z aplikace s hesly. Načti stránku \
-                 znovu, pak se na něj zeptá."
+                "Tenhle účet chce i kód z aplikace s hesly. Načti stránku znovu, pak se na \
+                 něj zeptá."
                     .to_owned(),
             ),
             Self::WrongCode { .. } => (
@@ -172,6 +180,7 @@ impl IntoResponse for AppError {
         };
         let body = match &self {
             Self::OtherUser => json!({ "message": message, "code": "other_user" }),
+            Self::ProofNeeded => json!({ "message": message, "code": "proof_needed" }),
             Self::CodeNeeded => json!({ "message": message, "code": "code_needed" }),
             Self::WrongCode { now } => {
                 json!({ "message": message, "code": "wrong_code", "now": now })
