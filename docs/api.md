@@ -544,23 +544,29 @@ without a name: who scans the same can tell from `fetched` or the speed that som
 | `saturated_fat` | more saturated fat than fat: the fat is wrong, it is `null` now |
 | `parts` | more sugars than carbohydrates |
 | `per_serving` | a serving and 100 g have the same values; `fat_high` is the fat if they are of the serving |
-| `prepared` | the values are of the food as prepared, not as sold; `fat_high` is the fat of the food without any water, and `most` is always `null` |
+| `prepared` | the values are true, but of the food as prepared, not as sold; see below |
 | `empty` | all is zero, nobody filled it in: all is `null` now (water: save it as an own food) |
 | `not_per_100` | the values are not said to be of 100 g or 100 ml: all is `null` now |
 | `approximate` | a value is only "about"; `fat_high` has what labels may be wrong by when it is the fat |
 | `fat_fell` | the fat was higher when it was asked for the last time; that is `fat_high` now |
 
+**Prepared food** (an instant soup, cocoa made with milk): Open Food Facts has only values of the prepared
+food; those of the food as sold win when it has both. So every amount is of the prepared food, as it was
+eaten, not of the powder: the `name` says so ("Instantní polévka, Hrnek, po přípravě"), in the entry too, the
+sentence of the doubt asks for that amount, and `package` is `null` (`quantity` is still what is printed on it).
+`amount` is the last one or the `serving`, when that is surely of the prepared food, else `usual`: then ask how
+much it was. All else is computed as for any other product; written down, it is a usual entry.
+
 **`amount`** is what to offer first, `from` says why: `last` (what this user had the last time with this
-code), `serving` (of the package), `package` (all of it, when it is at most 250 g or 500 ml), `usual`
+code, not of the powder when it is prepared now or the other way), `serving` (of the package), `package` (all of it, when it is at most 250 g or 500 ml), `usual`
 (100), `asked` (the parameter). Always let the user change it.
 
 - `item`: what would be written. `verdict` and `after` are as in a dish of a query, for this amount with
   what was eaten before; `diet` and `energy` too, they are there with every state.
 - `most`: the largest whole amount that fits both what is left of the limit of the meal and what is left
   of the day ("vejde se nejvýš 180 g"). `0`: not even one gram. `null`: there is no such limit (diet off,
-  no fat, more than 5 kg), or nobody can tell (the fat is not known, or the doubt `prepared`). It is
-  computed from `fat_high`, only about fat, flags do not change it.
-  Of that amount `verdict.portion` is `null`.
+  no fat, more than 5 kg), or the fat is not known. It is computed from `fat_high`, only about fat, flags
+  do not change it. Of that amount `verdict.portion` is `null`.
 
 **Writing it down** is a usual entry: `POST /entries` with `{key, date?, time?, meal?, flags?, items:
 [{code, grams, source?}]}`. So everything that holds for entries holds: repeating with the same `key`, undo by key,

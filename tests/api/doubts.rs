@@ -117,24 +117,90 @@ async fn fat_that_cannot_be_right_is_missing() {
     }
 }
 
+/// Makes the server ask again about what it knows.
+fn grow_old(world: &World) {
+    let database = rusqlite::Connection::open(world.database()).expect("the database");
+    let sql = "UPDATE product SET fetched = fetched - ?1, checked = checked - ?1";
+    database.execute(sql, [40 * 24 * 3600]).expect("older");
+}
+
 #[tokio::test]
-async fn prepared_food_may_be_much_fatter_in_its_package() {
+async fn prepared_food_counts_as_it_is_eaten() {
     let (world, admin) = World::new().await;
     admin.start_diet().await;
-    let mut soup = product("Polévka", (60.0, "g"), [40.0, 1.0, 6.0, 1.4]);
-    soup["nutrition"]["aggregated_set"]["preparation"] = json!("prepared");
-    world.products.set(YOGURT, Say::Product(soup));
-    scan(&admin, YOGURT).await;
-    let found = judged(&admin, 60.0).await;
-    // 1.4 of 8.4 g are fat when there is no water.
-    assert_eq!(found["product"]["per_100"]["fat_high"], 17.2);
+    let soup = |serving: f64, preparation: &str, values: [f64; 4]| {
+        let mut soup = product("Polévka", (60.0, "g"), values);
+        soup["nutrition"]["aggregated_set"]["preparation"] = json!(preparation);
+        soup["serving_quantity"] = json!(serving);
+        soup["serving_quantity_unit"] = json!("g");
+        Say::Product(soup)
+    };
+    let bowl = [40.0, 1.0, 6.0, 1.4];
+    world.products.set(YOGURT, soup(250.0, "prepared", bowl));
+    let found = scan(&admin, YOGURT).await;
+    let name = "Polévka, Luční, po přípravě";
+    let shown = &found["product"];
     assert_eq!(
-        (&found["most"], &found["verdict"]["level"]),
-        (&Value::Null, &json!("careful"))
+        (&shown["name"], &shown["package"], &shown["serving"]),
+        (&json!(name), &Value::Null, &json!(250.0))
     );
-    let offered = suggested(&admin, 60.0).await;
-    assert_eq!(offered["verdict"]["level"], "careful");
-    assert_eq!(offered["totals"]["fat_high"], 10.3);
+    assert_eq!(shown["per_100"]["fat_high"], 1.4);
+    assert_eq!(shown["doubts"][0]["code"], "prepared");
+    let message = shown["doubts"][0]["message"].as_str().expect("a sentence");
+    assert!(message.contains("kolik hotového jídla"), "{message}");
+    assert_eq!(
+        (&found["amount"]["value"], &found["amount"]["from"]),
+        (&json!(250.0), &json!("serving"))
+    );
+    let judged = judged(&admin, 250.0).await;
+    assert_eq!(judged["verdict"]["causes"], json!(["doubt"]));
+    assert_eq!(judged["verdict"]["level"], "careful");
+    assert_eq!(judged["most"], 1074.0);
+    // Written, it is an entry like others.
+    let offered = suggested(&admin, 250.0).await;
+    assert_eq!(offered["verdict"]["level"], "ok");
+    assert_eq!(offered["title"], name);
+    assert_eq!(offered["totals"]["fat_high"], 3.5);
+    let last = scan(&admin, YOGURT).await;
+    assert_eq!(last["amount"]["from"], "last");
+
+    // Somebody typed in the values of the powder: a bowl is no amount of it,
+    // and more fat than before is no mistake, nor is less.
+    let powder = [410.0, 10.0, 60.0, 14.0];
+    for (values, preparation, from) in [(powder, "as_sold", "serving"), (bowl, "prepared", "last")]
+    {
+        grow_old(&world);
+        world.products.set(YOGURT, soup(15.0, preparation, values));
+        let found = scan(&admin, YOGURT).await;
+        assert_eq!(found["amount"]["from"], from, "{preparation}");
+        let per_100 = &found["product"]["per_100"];
+        assert_eq!(per_100["fat"], per_100["fat_high"]);
+        assert_eq!(per_100["fat"], values[3]);
+    }
+
+    // The serving may be of the powder, so nobody knows how much a bowl is.
+    let code = "4006381333931";
+    world.products.set(code, soup(15.0, "prepared", bowl));
+    let found = scan(&admin, code).await;
+    assert_eq!(
+        (&found["amount"]["value"], &found["amount"]["from"]),
+        (&json!(100.0), &json!("usual"))
+    );
+    // An own food for the powder does not get the bowl either.
+    let own = |name: &str| food(name, 14.0, &["8590000000022"]);
+    world
+        .products
+        .set("8590000000022", soup(250.0, "prepared", bowl));
+    scan(&admin, "8590000000022").await;
+    let made = admin.post("/api/foods", own("Polévka v prášku")).await.ok();
+    let found = scan(&admin, "8590000000022").await;
+    assert_eq!(found["amount"]["from"], "usual");
+    let mut renamed = own("Polévka hotová");
+    renamed["revision"] = made["revision"].clone();
+    let path = format!("/api/foods/{}", made["id"]);
+    admin.put(&path, renamed).await.ok();
+    let found = scan(&admin, "8590000000022").await;
+    assert_eq!(found["amount"]["from"], "serving");
 }
 
 #[tokio::test]
@@ -143,9 +209,7 @@ async fn fat_that_vanished_from_a_known_product_is_doubted() {
     admin.start_diet().await;
     world.products.set(YOGURT, yogurt());
     scan(&admin, YOGURT).await;
-    let database = rusqlite::Connection::open(world.database()).expect("the database");
-    let sql = "UPDATE product SET fetched = fetched - ?1, checked = checked - ?1";
-    database.execute(sql, [40 * 24 * 3600]).expect("older");
+    grow_old(&world);
     let light = product("Bílý jogurt", (150.0, "g"), [38.0, 4.1, 5.2, 0.0]);
     world.products.set(YOGURT, Say::Product(light));
     let found = scan(&admin, YOGURT).await;

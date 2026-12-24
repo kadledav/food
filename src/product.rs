@@ -124,7 +124,7 @@ impl Doubt {
             Self::Parts => "Cukrů je víc než všech sacharidů.",
             Self::PerServing => "Porce i 100 g mají stejné hodnoty, jedno z toho je špatně.",
             Self::Prepared => {
-                "Hodnoty jsou pro připravené jídlo. To, co je v obalu, může mít tuku mnohem víc."
+                "Hodnoty jsou pro jídlo po přípravě, ne pro to, co je v obalu. Jako množství zadej, kolik hotového jídla to je."
             }
             Self::Empty => {
                 "Všechny hodnoty byly nulové, nejspíš je nikdo nevyplnil, proto tu chybí."
@@ -301,17 +301,31 @@ fn doubted_fat(per_100: &mut Nutrients, declared: &Declared) -> Vec<Doubt> {
         doubts.push(Doubt::PerServing);
     }
     if declared.prepared {
-        // Nobody knows how much water was added. What is in the package has
-        // at most as much fat as the dry matter of the prepared food.
-        let others = [per_100.protein, per_100.carbs, per_100.fiber];
-        let others: f64 = others.into_iter().flatten().sum();
-        if let Some(fat) = per_100.fat_high {
-            let fat = fat + rounded_off(fat);
-            per_100.suspect_fat(fat * 100.0 / (fat + others));
-        }
         doubts.push(Doubt::Prepared);
     }
     doubts
+}
+
+/// How a name says that the food is as it is eaten, not as it is sold.
+const PREPARED: &str = "po přípravě";
+
+/// Does the name of a food say that it is prepared? As its last word: a
+/// "hotová směs" is still a powder.
+pub fn is_called_prepared(name: &str) -> bool {
+    let words = [
+        "přípravě",
+        "připravená",
+        "připravené",
+        "připravený",
+        "hotová",
+        "hotové",
+        "hotový",
+        "prepared",
+    ];
+    name.split([',', '(', ')']).any(|part| {
+        let last = part.split_whitespace().last().unwrap_or_default();
+        words.contains(&last.to_lowercase().as_str())
+    })
 }
 
 /// A text of a package, if it says anything.
@@ -357,15 +371,25 @@ impl Product {
         let size = |size: Option<f64>| size.filter(|size| (1.0..=MAX_GRAMS).contains(size));
         let package = size(declared.package);
         let serving = size(declared.serving);
+        let (serving, package) = if declared.prepared {
+            // The amount is of the prepared food. The package weighs what is
+            // sold, and so may a serving that is no larger, unless it is a
+            // volume of something that is weighed.
+            let is_sold = |serving: &f64| {
+                package.map_or(declared.unit == Unit::G, |package| *serving <= package)
+            };
+            (serving.filter(|serving| !is_sold(serving)), None)
+        } else {
+            let fits = |serving: &f64| package.is_none_or(|package| *serving <= package);
+            (serving.filter(fits), package)
+        };
         Self {
             name: tidy(&declared.name),
             brand: text(declared.brand.split(',').next().unwrap_or_default()),
             quantity: text(&declared.quantity),
             unit: declared.unit,
             per_100: per_100.rounded(),
-            serving: serving
-                .filter(|serving| package.is_none_or(|package| *serving <= package))
-                .map(tenths),
+            serving: serving.map(tenths),
             package: package.map(tenths),
             doubts,
         }
@@ -374,6 +398,10 @@ impl Product {
     /// The same product after it was asked for again. When its fat is much
     /// lower than in `old`, either may be the mistake.
     pub fn after(mut self, old: &Self) -> Self {
+        if self.is_prepared() != old.is_prepared() {
+            // Water was added, or is no more.
+            return self;
+        }
         // A mistake does not get true by staying.
         let still = old.doubts.contains(&Doubt::FatFell);
         let before = if still {
@@ -390,13 +418,14 @@ impl Product {
         self
     }
 
-    /// Can anybody tell how much of it is fine?
-    pub fn has_known_limit(&self) -> bool {
-        !self.doubts.contains(&Doubt::Prepared)
+    /// Are the values and amounts of the food as it is eaten, not as sold?
+    pub fn is_prepared(&self) -> bool {
+        self.doubts.contains(&Doubt::Prepared)
     }
 
     /// The name with the brand, unless that is in it: two yogurts of the same
-    /// name are not the same food.
+    /// name are not the same food. It also says when the food is prepared, so
+    /// that everybody knows what the amount is of.
     pub fn title(&self, code: &Barcode) -> String {
         let plain = |text: &str| -> String {
             let letters = text.chars().filter(|letter| letter.is_alphanumeric());
@@ -410,7 +439,11 @@ impl Product {
             _ if self.name.is_empty() => format!("Výrobek {code}"),
             _ => self.name.clone(),
         };
-        tidy_within(&title, MAX_NAME_CHARS)
+        if !self.is_prepared() || is_called_prepared(&title) {
+            return tidy_within(&title, MAX_NAME_CHARS);
+        }
+        let room = MAX_NAME_CHARS - PREPARED.chars().count() - 2;
+        format!("{}, {PREPARED}", tidy_within(&title, room))
     }
 
     pub fn missing(&self) -> Vec<Needed> {
@@ -633,8 +666,8 @@ mod tests {
             // A larger serving, and one that would weigh less than its parts.
             (|p| p.same_in_serving = Some(300.0), Some(3.0), Some(3.0)),
             (|p| p.same_in_serving = Some(12.0), Some(3.0), Some(3.0)),
-            // 3 of 12.3 g without water.
-            (|p| p.prepared = true, Some(3.0), Some(24.7)),
+            // True for what the amount is of.
+            (|p| p.prepared = true, Some(3.0), Some(3.0)),
             (|p| p.about_fat = true, Some(3.0), Some(4.5)),
             (|p| p.about_others = true, Some(3.0), Some(3.0)),
         ];
@@ -662,6 +695,11 @@ mod tests {
         assert_eq!(seen(&yogurt(4.0).after(&first)), (Some(4.0), vec![]));
         let second = yogurt(0.0).after(&first);
         assert_eq!(seen(&second), fell);
+        // As much as the water makes of it is no mistake.
+        let mut prepared = yogurt(0.0);
+        prepared.doubts.push(Doubt::Prepared);
+        let after = prepared.clone().after(&first);
+        assert_eq!(seen(&after), (Some(0.0), vec![Doubt::Prepared]));
         let third = yogurt(0.0).after(&second);
         assert_eq!(seen(&third), fell, "not even the next time");
         assert_eq!(seen(&yogurt(3.0).after(&third)), (Some(3.0), vec![]));
@@ -820,5 +858,40 @@ mod tests {
         assert_eq!(sizes(30.0, 150.0), (Some(30.0), Some(150.0)));
         assert_eq!(sizes(300.0, 150.0), (None, Some(150.0)));
         assert_eq!(sizes(0.0, 100_000.0), (None, None));
+    }
+
+    #[test]
+    fn prepared_food_says_so_and_what_its_amount_is() {
+        let title = |name: &str, brand: &str| {
+            let product = with(|p| {
+                (p.name, p.brand) = (name.to_owned(), brand.to_owned());
+                p.prepared = true;
+            });
+            let title = product.title(&code());
+            assert!(is_called_prepared(&title), "{title}");
+            title
+        };
+        assert_eq!(title("Polévka", "Hrnek"), "Polévka, Hrnek, po přípravě");
+        assert_eq!(title("Polévka hotová", "Hrnek"), "Polévka hotová, Hrnek");
+        assert_eq!(title("Kakao (Připravené)", ""), "Kakao (Připravené)");
+        assert_eq!(title("Hotová směs", ""), "Hotová směs, po přípravě");
+        let long = title(&"ř".repeat(200), "Luční");
+        assert!(long.chars().count() == 100 && long.ends_with("…, po přípravě"));
+        assert!(!is_called_prepared("Polévka k přípravě v hrnku, Hotovo"));
+
+        let sizes = |unit, serving, package| {
+            let product = with(|p| {
+                (p.unit, p.serving, p.package) = (unit, Some(serving), package);
+                p.prepared = true;
+            });
+            (product.serving, product.package)
+        };
+        assert_eq!(sizes(Unit::G, 250.0, Some(60.0)), (Some(250.0), None));
+        // Perhaps of the powder.
+        assert_eq!(sizes(Unit::G, 15.0, Some(60.0)), (None, None));
+        assert_eq!(sizes(Unit::G, 15.0, None), (None, None));
+        // Its package is weighed, or it is a syrup.
+        assert_eq!(sizes(Unit::Ml, 200.0, None), (Some(200.0), None));
+        assert_eq!(sizes(Unit::Ml, 30.0, Some(700.0)), (None, None));
     }
 }

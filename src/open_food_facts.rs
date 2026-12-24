@@ -237,11 +237,15 @@ fn declared(product: &Value) -> Declared {
         number(product.get(name)).map(|size| (size, unit))
     });
     let [package, serving] = sizes;
-    // They call it 100 g also when it is a drink; its package tells.
+    let prepared = is(set.get("preparation"), "prepared");
+    // They call it 100 g also when it is a drink; its package tells, but not
+    // about what is made of a powder.
+    let telling = if prepared { serving } else { None };
     let unit = if is(set.get("per"), "100ml") {
         Unit::Ml
     } else {
-        package.or(serving).map_or(Unit::G, |(_, unit)| unit)
+        let size = telling.or(package).or(serving);
+        size.map_or(Unit::G, |(_, unit)| unit)
     };
     let in_unit = |size: Option<(f64, Unit)>| size.filter(|size| size.1 == unit).map(|size| size.0);
     let value = |name: &str| nutrient(set, name);
@@ -274,7 +278,7 @@ fn declared(product: &Value) -> Declared {
             .into_iter()
             .any(is_about),
         alcohol: value("alcohol").map(|percent| percent * ALCOHOL_GRAMS),
-        prepared: is(set.get("preparation"), "prepared"),
+        prepared,
     }
 }
 
@@ -369,6 +373,20 @@ mod tests {
         let set = json!({ "aggregated_set": set("100ml", json!({ "value": 3 })) });
         let sauce = read(|product| product["nutrition"] = set);
         assert_eq!((sauce.unit, sauce.package), (Unit::Ml, None));
+        // Of cocoa in grams, a cup of 200 ml.
+        let cocoa = |preparation: &str| {
+            read(|product| {
+                (
+                    product["serving_quantity"],
+                    product["serving_quantity_unit"],
+                ) = (json!(200), json!("ml"));
+                product["nutrition"]["aggregated_set"]["preparation"] = json!(preparation);
+            })
+        };
+        let cup = cocoa("prepared");
+        assert_eq!((cup.unit, cup.serving), (Unit::Ml, Some(200.0)));
+        let powder = cocoa("as_sold");
+        assert_eq!((powder.unit, powder.serving), (Unit::G, None));
     }
 
     #[test]
@@ -389,6 +407,7 @@ mod tests {
         }
         let prepared = with(|set| set["preparation"] = json!("prepared"));
         assert_eq!(prepared.doubts, [Doubt::Prepared]);
+        assert_eq!(prepared.per_100.fat_high, Some(3.0));
         // About so much, and less than so much.
         let about = with(|set| set["nutrients"]["fat"]["modifier"] = json!("~"));
         assert_eq!(about.doubts, [Doubt::Approximate]);
