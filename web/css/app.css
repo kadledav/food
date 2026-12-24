@@ -322,6 +322,7 @@ li + li > .meal, .meal + .meal { border-top: 1px solid var(--line); }
 .calling-whom > strong { font-family: var(--round); font-size: 1.1rem; }
 .calling .button { padding-inline: .7rem; font-family: var(--round); font-weight: 800; font-variant-numeric: tabular-nums; }
 .calling .primary { min-width: 4.5rem; min-height: 3.2rem; font-size: 1.5rem; }
+.calling ul + .calling-whom { margin-top: .3rem; }
 .calling ul { padding-inline-start: 1.1em; list-style: disc; }
 .feeling-note { overflow-wrap: anywhere; }
 .upset .link { padding-inline: 0; }

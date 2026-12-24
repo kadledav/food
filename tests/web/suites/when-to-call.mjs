@@ -11,7 +11,8 @@ const SHOTS = process.env.FOOD_SHOTS;
 const shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 const said = (where = '') => page.locator(`${where} .calling`);
 const words = async (where) => (await said(where).innerText()).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ');
-const RIGHT = 'Nečekej a volej 155 nebo 112 náhlá prudká bolest bolest do zad se zvracením horečka nebo zimnice žloutne ti kůže nebo oči Bolest déle než půl hodiny: hned k lékaři nebo na pohotovost.';
+const RIGHT = 'Nečekej a volej 155 nebo 112 Stačí jedno z toho: náhlá prudká bolest bolest do zad se zvracením horečka nebo zimnice žloutne ti kůže nebo oči '
+  + 'Hned k lékaři nebo na pohotovost Stačí jedno z toho: bolest déle než půl hodiny zvracíš a neudržíš ani vodu tmavá moč a světlá stolice';
 /** Is it whole on the screen? */
 const isSeen = (locator) => locator.evaluate((element) => {
   const { top, bottom } = element.getBoundingClientRect();
@@ -46,7 +47,7 @@ await test('at a meal it comes with the strongest one and without a signal', asy
   await said('.upset').waitFor();
   assert.equal(await words('.upset'), RIGHT);
   assert.equal(await page.locator('dialog').count(), 0, 'no window');
-  assert.match(await page.locator('#announced').textContent(), /Nečekej/);
+  assert.equal((await page.locator('#announced').textContent()).replace(/[\u00a0]/g, ' ').replace(/[.,]/g, ''), RIGHT, 'the same is said aloud');
   assert.deepEqual(await page.locator('.calling a').evaluateAll((all) => all.map((one) => one.getAttribute('href'))), ['tel:155', 'tel:112']);
   for (const { width, height } of await page.locator('.calling a').evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON()))) {
     assert.ok(width >= 44 && height >= 44, `${width} x ${height}`);
