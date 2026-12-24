@@ -281,6 +281,19 @@ impl Before {
         hundredths(limits.day - self.day).max(0)
     }
 
+    /// How much it is with `meal`, over the limit of the day. Not "today": the
+    /// diary says it about any day.
+    fn over_day(&self, limits: &Limits, meal: &Values) -> String {
+        let with = match self.day > 0.0 {
+            true => "s tím, co už ten den bylo, je to ",
+            false => "",
+        };
+        let vague = if is_exact(meal) { "" } else { "až " };
+        let all = decimal(tenths(self.day + meal.fat_high));
+        let limit = decimal(limits.day);
+        format!("{with}{vague}{all} g tuku, limit na den je {limit} g")
+    }
+
     /// What may still be eaten at the present meal.
     pub fn now(&self, limits: &Limits) -> Now {
         Now {
@@ -483,14 +496,19 @@ impl Findings {
         self.reasons.push(reason);
     }
 
-    /// `None`: nobody looked for them.
+    /// `None`: nobody looked for them. It is said only when nothing else is: a
+    /// number says more, and the page asks about the flags anyway.
     fn add_flags(&mut self, flags: Option<&Flags>) {
         match flags {
-            None => self.add(
+            None if self.reasons.is_empty() => self.add(
                 Level::Careful,
                 Cause::UnknownFlags,
-                "neví se, jestli je smažené, tučné nebo ostré".to_owned(),
+                "zkontroluj, jestli to není smažené nebo ostré".to_owned(),
             ),
+            None => {
+                self.level = self.level.max(Level::Careful);
+                self.causes.push(Cause::UnknownFlags);
+            }
             Some(flags) if !flags.is_empty() => {
                 let names: Vec<_> = flags.iter().map(|flag| name(*flag)).collect();
                 self.add(Level::Careful, Cause::Flags, names.join(", "));
@@ -537,12 +555,10 @@ pub fn verdict(limits: &Limits, meal: &Values, flags: Option<&Flags>, before: &B
     let so_far = Some(before.meal).filter(|so_far| so_far.entries > 0);
     let trifle = is_trifle(meal);
     let mut findings = Findings::of_fat(limits, meal, so_far.as_ref().filter(|_| !trifle));
-    findings.add_flags(flags);
     if !trifle && hundredths(meal.fat_high) > before.day_left(limits) {
-        let day = decimal(limits.day);
-        let reason = format!("překročí denní limit {day} g tuku");
-        findings.add(Level::Careful, Cause::Day, reason);
+        findings.add(Level::Careful, Cause::Day, before.over_day(limits, meal));
     }
+    findings.add_flags(flags);
     let room = before.room(limits, hundredths(meal.fat_high));
     let verdict = findings.verdict(limits, meal, room);
     let is_innocent = !verdict.too_fat && before.is_over_without(limits, meal);
@@ -814,7 +830,13 @@ mod tests {
         assert_eq!(verdict.level, Level::Careful);
         assert_eq!(
             verdict.reason,
-            "Neví se, jestli je smažené, tučné nebo ostré."
+            "Zkontroluj, jestli to není smažené nebo ostré."
+        );
+        // The number says it all.
+        let over = judge(3.0, 4.0, None, 48.0);
+        assert_eq!(
+            over.reason,
+            "S tím, co už ten den bylo, je to až 52 g tuku, limit na den je 50 g."
         );
         assert_eq!(judge(20.0, 25.0, None, 0.0).level, Level::Avoid);
     }
@@ -946,11 +968,11 @@ mod tests {
             (judge(3.0, 10.1, Some(&[]), 0.0), &[Cause::Meal]),
             (
                 judge(3.0, 4.0, None, 48.0),
-                &[Cause::UnknownFlags, Cause::Day],
+                &[Cause::Day, Cause::UnknownFlags],
             ),
             (
                 judge(16.0, 20.0, Some(&[Flag::Fried]), 48.0),
-                &[Cause::Meal, Cause::Flags, Cause::Day],
+                &[Cause::Meal, Cause::Day, Cause::Flags],
             ),
         ] {
             assert_eq!(verdict.causes, expected, "{}", verdict.reason);
@@ -976,8 +998,9 @@ mod tests {
     fn says_why_in_one_sentence() {
         assert_eq!(
             judge(17.0, 22.5, Some(&[Flag::Fried, Flag::Cream]), 40.0).reason,
-            "Až 22,5 g tuku, limit na jídlo je 15 g; smažené, smetana; \
-             překročí denní limit 50 g tuku."
+            "Až 22,5 g tuku, limit na jídlo je 15 g; \
+             s tím, co už ten den bylo, je to až 62,5 g tuku, limit na den je 50 g; \
+             smažené, smetana."
         );
         assert_eq!(
             judge(12.0, 22.5, Some(&[]), 0.0).reason,

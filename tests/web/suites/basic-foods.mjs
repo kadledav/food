@@ -107,7 +107,7 @@ await test('plain foods are known not to be fried: nothing is asked and nothing 
   assert.deepEqual([entry.flags, entry.verdict.causes], [[], []]);
   await go(`/zaznam/${day()}/${entry.id}`);
   await reads(/V pohodě/);
-  assert.doesNotMatch(await text(), /Neví se, jestli/);
+  assert.doesNotMatch(await text(), /jestli to.není smažené/);
 
   // Nobody knows what is typed by hand, so the whole is not known any more.
   await link('Upravit').first().click();

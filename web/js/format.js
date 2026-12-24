@@ -60,7 +60,7 @@ export function roundedDown(amount) {
 }
 /** A sentence of the server with its estimates in whole grams, limits as they are. */
 export const roundedReason = (text) => text.replace(
-  /(?:(až|asi|nejvýš|limit) )?(\d+(?:,\d+)?) g( tuku(?:(?:, limit na jídlo je| z) (\d+(?:,\d+)?) g)?)?/gi,
+  /(?:(až|asi|nejvýš|limit) )?(\d+(?:,\d+)?) g( tuku(?:(?:, limit na (?:jídlo|den) je| z) (\d+(?:,\d+)?) g)?)?/gi,
   (match, word, value, rest, limit, offset) => {
     // Known values have no word before them.
     if (word ? word.toLowerCase() === 'limit' : !rest) return match;

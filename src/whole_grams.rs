@@ -50,16 +50,24 @@ pub fn reason(text: &str) -> String {
 
 /// The estimate at this place and the limit after it. "12,5 g tuku" is one,
 /// unless it is "limit 50 g tuku"; then may come "z 15 g" or "limit na jídlo
-/// je 15 g".
+/// je 15 g", also "na den".
 fn estimate(words: &[&str], at: usize) -> Option<(f64, Option<f64>)> {
     let fat = number(words[at])?;
     if at > 0 && words[at - 1] == "limit" {
         return None;
     }
     let limit = match words[at + 1..] {
-        ["g", "tuku", "z", limit, ..] | ["g", "tuku,", "limit", "na", "jídlo", "je", limit, ..] => {
-            number(limit)
-        }
+        ["g", "tuku", "z", limit, ..]
+        | [
+            "g",
+            "tuku,",
+            "limit",
+            "na",
+            "jídlo" | "den",
+            "je",
+            limit,
+            ..,
+        ] => number(limit),
         ["g", fat, ..] if fat.starts_with("tuku") => None,
         _ => return None,
     };
@@ -167,8 +175,8 @@ mod tests {
                 "S tím, co už bylo k obědu, až 5 g tuku ze 7 g na jídlo.",
             ),
             (
-                "Asi 15,3 g tuku, limit na jídlo je 15 g; překročí denní limit 42,5 g tuku.",
-                "Asi 16 g tuku, limit na jídlo je 15 g; překročí denní limit 42,5 g tuku.",
+                "Asi 15,3 g tuku, limit na jídlo je 15 g; je to až 60,4 g tuku, limit na den je 60 g.",
+                "Asi 16 g tuku, limit na jídlo je 15 g; je to až 61 g tuku, limit na den je 60 g.",
             ),
             ("Smažené, tučné maso.", "Smažené, tučné maso."),
         ] {

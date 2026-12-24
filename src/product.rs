@@ -48,10 +48,9 @@ pub enum Doubt {
 }
 
 /// The same for a drink that may be an alcoholic one.
-const MORE_ENERGY_OR_ALCOHOL: &str =
-    "Energie je na uvedené živiny moc, tuku může být víc. Jen u alkoholu to tak být může.";
+const MORE_ENERGY_OR_ALCOHOL: &str = "Kalorií je víc, než dají uvedené živiny. U alkoholu je to v pořádku, jinak může být víc tuku: porovnej čísla s obalem.";
 
-/// A doubt with a Czech sentence.
+/// A doubt with a Czech sentence: what is wrong and what to do about it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct DoubtSaid {
     code: Doubt,
@@ -168,30 +167,42 @@ const SILENT_FIBER_OF_LEGUMES: (f64, f64) = (0.6, 20.0);
 impl Doubt {
     fn message(self) -> &'static str {
         match self {
-            Self::Impossible => "Některá hodnota nebyla možná, proto tu chybí.",
-            Self::KjAsKcal => "Energie byla nejspíš v kJ místo v kcal, je přepočítaná.",
+            Self::Impossible => "Některé číslo nebylo možné, proto tu chybí. Doplň ho podle obalu.",
+            Self::KjAsKcal => {
+                "Energie byla nejspíš napsaná v kJ, proto je přepočítaná na kcal. Porovnej ji s obalem."
+            }
             Self::UnclearEnergy => {
                 "Energie nejspíš není správně, nebo chybí tuk. Co tu není, doplň podle obalu."
             }
             Self::TwoEnergies => {
-                "Energie v kJ a v kcal si neodpovídají, počítá se s tou vyšší. Zkontroluj obě."
+                "Energie v kJ a v kcal je každá jiná, počítá se s tou vyšší. Porovnej obě s obalem."
             }
-            Self::MoreEnergy => "Energie je na uvedené živiny moc, tuku může být víc.",
+            Self::MoreEnergy => {
+                "Čísla k sobě nesedí: kalorií je víc, než dají uvedené živiny, tuku tedy může být víc. Porovnej je s obalem."
+            }
             Self::Energy => {
-                "Energie je na uvedené živiny málo. U sladidel to tak být může, jinak je něco špatně."
+                "Čísla k sobě nesedí: podle živin by to mělo mít víc kalorií. Porovnej je s obalem, v pořádku je to jen u sladidel."
             }
-            Self::SaturatedFat => "Nasycených tuků je víc než všech tuků, proto tu tuk chybí.",
-            Self::Parts => "Cukrů je víc než všech sacharidů.",
-            Self::PerServing => "Porce i 100 g mají stejné hodnoty, jedno z toho je špatně.",
+            Self::SaturatedFat => {
+                "Nasycených tuků je víc než všech tuků, a to nejde, proto tu tuk chybí. Doplň ho podle obalu."
+            }
+            Self::Parts => "Cukrů je víc než všech sacharidů, a to nejde. Porovnej čísla s obalem.",
+            Self::PerServing => {
+                "Porce má stejná čísla jako 100 g, jedno z toho je špatně. Podívej se na obal, kolik je ve 100 g."
+            }
             Self::Prepared => {
-                "Hodnoty jsou pro jídlo po přípravě, ne pro to, co je v obalu. Jako množství zadej, kolik hotového jídla to je."
+                "Čísla platí pro hotové jídlo, ne pro to, co je v obalu. Jako množství zadej, kolik hotového jídla to je."
             }
             Self::Empty => {
-                "Všechny hodnoty byly nulové, nejspíš je nikdo nevyplnil, proto tu chybí."
+                "Všechna čísla byla nulová, nejspíš je nikdo nevyplnil, proto tu chybí. Doplň je podle obalu."
             }
-            Self::NotPer100 => "Hodnoty nejspíš nejsou na 100 g ani 100 ml, proto tu chybí.",
-            Self::Approximate => "Některá hodnota je jen přibližná.",
-            Self::FatFell => "Dřív tu bylo tuku víc, možná ho někdo opsal špatně.",
+            Self::NotPer100 => {
+                "Čísla nejspíš neplatí pro 100 g ani 100 ml, proto tu chybí. Doplň je podle obalu."
+            }
+            Self::Approximate => "Některé číslo je jen přibližné. Přesné najdeš na obalu.",
+            Self::FatFell => {
+                "Dřív tu bylo tuku víc, možná ho někdo opsal špatně. Porovnej tuk s obalem."
+            }
         }
     }
 }
@@ -830,8 +841,9 @@ mod tests {
         };
         let message = |unit, is_category_known| of(unit, is_category_known, 0.5, 0.0);
         let (short, long) = (message(Unit::G, false), message(Unit::Ml, false));
-        assert!(short.ends_with("tuku může být víc.") && !short.contains("alkohol"));
-        assert!(long.starts_with(short) && long.contains("alkohol"));
+        assert!(short.contains("tuku tedy může být víc.") && !short.contains("alkohol"));
+        assert!(long.contains("víc tuku"));
+        assert!(long.contains("alkohol"));
         assert_eq!(
             [message(Unit::G, true), message(Unit::Ml, true)],
             [short; 2]

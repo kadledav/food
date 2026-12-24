@@ -433,8 +433,9 @@ arrive and no id is known.
 - `verdict.causes`: why, in the order of the sentence in `reason`, empty for `ok`:
   `meal` (its own fat against the limit of a meal, or two thirds of it) or `meal_so_far` (it is
   so bad only together with what was eaten before; the sentence then says the sum: "S tím, co
-  už bylo k obědu, až 19 g tuku, limit na jídlo je 15 g."), `flags`, `unknown_flags`,
-  `day` (over what was left of the day), `incomplete` (something in it is `unknown`: "Hodnoty nejsou
+  už bylo k obědu, až 19 g tuku, limit na jídlo je 15 g."), `day` (over what was left of the day: "S tím, co už
+  ten den bylo, je to až 66 g tuku, limit na den je 60 g."), `flags`, `unknown_flags` (the sentence says it only when
+  nothing is said before it, so ask by the cause), `incomplete` (something in it is `unknown`: "Hodnoty nejsou
   úplné, tuku může být víc."), `doubt` (only for a [barcode](#barcodes): some value is doubtful).
 - `verdict.portion`: how much of it fits by the upper estimate both what was left of the limit
   of the meal and what was left of the day. `null`: all of it. Else one of the numbers `0.75`,
@@ -811,7 +812,7 @@ analyses. All parameters are optional:
   "amount": { "value": 150, "unit": "g", "from": "package" },
   "item": { "name": "Bílý jogurt 3 %, Luční", "grams": 150, "kcal": 99, "protein": 6.2, "carbs": 7.8, "fat": 4.5,
             "fat_high": 4.5, "fiber": 0, "source": "open_food_facts", "code": "8590000000015" },
-  "verdict": { "level": "careful", "reason": "Neví se, jestli je smažené, tučné nebo ostré.", "causes": ["unknown_flags"],
+  "verdict": { "level": "careful", "reason": "Zkontroluj, jestli to není smažené nebo ostré.", "causes": ["unknown_flags"],
                "portion": null, "meal_so_far": null, "too_fat": false, "alone": null },
   "after": { "fat": 14, "kcal": 516 }, "most": 501,
   "diet": {}, "energy": {} }

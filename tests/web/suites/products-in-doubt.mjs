@@ -71,7 +71,7 @@ await test('a doubt stands at the verdict', async () => {
 await test('the same values for a serving and for 100 g: doubt, and still the fat of the 300 g', async () => {
   await typeCode('8590000000077');
   await page.locator('.doubts').waitFor();
-  assert.match(await text('.doubts'), /Porce i 100 g mají stejné hodnoty/);
+  assert.match(await text('.doubts'), /Porce má stejná čísla jako 100 g/);
   assert.match(await text('.product'), /Opatrně[\s\S]*5 g tuku/);
 });
 
