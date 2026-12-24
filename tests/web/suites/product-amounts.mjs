@@ -34,7 +34,7 @@ await test('the amount may come with the unit of the product', async () => {
   const says = async (words, amount) => {
     await own().fill('');
     await page.keyboard.insertText(words);
-    await until(() => assert.ok(network.lastUrl.endsWith(`amount=${amount}`), network.lastUrl));
+    await until(() => assert.ok(new URL(network.lastUrl, 'http://x').searchParams.get('amount') === String(amount), network.lastUrl));
     await own().blur();
     assert.equal(await own().inputValue(), String(amount));
   };
@@ -46,7 +46,7 @@ await test('the amount may come with the unit of the product', async () => {
   await settled();
   await button('Zapsat', { exact: true }).click();
   assert.deepEqual(await entries(), []);
-  assert.match(network.lastUrl, /amount=90$/);
+  assert.match(network.lastUrl, /amount=90(&|$)/);
   await openProduct('8590000000183');
   await says('330 ml', 330);
 });

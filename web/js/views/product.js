@@ -235,7 +235,7 @@ export async function product({ key, session, signal }) {
   const show = (value) => { own.value = value > 0 ? String(value).replace('.', ',') : ''; };
   own.addEventListener('input', () => {
     // The diary keeps tenths of a gram.
-    const value = tenths(numberOf(own.value));
+    const value = tenths(numberOf(own));
     changed({ amount: value > 0 ? value : NaN });
     if (value > 0) typing = setTimeout(want, PAUSE_MS);
   });
