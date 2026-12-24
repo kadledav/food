@@ -532,9 +532,10 @@ averages as incomplete.
 - `to` is the asked day, at the latest yesterday: today is not over, so it would look like
   too little.
 - Only **complete** days count, `days` says how many: they are over, all their entries have values
-  and at least two of the three main meals (`breakfast`, `lunch`, `dinner`) are written. Snacks do
-  not make up for one. `complete` means the same everywhere below. `target` is that of a day times `days`, so all 7 days
-  give 7 times the target. Say "za 5 zapsaných dní".
+  and at least two of the three main meals (`breakfast`, `lunch`, `dinner`) are written. Without a
+  breakfast a `morning_snack` counts as it (a late breakfast); no other snack makes up for a main
+  meal. `complete` means the same everywhere below. `target` is that of a day times `days`, so all
+  7 days give 7 times the target. Say "za 5 zapsaných dní".
 - `fat` with the diet on is the upper estimate against the limit of a day, without it the
   likely fat against the target.
 - `energy` and `fat` are `null` when no day counts or there is nothing to compare with.
@@ -724,7 +725,11 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
   that the page can explain it; `null` when nothing did or the value is manual (except for
   `under_minimum` and `over_maximum`, which every value can have: warn).
   - `kcal`: `floor` (never under 1200 kcal for women, 1500 for men), `resting` (never under
-    what the body needs at rest): losing is then slower than the pace. `target_weight` (less or
+    what the body needs at rest), `too_little` (`lose` never sets less than 1.15 times
+    `low_under`, in whole tens: with less, one would soon read that they eat too little; it holds
+    also when the real need is small): losing is then slower than the pace. Say with `too_little`:
+    "Níž by to bylo blízko tomu, co je na den hodně málo. Hubnutí proto půjde pomaleji než zvolené
+    tempo." `target_weight` (less or
     nothing is taken off or added, because the trend is less than a kilogram from the target
     weight, at it, or past it), `underweight` (the same less than a kilogram above BMI 18.5),
     `under_healthy` (losing with a BMI under 18.5: nothing is taken off; it comes before all others
@@ -734,7 +739,7 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
     count, or not all of it.
     `under_minimum`: the manual value is under the higher of `floor` and `resting` (losing as a
     `minor` or `under_healthy`: under the need, the usual or the real one, whichever is higher):
-    warn, a doctor should know about it. What the app computes is never under it.
+    warn, a doctor should know about it. What the app computes is never under it. `too_little` does not limit what is set by hand.
   - `protein`: `reference_weight` when losing with a BMI over 25: it follows from the weight
     that BMI 25 gives, not from all of it.
   - `fat`: `diet` (the limit of a day), `minimum` (never under 40 g, except for the diet).

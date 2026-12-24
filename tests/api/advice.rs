@@ -603,3 +603,25 @@ async fn a_report_of_a_thin_diary_says_what_it_is() {
     let report = admin.get(path).await.ok();
     assert_eq!(titles_of(&report["fattiest"]), ["Kachna"]);
 }
+
+#[tokio::test]
+async fn a_late_breakfast_is_a_breakfast() {
+    let (_world, admin) = World::new().await;
+    let day = |n: i8| Date::constant(2026, 3, n);
+    for (n, times) in [
+        (1, &["10:00", "18:00"][..]),
+        (2, &["07:00", "10:00", "15:00", "22:00"]),
+        (3, &["10:00", "15:00"]),
+        (4, &["07:00", "10:00", "12:00"]),
+        (5, &["15:00", "18:00"]),
+    ] {
+        for time in times {
+            eat(&admin, day(n), time, "Něco", 500.0, 5.0).await;
+        }
+    }
+    let path = "/api/report?from=2026-03-01&to=2026-03-31";
+    let report = admin.get(path).await.ok();
+    let days = report["fat"]["days"].as_array().expect("days").iter();
+    let whole: Vec<_> = days.map(|day| day["complete"] == true).collect();
+    assert_eq!(whole, [true, false, false, true, false]);
+}
