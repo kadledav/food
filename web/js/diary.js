@@ -17,6 +17,13 @@ let strip = null;
 let kept = null;
 /** Grows with every change made here. */
 let changes = 0;
+/** When something eaten was changed here the last time; what was before this page nobody knows. */
+let changed = Date.now();
+export const changedAt = () => changed;
+function noteChange() {
+  changes += 1;
+  changed = Date.now();
+}
 
 /** What the phone remembers from the last time. */
 export function recall() {
@@ -70,19 +77,19 @@ export async function change(work) {
   try {
     return await work();
   } finally {
-    changes += 1;
+    noteChange();
   }
 }
 
 /** Puts an entry that the server has just confirmed among the known ones. */
 export function add(entry) {
-  changes += 1;
+  noteChange();
   const day = days.get(entry.date);
   if (day && !day.entries.some(({ id }) => id === entry.id)) know(withEntry(day, entry));
 }
 
 function remove(id) {
-  changes += 1;
+  noteChange();
   for (const day of days.values()) {
     const entry = day.entries.find((one) => one.id === id);
     if (entry) know(withoutEntry(day, entry));
@@ -116,7 +123,8 @@ const MADE = {
 queue.addEventListener('sent', ({ detail: { job, result } }) => {
   if (MEAL_JOBS.includes(job.kind)) add(result);
   else {
-    changes += 1;
+    if (job.kind === 'correct') noteChange();
+    else changes += 1;
     MADE[job.kind]?.(job, result);
   }
 });
@@ -124,7 +132,7 @@ queue.addEventListener('gone', ({ detail: { job } }) => {
   if (job.what?.trouble) dropTrouble(job.what.trouble);
   if (job.entry) remove(job.entry.id);
   // Nobody knows which one it was, so what is being read now may still have it.
-  else changes += 1;
+  else noteChange();
 });
 
 /**

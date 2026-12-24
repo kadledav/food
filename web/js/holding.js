@@ -1,0 +1,63 @@
+// What the server says about the rest of a day, a verdict, what is left or what
+// still fits, is true only for a moment. This is the one place that says how
+// long it holds, so that no screen shows an old one as if it did.
+
+import { changedAt, knownEntry } from './diary.js';
+import { momentOf, now, said } from './format.js';
+import { MEAL_JOBS, onItsWay, queue } from './queue.js';
+
+/** Another phone may have written something since. */
+const HOLDS_MS = 60_000;
+const LOOK_MS = 1000;
+
+/** On which day a job changes what was eaten; null when it does not, undefined when nobody here knows which one. */
+function changedDay({ kind, moment, entry, what }) {
+  if (MEAL_JOBS.includes(kind)) return moment.date;
+  if (kind === 'correct') return knownEntry(entry.id)?.date;
+  if (!MEAL_JOBS.includes(what.kind)) return null;
+  return what.moment?.date ?? (entry ? knownEntry(entry.id)?.date : undefined);
+}
+/** What waits in this phone and the server cannot count in yet. */
+const waitingFor = (date, own = null) => onItsWay(...MEAL_JOBS, 'correct', 'takeback').filter((job) => job.key !== own && [date, undefined].includes(changedDay(job)));
+
+/** Does it wait for more than a moment? */
+export const isStuck = (date) => waitingFor(date).some(({ problem, slow }) => problem || slow);
+
+/**
+ * Does an answer about the day `date`, asked for at `at`, still hold? `own` is
+ * the key of a job that it is about, so that one changes nothing.
+ */
+export function holds(at, date, own = null) {
+  const age = Date.now() - at;
+  return age >= 0 && age <= HOLDS_MS && at >= changedAt() && waitingFor(date, own).length === 0;
+}
+
+/** What to say instead of a judgement; `at` is when the last one was asked for, undefined without any. */
+export function noJudgement({ at, date, offline }) {
+  if (offline) {
+    return at === undefined || holds(at, date) ? 'Posouzení přijde se signálem.'
+      : `Naposledy posouzeno ${said(momentOf(at), now().date)}, od té doby se den mohl změnit. Nové posouzení přijde se signálem.`;
+  }
+  return isStuck(date) ? 'Posouzení přijde, až se odešle, co čeká v\u00a0telefonu.' : 'Počítám…';
+}
+
+/**
+ * Watches an answer that is on the screen until `signal` ends: `draw` is called
+ * as soon as it stops holding or holds again, and with every change of the
+ * queue; `ask` when what waited has got to
+ * the server, so that a new one can be had. Otherwise a screen asks from time
+ * to time by itself (refresh.js).
+ */
+export function watchHolding(isHolding, { draw, ask = () => {} }, signal) {
+  let held = isHolding();
+  const look = () => {
+    const before = held;
+    held = isHolding();
+    if (held !== before) draw();
+  };
+  const timer = setInterval(look, LOOK_MS);
+  signal.addEventListener('abort', () => clearInterval(timer));
+  queue.addEventListener('change', () => { held = isHolding(); draw(); }, { signal });
+  document.addEventListener('visibilitychange', look, { signal });
+  for (const type of ['sent', 'gone']) queue.addEventListener(type, () => { if (!isHolding()) ask(); }, { signal });
+}

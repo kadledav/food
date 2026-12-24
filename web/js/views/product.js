@@ -3,15 +3,16 @@
 
 import { dayAddress } from '../address.js';
 import * as api from '../api.js';
-import { fill, h, notice } from '../dom.js';
+import { fill, h, notice, onLeaving } from '../dom.js';
 import { energyEffect, watched } from '../energy.js';
 import { flagsField } from '../flags.js';
 import { amount as amountInput, numberOf } from '../form.js';
 import { isAbout, isOfMoment } from '../looking.js';
+import { holds, noJudgement, watchHolding } from '../holding.js';
 import { fullDay, grams, inHundred, kcal, measure, momentOf, now, number, printed, roundedDown, said, tied } from '../format.js';
 import { balance, doubtedFat, impact, status } from '../parts.js';
 import { meetPerson } from '../person.js';
-import { queue, ready, tryAgain } from '../queue.js';
+import { ready, tryAgain } from '../queue.js';
 import { withFood } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { forgetScan, isKept, judge, keepAnswer, keepTyped, keepWish, leaveScan, lookAgain, moveScan, reopen, scanName, scanOf, throwScan, toCapture, writeScan } from '../scans.js';
@@ -23,8 +24,6 @@ import { foodForm } from './foods.js';
 
 /** So long after the last digit another amount is judged. */
 const PAUSE_MS = 500;
-/** What else was eaten since an older answer came, it does not know. */
-const FRESH_MS = 60_000;
 /** The server takes no more of one food, in g or ml. */
 const MOST = 5000;
 const NO_ROOM = 'Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se jídlo zapíše.';
@@ -91,7 +90,6 @@ export async function product({ key, session, signal }) {
   let offline = false;
   let refusal = null;
   let asking = null;
-  const opened = Date.now();
 
   const top = h('header', { class: 'answer-top' });
   const body = h('div', { class: 'answer-body' });
@@ -104,7 +102,7 @@ export async function product({ key, session, signal }) {
   const bar = h('nav', { class: 'bar answer-bar product-bar', 'aria-label': 'Co dál' });
   const element = h('article', { class: 'answer product' }, top, body, quantity, verdict, effect, flagsPart, facts, end, bar);
 
-  const isFresh = ({ asked }) => asked !== undefined && asked.at > opened - FRESH_MS;
+  const isFresh = (answer) => holds(answer?.asked?.at, job().moment.date);
   /** Is what the answer says about the day, and of how much fits, about the time that is shown? */
   const knowsDay = (answer) => isFresh(answer) && isOfMoment(answer, job().moment);
   /** The answer for what the person wants now, not for what they wanted before. */
@@ -209,8 +207,6 @@ export async function product({ key, session, signal }) {
 
   // ── is it all right ───────────────────────────────────────────────────
 
-  const noJudgement = (answer) => (isFresh(answer) || !answer.asked ? 'Posouzení přijde se signálem.'
-    : `Naposledy posouzeno ${said(momentOf(answer.asked.at), now().date)}, od té doby se den mohl změnit. Nové posouzení přijde se signálem.`);
   const drawVerdict = (answer) => {
     const height = verdict.offsetHeight;
     const { product: { doubts }, verdict: judged, diet, energy } = answer;
@@ -243,7 +239,7 @@ export async function product({ key, session, signal }) {
     // The question stands right under what it is about, and stays there.
     if (isAsking && !flagsPart.hidden && flagsPart.previousElementSibling !== verdict) verdict.after(flagsPart);
     fill(verdict,
-      isAsking ? askingAdvice() : isJudged && judged ? advice({ verdict: judged }) : h('div', { class: 'advice' }, status('waiting', offline ? noJudgement(answer) : 'Počítám…')),
+      isAsking ? askingAdvice() : isJudged && judged ? advice({ verdict: judged }) : h('div', { class: 'advice' }, status('waiting', noJudgement({ at: answer.asked?.at, date: job().moment.date, offline }))),
       warning,
       isJudged && judged && mealSoFar(judged) && h('p', { class: 'fitting' }, mealSoFar(judged)));
     // What is left of another day, or was left some time ago, says nothing.
@@ -346,11 +342,11 @@ export async function product({ key, session, signal }) {
       // It was chosen before this answer came.
       if (isEatable() && !fits(answer)) queueMicrotask(refresh);
     }
-    const shape = JSON.stringify([shown, wish, refusal, offline]);
+    const complete = state === 'answered' && isComplete(answer);
+    const shape = JSON.stringify([shown, wish, refusal, offline, complete && isFresh(answer), complete && noJudgement({ at: answer.asked?.at, date: shown.moment.date, offline })]);
     if (shape === drawn) return;
     drawn = shape;
     drawTop(shown);
-    const complete = state === 'answered' && isComplete(answer);
     for (const part of [quantity, verdict, effect, facts]) part.hidden = !complete;
     body.hidden = complete;
     if (complete) {
@@ -371,12 +367,18 @@ export async function product({ key, session, signal }) {
   };
 
   /** What is wanted now is judged again, also from time to time: the day may have changed. */
+  let isNew = isFresh(job().answer);
   const refresh = refreshing(async () => {
+    // What has just come is asked about again only later.
+    if (isNew) {
+      isNew = false;
+      return 'settled';
+    }
     const asked = job();
     if (!asked || asked.state !== 'answered' || !isComplete(asked.answer) || !isEatable() || refusal) return 'settled';
     const { signal: cancelled } = asking = new AbortController();
     try {
-      const fresh = await judge(asked, wish, cancelled);
+      const fresh = await judge(asked, wish, { cancel: cancelled });
       // Something else is wanted meanwhile, and asked about.
       if (signal.aborted || cancelled.aborted || !job()) return 'settled';
       offline = false;
@@ -399,14 +401,14 @@ export async function product({ key, session, signal }) {
     return offline ? 'offline' : 'settled';
   }, signal);
 
-  queue.addEventListener('change', draw, { signal });
+  watchHolding(() => job() !== null && isFresh(job().answer), { draw, ask: refresh }, signal);
   signal.addEventListener('abort', () => {
     clearTimeout(typing);
     asking?.abort();
     if (!location.hash.startsWith(`#/kod/${key}`)) leaveScan(key);
   });
   draw();
-  if (job().waited || Date.now() - job().created > FRESH_MS || !isFresh(job().answer ?? {})) refresh();
+  refresh();
   return element;
 }
 
@@ -439,7 +441,7 @@ export async function packageForm({ key, guard, signal }) {
     return keepTyped(key, typed);
   };
   const flush = () => { if (timer) keepNow(); };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); }, { signal });
+  onLeaving(flush, signal);
   signal.addEventListener('abort', flush);
   return foodForm({
     heading: shown?.food ? 'Upravit potravinu' : shown ? 'Doplnit podle obalu' : 'Hodnoty z obalu',

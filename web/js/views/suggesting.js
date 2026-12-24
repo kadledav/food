@@ -5,8 +5,8 @@ import { ApiError, suggestions } from '../api.js';
 import { fill, h } from '../dom.js';
 import { field } from '../form.js';
 import { gramsLeft, kcal, MEALS, now, plural } from '../format.js';
+import { holds, isStuck, watchHolding } from '../holding.js';
 import { status } from '../parts.js';
-import { MEAL_JOBS, onItsWay, queue } from '../queue.js';
 import { refreshing } from '../refresh.js';
 import { fittingAdvice } from '../verdict.js';
 import { againRow } from './again.js';
@@ -26,9 +26,10 @@ function leftWords({ fat, kcal: energy }, sure) {
 }
 
 /** Why some of the usual meals are not here, empty when all are. */
-function leftOutWords({ fat, energy, today, troubles }) {
+function leftOutWords({ fat, meal_fat: mealFat, energy, today, troubles }) {
   const reasons = [
-    fat > 0 && `${fat} kvůli tuku`,
+    mealFat > 0 && `${mealFat} kvůli limitu tuku na jedno jídlo`,
+    fat > 0 && `${fat} kvůli tuku, který dnes zbývá`,
     energy > 0 && `${energy} kvůli energii`,
     today > 0 && `${today}, ${today === 1 ? 'které' : 'která'} už dnes ${today === 1 ? 'bylo' : 'byla'}`,
     troubles > 0 && `${troubles}, po ${troubles === 1 ? 'kterém' : 'kterých'} byly často potíže`,
@@ -40,9 +41,13 @@ function leftOutWords({ fat, energy, today, troubles }) {
 const isBound = ({ fat, kcal: energy }) => fat !== null || energy !== null;
 const isAnyLeft = ({ fat, kcal: energy }) => fat > 0 || energy > 0;
 
+/** Is the limit of a meal the only thing that they do not fit? */
+const isOverMeal = ({ meal_fat: mealFat, fat, energy }) => mealFat > 0 && fat === 0 && energy === 0;
+
 function emptyWords({ left, left_out: out }) {
   if (left.fat === 0) return 'Dnešní tuk je vyčerpaný, takže se celé nevejde žádné z častých jídel.';
-  if (out.fat > 0 || out.energy > 0) return 'Celé se teď nevejde žádné z častých jídel.';
+  if (isOverMeal(out)) return 'Žádné z\u00a0častých jídel se celé nevejde do limitu tuku na jedno jídlo.';
+  if (out.fat > 0 || out.meal_fat > 0 || out.energy > 0) return 'Celé se teď nevejde žádné z častých jídel.';
   if (out.today > 0 || out.troubles > 0) return 'Z\u00a0častých jídel teď žádné další nezbývá.';
   return 'Zatím není z čeho vybírat. Až nějaké jídlo zapíšeš víckrát, najdeš ho tady.';
 }
@@ -51,6 +56,9 @@ function emptyWords({ left, left_out: out }) {
 export function suggesting({ meal, session, signal }) {
   /** What the server said last, null before the first answer. */
   let shown = null;
+  /** When it was asked for. */
+  let at;
+  const isHolding = () => shown !== null && holds(at, session().today);
   let problem = null;
   /** The kind of meal, null for the one of the present time. */
   let chosen = MEALS.some(([key]) => key === meal) ? meal : null;
@@ -66,29 +74,32 @@ export function suggesting({ meal, session, signal }) {
   ));
 
   const draw = () => {
-    // The server cannot count what is still in this phone.
-    const waiting = onItsWay(...MEAL_JOBS).filter(({ moment }) => moment.date === session().today).length;
-    const unknown = (shown?.missing ?? 0) + waiting;
+    const unknown = shown?.missing ?? 0;
+    const held = isHolding();
+    // With nothing to offer it is said in the place of the list.
+    const isSaid = shown?.suggestions.length === 0 && isOverMeal(shown.left_out);
     if (shown) kind.value = shown.meal;
     fill(body,
       problem && status('missing', problem),
-      !shown && !problem && h('p', { class: 'hint loading' }, 'Načítá se…'),
-      shown && [
+      !held && !problem && (isStuck(session().today) ? status('sending', 'Co se ještě vejde, se zjistí, až se odešle, co čeká v\u00a0telefonu.') : h('p', { class: 'hint loading' }, 'Načítá se…')),
+      held && [
         leftWords(shown.left, unknown === 0),
         unknown > 0 && status('missing', `${plural(unknown, 'dnešní jídlo tu není započítané', 'dnešní jídla tu nejsou započítaná', 'dnešních jídel tu není započítaných')}${isAnyLeft(shown.left) ? ', takže ve skutečnosti zbývá míň' : ''}.`),
         shown.suggestions.length > 0
           ? h('ul', { class: 'again-list' }, shown.suggestions.map(row))
           : h('p', { class: 'empty' }, emptyWords(shown)),
-        h('p', { class: 'hint' }, [shown.suggestions.length > 0 && (isBound(shown.left) ? 'Každé z nich se vejde celé, klepnutím ho zapíšeš.' : 'Tohle jíš často. Klepnutím jídlo zapíšeš.'), leftOutWords(shown.left_out)].filter(Boolean).join(' ')),
+        h('p', { class: 'hint' }, [shown.suggestions.length > 0 && (isBound(shown.left) ? 'Každé z nich se vejde celé, klepnutím ho zapíšeš.' : 'Tohle jíš často. Klepnutím jídlo zapíšeš.'), leftOutWords(isSaid ? { ...shown.left_out, meal_fat: 0 } : shown.left_out)].filter(Boolean).join(' ')),
       ]);
   };
 
   const load = refreshing(async () => {
     const asked = chosen;
+    const from = Date.now();
     try {
       const fresh = await suggestions(asked);
       if (asked !== chosen || signal.aborted) return 'settled';
       shown = fresh;
+      at = from;
       problem = null;
     } catch (error) {
       if (!(error instanceof ApiError) || !error.passing) throw error;
@@ -106,7 +117,7 @@ export function suggesting({ meal, session, signal }) {
     draw();
     load();
   });
-  queue.addEventListener('sent', load, { signal });
+  watchHolding(isHolding, { draw, ask: load }, signal);
   kind.value = chosen ?? '';
   draw();
   load();

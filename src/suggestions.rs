@@ -54,7 +54,10 @@ struct Why {
 /// Why something usual at this meal is not offered.
 #[derive(Debug, Default, Serialize)]
 struct LeftOut {
+    /// Over the fat that is left of the day.
     fat: u32,
+    /// Only over what is left of the limit of the meal.
+    meal_fat: u32,
     energy: u32,
     today: u32,
     troubles: u32,
@@ -129,7 +132,15 @@ pub fn suggestions(
         } else if habit.is_some_and(Habit::disagrees) {
             left_out.troubles += 1;
         } else if !fits {
-            left_out.fat += 1;
+            let is_over = left
+                .fat
+                .is_some_and(|left| candidate.values.fat_high > left);
+            let count = if is_over {
+                &mut left_out.fat
+            } else {
+                &mut left_out.meal_fat
+            };
+            *count += 1;
         } else if left.kcal.is_some_and(|left| candidate.values.kcal > left) {
             left_out.energy += 1;
         } else {

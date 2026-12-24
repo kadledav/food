@@ -182,6 +182,15 @@ export async function confirmed(title, text, yes, no) {
   return agreed;
 }
 
+/**
+ * Calls `keep` when the page may go away, until `signal` ends: a phone may never
+ * come back to a hidden one, and Safari does not hide one that is only left.
+ */
+export function onLeaving(keep, signal) {
+  document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); }, { signal });
+  addEventListener('pagehide', keep, { signal });
+}
+
 /** Tells a screen reader what has just appeared by itself. */
 export const announce = (text) => { document.getElementById('announced').textContent = text; };
 

@@ -4,7 +4,7 @@
 import { dayAddress } from '../address.js';
 import * as api from '../api.js';
 import * as diary from '../diary.js';
-import { confirmed, h, notice } from '../dom.js';
+import { confirmed, h, notice, onLeaving } from '../dom.js';
 import { asStored, rewrite } from '../eating.js';
 import { flagsField } from '../flags.js';
 import { field, form } from '../form.js';
@@ -148,7 +148,7 @@ export async function newEntry({ date, guard, signal, restart }) {
   });
   kept = JSON.stringify(content());
   for (const type of ['input', 'change', 'click']) screen.element.addEventListener(type, keepSoon);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) keepNow(); }, { signal });
+  onLeaving(keepNow, signal);
   // There is nothing to look at before the first food.
   if (!left?.items.length) setTimeout(() => screen.choose().then(keepNow));
   return screen.element;

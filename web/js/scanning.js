@@ -144,18 +144,7 @@ async function rememberNearest(track) {
  * again. Rejects when there is no camera, or it is not allowed.
  */
 export async function watchCamera(video, { found, several, lost }, signal) {
-  const stream = await openCamera();
-  const [track] = stream.getVideoTracks();
-  const stop = () => {
-    for (const one of stream.getTracks()) one.stop();
-    video.srcObject = null;
-  };
-  if (signal.aborted) {
-    stop();
-    return;
-  }
-  signal.addEventListener('abort', stop);
-
+  let stream = null;
   let isLost = false;
   let timer = 0;
   const tell = (now) => {
@@ -163,27 +152,57 @@ export async function watchCamera(video, { found, several, lost }, signal) {
     isLost = now;
     lost(isLost);
   };
-  // It is not opened again after the page was hidden, that would ask for the
-  // permission again.
+  const release = (one) => { for (const track of one?.getTracks() ?? []) track.stop(); };
+  const stop = () => {
+    clearTimeout(timer);
+    release(stream);
+    stream = null;
+    video.srcObject = null;
+  };
+  /** Does the camera give the picture? */
   const check = () => {
     clearTimeout(timer);
-    track.enabled = !document.hidden;
+    const [track] = stream.getVideoTracks();
     if (track.readyState === 'ended') tell(true);
-    else if (!document.hidden && track.muted) timer = setTimeout(tell, MUTED_MS, true);
-    else if (!document.hidden) {
+    else if (track.muted) timer = setTimeout(tell, MUTED_MS, true);
+    else {
       tell(false);
       // Refused only when it was stopped meanwhile.
       video.play().catch(() => {});
     }
   };
-  for (const type of ['ended', 'mute', 'unmute']) track.addEventListener(type, check, { signal });
-  document.addEventListener('visibilitychange', check, { signal });
-  signal.addEventListener('abort', () => clearTimeout(timer));
+  /** Grows with each change of what is wanted: the camera may come only after it. */
+  let turn = 0;
+  const open = async () => {
+    turn += 1;
+    const mine = turn;
+    const opened = await openCamera();
+    if (mine !== turn || signal.aborted || document.hidden) {
+      release(opened);
+      return;
+    }
+    stop();
+    stream = opened;
+    const [track] = opened.getVideoTracks();
+    for (const type of ['ended', 'mute', 'unmute']) track.addEventListener(type, () => { if (stream === opened) check(); }, { signal });
+    video.srcObject = opened;
+    check();
+    rememberNearest(track);
+  };
+  signal.addEventListener('abort', stop);
+  await open();
+  // Nobody looks at a hidden page, so its camera is given back and the light goes out.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      turn += 1;
+      stop();
+    } else if (!stream) open().catch(() => tell(true));
+  }, { signal });
 
   let last = null;
   const look = async () => {
     while (!signal.aborted) {
-      if (!document.hidden && !isLost && video.videoWidth > 0) {
+      if (stream && !isLost && video.videoWidth > 0) {
         const codes = await codesIn(pointsOf(video, video.videoWidth, video.videoHeight), GLANCE_MS);
         if (signal.aborted) return;
         if (codes.length > 1) several();
@@ -197,8 +216,5 @@ export async function watchCamera(video, { found, several, lost }, signal) {
       await new Promise((resolve) => { setTimeout(resolve, PAUSE_MS); });
     }
   };
-  video.srcObject = stream;
-  check();
-  rememberNearest(track);
   look().catch((problem) => console.error(problem));
 }

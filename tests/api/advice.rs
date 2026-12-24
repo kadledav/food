@@ -85,7 +85,7 @@ async fn suggestions_are_usual_meals_that_fit() {
     );
     assert_eq!(
         answer["left_out"],
-        json!({ "fat": 1, "energy": 1, "today": 0, "troubles": 1 })
+        json!({ "fat": 0, "meal_fat": 1, "energy": 1, "today": 0, "troubles": 1 })
     );
     let first = &answer["suggestions"][0];
     assert_eq!(
@@ -103,7 +103,7 @@ async fn suggestions_are_usual_meals_that_fit() {
     assert_eq!(titles(&later), ["Gulášovka", "Ryba"]);
     assert_eq!(
         later["left_out"],
-        json!({ "fat": 1, "energy": 2, "today": 1, "troubles": 1 })
+        json!({ "fat": 0, "meal_fat": 1, "energy": 2, "today": 1, "troubles": 1 })
     );
     let kinds = &admin.get("/api/recent").await.ok()["meals"];
     let lentils = kinds.as_array().expect("meals").iter();
@@ -116,6 +116,14 @@ async fn suggestions_are_usual_meals_that_fit() {
             &json!(1.0),
             &Value::Null
         )
+    );
+
+    // Not even the whole rest of the day is enough for one of them now.
+    eat(&admin, today, "00:10", "Slanina", 10.0, 20.0).await;
+    let left_out = &admin.get(path).await.ok()["left_out"];
+    assert_eq!(
+        (&left_out["fat"], &left_out["meal_fat"]),
+        (&json!(1), &json!(0))
     );
 }
 

@@ -13,6 +13,8 @@ const ASKED_KEPT = 60;
 let asked = [];
 /** The server's questions, the one read last is the first. */
 let answers = [];
+/** When each was asked for the last time in this page: a verdict changes with the day. */
+const read = new Map();
 
 /** What the phone remembers from the last time. */
 export function recall() {
@@ -23,6 +25,7 @@ export function recall() {
 export function forget() {
   asked = [];
   answers = [];
+  read.clear();
   past = null;
 }
 
@@ -78,6 +81,9 @@ export const idOf = (key) => asked.find((one) => one.key === key)?.id ?? null;
 /** When it was asked, in milliseconds. */
 export const askedAt = ({ id, created }) => asked.find((one) => one.id === id)?.at ?? created * 1000;
 
+/** When its verdicts were asked for, undefined when they are only remembered. */
+export const readAt = (id) => read.get(id);
+
 export const known = (id) => answers.find((one) => one.id === id) ?? null;
 
 /** The server gives this many at once. */
@@ -102,11 +108,13 @@ export async function loadOlder() {
 
 export async function load(id) {
   const before = changes;
+  const at = Date.now();
   try {
     const question = await api.question(id);
     // Read before a dish was written or taken back, so it may miss it.
     if (before !== changes) return load(id);
     know(question);
+    read.set(id, at);
     return question;
   } catch (problem) {
     if (problem.status === 404) unknow(id);

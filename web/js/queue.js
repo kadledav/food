@@ -25,7 +25,7 @@
 
 import { correct, mark } from './amending.js';
 import { addTrouble, ApiError, Conflict, LoginNeeded, OtherUser, removeEntry, removeMade, removeTrouble, sendMeal, sendQuestion, session } from './api.js';
-import { forgetJob, storeJob, storedJob, storedJobs } from './device.js';
+import { forgetJob, storeJob, storeLeaving, storedJob, storedJobs, withLeft } from './device.js';
 import { eat, eatAgain } from './eating.js';
 import { newKey } from './key.js';
 import { lookUp } from './looking.js';
@@ -79,7 +79,7 @@ const tell = (type, detail) => queue.dispatchEvent(new CustomEvent(type, { detai
 const jobs = new Map();
 /** The requests that run: {since, stop} by the key of their job. */
 const running = new Map();
-const loaded = storedJobs().then(
+const loaded = storedJobs().then(withLeft).then(
   // Older versions of the app did not write down whether it was tried.
   (stored) => { for (const job of stored) jobs.set(job.key, { kind: 'meal', tried: true, ...job, kept: true, slow: false }); },
   () => {},
@@ -138,10 +138,16 @@ export function stopSending() {
 
 const stored = ({ slow, kept, ...job }) => ({ ...job, state: job.state === 'sending' ? 'waiting' : job.state });
 
+/** Is the page just going away? The database would not make it any more. */
+let isLeaving = false;
+addEventListener('pagehide', () => { isLeaving = true; });
+addEventListener('pageshow', () => { isLeaving = false; });
+
 /** Resolves to false when the phone could not store it: then it lives only in this page. */
 async function keep(job) {
   job.kept = false;
   jobs.set(job.key, job);
+  if (isLeaving) storeLeaving(stored(job));
   try {
     await storeJob(stored(job));
     job.kept = true;

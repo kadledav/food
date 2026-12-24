@@ -43,6 +43,36 @@ export const storedJob = (key) => transaction('readonly', (store) => store.get(k
 export const storeJob = (job) => transaction('readwrite', (store) => store.put(job));
 export const forgetJob = (key) => transaction('readwrite', (store) => store.delete(key));
 
+/** What a page that is just going away has no time to store there: in localStorage, so without the pictures. */
+const LEAVING = 'food.leaving';
+const left = () => {
+  try {
+    return JSON.parse(localStorage.getItem(LEAVING)) ?? [];
+  } catch {
+    return [];
+  }
+};
+export function storeLeaving({ small, large, ...job }) {
+  try {
+    localStorage.setItem(LEAVING, JSON.stringify([...left().filter(({ key }) => key !== job.key), { ...job, isPictured: Boolean(small) }]));
+  } catch {
+    // Then only the last words are lost.
+  }
+}
+/** Puts them to the `stored` ones, with their pictures. */
+export async function withLeft(stored) {
+  const known = new Map(stored.map((job) => [job.key, job]));
+  for (const { isPictured, ...job } of left()) {
+    const before = known.get(job.key);
+    if (isPictured && !before?.small) continue;
+    const whole = { small: null, large: null, ...before, ...job };
+    known.set(job.key, whole);
+    await storeJob(whole).catch(() => {});
+  }
+  localStorage.removeItem(LEAVING);
+  return [...known.values()];
+}
+
 /** Whose things `remember` works with; two tabs may belong to two people. */
 let owner = null;
 /** Who is logged in is the only thing that belongs to nobody. */

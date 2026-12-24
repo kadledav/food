@@ -4,6 +4,7 @@ import { dayAddress } from '../address.js';
 import { ApiError } from '../api.js';
 import * as diary from '../diary.js';
 import { energyLine, watched } from '../energy.js';
+import { holds, watchHolding } from '../holding.js';
 import { scanName, scans } from '../scans.js';
 import { announce, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
@@ -50,7 +51,7 @@ export function day({ date, session, signal }) {
   const element = h('div', { class: 'day' }, top, strip, version, weights, list, offer, justWritten, capturing(date, analyses.available));
 
   /** Questions without an answer and with one that was not looked at yet. */
-  const asked = () => (date === today ? [...unsent('question'), ...questions.unseen()] : []);
+  const asked = () => (date === today ? [...unsent('question'), ...questions.unseen().map((one) => ({ ...one, isJudged: holds(questions.readAt(one.id), today) }))] : []);
   /** Barcodes that were read and are not written yet: all of them today, and on the day they are meant for. */
   const scanned = () => scans().filter(({ moment }) => date === today || moment.date === date);
   const queuedRows = keeper((meal) => meal.key, (meal) => queuedRow(meal, today, meal.state === 'refused' && canMend(meal) ? mend : null));
@@ -71,7 +72,7 @@ export function day({ date, session, signal }) {
       // The code finds it only once its values are saved.
       unsaved: Boolean(entry.label) && !diary.isWaiting(entry) && labelledAs(entry.id) !== null,
     }));
-    const shape = JSON.stringify([shown, entries.map(({ upset, unmarked, correction }) => [upset, unmarked, correction]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes }) => [key, state, why, slow, id, analysis, dishes]), scanned().map(({ key, state, problem: why, slow, answer, typed }) => [key, state, why, slow, answer, typed !== null])]);
+    const shape = JSON.stringify([shown, entries.map(({ upset, unmarked, correction }) => [upset, unmarked, correction]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, isJudged }) => [key, state, why, slow, id, analysis, dishes, isJudged]), scanned().map(({ key, state, problem: why, slow, answer, typed }) => [key, state, why, slow, answer, typed !== null])]);
     if (shape === drawn) return;
     drawn = shape;
     fill(top,
@@ -154,32 +155,34 @@ export function day({ date, session, signal }) {
     else strip.scrollLeft = from;
   };
 
-  /** What the offer was found for: without a change of it nobody is asked again. */
-  let offeredFor = '';
-  const drawOffer = (meal) => fill(offer, meal && h('p', { class: 'quiet-link' }, h('a', { class: 'button link', href: `#/co-si-dat/${meal}`, 'data-focus': 'offer' }, `Co si dát ${forMeal(meal)}`)));
+  /** `reason` is what it was found for: without a change of it nobody is asked again. `at` is when that was read the last time. */
+  let offered = { reason: '', meal: null, at: undefined };
+  const isOffering = () => offered.meal !== null && holds(offered.at, today);
+  const drawOffer = ({ meal } = offered) => fill(offer, isOffering() && h('p', { class: 'quiet-link' }, h('a', { class: 'button link', href: `#/co-si-dat/${meal}`, 'data-focus': 'offer' }, `Co si dát ${forMeal(meal)}`)));
   /** Looks after all else is shown, nothing waits for it. */
-  const lookForOffer = async () => {
+  const lookForOffer = async (at) => {
     // What is only in this phone the server cannot count.
     const isCounted = date === today && !problem && shown && onItsWay(...MEAL_JOBS).length === 0;
     const reason = isCounted ? JSON.stringify([now().time.slice(0, 2), shown.entries.map(({ id, meal, totals }) => [id, meal, totals])]) : '';
-    if (reason === offeredFor) return;
-    offeredFor = reason;
-    if (!isCounted) {
-      drawOffer(null);
-      return;
-    }
+    const mine = reason === offered.reason ? offered : { reason, meal: null, at };
+    const isKnown = mine === offered;
+    offered = mine;
+    mine.at = at;
+    drawOffer();
+    if (isKnown || !isCounted) return;
     try {
       const meal = await nextOffer(shown.entries.map((entry) => entry.meal));
-      if (reason === offeredFor && !signal.aborted) drawOffer(meal);
+      mine.meal = meal;
+      if (mine === offered && !signal.aborted) drawOffer();
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       // It is only an offer; the next look tries again.
-      offeredFor = '';
-      drawOffer(null);
+      if (mine === offered) offered = { reason: '', meal: null, at: undefined };
     }
   };
 
   const load = async () => {
+    const at = Date.now();
     try {
       const slow = shown && setTimeout(() => {
         if (problem || signal.aborted) return;
@@ -194,14 +197,14 @@ export function day({ date, session, signal }) {
       }
       problem = null;
       const answered = questions.unseen().find((one) => pending.includes(one.id) && !questions.isWaiting(one));
-      if (answered && !signal.aborted) announce(`Odpověď na dotaz: ${answerWords(answered)}`);
+      if (answered && !signal.aborted) announce(`Odpověď na dotaz: ${answerWords(answered, holds(questions.readAt(answered.id), today))}`);
     } catch (error) {
       if (!(error instanceof ApiError) || !error.passing) throw error;
       problem = error.unreachable ? 'Bez signálu.' : error.message;
     }
     if (!signal.aborted) {
       draw();
-      lookForOffer();
+      lookForOffer(at);
     }
     if (problem) return 'offline';
     return shown.entries.some(diary.isWaiting) || (date === today && questions.unseen().some(questions.isWaiting)) ? 'waiting' : 'settled';
@@ -209,6 +212,9 @@ export function day({ date, session, signal }) {
   const refresh = refreshing(load, signal);
 
   queue.addEventListener('change', () => { draw(); drawWritten(); drawWeights(); }, { signal });
+  const redraw = () => { draw(); drawOffer(); };
+  watchHolding(isOffering, { draw: redraw }, signal);
+  watchHolding(() => questions.unseen().every(({ id }) => holds(questions.readAt(id), today)), { draw: redraw }, signal);
   signal.addEventListener('abort', () => { if (lastWritten()?.date === date) forgetWritten(); });
   const changed = () => {
     shown = diary.knownDay(date);
@@ -393,16 +399,17 @@ function queuedRow({ key, kind, source, state, slow, tried, name, problem, code,
 }
 
 /** The answer in one line; of a menu the dish that suits best. */
-function answerLine({ dishes }) {
+function answerLine({ dishes, isJudged }) {
   const [best] = dishes;
-  const line = best.verdict ? shortAdvice(best) : h('span', { class: 'dish-fat' }, `${kcal(best.totals.kcal)}, ${fatRange(best.totals)} tuku`);
-  return dishes.length > 1 ? [h('span', { class: 'meal-best' }, `Nejlíp ${best.title}`), line] : line;
+  const line = best.verdict && isJudged ? shortAdvice(best) : h('span', { class: 'dish-fat' }, `${kcal(best.totals.kcal)}, ${fatRange(best.totals)} tuku`);
+  // Which one suits best may have changed too.
+  return dishes.length > 1 ? [h('span', { class: 'meal-best' }, isJudged ? `Nejlíp ${best.title}` : best.title), line] : line;
 }
-const answerWords = ({ analysis, dishes }) => (dishes.length === 0 ? `bez odpovědi. ${analysis.failure?.message ?? ''}`
-  : dishes[0].verdict ? `${dishes[0].title}: ${saidAdvice(dishes[0])}` : dishes[0].title);
+const answerWords = ({ analysis, dishes }, isJudged) => (dishes.length === 0 ? `bez odpovědi. ${analysis.failure?.message ?? ''}`
+  : dishes[0].verdict && isJudged ? `${dishes[0].title}: ${saidAdvice(dishes[0])}` : dishes[0].title);
 
 /** A question of this phone: a job of the queue, or what the server knows about it. */
-function askedRow({ id, key, state, problem, slow, note, small, analysis, dishes, created }) {
+function askedRow({ id, key, state, problem, slow, note, small, analysis, dishes, created, isJudged }) {
   const sent = id !== undefined;
   const { time } = momentOf(sent ? questions.askedAt({ id, created }) : created);
   return h('li', {}, h('a', { class: 'meal', href: `#/dotaz/${id ?? key}`, 'data-focus': `question-${id ?? key}` },
@@ -412,7 +419,7 @@ function askedRow({ id, key, state, problem, slow, note, small, analysis, dishes
       !sent && status(state === 'refused' ? 'avoid' : 'sending', state !== 'sending' ? (problem ?? 'Čeká na odeslání') : slow ? 'Odesílá se dlouho, asi je slabý signál' : 'Odesílá se'),
       sent && questions.isWaiting({ analysis }) && status('waiting', 'Zjišťuje se'),
       sent && analysis.state === 'failed' && status('missing', 'Nepovedlo se'),
-      sent && analysis.state === 'done' && dishes.length > 0 && answerLine({ dishes })),
+      sent && analysis.state === 'done' && dishes.length > 0 && answerLine({ dishes, isJudged })),
     h('span', { class: 'meal-side' }, h('time', {}, clock(time)))));
 }
 
@@ -426,7 +433,7 @@ function scannedRow(job) {
       h('strong', { class: 'meal-title' }, scanName(job)),
       state === 'refused' ? status('avoid', problem)
         : state !== 'answered' ? status('sending', problem ? 'Čeká na signál, zjistí se samo' : slow ? 'Hledá se dlouho' : 'Hledá se')
-          : status('missing', typed ? 'Rozepsané hodnoty z obalu' : answer.message ?? 'Vyber, kolik')),
+          : status('missing', typed ? 'Rozepsané hodnoty z obalu' : answer.message ?? 'Ještě nezapsané, vyber, kolik')),
     h('span', { class: 'meal-side' }, h('time', {}, clock(momentOf(created).time)))));
 }
 

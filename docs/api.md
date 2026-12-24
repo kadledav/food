@@ -720,7 +720,7 @@ averages as incomplete.
       "verdict": { "level": "ok", "reason": "Nejvýš 8 g tuku.", "causes": [], "portion": null },
       "after": { "fat": 10.5, "kcal": 185 },
       "why": { "count": 4, "at_this_meal": 3, "last": "2026-02-26", "troubles": 0 } }],
-  "left_out": { "fat": 3, "energy": 1, "today": 2, "troubles": 1 } }
+  "left_out": { "fat": 1, "meal_fat": 2, "energy": 1, "today": 2, "troubles": 1 } }
 ```
 
 - At most 5, the best first, from own meals and from what was eaten at least twice in the last
@@ -738,8 +738,9 @@ averages as incomplete.
   or more is left out.
 - `missing`: how many entries of today have no values yet. What is `left` is then less than shown
   and nothing here can be relied on: say "Dnes ještě u N jídel neznám hodnoty, zbývá míň."
-- `left_out`: how many were left out and why, for an empty list: "všechno běžné má víc tuku, než
-  dnes zbývá".
+- `left_out`: how many were left out and why, for an empty list. `fat` have more of it than is left
+  of the day, `meal_fat` only more than the limit of a meal allows: say that one, the fat that is
+  left of the day does not explain it.
 
 ### The last finished week
 

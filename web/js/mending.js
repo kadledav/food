@@ -15,6 +15,12 @@ export async function backToForm(key) {
   if (job) await keepDraft({ moment: job.moment ?? {}, problem: null, code: null, tried: false }, job);
 }
 
+/** A sum as one item: {values, unknown}, `unknown` are the names of those that it does not say. */
+function summed({ kcal, protein, carbs, fat_high: high, fat = high, fiber }) {
+  const values = { kcal, protein, carbs, fat, fat_high: high, fiber };
+  return { ...values, unknown: Object.keys(values).filter((name) => values[name] == null) };
+}
+
 /** The address of the screen where a meal without a form of its own is put right. */
 export const mendAddress = ({ key, source }) => (source?.item ? `#/kod/${key}` : `#/oprava/${key}`);
 
@@ -30,7 +36,8 @@ async function copied(id, factor) {
 /**
  * The meal of a refused job for the editor: {title, flags, items, moment,
  * guessed}, null when there is no such job. `guessed`: only the sum is known,
- * so it is one item and nobody knows how many grams it was.
+ * so it is one item and nobody knows how many grams it was. Its `unknown` are
+ * the names of the values that nobody knows even of the sum.
  */
 export async function mealToMend(key) {
   const job = refusedOf(key, MEAL_JOBS);
@@ -43,7 +50,7 @@ export async function mealToMend(key) {
   const known = own ? { flags: own.flags, items: scaled(own.items, factor ?? 1) } : source?.entry ? await copied(source.entry, factor) : null;
   if (known) return { title, moment, guessed: false, ...known };
   const part = factor ?? 1;
-  const items = totals ? scaled([{ name: title, kcal: totals.kcal, fat: totals.fat_high, fat_high: totals.fat_high }], part).map((item) => ({ ...item, grams: 100 })) : [];
+  const items = totals ? scaled([{ name: title, ...summed(totals) }], part).map((item) => ({ ...item, grams: 100 })) : [];
   return { title, moment, guessed: items.length > 0, flags: null, items };
 }
 

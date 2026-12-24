@@ -4,7 +4,7 @@
 import { ApiError } from './api.js';
 import { isOfShop } from './barcode.js';
 import { chooseCode } from './choosing.js';
-import { confirmed, fill, h, notice, sheet } from './dom.js';
+import { confirmed, fill, h, notice, onLeaving, sheet } from './dom.js';
 import { momentOf, now, onDay } from './format.js';
 import { reduced } from './picture.js';
 import { dropDraft, keepDraft, leftDraft, send } from './queue.js';
@@ -237,7 +237,7 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
   if (draft?.barcode) offerProduct([draft.barcode], latest);
 
   const shown = new AbortController();
-  document.addEventListener('visibilitychange', () => { if (document.hidden) keepNow(); }, { signal: shown.signal });
+  onLeaving(keepNow, shown.signal);
   document.addEventListener('newday', () => when?.renew(), { signal: shown.signal });
 
   await sheet(labelled ? 'Tabulka z obalu' : words.title[way], (close, leave) => {

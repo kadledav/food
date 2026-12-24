@@ -56,7 +56,11 @@ export function valueFields(values, changed = () => {}, doubted = {}) {
     })),
   };
 }
-/** One food: {element, read, totals, state}; `item.weight` is what was typed as its grams in a kept one. */
+/**
+ * One food: {element, read, totals, state}; `item.weight` is what was typed as
+ * its grams in a kept one, `item.unknown` the names of values that nobody knows:
+ * these must not become a zero only because nothing was filled in.
+ */
 function itemRow(item, { changed, remove, open }) {
   const name = h('input', { id: `item-name-${fieldNumber()}`, value: item.name, maxlength: 100, autocomplete: 'off', 'aria-label': 'Název' });
   const weight = amount(`item-grams-${fieldNumber()}`, item.grams);
@@ -80,7 +84,7 @@ function itemRow(item, { changed, remove, open }) {
     base = { grams: now > 0 ? now : base.grams, values: fresh };
     food = null;
     draw();
-  });
+  }, Object.fromEntries((item.unknown ?? []).map((name) => [name, 'Neví se. Zadej aspoň odhad.'])));
   if (item.weight !== undefined) {
     weight.value = item.weight;
     values.show(totals());
@@ -171,7 +175,7 @@ export function itemsField(items, { offers, added }) {
     list.append(row.element);
     return row;
   };
-  items.forEach((item) => add(item, false));
+  items.forEach((item) => add(item, item.unknown?.length > 0));
   list.addEventListener('input', () => { touched = true; });
 
   const choose = () => {
