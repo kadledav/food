@@ -27,7 +27,9 @@ exit code is 0 only when nothing did.
 - Between the browser and the app there is a network that loses, holds and
   delays what a test asks for (`lib/network.mjs`). `api()` goes past it.
 - It is always early afternoon: a suite runs in a time zone in which it is now
-  13 something. `--hour 23` tries another hour; not all suites make sense at all hours.
+  between 12:30 and 13:30, so that it ends before lunch does, at 14:00. What a test
+  writes for today at a fixed time is at 12:30 at the latest, else it may be in the
+  future. `--hour 23` tries another hour; not all suites make sense at all hours.
 - `lib/world.mjs` has the words that the suites are written in. Something that
   two suites need belongs there or in another file of `lib/`.
 - `suites.mjs` says what each suite is about and which subjects a changed file

@@ -15,7 +15,7 @@ const HELP = `Usage: node tests/web/run.mjs [options]
   --changed REF               only suites that the changes since REF need
   --jobs N                    so many at once (default: 3)
   --shard I/N                 only the I-th of N parts that take equally long
-  --hour H                    the hour of the day in the app (default: 13)
+  --hour H                    the hour of the day in the app (default: early afternoon)
   --verbose                   show also what passed
   --list                      only say what would be run
 

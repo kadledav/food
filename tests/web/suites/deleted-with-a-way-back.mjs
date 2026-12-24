@@ -95,7 +95,7 @@ await test('without a signal, two at once, and a copy of it', async () => {
   await sleep(500);
   await until(async () => assert.ok((await entries()).length < 3), 40000);
   // The copy lives on without its origin.
-  const copy = await api('POST', `/entries/${oats.id}/copy`, { key: 'copy-00001', date: day(), time: '12:45' });
+  const copy = await api('POST', `/entries/${oats.id}/copy`, { key: 'copy-00001', date: day(), time: '12:25' });
   await fresh();
   await del(oats);
   await until(async () => assert.ok(!(await entries()).some(({ id }) => id === oats.id)), 15000);

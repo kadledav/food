@@ -11,7 +11,7 @@ const right = () => page.locator('.left-now');
 await test('what fits now stands next to the rest of the day', async () => {
   await addEntry(0, '08:00', 'breakfast', 'Kaše', [item('kaše', 300, 400, 10, 30, 12, 14)]);
   await addEntry(0, '12:00', 'morning_snack', 'Oběd', [item('oběd', 300, 700, 10, 30, 12, 15)]);
-  await addEntry(0, '13:00', 'lunch', 'Skyr s malinami', [item('skyr', 300, 200, 10, 30, 3, 3)]);
+  await addEntry(0, '12:20', 'lunch', 'Skyr s malinami', [item('skyr', 300, 200, 10, 30, 3, 3)]);
   await fresh();
   assert.match(await text('.left'), /18 \| g tuku \| teď nejvýš \| 12 g \| na oběd|teď nejvýš/);
   assert.match(await text('.left-now'), /teď nejvýš \| 12 g \| na oběd/);
@@ -35,7 +35,7 @@ await test('what fits now stands next to the rest of the day', async () => {
 
 await test('a meal that is being computed moves nothing', async () => {
   await addEntry(0, '08:00', 'breakfast', 'Kaše', [item('kaše', 300, 400, 10, 30, 12, 14)]);
-  await addEntry(0, '13:00', 'lunch', 'Skyr s malinami', [item('skyr', 300, 200, 10, 30, 3, 3)]);
+  await addEntry(0, '12:20', 'lunch', 'Skyr s malinami', [item('skyr', 300, 200, 10, 30, 3, 3)]);
   await fresh();
   const height = () => page.locator('.day-top').evaluate((e) => e.getBoundingClientRect().height);
   const before = await height();
