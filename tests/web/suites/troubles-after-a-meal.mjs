@@ -48,10 +48,33 @@ await test('not known: only the time; another time changes the meals', async () 
   await page.locator('#trouble-time').fill('09:00');
   await page.locator('#trouble-time').dispatchEvent('change');
   await until(async () => assert.deepEqual(await page.locator('.from strong').allInnerTexts(), ['Ovesná kaše', 'Nevím, nebo něco jiného']));
+  // What was chosen is not left out without a word.
+  await button('Zapsat', { exact: true }).click();
+  await until(async () => assert.match((await text('dialog .error')), /Jídlo „Skyr s malinami“ k tomuhle času nepatří\. Oprav čas, nebo vyber něco jiného\./));
+  assert.deepEqual((await dayOf()).troubles, []);
+  await page.locator('.from button', { hasText: 'Nevím' }).click();
   await button('Zapsat', { exact: true }).click();
   await noDialog();
   await until(async () => assert.equal((await dayOf()).troubles[0]?.time, '09:00'));
   await reads(/Potíže/, '.day');
+});
+
+await test('the chosen meal stays while the time is being changed', async () => {
+  await fill();
+  await fresh();
+  await open();
+  await page.locator('.from button', { hasText: 'Skyr' }).click();
+  await button('Změnit čas').click();
+  // The wheel of the hours goes before the one of the minutes.
+  for (const time of ['12:05', '12:55']) {
+    await page.locator('#trouble-time').fill(time);
+    await page.locator('#trouble-time').dispatchEvent('change');
+    assert.equal(await page.locator('.from [aria-pressed="true"]').count(), time === '12:05' ? 0 : 1);
+  }
+  await button('Zapsat', { exact: true }).click();
+  await noDialog();
+  await until(async () => assert.ok((await entries()).find((x) => /Skyr/.test(x.title)).trouble));
+  assert.deepEqual((await dayOf()).troubles, []);
 });
 
 await test('in pain: only how much; the meal can be added later', async () => {
