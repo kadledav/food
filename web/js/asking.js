@@ -1,6 +1,6 @@
 // The sheet for a number of a day, new or to be corrected.
 
-import { h, notice, sheet } from './dom.js';
+import { cancel, h, notice, sheet } from './dom.js';
 import { field, form, numberOf } from './form.js';
 import { now } from './format.js';
 
@@ -26,7 +26,7 @@ export async function askNumber({ stored, input, words, store }) {
         h('div', { class: 'pair' }, field(words.label, input), field('Den', date)),
         words.hint && h('p', { class: 'hint' }, words.hint)),
       stored && h('button', { type: 'button', class: 'danger', onclick: () => settle(null, words.deleted, words.going) }, 'Smazat'),
-      h('button', { type: 'button', onclick: close }, 'Zavřít'),
+      cancel(close),
     ].filter(Boolean);
   });
   return changed;

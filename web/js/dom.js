@@ -184,6 +184,9 @@ export async function confirmed(title, text, yes, no) {
   return agreed;
 }
 
+/** The way out of a sheet without doing anything, the same and as the last thing in each. */
+export const cancel = (leave) => h('button', { type: 'button', class: 'link sheet-cancel', onclick: leave }, 'Zrušit');
+
 /**
  * Calls `keep` when the page may go away, until `signal` ends: a phone may never
  * come back to a hidden one, and Safari does not hide one that is only left.

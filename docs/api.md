@@ -231,7 +231,7 @@ arrive and no id is known.
 - `verdict.causes`: why, in the order of the sentence in `reason`, empty for `ok`:
   `meal` (its own fat against the limit of a meal, or two thirds of it) or `meal_so_far` (it is
   so bad only together with what was eaten before; the sentence then says the sum: "S tím, co
-  už bylo k obědu, asi 19 g tuku, limit na jídlo je 15 g."), `flags`, `unknown_flags`,
+  už bylo k obědu, až 19 g tuku, limit na jídlo je 15 g."), `flags`, `unknown_flags`,
   `day` (over what was left of the day), `incomplete` (something in it is `unknown`: "Hodnoty nejsou
   úplné, tuku může být víc."), `doubt` (only for a [barcode](#barcodes): some value is doubtful).
 - `verdict.portion`: how much of it fits by the upper estimate both what was left of the limit

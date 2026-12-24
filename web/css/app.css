@@ -184,6 +184,8 @@ form > button { justify-self: stretch; }
 .day-title .icon-button { margin-right: -.6rem; }
 .stale, .incomplete { display: flex; gap: .5rem; align-items: center; font-size: .95rem; }
 .stale .icon, .incomplete .icon { color: var(--careful); }
+a.incomplete { min-height: max(44px, 2.75rem); margin-block: -.3rem; color: inherit; text-decoration: none; }
+a.incomplete strong { text-decoration: underline; text-underline-offset: .2em; }
 
 .left { display: grid; gap: .15rem; }
 .left-label { display: flex; align-items: center; gap: .4rem; font-weight: 600; }
@@ -196,7 +198,7 @@ form > button { justify-self: stretch; }
 .left-eaten { color: var(--muted); font-size: .95rem; }
 .day-line, .resumed { display: flex; align-items: center; justify-content: space-between; gap: 0 .8rem; color: var(--muted); }
 .day > div > .quiet-link { padding: 1rem var(--side) 0; }
-.quiet-link > .link { padding-inline: 0; }
+.quiet-link > .link { padding-inline: 0; text-align: start; }
 .day-line { padding: 0 var(--side) .5rem; }
 /* Over a screen that could not load the rest; "Načítá se…" would not be true. */
 .unloaded { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; padding: calc(.9rem + env(safe-area-inset-top)) var(--side) .9rem; border-bottom: 1px solid var(--line); background: var(--panel); }
@@ -277,7 +279,7 @@ li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }
   padding: .6rem var(--side) calc(.6rem + env(safe-area-inset-bottom));
   background: var(--page); border-top: 1px solid var(--line);
 }
-.bar > .button { flex: 1; max-width: 24rem; min-height: 3.2rem; }
+.bar > .button, .bar > [data-focus="mend"] { flex: 1; max-width: 24rem; min-height: 3.2rem; }
 .capture-bar > button { flex-direction: column; gap: .15rem; min-height: 4.1rem; padding: .35rem .3rem; border-radius: 1.4rem; font-size: min(1.05rem, 4.7vw); font-family: var(--round); }
 .capture-bar .primary, .capture-bar .ask { flex: 1 1 0; max-width: 16rem; }
 .capture-bar .ask { border-color: var(--action); border-width: 2px; }

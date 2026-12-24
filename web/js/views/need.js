@@ -84,6 +84,6 @@ export const cannotGoLower = (energy) => energy?.reason?.code === 'lowest';
 /** One quiet sentence about the present target, null when there is nothing to say. */
 export function needWords({ proposal, reason, data } = {}) {
   const words = !proposal && reason && (REASONS[reason.code] ?? otherReason)(reason, data);
-  return words ? h('section', {}, h('h2', {}, 'Sedí cíl energie?'),
+  return words ? h('div', {}, h('h3', {}, 'Sedí cíl energie?'),
     h('p', { class: 'hint' }, words), reason.over && h('p', { class: 'hint' }, overWords(reason.over))) : null;
 }

@@ -128,7 +128,7 @@ await test('every waiting meal says why and can be taken back', async () => {
 });
 
 await test('a note added to a fresh meal is not lost by one tap', async () => {
-  await takePhoto('Vyfotit');
+  await choosePhoto(await photo(), 'Vyfotit');
   const row = page.locator('.counting');
   await row.getByRole('button', { name: 'Vrátit' }).waitFor();
   await untilTrue(async () => (await entries()).length === 1);
@@ -220,9 +220,8 @@ await test('back after deleting; deleted elsewhere; offline said', async () => {
   await page.reload();
   await page.locator('a.meal').click();
   await button('Smazat záznam').click();
-  await settled();
-  assert(!(await top().innerText()).includes('fotk'));
-  await top().getByRole('button', { name: 'Smazat' }).click();
+  // No question, for a while there is a way back where it stood.
+  await button('Vrátit').waitFor();
   await page.getByText('Dnes ještě nic').waitFor();
   await page.goBack().catch(() => {});
   await settled();

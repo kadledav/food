@@ -50,7 +50,7 @@ struct App {
     lookup: Lookup,
     uploads: Uploads,
     time_zone: TimeZone,
-    public_host: Option<String>,
+    public_hosts: Vec<String>,
     /// Is there a key to the API?
     analyses: bool,
     daily_analyses: u32,
@@ -202,7 +202,7 @@ pub fn router(
         lookup,
         uploads: Uploads::new(),
         time_zone: config.time_zone,
-        public_host: config.public_host,
+        public_hosts: config.public_hosts,
         analyses: config.analysis.is_some(),
         daily_analyses: config.daily_analyses,
     });
@@ -322,13 +322,10 @@ async fn check_request(State(app): Shared, request: Request, next: Next) -> Resp
             .and_then(|value: &HeaderValue| value.to_str().ok())
     };
     let host = text(header::HOST).unwrap_or_default().to_lowercase();
-    if app
-        .public_host
-        .as_ref()
-        .is_some_and(|expected| *expected != host)
-    {
+    if !app.public_hosts.is_empty() && !app.public_hosts.contains(&host) {
         return StatusCode::MISDIRECTED_REQUEST.into_response();
     }
+    // Another public host is another origin too.
     if !matches!(*request.method(), Method::GET | Method::HEAD)
         && let Some(origin) = text(header::ORIGIN)
         && origin.split_once("://").map(|(_, origin)| origin) != Some(host.as_str())
