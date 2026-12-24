@@ -21,6 +21,8 @@ the app with FOOD_OPEN_FOOD_FACTS_URL=http://127.0.0.1:8191. The codes:
     8590000000138  soup with the values of the prepared food, a bowl has 250 g
     8590000000152  cocoa with the values of the prepared drink, its serving is of the powder
     8590000000169  beer without its alcohol: the category explains the energy
+    8590000000176  fruit puree with kJ typed in as kcal and no proof of it: the energy and the fat are missing
+    8590000000183  milk with the same number as kJ and kcal: it is converted
     8590000000145  spread with more saturated fat than fat: the fat is missing
     20000011       a chocolate bar with a short code
 
@@ -49,6 +51,11 @@ def nutrient_set(per: str, kcal: float | None, protein: float | None, carbs: flo
     nutrients = {name: {"value": value, "source": "packaging", "unit": "kcal" if name == "energy-kcal" else "g"}
                  for name, value in values.items() if value is not None}
     return {"per": per, "preparation": "as_sold", "source": "packaging", "nutrients": nutrients}
+
+
+def with_kj(values: dict, kj: float) -> dict:
+    values["nutrients"]["energy-kj"] = {"value": kj, "source": "packaging", "unit": "kJ"}
+    return values
 
 
 def product(name: str, brand: str, size: float, unit: str, values: dict | None, serving: float | None = None,
@@ -89,6 +96,10 @@ PRODUCTS = {
     "8590000000169": product("Světlý ležák", "Bublina", 500, "ml",
                              nutrient_set("100ml", 43, 0.5, 3.6, 0, 0, 0, 0.01),
                              categories=["en:beverages", "en:alcoholic-beverages", "en:beers"]),
+    "8590000000176": product("Ovocná přesnídávka", "Oříšek", 190, "g",
+                             nutrient_set("100g", 293, 0.5, 17, 0, 0, 15, 0.01)),
+    "8590000000183": product("Polotučné mléko", "Luční", 1000, "ml", with_kj(
+                             nutrient_set("100ml", 197, 3.4, 4.8, 1.5, 1, 4.8, 0.1), 197)),
     "8590000000145": product("Kakaový krém", "Oříšek", 350, "g",
                              nutrient_set("100g", 300, 5, 20, 0, 15, 18, 0.1), serving=15),
     "20000011": product("Hořká čokoláda", "Kakaovka", 40, "g",

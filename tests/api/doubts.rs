@@ -252,6 +252,91 @@ async fn nonsense_does_not_stay_when_better_values_come() {
 }
 
 #[tokio::test]
+async fn the_category_explains_acid_and_fibre() {
+    let (world, admin) = World::new().await;
+    let vinegar = [21.0, 0.0, 0.6, 0.0];
+    let beans = [96.0, 6.5, 13.0, 0.6];
+    let many = |count: usize, last: &str| {
+        let mut tags = vec!["en:groceries"; count];
+        tags.push(last);
+        json!(tags)
+    };
+    for (at, (values, tags, doubts)) in [
+        (
+            vinegar,
+            json!(["en:condiments", "en:vinegars", "en:cider-vinegars"]),
+            0,
+        ),
+        (vinegar, json!(["en:condiments"]), 1),
+        (
+            beans,
+            json!(["en:legumes-and-their-products", "en:legumes", "en:pulses"]),
+            0,
+        ),
+        (beans, json!(["en:canned-foods"]), 1),
+        // Only so many are read.
+        (beans, many(199, "en:legumes"), 0),
+        (beans, many(200, "en:legumes"), 1),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let codes = [
+            YOGURT,
+            "8590000000022",
+            "4006381333931",
+            "96385074",
+            "20000011",
+            "0036000291452",
+        ];
+        let mut food = product("Jídlo", (400.0, "g"), values);
+        food["categories_tags"] = tags;
+        world.products.set(codes[at], Say::Product(food));
+        let found = scan(&admin, codes[at]).await;
+        let shown = found["product"]["doubts"].as_array().map(Vec::len);
+        assert_eq!(shown, Some(doubts), "{at}: {found}");
+    }
+}
+
+#[tokio::test]
+async fn energy_in_kj_is_no_fat() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let label = |values: [f64; 4], kj: Value| {
+        let mut milk = product("Mléko", (1000.0, "ml"), values);
+        milk["nutrition"]["aggregated_set"]["nutrients"]["energy-kj"] = kj;
+        Say::Product(milk)
+    };
+    let milk = [197.0, 3.4, 4.8, 1.5];
+    let typed = json!({ "value": 197, "unit": "kJ", "source": "packaging" });
+    world.products.set(YOGURT, label(milk, typed));
+    scan(&admin, YOGURT).await;
+    let found = judged(&admin, 200.0).await;
+    assert_eq!(
+        (&found["item"]["kcal"], &found["item"]["fat_high"]),
+        (&json!(94.0), &json!(3.0))
+    );
+    assert_eq!(found["product"]["doubts"][0]["code"], "kj_as_kcal");
+    assert_eq!(found["verdict"]["level"], "careful");
+    // They computed it from the nutrients, so it proves nothing.
+    let computed = json!({ "value": 197.1, "unit": "kJ", "source": "packaging", "modifier": "~" });
+    let puree = [293.0, 0.5, 17.0, 0.0];
+    for (code, values, missing) in [
+        ("8590000000022", milk, json!(["kcal"])),
+        ("4006381333931", puree, json!(["kcal", "fat"])),
+    ] {
+        world.products.set(code, label(values, computed.clone()));
+        let found = scan(&admin, code).await;
+        assert_eq!(found["product"]["missing"], missing);
+        assert_eq!(found["product"]["doubts"][0]["code"], "unclear_energy");
+        assert_eq!(
+            (&found["item"], &found["verdict"]),
+            (&Value::Null, &Value::Null)
+        );
+    }
+}
+
+#[tokio::test]
 async fn beer_has_no_fat() {
     let (world, admin) = World::new().await;
     admin.start_diet().await;
@@ -271,6 +356,24 @@ async fn beer_has_no_fat() {
         (&found["item"]["fat_high"], &found["verdict"]["level"]),
         (&json!(0.0), &json!("ok"))
     );
+    // As much as a liqueur: beer cannot have so much alcohol, so it is in kJ.
+    // Nor can wine, but a liqueur may.
+    for (code, tag, kcal, shown) in [
+        ("8590000000022", "en:beers", 180.0, 43.0),
+        ("4006381333931", "en:wines", 340.0, 81.0),
+        ("96385074", "en:liqueurs", 340.0, 340.0),
+    ] {
+        let mut drink = product("Pití", (500.0, "ml"), [kcal, 0.5, 3.6, 0.0]);
+        drink["categories_tags"] = json!(["en:alcoholic-beverages", tag]);
+        world.products.set(code, Say::Product(drink));
+        let found = scan(&admin, code).await;
+        let per_100 = &found["product"]["per_100"];
+        assert_eq!(
+            (&per_100["kcal"], &per_100["fat_high"]),
+            (&json!(shown), &json!(0.0)),
+            "{tag}"
+        );
+    }
 }
 
 #[tokio::test]

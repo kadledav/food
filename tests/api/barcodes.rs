@@ -951,6 +951,39 @@ async fn old_products_are_refreshed_and_never_lost() {
 }
 
 #[tokio::test]
+async fn a_refresh_asks_once_and_sees_a_new_own_food() {
+    let (world, admin) = World::new().await;
+    world.products.set(YOGURT, yogurt());
+    scan(&admin, YOGURT).await;
+    let database = Connection::open(world.database()).expect("the database");
+    let sql = "UPDATE product SET fetched = fetched - ?1, checked = checked - ?1";
+    database.execute(sql, [40 * 24 * 3600]).expect("older");
+    world.products.close();
+    let meanwhile = async {
+        world.products.asked(2).await;
+        world.products.open();
+    };
+    let one = || scan(&admin, YOGURT);
+    let (a, b, c, d, ()) = tokio::join!(one(), one(), one(), one(), meanwhile);
+    for found in [a, b, c, d] {
+        assert_eq!(found["product"]["per_100"]["fat"], 3.0);
+    }
+    assert_eq!(world.products.questions().len(), 2);
+
+    database.execute(sql, [40 * 24 * 3600]).expect("older");
+    world.products.close();
+    let mut own = food("Můj jogurt", 25.0, &[YOGURT]);
+    own["per_100"]["kcal"] = json!(270);
+    let meanwhile = async {
+        world.products.asked(3).await;
+        admin.post("/api/foods", own).await.ok();
+        world.products.open();
+    };
+    let (found, ()) = tokio::join!(one(), meanwhile);
+    assert_eq!(found["product"]["source"], "own_food");
+}
+
+#[tokio::test]
 async fn the_export_names_the_source() {
     let (world, admin) = World::new().await;
     world.products.set(

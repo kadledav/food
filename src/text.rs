@@ -71,13 +71,36 @@ pub fn food_key(name: &str) -> String {
         return String::new();
     }
     for word in &mut words {
-        let stem = word.trim_end_matches(['a', 'e', 'i', 'o', 'u', 'y']);
-        if stem.chars().count() >= MIN_STEM {
+        if let Some(stem) = stem(word) {
             word.truncate(stem.len());
         }
     }
     words.sort_unstable();
     words.join(" ")
+}
+
+/// Without the vowels at its end, unless the word is too short.
+fn stem(word: &str) -> Option<&str> {
+    let stem = word.trim_end_matches(['a', 'e', 'i', 'o', 'u', 'y']);
+    (stem.chars().count() >= MIN_STEM).then_some(stem)
+}
+
+/// Is a longer word of one name in the other one too? "Smetana do kávy" may be
+/// what "smetana" was before.
+pub fn share_a_word(a: &str, b: &str) -> bool {
+    let words = |name: &str| -> Vec<String> {
+        let plain: Vec<char> = name.to_lowercase().chars().map(without_accent).collect();
+        let mut words = words(&plain);
+        words.retain(|word| word.starts_with(char::is_alphabetic));
+        words
+    };
+    let (a, b) = (words(a), words(b));
+    let mut stems = a.iter().filter_map(|word| stem(word));
+    stems.any(|one| {
+        b.iter()
+            .filter_map(|word| stem(word))
+            .any(|other| one == other)
+    })
 }
 
 const PERCENT: &str = "%";
@@ -234,6 +257,20 @@ mod tests {
         assert_eq!(tidy_within("řízek", 5), "řízek");
         assert_eq!(tidy_within("a bcd", 3), "a…");
         assert!(fits("řízek", 5) && !fits("řízek", 4));
+    }
+
+    #[test]
+    fn a_new_name_may_share_a_word() {
+        assert!(share_a_word("Smetana", "Káva se smetanou, smetany 12 %"));
+        assert!(share_a_word("MLÉKO polotučné", "trvanlivé mleko"));
+        for (a, b) in [
+            ("mléko", "rohlík"),
+            ("sýr do polévky", "chléb do ruky"),
+            ("jogurt 1000 ml", "sůl 1000 g"),
+            ("", ""),
+        ] {
+            assert!(!share_a_word(a, b), "{a}, {b}");
+        }
     }
 
     #[test]

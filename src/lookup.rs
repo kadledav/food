@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use tokio::time::{Instant, timeout};
+use tokio::time::{Instant, timeout_at};
 
 use crate::barcode::Barcode;
 use crate::error::AppError;
@@ -126,15 +126,25 @@ impl Lookup {
         old: StoredProduct,
         now: i64,
     ) -> Result<Result<Found, Miss>, AppError> {
-        let answer = timeout(PATIENCE, async { source.turn(user).await?.ask(code).await });
-        let answer = answer.await;
+        let end = Instant::now() + PATIENCE;
+        let turn = timeout_at(end, source.turn(user)).await;
+        // Somebody before may have asked for the same.
+        if let Some(known) = self.known(user, code)?
+            && !is_to_ask(Some(&known), now)
+        {
+            return Ok(Ok(known));
+        }
+        let answer = match turn {
+            Ok(Ok(turn)) => timeout_at(end, turn.ask(code)).await.ok(),
+            _ => None,
+        };
         let store = self.store.lock()?;
         // The user may have saved an own food meanwhile.
         if let Some(food) = store.food_by_code(user, code)? {
             return Ok(Ok(Found::OwnFood(food)));
         }
         let new = match answer {
-            Ok(Ok(Some(new))) => Some(new.after(&old.product)),
+            Some(Ok(Some(new))) => Some(new.after(&old.product)),
             _ => None,
         };
         Ok(Ok(Found::Product(

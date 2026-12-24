@@ -538,8 +538,9 @@ without a name: who scans the same can tell from `fetched` or the speed that som
 | Doubt | Meaning |
 |---|---|
 | `impossible` | a value that cannot be was thrown away, it is `null` now |
-| `kj_as_kcal` | the energy was given in kJ as if it were kcal, it is converted |
-| `more_energy` | more energy than the nutrients have; `fat_high` is the fat that would explain it. Not for alcoholic drinks, by their category in Open Food Facts |
+| `kj_as_kcal` | the energy was given in kJ as if it were kcal, it is converted: the kJ of the label prove it, or it cannot be otherwise |
+| `unclear_energy` | the energy is in kJ, or some fat is missing, and nobody can tell which: `kcal` is `null` now, and `fat` too when it was given as 0 |
+| `more_energy` | more energy than the nutrients have; `fat_high` is the fat that would explain it. Not for alcoholic drinks, by their category in Open Food Facts, unless no such drink has so much alcohol |
 | `energy` | less energy than the nutrients have (also right with sweeteners) |
 | `saturated_fat` | more saturated fat than fat: the fat is wrong, it is `null` now |
 | `parts` | more sugars than carbohydrates |
@@ -674,9 +675,10 @@ averages as incomplete.
   only one meal, `null` without one (so also when only today is written). A day whose entries are
   all without values has zeros and is not counted. `missing` and `fat_sources` are of the whole
   period with today.
-- `fat_sources`: up to five titles that brought the most fat (`fat`) in the period, with the
-  `entry` that had the most of it,
-  `count` is how many times. Empty when nothing had any fat.
+- `fat_sources`: up to five titles that brought the most fat in the period, with the `entry` that had
+  the most of it, `count` is how many times. They are in the order of `fat`, or of a third of `fat_high`
+  when that is more: so doubtful food is there too, and its `fat` may be 0. Show the range then.
+  Empty when nothing had any fat.
 
 ### The last 7 days
 
