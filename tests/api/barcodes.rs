@@ -659,13 +659,24 @@ async fn nobody_is_asked_about_what_the_fat_and_the_name_make_clear() {
             "8590000000022",
             unknown.clone(),
         ),
-        (spirit, "8590000000039", unknown),
+        (spirit, "8590000000039", unknown.clone()),
     ] {
         admin.post("/api/foods", food).await.ok();
         assert_eq!(known(code).await, flags, "{code}");
     }
     let entry = eat(&admin, "evident-1", "8590000000084", 20.0).await.ok();
     assert_eq!(entry["flags"], json!([]));
+
+    // The product of the same code is known by a name that says more.
+    let code = "8590000000114";
+    let chilli = product("Čili džem", (30.0, "g"), [240.0, 0.5, 58.0, 0.1]);
+    world.products.set(code, Say::Product(chilli));
+    assert_eq!(known(code).await, unknown);
+    assert_eq!(scan(&admin, code).await["product"]["is_open"], true);
+    let mut jam = own("Džem", 0.1, code);
+    jam["per_100"]["kcal"] = json!(66);
+    admin.post("/api/foods", jam).await.ok();
+    assert_eq!(known(code).await, unknown);
 }
 
 #[tokio::test]

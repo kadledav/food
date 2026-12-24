@@ -147,11 +147,16 @@ impl Store {
         if let Some(Json(flags)) = last {
             return Ok(Some((flags, FlagsFrom::Last)));
         }
+        let known = self.product(code)?.map(|known| known.product);
         let flags = match food {
-            Some(food) => evident::flags_of_own(&food.name, &food.per_100, food.unit),
-            None => self
-                .product(code)?
-                .and_then(|known| known.product.settled_flags().cloned()),
+            // Another name of the same may say what the own one does not.
+            Some(food) => {
+                evident::flags_of_own(&food.name, &food.per_100, food.unit).filter(|_| {
+                    let name = known.and_then(|product| product.name());
+                    name.is_none_or(|name| !evident::is_open(&name))
+                })
+            }
+            None => known.and_then(|product| product.settled_flags().cloned()),
         };
         Ok(flags.map(|flags| (flags, FlagsFrom::Product)))
     }

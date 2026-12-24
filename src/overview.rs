@@ -12,6 +12,7 @@ use crate::days::is_finished;
 use crate::diet::{self, Before, Level, Limits, MealSoFar, Now, Spent, Verdict, verdict};
 use crate::error::AppError;
 use crate::estimate::{Confidence, Label, Task};
+use crate::evident;
 use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flags, Item, Unit, Values, tenths, total};
 use crate::product::{DoubtSaid, Needed, Nutrients, Product};
@@ -194,11 +195,14 @@ struct LabelView {
     doubts: Vec<DoubtSaid>,
     /// `None` when they are not evident.
     flags: Option<Flags>,
+    /// See the one of a product.
+    is_open: bool,
 }
 
 impl From<Product> for LabelView {
     fn from(product: Product) -> Self {
         Self {
+            is_open: product.name().is_none_or(|name| evident::is_open(&name)),
             name: product.name(),
             unit: product.unit,
             per_100: product.per_100,
