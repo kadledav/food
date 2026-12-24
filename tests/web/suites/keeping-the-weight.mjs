@@ -27,7 +27,7 @@ await test('offered at the target weight: a refusal is for good', async () => {
   await go('/prehled');
   await heading(OFFER).waitFor();
   assert.match(await text('.proposal'), /60 kg \| Teď ji můžeš jen držet/);
-  await button('Nechat, jak to je').click();
+  await button('Teď ne').click();
   await heading(OFFER).waitFor({ state: 'detached' });
   assert.equal(await goal(), 'lose');
   await go('/prehled');
@@ -40,7 +40,7 @@ await test('one tap keeps it, also when the answer is lost', async () => {
   await go('/prehled');
   await heading(OFFER).waitFor();
   const lost = network.rule('POST', /\/keeping\/accept/, 'lose', 1);
-  await button('Držet', { exact: true }).click();
+  await button('Držet a hlídat', { exact: true }).click();
   await heading(OFFER).waitFor({ state: 'detached' });
   assert.equal(lost.hits, 1);
   assert.equal(await goal(), 'keep');
@@ -52,7 +52,10 @@ await test('one tap keeps it, also when the answer is lost', async () => {
 });
 
 await test('it went away: said once, with one thing to do', async () => {
+  const target = async () => (await api('GET', '/profile')).target.kcal;
+  const before = await target();
   await weighFor(61.9);
+  assert.equal(await target(), before, 'more weight gives no more food');
   await go('/prehled');
   await heading(AWAY).waitFor();
   const said = await text('.went-away');

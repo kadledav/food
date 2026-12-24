@@ -39,13 +39,14 @@ await test('two taps from the day write a usual meal, with undo', async () => {
   await page.locator('.just-written .written').waitFor();
   await settled();
   assert.equal((await today()).entries.length, n + 1);
-  await button('celá porce').click();
+  assert.doesNotMatch(await text('.just-written'), /porce/, 'nothing to say about a whole one');
+  await button('Změnit porci').click();
   await settled();
   await button('půlka porce').click();
   await settled();
   const e = (await today()).entries.find((x) => x.portion === 0.5);
   assert.ok(e);
-  await button('půlka porce').waitFor();
+  await page.locator('.just-written', { hasText: 'půlka porce' }).waitFor();
   await button('Vrátit').click();
   await settled();
   assert.equal((await today()).entries.length, n);
@@ -145,7 +146,7 @@ await test('offline: written later, once, portion before sending', async () => {
   await page.locator('dialog .again').first().click();
   await settled();
   await page.getByText('Zapíše se později').waitFor();
-  await page.locator('.just-written').getByRole('button', { name: 'Porce', exact: true }).click();
+  await page.locator('.just-written').getByRole('button', { name: 'Změnit porci', exact: true }).click();
   await button('dvě porce').click();
   await settled();
   await context.setOffline(false);

@@ -349,6 +349,9 @@ li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }
 .calling .button { padding-inline: .7em; font-family: var(--round); font-size: 1em; font-weight: 800; font-variant-numeric: tabular-nums; }
 .calling .primary { padding-inline: .45em; min-width: 3em; min-height: 2.15em; font-size: 1.5em; }
 .calling ul + .calling-whom { margin-top: .3em; }
+.calling.folded { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 .3em; padding-block: .1em; }
+.calling.folded .calling-whom, .calling.folded .calling-whom > span { gap: 0 .1em; }
+.calling.folded .link { min-width: 44px; padding-inline: .3em; }
 .calling ul { padding-inline-start: 1.1em; list-style: disc; }
 .feeling-note { overflow-wrap: anywhere; }
 .upset .link { padding-inline: 0; }
@@ -591,6 +594,9 @@ p.chosen > span { flex: 1 1 9rem; }
 p.chosen { font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; min-height: max(44px, 2.75rem); }
 .weight-now strong { font-family: var(--round); font-size: 1.6rem; }
 .weight-now span { color: var(--muted); }
+.nourishment > summary > :is(h2, p) { display: inline; }
+.nourishment > summary > p { display: block; font-weight: 400; color: var(--muted); }
+.nourishment > :not(summary) { margin-top: .6rem; }
 summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem); font-weight: 600; cursor: pointer; }
 .sources > li { border-top: 1px solid var(--line); }
 .sources > li > * { display: grid; gap: .1rem; align-content: center; min-height: 3.4rem; padding: .5rem 0; text-decoration: none; }
@@ -600,6 +606,7 @@ summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem);
 .sources i { height: .4rem; border-radius: 0 .2rem .2rem 0; background: var(--control); }
 
 /* How much of a target there was: more of it is better, so nothing here is red. */
+.by-hand { max-width: 24rem; margin-top: .8rem; padding-bottom: .3rem; border-bottom: 1px solid currentColor; }
 .share { height: .5rem; border-radius: .25rem; background: var(--line); overflow: hidden; }
 .share > i { display: block; height: 100%; background: var(--action); }
 

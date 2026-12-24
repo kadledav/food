@@ -7,7 +7,12 @@ use serde::Serialize;
 use crate::error::AppError;
 use crate::nutrition::tenths;
 use crate::store::{Store, Waist};
+use crate::text::decimal;
 use crate::trend;
+
+/// Further than this from the last one it is rather a mistake, in cm: the tape
+/// was read from its other side, or it is another number.
+const UNUSUAL_CM: f64 = 10.0;
 
 #[derive(Debug, Serialize)]
 pub struct Waists {
@@ -22,6 +27,26 @@ struct Ratio {
     share: f64,
     /// A half of the height, in cm.
     half: f64,
+}
+
+/// A question to ask before `cm` is stored, when it is far from the last one
+/// before that day, or else from the first one after it.
+pub fn doubt(store: &Store, user: i64, date: Date, cm: f64) -> Result<Option<String>, AppError> {
+    let waists = store.waists(user, Date::MIN, Date::MAX)?;
+    let before = waists.iter().rfind(|waist| waist.date < date);
+    let nearest = before.or_else(|| waists.iter().find(|waist| waist.date > date));
+    let Some(off) = nearest.map(|waist| tenths(cm - waist.cm)) else {
+        return Ok(None);
+    };
+    if off.abs() <= UNUSUAL_CM {
+        return Ok(None);
+    }
+    let than = if off > 0.0 { "víc" } else { "míň" };
+    Ok(Some(format!(
+        "{} cm je o {} cm {than} než naposledy. Je to správně?",
+        decimal(cm),
+        decimal(off.abs())
+    )))
 }
 
 pub fn waists(

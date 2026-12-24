@@ -6,7 +6,7 @@ use jiff::ToSpan;
 use jiff::civil::Date;
 use serde::Serialize;
 
-use crate::added_fat::AddedFatView;
+use crate::added_fat::{self, AddedFatView};
 use crate::allowance::{Allowance, EnergyView, FatView, Left};
 use crate::days::is_finished;
 use crate::diet::{self, Before, Level, Limits, MealSoFar, Now, Spent, Verdict, verdict};
@@ -100,6 +100,8 @@ impl EntryView {
 struct OldMeal {
     title: String,
     totals: Values,
+    /// Has the correction brought fat, and the added one is there too?
+    fat_twice: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -410,6 +412,7 @@ fn view(entry: Entry, limits: Option<Limits>, before: &Before) -> EntryView {
         proposals: proposals.collect(),
         before_correction: entry.before_correction.map(|before| OldMeal {
             totals: total(&before.items),
+            fat_twice: added_fat::is_twice(&before.items, &entry.items),
             title: before.title,
         }),
         added_fat: fat.map(|(position, fat)| fat.view(position)),

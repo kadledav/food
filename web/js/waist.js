@@ -8,7 +8,10 @@ import { centimetres } from './format.js';
 /** What `dated` returns, about waists: `cm` of each is null for a deletion. */
 export const { unsent: unsentWaists, drop: dropWaist, againWords, resend: resendWaist, store: storeWaist } = dated({
   kind: 'waist', unit: 'cm', memory: 'measured', invalid: 'Pas zadej v centimetrech, třeba 82,5.',
-  questions: { waist_changed: askChanged(centimetres, 'ho') },
+  questions: {
+    unusual_waist: (cm) => ({ ask: `Opravdu ${centimetres(cm)}?`, yes: 'Ano, uložit', no: 'Opravit', agreed: { sure: true } }),
+    waist_changed: askChanged(centimetres, 'ho'),
+  },
 });
 
 /** Resolves to true when something changed. `stored` {date, cm} is one to correct; the server does not have it when `isRefused`. */

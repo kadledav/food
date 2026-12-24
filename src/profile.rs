@@ -25,6 +25,10 @@ pub struct Profile {
     pub goal: Option<Goal>,
     pub pace: Pace,
     pub target_weight_kg: Option<f64>,
+    /// The weight that is being kept. It is no choice of the user and is not a
+    /// part of what they send or what is stored with the rest.
+    #[serde(skip)]
+    pub kept_weight_kg: Option<f64>,
     /// How much more energy is needed than computed, as weeks of the diary
     /// and of weights showed.
     pub adjustment_kcal: f64,
@@ -336,10 +340,11 @@ impl Profile {
         }
     }
 
-    /// The same with the goal to keep the weight.
-    pub fn keeping(&self) -> Self {
+    /// The same with the goal to keep the weight of `kg`.
+    pub fn keeping(&self, kg: f64) -> Self {
         Self {
             goal: Some(Goal::Keep),
+            kept_weight_kg: Some(kg),
             ..self.clone()
         }
     }
@@ -372,6 +377,7 @@ impl Profile {
             pace: self.pace,
             target_weight_kg: self.target_weight_kg,
             adjustment: self.adjustment_kcal,
+            kept_weight_kg: self.kept_weight_kg,
         })
     }
 }

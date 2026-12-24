@@ -125,7 +125,7 @@ fn offer(
     Ok(to_keep(profile, trend).map(|kg| Offer {
         reached,
         kg,
-        kcal: kcal(&profile.keeping()),
+        kcal: kcal(&profile.keeping(kg)),
         present: kcal(profile),
     }))
 }
@@ -180,7 +180,7 @@ pub fn accept(
     if offered.is_none_or(|offer| offer.kg != kg) {
         return Err(AppError::stale());
     }
-    let profile = store.profile_at(user, revision)?.keeping();
+    let profile = store.profile_at(user, revision)?.keeping(kg);
     store.set_profile(user, revision, &profile)?;
     goal_changed(store, user, &profile, today)
 }

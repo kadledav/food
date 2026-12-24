@@ -16,12 +16,15 @@ const ofDays = (days, complete) => (days === complete ? `každý ${outOf(complet
 
 const writtenDays = (count) => (count >= 2 && count <= 4 ? `Zapsané jsou ${count}\u00a0dny` : count === 1 ? 'Zapsaný je 1\u00a0den' : `Zapsáno je ${count}\u00a0dní`);
 
+/** Fewer days are nothing that went well. */
+const isMost = (days, complete) => days * 2 > complete;
+
 /** At most two sentences. */
 function wentWell({ written, complete, fat, energy, change }, onDiet) {
   return [
-    fat?.days > 0 && `Tuk se vešel do ${onDiet ? 'limitu' : 'cíle'} ${ofDays(fat.days, complete)}.`,
+    isMost(fat?.days ?? 0, complete) && `Tuk se vešel do ${onDiet ? 'limitu' : 'cíle'} ${ofDays(fat.days, complete)}.`,
     onDiet && change?.fat <= -NOTABLE_FAT && `Na den bylo v\u00a0průměru o\u00a0${grams(-change.fat)} tuku míň než týden předtím.`,
-    isLosing() && energy?.days > 0 && `Energie byla v\u00a0cíli ${ofDays(energy.days, complete)}.`,
+    isLosing() && isMost(energy?.days ?? 0, complete) && `Energie byla v\u00a0cíli ${ofDays(energy.days, complete)}.`,
     `${written === 7 ? 'Zapsané jsou všechny dny' : writtenDays(written)}, je z\u00a0čeho vycházet.`,
   ].filter(Boolean).slice(0, 2);
 }

@@ -1,5 +1,5 @@
 import * as api from '../api.js';
-import { confirmed, h, notice } from '../dom.js';
+import { confirmed, fill, h, notice } from '../dom.js';
 import { amount, field, form, NEW_PASSWORD, PASSWORD_RULE } from '../form.js';
 import { parsed, unsentWords } from '../format.js';
 import { changePerson, loadPerson } from '../person.js';
@@ -8,10 +8,16 @@ import { dietForm } from './diet.js';
 import { exportForm } from './export.js';
 import { goalWords } from './goal.js';
 
-/** `guard` takes what to ask before this screen is left. */
-export async function settings({ user, leave, guard }) {
+const STEP = 'Po hesle ještě kód z\u00a0telefonu. Hodí se, když je aplikace dostupná z\u00a0internetu.';
+
+/** `guard` takes what to ask before this screen is left, `part` is "heslo" when that is what to show at once. */
+export async function settings({ user, leave, guard, part, signal }) {
   let stored = await loadPerson();
   const box = h('section', { class: 'settings' });
+  const passwordPart = h('section', {}, h('h2', {}, 'Heslo'));
+  // 11: how it stands, without holding up the rest.
+  const step = h('p', {}, STEP);
+  const stepLink = h('a', { class: 'button', href: '#/druhy-krok' }, 'Nastavit druhý krok');
   const draw = () => {
     const diet = dietForm(() => stored, { enabled: stored.profile.diet.enabled, button: 'Uložit dietu', done: saved });
     guard(async () => !diet.changed()
@@ -31,11 +37,10 @@ export async function settings({ user, leave, guard }) {
         h('p', {}, 'Zapiš jídlo z\u00a0foťáku nebo ze Sdílet, aniž otevřeš aplikaci.'),
         h('a', { class: 'button', href: '#/zkratky' }, 'Klíč a\u00a0návod')),
       h('section', {}, h('h2', {}, 'Moje data'), exportForm()),
-      h('section', {}, h('h2', {}, 'Heslo'), passwordForm()),
+      passwordPart,
       h('section', {},
         h('h2', {}, 'Druhý krok přihlášení'),
-        h('p', {}, 'Po hesle ještě kód z\u00a0telefonu. Hodí se, když je aplikace dostupná z\u00a0internetu.'),
-        h('a', { class: 'button', href: '#/druhy-krok' }, 'Nastavit druhý krok')),
+        step, stepLink),
       h('section', {},
         h('h2', {}, 'Účet'),
         h('p', {}, `Přihlášený účet: ${user.name}`),
@@ -91,6 +96,17 @@ export async function settings({ user, leave, guard }) {
     await leave();
   };
 
+  passwordPart.append(passwordForm());
   draw();
+  api.secondStep().then(({ state }) => {
+    if (state !== 'on') return;
+    fill(step, h('strong', {}, 'Zapnutý. '), 'Po hesle se aplikace zeptá na kód z\u00a0telefonu.');
+    stepLink.textContent = 'Kódy a\u00a0vypnutí';
+  }).catch((problem) => { if (!(problem instanceof api.ApiError)) throw problem; });
+  if (part === 'heslo') requestAnimationFrame(() => {
+    if (signal.aborted) return;
+    passwordPart.scrollIntoView({ block: 'start' });
+    passwordPart.querySelector('#old-password').focus({ preventScroll: true });
+  });
   return box;
 }

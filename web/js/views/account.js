@@ -1,9 +1,14 @@
 // The screens before the diary: the first account and the login.
 
 import { logIn, setUp } from '../api.js';
-import { fill, h } from '../dom.js';
+import { confirmed, fill, h } from '../dom.js';
 import { field, form, NEW_PASSWORD, PASSWORD_RULE } from '../form.js';
 import { ALL_LOST, digitsInput, explained, recoveryInput } from '../one-time.js';
+
+/** Who needed a recovery code may have lost a phone that is still logged in. */
+async function askAboutPhone() {
+  if (await confirmed('Ztracený telefon?', 'Změň heslo, tím se odhlásí.', 'Změnit heslo', 'Teď ne', { isDanger: false })) location.hash = '#/nastaveni/heslo';
+}
 
 const text = (id, attrs) => h('input', { id, name: id, required: true, ...attrs });
 const nameField = () => text('username', { autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: 40 });
@@ -41,6 +46,7 @@ export function login(done, { expired }) {
         throw explained(problem, { isRecovery });
       }
       await done();
+      if (isRecovery) await askAboutPhone();
     } }, isRecovery
       ? field('Záložní kód', code, 'Jeden z\u00a0těch, které aplikace ukázala při zapnutí druhého kroku. Každý platí jednou.')
       : field('Kód z\u00a0aplikace', code, 'Šest číslic z\u00a0Hesel v\u00a0telefonu, nebo z\u00a0jiné aplikace na kódy.'));

@@ -62,7 +62,7 @@ const ROUTES = [
   [/^ucty$/, (_, context) => accounts(context)],
   [/^zkratky$/, (_, context) => shortcuts(context)],
   [/^druhy-krok$/, (_, context) => secondStep(context)],
-  [/^nastaveni$/, (_, context) => settings({ user: session.user, leave, ...context })],
+  [/^nastaveni(?:\/(heslo))?$/, ([part], context) => settings({ user: session.user, leave, part, ...context })],
   [/^/, (_, context) => day({ date: session.today, ...context })],
 ];
 

@@ -135,7 +135,7 @@ await test('a wrong password asks for no code', async () => {
 
 await test('without the phone a recovery code opens it once', async () => {
   await button('Nemám telefon').click();
-  await reads(/Nemáš telefon ani záložní kódy\? Druhý krok ti vypne jiný správce .* nebo příkaz reset-password na serveru/);
+  await reads(/Nemáš telefon ani záložní kódy\? Druhý krok ti vypne příkaz reset-password na serveru, nebo jiný správce/);
   const code = field('Záložní kód');
   await code.fill('ABCD-EFGH-IJKL-MNOP');
   await button('Přihlásit').click();
@@ -143,8 +143,15 @@ await test('without the phone a recovery code opens it once', async () => {
   await code.fill(recovery[0].toLowerCase().replaceAll('-', ' '));
   await button('Přihlásit').click();
   await page.locator('.left').waitFor();
-  await go(PATH);
-  await reads(/Zbývá ti 7 záložních kódů.*Druhý krok ti vypne jiný správce/);
+  // The phone may be lost and still logged in.
+  await reads(/Ztracený telefon\?.*Změň heslo, tím se odhlásí\./, 'dialog');
+  await dialogButton('Změnit heslo').click();
+  await until(async () => assert.equal(await page.evaluate(() => document.activeElement?.id), 'old-password'));
+  assert.ok(await page.locator('#old-password').evaluate((one) => one.getBoundingClientRect().bottom <= innerHeight));
+  await reads(/Druhý krok přihlášení \| Zapnutý\./);
+  await link('Kódy a vypnutí').click();
+  await page.waitForURL(/druhy-krok/);
+  await reads(/Zbývá ti 7 záložních kódů.*Druhý krok ti vypne příkaz reset-password/);
 });
 
 await test('clocks that differ are said in minutes', async () => {

@@ -1,17 +1,17 @@
-// "Olej, máslo, zálivka navíc": fat that the person adds to a meal.
+// "Tuk navíc": fat that the person adds to a meal.
 
 import assert from 'node:assert/strict';
 
 import { day, sleep, until } from '../lib/time.mjs';
 import { item, start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, addEntry, settled, go, fresh, button, dialogButton, text, reads, online } = await start();
+const { page, network, test, end, api, addEntry, addPhotoEntry, analysed, settled, go, fresh, button, dialogButton, text, reads, online } = await start();
 
 const entry = (id) => api('GET', `/entries/${id}`);
 const fatOf = async (id) => (await entry(id)).added_fat?.grams ?? null;
 const becomes = (id, grams, ms) => until(async () => assert.equal(await fatOf(id), grams), ms);
-const row = () => button(/^Olej, máslo, zálivka navíc/).first();
-const back = () => button('Vrátit: Olej, máslo, zálivka navíc');
+const row = () => button(/^Tuk navíc/).first();
+const back = () => button('Odebrat: Tuk navíc');
 const contents = () => page.getByRole('heading', { name: 'Z čeho se to skládá' }).locator('xpath=ancestor::section[1]');
 const open = async ({ id }) => {
   await go(`/zaznam/${day()}/${id}`);
@@ -35,8 +35,8 @@ await test('closed until a tap, one more tap adds a spoon, one takes it back', a
   await becomes(salad.id, 5);
   await settled();
   assert.equal(await row().getAttribute('aria-expanded'), 'false');
-  assert.match(await text('.added-fat-open'), /navíc \| 5 g/);
-  assert.match(await contents().innerText(), /tuk z\s+přípravy/);
+  assert.match(await text('.added-fat-open'), /^Tuk navíc \| 5 g/);
+  assert.match(await contents().innerText(), /tuk\s+navíc/);
   await reads(/Tímhle až 9 g tuku/, '.impact');
   await go('/');
   assert.notEqual(await left(), before);
@@ -44,7 +44,7 @@ await test('closed until a tap, one more tap adds a spoon, one takes it back', a
   await back().click();
   await becomes(salad.id, null);
   await settled();
-  assert.doesNotMatch(await contents().innerText(), /tuk z\s+přípravy/);
+  assert.doesNotMatch(await contents().innerText(), /tuk\s+navíc/);
   await go('/');
   assert.equal(await left(), before);
 });
@@ -77,7 +77,7 @@ await test('without a signal it counts at once and gets there later, also after 
   await row().click();
   await button('Lžíce 10 g').click();
   await reads(/Tímhle až 14 g tuku/, '.impact');
-  assert.match(await contents().innerText(), /tuk z\s+přípravy/);
+  assert.match(await contents().innerText(), /tuk\s+navíc/);
   // The verdict was about the meal without it.
   assert.equal(await verdict().count(), 0);
   await go('/');
@@ -202,6 +202,34 @@ await test('deleted while the answer about the fat is lost, the meal stays delet
   await until(async () => assert.equal((await api('GET', `/days/${day()}`)).entries.some(({ id }) => id === soup.id), false), 40_000);
   await sleep(1500);
   assert.equal(await page.getByText(/nesmazalo|Tuk navíc/).count(), 0);
+});
+
+await test('a correction that brings fat asks about the added one, and one tap removes it', async () => {
+  const { id } = await addPhotoEntry({ note: 'rizoto', date: day(), time: '00:02', meal: 'lunch' });
+  await analysed(id);
+  const correct = async () => {
+    const { revision } = await entry(id);
+    await api('POST', `/entries/${id}/analyse`, { revision, correction: 'bylo to na másle' });
+    await analysed(id);
+    await open({ id });
+  };
+  const question = page.getByText('Tuk navíc 10 g zůstal. Odebrat?');
+  // Without added fat there is nothing twice.
+  await correct();
+  await page.getByText('Opraveno: bylo to na másle').waitFor();
+  assert.equal(await question.count(), 0);
+  await row().click();
+  await button('Lžíce 10 g').click();
+  await becomes(id, 10);
+  await settled();
+  assert.equal(await question.count(), 0, 'it was added after the correction');
+  await correct();
+  await question.waitFor();
+  if (process.env.FOOD_SHOTS) await page.screenshot({ path: `${process.env.FOOD_SHOTS}/tuk-dvakrat.png` });
+  assert.equal(await fatOf(id), 10, 'nothing happens by itself');
+  await button('Odebrat tuk navíc').click();
+  await becomes(id, null);
+  await until(async () => assert.equal(await question.count(), 0));
 });
 
 await end();

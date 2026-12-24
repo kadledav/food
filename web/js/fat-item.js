@@ -6,5 +6,5 @@ const tenths = (value) => Math.round(value * 10) / 10;
 /** `grams` are of a whole portion, the item is of `portion` ones. */
 export function fatItem(grams, portion = 1) {
   const fat = tenths(grams * portion);
-  return { name: 'tuk z přípravy', grams: fat, kcal: Math.round(grams * portion * KCAL_IN_GRAM), protein: 0, carbs: 0, fat, fat_high: fat, fiber: 0, added: true };
+  return { name: 'tuk navíc', grams: fat, kcal: Math.round(grams * portion * KCAL_IN_GRAM), protein: 0, carbs: 0, fat, fat_high: fat, fiber: 0, added: true };
 }

@@ -51,7 +51,7 @@ pub enum Cause {
     Doubt,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Verdict {
     pub level: Level,
     /// A short Czech sentence.
@@ -70,6 +70,53 @@ pub struct Verdict {
     pub alone: Option<Alone>,
 }
 
+/// What is said of food once it was eaten, when nothing can be advised any more.
+/// The diary, the answer after eating and the notifications all say this.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Said {
+    Fine,
+    /// The meal was over the limit already without it.
+    FineAlone,
+    TooFat,
+    /// By its fat on the edge.
+    Edge,
+    /// The fat fits, only nobody knows how it was made.
+    Fits,
+    /// For what is in it, not for the fat.
+    Ungentle,
+    Unsure,
+}
+
+/// As the page gets it.
+#[derive(Serialize)]
+struct Shown<'a> {
+    level: Level,
+    reason: &'a str,
+    causes: &'a [Cause],
+    portion: Option<f64>,
+    meal_so_far: Option<MealSoFar>,
+    too_fat: bool,
+    alone: Option<&'a Alone>,
+    said: Said,
+}
+
+impl Serialize for Verdict {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Shown {
+            level: self.level,
+            reason: &self.reason,
+            causes: &self.causes,
+            portion: self.portion,
+            meal_so_far: self.meal_so_far,
+            too_fat: self.too_fat,
+            alone: self.alone.as_ref(),
+            said: self.said(),
+        }
+        .serialize(serializer)
+    }
+}
+
 /// Food judged by itself, as if nothing had been eaten before it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Alone {
@@ -82,6 +129,32 @@ pub struct Alone {
 const INCOMPLETE: &str = "Hodnoty nejsou úplné, tuku může být víc.";
 
 impl Verdict {
+    /// Food is not to blame for what was eaten before it.
+    pub fn said(&self) -> Said {
+        let (level, causes) = match &self.alone {
+            Some(alone) => (alone.level, &alone.causes),
+            None => (self.level, &self.causes),
+        };
+        let has = |cause| causes.contains(&cause);
+        match level {
+            Level::Ok if self.alone.is_some() => Said::FineAlone,
+            Level::Ok => Said::Fine,
+            Level::Avoid => Said::TooFat,
+            // That it fits is not true once the meal is over the limit.
+            Level::Careful if self.is_only_asking() && self.alone.is_none() => Said::Fits,
+            Level::Careful if has(Cause::Meal) || has(Cause::MealSoFar) || has(Cause::Day) => {
+                Said::Edge
+            }
+            Level::Careful if has(Cause::Flags) => Said::Ungentle,
+            Level::Careful => Said::Unsure,
+        }
+    }
+
+    /// Nothing speaks against the food, only nobody knows how it was made.
+    pub fn is_only_asking(&self) -> bool {
+        self.causes == [Cause::UnknownFlags]
+    }
+
     /// The same about food of which a part is unknown: never that it is fine.
     pub fn incomplete(mut self) -> Self {
         self.level = self.level.max(Level::Careful);

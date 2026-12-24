@@ -23,8 +23,6 @@ await test('after which meal', async () => {
   assert.equal(await page.locator('dialog [aria-pressed="true"]').count(), 0);
   // All four meals of the day, and "I do not know".
   assert.equal(await page.locator('.from button').count(), 5);
-  await button('Zapsat', { exact: true }).click();
-  await reads(/Vyber, po čem to bylo/, 'dialog');
   await page.locator('.from button', { hasText: 'Pečená treska' }).click();
   await button('dost').click();
   await button('Zapsat', { exact: true }).click();
@@ -51,12 +49,33 @@ await test('not known: only the time; another time changes the meals', async () 
   await page.locator('#trouble-time').dispatchEvent('change');
   await until(async () => assert.deepEqual(await page.locator('.from strong').allInnerTexts(), ['Ovesná kaše', 'Nevím, nebo něco jiného']));
   await button('Zapsat', { exact: true }).click();
-  await reads(/Vyber, po čem/, 'dialog');
-  await button(/Nevím/).click();
-  await button('Zapsat', { exact: true }).click();
   await noDialog();
   await until(async () => assert.equal((await dayOf()).troubles[0]?.time, '09:00'));
   await reads(/Potíže/, '.day');
+});
+
+await test('in pain: only how much; the meal can be added later', async () => {
+  await fill();
+  await fresh();
+  await open();
+  await button('hodně').click();
+  await button('Zapsat', { exact: true }).click();
+  await noDialog();
+  await until(async () => assert.equal((await dayOf()).troubles[0]?.strength, 3));
+  const { time } = (await dayOf()).troubles[0];
+  assert.ok((await entries()).every(({ trouble }) => trouble === null));
+  await page.locator('.meal', { hasText: 'Potíže' }).click();
+  await reads(/Upravit potíže/, 'dialog');
+  await page.locator('#feeling-note').fill('tlak');
+  await page.locator('.from button', { hasText: 'Pečená treska' }).click();
+  await button('Uložit', { exact: true }).click();
+  await noDialog();
+  await until(async () => {
+    const { trouble } = (await entries()).find((x) => /treska/.test(x.title));
+    assert.deepEqual([trouble?.strength, trouble?.note], [3, 'tlak']);
+    assert.ok(trouble.hours !== null && trouble.time <= time);
+    assert.deepEqual((await dayOf()).troubles, [], 'moved, not doubled');
+  });
 });
 
 await test('without a signal, and on another day', async () => {

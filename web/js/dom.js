@@ -173,13 +173,13 @@ export function sheet(title, content, { mayLeave = null, crossed = false } = {})
 }
 
 /** Asks in a sheet; true when the person agreed. */
-export async function confirmed(title, text, yes, no) {
+export async function confirmed(title, text, yes, no, { isDanger = true } = {}) {
   let agreed = false;
   await sheet(title, (close) => [
     h('p', {}, text),
     h('div', { class: 'actions' },
       h('button', { type: 'button', onclick: close }, no),
-      h('button', { type: 'button', class: 'danger', onclick: () => { agreed = true; close(); } }, yes)),
+      h('button', { type: 'button', class: isDanger ? 'danger' : 'primary', onclick: () => { agreed = true; close(); } }, yes)),
   ]);
   return agreed;
 }

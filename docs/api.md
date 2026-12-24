@@ -486,7 +486,7 @@ other items stay as they are. Nobody asks for it.
 
 ```json
 "items": [{ "name": "kuřecí prsa", "grams": 150, "kcal": 165, "protein": 34, "carbs": 0, "fat": 2.7, "fat_high": 4, "fiber": 0 },
-          { "name": "tuk z přípravy", "grams": 13.5, "kcal": 122, "protein": 0, "carbs": 0, "fat": 13.5, "fat_high": 13.5, "fiber": 0, "added": true }],
+          { "name": "tuk navíc", "grams": 13.5, "kcal": 122, "protein": 0, "carbs": 0, "fat": 13.5, "fat_high": 13.5, "fiber": 0, "added": true }],
 "added_fat": { "position": 1, "grams": 13.5 }
 ```
 

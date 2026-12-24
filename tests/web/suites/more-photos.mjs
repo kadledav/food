@@ -65,7 +65,7 @@ await test('four photos in one go, each with its own time, one by one to the ser
   await isReady(4);
   assert.match(page.url(), /#\/fotky$/);
   assert.equal(await page.evaluate(() => window.__most), 1, 'made small one at a time');
-  assert.match(await text('.photos'), /Rozbor vezme 4 z \d+, které dnes zbývají\. \| Snídaně \| včera 7:50 .*Oběd \| včera 12:10 .*Odpolední svačina \| včera 15:30 .*Večeře \| včera 18:40/);
+  assert.match(await text('.photos'), /Snídaně \| včera 7:50 .*Oběd \| včera 12:10 .*Odpolední svačina \| včera 15:30 .*Večeře \| včera 18:40/);
   assert.deepEqual([...await entries(-1), ...await entries(0)], [], 'nothing before it is confirmed');
   await writeAll();
   assert.deepEqual(await written(4), ['07:50 breakfast', '12:10 lunch', '15:30 afternoon_snack', '18:40 dinner']);

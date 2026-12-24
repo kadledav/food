@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { day, until } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, go, button, dialogButton, text, changeProfile } = await start();
+const { page, network, test, end, api, go, button, dialogButton, text, reads, changeProfile } = await start();
 
 const PUT = /\/waists\//;
 const stored = async (offset = 0) => (await api('GET', `/waists?from=${day(offset)}&to=${day(offset)}`)).points.map(({ cm }) => cm).join();
@@ -44,6 +44,16 @@ await test('the first one: written with a comma, wrong ones refused in words', a
 });
 
 await test('more of them: a chart, a correction, next to the height the same sentence for each', async () => {
+  // A slip of the finger is asked about, not refused: "189" for a waist.
+  await go('/prehled');
+  await measure('189');
+  await reads(/Opravdu 189 cm\?.*189 cm je o \d+(,\d)? cm víc než naposledy/, 'dialog >> nth=-1');
+  if (process.env.FOOD_SHOTS) await page.screenshot({ path: `${process.env.FOOD_SHOTS}/pas-opravdu.png` });
+  await dialogButton('Opravit').click();
+  await page.locator('#waist').fill('82,5');
+  await dialogButton('Uložit').click();
+  await noSheet();
+  assert.equal(await stored(), '82.5');
   await api('PUT', `/waists/${day(-62)}`, { cm: 86 });
   await api('PUT', `/waists/${day(-31)}`, { cm: 84.2 });
   await api('PUT', `/weights/${day()}`, { kg: 70 });

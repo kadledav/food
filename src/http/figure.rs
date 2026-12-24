@@ -28,6 +28,9 @@ pub async fn waists(
 #[derive(Deserialize)]
 pub struct Centimetres {
     cm: f64,
+    /// Also when it looks like a mistake.
+    #[serde(default)]
+    sure: bool,
     #[serde(default)]
     known: Known,
 }
@@ -38,10 +41,19 @@ pub async fn set_waist(
     Path(date): Path<Date>,
     Body(waist): Body<Centimetres>,
 ) -> Result<StatusCode, AppError> {
-    app.store
-        .lock()?
-        .atomically(|store| store.set_waist(me.account.id, date, waist.cm, waist.known))?;
-    Ok(StatusCode::NO_CONTENT)
+    let user = me.account.id;
+    app.store.lock()?.atomically(|store| {
+        let doubt = waist::doubt(store, user, date, waist.cm)?;
+        let written = store.set_waist(user, date, waist.cm, waist.known)?;
+        match doubt.filter(|_| written && !waist.sure) {
+            // An error takes the waist back.
+            Some(message) => Err(AppError::Doubt {
+                code: "unusual_waist",
+                message,
+            }),
+            None => Ok(StatusCode::NO_CONTENT),
+        }
+    })
 }
 
 pub async fn remove_waist(

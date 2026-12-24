@@ -140,6 +140,7 @@ export async function overview({ session, signal }) {
   let point = null;
   /** Are all meals with the most fat shown? */
   let isWhole = false;
+  let isNourishmentOpen = false;
 
   /** What the server said about each shown period, the latest ones also without a signal. */
   const known = remembered('overview') ?? {};
@@ -265,7 +266,7 @@ export async function overview({ session, signal }) {
       shown && (isWritten ? parts.fat : h('p', { class: 'empty' }, 'V tomhle období není nic zapsané.')));
     fill(lower, isWritten && parts.energy,
       shown?.statistics.fat_sources.length > 0 && sources(shown.statistics.fat_sources),
-      shown?.nourishment && nourishmentCard(shown.nourishment));
+      shown?.nourishment && nourishmentCard(shown.nourishment, isNourishmentOpen, (isOpen) => { isNourishmentOpen = isOpen; }));
   };
 
   const write = async (stored, isRefused) => {
@@ -294,10 +295,12 @@ export async function overview({ session, signal }) {
     const chosen = h('p', { class: 'chosen', role: 'status' });
     const first = points[0]?.date;
     const span = points.length > 1 ? (Date.parse(points.at(-1).date) - Date.parse(first)) : 1;
-    if (point === null || point >= points.length) point = points.length > 0 ? points.length - 1 : null;
+    if (point >= points.length) point = null;
+    /** The last one until somebody picks another, also when a newer one comes. */
+    const picked = () => point ?? points.length - 1;
     const drawChosen = () => {
-      if (point === null) return;
-      const { date, kg, trend: smooth } = points[point];
+      if (points.length === 0) return;
+      const { date, kg, trend: smooth } = points[picked()];
       fill(chosen, h('span', {}, h('strong', {}, `${dayName(date, today)} `), `${kilograms(kg)}, vyhlazeně ${kilograms(smooth)}`),
         h('button', { type: 'button', class: 'link', onclick: () => write({ date, kg }) }, 'Opravit'));
     };
@@ -312,7 +315,7 @@ export async function overview({ session, signal }) {
           points: points.map(({ date, kg, trend: smooth }) => ({ at: (Date.parse(date) - Date.parse(first)) / span, value: kg, trend: smooth })),
           goal,
           write: (value) => number(value), ends: [shortDay(first), shortDay(points.at(-1).date)],
-          picked: () => point, pick: (index) => { if (index !== point) { point = index; drawChosen(); } },
+          picked, pick: (index) => { if (index !== picked()) { point = index; drawChosen(); } },
         }).element,
         chosen,
         h('p', { class: 'hint' }, 'Tečky jsou jednotlivá vážení, čára je vyhlazená. Den ode dne váha skáče hlavně kvůli vodě.'),
@@ -379,7 +382,8 @@ export async function overview({ session, signal }) {
         api.statistics(addDays(last, 1 - days), last),
         // The balance is about the last seven days, so it stands with them only.
         days === 7 && last === today ? api.week(today) : null,
-        api.nourishment(addDays(last, 1 - days), last),
+        // With the balance it is about the same finished days: today is in neither of them.
+        api.nourishment(addDays(last, days === 7 && last === today ? -days : 1 - days), last),
         api.weights(addDays(today, 1 - WEIGHT_DAYS), today),
         api.summary(),
         api.energy(),
