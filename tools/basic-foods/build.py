@@ -35,7 +35,10 @@ SOURCES = [
 # Numbers of nutrients at USDA; where there are more, the first one that a row has.
 ENERGY = ("1008", "2048", "2047")
 FIBER = ("1079", "2033")
-PROTEIN, FAT, CARBS, ALCOHOL, SATURATED = "1003", "1004", "1005", "1018", "1258"
+SUGARS = ("2000", "1063")
+PROTEIN, FAT, CARBS, ALCOHOL, SATURATED, SODIUM = "1003", "1004", "1005", "1018", "1258", "1093"
+# Of a milligram of sodium, as labels here count it.
+GRAMS_OF_SALT = 2.5 / 1000
 # Dairy and eggs, fats, poultry, sausages, pork, beef, fish, lamb and game:
 # there a row without fiber has none.
 WITHOUT_FIBER = {"1", "4", "5", "7", "10", "13", "15", "17"}
@@ -44,10 +47,16 @@ FLAGS = {"f": "fried", "m": "fatty_meat", "c": "cream", "a": "alcohol", "s": "sp
 # In the tables and on the pages: somebody has looked and none of them applies.
 # An empty column says that it depends, so the person is asked.
 NONE_MARK, NONE = "-", "none"
-NUMBERS = ("kcal", "protein", "carbs", "fat", "fat_high", "saturated", "fiber")
+NUMBERS = ("kcal", "protein", "carbs", "fat", "fat_high", "saturated", "sugars", "salt", "fiber")
+# The app says that they are unknown, so a row may do without.
+DETAILS = ("saturated", "sugars", "salt")
 COLUMNS = ("name", "others", "grams", *NUMBERS, "flags", "kind", "rows", "weight", "usda", "source", "reason")
 
 ROUNDING = 1.0
+# How much a part may be over its whole, as on labels.
+ROUNDING_PART = 0.5
+# Of the numbers in the list, one for the others.
+DIGITS = {"kcal": None, "salt": 2}
 ENERGY_SHARE, ENERGY_LEAST = 0.15, 5.0
 
 
@@ -106,13 +115,21 @@ def values_of(rows, number, reason=""):
         fiber = 0.0
     values = {
         "kcal": one(*ENERGY), "protein": one(PROTEIN), "carbs": one(CARBS), "fat": one(FAT),
-        "saturated": one(SATURATED), "fiber": fiber, "alcohol": one(ALCOHOL) or 0.0,
+        "saturated": one(SATURATED), "sugars": one(*SUGARS), "salt": one(SODIUM), "fiber": fiber, "alcohol": one(ALCOHOL) or 0.0,
     }
-    # The app does not show it, so a row may do without.
-    missing = [name for name, value in values.items() if value is None and name != "saturated"]
+    missing = [name for name, value in values.items() if value is None and name not in DETAILS]
     if missing:
         raise Wrong(f"{number} {row['description']}: no {', '.join(missing)}")
     values["carbs"] = max(values["carbs"] - fiber, 0.0)
+    if values["salt"] is not None:
+        values["salt"] *= GRAMS_OF_SALT
+    # Of nothing there is no part.
+    for part, whole in (("saturated", "fat"), ("sugars", "carbs")):
+        if values[part] is None and values[whole] == 0:
+            values[part] = 0.0
+    # Carbohydrates are what is left at USDA, sugars are measured: rarely they are more.
+    if values["sugars"] is not None and values["sugars"] > values["carbs"]:
+        values["sugars"] = values["carbs"] if values["sugars"] <= values["carbs"] + ROUNDING_PART else None
     return values
 
 
@@ -167,7 +184,7 @@ def food(name, others, grams, flags, values, **about):
     if not 1 <= len(name) <= 100:
         raise Wrong(f"{name}: too long")
     others = [other.strip() for other in others.split(",") if other.strip()]
-    rounded = {key: "" if value is None else round(value) if key == "kcal" else round(value, 1) for key, value in values.items()}
+    rounded = {key: "" if value is None else round(value, DIGITS.get(key, 1)) for key, value in values.items()}
     return {"name": name, "others": ", ".join(others), "grams": grams, **rounded, "flags": flags_of(name, flags), **about}
 
 
@@ -207,6 +224,9 @@ def basic_foods(rows):
         values = counted(rows, listed, float(weight))
         reason = checked(name, values, "alkohol" if values["alcohol"] > 0.5 else "")
         high = values["fat"] * (1 + float(upper) / 100)
+        if float(upper) > 0:
+            # What is cooked is salted, and the tables do not say how much.
+            values["salt"] = None
         return food(name, others, grams, flags, {**values, "fat_high": high}, kind="odhad", rows=parts, weight=weight,
                     usda="; ".join(f"{amount:g} g {rows[number]['description']}" for number, amount in listed),
                     source=source(rows, [number for number, _ in listed]), reason=reason)
@@ -234,7 +254,7 @@ def for_pages(foods):
     def line(one):
         high = "" if one["fat_high"] == one["fat"] else one["fat_high"]
         flags = NONE_MARK if one["flags"] == NONE else "".join(letters[flag] for flag in one["flags"].split())
-        numbers = (one["grams"], one["kcal"], one["protein"], one["carbs"], one["fat"], high, one["fiber"])
+        numbers = (one["grams"], one["kcal"], one["protein"], one["carbs"], one["fat"], high, one["fiber"], *(one[name] for name in DETAILS))
         texts = (f"{number:g}" if number != "" else "" for number in numbers)
         return "|".join([one["name"], one["others"], *texts, flags, "o" if one["kind"] == "odhad" else ""])
 
@@ -244,7 +264,7 @@ def for_pages(foods):
     return (
         "// Made by tools/basic-foods/build.py, do not change by hand. Values of 100 g from\n"
         "// USDA FoodData Central (public domain, CC0); docs/zakladni-potraviny.md.\n"
-        "// name|other names|usual grams|kcal|protein|carbs|fat|upper fat if higher|fiber|flags, - for none of them|o for an estimate\n"
+        "// name|other names|usual grams|kcal|protein|carbs|fat|upper fat if higher|fiber|saturated fat|sugars|salt|flags, - for none of them|o for an estimate\n"
         f"export const LIST = `{text}`;\n"
     )
 

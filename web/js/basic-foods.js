@@ -3,6 +3,7 @@
 
 import { LIST } from './basic-foods-list.js';
 import { grams, inHundred, kcal } from './format.js';
+import { COUNTED, DETAILS } from './nutrients.js';
 import { ofPortion } from './portion.js';
 import { plain, stem, wordsOf } from './words.js';
 
@@ -12,7 +13,7 @@ const FLAGS = { f: 'fried', m: 'fatty_meat', c: 'cream', a: 'alcohol', s: 'spicy
 /** What a list of hits may have at most: nobody reads more. */
 const MOST = 20;
 /** The server rounds, so the same values may differ this much. */
-const SAME = { kcal: 1.1, protein: 0.11, carbs: 0.11, fat: 0.11, fat_high: 0.11, fiber: 0.11 };
+const SAME = { kcal: 1.1, protein: 0.11, carbs: 0.11, fat: 0.11, fat_high: 0.11, fiber: 0.11, saturated_fat: 0.11, sugars: 0.11, salt: 0.011 };
 
 const written = (text) => text.trim().toLocaleLowerCase('cs').normalize('NFC');
 
@@ -23,10 +24,11 @@ const flagsOf = (letters) => (letters === '' ? null : letters === NONE ? [] : [.
 function read(line) {
   const [name, others, usual, ...rest] = line.split('|');
   const [energy, protein, carbs, fat, high, fiber] = rest.slice(0, 6).map(Number);
-  const [flags, estimated] = rest.slice(6);
+  const [saturated, sugars, salt] = rest.slice(6, 9).map((text) => (text === '' ? null : Number(text)));
+  const [flags, estimated] = rest.slice(9);
   return {
     name, usual: Number(usual), flags: flagsOf(flags), isEstimate: estimated === 'o',
-    values: { kcal: energy, protein, carbs, fat, fat_high: rest[4] === '' ? fat : high, fiber },
+    values: { kcal: energy, protein, carbs, fat, fat_high: rest[4] === '' ? fat : high, fiber, saturated_fat: saturated, sugars, salt },
     names: [name, ...others.split(', ').filter(Boolean)].map((text) => {
       const words = wordsOf(text);
       return { written: written(text), text: plain(text), words, stems: words.map(stem) };
@@ -77,7 +79,9 @@ export const basicOffers = (text) => found(text).slice(0, MOST).map((food) => ({
 export function basicFood({ name, grams: size, source, unit, ...values }) {
   if (source || unit === 'ml' || !(size > 0)) return null;
   const food = all().find((one) => one.name === name);
-  const isSame = food && Object.entries(ofPortion(food.values, size / 100)).every(([key, value]) => Math.abs(values[key] - value) <= SAME[key]);
+  // What was written before the diary had them, says nothing about the details.
+  const isUnsaid = (key) => DETAILS.includes(key) && (values[key] == null || food.values[key] === null);
+  const isSame = food && Object.entries(ofPortion(food.values, size / 100)).every(([key, value]) => isUnsaid(key) || Math.abs(values[key] - value) <= SAME[key]);
   return isSame ? food : null;
 }
 
@@ -85,6 +89,6 @@ export function basicFood({ name, grams: size, source, unit, ...values }) {
 export function basicSource(item) {
   const food = basicFood(item);
   // Anybody writes that water has nothing.
-  if (!food || Object.values(food.values).every((value) => value === 0)) return null;
+  if (!food || COUNTED.every((name) => food.values[name] === 0)) return null;
   return food.isEstimate ? 'základní potravina, odhad z\u00a0receptu podle USDA' : 'základní potravina, USDA';
 }
