@@ -341,20 +341,21 @@ impl Fat {
     /// What it says about `meal`, if anything is wrong.
     fn finding(self, limits: &Limits, meal: &Values) -> Option<(Level, String)> {
         let limit = decimal(limits.meal);
-        let (likely, high) = (likely(meal), at_most(meal, "až "));
+        let high = at_most(meal, "až ");
         match self {
             Self::Fine => None,
             Self::Near => Some((
                 Level::Careful,
                 format!("{high} g tuku z {limit} g na jídlo"),
             )),
+            // The same words: how sure it is, the level says.
             Self::MaybeOver => Some((
                 Level::Careful,
                 format!("{high} g tuku, limit na jídlo je {limit} g"),
             )),
             Self::Over => Some((
                 Level::Avoid,
-                format!("{likely} g tuku, limit na jídlo je {limit} g"),
+                format!("{high} g tuku, limit na jídlo je {limit} g"),
             )),
         }
     }
@@ -369,11 +370,6 @@ fn is_exact(meal: &Values) -> bool {
 pub fn at_most(meal: &Values, word: &str) -> String {
     let word = if is_exact(meal) { "" } else { word };
     format!("{word}{}", decimal(meal.fat_high))
-}
-
-fn likely(meal: &Values) -> String {
-    let word = if is_exact(meal) { "" } else { "asi " };
-    format!("{word}{}", decimal(meal.fat))
 }
 
 /// What speaks against a meal, piece by piece.
@@ -569,7 +565,7 @@ mod tests {
         assert_eq!(main.causes, [Cause::MealSoFar]);
         assert_eq!(
             main.reason,
-            "S tím, co už bylo k obědu, asi 16 g tuku, limit na jídlo je 15 g."
+            "S tím, co už bylo k obědu, až 19 g tuku, limit na jídlo je 15 g."
         );
         let main = course((2.0, 3.0), &[Some((5.0, 6.0)), Some((2.0, 3.0))]);
         assert_eq!(main.causes, [Cause::MealSoFar]);
@@ -907,7 +903,7 @@ mod tests {
     fn says_why_in_one_sentence() {
         assert_eq!(
             judge(17.0, 22.5, Some(&[Flag::Fried, Flag::Cream]), 40.0).reason,
-            "Asi 17 g tuku, limit na jídlo je 15 g; smažené, smetana; \
+            "Až 22,5 g tuku, limit na jídlo je 15 g; smažené, smetana; \
              překročí denní limit 50 g tuku."
         );
         assert_eq!(

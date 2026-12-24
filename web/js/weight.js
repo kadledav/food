@@ -4,7 +4,7 @@
 
 import * as api from './api.js';
 import { remember, remembered } from './device.js';
-import { confirmed, h, notice, sheet } from './dom.js';
+import { cancel, confirmed, h, notice, sheet } from './dom.js';
 import { amount, field, form, numberOf } from './form.js';
 import { kilograms, now, number } from './format.js';
 import { loadPerson, person } from './person.js';
@@ -124,7 +124,7 @@ export async function askWeight(stored = null, isRefused = false) {
       form({ button: 'Uložit', onsubmit: () => store(numberOf(kg.value), 'Váha je zapsaná.', 'Váha čeká v telefonu, odešle se sama.') },
         h('div', { class: 'pair' }, field('Váha (kg)', kg), field('Den', date))),
       stored && h('button', { type: 'button', class: 'danger', onclick: () => store(null, 'Váha je smazaná.', 'Váha se smaže, až bude signál.') }, 'Smazat'),
-      h('button', { type: 'button', onclick: close }, 'Zavřít'),
+      cancel(close),
     ].filter(Boolean);
   });
   return changed;

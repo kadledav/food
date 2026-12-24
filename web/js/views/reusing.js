@@ -4,7 +4,7 @@
 import { dayAddress } from '../address.js';
 import * as api from '../api.js';
 import { checkCopies, copiesOf, copyTo, takeBackCopies } from '../copies.js';
-import { fill, h, notice, sheet } from '../dom.js';
+import { cancel, fill, h, notice, sheet } from '../dom.js';
 import { amount, field, form, numberOf } from '../form.js';
 import { addDays, clock, dayOfMonth, longDay, now, onDay, plural, weekdayNumber } from '../format.js';
 import { newKey } from '../key.js';
@@ -104,7 +104,7 @@ export function reusing(shown, title, signal) {
           await copy([...chosen].sort());
           close();
         } }),
-        h('button', { type: 'button', class: 'link', onclick: close }, 'Zrušit'),
+        cancel(close),
       ];
     });
   };
@@ -140,7 +140,7 @@ export function reusing(shown, title, signal) {
       } },
       field('Název', name, 'S hodnotami, jaké tu teď jsou.'),
       field('Na kolik porcí to je', portions, 'Když je tenhle záznam celý hrnec, napiš, na kolik porcí. Pak si půjde dát jen část.')),
-      h('button', { type: 'button', class: 'link', onclick: close }, 'Zrušit'),
+      cancel(close),
     ];
   });
 

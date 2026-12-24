@@ -2,7 +2,7 @@
 // no cause and no diagnosis, and it always says so.
 
 import { h } from '../dom.js';
-import { grams, listed, named, outOf } from '../format.js';
+import { brief, grams, listed, named, outOf } from '../format.js';
 import { FLAGS } from '../verdict.js';
 
 const share = ({ times, before }) => `${before} ${outOf(times)}`;
@@ -22,7 +22,18 @@ const lists = ({ meals, items, flags }) => [
 ].filter(([, list]) => list.length > 0);
 
 /** Is there anything that repeats before the troubles? */
-export const stands = (patterns) => patterns.fat?.stands_out || lists(patterns).length > 0;
+const stands = (patterns) => patterns.fat?.stands_out || lists(patterns).length > 0;
+
+/**
+ * The clearest one in one line with its count, null when nothing stands out:
+ * a dish says the most, then what is in it. In each list the server puts first
+ * what is the least likely by chance.
+ */
+export function strongest(patterns) {
+  const [first] = lists(patterns).map(([, [one]]) => one);
+  const one = first ?? (patterns.fat?.stands_out ? { name: `Jídla nad ${grams(patterns.fat.limit)} tuku`, ...patterns.fat.over } : null);
+  return one && `${brief(one.name[0].toLocaleUpperCase('cs') + one.name.slice(1))}: ${one.before}krát ${outOf(one.times)} potom potíže`;
+}
 
 /** Empty when there is nothing to compare: "0 z 0" says nothing. */
 function fatWords({ limit, over, within, average_before: before, average_others: others }) {

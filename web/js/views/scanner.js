@@ -5,7 +5,7 @@ import { ApiError } from '../api.js';
 import { codeOf } from '../barcode.js';
 import { pickPhoto } from '../capture.js';
 import { chooseCode } from '../choosing.js';
-import { fill, h, icon, sheet } from '../dom.js';
+import { cancel, fill, h, icon, sheet } from '../dom.js';
 import { field, form } from '../form.js';
 import { now } from '../format.js';
 import { startScan } from '../scans.js';
@@ -103,7 +103,7 @@ export async function scanCode(date) {
       h('button', { type: 'button', onclick: () => { photo(); } }, icon('camera'), 'Vyfotit kód'),
       photoSaid,
       form({ button: 'Najít', onsubmit: type, quiet: true }, field('Čísla pod kódem', digits)),
-      h('button', { type: 'button', class: 'link', onclick: close }, 'Zrušit'),
+      cancel(close),
     ];
   });
   closed.abort();

@@ -1,7 +1,7 @@
 // Pieces that more screens show: the butter, a state, a picture, the contents.
 
 import { ApiError, photoAddress } from './api.js';
-import { h, icon, sheet } from './dom.js';
+import { cancel, h, icon, sheet } from './dom.js';
 import { amount as amountInput, field, form, numberOf } from './form.js';
 import { brief, grams, gramsLeft, kcal, measure, number, plural, range, tied } from './format.js';
 import { MOST_PORTIONS, portionChoices } from './portion.js';
@@ -51,6 +51,14 @@ export function thumbnail(entry) {
 
 /** What to call an entry before the model names it. */
 export const title = ({ title: name, analysis }) => tied(name || brief(analysis?.note ?? '') || (analysis?.photo ? 'Jídlo z fotky' : 'Jídlo'));
+
+/** So long after a meal nobody waits for its analysis any more. */
+const FRESH_MS = 3_600_000;
+/** How long a reason that passes by itself holds: the day is out at midnight, Claude answers again sooner. */
+const HOLDS = { busy: FRESH_MS, unavailable: FRESH_MS, daily_limit: 24 * FRESH_MS };
+/** Why there are no values, empty when that is long over. `isNew` when it was tried just now. */
+export const failureWords = ({ date, time, analysis: { failure } }, isNew = false) => (
+  isNew || Date.now() - new Date(`${date}T${time}`).getTime() <= (HOLDS[failure.code] ?? Infinity) ? failure.message : '');
 
 /** What to call a question: its dish, how many there are to choose from, or what was asked. */
 export function questionTitle({ analysis, dishes }) {
@@ -112,7 +120,7 @@ export async function askPortion(question, { about = [], fits = null, weighs = n
     h('div', { class: 'choices portions', role: 'group', 'aria-label': 'Porce' },
       portionChoices(fits).map(({ size, label, name }) => h('button', { type: 'button', 'aria-label': name, onclick: () => { chosen = size; close(); } }, label))),
     weighs !== null && byWeight(weighs, (portion) => { chosen = portion; close(); }),
-    h('button', { type: 'button', class: 'link', onclick: close }, 'Zrušit'),
+    cancel(close),
   ]);
   return chosen;
 }
