@@ -11,9 +11,10 @@ on:
 permissions:
   contents: read
 
-# A newer push replaces the run of an older one.
+# In a pull request a newer push replaces the run of an older one. On main each
+# commit is checked: the image job looks only at what its own push changed.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 env:
@@ -58,3 +59,34 @@ jobs:
         run: cargo test --locked
       - name: THIRD-PARTY-NOTICES.txt matches Cargo.lock
         run: python3 tools/licenses.py --check
+
+  # A release builds both platforms; this shows a broken image before the tag.
+  image:
+    name: image for amd64, smoke test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Did the push change what the image or its test is made of?
+        id: changes
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Without a known commit before (run by hand, new branch) it builds.
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null \
+            && git diff --quiet "$BEFORE" HEAD -- Dockerfile .dockerignore 'Cargo.*' build.rs \
+              src web tools/image-smoke.py README.md deploy; then
+            echo "nothing changed, the image is not built"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build
+        if: steps.changes.outputs.build
+        run: docker build -t food:ci .
+      - name: Smoke test
+        if: steps.changes.outputs.build
+        run: python3 tools/image-smoke.py food:ci

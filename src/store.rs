@@ -7,6 +7,7 @@ mod columns;
 mod entries;
 mod foods;
 mod keys;
+mod meals;
 mod photos;
 mod profiles;
 mod queries;
@@ -24,16 +25,21 @@ use rusqlite::{Connection, ErrorCode, Transaction, TransactionBehavior};
 use crate::error::AppError;
 
 pub use analyses::{AnalysisView, Budget, Input, Job, JobId, Restart};
-pub use entries::{Content, DayValues, Entry, FatSource, Recent, When};
+pub use entries::{Content, DayValues, Days, Entry, FatSource, Recent, When};
 pub use foods::{Food, NewFood};
+pub use meals::OwnMeal;
 pub use profiles::Weight;
 pub use queries::{Dish, Query};
 pub use users::{Account, Credentials, Role, Session, name_key};
 
-const SCHEMA: &str = include_str!("store/schema.sql");
-/// Of the schema. A released one never changes, a new version needs a step
-/// from it.
-const VERSION: u32 = 1;
+/// Each step makes the next version of the schema from the one before it, the
+/// first one from nothing. A released step never changes: whatever the schema
+/// needs later is a new step, which must take every database of the version
+/// before.
+const STEPS: [&str; 2] = [
+    include_str!("store/schema.sql"),
+    include_str!("store/schema-2.sql"),
+];
 /// How long to wait for another process that has the database locked. Short,
 /// because the only thread waits with it.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(1);
@@ -63,19 +69,31 @@ impl SharedStore {
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self, AppError> {
-        // Private from the first byte on; SQLite gives its other files the
-        // same permissions. Nothing else in the directory is ours, and who
-        // owns it is not our business.
+        Self::create(path)?;
+        Self::connect(path)
+    }
+
+    /// Makes the file if there is none, private from the first byte on; SQLite
+    /// gives its other files the same permissions. Nothing else in the
+    /// directory is ours, and who owns it is not our business.
+    ///
+    /// The file is closed again before SQLite opens it, and nothing but SQLite
+    /// may open the database, its log or its index in this process later:
+    /// closing any descriptor of a file drops all locks the process has on it.
+    /// Another program would then take itself for the last user and delete the
+    /// log with everything written into it.
+    fn create(path: &Path) -> Result<(), AppError> {
         let created = OpenOptions::new()
             .write(true)
             .create_new(true)
             .mode(0o600)
-            .open(path);
+            .open(path)
+            .map(drop);
         match created {
             Err(error) if error.kind() != ErrorKind::AlreadyExists => {
                 Err(unusable(path, &error.to_string()))
             }
-            _ => Self::connect(path),
+            _ => Ok(()),
         }
     }
 
@@ -110,21 +128,29 @@ impl Store {
         Ok(store)
     }
 
+    /// Brings the database to the last version. To be run atomically.
     fn make_schema(&self) -> Result<(), AppError> {
         let version: u32 = self
             .db
             .query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        match version {
-            0 => self
-                .db
-                .execute_batch(&format!("{SCHEMA} PRAGMA user_version = {VERSION};"))?,
-            VERSION => {}
-            _ => {
-                return Err(AppError::Internal(format!(
-                    "the database has version {version}, this app knows only {VERSION}"
-                )));
-            }
+        let last = STEPS.len();
+        let missing = STEPS.get(version as usize..).ok_or_else(|| {
+            AppError::Internal(format!(
+                "the database has version {version}, this app knows only {last}: use a newer \
+                 app, or the backup made before the update"
+            ))
+        })?;
+        if missing.is_empty() {
+            return Ok(());
         }
+        if version > 0 {
+            tracing::info!("updating the database from version {version} to {last}");
+        }
+        for step in missing {
+            self.db.execute_batch(step)?;
+        }
+        self.db
+            .execute_batch(&format!("PRAGMA user_version = {last}"))?;
         Ok(())
     }
 
@@ -181,7 +207,7 @@ mod tests {
         store.make_schema().expect("nothing to do");
         store
             .db
-            .execute_batch("PRAGMA user_version = 2")
+            .execute_batch("PRAGMA user_version = 3")
             .expect("another version");
         assert!(store.make_schema().is_err());
     }
@@ -239,7 +265,9 @@ mod tests {
                 .db
                 .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
                 .expect("a checkpoint");
-            let bytes = std::fs::read(&path).expect("the database");
+            // In another process: here it would drop the locks, see `create`.
+            let read = std::process::Command::new("cat").arg(&path).output();
+            let bytes = read.expect("the database").stdout;
             bytes.windows(15).any(|part| part == b"nezapomenutelna")
         };
         assert!(found());

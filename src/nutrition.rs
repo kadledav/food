@@ -119,6 +119,18 @@ impl Values {
         }
     }
 
+    /// What remains without `part` of it, never below zero.
+    pub fn without(&self, part: &Self) -> Self {
+        Self {
+            kcal: (self.kcal - part.kcal).max(0.0),
+            protein: (self.protein - part.protein).max(0.0),
+            carbs: (self.carbs - part.carbs).max(0.0),
+            fat: (self.fat - part.fat).max(0.0),
+            fat_high: (self.fat_high - part.fat_high).max(0.0),
+            fiber: (self.fiber - part.fiber).max(0.0),
+        }
+    }
+
     /// For showing: sums of tenths are not exact tenths.
     pub fn rounded(&self) -> Self {
         Self {
@@ -139,6 +151,17 @@ impl Item {
             values: Values::checked(raw, grams)?,
             grams: tenths(grams).max(0.1),
         })
+    }
+
+    /// The same food, `portion` times as much of it.
+    pub fn times(&self, portion: f64) -> Result<Self, String> {
+        // Not a gram of rounding is lost when nothing changes.
+        if portion == 1.0 {
+            return Ok(self.clone());
+        }
+        // `of_grams` multiplies by a hundredth of what it gets.
+        let values = self.values.of_grams(portion * 100.0);
+        Self::checked(&self.name, self.grams * portion, &values)
     }
 }
 

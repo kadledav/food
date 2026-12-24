@@ -22,5 +22,7 @@ mod store;
 mod target;
 mod text;
 mod throttle;
+mod trend;
+mod week;
 
 pub use app::{Background, Service, reset_password};

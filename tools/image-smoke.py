@@ -6,10 +6,10 @@ no-new-privileges, the limits of deploy/docker-compose.example.yml, only /data
 writable) over data directories that belong to different users: a fresh volume,
 one of the image's user, one writable only through the group, one of another
 user given by --user, and one that is not writable. Checks non-root, health,
-login, database writes, that the data survives a restart and a new container,
-that nothing foreign in the directory changes, and that a directory without
-rights ends in a clear message. Works with Docker and Podman; removes what it
-creates. Standard library only.
+login, database writes, the backup of the README during the first run, that the
+data survives a restart and a new container, that nothing foreign in the
+directory changes, and that a directory without rights ends in a clear message.
+Works with Docker and Podman; removes what it creates. Standard library only.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ HOST = "food.example.com"
 PREFIX = f"food-smoke-{secrets.token_hex(3)}"
 HARDENING = ["--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"]
 FOREIGN = "/data/foreign.txt"
+SQLITE_IMAGE = f"localhost/{PREFIX}-sqlite3"
 # Never through a proxy of the environment.
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -74,6 +75,20 @@ def as_root(volume: str, script: str) -> str:
                   "sh", "-ec", script).stdout
 
 
+def backup_command() -> str:
+    """The backup of a running app exactly as the README says it."""
+    commands = re.findall(r"^sudo (sh -c .*VACUUM INTO.*)$", (ROOT / "README.md").read_text(), re.M)
+    if len(commands) != 1:
+        raise Failed(f"the README has {len(commands)} backups with sqlite3")
+    return commands[0]
+
+
+def with_sqlite3(volume: str, script: str) -> str:
+    """Runs a script as root on a server with sqlite3, with its paths."""
+    return docker("run", "--rm", "--pull=never", "--network", "none", "-v", f"{volume}:/srv/food",
+                  "-v", f"{volume}-backup:/zaloha", SQLITE_IMAGE, "sh", "-ec", script).stdout
+
+
 class App:
     def __init__(self, port: int) -> None:
         self.base = f"http://127.0.0.1:{port}"
@@ -102,6 +117,13 @@ class App:
                 pass
             time.sleep(0.3)
         raise Failed("the app did not become healthy")
+
+    def save(self, title: str) -> None:
+        item = {"name": title, "grams": 300, "kcal": 150, "protein": 6, "carbs": 15, "fat": 7}
+        entry = {"key": secrets.token_hex(16), "date": "2026-03-01", "time": "12:00", "items": [item]}
+        status, _, body = self.call("POST", "/api/entries", entry)
+        if status != 200:
+            raise Failed(f"POST /api/entries: {status} {body[:200]!r}")
 
     def titles(self) -> list[str]:
         status, _, body = self.call("GET", "/api/days/2026-03-01")
@@ -161,6 +183,7 @@ def check_data(image: str, port: int, name: str, user: str | None, prepare: str 
     if user:
         run += ["--user", user]
     docker("volume", "create", container)
+    docker("volume", "create", f"{container}-backup")
     look = f"stat -c '%u:%g %a %n' /data; stat -c '%u:%g %a %s %Y %n' {FOREIGN}"
     try:
         if prepare:
@@ -185,18 +208,26 @@ def check_data(image: str, port: int, name: str, user: str | None, prepare: str 
         status, cookie, body = app.call("POST", "/api/setup", {"code": code[1], **account})
         expect(status == 204 and cookie != "", f"[{name}] the first account is made", (status, body))
         app.cookie = cookie
-        item = {"name": "Smoke test soup", "grams": 300, "kcal": 150, "protein": 6, "carbs": 15, "fat": 7}
-        entry = {"key": secrets.token_hex(16), "date": "2026-03-01", "time": "12:00", "items": [item]}
-        status, _, body = app.call("POST", "/api/entries", entry)
-        expect(status == 200, f"[{name}] an entry is saved", (status, body))
+        app.save("before the backup")
+        expect(app.titles() == ["before the backup"], f"[{name}] an entry is saved")
+        with_sqlite3(container, backup_command())
+        files = with_sqlite3(container, "ls /srv/food").split()
+        app.save("after the backup")
+        saved = ["before the backup", "after the backup"]
 
         docker("restart", container)
         app.wait()
-        expect(item["name"] in app.titles(), f"[{name}] data and login survive a restart")
+        expect(app.titles() == saved, f"[{name}] data and login survive a backup in the first run and a restart",
+               app.titles())
+        expect("food.sqlite-wal" in files, f"[{name}] the backup left the write-ahead log alone", files)
+        mode = with_sqlite3(container, "stat -c %a /zaloha/*").split()
+        expect(mode == ["600"], f"[{name}] only its owner can read the backup", mode)
+        backup = with_sqlite3(container, "sqlite3 /zaloha/food-*.sqlite 'PRAGMA integrity_check; SELECT title FROM entry'")
+        expect(backup.split("\n") == ["ok", "before the backup", ""], f"[{name}] the backup opens", backup)
         docker("rm", "-f", container)
         docker(*run, image)
         app.wait()
-        expect(item["name"] in app.titles(), f"[{name}] data survives a new container")
+        expect(app.titles() == saved, f"[{name}] data survives a new container", app.titles())
         reset = docker("exec", container, "/food", "reset-password", "sprava", check=False)
         fresh = re.search(r"Nové heslo: (\S+)", reset.stdout)
         expect(fresh is not None, f"[{name}] reset-password prints a new password", reset.stderr)
@@ -219,7 +250,7 @@ def check_data(image: str, port: int, name: str, user: str | None, prepare: str 
         raise
     finally:
         docker("rm", "-f", container, check=False)
-        docker("volume", "rm", "-f", container, check=False)
+        docker("volume", "rm", "-f", container, f"{container}-backup", check=False)
 
 
 def main() -> int:
@@ -229,6 +260,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         check_image(args.image)
+        docker("build", "--target", "sqlite3", "-t", SQLITE_IMAGE, str(ROOT))
         check_unwritable(args.image)
         for name, user, prepare in (
             ("fresh", None, None),
@@ -240,6 +272,8 @@ def main() -> int:
     except Failed as error:
         print(f"FAIL: {error}")
         return 1
+    finally:
+        docker("rmi", "-f", SQLITE_IMAGE, check=False)
     print("image smoke test passed")
     return 0
 

@@ -4,12 +4,15 @@
 #
 # Before the first start prepare the data directory on a local disk of this
 # machine, never on NFS or SMB: SQLite needs working locks and shared memory.
+# Take a persistent data disk, not the system disk of an appliance: TrueNAS
+# replaces it with an update, so use a dataset such as /mnt/tank/food there.
 #   sudo install -d -o 3103 -g 3103 -m 0750 /srv/food
 # Other ways, for example a directory shared by a group, are in the README.
 #
 # The app speaks plain HTTP: put a reverse proxy with TLS in front of it. With
 # FOOD_PUBLIC_HOST set, the login cookie works over HTTPS only and requests for
-# any other host name are refused.
+# any other host name are refused. A port other than 443 belongs in it, such as
+# food.example.com:8443; https:// or a path do not.
 name: food
 
 services:
@@ -29,9 +32,13 @@ services:
       - FOOD_DAILY_ANALYSES=30
     volumes:
       - /srv/food:/data
-    # The proxy reaches port 8080; publish it on this machine only.
+    # For a proxy that runs directly on this machine.
     ports:
       - "127.0.0.1:8080:8080"
+    # A proxy in another container cannot reach that. Remove `ports`, uncomment
+    # this and the end of the file with the name of the network of the proxy,
+    # and point the proxy to http://food:8080.
+    # networks: [proxy]
     # About 8 MB in normal use, 31 MB at most when measured with logins, uploads
     # and an export at once; the rest is the cache of files and headroom.
     mem_limit: 64m
@@ -40,3 +47,7 @@ services:
     logging:
       driver: json-file
       options: { max-size: "5m", max-file: "3" }
+
+# networks:
+#   proxy:
+#     external: true

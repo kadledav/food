@@ -59,7 +59,9 @@ impl Config {
             database: database_from_env(),
             time_zone: TimeZone::get(&zone)
                 .map_err(|error| format!("FOOD_TIMEZONE={zone}: {error}"))?,
-            public_host: var("FOOD_PUBLIC_HOST").map(|host| host.to_lowercase()),
+            public_host: var("FOOD_PUBLIC_HOST")
+                .map(|host| as_sent(&host))
+                .transpose()?,
             analysis: Analysis::from_env()?,
             daily_analyses: limit
                 .parse()
@@ -88,6 +90,31 @@ impl Analysis {
     }
 }
 
+/// The host as browsers send it, which leave out the port 443. Anything else
+/// would never match, and every page would be refused.
+fn as_sent(host: &str) -> Result<String, String> {
+    let (name, port) = match host.split_once(':') {
+        Some((name, port)) => (name, Some(port)),
+        None => (host, None),
+    };
+    let good_name = name.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-._".contains(c));
+    let good_port = port.is_none_or(|port| {
+        !port.starts_with(['0', '+']) && port.parse::<u16>().is_ok_and(|port| port != 443)
+    });
+    if good_name && good_port {
+        Ok(host.to_lowercase())
+    } else {
+        Err(format!(
+            "FOOD_PUBLIC_HOST={host}: must be only the host name, such as food.example.com, \
+             without https://, a path or spaces; a port only when it is not 443, such as \
+             food.example.com:8443"
+        ))
+    }
+}
+
 /// The key and the photos must not travel in the open.
 fn is_safe(url: &str) -> bool {
     url.starts_with("https://")
@@ -99,6 +126,35 @@ fn is_safe(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_public_host_is_what_a_browser_sends() {
+        for (given, sent) in [
+            ("Food.Example.com", "food.example.com"),
+            ("food.example.com:8443", "food.example.com:8443"),
+            ("192.0.2.10:8080", "192.0.2.10:8080"),
+        ] {
+            assert_eq!(as_sent(given).as_deref(), Ok(sent));
+        }
+        for bad in [
+            "https://food.example.com",
+            "food.example.com/",
+            "food.example.com/food",
+            " food.example.com",
+            "food.example.com ",
+            "\"food.example.com\"",
+            "food.example.com:",
+            "food.example.com:443",
+            "food.example.com:https",
+            "food.example.com:99999",
+            ":8443",
+            "jídlo.example.com",
+            " ",
+        ] {
+            let error = as_sent(bad).expect_err(bad);
+            assert!(error.contains("FOOD_PUBLIC_HOST"), "{error}");
+        }
+    }
 
     #[test]
     fn the_key_goes_only_over_tls_or_to_this_machine() {

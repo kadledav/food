@@ -71,11 +71,8 @@ mod tests {
         let user = store.add_first_admin("eva", "-", NOW).expect("a user");
         let day = Date::constant(2027, 1, 15);
         let budget = Budget { day, limit: 10 };
-        let when = When {
-            date: day,
-            time: "12:00".parse().expect("a time"),
-            meal: crate::meal::Meal::Lunch,
-        };
+        let noon = "12:00".parse().expect("a time");
+        let when = When::new(day, noon, crate::meal::Meal::Lunch, day).expect("a date");
         store
             .add_entry_to_analyse(user, "entry-key", when, &input(), budget, NOW)
             .expect("an entry");

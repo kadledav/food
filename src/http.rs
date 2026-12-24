@@ -3,6 +3,7 @@
 mod accounts;
 mod diary;
 mod entries;
+mod meals;
 mod personal;
 mod photos;
 mod queries;
@@ -90,13 +91,11 @@ struct Moment {
 }
 
 impl Moment {
-    fn when(self, now: &Zoned) -> When {
+    fn when(self, now: &Zoned) -> Result<When, AppError> {
+        let today = now.date();
         let time = self.time.unwrap_or_else(|| now.time().into());
-        When {
-            date: self.date.unwrap_or_else(|| now.date()),
-            time,
-            meal: self.meal.unwrap_or_else(|| Meal::usual_at(time)),
-        }
+        let meal = self.meal.unwrap_or_else(|| Meal::usual_at(time));
+        When::new(self.date.unwrap_or(today), time, meal, today)
     }
 }
 
@@ -111,6 +110,20 @@ struct Shown {
 struct Period {
     from: Date,
     to: Date,
+}
+
+/// Longest period that is answered at once, in days.
+const MAX_DAYS: i32 = 366;
+
+impl Period {
+    fn checked(self) -> Result<Self, AppError> {
+        let length = self.from.until(self.to).map_err(AppError::internal)?;
+        if (0..MAX_DAYS).contains(&length.get_days()) {
+            Ok(self)
+        } else {
+            Err(AppError::invalid("Období musí mít 1 až 366 dní."))
+        }
+    }
 }
 
 /// JSON of a request, with errors in the shape of all others.
@@ -159,6 +172,7 @@ pub fn router(config: Config, store: SharedStore, auth: Auth, analyst: Bell) -> 
             get(personal::profile).put(personal::set_profile),
         )
         .route("/weights", get(personal::weights))
+        .route("/weights/trend", get(personal::weight_trend))
         .route(
             "/weights/{date}",
             put(personal::set_weight).delete(personal::remove_weight),
@@ -169,6 +183,7 @@ pub fn router(config: Config, store: SharedStore, auth: Auth, analyst: Bell) -> 
             put(personal::change_food).delete(personal::remove_food),
         )
         .route("/days/{date}", get(diary::day))
+        .route("/weeks/{date}", get(diary::week))
         .route("/statistics", get(diary::statistics))
         .route("/recent", get(diary::recent))
         .route("/export/{format}", get(diary::export))
@@ -181,9 +196,13 @@ pub fn router(config: Config, store: SharedStore, auth: Auth, analyst: Bell) -> 
                 .delete(entries::remove),
         )
         .route("/entries/{id}/copy", post(entries::copy))
+        .route("/entries/{id}/copies", post(entries::copy_to_days))
         .route("/entries/{id}/analyse", post(entries::analyse_again))
         .route("/entries/{id}/skip-question", post(entries::skip_question))
         .route("/entries/{id}/label", post(entries::decide_label))
+        .route("/meals", get(meals::list).post(meals::save))
+        .route("/meals/{id}", put(meals::change).delete(meals::remove))
+        .route("/meals/{id}/eat", post(meals::eat))
         .route("/queries", get(queries::list).post(queries::add))
         .route("/queries/{id}", get(queries::show))
         .route("/queries/{id}", delete(queries::remove))

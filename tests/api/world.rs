@@ -190,6 +190,14 @@ pub struct World {
 impl World {
     /// An app without any account.
     pub async fn empty(change: impl FnOnce(&mut Config)) -> Self {
+        Self::over(|_| {}, change).await
+    }
+
+    /// An app over what `prepare` puts in the place of its database.
+    pub async fn over(
+        prepare: impl FnOnce(&std::path::Path),
+        change: impl FnOnce(&mut Config),
+    ) -> Self {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let count = COUNT.fetch_add(1, Ordering::Relaxed);
         let directory =
@@ -211,6 +219,7 @@ impl World {
             daily_analyses: 30,
         };
         change(&mut config);
+        prepare(&config.database);
         let (router, setup_code, background, stop) = start(&config);
         Self {
             fake,

@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::nutrition::{Flag, Flags, Values, tenths};
+use crate::text::decimal;
 
 /// Most fat in grams.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -92,8 +93,8 @@ impl Findings {
             causes: Vec::new(),
             reasons: Vec::new(),
         };
-        let limit = grams(limits.meal);
-        let (likely, high) = (grams(meal.fat), grams(meal.fat_high));
+        let limit = decimal(limits.meal);
+        let (likely, high) = (decimal(meal.fat), decimal(meal.fat_high));
         let most = hundredths(limits.meal);
         let (level, reason) = if hundredths(meal.fat) > most {
             let reason = format!("asi {likely} g tuku, limit na jídlo je {limit} g");
@@ -122,7 +123,7 @@ impl Findings {
     /// `room` is the most fat that would be fine, in hundredths.
     fn verdict(mut self, meal: &Values, room: i64) -> Verdict {
         if self.reasons.is_empty() {
-            let high = grams(meal.fat_high);
+            let high = decimal(meal.fat_high);
             self.reasons.push(format!("nejvýš {high} g tuku"));
         }
         Verdict {
@@ -153,7 +154,7 @@ pub fn verdict(limits: &Limits, meal: &Values, flags: Option<&Flags>, eaten: f64
     }
     let left = hundredths(limits.day - eaten).max(0);
     if hundredths(meal.fat_high) > left {
-        let day = grams(limits.day);
+        let day = decimal(limits.day);
         let reason = format!("překročí denní limit {day} g tuku");
         findings.add(Level::Careful, Cause::Day, reason);
     }
@@ -184,11 +185,6 @@ fn name(flag: Flag) -> &'static str {
         Flag::Spicy => "ostré",
         Flag::Bloating => "nadýmavé",
     }
-}
-
-/// With a decimal comma and without a useless zero.
-fn grams(value: f64) -> String {
-    tenths(value).to_string().replace('.', ",")
 }
 
 fn sentence(text: &str) -> String {

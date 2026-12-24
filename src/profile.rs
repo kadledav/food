@@ -5,7 +5,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::diet::Limits;
 use crate::error::AppError;
-use crate::target::{self, Activity, Body, Goal, Manual, Sex, Target};
+use crate::target::{self, Activity, Body, Goal, Manual, Pace, Sex, Target, lowest_healthy_weight};
+use crate::text::decimal;
+
+const MAX_WEIGHT_KG: f64 = 400.0;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -15,6 +18,8 @@ pub struct Profile {
     pub sex: Option<Sex>,
     pub activity: Option<Activity>,
     pub goal: Option<Goal>,
+    pub pace: Pace,
+    pub target_weight_kg: Option<f64>,
     /// Targets set by hand.
     pub manual: Manual,
     /// From the wrist to the tip of the middle finger, a scale for photos.
@@ -71,6 +76,29 @@ impl Profile {
                 return Err(AppError::invalid(message));
             }
         }
+        self.check_target_weight()
+    }
+
+    fn check_target_weight(&self) -> Result<(), AppError> {
+        let Some(kg) = self.target_weight_kg else {
+            return Ok(());
+        };
+        let height = self.height_cm.ok_or_else(|| {
+            AppError::invalid("K cílové váze doplň výšku, podle ní se pozná, jaká váha je zdravá.")
+        })?;
+        let least = lowest_healthy_weight(height);
+        if kg < least {
+            return Err(AppError::invalid(format!(
+                "Tak nízká váha by ti už nedělala dobře. Při výšce {} cm zvol aspoň {} kg.",
+                decimal(height),
+                decimal(least)
+            )));
+        }
+        if kg > MAX_WEIGHT_KG {
+            return Err(AppError::invalid(format!(
+                "Cílová váha může být nejvýš {MAX_WEIGHT_KG} kg."
+            )));
+        }
         Ok(())
     }
 
@@ -96,6 +124,7 @@ impl Profile {
             weight_kg: weight_kg?,
             activity: self.activity?,
             goal: self.goal?,
+            pace: self.pace,
         })
     }
 }
