@@ -106,10 +106,29 @@ export const confirmSecondStep = (code) => call('POST', '/second-step/confirm', 
 export const renewRecoveryCodes = (proof) => call('POST', '/second-step/recovery', proof);
 export const endSecondStep = (proof) => call('POST', '/second-step/off', proof);
 
+/**
+ * Logging in by Google. The calls that begin something answer {address}, where
+ * the browser has to go; it comes back with what `finishGoogle` wants. That
+ * answers {done: "link" | "proof"}, or nothing after a login.
+ */
+export const startGoogle = () => call('POST', '/login/google', {}, { anybody: true });
+export const setUpByGoogle = (code, name) => call('POST', '/setup/google', { code, name }, { anybody: true });
+export const finishGoogle = (state, code) => call('POST', '/login/google/finish', { state, code }, { anybody: true });
+export const linkGoogle = (proof) => call('POST', '/google/link', proof);
+export const unlinkGoogle = (proof) => call('POST', '/google/unlink', proof);
+/** Going to Google only to prove who one is. */
+export const proveByGoogle = () => call('POST', '/google/prove', {});
+/** The own one: {link: {email, used} | null, proved}, for how many seconds the last proof still holds. */
+export const google = () => call('GET', '/google');
+
 /** Accounts, for an administrator. */
 export const accounts = () => call('GET', '/users');
 /** `proof` of who does it, {password, code}, is needed for an administrator. */
 export const addAccount = (name, password, role, proof) => call('POST', '/users', { name, password, role, proof });
+/** The same where people log in only by Google, with the address of the account there. */
+export const inviteAccount = (name, email, role, proof) => call('POST', '/users', { name, email, role, proof });
+/** Which Google account opens it, `email` null for none. */
+export const writeGoogle = (id, email, proof) => call('PUT', `/users/${id}/google`, { email, proof });
 /** With a `proof` in the content when somebody becomes an administrator by it, or gets in again as one. */
 export const changeAccount = (id, content) => call('PUT', `/users/${id}`, content);
 export const resetPassword = (id, password, proof) => call('PUT', `/users/${id}/password`, { password, proof });

@@ -1,15 +1,34 @@
 // The screens before the diary: the first account and the login.
 
-import { logIn, setUp } from '../api.js';
+import { logIn, setUp, setUpByGoogle, startGoogle } from '../api.js';
 import { fill, h } from '../dom.js';
 import { field, form } from '../form.js';
+import { depart } from '../google.js';
 import { digitsInput, explained, recoveryInput } from '../one-time.js';
 
 const text = (id, attrs) => h('input', { id, name: id, required: true, ...attrs });
 const nameField = () => text('username', { autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: 40 });
 
-/** `expired`: nobody has logged out here, so the person should know why it asks. */
-export function login(done, { expired }) {
+const byGoogle = (quiet) => form({ button: 'Přihlásit se přes Google', busy: 'Otevírám Google…', quiet, onsubmit: () => depart(startGoogle) });
+
+/**
+ * `expired`: nobody has logged out here, so the person should know why it asks.
+ * `google`: "also" next to the password, "only" instead of it, undefined for
+ * not at all. `stuck`: then no administrator could log in. `told`: what a login
+ * by Google has ended with.
+ */
+export function login(done, { expired, google, stuck, told }) {
+  return h('section', { class: 'account' },
+    h('h1', {}, 'Jídelníček'),
+    // A stranger may be reading it: nothing about what the phone keeps.
+    expired && h('p', { class: 'message' }, 'Přihlášení vypršelo. Přihlas se znovu, nic se neztratilo.'),
+    told && h('p', { class: 'error', role: 'alert' }, told),
+    stuck && h('p', { class: 'message' }, 'Přihlásit se teď nemůže žádný správce. Jak to napravit, je v\u00a0logu serveru.'),
+    google !== 'only' && byPassword(done),
+    google && byGoogle(google === 'also'));
+}
+
+function byPassword(done) {
   const name = nameField();
   const password = text('password', { type: 'password', autocomplete: 'current-password' });
   const first = form({ button: 'Přihlásit', busy: 'Přihlašuju…', onsubmit: async () => {
@@ -56,23 +75,25 @@ export function login(done, { expired }) {
     code.focus();
   };
 
-  return h('section', { class: 'account' },
-    h('h1', {}, 'Jídelníček'),
-    // A stranger may be reading it: nothing about what the phone keeps.
-    expired && h('p', { class: 'message' }, 'Přihlášení vypršelo. Přihlas se znovu, nic se neztratilo.'),
-    first,
-    second);
+  return [first, second];
 }
 
-export function firstAccount(done) {
+/** `google` as for the login: where it is the only way, the first account has no password. */
+export function firstAccount(done, { google, told }) {
+  const isOnlyGoogle = google === 'only';
   const code = text('code', { autocomplete: 'one-time-code', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
   const name = nameField();
   const password = text('password', { type: 'password', autocomplete: 'new-password', minlength: 8, maxlength: 200 });
   return h('section', { class: 'account' },
     h('h1', {}, 'Jídelníček'),
     h('p', {}, 'Založ první účet. Bude to účet správce.'),
-    form({ button: 'Založit účet', busy: 'Zakládám…', onsubmit: async () => { await setUp(code.value, name.value, password.value); await done(); } },
+    told && h('p', { class: 'error', role: 'alert' }, told),
+    form(isOnlyGoogle
+      ? { button: 'Pokračovat přes Google', busy: 'Otevírám Google…', onsubmit: () => depart(() => setUpByGoogle(code.value, name.value)) }
+      : { button: 'Založit účet', busy: 'Zakládám…', onsubmit: async () => { await setUp(code.value, name.value, password.value); await done(); } },
       field('Kód', code, 'Aplikace ho při startu vypsala do logu serveru.'),
       field('Jméno', name),
-      field('Heslo', password, 'Aspoň 8 znaků.')));
+      isOnlyGoogle
+        ? h('p', { class: 'hint' }, 'Google ti pak dá vybrat účet, kterým se sem budeš přihlašovat.')
+        : field('Heslo', password, 'Aspoň 8 znaků.')));
 }

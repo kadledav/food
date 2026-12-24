@@ -40,12 +40,13 @@ export const item = (name, grams, kcal, protein, carbs, fat, fat_high = fat, fib
  *   phone, launch   more options of the browser's context and of the browser
  *   prepare         called with the context before the first page
  *   isLoggedIn      false: the account exists, but the page is not opened
+ *   google          what stands in for Google, see google.mjs; without it nobody logs in by it
  *   beforeEach      called before every test; 'startOver' for tests that share nothing
  */
 export async function start({
-  analysisDelay = 0.3, productsAreOn = true, serviceWorkers = 'block', phone = {}, launch = {}, prepare, isLoggedIn = true, beforeEach,
+  analysisDelay = 0.3, productsAreOn = true, serviceWorkers = 'block', phone = {}, launch = {}, prepare, isLoggedIn = true, google = null, beforeEach,
 } = {}) {
-  const servers = await startServers({ analysisDelay, productsAreOn });
+  const servers = await startServers({ analysisDelay, productsAreOn, google });
   const network = await startNetwork(servers.port);
   const browser = await { chromium, webkit }[engine].launch(launch);
   const errors = [];
@@ -311,7 +312,7 @@ export async function start({
     await settled(where);
     await where.getByLabel('Jméno').fill(name);
     await where.getByLabel('Heslo').fill(PASSWORD);
-    await button('Přihlásit', {}, where).click();
+    await button('Přihlásit', { exact: true }, where).click();
   };
   /** The first login of a new person: the question about the diet, then today. */
   const logInFirstTime = async (name, where = page) => {
@@ -370,7 +371,7 @@ export async function start({
   if (isLoggedIn) await fresh();
 
   return {
-    browser, context, page, network, newPhone, test, end,
+    browser, context, page, network, servers, newPhone, test, end,
     api, entries, troubles, questions, addEntry, addMeal, addPhotoEntry, analysed, addQuestion, answered, askedAbout, changeProfile, wipe, photo, asJpeg,
     settled, go, goAnew, fresh, startOver, button, link, dialogButton, text, reads, isGone, noDialog, online, setHidden,
     choosePhoto, takePhoto, pickPhoto, typeCode, openProduct, openWords, ask, eat,

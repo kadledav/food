@@ -13,13 +13,14 @@ export const ownPassword = (id) => h('input', { type: 'password', id, autocomple
 /**
  * Fields in which `user` proves it: the own password, and a code when
  * `needsCode`, so when the second step of logging in is on. `given()` is the
- * proof as the server wants it.
+ * proof as the server wants it. Without `hasPassword` the person has just come
+ * back from Google for that.
  */
-export function proofOf(user, id, { needsCode, label = 'Tvoje heslo', hint = null }) {
-  const password = ownPassword(`${id}-password`);
+export function proofOf(user, id, { needsCode, hasPassword = true, label = 'Tvoje heslo', hint = null }) {
+  const password = hasPassword ? ownPassword(`${id}-password`) : null;
   const code = needsCode ? recoveryInput(`${id}-code`, 'one-time-code') : null;
   return {
-    fields: [whose(user), field(label, password, hint), code && field('Kód', code, 'Z\u00a0aplikace, nebo záložní.')],
-    given: () => ({ password: password.value, ...(code && { code: code.value }) }),
+    fields: [password && [whose(user), field(label, password, hint)], code && field('Kód', code, 'Z\u00a0aplikace, nebo záložní.')],
+    given: () => ({ ...(password && { password: password.value }), ...(code && { code: code.value }) }),
   };
 }

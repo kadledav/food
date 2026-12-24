@@ -4,26 +4,50 @@
 import * as api from '../api.js';
 import { cancel, confirmed, fill, h, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
+import { depart } from '../google.js';
 import { explained } from '../one-time.js';
 import { proofOf } from '../proof.js';
 import { Changed, pick, saveOver } from '../saved.js';
 
 const secret = (id) => h('input', { id, type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', required: true, minlength: 8, maxlength: 200 });
+const nameInput = () => h('input', { id: 'account-name', required: true, maxlength: 40, autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
+const emailInput = (value = '') => h('input', { id: 'google-email', type: 'email', value, required: true, maxlength: 254, autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
+const EMAIL_HINT = 'Přesně ten, kterým se hlásí ke Googlu. Kdo má ten účet, dostane se sem: zkontroluj každé písmeno.';
+/** A proof by Google that ends so soon is not worth beginning with. */
+const ENOUGH_MS = 30_000;
 const PASSWORD_HINT = 'Aspoň 8 znaků. Předej ho a řekni, ať si ho v nastavení změní.';
 
 export async function accounts({ session }) {
   const me = session().user;
   if (me.role !== 'admin') throw new api.ApiError('Účty spravuje jen správce.', 403);
-  let [all, own] = await Promise.all([api.accounts(), api.secondStep()]);
+  const { google } = session();
+  const isOnlyGoogle = google === 'only';
+  let [all, own, proof] = await Promise.all([api.accounts(), api.secondStep(), isOnlyGoogle ? api.google() : null]);
+  /** Until when the person counts as proved by Google, by the clock of this phone. */
+  let provedUntil = Date.now() + (proof?.proved ?? 0) * 1000;
   /** Asks who is doing this, see `proofOf`. */
-  const myProof = (id) => proofOf(me, id, { needsCode: own.state === 'on', hint: 'Aby to za tebe neudělal někdo, komu se dostane do ruky tvůj telefon.' });
+  const myProof = (id) => proofOf(me, id, { needsCode: own.state === 'on', hasPassword: !isOnlyGoogle, hint: 'Aby to za tebe neudělal někdo, komu se dostane do ruky tvůj telefon.' });
   /** Work with a proof, whose refusal is said in words that help. */
   const proved = (work) => async () => {
     try {
       await work();
     } catch (problem) {
-      throw explained(problem);
+      if (!isOnlyGoogle || problem.code !== 'proof_needed') throw explained(problem);
+      provedUntil = 0;
+      throw new api.ApiError('Potvrzení přes Google už vypršelo. Zavři to a\u00a0začni znovu.', problem.status, problem.code);
     }
+  };
+  /**
+   * Opens a sheet with a proof. Without passwords the person goes to Google
+   * first: the page is lost by that, so before anything is written.
+   */
+  const guarded = (open) => () => {
+    if (!isOnlyGoogle || provedUntil - Date.now() > ENOUGH_MS) return open();
+    return sheet('Potvrď, že jsi to ty', (close) => [
+      form({ button: 'Potvrdit přes Google', busy: 'Otevírám Google…', onsubmit: () => depart(api.proveByGoogle) },
+        h('p', {}, 'Aby to za tebe neudělal někdo, komu se dostane do ruky tvůj telefon. Vrátíš se sem a\u00a0na všechno tady budeš mít 5\u00a0minut.')),
+      cancel(close),
+    ]);
   };
   const list = h('ul', { class: 'accounts' });
 
@@ -60,7 +84,7 @@ export async function accounts({ session }) {
     ];
   });
   const block = async (one) => {
-    if (one.blocked && one.role === 'admin') return unblockAdmin(one);
+    if (one.blocked && one.role === 'admin') return guarded(() => unblockAdmin(one))();
     if (one.blocked) return change(one, { blocked: false }, `${one.name} se může zase přihlásit.`);
     if (!await confirmed(`Zablokovat účet ${one.name}?`, 'Hned se odhlásí a znovu se nepřihlásí. Zápisy zůstanou a účet jde kdykoli odblokovat.', 'Zablokovat', 'Nechat')) return undefined;
     return change(one, { blocked: true }, `Účet ${one.name} je zablokovaný.`);
@@ -79,10 +103,58 @@ export async function accounts({ session }) {
       cancel(close),
     ]);
   };
+  /** Which Google account opens it. */
+  const writeGoogle = (one) => {
+    const email = emailInput(one.google?.email);
+    const proof = myProof('google-proof');
+    const write = async (value, text) => {
+      await api.writeGoogle(one.id, value, proof.given());
+      await reload(text);
+    };
+    return sheet(`Google pro ${one.name}`, (close) => {
+      const saving = form({ button: 'Uložit', onsubmit: proved(async () => {
+        await write(email.value, `${one.name} se přihlásí účtem ${email.value.trim()}.`);
+        close();
+      }) },
+      field('E-mail účtu Googlu', email, EMAIL_HINT),
+      one.google?.used && h('p', {}, 'Dosavadní účet Googlu přestane platit a\u00a0kdo se jím přihlásil, bude odhlášený.'),
+      proof.fields);
+      const removing = one.google && form({ button: isOnlyGoogle ? 'Odebrat, ať se nepřihlásí' : 'Odebrat Google', quiet: true, onsubmit: proved(async () => {
+        await write(null, `${one.name} se přes Google nepřihlásí.`);
+        close();
+      }) });
+      return [saving, removing, cancel(close)];
+    });
+  };
+  /** A new account where people log in only by Google. */
+  const invite = () => {
+    const name = nameInput();
+    const email = emailInput();
+    const admin = h('input', { type: 'checkbox', id: 'account-admin', role: 'switch' });
+    const proof = myProof('new-proof');
+    return sheet('Nový účet', (close) => [
+      form({ button: 'Přidat účet', onsubmit: proved(async () => {
+        try {
+          const made = await api.inviteAccount(name.value, email.value, admin.checked ? 'admin' : 'user', proof.given());
+          close();
+          await reload(`Účet ${made.name} je založený. Přihlásí se přes Google.`);
+        } catch (problem) {
+          // It may be there from a try whose answer got lost, so the list shows it.
+          if (problem instanceof api.Conflict) await reload();
+          throw problem;
+        }
+      }) },
+      field('Jméno', name),
+      field('E-mail účtu Googlu', email, EMAIL_HINT),
+      h('label', { class: 'switch', for: 'account-admin' }, h('span', {}, 'Může spravovat účty'), admin),
+      proof.fields),
+      cancel(close),
+    ]);
+  };
   /** What a try without an answer sent: nobody knows whether the account is there. */
   let unsure = null;
   const add = () => {
-    const name = h('input', { id: 'account-name', required: true, maxlength: 40, autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
+    const name = nameInput();
     const first = secret('account-password');
     const admin = h('input', { type: 'checkbox', id: 'account-admin', role: 'switch', onchange: () => ask(admin.checked) });
     const proof = myProof('new-proof');
@@ -131,13 +203,19 @@ export async function accounts({ session }) {
     ]);
   };
 
+  const googleWords = (one) => {
+    if (!google) return null;
+    if (!one.google) return isOnlyGoogle ? 'Bez Googlu, nepřihlásí se' : null;
+    return `Google: ${one.google.email}${one.google.used ? '' : ' (ještě se nepřihlásil)'}`;
+  };
   const row = (one) => {
     const { id, name, role, blocked } = one;
     const mine = id === me.id;
     return h('li', {},
-      h('p', {}, h('strong', {}, name), h('small', {}, [mine && 'to jsi ty', role === 'admin' && 'správce', blocked && 'zablokovaný'].filter(Boolean).join(', '))),
+      h('p', {}, h('strong', {}, name), h('small', {}, [mine && 'to jsi ty', role === 'admin' && 'správce', blocked && 'zablokovaný'].filter(Boolean).join(', ')), h('small', {}, googleWords(one))),
       !mine && h('div', { class: 'actions' },
-        h('button', { type: 'button', 'data-focus': `password-${id}`, onclick: () => password(one) }, 'Nové heslo'),
+        !isOnlyGoogle && h('button', { type: 'button', 'data-focus': `password-${id}`, onclick: () => password(one) }, 'Nové heslo'),
+        google && h('button', { type: 'button', 'data-focus': `google-${id}`, onclick: guarded(() => writeGoogle(one)) }, 'Google'),
         h('button', { type: 'button', 'data-focus': `block-${id}`, onclick: () => block(one) }, blocked ? 'Odblokovat' : 'Zablokovat')));
   };
   const draw = () => fill(list, all.map(row));
@@ -146,6 +224,6 @@ export async function accounts({ session }) {
     h('h1', {}, 'Účty'),
     h('p', { class: 'hint' }, 'Jídelníček, fotky a váhu každého účtu vidí jen jeho vlastník, správce ne.'),
     list,
-    h('button', { type: 'button', onclick: add }, 'Přidat účet'),
+    h('button', { type: 'button', onclick: isOnlyGoogle ? guarded(invite) : add }, 'Přidat účet'),
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/nastaveni' }, 'Zpět')));
 }

@@ -1,5 +1,5 @@
 import * as api from '../api.js';
-import { confirmed, h, notice } from '../dom.js';
+import { confirmed, fill, h, notice } from '../dom.js';
 import { amount, field, form } from '../form.js';
 import { parsed, unsentWords } from '../format.js';
 import { changePerson, loadPerson } from '../person.js';
@@ -9,14 +9,15 @@ import { exportForm } from './export.js';
 import { goalWords } from './goal.js';
 
 /** `guard` takes what to ask before this screen is left. */
-export async function settings({ user, leave, guard }) {
+export async function settings({ user, leave, guard, session }) {
   let stored = await loadPerson();
+  const { google } = session();
   const box = h('section', { class: 'settings' });
   const draw = () => {
     const diet = dietForm(() => stored, { enabled: stored.profile.diet.enabled, button: 'Uložit dietu', done: saved });
     guard(async () => !diet.changed()
       || confirmed('Odejít bez uložení?', 'Změny diety ještě nejsou uložené.', 'Odejít', 'Zůstat'));
-    box.replaceChildren(
+    fill(box,
       h('h1', {}, 'Nastavení'),
       h('section', {},
         h('h2', {}, 'Dieta'),
@@ -27,8 +28,12 @@ export async function settings({ user, leave, guard }) {
         h('a', { class: 'button', href: '#/cil' }, stored.profile.goal ? 'Změnit cíl' : 'Nastavit cíl')),
       h('section', {}, h('h2', {}, 'Měřítko na fotkách'), handForm()),
       h('section', {}, h('h2', {}, 'Moje data'), exportForm()),
-      h('section', {}, h('h2', {}, 'Heslo'), passwordForm()),
-      h('section', {},
+      google !== 'only' && h('section', {}, h('h2', {}, 'Heslo'), passwordForm()),
+      google && h('section', {},
+        h('h2', {}, 'Přihlášení přes Google'),
+        google === 'also' && h('p', {}, 'Místo hesla jen vybereš svůj účet Googlu.'),
+        h('a', { class: 'button', href: '#/google' }, google === 'also' ? 'Nastavit Google' : 'Který účet je připojený')),
+      google !== 'only' && h('section', {},
         h('h2', {}, 'Druhý krok přihlášení'),
         h('p', {}, 'Po hesle ještě kód z\u00a0telefonu. Hodí se, když je aplikace dostupná z\u00a0internetu.'),
         h('a', { class: 'button', href: '#/druhy-krok' }, 'Nastavit druhý krok')),
