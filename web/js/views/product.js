@@ -492,7 +492,8 @@ export async function product({ key, session, signal }) {
       }
       const isAsked = isToJudge(known);
       // The warning may be under the edge of a small screen, the button never is.
-      const isAgainst = known.unchecked && !isAsked && isWatched(known) && isEatable() && !atOnce(item(), shown.moment.date).fits;
+      const isAgainst = known.unchecked && !isAsked && isWatched(known) && isEatable()
+        && (!atOnce(item(), shown.moment.date).fits || (wish.flags ?? known.product.flags ?? []).length > 0);
       drawBar(h('button', { type: 'button', class: 'primary', 'data-focus': 'write', 'aria-busy': String(isSaving), onclick: isAsked ? judgeIt : write },
         isSaving ? 'Ukládám…' : isAsked ? 'Sedí, posoudit' : known.unchecked ? `Sedí, ${isAgainst ? 'i\u00a0tak ' : ''}zapsat` : toPhoto() ? 'Zapsat výrobek' : 'Zapsat'));
     } else {

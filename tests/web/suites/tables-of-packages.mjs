@@ -86,6 +86,10 @@ await testTable('nobody is asked whether jam is fried; crisps are', async () => 
   await photographTable();
   await reads(/Pozor: smažené/);
   assert.doesNotMatch(await text(), /Je v tom něco z tohohle/);
+  // A few of them have little fat, but fried they stay.
+  await page.getByLabel('Jiné množství').fill('10');
+  await reads(/Opatrně \| Pozor: smažené/);
+  await button('Sedí, i tak zapsat').waitFor();
 });
 
 await testTable('on another day only the server knows what is left, so it is asked first', async () => {
