@@ -72,7 +72,7 @@ export function day({ date, session, signal }) {
       // The code finds it only once its values are saved.
       unsaved: Boolean(entry.label) && !diary.isWaiting(entry) && labelledAs(entry.id) !== null,
     }));
-    const call = callOnDay(date, present);
+    const call = callOnDay(date, present, today);
     const shape = JSON.stringify([shown, call !== null, entries.map(({ upset, unmarked, correction }) => [upset, unmarked, correction]), troubles.map(({ key, state, problem: why, slow, about }) => [key, state, why, slow, about]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, isJudged }) => [key, state, why, slow, id, analysis, dishes, isJudged]), scanned().map(({ key, state, problem: why, slow, answer, typed }) => [key, state, why, slow, answer, typed !== null])]);
     if (shape === drawn) return;
     drawn = shape;

@@ -8,6 +8,7 @@ import { addDays } from './format.js';
 import { lastTime } from './last.js';
 import { MEAL_JOBS, queue } from './queue.js';
 import { withEntry, withoutEntry } from './reckoning.js';
+import { STRONGEST } from './troubles.js';
 
 /** How many days back the strip goes. */
 const STRIP_DAYS = 28;
@@ -94,6 +95,7 @@ function remove(id) {
   for (const day of days.values()) {
     const entry = day.entries.find((one) => one.id === id);
     if (entry) know(withoutEntry(day, entry));
+    if (day.strong?.some((one) => one.entry_id === id)) know({ ...days.get(day.date), strong: day.strong.filter((one) => one.entry_id !== id) });
   }
 }
 
@@ -106,12 +108,29 @@ function replace(id, next) {
 
 /** Takes the trouble with this number away from the known days; `day.troubles` are those without a meal. */
 function dropTrouble(id) {
-  for (const day of days.values()) if (day.troubles?.some((one) => one.id === id)) know({ ...day, troubles: day.troubles.filter((one) => one.id !== id) });
+  const isOther = (one) => one.id !== id;
+  for (const day of days.values()) {
+    if (![...day.troubles ?? [], ...day.strong ?? []].every(isOther)) know({ ...day, troubles: (day.troubles ?? []).filter(isOther), strong: (day.strong ?? []).filter(isOther) });
+  }
 }
-function addTrouble(trouble) {
+/** Today knows the strong ones of the last days too, also after the app was closed without a signal. */
+function addStrong(trouble) {
+  const today = days.get(kept);
+  if (today && trouble.strength === STRONGEST) know({ ...today, strong: [...(today.strong ?? []).filter((one) => one.id !== trouble.id), trouble] });
+}
+/** Puts a trouble without a meal that the server has just confirmed among the known ones. */
+export function addTrouble(trouble) {
   dropTrouble(trouble.id);
   const day = days.get(trouble.date);
   if (day) know({ ...day, troubles: [...(day.troubles ?? []), trouble].sort((a, b) => a.time.localeCompare(b.time)) });
+  addStrong(trouble);
+}
+function markEntry(entry, trouble) {
+  // What it was marked with before may be among the strong ones.
+  const before = knownEntry(entry.id)?.trouble ?? [...days.values()].flatMap(({ strong = [] }) => strong).find((one) => one.entry_id === entry.id);
+  if (before) dropTrouble(before.id);
+  replace(entry.id, (one) => ({ ...one, trouble }));
+  if (trouble) addStrong(trouble);
 }
 
 /** Where to put what a job of the queue made, when it was no meal. */
@@ -119,7 +138,7 @@ const MADE = {
   trouble: (_, trouble) => addTrouble(trouble),
   // Its values are the same until the model is ready.
   correct: ({ entry }, fresh) => { if (fresh) replace(entry.id, () => fresh); },
-  mark: ({ entry }, trouble) => replace(entry.id, (one) => ({ ...one, trouble })),
+  mark: ({ entry }, trouble) => markEntry(entry, trouble),
 };
 queue.addEventListener('sent', ({ detail: { job, result } }) => {
   if (MEAL_JOBS.includes(job.kind)) add(result);

@@ -5,11 +5,11 @@ import * as api from '../api.js';
 import * as diary from '../diary.js';
 import { fill, h, icon, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
-import { clock, now } from '../format.js';
+import { addDays, clock, now } from '../format.js';
 import { status } from '../parts.js';
 import { tryAgain } from '../queue.js';
 import { Changed } from '../saved.js';
-import { markMeal, removeTrouble, rewriteTrouble, strengthName, STRENGTHS, TROUBLE, troubleOf, troublesNow, troubleOnWay, unmarkMeal } from '../troubles.js';
+import { isGoing, JUST_NOW, markMeal, removeTrouble, rewriteTrouble, strengthName, STRENGTHS, strongOf, TROUBLE, troubleOf, troubleOnWay, troublesOf, unmarkMeal, waitingTroubles } from '../troubles.js';
 import { writeTrouble } from '../written.js';
 import { isUrgent, sayWhenToCall, whenToCall } from './calling.js';
 
@@ -49,7 +49,8 @@ export function feeling() {
   let drawn = '';
 
   const say = async (changes) => { if (!await markMeal(shown, changes)) notice(NOT_SAFE); };
-  const marked = ({ strength, hours, note }, way) => {
+  const marked = ({ strength, hours, note, written }, way) => {
+    const came = cameAfter(shown, hours);
     // What is yet to come cannot be said.
     const passed = Date.now() - momentMs(shown) + ROUNDED_MS;
     const known = hours === null || HOURS.includes(hours) ? HOURS : [...HOURS, hours].sort((a, b) => a - b);
@@ -61,8 +62,8 @@ export function feeling() {
         // A refused one is put right by what is under it.
         way.state !== 'refused' && h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => tryAgain(way.key) }, 'Zkusit znovu')),
       ],
-      chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { sayWhenToCall(value, cameAfter(shown, hours)); return say({ strength: value }); }),
-      whenToCall(strength, cameAfter(shown, hours)),
+      chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { sayWhenToCall({ strength: value, came, written: JUST_NOW }); return say({ strength: value }); }),
+      whenToCall({ strength, came, written }),
       chips('Za jak dlouho po jídle', 'hours', possible.map((one) => [one, hoursName(one)]), hours, (value) => say({ hours: value })),
       note && h('p', { class: 'feeling-note' }, note),
       h('p', {}, h('button', { type: 'button', class: 'link', 'data-focus': 'feeling-note', onclick: () => askNote(note, (text) => say({ note: text })) }, note ? 'Upravit poznámku' : 'Přidat poznámku')),
@@ -95,14 +96,16 @@ export async function askTrouble(date, stored = null, refused = null) {
   let changed = false;
   const before = stored ?? (refused && { ...refused.about, ...refused.moment });
   let strength = before?.strength ?? null;
+  /** Whatever the time of the trouble is, who taps now needs to know now. */
+  let written = stored ? stored.written : JUST_NOW;
   const today = now().date;
   const start = before ?? (date === today ? now() : { date, time: '' });
   const day = h('input', { type: 'date', id: 'trouble-date', value: start.date, required: true, min: '2000-01-01', max: today });
   const time = h('input', { type: 'time', id: 'trouble-time', value: start.time, required: true });
   const note = noteField(before?.note ?? '');
   const levels = h('div', { class: 'part' });
-  const came = () => momentMs({ date: day.value, time: time.value || '23:59' });
-  const draw = () => fill(levels, chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { strength = value; sayWhenToCall(value, came()); draw(); }), whenToCall(strength, came()));
+  const about = () => ({ strength, written, came: momentMs({ date: day.value, time: time.value || '23:59' }) });
+  const draw = () => fill(levels, chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { strength = value; written = JUST_NOW; sayWhenToCall(about()); draw(); }), whenToCall(about()));
   [day, time].forEach((input) => input.addEventListener('change', draw));
   draw();
   await sheet(before ? 'Upravit potíže' : 'Není mi po jídle dobře', (close) => {
@@ -112,7 +115,7 @@ export async function askTrouble(date, stored = null, refused = null) {
       const about = { strength, note: note.value.trim() };
       if (stored) {
         try {
-          await diary.change(() => rewriteTrouble(stored, { ...moment, ...about, hours: null }));
+          diary.addTrouble(await diary.change(() => rewriteTrouble(stored, { ...moment, ...about, hours: null })));
         } catch (problem) {
           if (problem instanceof Changed) stored = problem.stored;
           throw problem;
@@ -132,13 +135,28 @@ export async function askTrouble(date, stored = null, refused = null) {
   return changed;
 }
 
-/** When not to wait, once for the whole day, or null: also of what is still in this phone. `day` may not be known. */
-export function callOnDay(date, day) {
-  const meals = (day?.entries ?? []).map((entry) => [troubleOf(entry), entry]).filter(([trouble]) => trouble);
-  const all = [...meals.map(([{ strength, hours }, entry]) => [strength, cameAfter(entry, hours)]),
-    ...troublesNow(date, day).map((trouble) => [trouble.strength, momentMs(trouble)])];
-  const urgent = all.find((one) => isUrgent(...one));
-  return urgent ? whenToCall(...urgent) : null;
+/** Of a day that this phone knows. */
+const knownTroubles = (day) => (day ? [
+  ...day.entries.filter(({ id }) => !isGoing(id)).map((entry) => ({ entry, trouble: troubleOf(entry) })).filter(({ trouble }) => trouble)
+    .map(({ entry, trouble }) => ({ ...trouble, came: cameAfter(entry, trouble.hours) })),
+  ...troublesOf(day).map((trouble) => ({ ...trouble, came: momentMs(trouble) })),
+] : []);
+
+/**
+ * When not to wait, once for the whole day, or null; `day` may not be known.
+ * Today says it also of what began on the days before.
+ */
+export function callOnDay(date, day, today) {
+  const waiting = waitingTroubles().map((trouble) => ({ ...trouble, came: cameAfter(trouble, trouble.hours) }));
+  const strong = (one) => (one ? strongOf(one) : []).map((trouble) => ({ ...trouble, came: momentMs(trouble) }));
+  let all = [...waiting.filter((trouble) => trouble.date === date), ...knownTroubles(day)];
+  if (date === today) {
+    // Today has them from the server. After midnight without a signal it is not here yet, only the days before are.
+    const known = day ? [] : [1, 2, 3, 4, 5, 6, 7].map((count) => diary.knownDay(addDays(today, -count)));
+    all = [...all, ...waiting, ...strong(day), ...known.flatMap((one) => [...knownTroubles(one), ...strong(one)])];
+  }
+  const urgent = all.find(isUrgent);
+  return urgent ? whenToCall(urgent) : null;
 }
 
 /** A trouble without a meal in the list of its day; `changed` is called when it was edited. */
