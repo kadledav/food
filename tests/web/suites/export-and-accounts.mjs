@@ -105,6 +105,9 @@ await test('another person: no accounts, nothing of the first one', async () => 
   if (await d.count()) await d.getByRole('button', { name: 'Odhlásit' }).click();
   await page.locator('#username').fill('Petr');
   await page.locator('#password').fill('jine-heslo-1');
+  network.rule('POST', /login/, 'limit');
+  await button('Přihlásit').click();
+  await page.getByText('Moc požadavků najednou. Počkej minutu').waitFor();
   await button('Přihlásit').click();
   await page.getByText('Hlídat tuk?').waitFor();
   await button('Pokračovat').click();

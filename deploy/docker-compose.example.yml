@@ -38,12 +38,15 @@ services:
     # For a proxy that runs directly on this machine.
     ports:
       - "127.0.0.1:8080:8080"
+    # Open to the internet? Limits of the proxy, with labels for Traefik, are in
+    # the README, "Provoz z internetu".
     # A proxy in another container cannot reach that. Remove `ports`, uncomment
     # this and the end of the file with the name of the network of the proxy,
     # and point the proxy to http://food:8080.
     # networks: [proxy]
     # About 8 MB in normal use, 31 MB at most when measured with logins, uploads
-    # and an export at once; the rest is the cache of files and headroom.
+    # and an export at once, 41 MB when somebody asks for the largest days and
+    # does not read them; the rest is the cache of files and headroom.
     mem_limit: 64m
     memswap_limit: 64m
     pids_limit: 32

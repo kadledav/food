@@ -16,6 +16,7 @@ const QUIET_MS = 150;
  *   late    the app gets it only after `ms`, its answer does not arrive
  *   slow    the answer arrives after `ms`
  *   refuse  answered here with 422
+ *   limit   answered here with 429 in plain text, as a proxy in front of the app does
  */
 export async function startNetwork(appPort) {
   const network = {
@@ -71,6 +72,10 @@ export async function startNetwork(appPort) {
     if (action === 'refuse') {
       response.writeHead(422, { 'content-type': 'application/json' });
       return response.end(JSON.stringify({ message: 'Tohle server nevezme.' }));
+    }
+    if (action === 'limit') {
+      response.writeHead(429, { 'content-type': 'text/plain' });
+      return response.end('Too Many Requests');
     }
     const isAwaited = !rule && !network.delay;
     if (isAwaited) running++;
