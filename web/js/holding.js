@@ -2,8 +2,9 @@
 // still fits, is true only for a moment. This is the one place that says how
 // long it holds, so that no screen shows an old one as if it did.
 
-import { changedAt, knownEntry } from './diary.js';
+import * as diary from './diary.js';
 import { momentOf, now, said } from './format.js';
+import * as person from './person.js';
 import { MEAL_JOBS, onItsWay, queue } from './queue.js';
 
 /** Another phone may have written something since. */
@@ -13,9 +14,9 @@ const LOOK_MS = 1000;
 /** On which day a job changes what was eaten; null when it does not, undefined when nobody here knows which one. */
 function changedDay({ kind, moment, entry, what }) {
   if (MEAL_JOBS.includes(kind)) return moment.date;
-  if (kind === 'correct') return knownEntry(entry.id)?.date;
+  if (kind === 'correct') return diary.knownEntry(entry.id)?.date;
   if (!MEAL_JOBS.includes(what.kind)) return null;
-  return what.moment?.date ?? (entry ? knownEntry(entry.id)?.date : undefined);
+  return what.moment?.date ?? (entry ? diary.knownEntry(entry.id)?.date : undefined);
 }
 /** What waits in this phone and the server cannot count in yet. */
 const waitingFor = (date, own = null) => onItsWay(...MEAL_JOBS, 'correct', 'takeback').filter((job) => job.key !== own && [date, undefined].includes(changedDay(job)));
@@ -28,8 +29,10 @@ export const isStuck = (date) => waitingFor(date).some(({ problem, slow }) => pr
  * the key of a job that it is about, so that one changes nothing.
  */
 export function holds(at, date, own = null) {
+  // Both are read each time, so that a clock moved back is noticed at once.
+  const changed = Math.max(diary.changedAt(), person.changedAt());
   const age = Date.now() - at;
-  return age >= 0 && age <= HOLDS_MS && at >= changedAt() && waitingFor(date, own).length === 0;
+  return age >= 0 && age <= HOLDS_MS && at >= changed && waitingFor(date, own).length === 0;
 }
 
 /** What to say instead of a judgement; `at` is when the last one was asked for, undefined without any. */

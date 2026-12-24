@@ -36,7 +36,7 @@ async function copied(id, factor) {
 /**
  * The meal of a refused job for the editor: {title, flags, items, moment,
  * guessed}, null when there is no such job. `guessed`: only the sum is known,
- * so it is one item and nobody knows how many grams it was. Its `unknown` are
+ * so it is one item without grams, which nobody knows. Its `unknown` are
  * the names of the values that nobody knows even of the sum.
  */
 export async function mealToMend(key) {
@@ -50,7 +50,7 @@ export async function mealToMend(key) {
   const known = own ? { flags: own.flags, items: scaled(own.items, factor ?? 1) } : source?.entry ? await copied(source.entry, factor) : null;
   if (known) return { title, moment, guessed: false, ...known };
   const part = factor ?? 1;
-  const items = totals ? scaled([{ name: title, ...summed(totals) }], part).map((item) => ({ ...item, grams: 100 })) : [];
+  const items = totals ? scaled([{ name: title, ...summed(totals) }], part).map((item) => ({ ...item, grams: null })) : [];
   return { title, moment, guessed: items.length > 0, flags: null, items };
 }
 
