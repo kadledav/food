@@ -70,8 +70,8 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
   papíře k vytištění nebo uložení do PDF. Neúplné dny jsou označené.
 - **Nastavení:** dieta s limity, cíl (zhubnout, držet, přibrat) s tempem 0,25 nebo
   0,5 kg týdně a ručními hodnotami, délka ruky, export do CSV a JSON (není
-  to záloha, chybí v něm třeba fotky a profil), heslo, druhý krok přihlášení, odhlášení. Správce tu
-  přidává účty, nastavuje nové heslo a blokuje. Účet se nedá smazat, jen
+  to záloha, chybí v něm třeba fotky a profil), heslo, přihlášení přes Google,
+  druhý krok přihlášení, odhlášení. Správce tu přidává účty, nastavuje nové heslo a blokuje. Účet se nedá smazat, jen
   zablokovat.
 - **Nová verze:** načte se sama při otevření, dokud člověk na nic nesáhne. Jinak
   o ní řekne řádek na obrazovce dne.
@@ -160,20 +160,22 @@ sudo sqlite3 /zaloha/food-DATUM.sqlite "PRAGMA integrity_check"
 
 Obnovení: zastavte aplikaci, smažte `food.sqlite*`, vraťte soubory ze zálohy (jeden
 soubor ze `sqlite3` pod jménem `food.sqlite`), nastavte jim vlastníka `3103:3103` a
-aplikaci spusťte. V záloze jsou fotky, údaje, otisky hesel a klíče druhého kroku
-všech uživatelů. Číst ji smí jen root, nechte to tak.
+aplikaci spusťte. V záloze jsou fotky, údaje, otisky hesel, klíče druhého kroku
+a e-maily účtů Googlu všech uživatelů. Číst ji smí jen root, nechte to tak.
 
 ## První spuštění
 
 Dokud neexistuje žádný účet, aplikace při startu vypíše do logu jednorázový kód.
 S ním se v prohlížeči založí první správce, ten pak zakládá ostatní.
 
-Když správce zapomene heslo, nové mu vypíše tento příkaz, odhlásí ho všude a vypne mu
-druhý krok přihlášení:
+Když správce zapomene heslo, nové mu vypíše tento příkaz, odhlásí ho všude, vypne mu
+druhý krok přihlášení a odpojí Google:
 
 ```sh
 docker compose exec food /food reset-password JMÉNO
 ```
+
+S `FOOD_LOGIN=google` hesla nejsou, místo toho je [příkaz `food google`](#jen-google-bez-hesel).
 
 Když se nové zařízení nemůže přihlásit, protože někdo pořád hádá heslo, zastavte ho na proxy
 nebo ve VPN (viz [Provoz z internetu](#provoz-z-internetu)); už přihlášených zařízení se to netýká.
@@ -197,7 +199,8 @@ nebo co sama neumí, musí udělat proxy a správce serveru:
    nesmí být `internal`.
 5. **Filtr zemí**, když se aplikace používá jen z domova: na firewallu nebo routeru pustit na port 443
    jen adresy vlastní země. Ubere hodně náhodných pokusů, ale cílený útok nezastaví, a v zahraničí
-   aplikace nepůjde. Kdo může, ať ji místo otevření nechá za VPN.
+   aplikace nepůjde. Let's Encrypt ověřuje adresu ze zahraničí, přes filtr by se tak certifikát nemusel obnovit:
+   s ním nastavte v Traefiku ověření přes DNS (`dnsChallenge`). Kdo může, ať aplikaci místo otevření nechá za VPN.
 
 Pro Traefik 3 stačí zaměnit `food.example.com` (také ve `FOOD_PUBLIC_HOST`) a jméno `letsencrypt`:
 
@@ -268,19 +271,22 @@ Samotný Traefik potřebuje v příkazové řádce (nebo totéž v souboru):
 --accessLog.filePath=/logs/access.log
 ```
 
+Traefik svůj přístupový log sám nezkracuje a při útoku poroste rychle: přidejte `logrotate` a Traefiku po něm pošlete
+signál `USR1`, aby soubor otevřel znovu.
+
 Limity platí na adresu, kterou vidí Traefik. Ověřte v jeho logu, že jako `ClientHost` má adresy návštěvníků, a ne
 adresu Dockeru nebo routeru: to by limit platil pro všechny dohromady. `forwardedHeaders.insecure` nezapínejte, adresa by se
 dala podvrhnout.
 
 **Neúspěšná přihlášení.** Aplikace o nich píše do svého logu řádek `WARN food::refusals: login failed count=3`: kolik jich
 bylo od minulého řádku, nejvýš jeden řádek za 10 s, bez zadaného jména a hesla. Patří k nim i špatný kód druhého kroku, nepovedené
-ověření správce a špatný klíč pro Zkratky v iPhonu; ten v přístupovém logu proxy nepoznáte, protože zkratka dostává vždy odpověď `200`. **Adresu návštěvníka nezná,** vidí jen proxy, takže
+ověření správce, špatné současné heslo při jeho změně a špatný klíč pro Zkratky v iPhonu; ten v přístupovém logu proxy nepoznáte, protože zkratka dostává vždy odpověď `200`. **Adresu návštěvníka nezná,** vidí jen proxy, takže
 se z tohohle řádku nikdo zablokovat nedá, hodí se jen k upozornění. Adresy má přístupový log Traefiku. Pro fail2ban (odpověď `422` je
 špatné heslo, `429` příliš mnoho pokusů):
 
 ```ini
 [Definition]
-failregex = "ClientHost":"<HOST>".*"DownstreamStatus":4(?:22|29),.*"RequestPath":"/api/login"
+failregex = "ClientHost":"<HOST>".*"DownstreamStatus":4(?:22|29),.*"RequestPath":"/api/(?:login|setup)["?]
 datepattern = "time":"%%Y-%%m-%%dT%%H:%%M:%%S%%z
 ```
 
@@ -311,6 +317,104 @@ Uložte je mimo telefon.
   Záložní kódy a přihlášení jsou v ní jen jako otisky. Po krádeži změňte heslo a druhý krok
   vypněte a znovu zapněte, tím vznikne nový klíč.
 
+Ostatní zařízení odhlásíte kdykoli v **Nastavení → Účet → Odhlásit ostatní zařízení**.
+
+## Přihlášení přes Google
+
+Místo hesla stačí vybrat svůj účet Googlu. Kdo chce, může tuhle cestu nechat jako jedinou, aplikace
+pak hesla vůbec nebere. Hodí se to, když je dostupná z internetu: hádat není co a zabezpečení
+přihlášení řeší Google. Dovnitř se dostane jen ten, koho v aplikaci správce nebo on sám připojil,
+účet cizímu člověku sám nevznikne.
+
+### Jak ho zapnout
+
+Potřebujete vlastní „klienta“ u Googlu, je zdarma. Názvy v konzoli Google občas mění.
+
+1. V [Google Cloud Console](https://console.cloud.google.com/) založte nový projekt, třeba `food`.
+2. Otevřete **Google Auth Platform** a projděte úvodní nastavení: název aplikace, svůj kontaktní
+   e-mail a u **Audience** volbu **External**. Žádné další oprávnění (scope) nepřidávejte,
+   aplikace chce jen `openid` a `email`. Stav **Testing** nevadí, omezení testovacích účtů se na
+   tyhle dva údaje nevztahují.
+3. V části **Clients** zvolte **Create client**, typ **Web application**.
+4. Do **Authorized redirect URIs** napište `https://` + jméno z `FOOD_PUBLIC_HOST` + `/google`,
+   tedy třeba `https://food.example.com/google`. Máte-li adres víc, přidejte každou, i s portem.
+   Musí sedět na znak. **Authorized JavaScript origins** nechte prázdné. Přesné adresy vypíše
+   aplikace po zapnutí do logu na řádek `login by Google; its redirect addresses`.
+5. Zkopírujte **Client ID** a **Client secret** hned, tajemství konzole později celé neukáže. Dejte
+   je do `.env` vedle `docker-compose.yml` jako `FOOD_GOOGLE_CLIENT_ID` a `FOOD_GOOGLE_CLIENT_SECRET`,
+   do gitu nepatří. V `docker-compose.yml` je aplikaci předejte, jako je to v příkladu.
+6. Restartujte aplikaci. Na přihlášení přibude tlačítko **Přihlásit se přes Google**.
+7. Přihlaste se ještě heslem a v **Nastavení → Přihlášení přes Google** si účet připojte. Ostatním
+   ho připíše správce v **Účty → Google**, nebo si ho připojí sami.
+
+Google vrací prohlížeč jen na jméno s HTTPS, na holou IP adresu ne. Bez `FOOD_PUBLIC_HOST` se tlačítko
+neukáže a v logu je proč. Dostupná z internetu být aplikace nemusí, adresu musí otevřít jen
+prohlížeč. Server sám se ale musí dostat na `oauth2.googleapis.com`.
+
+### Jen Google, bez hesel
+
+1. Připojte Google aspoň jednomu správci a vyzkoušejte, že se jím přihlásí.
+2. Správcům teď zapněte i druhý krok, později už to nejde: chrání pak správu účtů na odemčeném
+   telefonu (viz níže).
+3. Projděte, co vypíše `docker compose exec food /food google`. Google, který si k účtu kdysi připojil
+   někdo, kdo znal heslo, účet otevře i po přepnutí. Adresu, kterou neznáte, odeberte v **Účty → Google**,
+   svou v Nastavení, a dejte účtu nové heslo.
+4. Nastavte `FOOD_LOGIN=google` a restartujte.
+
+Přihlášení heslem, změnu i nové heslo a druhý krok server od té chvíle odmítá. Kdo se dřív přihlásil
+heslem, je odhlášený a přihlásí se znovu přes Google; co v telefonu čeká na odeslání, tam zůstane. Klíče
+pro Zkratky v iPhonu platí dál, ať si každý v Nastavení zruší ty, které nezná. Hesla v databázi zůstanou
+uložená (jako otisky) a po odebrání `FOOD_LOGIN` zase platí.
+
+- **Kdo se může přihlásit**, vypíše `docker compose exec food /food google`.
+- **Nikdo se nemůže přihlásit?** Aplikace to řekne na přihlašovací stránce i v logu
+  (`NO ADMINISTRATOR HAS LOGGED IN BY GOOGLE YET`). Účtu připíšete e-mail tímhle příkazem, funguje vždy, i když
+  správce o svůj Google přišel. Účet všude odhlásí, zruší mu klíče pro Zkratky a vypne druhý krok:
+
+  ```sh
+  docker compose exec food /food google JMÉNO E-MAIL
+  ```
+
+- **Prázdná databáze:** první správce napíše jednorázový kód z logu a jméno a pokračuje ke Googlu.
+- **Poslednímu správci**, který se už přes Google přihlásil, aplikace Google odebrat nedovolí,
+  ani ho zablokovat. Jen pozvaný se nepočítá, v jeho adrese může být překlep.
+
+### Co je dobré vědět
+
+- **Připsaný e-mail je pozvánka.** Platí pro první přihlášení, pak je účet svázaný s konkrétním účtem
+  Googlu, ať se e-mail změní jakkoli. Do té doby se dostane dovnitř každý, kdo má u Googlu tenhle
+  e-mail ověřený, proto nepoužitá pozvánka po 14 dnech končí. Překlep může pustit cizího člověka.
+  Google ručí jen za adresy `@gmail.com` a firemní Google Workspace, u jiné se může přihlásit i ten, kdo ji
+  měl dřív. Zvěte proto ty první, nebo ať si každý účet připojí sám v Nastavení.
+- **Kdo někdy znal heslo**, mohl si k účtu připojit svůj Google a nové heslo ho samo neodpojí. Proto je
+  připojený účet i s datem vidět v Nastavení a při změně hesla jde rovnou odpojit. Nové heslo od
+  správce nebo z příkazu `reset-password` Google odpojí vždy. Každé připojení i odpojení je v logu.
+- **Druhý krok aplikace** se po přihlášení přes Google neptá, i když ho máte zapnutý. Zapněte si
+  dvoufázové ověření u Googlu. Kdo se dostane do vašeho Googlu, dostane se i do jídelníčku.
+- **Odemčený telefon.** Nového správce, e-mail k účtu a podobné věci musí správce potvrdit znovu:
+  heslem (a kódem, má-li druhý krok), v režimu jen s Googlem novou cestou přes Google. Ta druhá má
+  ale mez: Google na přání aplikace o heslo znovu nežádá, takže v telefonu, kde je správce ke Googlu
+  přihlášený, stačí účet vybrat. Kdo drží jeho odemčený telefon, tuhle pojistku nejspíš projde.
+  Kdo má druhý krok zapnutý z doby hesel, zadá i jeho kód. Lepší by byl přístupový klíč (passkey),
+  ten aplikace zatím neumí.
+- **iPhone, ikona na ploše:** cesta ke Googlu a zpět má zůstat v aplikaci na ploše, na skutečném
+  telefonu to ale ještě nikdo nevyzkoušel. Kdyby se Google otevřel v Safari, přihlášení skončí větou, že začalo
+  v jiném prohlížeči. Než zapnete `FOOD_LOGIN=google`, zkuste to z ikony na svém telefonu.
+- **Omezení na proxy.** Aplikace dokončí nejvýš 60 přihlášení přes Google za minutu z neznámých
+  zařízení, dohromady od všech. Kdo by ten počet schválně vyčerpával, zdrží přihlášení nového telefonu
+  (zařízení, která se už někdy přihlásila, ne). U aplikace dostupné z internetu proto na proxy omezte
+  počet požadavků z jedné adresy, třeba na 20 za minutu, pro `/api/login`, `/api/login/google`,
+  `/api/login/google/finish`, `/api/setup` a `/api/setup/google`. Pravidlo pro předpony `/api/login`
+  a `/api/setup` pokryje všechny.
+- **Když Google neodpovídá**, přihlásit se přes něj nejde. Přihlášených zařízení se to netýká,
+  ta Google nepotřebují.
+- **Co Google ví:** že a kdy jste se do aplikace přihlásili a její adresu. O jídle nic. Aplikace si od něj uloží
+  číslo účtu a e-mail, jeho tokeny ne.
+- **Log proxy:** v adrese návratu `/google?code=…` je jednorázový kód. Bez cookie vašeho prohlížeče
+  a tajemství klienta je k ničemu, přesto log přístupů nikomu nedávejte.
+- **Uniklé tajemství klienta** v konzoli zrušte a vytvořte nové. Samo účet neotevře, pomohlo by ale tomu,
+  kdo by vydával svou stránku za vaši.
+
 ## Nastavení
 
 Vše se nastavuje proměnnými prostředí.
@@ -319,6 +423,10 @@ Vše se nastavuje proměnnými prostředí.
 |---|---|---|
 | `FOOD_ANTHROPIC_API_KEY` | (prázdné) | Klíč ke Claude API. Bez něj funguje vše kromě rozboru. |
 | `FOOD_PUBLIC_HOST` | (prázdné) | Jméno, pod kterým je aplikace dostupná, např. `food.example.com`. Bez `https://` a cesty; jiný port než 443 sem patří také, např. `food.example.com:8443`. Víc adres se odděluje čárkou, např. `food.example.com,food.example.com:8444` pro domácí síť a pro VPN na jiném portu. Jiné jméno odmítne a cookie posílá jen přes HTTPS. |
+| `FOOD_GOOGLE_CLIENT_ID` | (prázdné) | Klient pro [přihlášení přes Google](#přihlášení-přes-google). Jen spolu s tajemstvím, jinak aplikace nenaběhne. |
+| `FOOD_GOOGLE_CLIENT_SECRET` | (prázdné) | Tajemství toho klienta. |
+| `FOOD_LOGIN` | `password` | `google`: jen přes Google, bez hesel. |
+| `FOOD_GOOGLE_URL` | (prázdné) | Náhradní Google na `http://127.0.0.1:…`, jen pro testy a vývoj. |
 | `FOOD_DAILY_ANALYSES` | `30` | Nejvíc rozborů na uživatele a den. |
 | `FOOD_MODEL` | `claude-haiku-5-5` | Model pro běžný rozbor. |
 | `FOOD_MODEL_PRECISE` | `claude-sonnet-5-6` | Model pro „Zkusit přesněji“. |
@@ -406,3 +514,7 @@ Hodnoty výrobků nalezených podle čárového kódu jsou z databáze
 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Aplikace je drží odděleně
 od vlastních potravin a zdroj uvádí u jídla i v exportu. Součástí repozitáře ani image
 nejsou.
+
+Hodnoty základních potravin jsou z [USDA FoodData Central](https://fdc.nal.usda.gov/),
+volné dílo pod [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Podrobnosti: [docs/zakladni-potraviny.md](docs/zakladni-potraviny.md).

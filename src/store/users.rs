@@ -133,7 +133,8 @@ impl Store {
     }
 
     /// Changes the role and blocking; a blocked account is logged out
-    /// everywhere and loses its keys for shortcuts. An active administrator must remain. To be run atomically.
+    /// everywhere and loses its keys for shortcuts. An active administrator must
+    /// remain. To be run atomically.
     pub fn change_account(
         &self,
         id: i64,
@@ -161,7 +162,7 @@ impl Store {
             ));
         }
         if blocked {
-            self.log_out(id, None)?;
+            self.shut_out(id, None)?;
         }
         Ok(account)
     }
@@ -183,16 +184,25 @@ impl Store {
             return Err(AppError::NotFound);
         }
         self.end_started_second_step(id)?;
-        self.log_out(id, keep)
+        self.shut_out(id, keep)
     }
 
-    fn log_out(&self, id: i64, keep: Option<&str>) -> Result<(), AppError> {
+    /// Ends all its sessions but `keep`, and forgets its devices. Its keys for
+    /// shortcuts stay.
+    pub fn log_out(&self, id: i64, keep: Option<&str>) -> Result<(), AppError> {
         self.db.execute(
             "DELETE FROM session WHERE user_id = ?1 AND digest IS NOT ?2",
             params![id, keep],
         )?;
         self.db
             .execute("DELETE FROM device WHERE user_id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// Ends whatever anybody may have got from the account: its sessions but
+    /// `keep`, its devices and its keys for shortcuts.
+    pub fn shut_out(&self, id: i64, keep: Option<&str>) -> Result<(), AppError> {
+        self.log_out(id, keep)?;
         self.remove_shortcut_keys(id)
     }
 
@@ -257,6 +267,15 @@ impl Store {
             params![digest, user, expires],
         )?;
         Ok(())
+    }
+
+    /// Was anybody logged in on the device?
+    pub fn is_device(&self, digest: &str, now: i64) -> Result<bool, AppError> {
+        Ok(self.db.query_row(
+            "SELECT EXISTS (SELECT 1 FROM device WHERE digest = ?1 AND expires > ?2)",
+            params![digest, now],
+            |row| row.get(0),
+        )?)
     }
 
     /// Was somebody logged in to the account of this name on the device?

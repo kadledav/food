@@ -10,7 +10,7 @@ user (messages, reasons) are Czech, everything else is English.
 - **`Food-User: ID`**, an optional header: the user the page belongs to. When somebody else is
   logged in meanwhile, the answer is `401` with `"code": "other_user"` next to `message`, before
   the body is read, and nothing is done. A `401` without `code` is an expired login. Only
-  `GET /session`, `POST /login` and `POST /setup` do not look at it.
+  `GET /session`, `POST /login`, `POST /setup` and what is under them do not look at it.
 - **Errors** have a status and `{ "message": "Czech sentence" }` to show as it is:
   `401` logged out, `403` administrators only, `404` not there (also for things of
   others), `409` the page is stale or the thing exists (reload, show the message),
@@ -24,6 +24,8 @@ user (messages, reasons) are Czech, everything else is English.
   takes nothing for 40 s, or for 5 s while somebody waits, loses the connection. Photos do not count.
 - **Writes** with an `Origin` that is not this very host get an empty `403`. With `FOOD_PUBLIC_HOST` it
   must be `https`, without it plain `http` is fine too.
+- **Content Security Policy**: a page connects only to this host. `blob:` is allowed besides, for what the
+  page itself has made: WebKit was once seen to refuse such an address while photos were sent.
 - **Caches**: everything has `Cache-Control: private, no-store`, only photos may be kept
   (`private, max-age=2592000, immutable`, their address changes with them).
 - **JSON bodies** need `Content-Type: application/json`, otherwise `422`.
@@ -48,11 +50,12 @@ user (messages, reasons) are Czech, everything else is English.
 | `POST /setup` | `{code, name, password}` | `204`, logged in as the first administrator; the code is in the log of the app |
 | `POST /login` | `{name, password, code?}` | `204`; see [the second step](#the-second-step-of-logging-in) |
 | `POST /logout` | | `204` |
-| `PUT /password` | `{old, new}` | `204`, other devices are logged out and keys for shortcuts deleted |
-| `GET /users` ᴬ | | `[Account]` |
+| `POST /logout/others` | `{keys?}` | `204`, all other devices of the account are logged out. Its keys for shortcuts stay unless `keys` is true, so ask when there are any |
+| `PUT /password` | `{old, new, unlink_google?}` | `204`, other devices are logged out and keys for shortcuts deleted. Google stays unless `unlink_google` is true, so show whose it is |
+| `GET /users` ᴬ | | `[Account]`, each also with `google`: `{email, used, since, ends}` or `null`, see [below](#logging-in-by-google) |
 | `POST /users` ᴬ | `{name, password, role, proof?}` | `Account`; an administrator needs `proof` |
 | `PUT /users/{id}` ᴬ | `{revision, role, blocked, proof?}` | `Account`; `422` for the last active administrator; `proof` is needed when somebody becomes an active administrator by it |
-| `PUT /users/{id}/password` ᴬ | `{password, proof}` | `204`, the account is logged out and its second step turned off; `422` for the own one, which needs the old password (`PUT /password`) |
+| `PUT /users/{id}/password` ᴬ | `{password, proof}` | `204`, the account is logged out, its second step turned off and its Google taken away; `422` for the own one, which needs the old password (`PUT /password`) |
 
 ᴬ administrators only. Names have 1 to 40 characters, new passwords 12 to 200. `422` also for one of the
 common passwords and for the name itself, whatever the case, accents, spaces and digits around. Say the
@@ -73,6 +76,38 @@ fails for something else, the code is not used up.
 ```
 
 `available: false`: the server has no key, hide everything that asks the model.
+
+Where people may log in by Google there is also `"google": "also"`, or `"only"` where passwords are not
+used; without it do not offer it. `"stuck": true` next to `"state": "login"`: only by Google, but no
+administrator has logged in by it yet.
+
+### Logging in by Google
+
+A browser goes to Google and comes back to the page `/google` (not under `/api`) with `state` and `code`, or
+with `error`, in the query. That page is the app: it takes them out of the address at once and sends them to
+`finish`. One cookie (`food_google`, 15 minutes) ties it together, so only the browser that began can finish.
+
+| Request | Body | Answer |
+|---|---|---|
+| `POST /login/google` | | `{address}`: where to send the browser |
+| `POST /setup/google` | `{code, name}` | `{address}`; the first administrator, only with `"google": "only"` |
+| `POST /google/link` | `{password, code?}` | `{address}`: Google will open the own account too |
+| `POST /google/prove` | | `{address}`: only to prove who it is |
+| `POST /login/google/finish` | `{state, code}` | `204`, logged in; `{done: "link"}` or `{done: "proof"}` |
+| `GET /google` | | `{link: {email, used, since, ends} or null, proved}`: the own one, and for how many seconds the last proof holds |
+| `POST /google/unlink` | `{password, code?}` | `204`, other devices are logged out and keys for shortcuts deleted |
+| `PUT /users/{id}/google` ᴬ | `{email, proof}` | `204`: this address opens the account, `null` none does. Whoever logged in by the one before is logged out and the keys for shortcuts are deleted. Not for the own account |
+
+- `409` with `"code": "lost_attempt"`: it was used already, has ended or began in another browser. Begin again.
+  `503`: Google does not answer or does not know the app. `422`: Google did not confirm it, or its account opens
+  nothing here; the sentence is always the same, so it does not tell who has an account.
+- `since` is when it was added, in seconds since 1970. `used: false`: an administrator wrote the address and nobody has logged in with it yet. The first login with
+  this verified address ties the account to that Google account; `email` is only a label then. Until then `ends` says when the invitation
+  ends, 14 days after `since`; it is `null` once used.
+- With `"google": "only"` everything with a password and `/second-step` (except `GET`) answers `409`. `POST /users`
+  takes `email` instead of `password` and always needs `proof`. `proof` has no password (`{}`, or `{code}` with
+  the second step on): the person must have come back from `POST /google/prove` in this session in the last 5
+  minutes, else `422` with `proof_needed`. Sessions that a password has opened end when the app starts so. `422` also when the last administrator with Google would be lost.
 
 ### The second step of logging in
 
@@ -453,6 +488,7 @@ An item in an answer may have four more fields. They are missing when there is n
   Never add the two up; energy and nutrients are in kcal and grams with both.
 - `source`: where the values come from, `open_food_facts` or `own_food`. Missing: an estimate or
   written by hand. With `open_food_facts` show "Open Food Facts" at the item.
+  A basic food of the pages has none: the server does not know their list.
 - `code`: the barcode it was written by.
 - `added`: `true` for the [added fat](#added-fat).
 
@@ -582,7 +618,9 @@ say so before. A copy of an entry has none.
 
 ### What repeats before troubles
 
-`GET /troubles/patterns?from=&to=` (at most 366 days):
+`GET /troubles/patterns?from=&to=` (at most 366 days). With tens of thousands of different foods in the
+period, which no ordinary diary has, it is a `422` with a message to choose a shorter one, and so is
+`GET /report`: they would not fit in the memory of the server.
 
 ```json
 { "from": "2026-01-01", "to": "2026-03-01", "troubles": 5, "window_hours": 6, "minimum": 3,
@@ -1200,7 +1238,9 @@ averages as incomplete.
 
 ### Fiber, protein and regular meals
 
-`GET /nourishment?from=&to=`: what there should be enough of, only numbers of whole days.
+`GET /nourishment?from=&to=`: what there should be enough of, only numbers of whole days. With tens of
+thousands of different foods in the period it is a `422`, as
+[what repeats before troubles](#what-repeats-before-troubles).
 
 ```json
 { "from": "2026-02-23", "to": "2026-03-01", "days": 6, "enough": true,

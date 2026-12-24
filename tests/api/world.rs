@@ -229,6 +229,7 @@ impl World {
                 timeout: Duration::from_secs(30),
             }),
             shortcut_wait: Duration::from_secs(20),
+            google: None,
         };
         change(&mut config);
         prepare(&config.database);
@@ -265,6 +266,12 @@ impl World {
         (world, admin)
     }
 
+    /// The same with other settings.
+    pub async fn restart_with(&mut self, change: impl FnOnce(&mut Config)) {
+        change(&mut self.config);
+        self.restart().await;
+    }
+
     /// The process dies and a new one starts over the same database.
     pub async fn restart(&mut self) {
         self.background.abort();
@@ -293,15 +300,24 @@ impl World {
 
     /// Serves the app on a real port.
     pub async fn listen(&self, limits: food::server::Limits) -> std::net::SocketAddr {
-        let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let address = listener.local_addr().expect("an address");
+        listener.set_nonblocking(true).expect("a listener");
         let router = self.router.clone();
-        tokio::spawn(food::server::serve(
-            listener,
-            router,
-            limits,
-            std::future::pending(),
-        ));
+        // On a thread of its own, as in the world: with the test on one thread
+        // nobody would read while it makes an answer for somebody else, and on
+        // a slow computer that looks like a reader who has stopped.
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("a runtime");
+            runtime.block_on(async {
+                let listener = TcpListener::from_std(listener).expect("a listener");
+                let never = std::future::pending();
+                food::server::serve(listener, router, limits, never).await
+            })
+        });
         address
     }
 
@@ -394,7 +410,7 @@ impl Answer {
             .to_owned()
     }
 
-    fn cookies(&self) -> String {
+    pub fn cookies(&self) -> String {
         let cookies = self.headers.get_all(header::SET_COOKIE).iter();
         let pairs = cookies.filter_map(|cookie| cookie.to_str().ok()?.split(';').next());
         pairs.collect::<Vec<_>>().join("; ")

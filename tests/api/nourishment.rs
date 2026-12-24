@@ -603,3 +603,30 @@ async fn fiber_hides_only_where_it_has_room() {
     assert_eq!(shown["fiber"]["maybe_missing"], 1);
     assert_eq!(shown["idea"], Value::Null);
 }
+
+#[tokio::test]
+async fn a_period_with_too_many_foods_is_refused() {
+    let (world, admin) = World::new().await;
+    for n in 0..60 {
+        whole_day(&admin, day(n)).await;
+    }
+    // Own foods that say nothing about fiber, all of them different.
+    let fill = "WITH RECURSIVE p (p) AS (SELECT 2 UNION ALL SELECT p + 1 FROM p WHERE p < 700)
+        INSERT INTO item (entry_id, position, name, grams, kcal, protein, carbs, fat, fat_high,
+            fiber, source)
+        SELECT entry.id, p, printf('jídlo %d %.60c', entry.id * 1000 + p, 'x'),
+            100, 1, 3, 28, 0, 0, 0, 'own_food'
+        FROM entry, p";
+    let database = rusqlite::Connection::open(world.database()).expect("the database");
+    database.execute_batch(fill).expect("full days");
+    let ask = async |days: i32| {
+        let to = day(days - 1);
+        let path = format!("/api/nourishment?from={MONDAY}&to={to}");
+        admin.get(&path).await
+    };
+    let refused = ask(60).await;
+    let message = "V tomhle období je moc různých jídel najednou. Zvol kratší.";
+    assert_eq!((refused.status, refused.message().as_str()), (422, message));
+    let shown = ask(7).await.ok();
+    assert_eq!(shown["fiber"]["maybe_missing"], 7 * 3 * 699);
+}

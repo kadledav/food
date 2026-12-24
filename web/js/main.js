@@ -6,6 +6,7 @@ import * as diary from './diary.js';
 import { closeSheets, h, notice } from './dom.js';
 import { portionName, isSame } from './portion.js';
 import { named, now } from './format.js';
+import { broughtBack, finish } from './google.js';
 import * as person from './person.js';
 import * as questions from './questions.js';
 import { queue, startSending, stopSending } from './queue.js';
@@ -19,6 +20,7 @@ import { editEntry, editMeal, mendEntry, newEntry } from './views/editor.js';
 import { entry } from './views/entry.js';
 import { food, foods } from './views/foods.js';
 import { goal } from './views/goal.js';
+import { google } from './views/google.js';
 import { helping } from './views/helping.js';
 import { history as pastQuestions } from './views/history.js';
 import { overview } from './views/overview.js';
@@ -40,7 +42,7 @@ const ROUTES = [
   [/^den\/(\d{4}-\d\d-\d\d)$/, ([date], context) => day({ date, ...context })],
   [/^zaznam\/(\d{4}-\d\d-\d\d)\/(\d+)$/, ([date, id], context) => entry({ date, id: Number(id), ...context })],
   [/^zaznam\/(\d{4}-\d\d-\d\d)\/(\d+)\/upravit$/, ([date, id], context) => editEntry({ date, id: Number(id), ...context })],
-  [/^novy\/(\d{4}-\d\d-\d\d)$/, ([date], context) => newEntry({ date, ...context })],
+  [/^novy\/(\d{4}-\d\d-\d\d)(?:\/(own|eaten|basic)\/(.+))?$/, ([date, from, name], context) => newEntry({ date, first: from ? { from, name: decodeURIComponent(name) } : null, ...context })],
   [/^oprava\/([\w-]+)$/, ([key], context) => mendEntry({ key, ...context })],
   [/^znovu(?:\/(\d{4}-\d\d-\d\d))?$/, ([date], context) => again({ date: date ?? session.today, ...context })],
   [/^co-si-dat(?:\/(\w+))?$/, ([meal], context) => suggesting({ meal, ...context })],
@@ -62,6 +64,7 @@ const ROUTES = [
   [/^ucty$/, (_, context) => accounts(context)],
   [/^zkratky$/, (_, context) => shortcuts(context)],
   [/^druhy-krok$/, (_, context) => secondStep(context)],
+  [/^google$/, (_, context) => google(context)],
   [/^nastaveni$/, (_, context) => settings({ user: session.user, leave, ...context })],
   [/^/, (_, context) => day({ date: session.today, ...context })],
 ];
@@ -73,6 +76,8 @@ const screen = document.getElementById('screen');
 let session = null;
 /** The login ended without anybody logging out, so the login screen says it. */
 let expired = false;
+/** What the way to Google has ended with, until some screen has said it. */
+let told = null;
 /** Asks before the shown screen is left, if it needs to; true to leave. */
 let mayLeave = null;
 /** Ends the work of the shown screen. */
@@ -215,11 +220,14 @@ async function follow(state) {
     use(null);
     stopSending();
     forgetPerson();
-    await show(() => (state.state === 'setup' ? firstAccount(begin) : login(begin, { expired })));
+    const asked = { expired, told, ...state };
+    told = null;
+    await show(() => (state.state === 'setup' ? firstAccount(begin, asked) : login(begin, asked)));
     return;
   }
-  const same = session?.user.id === state.user.id && session.analyses.available === state.analyses.available;
+  const same = session?.user.id === state.user.id && session.analyses.available === state.analyses.available && session.google === state.google;
   expired = false;
+  told = null;
   // The day of the phone is the one the person lives in; its zone may be
   // ahead of the server's.
   use({ ...state, today: session?.today ?? now().date });
@@ -279,6 +287,28 @@ async function check() {
     // Without a signal the last known state stays; the screen says so.
     else if (shownAddress === null || !problem.passing) await show(() => { throw problem; });
   }
+}
+
+/** Where to go on after the way to Google, and what to say there. */
+const AFTER_GOOGLE = { link: ['/#/google', 'Google je připojený.'], proof: ['/#/ucty', 'Potvrzeno na 5\u00a0minut. Teď to můžeš udělat.'] };
+
+/** The browser comes from Google. Nothing is known about who logs in, not even whether it is who was here before. */
+async function comeBack(brought) {
+  await show(() => h('section', { class: 'account' }, h('h1', {}, 'Jídelníček'), h('p', { role: 'status' }, 'Dokončuju přihlášení…')));
+  const { done, problem } = await finish(brought);
+  known = remembered('session')?.user.id ?? null;
+  if (done === 'login') {
+    await begin();
+    return;
+  }
+  const [where, words] = AFTER_GOOGLE[done] ?? [];
+  if (where) history.replaceState(null, '', where);
+  // Whoever is logged in goes on, for others the login screen says it. By the
+  // way back of the browser one gets here for nothing, so that is no trouble.
+  const isTrouble = problem && !(known !== null && problem.code === 'lost_attempt');
+  told = (isTrouble ? problem.message : words) ?? 'Přihlášení přes Google se nedokončilo.';
+  if (known !== null) notice(told);
+  start();
 }
 
 function start() {
@@ -343,5 +373,7 @@ addEventListener('unhandledrejection', (event) => {
   else notice(problem.message);
 });
 
-start();
+const brought = broughtBack();
+if (brought) comeBack(brought);
+else start();
 watchVersions(() => mayLeave !== null);

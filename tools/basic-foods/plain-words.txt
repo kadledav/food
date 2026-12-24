@@ -1,0 +1,60 @@
+# Plain words that may mean a lean food and a fatty one: the word has to lead to
+# one that is not the leanest, or a limit of fat would be exceeded without
+# anybody knowing. build.py checks it.
+#
+# word | the first food that has this word | leaner ones of its kind; more by ";", none when the word only has to lead there
+
+mléko | Mléko polotučné (1,5 %) | Mléko odtučněné; Mléko nízkotučné (1 %)
+jogurt | Jogurt bílý (3,3 %) | Jogurt bílý odtučněný; Jogurt bílý nízkotučný (1,6 %)
+řecký jogurt | Jogurt řecký 5 % | Jogurt řecký 0 %; Jogurt řecký 2 %
+ovocný jogurt | Jogurt ovocný | Jogurt ovocný nízkotučný
+smetana | Smetana ke šlehání 31 % | Smetana na vaření 12 %; Smetana 20 %
+zakysaná smetana | Zakysaná smetana 15 % | Zakysaná smetana 12 %
+tvaroh | Tvaroh polotučný | Tvaroh měkký odtučněný
+cottage | Cottage sýr | Cottage sýr light (1 %)
+mozzarella | Mozzarella | Mozzarella light
+majonéza | Majonéza | Majonéza light
+margarín | Margarín 80 % tuku | Margarín roztíratelný 60 % tuku; Margarín roztíratelný 45 % tuku
+rama | Margarín roztíratelný 60 % tuku | Margarín roztíratelný 45 % tuku
+maso | Vepřová pečeně | Kuře vařené bez kůže; Kuřecí prsa pečená bez kůže
+kuře | Kuře pečené s kůží | Kuře pečené bez kůže; Kuře vařené bez kůže
+kuřecí | Kuřecí stehno pečené s kůží | Kuřecí prsa pečená bez kůže; Kuřecí prsa dušená bez kůže
+kuřecí maso | Kuřecí stehno pečené s kůží | Kuřecí prsa pečená bez kůže; Kuřecí stehno pečené bez kůže
+kuřecí stehno | Kuřecí stehno pečené s kůží | Kuřecí stehno pečené bez kůže
+krůtí maso | Krůta pečená s kůží | Krůtí prsa pečená bez kůže; Krůtí stehno pečené bez kůže
+kachna | Kachna pečená s kůží | Kachna pečená bez kůže
+kachní prsa | Kachna pečená s kůží | Kachna pečená bez kůže
+husa | Husa pečená s kůží | Husa pečená bez kůže
+vepřové | Vepřová pečeně | Vepřová pečeně libová; Vepřová panenka pečená; Vepřová kýta pečená libová
+přírodní řízek | Vepřová kýta pečená libová | Kuřecí prsa pečená bez kůže
+kotleta | Vepřová kotleta opečená | Vepřová pečeně libová
+krkovice | Vepřová krkovice pečená | Vepřová pečeně
+plecko | Vepřová plec pečená | Vepřová plec pečená libová
+koleno | Vepřové koleno pečené | Vepřová kýta pečená libová
+špek | Špek | Slanina syrová uzená; Slanina opečená
+uzené | Uzené maso (krkovice, plec) | Uzená kýta libová
+mleté | Mleté maso míchané syrové | Mleté kuřecí maso syrové; Mleté krůtí maso syrové
+mleté maso | Mleté maso míchané syrové | Mleté hovězí maso syrové (10 % tuku); Mleté hovězí maso syrové (5 % tuku); Mleté kuřecí maso syrové
+opečené mleté | Mleté maso míchané opečené | Mleté kuřecí maso opečené; Mleté krůtí maso opečené
+mleté hovězí | Mleté hovězí maso syrové (20 % tuku) | Mleté hovězí maso syrové (10 % tuku); Mleté hovězí maso syrové (5 % tuku)
+hovězí | Hovězí maso dušené | Hovězí maso dušené libové; Hovězí zadní dušené; Hovězí pečeně
+vařené hovězí | Hovězí hrudí vařené | Hovězí hrudí vařené libové; Hovězí kližka vařená
+steak | Hovězí roštěná na grilu | Hovězí svíčková pečená
+telecí | Telecí maso pečené i dušené | Telecí maso dušené libové; Telecí kýta pečená libová
+jehněčí | Jehněčí kýta pečená | Jehněčí kýta pečená libová
+ryba | Losos pečený | Treska pečená; Aljašská treska pečená
+kapr | Smažený kapr | Kapr pečený
+tuňák | Tuňák v oleji okapaný | Tuňák ve vlastní šťávě
+hranolky | Hranolky smažené | Hranolky pečené v troubě
+pečené brambory | Opékané brambory na oleji | Brambory pečené bez tuku
+bramborová kaše | Bramborová kaše s mlékem a máslem | Bramborová kaše s mlékem bez másla; Bramborová kaše z polotučného mléka s trochou másla
+bramborový salát | Bramborový salát s majonézou | Bramborový salát lehčí s jogurtem
+zeleninový salát | Zeleninový salát s olejovou zálivkou | Zeleninový salát bez zálivky
+špenát | Dušený špenát s česnekem | Špenát listový; Špenát vařený
+popcorn | Popcorn na oleji | Popcorn bez tuku
+müsli | Müsli zapékané | Müsli sypané
+horká čokoláda | Horká čokoláda z plnotučného mléka | Kakao s mlékem
+kakao | Kakao s mlékem |
+pizza | Pizza salámová | Pizza se sýrem
+vývar | Vývar kuřecí | Vývar hovězí odtučněný; Zeleninový vývar
+kuřecí polévka | Kuřecí polévka s nudlemi domácí | Kuřecí polévka s nudlemi z konzervy

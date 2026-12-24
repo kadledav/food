@@ -169,6 +169,7 @@ async fn within_limits(
 ) {
     let mut served = pin!(served);
     let mut timer = pin!(sleep_until(activity.state().deadline(&limits)));
+    let mut last_look = None;
     std::future::poll_fn(|cx| {
         if let Poll::Ready(result) = served.as_mut().poll(cx) {
             if let Err(error) = result {
@@ -182,8 +183,13 @@ async fn within_limits(
             let state = activity.state();
             let deadline = state.deadline(&limits);
             if deadline <= Instant::now() {
-                return Poll::Ready(());
+                // The only thread may have computed for somebody else until now,
+                // and the poll above knows only what came before that. After
+                // `yield_now` the runtime has looked at the sockets again.
+                let look = last_look.get_or_insert_with(|| Box::pin(yield_now()));
+                return look.as_mut().poll(cx);
             }
+            last_look = None;
             let look = match state.stage {
                 Stage::Receiving(..) | Stage::Sending(..) => {
                     deadline.min(Instant::now() + limits.stall / 5)

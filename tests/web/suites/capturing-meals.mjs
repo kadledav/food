@@ -98,7 +98,7 @@ await test('draft keeps the note and a text; removed after saving, discarding, l
   await sleep(700);
   await page.goto(network.url + '/#/nastaveni');
   await page.reload();
-  await button('Odhlásit').click();
+  await button('Odhlásit', { exact: true }).click();
   await page.getByText('Rozepsané jídlo se zahodí').waitFor();
   await top().getByRole('button', { name: 'Odhlásit' }).click();
   await page.getByLabel('Jméno').waitFor();
@@ -107,6 +107,27 @@ await test('draft keeps the note and a text; removed after saving, discarding, l
   await logIn();
   await page.locator('.left').waitFor();
   assert.equal(await page.locator('dialog').count(), 0);
+});
+
+await test('a photo whose sending fails inside the browser arrives without a tap', async () => {
+  await page.evaluate(() => {
+    const { fetch } = window;
+    window.fetch = (...request) => {
+      if (!(request[1]?.body instanceof Blob)) return fetch(...request);
+      window.fetch = fetch;
+      window.refused = true;
+      return Promise.reject(new TypeError('Load failed'));
+    };
+  });
+  await choosePhoto(await photo(), 'Vyfotit');
+  const [entry] = await untilTrue(async () => {
+    const found = await entries();
+    return found.length === 1 && found[0].analysis.photo && found;
+  });
+  assert.equal(await page.evaluate(() => window.refused), true);
+  assert(entry.analysis.photo.large !== false);
+  await settled();
+  assert.deepEqual(await drafts(), []);
 });
 
 await test('every waiting meal says why and can be taken back', async () => {

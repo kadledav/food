@@ -8,8 +8,8 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 
 - U1 Přihlášení jménem a heslem, zařízení zůstává přihlášené. Bez veřejné registrace.
 - U2 Prvního správce založí jednorázový kód, který aplikace při prázdné databázi vypíše do logu.
-- U3 Správce zakládá účty, nastavuje nové heslo, blokuje a odblokuje. Poslední aktivní správce se nedá zablokovat ani zbavit role. Nového správce a nové heslo cizímu účtu potvrdí svým heslem (a kódem, má-li druhý krok), odemčený telefon na to nestačí.
-- U4 Každý si mění vlastní heslo, správce taky jen se znalostí toho současného. Nové má aspoň 12 znaků a není to jméno ani běžné heslo, dřívější kratší platí dál. Změna, reset i zablokování odhlásí ostatní zařízení toho účtu.
+- U3 Správce zakládá účty, nastavuje nové heslo, blokuje a odblokuje. Poslední aktivní správce se nedá zablokovat ani zbavit role. Nového správce a nové heslo cizímu účtu potvrdí svým heslem (a kódem, má-li druhý krok), odemčený telefon na to nestačí. V režimu jen s Googlem to platí, jen když má druhý krok: samotná cesta přes Google odemčený telefon neodhalí (viz G4 a Návrh 5).
+- U4 Každý si mění vlastní heslo, správce taky jen se znalostí toho současného. Nové má aspoň 12 znaků a není to jméno ani běžné heslo, dřívější kratší platí dál. Změna, reset i zablokování odhlásí ostatní zařízení toho účtu a zruší jeho klíče pro Zkratky (K1). Ostatní zařízení jde v Nastavení odhlásit i samo, klíče přitom zůstanou, pokud člověk nezapne, ať se zruší taky.
 - U5 Jídelníček, fotky, váha, profil a export vidí jen vlastník, ani správce ne.
 - U6 Kdo chce, zapne si druhý krok přihlášení: po správném hesle šestimístný kód z aplikace v telefonu (TOTP), každý platí jednou. Výchozí je vypnuto. Zapne se až po prvním správném kódu, k němu osm záložních kódů na jedno použití. Zařízení, které jednou prošlo, se dál neptá. Dokud nikdo nepotvrdí, že záložní kódy má, aplikace chce nové. Rozdělané zapnutí končí po 15 minutách a změnou hesla. Vypnutí a nové záložní kódy chtějí heslo i kód. Jinak ho vypne jen jiný správce novým heslem nebo příkaz na serveru.
 
@@ -27,6 +27,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - Z10 Ručně: vlastní potraviny (hodnoty na 100 g), naposledy použité, kopie dřívějšího jídla.
 - Z11 Záznam má den, čas a druh jídla. Ten se předvyplní podle hodiny, čas u fotky podle okamžiku odeslání.
 - Z12 Záznam nese vlastní kopii hodnot, pozdější změna potraviny historii nemění.
+- Z13 Základní potraviny: vestavěný seznam běžných potravin s hodnotami z USDA FoodData Central ([zakladni-potraviny.md](zakladni-potraviny.md)). Hledá se v něm bez diakritiky a s jakoukoli koncovkou, i bez signálu. Vlastní potraviny a výrobky jsou první, vlastní potravina stejného názvu má přednost. U jídla je vidět, odkud hodnoty jsou.
 
 ## Dotaz před jídlem (Q)
 
@@ -145,6 +146,28 @@ Kolísání váhy zatěžuje žlučník víc než váha sama, proto dosažením 
 
 Nechceme: odznaky a série, skóre člověka, půst, fotky a odhady postavy, chat s modelem nad historií, reklamy.
 
+## Přihlášení přes Google (G)
+
+Aby aplikace dostupná z internetu nemusela mít vlastní hesla. Zapíná ho ten, kdo aplikaci provozuje, proměnnými prostředí; bez nich je vše jako dřív.
+
+- G1 S `FOOD_GOOGLE_CLIENT_ID` a `FOOD_GOOGLE_CLIENT_SECRET` je na přihlášení i tlačítko „Přihlásit se přes Google“. S `FOOD_LOGIN=google` je to jediná cesta: přihlášení heslem, jeho změnu i reset, založení účtu s heslem a zapínání druhého kroku server odmítne, i když si o to někdo řekne bez stránky. Na stránkách pro ně není místo. Přihlášení, která vznikla heslem, při prvním startu skončí, protože heslo mohl znát i někdo jiný; přihlášení přes Google zůstanou.
+- G2 Dovnitř smí jen účet, který v aplikaci už je a Google má přiřazený. Sám nevznikne nikdy. Cizí účet dostane jednu klidnou větu, pořád stejnou, takže se nedozví, kdo tu účet má.
+- G3 Google k účtu přiřadí jeho vlastník v Nastavení, nebo správce napsáním e-mailu. E-mail je jen pozvánka na první přihlášení, platí 14 dní: platí jen ověřený (`email_verified`), bez ohledu na velikost písmen. Tím přihlášením se účet sváže s neměnným `sub` a e-mail je dál jen popisek. Změněný nebo znovu použitý e-mail proto cizí účet neotevře.
+- G4 Připojení, odpojení, napsání e-mailu k účtu a totéž, co chce potvrzení správce jinde, chce nový důkaz totožnosti, ne jen přihlášené zařízení. S hesly je to heslo a případně kód. V režimu jen s Googlem je to nové kolečko přes Google, stejný `sub`, platné pár minut jen pro tuhle relaci. Každé přiřazení i odebrání je v logu. Připojený účet s datem je vidět v Nastavení i při změně hesla, kde jde rovnou odpojit, protože ho mohl přidat ten, kdo znal staré heslo. Heslo nastavené správcem nebo příkazem Google odpojí. Odpojení, odebrání i příkaz `food google JMÉNO E-MAIL` zruší i klíče účtu pro Zkratky. Nový klíč pro Zkratky důkaz nechce, ani s hesly, ani jen s Googlem, umí totiž jen málo (K2).
+- G5 Nezamknout se: aplikace při startu do logu a na stránku řekne, když se v režimu jen s Googlem ještě žádný správce přes Google nepřihlásil (pouhá pozvánka se nepočítá), a posledního takového nedovolí odpojit, zablokovat ani zbavit role. Příkaz `food google` v kontejneru vypíše, kdo se může přihlásit, `food google JMÉNO E-MAIL` přiřadí e-mail účtu.
+- G6 První správce v režimu jen s Googlem: jednorázový kód z logu (U2) a jméno, pak Google. Žádné heslo nevznikne.
+- G7 Po přihlášení přes Google se aplikace na vlastní druhý krok (U6) neptá, ten patří Googlu. Obrazovky to říkají.
+- G8 Google neodpovídá: do deseti vteřin srozumitelná věta a jde to zkusit znovu. Kdo je přihlášený, nic nepozná, aplikace Google jindy nepotřebuje.
+- G9 Zápisy, které čekají na signál, přihlášení přežijí a odešlou se jen jako jejich autor.
+
+Návrh:
+
+1. OpenID Connect, authorization code s PKCE (S256), rozsah jen `openid email`. Adresy Googlu jsou v programu, ne z internetu.
+2. Pokus o přihlášení nemá na serveru žádnou paměť, protože ho může začít kdokoli. Prohlížeč dostane cookie (`__Host-`, `HttpOnly`, `Lax`, 15 minut) s náhodným tajemstvím, účelem a pečetí HMAC klíčem, který vznikl při startu aplikace. `state`, `nonce` a ověřovací řetězec PKCE se z tajemství odvozují jednosměrně. Použité pokusy si server chvíli pamatuje, v omezeném počtu, takže druhý návrat se stejným `state` neprojde. Dvě okna téhož prohlížeče sdílejí jeden pokus.
+3. Google vrací prohlížeč na `https://JMÉNO/google`, kde jméno je z `FOOD_PUBLIC_HOST`. Je to stránka aplikace: kód hned odstraní z adresy a pošle ho serveru vlastním požadavkem `POST`. Díky tomu dorazí i cookie přihlášení se `SameSite=Strict`, platí kontrola `Origin`, návrat sám nic nemění a cizí odkaz s cizím kódem narazí na chybějící cookie. Service worker tu adresu nezná.
+4. ID token server převezme přímo z adresy Googlu přes TLS, po předložení `client_secret`. Google pro ten případ kontrolu podpisu nevyžaduje, protože token neprošel nikým dalším, a každá kontrola navíc by znamenala stahovat další klíče a další knihovnu. Kontroluje se `iss`, `aud` (i `azp`), `exp`, `nonce` a pro pozvánku `email_verified`. Tokeny se neukládají a nic jiného se s nimi nedělá.
+5. Důkaz totožnosti přes Google má mez: [Google vynucení nového přihlášení nepodporuje](https://developers.google.com/identity/siwg/security-bundle) a čas posledního přihlášení (`auth_time`) posílá jen ověřeným a zveřejněným aplikacím, které si ho zapnou. Aplikace proto o nové přihlášení žádá (`max_age=0`, v dokumentaci Googlu není, zbývá vyzkoušet), `auth_time` si vyžádá a starší než pár minut odmítne; když nepřijde, dokazuje kolečko jen to, že je v zařízení přihlášený správný účet Googlu. Kdo má zapnutý druhý krok, zadá navíc kód.
+
 ## Provoz (N)
 
 - N1 Co nejmenší spotřeba RAM, změřená; podle ní limit kontejneru.
@@ -155,7 +178,7 @@ Nechceme: odznaky a série, skóre člověka, půst, fotky a odhady postavy, cha
 - N6 Velká fotka se po 30 dnech smaže, náhled zůstává.
 - N7 Obrazovky se navrhují a zkoušejí pro iPhone 16 Pro a iPhone 18 Pro (402 × 874 bodů, Safari i ikona na ploše): výřez nahoře a lišta dole nic nezakrývají, ovládá se palcem, klávesnice nezakryje pole ani tlačítko, psaní do pole stránku nepřiblíží. Žádná funkce přitom nesmí selhat na jiném telefonu ani na počítači.
 - N8 Je to webová stránka. Na iPhonu jde ze Safari přidat na plochu a pak se chová jako aplikace: vlastní ikona a název, celá obrazovka bez lišty prohlížeče, přihlášení vydrží, focení otevře fotoaparát. Nic z toho nesmí být podmínkou, v běžném Safari funguje vše také.
-- N9 Provoz z internetu: ani přihlášený člověk nesmí vyčerpat paměť kontejneru. Nejvýš 60 nových jídel na den, omezená délka názvů v jednom záznamu a nejvýš dvě velké odpovědi najednou, jedna na člověka. Neúspěšné přihlášení je v logu, bez jména a hesla.
+- N9 Provoz z internetu: ani přihlášený člověk nesmí vyčerpat paměť kontejneru. Nejvýš 60 nových jídel na den, omezená délka názvů v jednom záznamu a nejvýš dvě velké odpovědi najednou, jedna na člověka. Hledání toho, co se opakuje před potížemi, a zpráva pro lékaře se odmítnou, když je v období tolik různých jídel, že by se do paměti nevešla. Neúspěšné přihlášení je v logu, bez jména a hesla.
 
 ## Další verze
 

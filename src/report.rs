@@ -137,6 +137,8 @@ pub fn report(
     today: Date,
 ) -> Result<Report, AppError> {
     let allowance = Allowance::new(store, user, to)?;
+    // It keeps the most, so nothing else is kept meanwhile.
+    let patterns = patterns(store, user, from, to)?;
 
     let days = store.days(user, from, to)?;
     let whole = complete(&days, today);
@@ -166,7 +168,11 @@ pub fn report(
     // A trouble may have come two days after the meal it was marked at.
     let mut meals = Vec::new();
     store.each_eaten(user, from.saturating_sub(2.days()), to, |meal| {
-        meals.push(meal)
+        // The names of the items, most of it, are not in the report.
+        meals.push(Eaten {
+            names: Vec::new(),
+            ..meal
+        })
     })?;
     let diary = Diary {
         days: (to - from).get_days() + 1,
@@ -223,7 +229,7 @@ pub fn report(
         },
         waist: store.waists(user, from, to)?,
         troubles,
-        patterns: patterns(store, user, from, to)?,
+        patterns,
         fattiest: fattiest.collect(),
     })
 }

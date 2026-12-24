@@ -105,7 +105,7 @@ await test('accounts: add, new password, block, unblock', async () => {
 
 await test('another person: no accounts, nothing of the first one', async () => {
   await go('/nastaveni');
-  await button('Odhlásit').click();
+  await button('Odhlásit', { exact: true }).click();
   await settled();
   const d = page.locator('dialog');
   if (await d.count()) await d.getByRole('button', { name: 'Odhlásit' }).click();

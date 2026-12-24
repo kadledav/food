@@ -1,6 +1,7 @@
 // Pieces that more screens show: the butter, a state, a picture, the contents.
 
 import { ApiError, photoAddress } from './api.js';
+import { basicSource } from './basic-foods.js';
 import { cancel, h, icon, sheet } from './dom.js';
 import { amount as amountInput, field, form, numberOf } from './form.js';
 import { brief, grams, gramsLeft, kcal, measure, number, plural, range, tied } from './format.js';
@@ -141,7 +142,7 @@ export function contents({ items, totals, unknown = [] }, limits, hint, change =
   return h('section', {},
     h('div', { class: 'heading' }, h('h2', {}, 'Z čeho se to skládá'), change && h('a', { class: 'button link', href: change }, 'Upravit')),
     h('ul', { class: 'items' }, items.map((item, position) => h('li', {},
-      h('span', {}, h('strong', {}, item.name), h('small', {}, [measure(item), kcal(item.kcal), SOURCES[item.source]].filter(Boolean).join(', '))),
+      h('span', {}, h('strong', {}, item.name), h('small', {}, [measure(item), kcal(item.kcal), SOURCES[item.source] ?? basicSource(item)].filter(Boolean).join(', '))),
       h('span', { class: 'items-fat' }, fatRange(item, limits), h('small', {}, 'tuku')),
       under(position))),
     unknown.map((name) => h('li', {}, h('span', {}, h('strong', {}, name), h('small', {}, 'neví se, kolik má tuku a energie')), h('span', { class: 'items-fat' }, '?')))),

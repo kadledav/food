@@ -8,6 +8,7 @@ mod doubts;
 mod drafts;
 mod entries;
 mod figure;
+mod google;
 mod large;
 mod meals;
 mod personal;
@@ -41,6 +42,7 @@ use crate::assets;
 use crate::auth::Auth;
 use crate::config::Config;
 use crate::error::AppError;
+use crate::google::{BACK, Google};
 use crate::lookup::Lookup;
 use crate::meal::{Clock, Meal};
 use crate::store::{Budget, Role, Session, SharedStore, When};
@@ -59,6 +61,7 @@ const WAITING_OF_ALL: usize = 24;
 struct App {
     store: SharedStore,
     auth: Auth,
+    google: Option<Google>,
     analyst: Bell,
     news: News,
     lookup: Lookup,
@@ -210,6 +213,7 @@ pub fn router(
     config: Config,
     store: SharedStore,
     auth: Auth,
+    google: Option<Google>,
     analyst: Bell,
     news: News,
     lookup: Lookup,
@@ -217,6 +221,7 @@ pub fn router(
     let app = Arc::new(App {
         store,
         auth,
+        google,
         analyst,
         news,
         lookup,
@@ -234,14 +239,19 @@ pub fn router(
         .route("/session", get(accounts::session))
         .route("/setup", post(accounts::set_up))
         .route("/login", post(accounts::log_in))
+        .route("/login/google", post(google::start))
+        .route("/login/google/finish", post(google::finish))
+        .route("/setup/google", post(google::set_up))
         .layer(DefaultBodyLimit::max(MAX_LOGIN_BYTES));
     let admin = Router::new()
         .route("/users", get(accounts::list).post(accounts::add))
         .route("/users/{id}", put(accounts::change))
         .route("/users/{id}/password", put(accounts::reset_password))
+        .route("/users/{id}/google", put(google::write))
         .route_layer(from_fn(require_admin));
     let private = Router::new()
         .route("/logout", post(accounts::log_out))
+        .route("/logout/others", post(accounts::log_out_others))
         .route("/password", put(accounts::change_password))
         .route(
             "/second-step",
@@ -254,6 +264,10 @@ pub fn router(
             post(second_step::see_recovery),
         )
         .route("/second-step/off", post(second_step::turn_off))
+        .route("/google", get(google::show))
+        .route("/google/link", post(google::link))
+        .route("/google/unlink", post(google::unlink))
+        .route("/google/prove", post(google::prove))
         .route(
             "/profile",
             get(personal::profile).put(personal::set_profile),
@@ -348,6 +362,7 @@ pub fn router(
         // Of the two ways in each opens only its own part.
         .nest("/api/quick", quick::router(&app))
         .nest("/api", private.merge(public))
+        .route(BACK, get(google::page))
         .fallback(get(assets::serve))
         .layer(from_fn_with_state(app.clone(), check_request))
         // Outside the host check: the container asks for it by address.
@@ -388,9 +403,11 @@ async fn check_request(State(app): Shared, request: Request, next: Next) -> Resp
     for (name, value) in [
         (
             header::CONTENT_SECURITY_POLICY,
-            // `blob:` shows a photo before it is sent.
+            // `blob:` shows a photo before it is sent. Among the connections it
+            // is for WebKit, which was once seen to refuse one of its own while
+            // photos were sent; it is only what the page itself has made.
             "default-src 'none'; script-src 'self'; style-src 'self'; \
-             img-src 'self' blob:; connect-src 'self'; manifest-src 'self'; \
+             img-src 'self' blob:; connect-src 'self' blob:; manifest-src 'self'; \
              form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
         ),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),

@@ -41,10 +41,18 @@ fn files<'a>(dir: &'a Dir<'a>) -> Vec<&'a File<'a>> {
 }
 
 pub async fn serve(uri: Uri) -> Response {
-    let path = match uri.path().trim_start_matches('/') {
-        "" => PAGE,
-        path => path,
-    };
+    match uri.path().trim_start_matches('/') {
+        "" => page(),
+        path => file(path),
+    }
+}
+
+/// The page of the app, which looks for itself where it is.
+pub fn page() -> Response {
+    file(PAGE)
+}
+
+fn file(path: &str) -> Response {
     let Some(file) = WEB.get_file(path) else {
         return StatusCode::NOT_FOUND.into_response();
     };
