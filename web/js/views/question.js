@@ -5,7 +5,7 @@ import * as diary from '../diary.js';
 import { announce, confirmed as asks, fill, h, icon, notice } from '../dom.js';
 import { brief, gramsLeft, kcal, momentOf, named, now, said as saidMoment, tied } from '../format.js';
 import { energyEffect, watched } from '../energy.js';
-import { holds, isStuck, noJudgement, watchHolding } from '../holding.js';
+import { holds, isStuck, noJudgement, uncountedWords, watchHolding } from '../holding.js';
 import { askPortion, balance, contents, impact, mostFat, questionTitle, status, thumbnail } from '../parts.js';
 import { isSame, portionName, scaled } from '../portion.js';
 import * as questions from '../questions.js';
@@ -16,6 +16,7 @@ import { repeating } from '../repeating.js';
 import { unsentThumbnail } from '../unsent.js';
 import { backToForm, mendAddress } from '../mending.js';
 import { advice, byItself, eatenAdvice, fitting, leftNow, mealSoFar, nothingLeft, reasonOf, saidAdvice, shortAdvice, shortVerdict } from '../verdict.js';
+import { uncounted } from './uncounted.js';
 
 /** After this long the answer is reminded to be an old one. */
 const OLD_MS = 2 * 3_600_000;
@@ -148,6 +149,9 @@ export async function question({ name, session, signal }) {
     return waiting.problem || waiting.slow || !navigator.onLine ? 'Verdikt pro tuhle porci přijde se signálem.' : 'Verdikt pro tuhle porci se zjišťuje.';
   };
 
+  /** Is something eaten today not in what is said about the dish? That it was refused itself is said at it. */
+  const isPartial = (dish) => uncountedWords(session().today, eating(dish)?.key) !== null;
+
   /** What this phone or the server has done with the dish. */
   const outcome = (mark, text, more, ...buttons) => h('div', { class: 'written' },
     h('p', { role: 'status' }, icon(mark), h('span', {}, h('strong', {}, text), more && h('span', { class: 'written-more' }, more))),
@@ -232,7 +236,7 @@ export async function question({ name, session, signal }) {
   const single = (dish) => {
     const done = written(dish);
     return [
-      !dish.verdict ? energy(done ?? dish) : unjudged(dish) ? h('div', { class: 'advice' }, status('waiting', unjudged(dish))) : isEaten(dish) ? eatenAdvice(dish, shown.diet.limits) : advice(dish),
+      !dish.verdict ? energy(done ?? dish) : unjudged(dish) ? h('div', { class: 'advice' }, status('waiting', unjudged(dish))) : isEaten(dish) ? eatenAdvice(dish, shown.diet.limits) : advice(dish, isPartial(dish)),
       dish.typical && !done && h('p', { class: 'hint' }, 'Obvyklé hodnoty takového jídla, tahle porce může být jiná.'),
       before(dish),
       dish.verdict ? effect(dish) : energyOf(dish),
@@ -261,7 +265,7 @@ export async function question({ name, session, signal }) {
     if (spent && !written(dish)) return byItself(dish);
     // Why there is no verdict is said once for all of them.
     if (unjudged(dish)) return h('span', { class: 'dish-fat' }, eating(dish) ? unjudged(dish) : kcal(totals.kcal));
-    return isEaten(dish) ? shortVerdict(dish) : shortAdvice(dish);
+    return isEaten(dish) ? shortVerdict(dish) : shortAdvice(dish, isPartial(dish));
   };
 
   const row = (dish) => {
@@ -319,6 +323,7 @@ export async function question({ name, session, signal }) {
       !offline && !confirmed && late && dishes.length !== 1 && status('waiting', isStuck(session().today) ? noJudgement({ date: session().today, offline }) : 'Ověřuje se, jestli odpověď ještě platí.'),
       questions.isWaiting(shown) && status('waiting', known ? 'Zjišťuje se znovu, zatím platí původní odpověď.' : 'Zjišťuje se. Můžeš to zavřít, odpověď najdeš na dnešku.'),
       analysis.state === 'failed' && status('missing', `${known ? 'Nový rozbor se nepovedl, platí původní odpověď.' : 'Bez odpovědi.'} ${analysis.failure.message}`),
+      known && shown.diet && !dishes.every(isEaten) && uncounted(session().today, dishes.length === 1 ? eating(dishes[0])?.key : null),
       known && shown.diet && confirmed && !offline && Date.now() - questions.askedAt(shown) > OLD_MS
         && status('waiting', 'Zbývající tuk se počítá k tomuhle okamžiku, ne k době dotazu.'),
     ];
@@ -386,7 +391,7 @@ export async function question({ name, session, signal }) {
     if (!waiting && !shown) return;
     if (shown) lookWhatIsLeft();
     const states = unsent('question', ...MEAL_JOBS, 'takeback').map(({ key, kind, state, problem, slow }) => [key, kind, state, problem, slow]);
-    const shape = JSON.stringify([shown, offline, isConfirmed(), spent, shown?.dishes.map(unjudged), late, states, diary.knownDay(session().today), [...elsewhere], [...recent]]);
+    const shape = JSON.stringify([shown, offline, isConfirmed(), uncountedWords(session().today), spent, shown?.dishes.map(unjudged), late, states, diary.knownDay(session().today), [...elsewhere], [...recent]]);
     if (shape === drawn) return;
     drawn = shape;
     drawTop();
@@ -443,7 +448,7 @@ export async function question({ name, session, signal }) {
   const tellAnswer = () => {
     const { dishes: [first], analysis } = shown;
     if (!first) announce(`Bez odpovědi. ${analysis.failure?.message ?? ''}`);
-    else announce(shown.dishes.length === 1 && first.verdict && isJudged(first) ? `${first.title}: ${saidAdvice(first)}` : questionTitle(shown));
+    else announce(shown.dishes.length === 1 && first.verdict && isJudged(first) ? `${first.title}: ${saidAdvice(first, isPartial(first))}` : questionTitle(shown));
   };
 
   /** Shows what the server has just confirmed, then asks it for the rest. */

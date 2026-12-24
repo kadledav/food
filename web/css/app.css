@@ -327,6 +327,8 @@ li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }
 .entry .verdict .icon { width: 1.4rem; height: 1.4rem; }
 .entry-when { display: flex; align-items: center; justify-content: space-between; gap: .5rem; color: var(--muted); }
 .fitting { font-weight: 600; }
+/* Tall for the finger, although it stands in a sentence: this moves no line. */
+.uncounted a { padding-block: .75rem; }
 .impact { display: grid; gap: .5rem; padding: 1rem; border-radius: 1.25rem; background: var(--panel); }
 .impact p { font-weight: 600; text-wrap: balance; }
 .energy-effect { padding-inline: 1rem; color: var(--muted); }

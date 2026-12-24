@@ -27,6 +27,9 @@ export const FLAGS = {
   bloating: 'nadýmavé',
 };
 
+/** What the server is content with is not sure when it does not know all that was eaten (`isPartial`), so it does not calm. */
+const surely = (level, isPartial) => (isPartial && level === 'ok' ? 'careful' : level);
+
 /** Nothing speaks against it, only nobody has said whether it is fried and so on. */
 export const isOnlyAsking = ({ causes }) => causes.length === 1 && causes[0] === 'unknown_flags';
 
@@ -52,7 +55,10 @@ const why = ({ level, causes, portion }, flags) => shortFitting(portion) || flag
   || (level !== 'ok' && causes.map((cause) => CAUSES[cause]).filter(Boolean).slice(0, 1).map((text) => `, ${text}`).join('')) || '';
 
 /** One line for a menu: how much of it would fit, or what else is wrong. */
-export const shortAdvice = ({ verdict, flags }) => short(verdict.level, ADVICE[verdict.level], why(verdict, flags));
+export function shortAdvice({ verdict, flags }, isPartial = false) {
+  const level = surely(verdict.level, isPartial);
+  return short(level, ADVICE[level], why(verdict, flags) || (level !== verdict.level && ', něco se nepočítá'));
+}
 /** The same for a meal that was chosen because all of it fits: one thought, not two against each other. */
 export const fittingAdvice = ({ verdict, flags }) => short(verdict.level, 'Vejde se', why(verdict, flags).replace(/^, /, ', jen pozor: '));
 /**
@@ -65,7 +71,7 @@ export function byItself({ verdict, flags }) {
   return flags.length > 0 ? short('careful', UNGENTLE, flagWords(flags)) : null;
 }
 /** The answer in one sentence, for a screen reader. */
-export const saidAdvice = ({ verdict }) => `${ADVICE[verdict.level]}. ${whole(verdict.reason)}`;
+export const saidAdvice = ({ verdict }, isPartial = false) => (surely(verdict.level, isPartial) === verdict.level ? `${ADVICE[verdict.level]}. ${whole(verdict.reason)}` : `${ADVICE.careful}, něco se nepočítá.`);
 
 const whole = (reason) => tied(roundedReason(reason));
 /** Why not, null when nothing speaks against the food itself: then it says only the grams. */
@@ -99,7 +105,11 @@ const inLarge = ({ level }, word, reason) => h('div', { class: `advice ${level}`
   reason && h('p', {}, reason));
 
 /** The answer to "Můžu tohle?", readable at arm's length. */
-export const advice = ({ verdict }) => inLarge(verdict, ADVICE[verdict.level], reasonOf(verdict));
+export function advice({ verdict }, isPartial = false) {
+  const level = surely(verdict.level, isPartial);
+  // Why it would be all right holds only for what the server knows.
+  return inLarge({ level }, ADVICE[level], level === verdict.level && reasonOf(verdict));
+}
 const fatIn = ({ fat, fat_high: high }, limit) => `${high > fat ? 'až\u00a0' : ''}${grams(high, limit)} tuku`;
 /**
  * What the phone says by itself before the server can judge it, by `atOnce` of
@@ -126,7 +136,8 @@ export const eatenAdvice = (dish, limits) => inLarge(own(dish.verdict), diaryWor
   [reasonOf(own(dish.verdict)), dish.verdict.alone && overBefore(dish.verdict, limits)].filter(Boolean).join(' '));
 
 /** Then it is not a warning: what is true, and the question belongs under it. */
-export const askingAdvice = () => h('div', { class: 'advice asking' }, h('p', { class: 'advice-word' }, h('strong', {}, FITS)));
+export const askingAdvice = (isPartial = false) => (isPartial ? inLarge({ level: 'careful' }, ADVICE.careful, null)
+  : h('div', { class: 'advice asking' }, h('p', { class: 'advice-word' }, h('strong', {}, FITS))));
 
 const TO_MEAL = {
   breakfast: 'ke\u00a0snídani', morning_snack: 'k\u00a0dopolední svačině', lunch: 'k\u00a0obědu',

@@ -75,6 +75,7 @@ export const SUITES = {
   'usual-meal': { subjects: ['suggestions', 'repeating'], seconds: 30 },
   'verdicts-of-answers': { subjects: ['questions', 'suggestions'], seconds: 29 },
   'verdicts-of-products': { subjects: ['barcodes'], seconds: 62 },
+  'verdicts-without-refused-meals': { subjects: ['barcodes', 'questions', 'repeating', 'suggestions'], seconds: 30 },
   'waist': { subjects: ['weight', 'overview'], seconds: 30 },
   'weight': { subjects: ['weight'], seconds: 32 },
   'weight-after-a-long-delay': { subjects: ['weight'], seconds: 29 },

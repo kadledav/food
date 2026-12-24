@@ -5,7 +5,7 @@ import { dayAddress } from '../address.js';
 import { ApiError } from '../api.js';
 import * as diary from '../diary.js';
 import { energyLine, watched } from '../energy.js';
-import { holds, watchHolding } from '../holding.js';
+import { holds, uncountedWords, watchHolding } from '../holding.js';
 import { answerOf, scanName, scans } from '../scans.js';
 import { followRecipes } from '../recipes.js';
 import { followTables, tableState } from '../tables.js';
@@ -598,19 +598,19 @@ function queuedRow({ key, kind, source, barcode, state, slow, tried, name, said,
 }
 
 /** The answer in one line; of a menu the dish that suits best. */
-function answerLine({ dishes, nothing_left: spent = null, isJudged }) {
+function answerLine({ dishes, nothing_left: spent = null, isJudged }, isPartial) {
   const [best] = dishes;
   if (dishes.length > 1 && isJudged && spent) {
     return spent.lightest === null ? h('span', { class: 'meal-best' }, 'Nic lehkého')
       : [h('span', { class: 'meal-best' }, `Nejlehčí ${best.title}`), h('span', { class: 'dish-fat' }, `${mostFat(best.totals)} tuku, ${kcal(best.totals.kcal)}`)];
   }
-  const line = best.verdict && isJudged ? shortAdvice(best) : h('span', { class: 'dish-fat' }, `${kcal(best.totals.kcal)}, ${mostFat(best.totals)} tuku`);
+  const line = best.verdict && isJudged ? shortAdvice(best, isPartial) : h('span', { class: 'dish-fat' }, `${kcal(best.totals.kcal)}, ${mostFat(best.totals)} tuku`);
   // Which one suits best may have changed too.
   return dishes.length > 1 ? [h('span', { class: 'meal-best' }, isJudged ? `Nejlíp ${best.title}` : best.title), line] : line;
 }
 const answerWords = ({ analysis, dishes, nothing_left: spent = null }, isJudged) => (dishes.length === 0 ? `bez odpovědi. ${analysis.failure?.message ?? ''}`
   : dishes.length > 1 && isJudged && spent ? (spent.lightest === null ? 'nic lehkého' : `nejlehčí je ${dishes[0].title}`)
-  : dishes[0].verdict && isJudged ? `${dishes[0].title}: ${saidAdvice(dishes[0])}` : dishes[0].title);
+  : dishes[0].verdict && isJudged ? `${dishes[0].title}: ${saidAdvice(dishes[0], uncountedWords(now().date) !== null)}` : dishes[0].title);
 
 /** A question of this phone: a job of the queue, or what the server knows about it. */
 function askedRow({ id, key, state, problem, slow, note, small, analysis, dishes, nothing_left, created, isJudged }) {
@@ -623,7 +623,7 @@ function askedRow({ id, key, state, problem, slow, note, small, analysis, dishes
       !sent && status(state === 'refused' ? 'avoid' : 'sending', state !== 'sending' ? (problem ?? 'Čeká na odeslání') : slow ? 'Odesílá se dlouho, asi je slabý signál' : 'Odesílá se'),
       sent && questions.isWaiting({ analysis }) && status('waiting', 'Zjišťuje se'),
       sent && analysis.state === 'failed' && status('missing', 'Nepovedlo se'),
-      sent && analysis.state === 'done' && dishes.length > 0 && answerLine({ dishes, nothing_left, isJudged })),
+      sent && analysis.state === 'done' && dishes.length > 0 && answerLine({ dishes, nothing_left, isJudged }, uncountedWords(now().date) !== null)),
     h('span', { class: 'meal-side' }, h('time', {}, clock(time)))));
 }
 

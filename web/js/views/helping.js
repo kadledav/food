@@ -16,6 +16,7 @@ import { helpingOf, isRecipe, lastPortion, learnMeal, loadRepertoire, ownMeal, p
 import { withoutWords } from '../unknowns.js';
 import { advice, askingAdvice, fitting, isOnlyAsking, leftNow } from '../verdict.js';
 import { write } from './again.js';
+import { uncounted } from './uncounted.js';
 
 const PAUSE_MS = 500;
 /** The server takes no more of one food. */
@@ -161,9 +162,11 @@ export async function helping({ id, from, session, signal }) {
     const answer = judged();
     const height = verdict.offsetHeight;
     verdict.style.minHeight = answer || offline ? '' : `${height}px`;
+    const partial = onDiet() && isToday() && uncounted(today());
     fill(verdict,
-      answer?.verdict && (isOnlyAsking(answer.verdict) ? askingAdvice() : advice(answer)),
+      answer?.verdict && (isOnlyAsking(answer.verdict) ? askingAdvice(Boolean(partial)) : advice(answer, Boolean(partial))),
       onDiet() && !answer && isToday() && h('div', { class: 'advice' }, status('waiting', noJudgement({ at: answers.get(portion)?.at, date: today(), offline }))),
+      partial,
       withoutWords(meal.unknown) && h('p', { class: 'fitting' }, withoutWords(meal.unknown)),
       answer?.verdict && leftNow(answer.diet) && h('p', { class: 'fitting' }, leftNow(answer.diet)));
     drawEffect(answer?.totals ?? ofPortion(meal.per_portion, portion), answer);
