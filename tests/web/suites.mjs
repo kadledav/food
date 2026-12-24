@@ -44,6 +44,7 @@ export const SUITES = {
   'products-changed-meanwhile': { subjects: ['barcodes'], seconds: 11 },
   'products-in-doubt': { subjects: ['barcodes'], seconds: 13 },
   'products-incomplete': { subjects: ['barcodes'], seconds: 12 },
+  'products-by-name': { subjects: ['barcodes', 'repeating', 'meals'], seconds: 25 },
   'products-switched-off': { subjects: ['barcodes'], seconds: 3 },
   'products-without-a-signal': { subjects: ['barcodes'], seconds: 30 },
   'questions': { subjects: ['questions'], seconds: 40 },
@@ -111,6 +112,7 @@ const CHANGES = [
   [/^tools\/basic-foods\/|^tests\/basic_foods\.rs$/, []],
   // The pages.
   [/^web\/js\/(barcode|barcode-worker|scanning|scans|looking|packages|tables|keeping)\.js$|^web\/js\/views\/(scanner|product|package|checking)\.js$/, ['barcodes']],
+  [/^web\/js\/(views\/)?products\.js$/, ['barcodes', 'repeating', 'meals']],
   [/^web\/js\/fitting\.js$/, ['barcodes', 'recipes', 'repeating']],
   [/^web\/js\/views\/instead\.js$/, ['barcodes', 'meals']],
   [/^web\/js\/views\/foods\.js$/, ['barcodes', 'meals', 'corrections']],
@@ -134,7 +136,7 @@ const CHANGES = [
   [/^web\/js\/version\.js$|^web\/sw\.js$/, ['version', 'repeating', 'questions']],
   [/^web\/js\/viewport\.js$/, ['layout']],
   // The server.
-  [/^src\/(barcode|product|scan|lookup|open_food_facts)\.rs$|^src\/(http\/barcodes|store\/products)\.rs$|^tools\/fake-products\.py$/, ['barcodes']],
+  [/^src\/(barcode|product|product_search|scan|lookup|open_food_facts)\.rs$|^src\/(open_food_facts\/\w+|http\/(barcodes|products)|store\/products)\.rs$|^tools\/fake-products\.py$/, ['barcodes']],
   [/^src\/suggestions\.rs$/, ['suggestions']],
   [/^src\/(patterns|room|chance|report|week|overview|summary|habits|http\/large)\.rs$/, ['overview', 'troubles', 'suggestions']],
   [/^src\/(trend|need|target|keeping|waist)\.rs$|^src\/(http\/figure|store\/(waists|keepings|known))\.rs$/, ['goal', 'weight', 'overview']],

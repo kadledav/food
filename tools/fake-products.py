@@ -32,6 +32,17 @@ the app with FOOD_OPEN_FOOD_FACTS_URL=http://127.0.0.1:8191. The codes:
 
 The app asks at most 6 times a minute for one user and 10 times for all.
 
+Searching by words (POST /search) finds these products and some more that have
+no barcode page, see SHELF. The first word decides about some failures:
+
+    pomalu         no answer for 30 seconds
+    chyba          the server fails
+    dost           too many requests
+    nesmysl        half of an answer
+    hodne          an answer that is too large
+
+The app searches at most 5 times a minute for one user and 8 times for all.
+
 Any other code is not known. Standard library only.
 """
 
@@ -39,11 +50,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import time
+import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 PATH = "/api/v3.6/product/"
+SEARCH_PATH = "/search"
+MAX_QUESTION = 100_000
 SLOW = "8590000000114"
 FAILURES = {"8590000000091": 500, "8590000000107": 429}
 
@@ -123,6 +138,43 @@ PRODUCTS = {
 }
 
 
+def shelf(name: str, brand: str, size: str, kcal: float | None, fat: float | None, **others: float) -> dict:
+    values = {"energy-kcal": kcal, "fat": fat, **{key.replace("_", "-"): value for key, value in others.items()}}
+    return {"product_name": name, "brands": [f"xx:{brand}"], "quantity": size, "countries": ["en:czech-republic"],
+            "nutriments": {f"{key}_100g": value for key, value in values.items() if value is not None}}
+
+
+def found_as(code: str) -> dict:
+    """A product of PRODUCTS as a search has it."""
+    known = PRODUCTS[code]
+    size = f"{known['product_quantity']:g} {known['product_quantity_unit']}"
+    nutrients = known.get("nutrition", {}).get("aggregated_set", {}).get("nutrients", {})
+    values = {name: nutrient["value"] for name, nutrient in nutrients.items()}
+    return shelf(known["product_name"], known["brands"], size, values.pop("energy-kcal", None), values.pop("fat", None),
+                 **values) | {"code": code, "product_quantity_unit": known["product_quantity_unit"]}
+
+
+# What stands there only to be found; opened, nobody knows it.
+SHELF = [
+    {"code": "8590000001012"} | shelf("Jogurt jahoda bez laktózy, se živými kulturami a s příchutí lesních plodů",
+                                      "statek-pod-horou", "4 x 125 g", 88, 2.6, proteins=3.4, carbohydrates=12.4),
+    {"code": "8590000001029"} | shelf("Jogurt řeckého typu 0 %", "lucni", "140 g", 57, 0, proteins=10, carbohydrates=4),
+    {"code": "8590000001036"} | shelf("Jogurt smetanový", "horska-mlekarna", "150 g", 118, 10, proteins=3, carbohydrates=4),
+    {"code": "8590000001043"} | shelf("Jogurt borůvka", "horska-mlekarna", "", None, None),
+]
+
+
+def searched(query: str) -> list[dict]:
+    """The typed words begin the brackets of a query; the app itself leaves out what does not fit them."""
+    words = [word.lower() for word in re.findall(r"\((\w+) OR \1~", query)]
+    everything = [found_as(code) for code in PRODUCTS] + SHELF
+    return [one for one in everything if any(plain(word)[:4] in plain(f"{one['product_name']} {one['brands']}") for word in words)]
+
+
+def plain(text: str) -> str:
+    return "".join(letter for letter in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(letter))
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     options: argparse.Namespace
@@ -140,8 +192,28 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.reply(404, {"code": code, "status": "failure", "result": {"id": "product_not_found"}})
 
+    def do_POST(self) -> None:
+        length = int(self.headers.get("Content-Length") or 0)
+        if urlsplit(self.path).path != SEARCH_PATH or length > MAX_QUESTION:
+            self.close_connection = True
+            self.reply(404, {})
+            return
+        query = json.loads(self.rfile.read(length))["q"]
+        time.sleep(30 if query.startswith("(pomalu ") else self.options.delay)
+        failure = self.options.fail or (500 if query.startswith("(chyba ") else 429 if query.startswith("(dost ") else 0)
+        if failure:
+            self.reply(failure, {"detail": "failure"})
+        elif query.startswith("(nesmysl "):
+            self.send(200, b'{"hits": [{"code": ')
+        elif query.startswith("(hodne "):
+            self.reply(200, {"hits": [], "debug": "x" * 1_000_000})
+        else:
+            self.reply(200, {"hits": searched(query), "is_count_exact": True})
+
     def reply(self, status: int, body: dict) -> None:
-        data = json.dumps(body, ensure_ascii=False).encode()
+        self.send(status, json.dumps(body, ensure_ascii=False).encode())
+
+    def send(self, status: int, data: bytes) -> None:
         try:
             self.send_response(status)
             self.send_header("Content-Type", "application/json")

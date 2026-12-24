@@ -33,10 +33,11 @@ export const scanName = (scan) => answerOf(scan)?.product?.name ?? `Kód ${print
  * `moment` is when it is eaten, `from` the kind of the capture it came from
  * (`meal` or `question`), `draft` that capture with its photo, `wish` {amount,
  * flags} what the person has chosen already, `replaces` {key, id, title, moment}
- * the meal that goes once the product is written, `wasRefused` as in the queue. Resolves as `send`.
+ * the meal that goes once the product is written, `wasRefused` as in the queue, `back` the address where the
+ * person has found it, null for the day. Resolves as `send`.
  */
-export const startScan = ({ barcode, moment, from = 'meal', note = '', wish = null, waited = false, replaces = null, wasRefused = false }, draft = null) => send({
-  kind: 'scan', barcode, moment, from, note, wish, replaces, typed: null, answer: null, offered: null, waited, tried: false, wasRefused: wasRefused || Boolean(draft?.wasRefused),
+export const startScan = ({ barcode, moment, from = 'meal', note = '', wish = null, waited = false, replaces = null, wasRefused = false, back = null }, draft = null) => send({
+  kind: 'scan', back, barcode, moment, from, note, wish, replaces, typed: null, answer: null, offered: null, waited, tried: false, wasRefused: wasRefused || Boolean(draft?.wasRefused),
 }, draft);
 
 /** A product that the server did not write, for example because its code stands for something else by now: it is to be decided again. */

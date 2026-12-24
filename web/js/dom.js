@@ -77,6 +77,7 @@ export function keeper(keyOf, draw) {
 const ICONS = {
   camera: 'M4 8h3.2l1.5-2.5h6.6L16.8 8H20v11H4zM12 10a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4Z',
   gallery: 'M4 5h16v14H4zM4 16l4.5-4.5 3.5 3.5 2.5-2.5L20 17M15.5 8.5v.01',
+  search: 'M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12ZM15 15l5 5',
   write: 'M5 19l.8-3.8L15.5 5.5l3 3L8.8 18.2zM13.5 7.5l3 3',
   ask: 'M4 5h16v11h-8l-4.5 3.5V16H4zM10 9a2 2 0 1 1 2.8 1.8c-.5.2-.8.5-.8 1M12 13.8v.01',
   barcode: 'M4 6v12M7.5 6v12M10 6v12M14 6v12M16.5 6v12M20 6v12',

@@ -256,6 +256,9 @@ export function product(code, { flags, ...about } = {}, sending) {
   return call('GET', `/barcodes/${code}${asked.length > 0 ? `?${new URLSearchParams(asked)}` : ''}`, undefined, sending);
 }
 
+/** Products by words: {state, message, products: [{code, name, quantity, unit, per_100}], credit}. Asks Open Food Facts, so never while typing. */
+export const findProducts = (text) => call('POST', '/products/search', { text });
+
 /** What is eaten again and again. */
 export const recent = () => call('GET', '/recent');
 /** What fits into the rest of today, for this kind of meal or for that of the present time. */

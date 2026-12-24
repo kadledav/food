@@ -11,9 +11,9 @@ import { flagsField, flagWordsOf } from '../flags.js';
 import { amount as amountInput, numberOf } from '../form.js';
 import { isAbout, isOfMoment } from '../looking.js';
 import { holds, isStuck, noJudgement, uncountedWords, watchHolding } from '../holding.js';
-import { fullDay, grams, inHundred, kcal, measure, momentOf, now, number, roundedDown, said, tied } from '../format.js';
+import { grams, inHundred, kcal, measure, momentOf, now, number, roundedDown, said, tied } from '../format.js';
 import { foodOnWay, isRewritten, itemOf, savePackage } from '../packages.js';
-import { balance, doubtedFat, impact, status } from '../parts.js';
+import { balance, creditLine, doubtedFat, impact, status } from '../parts.js';
 import { fatLimits, meetPerson, onDiet } from '../person.js';
 import { queue, ready, tryAgain } from '../queue.js';
 import { withFood } from '../reckoning.js';
@@ -69,10 +69,6 @@ function amountsOf(shown, offered) {
 }
 
 /** Who has written the values down, as the licence wants it. */
-const creditLine = ({ name, url, licence, licence_url: terms, fetched }) => h('p', { class: 'hint credit' }, 'Hodnoty z ',
-  h('a', { href: url, target: '_blank', rel: 'noopener' }, name), ', licence ',
-  h('a', { href: terms, target: '_blank', rel: 'noopener' }, licence), `, staženo ${fullDay(fetched)}.`);
-
 export async function product({ key, session, signal }) {
   const { analyses } = session();
   await ready();
@@ -385,7 +381,7 @@ export async function product({ key, session, signal }) {
         takenOffer(taken, moment, move)));
   };
 
-  const back = () => h('a', { class: 'button', href: homeOf(job()) }, 'Zpět');
+  const back = () => h('a', { class: 'button', href: job().back ?? homeOf(job()) }, 'Zpět');
   const toPhoto = () => job().small && analyses.available && h('button', { type: 'button', class: 'other', 'data-focus': 'analyse', onclick: analyse }, 'Rozebrat fotku');
   /** After a photo its place is where the photo had "Zapsat", for the finger that is on its way. What comes over it says what it does. */
   const drawBar = (main) => {
