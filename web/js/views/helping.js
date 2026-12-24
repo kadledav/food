@@ -5,7 +5,7 @@ import * as api from '../api.js';
 import { fill, h, notice } from '../dom.js';
 import { energyEffect, watched } from '../energy.js';
 import { amount as amountInput, numberOf } from '../form.js';
-import { grams, kcal, named, now, number, outOf, plural, roundedDown, tied, typed } from '../format.js';
+import { grams, gramsOf, kcal, named, now, number, plural, roundedDown, tied, typed } from '../format.js';
 import { holds, noJudgement, watchHolding } from '../holding.js';
 import { balance, fatRange, impact, status } from '../parts.js';
 import { fatLimits, meetPerson, onDiet } from '../person.js';
@@ -109,7 +109,7 @@ export async function helping({ id, from, session, signal }) {
   const drawTop = () => {
     fill(top, h('div', { class: 'heading' }, h('h1', {}, tied(meal.title)), h('a', { class: 'button link', href: `#/moje/${id}` }, isRecipe(meal) ? 'Upravit recept' : 'Upravit')),
       h('p', { class: 'hint' }, [isNew && 'Uloženo.', isRecipe(meal) && `Hrnec na ${plural(meal.portions, 'porci', 'porce', 'porcí')}${weight() === null ? '' : `, jedna váží ${grams(weight())}`}.`].filter(Boolean).join(' ')));
-    fill(quantity, h('h2', {}, 'Kolik sis dal'), choices,
+    fill(quantity, h('h2', {}, 'Kolik'), choices,
       weight() !== null && h('div', { class: 'own-amount' }, h('label', { for: own.id }, 'Podle váhy'), h('span', { class: 'item-grams' }, own, h('span', { 'aria-hidden': 'true' }, 'g'))),
       room);
   };
@@ -138,7 +138,7 @@ export async function helping({ id, from, session, signal }) {
     const less = answer?.lighter;
     fill(lighter, less && h('section', { class: 'lighter' },
       h('h2', {}, 'Příště lehčí'),
-      h('p', {}, `Nejvíc tuku${less.incomplete ? ' ze\u00a0známého' : ''} přináší ${named(less.name)}, ${grams(less.fat_high)} ${outOf(grams(answer.totals.fat_high))}. `
+      h('p', {}, `Nejvíc tuku${less.incomplete ? ' ze\u00a0známého' : ''} přináší ${named(less.name)}, ${gramsOf(less.fat_high, Math.round(answer.totals.fat_high))}. `
         + `S\u00a0polovinou by to bylo ${grams(less.half.totals.fat_high)}, bez\u00a0toho úplně ${grams(less.without.totals.fat_high)}.`)));
   };
 

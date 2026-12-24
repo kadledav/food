@@ -48,7 +48,7 @@ function potWords(parts, portions, unknown) {
 
 /**
  * `food` is {title, flags, items, unknown}, `save` gets the new one and resolves to the
- * address where to go. A `pot` {portions, cooked_grams} is asked about too and goes along.
+ * address where to go. A `pot` {portions, cooked_grams, isRead} is asked about too and goes along, as in `potField`.
  * `intro` stands over the fields, `more` between the name
  * and the items, `unsaved` says that `food` was left half-written. Returns {element, choose,
  * content}, `content` gives all of it as it is now, for later.
@@ -58,7 +58,7 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
   const flags = onDiet() || food.flags?.length ? flagsField(food.flags) : null;
   const about = h('div', { class: 'impact pot-about', role: 'status' });
   const unknown = unknownField(food.unknown ?? [], { complete: (name) => items.complete(name), changed: () => items.redraw() });
-  const cooked = pot && potField(pot, { changed: () => items.redraw() });
+  const cooked = pot && potField(pot, { changed: () => items.redraw(), isRead: pot.isRead });
   const items = itemsField(food.items, {
     offers,
     added: (item) => flags?.add(item.flags),
@@ -89,6 +89,7 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
   cooked?.element,
   unknown.element,
   h('section', {}, h('h2', {}, 'Z čeho se skládá'), items.element),
+  cooked?.weighing,
   flags && h('section', {}, h('h2', {}, 'Je v tom něco z tohohle?'), flags.element));
   element.classList.add('editor');
   return {

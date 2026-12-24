@@ -93,7 +93,7 @@ export async function newRecipe({ session, signal }) {
     error);
   write.classList.add('editor');
   return h('section', { class: 'plain-page' }, h('h1', {}, 'Nový recept'),
-    h('p', { class: 'hint' }, 'Navaříš jednou a\u00a0pak už jen klepneš, kolik sis dal.'), write);
+    h('p', { class: 'hint' }, 'Navaříš jednou a\u00a0pak už jen klepneš, kolik porcí to bylo.'), write);
 }
 
 /** What was read, or how far it is. */
@@ -161,7 +161,7 @@ async function checkRecipe({ job, end, again, signal }) {
   const screen = editor({
     heading: 'Sedí recept?',
     food,
-    pot: food,
+    pot: { ...food, isRead: !typed },
     intro: [
       message && status('missing', `Nové čtení se nepovedlo, tohle je to předchozí. ${message}`),
       answer.confidence === 'low' && h('p', { class: 'hint' }, 'Tenhle odhad je hodně nejistý, projdi hlavně množství.'),

@@ -9,10 +9,11 @@ const USUAL = [2, 3, 4, 5, 6];
 
 /**
  * Fields for {portions, cooked_grams}, either may be null. `changed` is called
- * after each change, `hint` stands under the weight. Returns {element, portions,
- * read, state, forgetWeight}.
+ * after each change. With `isRead` somebody else than the person has said the
+ * weight. Returns {element, weighing, portions, read, state, forgetWeight}:
+ * `weighing` is the field that nobody has to fill in, for a place further down.
  */
-export function potField({ portions, cooked_grams: cooked }, { changed, hint = 'Nemusíš. Bez hrnce, když si chceš porce vážit.' }) {
+export function potField({ portions, cooked_grams: cooked }, { changed, isRead = false }) {
   const count = amount('pot-portions', portions, { maxlength: 3, inputmode: 'numeric' });
   const weight = amount('pot-grams', cooked);
   const buttons = USUAL.map((size) => h('button', { type: 'button', onclick: () => { count.value = String(size); draw(); changed(); } }, String(size)));
@@ -29,9 +30,11 @@ export function potField({ portions, cooked_grams: cooked }, { changed, hint = '
   const element = h('section', { class: 'pot' },
     // Asked only when nobody has said it.
     portions === null && h('div', { class: 'choices portions', role: 'group', 'aria-label': 'Na kolik porcí to je' }, buttons),
-    h('div', { class: 'pair' }, field('Na kolik porcí to je', count), field('Hotové jídlo váží (g)', weight, hint)));
+    field('Na kolik porcí to je', count));
   return {
     element,
+    weighing: h('section', {}, field('Hotové jídlo váží (g)', weight, isRead && cooked !== null ? 'Přečteno z\u00a0receptu, zkontroluj to.'
+      : 'Nemusíš. Zvaž celý hrnec bez nádoby a\u00a0pak půjde psát, kolik gramů to bylo.')),
     /** Null when it is not known yet. */
     portions: read,
     /** Another food weighs something else, unless the weight was filled in after that. */

@@ -74,7 +74,7 @@ export async function again({ date, signal }) {
       offline && status('missing', 'Bez signálu. Vybrané jídlo se zapíše, jakmile to půjde.'),
       found.length > 0 && h('ul', { class: 'again-list' }, found.map((meal) => h('li', {},
         againRow(meal, date),
-        meal.helping ? h('a', { class: 'icon-only button', href: helpingAddress(meal.own, date === now().date ? null : date), 'aria-label': `Kolik sis dal: ${meal.title}` }, icon('more'))
+        meal.helping ? h('a', { class: 'icon-only button', href: helpingAddress(meal.own, date === now().date ? null : date), 'aria-label': `Jiné množství: ${meal.title}` }, icon('more'))
           : meal.own !== null && h('a', { class: 'icon-only button', href: `#/moje/${meal.own}`, 'aria-label': `Upravit moje jídlo ${meal.title}` }, icon('write'))))),
       found.length === 0 && h('p', { class: 'empty' }, all.length > 0 ? 'Nic takového tu není.' : 'Až něco zapíšeš, najdeš to tady a příště to zapíšeš jedním klepnutím.'));
   };
