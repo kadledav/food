@@ -6,7 +6,7 @@ import * as diary from './diary.js';
 import { closeSheets, h, notice } from './dom.js';
 import { portionName, isSame } from './portion.js';
 import { named, now } from './format.js';
-import { broughtBack, finish } from './google.js';
+import { broughtBack, finish, leftScreen } from './google.js';
 import * as person from './person.js';
 import * as questions from './questions.js';
 import { queue, startSending, stopSending } from './queue.js';
@@ -289,8 +289,8 @@ async function check() {
   }
 }
 
-/** Where to go on after the way to Google, and what to say there. */
-const AFTER_GOOGLE = { link: ['/#/google', 'Google je připojený.'], proof: ['/#/ucty', 'Potvrzeno na 5\u00a0minut. Teď to můžeš udělat.'] };
+/** Where to go on after the way to Google, unless it began at a screen that waits, and what to say there. */
+const AFTER_GOOGLE = { link: ['/#/google', 'Google je připojený.'], proof: ['/#/nastaveni', 'Potvrzeno na 5\u00a0minut. Teď to můžeš udělat.'] };
 
 /** The browser comes from Google. Nothing is known about who logs in, not even whether it is who was here before. */
 async function comeBack(brought) {
@@ -301,7 +301,9 @@ async function comeBack(brought) {
     await begin();
     return;
   }
-  const [where, words] = AFTER_GOOGLE[done] ?? [];
+  const left = leftScreen();
+  const [usual, words] = AFTER_GOOGLE[done] ?? [];
+  const where = left ?? usual;
   if (where) history.replaceState(null, '', where);
   // Whoever is logged in goes on, for others the login screen says it. By the
   // way back of the browser one gets here for nothing, so that is no trouble.

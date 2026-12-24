@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 
 import { MEALS } from '../lib/diary.mjs';
 import { day } from '../lib/time.mjs';
-import { engine, item, start } from '../lib/world.mjs';
+import { engine, item, newKey, start } from '../lib/world.mjs';
 
-const { page, network, test, end, addEntry, addPhotoEntry, settled, fresh, button, openWords, onAnotherPhone } = await start({
+const { page, network, test, end, api, addEntry, addPhotoEntry, settled, fresh, button, openWords, onAnotherPhone } = await start({
   beforeEach: 'startOver',
 });
 
@@ -62,6 +62,52 @@ await test('settings at 320 px and 210 %', async () => {
         return [document.documentElement.scrollWidth, out.slice(0, 5)];
       });
       assert(w[0] <= 320 && w[1].length === 0);
+    }
+  });
+});
+
+await test('the day at 320 px and 210 %: its name is whole and nothing stands over anything', async () => {
+  await addPhotoEntry({ date: day(-1), ...MEALS[1], time: '12:05' });
+  await onAnotherPhone({ viewport: { width: 320, height: 568 }, serviceWorkers: 'block' }, async (q) => {
+    await q.route('**/css/app.css', async (r) => {
+      const x = await r.fetch();
+      r.fulfill({ response: x, body: (await x.text()).replace('font-size: 106.25%', 'font-size: 210%').replace('font: -apple-system-body;', '') });
+    });
+    for (const ago of [0, 1, 3]) {
+      await q.goto('about:blank');
+      await q.goto(`${network.url}/#/den/${day(-ago)}`);
+      await q.locator('.left').waitFor();
+      await settled(q);
+      const found = await q.evaluate(() => {
+        const title = document.querySelector('.day-title');
+        const texts = [...title.querySelectorAll('h1, a')].map((one) => {
+          const range = document.createRange();
+          range.selectNodeContents(one);
+          return one.matches('h1') ? range.getBoundingClientRect() : one.getBoundingClientRect();
+        });
+        const below = document.querySelector('.left').getBoundingClientRect();
+        const isOver = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        const word = document.createRange();
+        const name = title.querySelector('h1').firstChild;
+        word.setStart(name, 0);
+        word.setEnd(name, /^\S+/.exec(name.data)[0].length);
+        return {
+          over: [...texts, below].flatMap((one, i, all) => all.slice(i + 1).filter((other) => isOver(one, other))).length,
+          outside: texts.filter(({ right }) => right > innerWidth).length,
+          lines: new Set([...word.getClientRects()].map(({ top }) => Math.round(top))).size,
+        };
+      });
+      assert.deepEqual(found, { over: 0, outside: 0, lines: 1 }, `${ago} days ago`);
+    }
+    // The way back of what was just written stays on the screen.
+    await api('POST', '/meals', { key: newKey(), title: 'Hovězí guláš', items: [item('hovězí', 900, 1500, 160, 20, 40)], flags: [], portions: 5, cooked_grams: 1650 });
+    await q.goto(`${network.url}/#/znovu`);
+    await q.locator('.again-list .again', { hasText: 'guláš' }).click();
+    await q.locator('.just-written .written').waitFor();
+    await settled(q);
+    for (const name of [/^Vrátit/, 'Jiné množství']) {
+      const { x, width } = await q.locator('.just-written').getByRole('button', { name }).boundingBox();
+      assert.ok(x >= 0 && x + width <= 320, `${name}: ${x} to ${x + width}`);
     }
   });
 });

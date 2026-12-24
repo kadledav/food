@@ -167,6 +167,18 @@ impl Store {
         Ok(account)
     }
 
+    /// Lets the account in again, with `is_admin` also as an administrator. For
+    /// whoever looks after the server. To be run atomically.
+    pub fn restore_account(&self, id: i64, is_admin: bool) -> Result<Account, AppError> {
+        self.db.execute(
+            "UPDATE user SET blocked = 0, revision = revision + 1,
+                             role = CASE WHEN ?2 THEN 'admin' ELSE role END
+             WHERE id = ?1 AND (blocked = 1 OR ?2 AND role <> 'admin')",
+            params![id, is_admin],
+        )?;
+        self.account(id)
+    }
+
     /// Sets a new password and logs the account out, except the session
     /// `keep`. Keys for shortcuts end too, and so does a second step that was only
     /// begun, maybe by somebody else. To be run atomically.

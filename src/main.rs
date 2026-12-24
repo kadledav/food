@@ -1,6 +1,7 @@
 //! `food` runs the server, `food healthcheck` asks a running one,
 //! `food reset-password NAME` prints a new password for an account, and
 //! `food google [NAME E-MAIL]` says who may log in by Google or lets somebody.
+//! Both let a blocked account in again, with `--admin` as an administrator.
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
@@ -9,7 +10,7 @@ use std::time::Duration;
 
 use food::config::{Config, database_from_env, is_only_google};
 use food::server::{self, Limits};
-use food::{Claim, Service, google_accounts, invite_by_google, reset_password};
+use food::{Claim, Restored, Service, google_accounts, invite_by_google, reset_password};
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
 use tracing_subscriber::filter::{LevelFilter, Targets};
@@ -28,10 +29,16 @@ fn main() -> ExitCode {
     let result = match arguments[..] {
         [] => serve(),
         ["healthcheck"] => healthcheck(),
-        ["reset-password", name] => print_new_password(name),
+        ["reset-password", name] => print_new_password(name, false),
+        ["reset-password", name, ADMIN] => print_new_password(name, true),
         ["google"] => print_google_accounts(),
-        ["google", name, email] => invite(name, email),
-        _ => Err("usage: food [healthcheck | reset-password NAME | google [NAME E-MAIL]]".into()),
+        ["google", name, email] => invite(name, email, false),
+        ["google", name, email, ADMIN] => invite(name, email, true),
+        _ => Err(
+            "usage: food [healthcheck | reset-password NAME [--admin] | \
+             google [NAME E-MAIL [--admin]]]"
+                .into(),
+        ),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -41,6 +48,9 @@ fn main() -> ExitCode {
         }
     }
 }
+
+/// The account is to manage the others.
+const ADMIN: &str = "--admin";
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -111,7 +121,7 @@ fn healthcheck() -> Outcome {
     }
 }
 
-fn print_new_password(name: &str) -> Outcome {
+fn print_new_password(name: &str, is_admin: bool) -> Outcome {
     if is_only_google()? {
         return Err(
             "Hesla se tu nepoužívají (FOOD_LOGIN=google). Pusť ho dovnitř přes Google: \
@@ -119,11 +129,34 @@ fn print_new_password(name: &str) -> Outcome {
                 .into(),
         );
     }
-    let password = reset_password(&database_from_env(), name)?;
+    let (password, restored) = reset_password(&database_from_env(), name, is_admin)?;
     writeln!(
         std::io::stdout(),
         "Nové heslo: {password}\nÚčet je všude odhlášený, druhý krok přihlášení má vypnutý a Google odpojený."
     )?;
+    say_restored(&restored)
+}
+
+fn say_restored(restored: &Restored) -> Outcome {
+    let mut out = std::io::stdout();
+    if restored.was_blocked {
+        writeln!(out, "Účet byl zablokovaný, už není.")?;
+    }
+    if restored.became_admin {
+        writeln!(out, "Je z něj správce.")?;
+    }
+    if !restored.is_admin {
+        writeln!(
+            out,
+            "Účty nespravuje. Má-li být správce, spusť to znovu a na konec přidej {ADMIN}."
+        )?;
+    }
+    if restored.was_blocked || restored.became_admin {
+        writeln!(
+            out,
+            "Jestli o to přišel cizím zásahem, projdi příkazem /food google, kdo je tu správce."
+        )?;
+    }
     Ok(())
 }
 
@@ -136,12 +169,20 @@ fn print_google_accounts() -> Outcome {
     Ok(())
 }
 
-fn invite(name: &str, email: &str) -> Outcome {
-    let email = invite_by_google(&database_from_env(), name, email)?;
+fn invite(name: &str, email: &str, is_admin: bool) -> Outcome {
+    let (email, restored) = invite_by_google(&database_from_env(), name, email, is_admin)?;
     writeln!(
         std::io::stdout(),
         "Účet {name} teď otevře Google s e-mailem {email}. Všude je odhlášený, klíče \
          pro Zkratky má zrušené a druhý krok přihlášení vypnutý. Pozvánka platí 14 dní."
     )?;
-    Ok(())
+    let password = if is_only_google()? {
+        "Kdybys přihlašování heslem jednou vrátil: účet, který vznikl bez hesla, ho dostane až \
+         příkazem /food reset-password JMÉNO, a ten Google odpojí."
+    } else {
+        "Dosavadní heslo platí dál a teď stačí samo. Může-li ho znát někdo jiný, spusť \
+         /food reset-password JMÉNO a pak tenhle příkaz znovu."
+    };
+    writeln!(std::io::stdout(), "{password}")?;
+    say_restored(&restored)
 }

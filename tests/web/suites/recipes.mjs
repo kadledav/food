@@ -7,7 +7,7 @@ import { day, until, untilTrue } from '../lib/time.mjs';
 import { item, newKey, start } from '../lib/world.mjs';
 
 const {
-  page, network, test, end, api, entries, photo, go, button, link, dialogButton, reads, text, settled, online, choosePhoto,
+  page, network, test, end, api, addEntry, entries, photo, go, fresh, button, link, dialogButton, reads, text, settled, online, choosePhoto,
 } = await start({ beforeEach: 'startOver' });
 
 const meals = () => api('GET', '/meals');
@@ -131,6 +131,15 @@ await test('a weighed pot is eaten by grams, and never more is offered than ther
   assert.doesNotMatch(await text(), /Vejde se nejvýš/);
   await button('Zapsat', { exact: true }).click();
   assert.equal((await count(1))[0].portion, 0.5);
+  await reads(/Zapsáno Guláš, půlka porce, 150 g/, '.just-written');
+  await go(`/moje/${(await meals())[0].id}/kolik`);
+  await page.getByLabel('Podle váhy').fill('200');
+  await button('Zapsat', { exact: true }).click();
+  await count(2);
+  await reads(/Zapsáno Guláš, 200 g/, '.just-written');
+  await go('/znovu');
+  await reads(/Guláš \| 200 g, /, '.again-list');
+  await api('DELETE', `/meals/${(await meals())[0].id}`);
 
   const light = { title: 'Polévka', items: [item('zelenina', 400, 200, 8, 40, 2)], flags: [], portions: 2, cooked_grams: 500 };
   const soup = await api('POST', '/meals', { key: newKey(), ...light });
@@ -140,6 +149,31 @@ await test('a weighed pot is eaten by grams, and never more is offered than ther
   await page.locator('.advice').waitFor();
   await settled();
   assert.doesNotMatch(await text(), /Vejde se nejvýš|Vzít tolik/);
+});
+
+await test('a begun pot is among the quick meals and leaves the usual one there', async () => {
+  const kind = { time: '12:10', meal: 'lunch' };
+  for (const [title, times] of [['Rizoto', 5], ['Kaše', 3], ['Salát', 3], ['Rohlík', 3]]) {
+    for (let ago = 1; ago <= times; ago++) await addEntry(-ago, kind.time, kind.meal, title, [item(title, 300, 300, 10, 50, 3)]);
+  }
+  const { id } = await api('POST', '/meals', { key: newKey(), title: 'Čočka', items: [item('čočka', 400, 1320, 96, 220, 4)], flags: [], portions: 4 });
+  const quick = async () => {
+    await fresh();
+    await button('Jinak').click();
+    const rows = await page.locator('dialog .again-list li').allInnerTexts();
+    return rows.map((row) => row.replace(/\u00a0/g, ' ').replace(/\s*\n\s*/g, ' | '));
+  };
+  assert.deepEqual((await quick()).filter((row) => /Čočka/.test(row)), []);
+  await api('POST', `/meals/${id}/eat`, { key: newKey(), date: day(-1), ...kind, portion: 1.5 });
+  const rows = await quick();
+  assert.equal(rows.length, 3);
+  assert.match(rows[0], /^Rizoto/);
+  assert.match(rows[2], /^Čočka \| .*Načatý hrnec, podle zápisů ještě 2,5 porce$/);
+  // Two taps.
+  await page.locator('dialog .again-list').getByRole('button', { name: /Čočka/ }).click();
+  await until(async () => assert.equal((await entries()).length, 1));
+  await api('POST', `/meals/${id}/eat`, { key: newKey(), date: day(-1), ...kind, portion: 1 });
+  assert.deepEqual((await quick()).filter((row) => /hrnec/.test(row)), []);
 });
 
 await test('too much only with what was eaten before: it is shown first, not written by one tap', async () => {

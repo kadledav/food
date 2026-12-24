@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 
+import { authenticator } from '../lib/authenticator.mjs';
 import { EVA, PETR, STRANGER, startGoogle } from '../lib/google.mjs';
 import { startNetwork } from '../lib/network.mjs';
 import { startServers } from '../lib/servers.mjs';
@@ -60,11 +61,18 @@ await test('a login by a password ends, and there is no password to change', asy
   await choose(EVA);
   await isIn();
   await go('/nastaveni');
-  await until(async () => assert.doesNotMatch(await text(), /heslo|Druhý krok/i));
+  await until(async () => assert.doesNotMatch(await text(), /heslo|Po hesle/i));
   await reads(/Připojený: eva@example\.com, od/);
   await link('O připojeném účtu').click();
   await reads(/Připojený\. eva@example\.com/);
   assert.equal(await page.locator('form').count(), 0);
+  // Nothing that the server would refuse, and no advice that cannot be followed.
+  assert.doesNotMatch(await text(), /heslo si|změň si heslo/);
+  await reads(/příkazem food google/);
+  await go('/zkratky');
+  await page.locator('summary', { hasText: 'Když to nefunguje' }).click();
+  await reads(/Zruší ho i výměna účtu Googlu/);
+  assert.doesNotMatch(await text(), /změna hesla/);
 });
 
 await test('the login is only one button', async () => {
@@ -124,6 +132,69 @@ await test('a proof that has ended is asked for again', async () => {
   await dialogButton('Odebrat, ať se nepřihlásí').click();
   await reads(/petr \| Bez Googlu, nepřihlásí se/);
   assert.equal((await api('GET', '/users')).find(({ name }) => name === 'petr').google, null);
+});
+
+await test('an administrator turns the second step on after Google, and off with a code', async () => {
+  // The proof of before does not outlive the start of the app.
+  await only();
+  await go('/');
+  await go('/ucty');
+  await reads(/zapni si druhý krok/);
+  await link('druhý krok').click();
+  await reads(/Vypnutý\. .*Jako správci ti to doporučujeme.*Při přihlášení přes Google se na kód neptá/);
+  assert.equal(await button('Zapnout').count(), 0);
+  await button('Potvrdit přes Google').click();
+  await choose(EVA);
+  await reads(/Potvrzeno/, '#notice');
+  assert.equal(new URL(page.url()).hash, '#/druhy-krok');
+  await button('Zapnout').click();
+  await page.locator('code.secret').waitFor({ state: 'attached' });
+  const app = authenticator((await page.locator('code.secret').textContent()).trim());
+  await page.getByLabel('Kód z aplikace').fill(await app.next());
+  await page.locator('.recovery').waitFor();
+  await reads(/jednou nahradí kód z aplikace/);
+  const [recovery] = (await page.locator('.recovery').textContent()).split('\n');
+  await button('Hotovo').click();
+  await reads(/druhý krok nevypneš/, 'dialog');
+  await dialogButton('Mám').click();
+  await reads(/Zapnutý od \d+\. \d+\. \d{4}\. Ke správě účtů chce aplikace kód/);
+  assert.doesNotMatch(await text(), /hesl[oa]/i);
+
+  // The proof ends while the screen is open: it is offered again.
+  await only();
+  await page.locator('summary', { hasText: 'Vypnout druhý krok' }).click();
+  await page.locator('#off-code').fill(recovery);
+  await button('Vypnout', { exact: true }).click();
+  await reads(/už vypršelo/, '#notice');
+  await button('Potvrdit přes Google').click();
+  await choose(EVA);
+  await reads(/Potvrzeno/, '#notice');
+
+  // A login does not ask for it, the accounts do and no longer offer it.
+  await leave();
+  await byGoogle();
+  await choose(EVA);
+  await isIn();
+  await go('/nastaveni');
+  await reads(/Zapnutý od \d+\. \d+\. \d{4}\. Při přihlášení přes Google se na kód aplikace neptá/);
+  await go('/ucty');
+  await button('Přidat účet').click();
+  await dialogButton('Potvrdit přes Google').click();
+  await choose(EVA);
+  await reads(/Potvrzeno/, '#notice');
+  assert.equal(new URL(page.url()).hash, '#/ucty');
+  assert.doesNotMatch(await text(), /zapni si/);
+  await button('Přidat účet').click();
+  await page.getByLabel('Kód', { exact: true }).waitFor();
+  await dialogButton('Zrušit').click();
+
+  await go('/druhy-krok');
+  await page.locator('summary', { hasText: 'Vypnout druhý krok' }).click();
+  assert.equal(await page.locator('input[type=password]').count(), 0);
+  await page.locator('#off-code').fill(recovery);
+  await button('Vypnout', { exact: true }).click();
+  await reads(/Vypnutý\./);
+  assert.equal((await api('GET', '/second-step')).state, 'off');
 });
 
 await test('the first administrator has the code of the log and Google', async () => {

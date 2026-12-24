@@ -50,7 +50,10 @@ async fn a_phone_left_open_makes_no_administrator_and_no_password() {
         .await
         .ok();
     let block = json!({ "revision": 1, "role": "admin", "blocked": true });
-    admin.put("/api/users/3", block).await.ok();
+    admin
+        .put("/api/users/3", with(&block, own.clone()))
+        .await
+        .ok();
     let before = admin.get("/api/users").await.text;
 
     let send = async |method: &str, path: &str, form: Value| match method {
@@ -76,6 +79,7 @@ async fn a_phone_left_open_makes_no_administrator_and_no_password() {
 
     // With the second step on a code as well.
     let (secret, _) = turn_on(&world, &admin).await;
+    let before = admin.get("/api/users").await.text;
     for (method, path, form) in dangerous() {
         let half = send(method, path, with(&form, own.clone())).await;
         assert_eq!(half.json()["code"], "code_needed", "{path}");
@@ -116,8 +120,6 @@ async fn who_proves_it_may_and_what_fails_costs_no_code() {
     assert_eq!(done.status, 204, "{}", done.text);
     assert_eq!(world.log_in("eva", "od spravce 1").await.status, 204);
     // What takes nobody's account over needs no proof.
-    let demote = json!({ "revision": 2, "role": "user", "blocked": false });
-    admin.put("/api/users/2", demote).await.ok();
     let user = json!({ "name": "petr", "password": PASSWORD, "role": "user" });
     admin.post("/api/users", user).await.ok();
 }
@@ -131,4 +133,40 @@ async fn the_own_password_changes_only_with_the_old_one() {
     assert!(refused.message().contains("Nastavení"), "{}", refused.text);
     assert_eq!(admin.put("/api/users/9/password", own).await.status, 404);
     assert_eq!(world.log_in("sprava", PASSWORD).await.status, 204);
+}
+
+#[tokio::test]
+async fn a_phone_left_open_does_not_shut_an_administrator_out() {
+    let (world, admin) = World::new().await;
+    let own = json!({ "password": PASSWORD });
+    let second = json!({ "name": "druha", "password": PASSWORD, "role": "admin" });
+    let second = with(&second, own.clone());
+    admin.post("/api/users", second).await.ok();
+    let block = json!({ "revision": 1, "role": "admin", "blocked": true });
+    let demote = json!({ "revision": 1, "role": "user", "blocked": false });
+    // Oneself and the other one.
+    for path in ["/api/users/1", "/api/users/2"] {
+        for change in [&block, &demote] {
+            let bare = admin.put(path, change.clone()).await;
+            assert_eq!(bare.json()["code"], "proof_needed", "{path} {}", bare.text);
+        }
+    }
+    let (secret, _) = turn_on(&world, &admin).await;
+    let half = admin.put("/api/users/2", with(&demote, own.clone())).await;
+    assert_eq!(half.json()["code"], "code_needed", "{}", half.text);
+    let both = || json!({ "password": PASSWORD, "code": code_of(&secret, 0) });
+    let done = admin.put("/api/users/1", with(&block, both())).await;
+    assert_eq!(done.ok()["blocked"], true);
+    assert_eq!(world.log_in("sprava", PASSWORD).await.status, 422);
+}
+
+#[tokio::test]
+async fn an_ordinary_account_is_blocked_at_once() {
+    let (world, admin) = World::new().await;
+    world.user(&admin, "eva").await;
+    for (revision, blocked) in [(1, true), (2, false)] {
+        let change = json!({ "revision": revision, "role": "user", "blocked": blocked });
+        let done = admin.put("/api/users/2", change).await;
+        assert_eq!(done.ok()["blocked"], blocked);
+    }
 }

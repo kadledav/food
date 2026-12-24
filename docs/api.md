@@ -51,10 +51,10 @@ user (messages, reasons) are Czech, everything else is English.
 | `POST /login` | `{name, password, code?}` | `204`; see [the second step](#the-second-step-of-logging-in) |
 | `POST /logout` | | `204` |
 | `POST /logout/others` | `{keys?}` | `204`, all other devices of the account are logged out. Its keys for shortcuts stay unless `keys` is true, so ask when there are any |
-| `PUT /password` | `{old, new, unlink_google?}` | `204`, other devices are logged out and keys for shortcuts deleted. Google stays unless `unlink_google` is true, so show whose it is |
-| `GET /users` ᴬ | | `[Account]`, each also with `google`: `{email, used, since, ends}` or `null`, see [below](#logging-in-by-google) |
+| `PUT /password` | `{old, new, unlink_google?, code?}` | `204`, other devices are logged out and keys for shortcuts deleted. Google stays unless `unlink_google` is true, so show whose it is. Taking it away needs the `code` of the second step when that is on, as `/google/unlink` does |
+| `GET /users` ᴬ | | `[Account]`, each also with `google`: `{email, used, since, ends}` or `null`, see [below](#logging-in-by-google), and an administrator with `second_step`: is it on |
 | `POST /users` ᴬ | `{name, password, role, proof?}` | `Account`; an administrator needs `proof` |
-| `PUT /users/{id}` ᴬ | `{revision, role, blocked, proof?}` | `Account`; `422` for the last active administrator; `proof` is needed when somebody becomes an active administrator by it |
+| `PUT /users/{id}` ᴬ | `{revision, role, blocked, proof?}` | `Account`; `422` for the last active administrator; `proof` is needed for every change of a role, and for blocking and unblocking an administrator, the own account included |
 | `PUT /users/{id}/password` ᴬ | `{password, proof}` | `204`, the account is logged out, its second step turned off and its Google taken away; `422` for the own one, which needs the old password (`PUT /password`) |
 
 ᴬ administrators only. Names have 1 to 40 characters, new passwords 12 to 200. `422` also for one of the
@@ -95,8 +95,8 @@ with `error`, in the query. That page is the app: it takes them out of the addre
 | `POST /google/prove` | | `{address}`: only to prove who it is |
 | `POST /login/google/finish` | `{state, code}` | `204`, logged in; `{done: "link"}` or `{done: "proof"}` |
 | `GET /google` | | `{link: {email, used, since, ends} or null, proved}`: the own one, and for how many seconds the last proof holds |
-| `POST /google/unlink` | `{password, code?}` | `204`, other devices are logged out and keys for shortcuts deleted |
-| `PUT /users/{id}/google` ᴬ | `{email, proof}` | `204`: this address opens the account, `null` none does. Whoever logged in by the one before is logged out and the keys for shortcuts are deleted. Not for the own account |
+| `POST /google/unlink` | `{password, code?}` | `204`, other devices are logged out and keys for shortcuts deleted. Works also with Google off on the server: `GET /google` still has the link then |
+| `PUT /users/{id}/google` ᴬ | `{email, proof}` | `204`: this address opens the account, `null` none does. Whoever logged in by the one before is logged out and the keys for shortcuts are deleted. With `"google": "only"` everybody is, and an address also turns the second step off. Not for the own account |
 
 - `409` with `"code": "lost_attempt"`: it was used already, has ended or began in another browser. Begin again.
   `503`: Google does not answer or does not know the app. `422`: Google did not confirm it, or its account opens
@@ -104,7 +104,7 @@ with `error`, in the query. That page is the app: it takes them out of the addre
 - `since` is when it was added, in seconds since 1970. `used: false`: an administrator wrote the address and nobody has logged in with it yet. The first login with
   this verified address ties the account to that Google account; `email` is only a label then. Until then `ends` says when the invitation
   ends, 14 days after `since`; it is `null` once used.
-- With `"google": "only"` everything with a password and `/second-step` (except `GET`) answers `409`. `POST /users`
+- With `"google": "only"` everything with a password answers `409`. `POST /users`
   takes `email` instead of `password` and always needs `proof`. `proof` has no password (`{}`, or `{code}` with
   the second step on): the person must have come back from `POST /google/prove` in this session in the last 5
   minutes, else `422` with `proof_needed`. Sessions that a password has opened end when the app starts so. `422` also when the last administrator with Google would be lost.
@@ -129,9 +129,9 @@ password without a right code is a failed attempt too.
 
 | Request | Body | Answer |
 |---|---|---|
-| `GET /second-step` | | `{state: "off"}`, `{state: "started"}` or `{state: "on", recovery_left, recovery_set, recovery_seen}` |
+| `GET /second-step` | | `{state: "off"}`, `{state: "started"}` or `{state: "on", recovery_left, recovery_set, recovery_seen, since}`, `since` in seconds |
 | `POST /second-step` | `{password}` | `{secret}`: base32 for the authenticator app. Nothing changes for logging in yet; repeated, it is another secret. It waits 15 minutes for its first code and ends with any change of the password. `409` when it is on |
-| `POST /second-step/confirm` | `{code}` | `{recovery: [8 codes], recovery_set}`: on from now. `409` when it is on already, was not started or has ended |
+| `POST /second-step/confirm` | `{code}` | `{recovery: [8 codes], recovery_set}`: on from now. `409` when it is on already, was not started or has ended, which is no attempt |
 | `POST /second-step/recovery` | `{password, code}` | `{recovery: [8 codes], recovery_set}`, the old ones end; `409` when it is off |
 | `POST /second-step/recovery/seen` | `{recovery_set}` | `204`: the person has these codes; `409` when they are not the present ones |
 | `POST /second-step/off` | `{password, code}` | `204`; `409` when it is off |
@@ -147,8 +147,12 @@ password without a right code is a failed attempt too.
 - The link for the app is
   `otpauth://totp/HOST:NAME?secret=SECRET&issuer=HOST`, with `HOST` and `NAME` percent-encoded. The host as the
   issuer lets the Passwords app of an iPhone offer the right login.
+- With `"google": "only"` there is no password in these bodies: the person must have come back from
+  `POST /google/prove` as above, else `422` with `proof_needed`. `off` and `recovery` need the `code` as well. A login by Google never asks for
+  the code, only what takes a `proof` does.
 - Changing the own password and blocking leave it as it is. Only a reset by another administrator and
-  `food reset-password` on the server turn it off.
+  `food reset-password` on the server turn it off, where only Google logs in a new address by another administrator and
+  `food google NAME E-MAIL`.
 
 ## Sending a photo or a note
 
@@ -242,7 +246,7 @@ that got its `analysis` only by a correction has neither: `422` for such a run, 
 (`photo` is `null` and `note` is empty).
 
 After a correction the entry has `before_correction: {title, totals, fat_twice}`, what it was before. `fat_twice`: the
-correction brought fat although the user had added some with one tap, and that is still there. Ask whether to remove it.
+correction brought a new item with fat although the user had added some with one tap, and that is still there. Ask whether to remove it.
 `POST /entries/{id}/undo-correction` with `{revision}` puts all of that back, once, with
 the open question of the estimate, but without proposed values that were refused in between. `409`
 when there is nothing to go back to or the analysis runs. Any other change of the content (by hand, by
@@ -468,8 +472,8 @@ arrive and no id is known.
 | `POST /entries/{id}/added-fat` | `{revision, grams}` | `Entry` with so much [added fat](#added-fat), `null` takes it back |
 | `POST /entries/{id}/label` | `{revision, save, code?, unit?}` | `{food: Food or null, entry}`; saving replaces a food of the same name, which keeps its codes; `code` is remembered with it; `unit: "ml"` when the table on the package is for 100 ml |
 
-`date` may be at the latest tomorrow of the server's day (the phone's time zone may be
-ahead) and not before the year 2000, else `422`. A day takes at most 60 entries, one more is `422`
+`date` may be at most 7 days after the server's day (the clock of the server may be behind that of
+the phone, or the phone in a time zone that is ahead) and not before the year 2000, else `422`. A day takes at most 60 entries, one more is `422`
 (days of older versions may have more, they are shown and exported whole). This holds wherever an entry gets its
 date: here, in `/entries/analyse`, and when a dish of a query or an own meal is eaten.
 
@@ -498,7 +502,10 @@ An item in an answer may have four more fields. They are missing when there is n
 
 Send them back as they came. The server keeps `source` and `code` only while the values are still
 those of that food (another amount is fine), so an item changed by hand is the user's own again. A
-changed entry also keeps them, and `unit`, when the page leaves them out.
+changed entry also keeps them, and `unit`, when the page leaves them out. When an item with a `source` is only another
+amount of the stored one, or the `portion` of the entry times what its food has now, the server counts its values from the
+food, so they may differ from the sent ones, which were multiplied from rounded numbers. Not when the food has other values
+by now, nor when a value was changed by hand. An estimate has only the rounded ones.
 
 `flags` of the entry are what the user says about all of it. When they are `null` or
 missing, they follow from the items: from own foods, from `flags` of whole items,
@@ -592,7 +599,8 @@ name, "Jogurt 0 %" is not "Jogurt 10 %", but an amount does not: "2 rohlíky", "
 - With `entry_id` it belongs to a meal, one to each at most, and is in its entry as `trouble`.
   Without one (`null`) it only has a time and is in the day under `troubles`.
 - `strength`: 1 to 3 or `null`. `hours`: how long after the meal it came, 0 to 48 or `null`,
-  always `null` without a meal; `422` when it would be in the future. `note`: at most 200 characters, may be empty.
+  always `null` without a meal; `422` when so much time has not passed since the meal yet, by the time that really
+  passed, also in the nights when the clock is moved (not checked for a meal later than the server's present). `note`: at most 200 characters, may be empty.
 - `date` and `time`: when it came. With a meal it is the time of the meal plus `hours`, so it
   moves with the entry.
 - `written`: when it was written or changed the last time, in seconds since 1970. `null` when the request that
@@ -950,7 +958,7 @@ meals holds for recipes, and there is one list. An own meal that is no recipe ha
 
 | Request | Body | Answer |
 |---|---|---|
-| `GET /meals` | | `[Meal]` by title, at most 200, each with `kinds` and `usual_at` as in `/recent` |
+| `GET /meals` | | `[Meal]` by title, at most 200, each with `kinds` and `usual_at` as in `/recent`, and `pot_left` |
 | `POST /meals` | `{key, entry_id, title?, portions?, cooked_grams?}` | `Meal` with the items, flags and `unknown` the entry has now, and its title when `title` is missing or blank; `409` when the title exists |
 | `POST /meals` | `{key, items, unknown?, title?, flags?, portions?, cooked_grams?, draft_id?}`, items as in an entry | the same with these items |
 | `GET /meals/{id}` | | some of it before it is eaten, see below |
@@ -964,6 +972,10 @@ meals holds for recipes, and there is one list. An own meal that is no recipe ha
   cannot be saved (`422`).
 - `PUT` without `portions` keeps them; without `unknown` as in an entry. Without `cooked_grams` it keeps the weight only while the items are
   the same: with other ones nobody knows it any more, so it becomes `null`. `null` forgets it.
+- `pot_left`: how many portions are most likely left of a pot that is begun: `portions` without those
+  written from it, also the ones put aside for the next days. A pot goes on while no more than 3 days are between two portions; one
+  that is finished stays so, and what is written up to the 3rd day after it was begun is not from a new one. `null` when none is begun or left, for a meal of one
+  portion, and when troubles came after at least a half of all the times. The diary does not know who else ate from it, so say "by what is written".
 - **Eating**: `portion` is how many portions, 1 when neither is there, more than 0 and at most 20.
   `grams` is how much of the finished food instead, 1 to 5000 and at most 20 portions; `422` without
   `cooked_grams` and with both. The entry has each item in that share, its own copy of the values, and says in

@@ -35,6 +35,7 @@ mod overview;
 mod password;
 mod patterns;
 mod photo;
+mod present;
 mod product;
 mod profile;
 mod recipe;
@@ -59,5 +60,5 @@ mod waist;
 mod week;
 mod whole_grams;
 
-pub use app::{Background, Service, google_accounts, invite_by_google, reset_password};
+pub use app::{Background, Restored, Service, google_accounts, invite_by_google, reset_password};
 pub use store::Claim;

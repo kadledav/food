@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 
 import { openLunch } from '../lib/diary.mjs';
-import { untilTrue } from '../lib/time.mjs';
-import { start } from '../lib/world.mjs';
+import { day, untilTrue } from '../lib/time.mjs';
+import { newKey, start } from '../lib/world.mjs';
 
 const { page, network, test, end, api, entries, addEntry, settled, button, reads, openEntry } = await start({
   serviceWorkers: 'allow',
@@ -69,6 +69,52 @@ await test('portion: a lost answer, then the same tap', async () => {
   await settled();
   assert.equal(await page.getByText('mezitím změnil').count(), 0);
   assert.equal((await api('GET', '/entries/' + e.id)).totals.fat_high, 4.1);
+});
+
+await test('portion: twice as much of a product is counted from its package, also when the answer gets lost', async () => {
+  const food = await api('POST', '/foods', { name: 'Tvaroh', flags: [], per_100: { kcal: 47, protein: 3.4, carbs: 4.8, fat: 1.5 } });
+  const e = await addEntry(0, '00:01', 'breakfast', 'Tvaroh', [{ food_id: food.id, grams: 150 }]);
+  assert.equal(e.totals.fat, 2.3);
+  await openEntry(e.id);
+  network.rule('PUT', ENTRY, 'lose', 9);
+  // Nor can the page read how it ended.
+  network.rule('GET', /^\/api\/(days|entries)/, 'cut', 99);
+  await button('dvě porce').click();
+  await page.getByText(/Server neodpovídá|nedorazila/).first().waitFor();
+  network.clear();
+  await button('dvě porce').click();
+  await untilTrue(async () => (await button('dvě porce').getAttribute('aria-pressed')) === 'true');
+  await settled();
+  assert.equal(await page.getByText('mezitím změnil').count(), 0);
+  assert.equal((await api('GET', '/entries/' + e.id)).totals.fat, 4.5);
+});
+
+await test('portion: the whole of a half that this phone did not choose, also when the answer gets lost', async () => {
+  const food = await api('POST', '/foods', { name: 'Tvaroh', flags: [], per_100: { kcal: 47, protein: 3.4, carbs: 4.8, fat: 1.5 } });
+  const e = await api('POST', '/entries', { key: newKey(), date: day(), time: '00:01', meal: 'breakfast', title: 'Tvaroh', portion: 0.5, items: [{ food_id: food.id, grams: 75 }] });
+  assert.equal(e.totals.fat, 1.1);
+  await openEntry(e.id);
+  network.rule('PUT', ENTRY, 'lose', 9);
+  network.rule('GET', /^\/api\/(days|entries)/, 'cut', 99);
+  await button('celá porce').click();
+  await page.getByText(/Server neodpovídá|nedorazila/).first().waitFor();
+  network.clear();
+  await button('celá porce').click();
+  await untilTrue(async () => (await button('celá porce').getAttribute('aria-pressed')) === 'true');
+  await settled();
+  assert.equal(await page.getByText(/změnil[ao] jinde|mezitím změnil/).count(), 0);
+  // Twice the half would be 2.2.
+  assert.equal((await api('GET', '/entries/' + e.id)).totals.fat, 2.3);
+});
+
+await test('tomorrow: two portions of a product are counted from its package', async () => {
+  const food = await api('POST', '/foods', { name: 'Tvaroh', flags: [], per_100: { kcal: 47, protein: 3.4, carbs: 4.8, fat: 1.5 } });
+  const e = await addEntry(0, '00:01', 'breakfast', 'Tvaroh', [{ food_id: food.id, grams: 150 }]);
+  await openEntry(e.id);
+  await tomorrow('dvě porce');
+  await reads(/Zapsáno na zítřek/, '.copied', 30000);
+  const [copy] = await entries(1);
+  assert.deepEqual([copy.portion, copy.totals.fat], [2, 4.5]);
 });
 
 await end();

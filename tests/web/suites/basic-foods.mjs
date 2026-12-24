@@ -253,7 +253,7 @@ await test('fat added to such a meal stays when another basic food comes in, and
   // Saving leads home; going on before that would be overtaken by it.
   await page.locator('.left-amount').waitFor();
   await go(`/zaznam/${day()}/${id}`);
-  await button(/^Tuk navíc/).first().click();
+  await button(/^Tuk navíc/).click();
   await button('Lžička 5 g').click();
   const fatOf = async () => (await entries())[0].added_fat?.grams;
   await until(async () => assert.equal(await fatOf(), 5));
@@ -266,7 +266,7 @@ await test('fat added to such a meal stays when another basic food comes in, and
   await until(async () => assert.equal((await entries())[0].items.length, 3));
   assert.equal(await fatOf(), 5);
   await goAnew(`/znovu/${day()}`);
-  await page.locator('#again-search').fill('tuk z přípravy');
+  await page.locator('#again-search').fill('tuk navíc');
   await reads(/Nic takového tu není/);
 });
 

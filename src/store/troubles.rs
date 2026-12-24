@@ -12,6 +12,7 @@ use super::keys::{Made, key_taken};
 use crate::error::AppError;
 use crate::meal::Clock;
 use crate::nutrition::tenths;
+use crate::present;
 use crate::text::{fits, tidy};
 
 const MAX_NOTE_CHARS: usize = 200;
@@ -80,11 +81,13 @@ impl About {
     }
 
     /// Nobody knows of a trouble that is yet to come after a meal `eaten`.
-    fn not_after(mut self, eaten: DateTime, now: DateTime) -> Result<Self, AppError> {
+    fn not_after(mut self, eaten: DateTime, now: &Zoned) -> Result<Self, AppError> {
         let Some(hours) = self.hours.filter(|hours| *hours > 0.0) else {
             return Ok(self);
         };
-        let passed = (now.duration_since(eaten).as_mins()).max(0);
+        let Some(passed) = present::minutes_since(eaten, now) else {
+            return Ok(self);
+        };
         let after = (hours * 60.0).round() as i64;
         if after > passed + ROUNDED_MINUTES {
             return Err(AppError::invalid(
@@ -222,9 +225,7 @@ impl Store {
         if let Some(trouble) = entry.trouble {
             return Ok(trouble);
         }
-        let about = about
-            .checked(true)?
-            .not_after(entry.when.at(), now.datetime())?;
+        let about = about.checked(true)?.not_after(entry.when.at(), now)?;
         self.db.execute(
             "INSERT INTO trouble (user_id, entry_id, strength, hours, note)
              VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -326,7 +327,7 @@ impl Store {
             .entry_id
             .filter(|_| about.hours != stored.about.hours)
         {
-            about = about.not_after(self.entry(user, entry)?.when.at(), now.datetime())?;
+            about = about.not_after(self.entry(user, entry)?.when.at(), now)?;
         }
         self.db.execute(
             "UPDATE trouble SET revision = revision + 1, strength = ?2, hours = ?3, note = ?4
@@ -358,5 +359,32 @@ impl Store {
             return Err(AppError::NotFound);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hours_after_a_meal_are_those_that_really_passed() {
+        let night = "2027-10-31T02:35:00+01:00[Europe/Prague]";
+        let now: Zoned = night.parse().expect("a time");
+        let after = |hours: f64, eaten: &str| {
+            let about = About {
+                hours: Some(hours),
+                ..About::default()
+            };
+            let judged = about.not_after(eaten.parse().expect("a time"), &now);
+            judged.ok().and_then(|about| about.hours)
+        };
+        // The clock shows 2:35 for the second time.
+        assert_eq!(after(1.0, "2027-10-31T02:30:00"), Some(1.0));
+        assert_eq!(after(2.0, "2027-10-31T01:30:00"), Some(2.0));
+        assert_eq!(after(2.0, "2027-10-31T02:30:00"), None);
+        // Half an hour more is only rounding, and it is rounded back.
+        assert_eq!(after(1.5, "2027-10-31T02:30:00"), Some(1.0));
+        // A meal of tomorrow: this clock is behind and knows nothing.
+        assert_eq!(after(1.0, "2027-11-01T12:00:00"), Some(1.0));
     }
 }

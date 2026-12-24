@@ -12,7 +12,7 @@ pub struct SecondStep {
     pub secret: Secret,
     /// Is it asked for? Else it still waits for its first right code.
     pub active: bool,
-    /// When the secret was given out.
+    /// Since when it is on; before that when the secret was given out.
     pub started: i64,
     /// The last step of time whose code was used.
     pub used: i64,
@@ -57,10 +57,19 @@ impl Store {
         Ok(())
     }
 
-    pub fn activate_second_step(&self, user: i64) -> Result<(), AppError> {
+    /// Whose is on?
+    pub fn users_with_second_step(&self) -> Result<Vec<i64>, AppError> {
+        Ok(self
+            .db
+            .prepare_cached("SELECT user_id FROM second_step WHERE active = 1")?
+            .query_map([], |row| row.get(0))?
+            .collect::<Result<_, _>>()?)
+    }
+
+    pub fn activate_second_step(&self, user: i64, now: i64) -> Result<(), AppError> {
         self.db.execute(
-            "UPDATE second_step SET active = 1 WHERE user_id = ?1",
-            [user],
+            "UPDATE second_step SET active = 1, started = ?2 WHERE user_id = ?1",
+            [user, now],
         )?;
         Ok(())
     }

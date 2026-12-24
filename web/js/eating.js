@@ -6,6 +6,8 @@ import { isSame, portionOf, rememberPortion, scaled } from './portion.js';
 import { ownFoods } from './repertoire.js';
 import { saveOver } from './saved.js';
 
+const NUTRIENTS = ['kcal', 'protein', 'carbs', 'fat', 'fat_high', 'fiber'];
+
 /**
  * A dish of a question. `question` is {id, revision}, `dish` the chosen one as
  * it was shown, `factor` the part of its portion. Resolves to the entry. Its portion may be another
@@ -73,25 +75,35 @@ export async function eatAgain({ key, source, factor, food = null, flags, moment
 
 /** The server keeps the added fat behind the others. */
 const fatLast = (items) => [...items.filter(({ added }) => !added), ...items.filter(({ added }) => added)];
+/** Is it only more or less of one that was there `before`, with nothing else changed? */
+const isAmount = (item, before) => before.some((old) => {
+  if (!old.source || old.name !== item.name || old.code !== item.code || old.grams === item.grams) return false;
+  const times = item.grams / old.grams;
+  return NUTRIENTS.every((name) => Math.abs(item[name] - old[name] * times) < 1e-6 * (1 + item[name]));
+});
 
 /**
  * How a meal that is sent looks when it is stored, for `holds`: only what is
  * sure. What is not said follows from the rest, the flags from the items and
  * the kind of meal from the time. The values of an own food are counted there,
- * and whether an item still is what its package says is decided there.
+ * so are those of another amount of a product that was there `before`, and
+ * whether an item still is what its package says is decided there.
  */
-export const asStored = ({ items, ...content }) => ({
+export const asStored = ({ items, ...content }, before = []) => ({
   ...Object.fromEntries(Object.entries(content).filter(([, value]) => value !== null && value !== undefined)),
-  items: fatLast(items).map(({ source, code, flags, ...item }) => (item.food_id ? { name: ownFoods().find(({ id }) => id === item.food_id)?.name ?? '', grams: item.grams } : item)),
+  items: fatLast(items).map(({ source, code, flags, ...item }) => {
+    if (item.food_id) return { name: ownFoods().find(({ id }) => id === item.food_id)?.name ?? '', grams: item.grams };
+    return isAmount({ ...item, code }, before) ? { name: item.name, grams: item.grams } : item;
+  }),
 });
 
 /**
- * Saves an entry over the one with `revision`, `content` is all of it. Throws
+ * Saves `content`, which is all of it, over an entry as it was shown. Throws
  * `Changed` when somebody else changed it meanwhile. Resolves to its new state.
  */
-export const rewrite = (id, revision, content, sending) => saveOver({
+export const rewrite = ({ id, revision, items }, content, sending) => saveOver({
   revision,
-  sent: asStored(content),
+  sent: asStored(content, items),
   save: () => api.changeEntry(id, { revision, ...content }, sending),
   load: () => api.entry(id, sending),
 });
@@ -100,7 +112,9 @@ export const rewrite = (id, revision, content, sending) => saveOver({
 export async function resize(entry, factor, sending) {
   const { items } = portionOf(entry);
   const { id, revision, date, time, meal, title, flags } = entry;
-  const fresh = await rewrite(id, revision, { date, time, meal, title, flags, portion: factor, items: scaled(items, factor) }, sending);
+  // Of a part whose whole this phone does not know, the whole is only counted from
+  // it: then the amount is another one of what the entry has.
+  const fresh = await rewrite({ id, revision, items: [...items, ...entry.items] }, { date, time, meal, title, flags, portion: factor, items: scaled(items, factor) }, sending);
   rememberPortion(fresh, { items });
   return fresh;
 }

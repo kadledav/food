@@ -21,6 +21,7 @@ use crate::meal::{Clock, Meal};
 use crate::nutrition::{
     Flags, Item, MAX_ITEMS, Origin, RawValues, Unit, Values, flags_of_all, tenths,
 };
+use crate::present;
 use crate::recipe::{Part as Helping, checked_portion};
 use crate::text::{fits, tidy};
 use crate::unknown::Unknown;
@@ -354,15 +355,14 @@ fn names_bytes(items: &[Item], unknown: &Unknown) -> usize {
 }
 
 impl When {
-    /// `today` is the day of the server. The next one is allowed too: the
-    /// phone may be in a time zone where it has begun.
+    /// `today` is the day of the server.
     pub fn new(date: Date, time: Clock, meal: Meal, today: Date) -> Result<Self, AppError> {
         if date.year() < FIRST_YEAR {
             return Err(AppError::invalid("Datum je moc dávno. Zkontroluj rok."));
         }
-        if today.tomorrow().is_ok_and(|tomorrow| date > tomorrow) {
+        if date > present::furthest(today) {
             return Err(AppError::invalid(
-                "Datum je v budoucnosti. Zapsat jde nejpozději zítřek.",
+                "Datum je moc daleko v budoucnosti. Zkontroluj ho, i hodiny v telefonu a na serveru.",
             ));
         }
         Ok(Self { date, time, meal })
@@ -743,8 +743,16 @@ impl Store {
             let mut item = part.item;
             if part.is_claimed {
                 item.unit = part.unit.or(unit).unwrap_or_default();
-                item = self.with_true_source(user, item)?;
-                item.inherit_source(old);
+                // Rounded values of a crumb say too little about where they are
+                // from, so what is only more of it must be found out first.
+                item = match self.another_amount(user, &item, content.portion, old)? {
+                    Some(exact) => exact,
+                    None => {
+                        item = self.with_true_source(user, item)?;
+                        item.inherit_source(old);
+                        item
+                    }
+                };
             }
             items.push(item);
             flags.push(part.flags);

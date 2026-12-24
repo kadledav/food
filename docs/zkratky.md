@@ -242,7 +242,7 @@ python3 tools/try-shortcut.py https://food.example.com meal fotka.jpg
 - **Zrušit klíč:** v deníku Nastavení, Rychlý zápis z iPhonu, u klíče Zrušit. Přestane
   platit hned, zapsaná jídla zůstanou.
 - **Ztracený telefon nebo někomu poslaná zkratka:** zruš klíč z jiného zařízení. Všechny
-  klíče naráz zruší změna hesla, nebo v Nastavení Odhlásit ostatní zařízení, když tam zrušení klíčů zapneš.
+  klíče naráz zruší změna hesla (kde se přihlašuje jen přes Google, výměna připojeného účtu Googlu), nebo v Nastavení Odhlásit ostatní zařízení, když tam zrušení klíčů zapneš.
 - **Nový telefon:** zkratky se přenesou přes iCloud i s klíčem. Na zkratky v každém
   zařízení je lepší vlastní klíč, jde pak zrušit zvlášť. Klíčů může být pět.
 - **Zamčená obrazovka:** oznámení s jídlem na ní může být vidět. Skryješ ho v Nastavení,

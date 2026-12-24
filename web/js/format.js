@@ -177,6 +177,8 @@ export function momentOf(milliseconds) {
   };
 }
 export const now = () => momentOf(Date.now());
+/** "od 24. 12. 2026" */
+export const sinceWords = (seconds) => `od\u00a0${fullDay(momentOf(seconds * 1000).date).replaceAll(' ', '\u00a0')}`;
 /** "07:05" as people write it. */
 export const clock = (time) => time.replace(/^0/, '');
 /** "dnes 12:40" */
