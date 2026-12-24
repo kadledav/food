@@ -459,7 +459,34 @@ async fn nobody_guesses_a_recovery_code() {
 }
 
 #[derive(Clone, Default)]
-struct Log(Arc<Mutex<Vec<u8>>>);
+pub struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl Log {
+    /// Everything logged until the guard is gone. Only for a test that
+    /// `alone` runs: others at the same time would take the lines away.
+    pub fn listen(&self) -> tracing::subscriber::DefaultGuard {
+        let writer = self.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(move || writer.clone())
+            .finish();
+        tracing::subscriber::set_default(subscriber)
+    }
+
+    pub fn text(&self) -> String {
+        String::from_utf8(self.0.lock().expect("the log").clone()).expect("a text")
+    }
+}
+
+/// Runs an ignored test in a process of its own.
+pub fn alone(test: &str) {
+    let run = Command::new(std::env::current_exe().expect("this program"))
+        .args(["--exact", "--ignored", test])
+        .output()
+        .expect("another process");
+    let text = String::from_utf8_lossy(&run.stdout);
+    assert!(text.contains("1 passed"), "{text}");
+}
 
 impl std::io::Write for Log {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
@@ -474,12 +501,7 @@ impl std::io::Write for Log {
 
 #[test]
 fn the_log_tells_of_guesses_but_not_what_was_typed() {
-    let run = Command::new(std::env::current_exe().expect("this program"))
-        .args(["--exact", "--ignored", "second_step::guesses_are_logged"])
-        .output()
-        .expect("another process");
-    let text = String::from_utf8_lossy(&run.stdout);
-    assert!(text.contains("1 passed"), "{text}");
+    alone("second_step::guesses_are_logged");
 }
 
 #[tokio::test]
@@ -490,12 +512,7 @@ async fn guesses_are_logged() {
     let digits = wrong_code(&secret);
     let unknown = "ABCD-EFGH-IJKL-MNOP";
     let log = Log::default();
-    let writer = log.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_writer(move || writer.clone())
-        .finish();
-    let logged = tracing::subscriber::set_default(subscriber);
+    let logged = log.listen();
     for code in [&digits, unknown] {
         let refused = log_in(&admin, "sprava", PASSWORD, code).await;
         assert_eq!(refused.status, 422);
@@ -514,7 +531,7 @@ async fn guesses_are_logged() {
     let change = json!({ "old": "neni to ono", "new": "modra lampa 1" });
     assert_eq!(open.put("/api/password", change).await.status, 422);
     drop(logged);
-    let log = String::from_utf8(log.0.lock().expect("the log").clone()).expect("a text");
+    let log = log.text();
     let guesses = log.matches("a right password with a wrong code").count();
     assert_eq!(guesses, 4, "{log}");
     // Of each server one line in ten seconds.

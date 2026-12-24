@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use food::config::{Config, database_from_env, is_only_google};
 use food::server::{self, Limits};
-use food::{Claim, Service, google_accounts, invite_by_google, reset_password};
+use food::{Claim, Service, google_accounts, invite_by_google, is_blocked, reset_password};
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
 use tracing_subscriber::filter::{LevelFilter, Targets};
@@ -124,6 +124,17 @@ fn print_new_password(name: &str) -> Outcome {
         std::io::stdout(),
         "Nové heslo: {password}\nÚčet je všude odhlášený, druhý krok přihlášení má vypnutý a Google odpojený."
     )?;
+    say_if_blocked(name)
+}
+
+/// Else a new way in would look like it works.
+fn say_if_blocked(name: &str) -> Outcome {
+    if is_blocked(&database_from_env(), name)? {
+        writeln!(
+            std::io::stdout(),
+            "Pozor, účet je zablokovaný. Nepřihlásí se, dokud ho správce v Účtech neodblokuje."
+        )?;
+    }
     Ok(())
 }
 
@@ -143,5 +154,13 @@ fn invite(name: &str, email: &str) -> Outcome {
         "Účet {name} teď otevře Google s e-mailem {email}. Všude je odhlášený, klíče \
          pro Zkratky má zrušené a druhý krok přihlášení vypnutý. Pozvánka platí 14 dní."
     )?;
-    Ok(())
+    let password = if is_only_google()? {
+        "Kdybys přihlašování heslem jednou vrátil: účet, který vznikl bez hesla, ho dostane až \
+         příkazem /food reset-password JMÉNO, a ten Google odpojí."
+    } else {
+        "Dosavadní heslo platí dál a teď stačí samo. Může-li ho znát někdo jiný, spusť \
+         /food reset-password JMÉNO a pak tenhle příkaz znovu."
+    };
+    writeln!(std::io::stdout(), "{password}")?;
+    say_if_blocked(name)
 }

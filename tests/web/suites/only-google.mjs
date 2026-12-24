@@ -65,6 +65,22 @@ await test('a login by a password ends, and there is no password to change', asy
   await link('O připojeném účtu').click();
   await reads(/Připojený\. eva@example\.com/);
   assert.equal(await page.locator('form').count(), 0);
+  // Nothing that the server would refuse, and no advice that cannot be followed.
+  assert.doesNotMatch(await text(), /heslo si|změň si heslo/);
+  await reads(/příkazem food google/);
+  await go('/zkratky');
+  await page.locator('summary', { hasText: 'Když to nefunguje' }).click();
+  await reads(/Zruší ho i výměna účtu Googlu/);
+  assert.doesNotMatch(await text(), /změna hesla/);
+  for (const [state, words] of [['off', /Vypnutý\. .*zapnout už nejde/], ['started', /Vypnutý\./], ['on', /Zapnutý\. .*potvrzuješ změny účtů/]]) {
+    network.rewrite = (path) => (path === '/api/second-step' ? JSON.stringify({ state, recovery_left: 8, recovery_set: 1, recovery_seen: true }) : null);
+    await go('/');
+    await go('/druhy-krok');
+    await reads(words);
+    assert.equal(await page.locator('form, details').count(), 0, state);
+    assert.doesNotMatch(await text(), /reset-password|po hesle/i);
+  }
+  network.rewrite = null;
 });
 
 await test('the login is only one button', async () => {

@@ -51,7 +51,7 @@ user (messages, reasons) are Czech, everything else is English.
 | `POST /login` | `{name, password, code?}` | `204`; see [the second step](#the-second-step-of-logging-in) |
 | `POST /logout` | | `204` |
 | `POST /logout/others` | `{keys?}` | `204`, all other devices of the account are logged out. Its keys for shortcuts stay unless `keys` is true, so ask when there are any |
-| `PUT /password` | `{old, new, unlink_google?}` | `204`, other devices are logged out and keys for shortcuts deleted. Google stays unless `unlink_google` is true, so show whose it is |
+| `PUT /password` | `{old, new, unlink_google?, code?}` | `204`, other devices are logged out and keys for shortcuts deleted. Google stays unless `unlink_google` is true, so show whose it is. Taking it away needs the `code` of the second step when that is on, as `/google/unlink` does |
 | `GET /users` ᴬ | | `[Account]`, each also with `google`: `{email, used, since, ends}` or `null`, see [below](#logging-in-by-google) |
 | `POST /users` ᴬ | `{name, password, role, proof?}` | `Account`; an administrator needs `proof` |
 | `PUT /users/{id}` ᴬ | `{revision, role, blocked, proof?}` | `Account`; `422` for the last active administrator; `proof` is needed when somebody becomes an active administrator by it |

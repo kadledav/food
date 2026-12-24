@@ -187,7 +187,21 @@ export async function secondStep({ session, signal, guard }) {
       part(renewing, ending, h('p', { class: 'hint' }, ALL_LOST)));
   };
 
-  await load();
+  // ── where people log in only by Google ─────────────────────────────────
+
+  /** Nothing can be changed there: the server refuses it, as it would want a password. */
+  const drawFixed = ({ state }) => draw(part(state === 'on'
+    ? [
+      h('p', {}, h('strong', {}, 'Zapnutý. '), user.role === 'admin' ? 'Při přihlášení se na něj aplikace neptá, kódem ale potvrzuješ změny účtů.' : 'Při přihlášení se na něj aplikace neptá, to hlídá Google.'),
+      h('p', { class: 'hint' }, 'Přihlašuje se tu jen přes Google, takže nové záložní kódy ani vypnutí tady nejsou. Vypne ho příkaz food google na serveru.'),
+    ]
+    : [
+      h('p', {}, h('strong', {}, 'Vypnutý. '), 'Přihlašuje se tu jen přes Google, takže zapnout už nejde.'),
+      h('p', {}, 'Zapni si místo něj dvoufázové ověření u\u00a0Googlu.'),
+    ]));
+
+  if (session().google === 'only') drawFixed(await api.secondStep());
+  else await load();
   return h('section', { class: 'plain-page second-step' },
     h('h1', {}, 'Druhý krok přihlášení'),
     box,

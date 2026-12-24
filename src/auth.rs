@@ -59,6 +59,8 @@ pub struct PasswordChange {
     /// Whoever knew the old one may have added a Google account of theirs.
     #[serde(default)]
     unlink_google: bool,
+    /// Of the second step, when that is on and Google is to go.
+    code: Option<String>,
 }
 
 /// What a browser gets after logging in.
@@ -241,7 +243,8 @@ impl Auth {
         })
     }
 
-    /// Changes the own password; other devices are logged out. Returns the
+    /// Changes the own password; other devices are logged out. Taking Google
+    /// away with it needs the same proof as doing only that. Returns the
     /// token by which this device stays known.
     pub async fn change_password(
         &self,
@@ -253,6 +256,7 @@ impl Auth {
             old,
             new,
             unlink_google,
+            code,
         } = change;
         self.check_passwords()?;
         password::check_new(new, &session.account.name)?;
@@ -268,10 +272,15 @@ impl Auth {
             self.refusals.note(now);
             return Err(AppError::invalid("Současné heslo nesouhlasí."));
         }
-        lock(&self.throttle)?.succeeded(&source);
         let hash = self.new_hash(new, &session.account.name).await?;
-        self.store.lock()?.atomically(|store| {
+        let mut is_proved = false;
+        let done = self.store.lock()?.atomically(|store| {
             check_session(store, session, now)?;
+            if *unlink_google {
+                second_step::pass(store, session.account.id, code.as_deref(), now)
+                    .inspect_err(|error| self.note_wrong_code(error, now))?;
+            }
+            is_proved = true;
             if *unlink_google && store.remove_google(session.account.id)? {
                 tracing::info!(
                     user = session.account.id,
@@ -280,7 +289,12 @@ impl Auth {
             }
             store.set_password(session.account.id, &hash, Some(&session.digest))?;
             know_again(store, session, now)
-        })
+        });
+        // Not for the password alone: that must not bring new guesses of codes.
+        if is_proved {
+            lock(&self.throttle)?.succeeded(&source);
+        }
+        done
     }
 
     // ── keys for shortcuts ─────────────────────────────────────────────────

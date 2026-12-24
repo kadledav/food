@@ -98,7 +98,8 @@ export const setUp = (code, name, password) => call('POST', '/setup', { code, na
 export const logIn = (name, password, code) => call('POST', '/login', { name, password, code }, { anybody: true });
 export const logOut = () => call('POST', '/logout');
 /** With `unlinkGoogle` the Google account no longer opens this one. */
-export const changePassword = (old, password, unlinkGoogle = false) => call('PUT', '/password', { old, new: password, unlink_google: unlinkGoogle });
+/** With `unlinkGoogle` Google goes too, `code` of the second step is only for that. */
+export const changePassword = (old, password, unlinkGoogle = false, { code } = {}) => call('PUT', '/password', { old, new: password, unlink_google: unlinkGoogle, code });
 /** With `keys` the keys for shortcuts end too. */
 export const logOutOthers = (keys) => call('POST', '/logout/others', { keys });
 
