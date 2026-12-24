@@ -272,3 +272,7 @@ Hodnoty výrobků nalezených podle čárového kódu jsou z databáze
 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Aplikace je drží odděleně
 od vlastních potravin a zdroj uvádí u jídla i v exportu. Součástí repozitáře ani image
 nejsou.
+
+Hodnoty základních potravin jsou z [USDA FoodData Central](https://fdc.nal.usda.gov/),
+volné dílo pod [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Podrobnosti: [docs/zakladni-potraviny.md](docs/zakladni-potraviny.md).
