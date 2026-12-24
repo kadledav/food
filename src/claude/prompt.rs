@@ -210,32 +210,15 @@ mod tests {
 
     #[test]
     fn every_task_speaks_as_the_app_does() {
-        let correction = Amendment {
-            sentence: "bez másla".to_owned(),
-            title: "Chléb".to_owned(),
-            items: Vec::new(),
-            flags: None,
-        };
-        for (task, amendment) in [
-            (Task::Meal, None),
-            (Task::Dishes, None),
-            (Task::Meal, Some(correction)),
-        ] {
-            let told = system(&Request {
-                task,
-                amendment,
-                ..request("polévka")
-            });
+        for task in [Task::Meal, Task::Dishes] {
+            let told = system(task, true);
             assert!(told.contains("informally, with \"ty\""), "{told}");
         }
     }
 
     #[test]
     fn a_tip_leaves_the_portion_and_the_verdict_to_the_app() {
-        let told = system(&Request {
-            task: Task::Dishes,
-            ..request("pizza")
-        });
+        let told = system(Task::Dishes, true);
         for rule in [
             "Never say how much of it to eat",
             "a lighter dish of the same kind",
