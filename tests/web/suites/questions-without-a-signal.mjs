@@ -15,7 +15,7 @@ const {
   entries,
   questions,
   addQuestion,
-  answered,
+  askedAbout,
   settled,
   button,
   link,
@@ -33,6 +33,7 @@ await test('question asked offline, reload, sent later with the time of asking',
   await takeQuestionPhoto();
   await page.getByLabel('Poznámka').fill('listek');
   await send();
+  await page.waitForURL(/dotaz\//);
   await page.getByText('Čeká na signál').waitFor();
   await page.reload();
   await page.getByText('Čeká na signál').waitFor();
@@ -101,18 +102,10 @@ await test('question deleted elsewhere while the dish waits: still written once'
   assert.equal((await entries()).length, 1);
 });
 
-/** An answer with one dish that is judged as too fat. */
-const badDish = async () => {
-  for (let length = 0; length < 14; length++) {
-    const question = await answered((await addQuestion(`jidlo${'x'.repeat(length)}`)).id);
-    if (question.dishes.length === 1 && question.dishes[0].verdict.level === 'avoid') return question;
-  }
-  throw new Error('no bad dish');
-};
 const addQuestionId = async (note) => (await addQuestion(note)).id;
 
 await test('a half of one dish: no verdict of the whole beside it', async () => {
-  const q = await badDish(Array.from({ length: 14 }, (_, i) => 'jidlo' + 'x'.repeat(i)));
+  const q = await askedAbout((dish) => dish.verdict.level === 'avoid');
   await page.evaluate((x) => {
     location.hash = x;
   }, '#/dotaz/' + q.id);
@@ -130,7 +123,7 @@ await test('a half of one dish: no verdict of the whole beside it', async () => 
 });
 
 await test('the whole of one dish keeps the verdict', async () => {
-  const q = await badDish(Array.from({ length: 14 }, (_, i) => 'jidlo' + 'x'.repeat(i)));
+  const q = await askedAbout((dish) => dish.verdict.level === 'avoid');
   await page.evaluate((x) => {
     location.hash = x;
   }, '#/dotaz/' + q.id);

@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - Cargo.lock
+      - tests/web/package-lock.json
       - rust-toolchain.toml
       - "**/Dockerfile*"
       - .github/workflows/**

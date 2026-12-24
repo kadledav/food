@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { day, sleep, until } from '../lib/time.mjs';
 import { item, start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, addEntry, addPhotoEntry, analysed, settled, go, button, text } = await start({
+const { page, network, test, end, api, addEntry, addPhotoEntry, analysed, settled, go, button, text, reads } = await start({
   analysisDelay: 0.6,
 });
 
@@ -38,7 +38,8 @@ await test('values change and one tap takes it back', async () => {
 
 await test('a failure keeps the values and offers the same sentence', async () => {
   await write('odmitni to');
-  await until(async () => assert.equal(await page.getByLabel('Napiš, co je jinak').inputValue(), 'odmitni to'));
+  await reads(/Podle téhle věty to opravit nešlo/);
+  assert.equal(await page.getByLabel('Napiš, co je jinak').inputValue(), 'odmitni to');
   assert.equal((await entry(one.id)).totals.kcal, 435);
   assert.equal(await button('Zkusit přesněji').count(), 0);
   await write('jen půl');

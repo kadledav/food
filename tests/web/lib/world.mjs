@@ -113,6 +113,14 @@ export async function start({
     if (['pending', 'running'].includes(question.analysis?.state)) throw new Error(`question ${id} is still being answered`);
     return question;
   });
+  /** Asks about different dishes until the answer has only one, and such as is wanted. */
+  const askedAbout = async (isWanted) => {
+    for (let length = 1; length <= 30; length++) {
+      const question = await answered((await addQuestion('x'.repeat(length))).id);
+      if (question.dishes.length === 1 && isWanted(question.dishes[0])) return question;
+    }
+    throw new Error(`no such dish: ${isWanted}`);
+  };
   /** Deletes the meals of the last days, all questions, own foods and own meals. */
   const wipe = async () => {
     for (let offset = -9; offset <= 1; offset++) {
@@ -186,7 +194,8 @@ export async function start({
   const isGone = (locator) => locator.waitFor({ state: 'detached' });
   const dialogButton = (name, where = page) => where.locator('dialog').last().getByRole('button', { name, exact: true });
   const noDialog = (where = page) => until(async () => {
-    if (await where.locator('dialog').count()) throw new Error(`there is a dialog: ${await text('dialog', where)}`);
+    const [found] = await where.locator('dialog').allInnerTexts();
+    if (found !== undefined) throw new Error(`there is a dialog: ${found}`);
   });
   /** The browser says that the signal is back. */
   const online = (where = page) => where.evaluate(() => dispatchEvent(new Event('online')));
@@ -286,6 +295,9 @@ export async function start({
     }
   };
   const logIn = async (name = NAME, where = page) => {
+    await where.getByLabel('Jméno').waitFor();
+    // The page may still be asking who is logged in, and draws the form anew then.
+    await settled(where);
     await where.getByLabel('Jméno').fill(name);
     await where.getByLabel('Heslo').fill(PASSWORD);
     await button('Přihlásit', {}, where).click();
@@ -347,7 +359,7 @@ export async function start({
 
   return {
     browser, context, page, network, newPhone, test, end,
-    api, entries, troubles, questions, addEntry, addMeal, addPhotoEntry, analysed, addQuestion, answered, changeProfile, wipe, photo, asJpeg,
+    api, entries, troubles, questions, addEntry, addMeal, addPhotoEntry, analysed, addQuestion, answered, askedAbout, changeProfile, wipe, photo, asJpeg,
     settled, go, fresh, startOver, button, link, dialogButton, text, reads, isGone, noDialog, online, setHidden,
     choosePhoto, takePhoto, pickPhoto, typeCode, openProduct, openWords, ask, eat,
     formButton, throwAway, openEntry, backToDay, onAnotherPhone, logIn, logInFirstTime, logOut,

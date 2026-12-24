@@ -17,7 +17,9 @@ const {
   addMeal,
   addPhotoEntry,
   addQuestion,
+  askedAbout,
   settled,
+  go,
   fresh,
   button,
   link,
@@ -128,20 +130,12 @@ await test('what the same meal already has', async () => {
 });
 
 await test('a dish without fat after a full meal: the sum is only said', async () => {
-  await ask('abc');
-  const meal = (await questions())[0].diet.meal_so_far.meal;
-  await addMeal('Dřív', 22, meal, { time: now() });
-  let n = 'abc';
-  for (let i = 0; i < 28; i++) {
-    n = 'x'.repeat(i);
-    await fresh();
-    if (n) await ask(n);
-    else continue;
-    const d = (await questions())[0].dishes[0];
-    if (d.totals.fat_high <= 1) break;
-  }
-  const d = (await questions())[0].dishes[0];
-  if (d.verdict.level === 'ok') assert.match(await text(), /už máš 22 g tuku/);
+  const { id, diet } = await askedAbout((dish) => dish.totals.fat_high <= 1);
+  await addMeal('Dřív', 22, diet.meal_so_far.meal, { time: now() });
+  const [dish] = (await api('GET', `/queries/${id}`)).dishes;
+  assert.equal(dish.verdict.level, 'ok');
+  await go(`/dotaz/${id}`);
+  await reads(/už máš 22 g tuku/);
 });
 
 await test('a part shows what was written; the advised part is offered', async () => {

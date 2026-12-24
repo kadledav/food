@@ -224,7 +224,6 @@ await test('one refused for another reason keeps Upravit', async () => {
   await go('/');
   await page.evaluate(async () => {
     const q = await import('/js/queue.js');
-    const { newKey } = await import('/js/key.js');
     await q.send({
       kind: 'again',
       source: { entry: 1 },
