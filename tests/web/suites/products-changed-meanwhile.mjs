@@ -59,7 +59,8 @@ await test('another product meanwhile: nothing is written until the person says 
   assert.equal(bodies.length, 2);
   assert.equal(bodies[1].key, bodies[0].key);
   assert.equal(bodies[1].items[0].source, 'own_food');
-  assert.ok(!/Čeká na odeslání/.test(await text('.meals')));
+  // The server has it before the day is drawn again.
+  await until(async () => assert.doesNotMatch(await text('.meals'), /Čeká na odeslání/));
 });
 
 await startOver();

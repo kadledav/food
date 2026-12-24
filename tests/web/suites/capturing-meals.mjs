@@ -94,7 +94,8 @@ await test('draft keeps the note and a text; removed after saving, discarding, l
   await settled();
   assert.deepEqual(await drafts(), []);
   await openWords('Nové jídlo', 'tajný text');
-  await settled();
+  // A text is kept only after a pause in the writing.
+  await sleep(700);
   await page.goto(network.url + '/#/nastaveni');
   await page.reload();
   await button('Odhlásit').click();

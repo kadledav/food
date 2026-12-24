@@ -66,13 +66,56 @@ await test('a small code: only a line, and nothing moves under the finger', asyn
   await throwAway();
 });
 
+await test('Zapsat of the form writes at every step of the way to the product', async () => {
+  /** The steps are what a slow phone makes long: each time something is stored, and the change of the address. */
+  const tapAt = (step) => page.evaluate((wanted) => {
+    window.steps = 0;
+    window.tapped = false;
+    const reached = () => {
+      if (++window.steps !== wanted) return;
+      const submit = document.querySelector('.capture .primary');
+      if (!submit) return;
+      window.tapped = true;
+      submit.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      submit.click();
+    };
+    const { put } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.put = function (...values) {
+      const request = put.apply(this, values);
+      reached();
+      request.addEventListener('success', () => setTimeout(reached));
+      return request;
+    };
+    addEventListener('hashchange', reached);
+  }, step);
+  let tapped = 0;
+  for (let step = 1; ; step++) {
+    await startOver();
+    await tapAt(step);
+    await pickPhoto(slantedPhoto(BISCUITS, 0.45));
+    await until(async () => assert.ok(await page.evaluate(() => window.tapped) || (await page.locator('.advice').count()) > 0));
+    if (!await page.evaluate(() => window.tapped)) break;
+    tapped++;
+    const [entry] = await until(async () => {
+      const all = await entries();
+      assert.equal(all.length, 1, `step ${step}`);
+      return all;
+    });
+    assert.ok(entry.analysis?.photo, `step ${step}`);
+    await until(async () => assert.equal(await page.locator('.product, .capture').count(), 0, `step ${step}`));
+    // The day where it stands, with the offer of the product.
+    await button('Ukázat výrobek').waitFor();
+    assert.equal((await entries()).length, 1);
+  }
+  assert.ok(tapped >= 4, `${tapped} steps`);
+});
+
 for (const [name, s] of [
   ['small', 0.2],
   ['small and slanted', 0.27],
   ['large', 0.45],
 ])
   await test(`reflex taps, ${name}`, async () => {
-    const said = [];
     for (const [turn, at] of [100, 200, 300, 450, 600, 800, 1100, 1600, 2000].entries()) {
       // Of three places in the button always other two.
       const places = [
@@ -84,36 +127,40 @@ for (const [name, s] of [
         await wipe();
         await photograph(slantedPhoto(BISCUITS, s, name.includes('sl') ? { angle: 18 } : {}));
         await sleep(at);
-        const before = await page.evaluate(() =>
-          document.querySelector('.capture') ? 'form' : document.querySelector('.product') ? 'product' : 'day',
-        );
         const [x, y] = [place.x + place.width * dx, place.y + place.height * dy];
+        await page.evaluate(() => {
+          window.hit = null;
+          addEventListener('pointerdown', ({ target }) => {
+            window.hit = target.closest('.capture') ? 'form' : target.closest('.product') ? 'product' : 'day';
+          }, { capture: true, once: true });
+        });
         await page.touchscreen.tap(x, y);
-        // A person sees what has happened and only then taps again.
-        await sleep(700);
-        let written = await entries();
-        const after = written.length
-          ? 'written'
-          : await page.evaluate(() =>
-              document.querySelector('.capture') ? 'form' : document.querySelector('.product') ? 'product' : 'day',
-            );
-        if (!written.length) {
-          assert.equal(after, 'form', `at ${at}: ${before} -> ${after}`);
+        const hit = await until(async () => {
+          const what = await page.evaluate(() => window.hit);
+          assert.ok(what);
+          return what;
+        });
+        const about = `at ${at} ${dx}:${dy}, ${hit}`;
+        // What the finger met holds: Zapsat of the form writes, however far the product was on its way.
+        // Rozebrat fotku of the product only leads back to the form, which waits for its own tap.
+        if (hit === 'product') {
+          await page.locator('.capture img').waitFor();
+          await settled();
+          assert.equal((await entries()).length, 0, about);
           await page.touchscreen.tap(x, y);
-          written = await until(async () => {
-            const l = await entries();
-            assert.equal(l.length, 1, `at ${at} ${dx}:${dy} ${before}>${after}`);
-            return l;
-          });
-        }
+        } else assert.equal(hit, 'form', about);
+        const written = await until(async () => {
+          const all = await entries();
+          assert.equal(all.length, 1, about);
+          return all;
+        });
         assert.equal(written.length, 1);
         assert.ok(
           written[0].analysis?.photo,
-          `the photo went with it, at ${at} ${dy} ${before}>${after} ${said.length} ${JSON.stringify(written[0]).slice(0, 600)}`,
+          `the photo went with it, ${about} ${JSON.stringify(written[0]).slice(0, 600)}`,
         );
         assert.ok(!written[0].items.some((i) => i.code));
-        said.push(`${at}:${before}>${after}`);
-        assert.equal(await page.locator('.product').count(), 0);
+        await until(async () => assert.equal(await page.locator('.product, .capture').count(), 0, about));
       }
     }
   });

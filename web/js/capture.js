@@ -9,7 +9,7 @@ import { cancel, confirmed, fill, h, notice, onLeaving, sheet } from './dom.js';
 import { momentOf, now, onDay } from './format.js';
 import { reduced } from './picture.js';
 import { dropDraft, keepDraft, leftDraft, send } from './queue.js';
-import { startScan } from './scans.js';
+import { scanOf, startScan, toCapture } from './scans.js';
 import { codesInImage } from './scanning.js';
 import { takenAt } from './taken.js';
 import { takenOffer, whenChoice } from './when.js';
@@ -71,6 +71,10 @@ export function pickPhoto({ camera }) {
  * is `scan` when the photo was of a barcode: the product comes first then, unless
  * the person has begun to fill in the form. A small code is only mentioned there.
  * What was just photographed for a meal of today needs no form.
+ *
+ * The form stays until the screen of the product covers it, and its button means
+ * all that time what it says: then `instead` of the scan resolves to what was
+ * handed over after all.
  */
 export const capturePhoto = (file, { kind, date, camera }) => (kind === 'meal' && camera && date === now().date
   ? inTurn(writePhoto(file)) : capture({ kind, way: 'photo', moment: startOf(date), file, camera }));
@@ -163,6 +167,8 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
   /** When the photo from the gallery was taken, if it was some time ago. */
   let at = draft?.taken ?? null;
   let taken = null;
+  /** The codes of products in the photo, once it was looked through. */
+  let found = Promise.resolve([]);
   /** Is it just being handed over? One draft goes one way only. */
   let leaves = false;
   /** From then on the draft belongs to what it was handed over to. */
@@ -215,6 +221,7 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
     fill(offer);
     error.textContent = '';
     fill(product);
+    found = Promise.resolve([]);
     try {
       let looking = null;
       pictures = await stored(await reduced(chosen, (image) => { looking = codesInImage(image, CODE_MS); }));
@@ -223,10 +230,9 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
       at = known && Date.now() - new Date(`${known.date}T${known.time}`) > FRESH_MS ? known : null;
       offerTime();
       keepNow();
-      looking.then((found) => {
-        const { codes, subject } = productsOf(found);
-        if (codes.length > 0) offerProduct(codes, chosen, subject !== null);
-      });
+      const products = looking.then(productsOf);
+      found = products.then(({ codes }) => codes);
+      products.then(({ codes, subject }) => { if (codes.length > 0) offerProduct(codes, chosen, subject !== null); });
     } catch (problem) {
       if (!(problem instanceof ApiError)) console.error(problem);
       pictures = null;
@@ -241,16 +247,15 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
     fill(offer, when && takenOffer(at, when.state(), (time) => { when.use(time); fill(offer); keepSoon(); }));
   };
   let latest = file;
-  /** The product instead of the form: the photo goes along, for the way back. */
+  /**
+   * The product instead of the form: the photo goes along, for the way back.
+   * With `isOwnIdea` nobody asked for it, so it does not come once the person
+   * has touched the form. Resolves to whether it comes.
+   */
   let turnInto = () => {};
   const offerProduct = async (codes, from, isSubject = false) => {
-    // The last moment to touch the form is when all of it is kept.
-    if (isSubject && !touched) await keepNow();
     if (taken || from !== latest) return;
-    if (isSubject && !touched) {
-      turnInto(codes[0]);
-      return;
-    }
+    if (isSubject && !touched && await turnInto(codes[0], { isOwnIdea: true })) return;
     const show = async () => {
       const barcode = codes.length === 1 ? codes[0] : await chooseCode(codes);
       if (barcode) turnInto(barcode);
@@ -275,8 +280,13 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
   let replace;
   const replaced = new Promise((resolve) => { replace = resolve; });
   const closed = sheet(words.title[way], (close, leave) => {
-    const submit = h('button', { type: 'submit', class: 'primary' }, words.button);
+    /** The person wants what the button says while the product is on its way. */
+    let insist = () => {};
+    // By the time the finger is up the button may be gone.
+    const submit = h('button', { type: 'submit', class: 'primary', onpointerdown: () => insist() }, words.button);
+    const leaving = cancel(leave);
     const save = async () => {
+      insist();
       if (leaves) return;
       leaves = true;
       error.textContent = '';
@@ -286,8 +296,10 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
         await preparing;
         if (!pictures && !written()) throw new ApiError(way === 'photo' ? words.noPhoto : 'Nejdřív něco napiš.', 422);
         const eaten = when?.read();
+        // Nobody has seen what is on it yet, so the day offers the product.
+        const codes = kind === 'meal' ? await found : [];
         await seal();
-        const { key, safe } = await send({ kind, note: note.value.trim(), moment: eaten }, draft);
+        const { key, safe } = await send({ kind, note: note.value.trim(), moment: eaten, ...(kind === 'meal' && { codes }) }, draft);
         draft = null;
         taken = { kind, key, date: eaten?.date };
         close();
@@ -304,21 +316,55 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
         submit.removeAttribute('aria-busy');
       }
     };
-    turnInto = async (barcode) => {
-      if (leaves) return;
+    const canRead = () => {
+      try {
+        when?.read();
+        return true;
+      } catch (problem) {
+        if (!(problem instanceof ApiError)) throw problem;
+        return false;
+      }
+    };
+    turnInto = async (barcode, { isOwnIdea = false } = {}) => {
+      if (leaves) return false;
       leaves = true;
-      await seal();
-      if (!draft) {
+      let isInsisted = false;
+      insist = () => { isInsisted = true; };
+      /** It is the form again. */
+      const stay = () => {
+        insist = () => {};
         leaves = false;
         sealed = false;
-        return;
+        if (isInsisted) return save();
+      };
+      await seal();
+      if (!draft || isInsisted || (isOwnIdea && touched)) {
+        stay();
+        return false;
       }
       const { key } = await startScan({ barcode, moment: when?.state() ?? moment, from: kind, note: note.value }, draft);
+      if (isInsisted) {
+        draft = await toCapture(scanOf(key));
+        stay();
+        return false;
+      }
       draft = null;
-      taken = { kind: 'scan', key };
+      const instead = new Promise((resolve) => {
+        insist = async () => {
+          // The product asks when it was too.
+          if (isInsisted || !canRead()) return;
+          isInsisted = true;
+          draft = await toCapture(scanOf(key));
+          await stay();
+          resolve(taken);
+        };
+      });
+      taken = { kind: 'scan', key, instead };
       // From now on it is no unfinished photo, so the next screen closes it.
-      element.inert = true;
+      element.classList.add('replaced');
+      for (const part of [note, when?.element, offer, product, leaving]) if (part) part.inert = true;
       replace();
+      return true;
     };
     const touch = () => { touched = true; };
     const element = h('form', { class: 'capture', onsubmit: save, oninput: keepSoon, onchange: keepSoon, onpointerdown: touch, onkeydown: touch },
@@ -330,7 +376,7 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
       product,
       error,
       // Next to it, not under it: the button must not move away from the place that the product leaves for it.
-      h('div', { class: 'actions' }, cancel(leave), submit));
+      h('div', { class: 'actions' }, leaving, submit));
     return element;
   }, {
     mayLeave: async () => {

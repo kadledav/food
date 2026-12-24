@@ -96,6 +96,8 @@ await testTable('who asks whether it is all right gets the judgement first', asy
   await page.locator('.advice').waitFor();
   await button(/^Zapsat/).waitFor();
   assert.equal((await entries()).length, 0);
+  // Its photo is given back before the next test counts its own ones.
+  await until(() => assert.equal(forgotten(), 1));
 });
 
 await testTable('no table on the photo: another photo, a value corrected in the form', async () => {
