@@ -84,7 +84,7 @@ Kozí sýr tvrdý | zrající kozí sýr | 172197 | 30 | c |
 Gruyère | gruyere, švýcarský sýr | 171242 | 30 | c |
 
 ## Vejce
-Vejce vařené | vejce, vajíčko, vajíčka, vejce natvrdo, vařené vejce, vejce naměkko | 173424 | 50 | |
+Vejce vařené | vejce, vajec, vejce slepičí, vajíčko, vajíčka, vejce natvrdo, vařené vejce, vejce naměkko | 173424 | 50 | |
 Vejce syrové | syrové vejce, vajíčko syrové | 171287 | 50 | |
 Vejce sázené | volské oko, smažené vejce, sázená vejce | 173423 | 50 | |
 Míchaná vejce | míchaná vajíčka, smaženice z vajec, vaječina | 172187 | 120 | |
@@ -513,7 +513,7 @@ Srnčí maso syrové | jelení maso syrové, zvěřina syrová | 173855 | 150 | 
 Divočák pečený | kančí maso, divočák, kanec, divoké prase | 175298 | 120 | |
 
 ## Uzeniny
-Šunka vepřová (97 % masa) | šunka | 332397 | 50 | |
+Šunka vepřová | šunka | 332397 | 50 | |
 Šunka výběrová libová | šunka od kosti plátky, dušená šunka, vepřová šunka plátky | 746952 | 50 | |
 Šunka kuřecí | kuřecí šunka, kuřecí prsní šunka | 2759004 | 50 | |
 Šunka krůtí | krůtí šunka, krůtí prsní šunka | 2759001 | 50 | |
@@ -543,7 +543,7 @@ Kapr pečený | kapr, pečený kapr, kapr na másle bez másla | 174185 | 150 | 
 Kapr syrový | syrový kapr | 171952 | 180 | |
 Treska pečená | treska, pečená treska, rybí filé pečené | 171956 | 150 | |
 Treska syrová | syrová treska, treska obecná | 171955 | 150 | |
-Aljašská treska pečená | rybí filé, filé, aljašská treska | 173726 | 150 | |
+Aljašská treska pečená | rybí filé, ryba, pečená ryba, filé, aljašská treska | 173726 | 150 | |
 Aljašská treska syrová | rybí filé syrové, filé syrové, mražené rybí filé | 173725 | 150 | |
 Tuňák ve vlastní šťávě | tuňák, tuňák z konzervy, tuňák ve vodě | 173709 | 80 | |
 Tuňák v oleji okapaný | tuňák v oleji, tuňák v rostlinném oleji | 173708 | 80 | |
@@ -661,7 +661,7 @@ Rajčatový džus | rajčatová šťáva | 170545 | 250 | |
 Mrkvová šťáva | mrkvový džus, mrkvový fresh | 170491 | 200 | |
 Citronová šťáva | šťáva z citronu | 167747 | 15 | | kyselina
 Zeleninový džus | zeleninová šťáva | 170063 | 200 | |
-Kola | cola, coca cola, pepsi, kofola, kolový nápoj | 174852 | 250 | |
+Kola | cola, coca cola, pepsi, kolový nápoj | 174852 | 250 | |
 Limonáda citronová | limonáda, sprite, citronáda, malinovka | 173205 | 250 | |
 Limonáda pomerančová | fanta, pomerančová limonáda | 174854 | 250 | |
 Tonik | tonic | 171869 | 250 | |
@@ -671,8 +671,8 @@ Kokosová voda | voda z kokosu | 174831 | 250 | |
 Sójový nápoj neslazený | sójové mléko, sójový nápoj | 175215 | 250 | |
 Mandlový nápoj neslazený | mandlové mléko, mandlový nápoj | 174832 | 250 | |
 Rýžový nápoj | rýžové mléko | 171942 | 250 | |
-Pivo světlé | pivo, ležák, desítka, výčepní pivo | 168746 | 500 | a | alkohol
-Pivo silnější | pivo silné, speciál, dvanáctka | 171906 | 500 | a | alkohol
+Pivo světlé | pivo, ležák, dvanáctka | 168746 | 500 | a | alkohol
+Pivo silnější | pivo silné, speciál | 171906 | 500 | a | alkohol
 Víno červené | víno, červené víno | 173190 | 150 | a | alkohol
 Víno bílé | bílé víno, prosecco suché, sekt suchý | 174837 | 150 | a | alkohol
 Víno růžové | růžové víno | 171908 | 150 | a | alkohol
@@ -702,8 +702,7 @@ Hladká mouka | mouka, pšeničná mouka, polohrubá mouka, hrubá mouka, mouka 
 Celozrnná pšeničná mouka | celozrnná mouka, grahamová mouka | 168944 | 30 | |
 Žitná mouka | žitná mouka chlebová | 168886 | 30 | |
 Rýžová mouka | mouka rýžová | 169714 | 30 | |
-Bramborový škrob a mouka | bramborová mouka | 168446 | 15 | |
-Kukuřičný škrob | škrob, maizena, solamyl, škrobová moučka | 169698 | 10 | |
+Kukuřičný škrob | škrob, maizena, škrobová moučka | 169698 | 10 | |
 Droždí čerstvé | droždí, kvasnice | 175042 | 20 | |
 Droždí sušené | sušené droždí, instantní droždí | 175043 | 7 | |
 Želatina | želatina prášek, plátková želatina | 169599 | 10 | |
@@ -722,7 +721,7 @@ Zeleninový vývar | vývar zeleninový | 171583 | 300 | |
 Bujón z kostky | bujón v kostce, polévka z kostky | 172923 | 300 | | málo energie
 Kuřecí polévka s nudlemi | nudlová polévka, slepičí polévka, polévka s nudlemi, polévka | 172909 | 300 | |
 Minestrone | italská zeleninová polévka | 172913 | 300 | |
-Rajská polévka | rajčatová polévka, polévka rajská | 171176 | 300 | |
+Rajská polévka z konzervy | rajská polévka ze sáčku | 171176 | 300 | |
 Pizza se sýrem | pizza, pizza margherita, margarita | 173292 | 300 | |
 Pizza salámová | pizza se salámem, pizza pepperoni | 173295 | 300 | m |
 Hamburger s houskou | hamburger, burger | 170694 | 110 | |

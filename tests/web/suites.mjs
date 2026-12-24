@@ -8,6 +8,7 @@
 export const SUITES = {
   'above-the-keyboard': { subjects: ['layout', 'meals'], seconds: 16 },
   'added-fat': { subjects: ['added-fat', 'meals', 'corrections'], seconds: 30 },
+  'basic-foods': { subjects: ['meals', 'repeating', 'recipes'], seconds: 20 },
   'capturing-meals': { subjects: ['meals'], seconds: 64 },
   'change-of-person': { subjects: ['people', 'questions'], seconds: 41 },
   'copies-to-other-days': { subjects: ['repeating'], seconds: 50 },
@@ -100,6 +101,7 @@ const CHANGES = [
   [/\.md$|^LICENSE$|^THIRD-PARTY-NOTICES\.txt$|^\.gitignore$|\.DS_Store$/, []],
   [/^(deploy|docs|tests\/api)\/|^tests\/server\.rs$|^src\/(.*\/)?tests\.rs$/, []],
   [/^tools\/(allowed-images\.txt|release\.py|dep-age\.py|licenses\.py|image-smoke\.py|try-shortcut\.py)$/, []],
+  [/^tools\/basic-foods\/|^tests\/basic_foods\.rs$/, []],
   // The pages.
   [/^web\/js\/(barcode|barcode-worker|scanning|scans|looking|packages|tables|keeping)\.js$|^web\/js\/views\/(scanner|product|package|checking)\.js$/, ['barcodes']],
   [/^web\/js\/fitting\.js$/, ['barcodes', 'recipes', 'repeating']],
@@ -114,6 +116,7 @@ const CHANGES = [
   [/^web\/js\/views\/calling\.js$/, ['troubles', 'days']],
   [/^web\/js\/views\/nourishment\.js$|^src\/(nourishment|store\/fiber)\.rs$/, ['overview', 'suggestions']],
   [/^web\/js\/amending\.js$|^web\/js\/views\/(correcting|remembered)\.js$/, ['corrections', 'people']],
+  [/^web\/js\/(basic-foods|basic-foods-list|words)\.js$/, ['meals', 'repeating', 'recipes']],
   [/^web\/js\/(copies|repeating|repertoire)\.js$|^web\/js\/views\/(again|reusing)\.js$/, ['repeating', 'meals', 'questions', 'suggestions']],
   [/^web\/js\/(batch|capture|choosing|picture|taken)\.js$|^web\/js\/views\/(capturing|photos)\.js$/, ['meals', 'barcodes', 'questions', 'layout']],
   [/^web\/js\/(recipes|pot|unknowns)\.js$|^web\/js\/views\/(recipe|helping)\.js$/, ['recipes', 'meals', 'repeating']],

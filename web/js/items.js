@@ -6,7 +6,6 @@ import { cancel, fill, h, icon, sheet } from './dom.js';
 import { amount, field, numberOf } from './form.js';
 import { kcal, measure, typed } from './format.js';
 import { eatenFat, mostFat } from './parts.js';
-import { matches } from './repertoire.js';
 
 const VALUES = [
   ['kcal', 'Energie (kcal)', 'energii'],
@@ -156,12 +155,12 @@ function itemRow(item, { changed, remove, open }) {
 }
 
 /**
- * The list of foods with a sum. `offers` are what can be added: [{name, grams,
+ * The list of foods with a sum. `offers(text)` are what can be added: [{name, grams,
  * …values, flags, food_id?, about}]. `added` gets the one that was, `redrawn`
  * is called after each change, `isPartly` says whether there is food that is not in the sum.
  * One with `better` has better values than its own to be offered: `offer(item,
  * settle)` draws that. Returns {element, read, state, names, changed, isAnother,
- * choose, complete, redraw, parts}, `state` gives `items` for later.
+ * choose, complete, put, redraw, parts}, `state` gives `items` for later.
  */
 export function itemsField(items, { offers, added, redrawn = () => {}, isPartly = () => false, offer = null }) {
   const list = h('ul', { class: 'items-edit' });
@@ -238,7 +237,7 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
       const show = () => {
         const text = search.value.trim();
         fill(found,
-          offers().filter(({ name }) => matches(name, text)).slice(0, 30).map((item) => h('li', {}, h('button', { type: 'button', class: 'offer', onclick: () => pick(item) },
+          offers(text).map((item) => h('li', {}, h('button', { type: 'button', class: 'offer', onclick: () => pick(item) },
             h('strong', {}, item.name), h('small', {}, item.about ?? `${measure(item)}, ${kcal(item.kcal)}, ${mostFat(item)} tuku`)))));
       };
       search.addEventListener('input', show);
@@ -256,7 +255,7 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
   };
   /** For one of which only the name is known: from the foods if there is such, else by hand. Resolves as `choose`. */
   const complete = async (name) => {
-    if (offers().some((food) => matches(food.name, name))) return choose(name, true);
+    if (offers(name).length > 0) return choose(name, true);
     put({ name, grams: 100, blank: true }, true);
     return true;
   };
@@ -273,6 +272,7 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
     isAnother: () => isAnother,
     choose,
     complete,
+    put,
     redraw: draw,
     /** What each one has: [{name, …values}], NaN for what is not filled in. */
     parts: () => rows.map((row) => ({ name: row.name(), ...row.totals() })),

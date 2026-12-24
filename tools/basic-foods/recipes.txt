@@ -8,7 +8,7 @@
 # away or soaks in changes it, never the sum of the values
 
 ## Mléčné
-Mléko polotučné (1,5 %) | mléko, polotučné mléko, kravské mléko, trvanlivé mléko | 250 | | 0 | 100 | 170872:50 171267:50
+Mléko polotučné (1,5 %) | mléko, mlíko, polotučné mléko, kravské mléko, trvanlivé mléko | 250 | | 0 | 100 | 170872:50 171267:50
 Tvaroh polotučný | polotučný tvaroh, tvaroh v kostce | 125 | | 0 | 100 | 172181:88 170859:12
 Tvaroh tučný | tučný tvaroh, plnotučný tvaroh | 125 | c | 0 | 100 | 172181:76 170859:24
 Zakysaná smetana 15 % | zakysaná smetana, zakysaná smetana klasik | 50 | c | 0 | 100 | 171256:55 171257:45
@@ -76,7 +76,7 @@ Kulajda | koprová polévka s houbami | 300 | c | 25 | 1500 | 170026:350 169251:
 Hovězí polévka s nudlemi a zeleninou | hovězí polévka, vývar s nudlemi | 300 | | 25 | 1500 | 172883:1100 169755:60 170393:120 170400:60 170633:100
 Krém z brokolice se smetanou | brokolicový krém, brokolicová polévka, květákový krém, květáková polévka | 300 | b | 25 | 1300 | 170379:500 170026:150 170000:60 173430:20 171255:150
 Dýňový krém | dýňová polévka, polévka z dýně | 300 | | 25 | 1300 | 168448:800 170000:80 171025:20 170026:150 171255:100
-Rajská polévka domácí s nudlemi | rajská s těstovinami | 300 | | 25 | 1300 | 170460:450 170000:80 171025:25 169761:25 169655:20 168927:50
+Rajská polévka domácí s nudlemi | rajská polévka, rajčatová polévka, polévka rajská, rajská s těstovinami | 300 | | 25 | 1300 | 170460:450 170000:80 171025:25 169761:25 169655:20 168927:50
 Dršťková polévka | dršťkovka, dršťková | 300 | s | 25 | 1500 | 174769:500 170000:150 171401:50 169761:50
 
 ## Hlavní jídla

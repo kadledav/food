@@ -4,7 +4,7 @@
     python3 -I tools/basic-foods/build.py SR_LEGACY.zip FOUNDATION.zip
 
 `foods.txt` says which row a food is, `recipes.txt` what is counted from more
-rows. No value is written by hand. The result are `list.csv` with everything
+rows. No value is written by hand. The result are `list.tsv` with everything
 about each food, for people and tests, and the short list of the pages. Which
 files to download and from where: docs/zakladni-potraviny.md.
 """
@@ -18,13 +18,13 @@ import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-LIST = HERE / "list.csv"
+LIST = HERE / "list.tsv"
 PAGES = HERE.parents[1] / "web" / "js" / "basic-foods-list.js"
 
 # Exactly these releases, so that the same list comes out every time.
 SOURCES = [
-    ("sr_legacy_food", "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0"),
-    ("foundation_food", "c3158a5d1b758f56ef20ec76d93603d2bf872e739d51f5f3079e3ef46181351a"),
+    ("sr_legacy_food", "SR Legacy 2018-04", "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0"),
+    ("foundation_food", "Foundation Foods 2026-10", "c3158a5d1b758f56ef20ec76d93603d2bf872e739d51f5f3079e3ef46181351a"),
 ]
 
 # Numbers of nutrients at USDA; where there are more, the first one that a row has.
@@ -37,7 +37,7 @@ WITHOUT_FIBER = {"1", "4", "5", "7", "10", "13", "15", "17"}
 
 FLAGS = {"f": "fried", "m": "fatty_meat", "c": "cream", "a": "alcohol", "s": "spicy", "b": "bloating"}
 NUMBERS = ("kcal", "protein", "carbs", "fat", "fat_high", "saturated", "fiber")
-COLUMNS = ("name", "others", "grams", *NUMBERS, "flags", "kind", "rows", "weight", "usda", "reason")
+COLUMNS = ("name", "others", "grams", *NUMBERS, "flags", "kind", "rows", "weight", "usda", "source", "reason")
 
 ROUNDING = 1.0
 ENERGY_SHARE, ENERGY_LEAST = 0.15, 5.0
@@ -50,7 +50,7 @@ class Wrong(Exception):
 def usda(paths):
     """{id: {description, category, nutrients}} of both files."""
     rows = {}
-    for path, (kind, wanted) in zip(paths, SOURCES, strict=True):
+    for path, (kind, release, wanted) in zip(paths, SOURCES, strict=True):
         content = Path(path).read_bytes()
         if hashlib.sha256(content).hexdigest() != wanted:
             raise Wrong(f"{path} is not the release that the list is made from")
@@ -61,7 +61,7 @@ def usda(paths):
                 return csv.DictReader(io.TextIOWrapper(archive.open(names[name]), "utf-8-sig"))
 
             found = {
-                row["fdc_id"]: {"description": row["description"], "category": row["food_category_id"], "nutrients": {}}
+                row["fdc_id"]: {"description": row["description"], "category": row["food_category_id"], "release": release, "nutrients": {}}
                 for row in table("food.csv")
                 if row["data_type"] == kind
             }
@@ -118,6 +118,11 @@ def counted(rows, parts, weight):
     return {name: value and value * 100 / weight for name, value in total.items()}
 
 
+def source(rows, numbers):
+    """Where it is from and that anybody may use it."""
+    return f"USDA FoodData Central, {' and '.join(sorted({rows[number]['release'] for number in numbers}))}, CC0 1.0"
+
+
 def checked(name, values, reason):
     """Can food have these values? The reason why the energy is not what one would count, mostly none."""
     eaten = values["protein"] + values["carbs"] + values["fat"]
@@ -163,7 +168,7 @@ def basic_foods(rows):
         values = values_of(rows, number, reason)
         reason = checked(name, values, reason)
         return food(name, others, grams, flags, {**values, "fat_high": values["fat"]}, kind="usda", rows=number, weight="",
-                    usda=rows[number]["description"], reason=reason)
+                    usda=rows[number]["description"], source=source(rows, [number]), reason=reason)
 
     def of_recipe(name, others, grams, flags, upper, weight, parts):
         listed = [(number, float(amount)) for number, amount in (part.split(":") for part in parts.split())]
@@ -171,7 +176,8 @@ def basic_foods(rows):
         reason = checked(name, values, "alkohol" if values["alcohol"] > 0.5 else "")
         high = values["fat"] * (1 + float(upper) / 100)
         return food(name, others, grams, flags, {**values, "fat_high": high}, kind="odhad", rows=parts, weight=weight,
-                    usda="; ".join(f"{amount:g} g {rows[number]['description']}" for number, amount in listed), reason=reason)
+                    usda="; ".join(f"{amount:g} g {rows[number]['description']}" for number, amount in listed),
+                    source=source(rows, [number for number, _ in listed]), reason=reason)
 
     for parts in lines("foods.txt", 6):
         add(parts[0], lambda parts=parts: of_row(*parts))
@@ -219,7 +225,7 @@ def main():
     except Wrong as wrong:
         sys.exit(f"Nothing was written:\n{wrong}")
     with LIST.open("w", encoding="utf-8", newline="") as file:
-        writer = csv.DictWriter(file, COLUMNS, extrasaction="ignore", lineterminator="\n")
+        writer = csv.DictWriter(file, COLUMNS, extrasaction="ignore", lineterminator="\n", delimiter="\t", quoting=csv.QUOTE_NONE, quotechar=None)
         writer.writeheader()
         writer.writerows(foods)
     PAGES.write_text(pages, "utf-8")

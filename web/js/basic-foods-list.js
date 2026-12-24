@@ -72,7 +72,7 @@ Ricotta light|ricotta částečně odtučněná|60|138|11.4|5.1|7.9||0||
 Kozí sýr čerstvý|kozí sýr, měkký kozí sýr|40|264|18.5|0|21.1||0|c|
 Kozí sýr tvrdý|zrající kozí sýr|30|452|30.5|2.2|35.6||0|c|
 Gruyère|gruyere, švýcarský sýr|30|413|29.8|0.4|32.3||0|c|
-Vejce vařené|vejce, vajíčko, vajíčka, vejce natvrdo, vařené vejce, vejce naměkko|50|155|12.6|1.1|10.6||0||
+Vejce vařené|vejce, vajec, vejce slepičí, vajíčko, vajíčka, vejce natvrdo, vařené vejce, vejce naměkko|50|155|12.6|1.1|10.6||0||
 Vejce syrové|syrové vejce, vajíčko syrové|50|143|12.6|0.7|9.5||0||
 Vejce sázené|volské oko, smažené vejce, sázená vejce|50|196|13.6|0.8|14.8||0||
 Míchaná vejce|míchaná vajíčka, smaženice z vajec, vaječina|120|149|10|1.6|11||0||
@@ -475,7 +475,7 @@ Zajíc dušený|zajíc, divoký králík|120|173|33|0|3.5||0||
 Srnčí maso pečené|srnčí, jelení maso, zvěřina, daňčí maso, jelen|120|158|30.2|0|3.2||0||
 Srnčí maso syrové|jelení maso syrové, zvěřina syrová|150|120|23|0|2.4||0||
 Divočák pečený|kančí maso, divočák, kanec, divoké prase|120|160|28.3|0|4.4||0||
-Šunka vepřová (97 % masa)|šunka|50|106|16.7|0.3|3.7||0||
+Šunka vepřová|šunka|50|106|16.7|0.3|3.7||0||
 Šunka výběrová libová|šunka od kosti plátky, dušená šunka, vepřová šunka plátky|50|121|19.6|2.4|3.7||0||
 Šunka kuřecí|kuřecí šunka, kuřecí prsní šunka|50|100|16.4|3.1|2.5||0||
 Šunka krůtí|krůtí šunka, krůtí prsní šunka|50|110|15.4|2.7|4.2||0||
@@ -503,7 +503,7 @@ Kapr pečený|kapr, pečený kapr, kapr na másle bez másla|150|162|22.9|0|7.2|
 Kapr syrový|syrový kapr|180|127|17.8|0|5.6||0||
 Treska pečená|treska, pečená treska, rybí filé pečené|150|105|22.8|0|0.9||0||
 Treska syrová|syrová treska, treska obecná|150|82|17.8|0|0.7||0||
-Aljašská treska pečená|rybí filé, filé, aljašská treska|150|87|19.4|0|1||0||
+Aljašská treska pečená|rybí filé, ryba, pečená ryba, filé, aljašská treska|150|87|19.4|0|1||0||
 Aljašská treska syrová|rybí filé syrové, filé syrové, mražené rybí filé|150|76|17.2|0|0.8||0||
 Tuňák ve vlastní šťávě|tuňák, tuňák z konzervy, tuňák ve vodě|80|86|19.4|0|1||0||
 Tuňák v oleji okapaný|tuňák v oleji, tuňák v rostlinném oleji|80|198|29.1|0|8.2||0||
@@ -615,7 +615,7 @@ Rajčatový džus|rajčatová šťáva|250|17|0.8|3.1|0.3||0.4||
 Mrkvová šťáva|mrkvový džus, mrkvový fresh|200|40|0.9|8.5|0.1||0.8||
 Citronová šťáva|šťáva z citronu|15|22|0.3|6.6|0.2||0.3||
 Zeleninový džus|zeleninová šťáva|200|22|0.9|3.4|0.3||0.5||
-Kola|cola, coca cola, pepsi, kofola, kolový nápoj|250|42|0|10.4|0.2||0||
+Kola|cola, coca cola, pepsi, kolový nápoj|250|42|0|10.4|0.2||0||
 Limonáda citronová|limonáda, sprite, citronáda, malinovka|250|41|0.1|10.4|0||0||
 Limonáda pomerančová|fanta, pomerančová limonáda|250|48|0|12.3|0||0||
 Tonik|tonic|250|34|0|8.8|0||0||
@@ -625,8 +625,8 @@ Kokosová voda|voda z kokosu|250|18|0.2|4.2|0||0||
 Sójový nápoj neslazený|sójové mléko, sójový nápoj|250|33|2.9|1.2|1.6||0.5||
 Mandlový nápoj neslazený|mandlové mléko, mandlový nápoj|250|15|0.4|1.1|1||0.2||
 Rýžový nápoj|rýžové mléko|250|47|0.3|8.9|1||0.3||
-Pivo světlé|pivo, ležák, desítka, výčepní pivo|500|43|0.5|3.5|0||0|a|
-Pivo silnější|pivo silné, speciál, dvanáctka|500|58|0.9|0.3|0||0|a|
+Pivo světlé|pivo, ležák, dvanáctka|500|43|0.5|3.5|0||0|a|
+Pivo silnější|pivo silné, speciál|500|58|0.9|0.3|0||0|a|
 Víno červené|víno, červené víno|150|85|0.1|2.6|0||0|a|
 Víno bílé|bílé víno, prosecco suché, sekt suchý|150|82|0.1|2.6|0||0|a|
 Víno růžové|růžové víno|150|83|0.4|3.8|0||0|a|
@@ -654,8 +654,7 @@ Hladká mouka|mouka, pšeničná mouka, polohrubá mouka, hrubá mouka, mouka hl
 Celozrnná pšeničná mouka|celozrnná mouka, grahamová mouka|30|332|9.6|61.4|1.9||13.1||
 Žitná mouka|žitná mouka chlebová|30|349|10.9|63.6|1.5||11.8||
 Rýžová mouka|mouka rýžová|30|366|6|77.7|1.4||2.4||
-Bramborový škrob a mouka|bramborová mouka|15|357|6.9|77.2|0.3||5.9||
-Kukuřičný škrob|škrob, maizena, solamyl, škrobová moučka|10|381|0.3|90.4|0.1||0.9||
+Kukuřičný škrob|škrob, maizena, škrobová moučka|10|381|0.3|90.4|0.1||0.9||
 Droždí čerstvé|droždí, kvasnice|20|105|8.4|10|1.9||8.1||
 Droždí sušené|sušené droždí, instantní droždí|7|325|40.4|14.3|7.6||26.9||
 Želatina|želatina prášek, plátková želatina|10|335|85.6|0|0.1||0||
@@ -672,7 +671,7 @@ Zeleninový vývar|vývar zeleninový|300|5|0.2|0.9|0.1||0||
 Bujón z kostky|bujón v kostce, polévka z kostky|300|3|0.2|0.2|0.1||0||
 Kuřecí polévka s nudlemi|nudlová polévka, slepičí polévka, polévka s nudlemi, polévka|300|24|1.2|2.5|0.8||0.5||
 Minestrone|italská zeleninová polévka|300|34|1.8|4.3|1||0.4||
-Rajská polévka|rajčatová polévka, polévka rajská|300|32|0.7|7|0.2||0.5||
+Rajská polévka z konzervy|rajská polévka ze sáčku|300|32|0.7|7|0.2||0.5||
 Pizza se sýrem|pizza, pizza margherita, margarita|300|266|11.4|31|9.7||2.3||
 Pizza salámová|pizza se salámem, pizza pepperoni|300|282|11.7|29.7|11.9||2.3|m|
 Hamburger s houskou|hamburger, burger|110|263|13.3|27.8|10.2||1.8||
@@ -680,7 +679,7 @@ Cheeseburger|hamburger se sýrem, čízburger|120|270|13.5|23.6|12.9||1.9||
 Lasagne se sýrem|lasagne, lasaně|300|130|6.5|12.1|5.3||1.7||
 Smažená rýže bez masa|smažená rýže, čínská rýže|250|174|4|31.7|3||1.1||
 Gratinované brambory|zapékané brambory, francouzské brambory bez uzeniny|250|134|5.1|9.5|7.6||1.8||
-Mléko polotučné (1,5 %)|mléko, polotučné mléko, kravské mléko, trvanlivé mléko|250|46|3.3|4.9|1.5||0||o
+Mléko polotučné (1,5 %)|mléko, mlíko, polotučné mléko, kravské mléko, trvanlivé mléko|250|46|3.3|4.9|1.5||0||o
 Tvaroh polotučný|polotučný tvaroh, tvaroh v kostce|125|104|9.4|6.2|4.6||0||o
 Tvaroh tučný|tučný tvaroh, plnotučný tvaroh|125|136|8.5|5.7|8.9||0|c|o
 Zakysaná smetana 15 %|zakysaná smetana, zakysaná smetana klasik|50|163|2.7|4.4|15.3||0|c|o
@@ -740,7 +739,7 @@ Kulajda|koprová polévka s houbami|300|70|2.6|6.3|3.6|4.5|0.6|c|o
 Hovězí polévka s nudlemi a zeleninou|hovězí polévka, vývar s nudlemi|300|41|4.1|4.4|0.5|0.7|0.4||o
 Krém z brokolice se smetanou|brokolicový krém, brokolicová polévka, květákový krém, květáková polévka|300|50|1.7|4.2|2.7|3.4|1.3|b|o
 Dýňový krém|dýňová polévka, polévka z dýně|300|51|1.2|6.3|2.5|3.1|0.7||o
-Rajská polévka domácí s nudlemi|rajská s těstovinami|300|60|1.3|8.6|2.1|2.6|0.9||o
+Rajská polévka domácí s nudlemi|rajská polévka, rajčatová polévka, polévka rajská, rajská s těstovinami|300|60|1.3|8.6|2.1|2.6|0.9||o
 Dršťková polévka|dršťkovka, dršťková|300|78|4.4|3.9|4.7|5.9|0.3|s|o
 Svíčková omáčka bez masa a knedlíku|svíčková, svíčková omáčka, svíčková na smetaně omáčka|200|126|2.2|9.8|8.3|10.3|1.7|c|o
 Svíčková s hovězím masem bez knedlíku|svíčková na smetaně, svíčková s masem|300|157|13.5|6.3|8.1|10.1|1.1|c|o

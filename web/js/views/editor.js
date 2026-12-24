@@ -50,7 +50,7 @@ function potWords(parts, portions, unknown) {
  * `food` is {title, flags, items, unknown}, `save` gets the new one and resolves to the
  * address where to go. A `pot` {portions, cooked_grams, isRead} is asked about too and goes along, as in `potField`.
  * `intro` stands over the fields, `more` between the name
- * and the items, `unsaved` says that `food` was left half-written. Returns {element, choose,
+ * and the items, `unsaved` says that `food` was left half-written. Returns {element, choose, put,
  * content}, `content` gives all of it as it is now, for later.
  */
 export function editor({ heading, food, pot = null, unsaved = false, intro = null, more = null, end = null, back, save, guard }) {
@@ -94,6 +94,7 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
   element.classList.add('editor');
   return {
     choose: items.choose,
+    put: items.put,
     content: () => ({ title: title.value, flags: flags ? flags.read() : food.flags, items: items.state(), unknown: unknown.read(), ...cooked?.state() }),
     element: h('section', { class: 'plain-page' }, h('h1', {}, heading), intro, pot && about, element, end),
   };
@@ -163,8 +164,11 @@ export async function editEntry({ date, id, session, guard }) {
   }).element;
 }
 
-/** A meal written by hand, without the model. What is filled in is kept in the phone all the time. */
-export async function newEntry({ date, guard, signal, restart }) {
+/**
+ * A meal written by hand, without the model. What is filled in is kept in the
+ * phone all the time. `food` is the name of a single food to begin with, null for none.
+ */
+export async function newEntry({ date, food: first, guard, signal, restart }) {
   await prepare();
   let draft = await leftDraft('hand');
   const left = draft?.content;
@@ -212,8 +216,12 @@ export async function newEntry({ date, guard, signal, restart }) {
   const written = keepWritten(screen, () => ({ ...screen.content(), when: when.state() }), async (content) => {
     draft = await keepDraft({ kind: 'hand', content }, draft);
   }, signal);
+  const begun = first && offers(first).find(({ name }) => name === first);
+  // Loading the page again must not put it in once more.
+  if (first) history.replaceState(null, '', `#/novy/${date}`);
   // There is nothing to look at before the first food.
-  if (!left?.items.length) setTimeout(() => screen.choose().then(written.now));
+  if (begun) setTimeout(() => { screen.put(begun); written.now(); });
+  else if (!left?.items.length) setTimeout(() => screen.choose().then(written.now));
   return screen.element;
 }
 

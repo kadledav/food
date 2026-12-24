@@ -1,0 +1,155 @@
+// The built-in list of ordinary foods: what the search finds first, whose food
+// wins, what the diary keeps and that all of it works without a signal.
+
+import assert from 'node:assert/strict';
+
+import { day, until } from '../lib/time.mjs';
+import { item, newKey, start } from '../lib/world.mjs';
+
+const {
+  page, context, test, end, api, entries, go, goAnew, button, link, reads, text,
+} = await start({ serviceWorkers: 'allow', beforeEach: 'startOver' });
+
+const search = page.locator('#add-search');
+const hits = async () => (await page.locator('.offer').allInnerTexts()).map((one) => one.replace(/\u00a0/g, ' ').split('\n').filter(Boolean));
+const names = async () => (await hits()).map(([name]) => name);
+const byHand = async () => {
+  await goAnew(`/novy/${day()}`);
+  await search.waitFor();
+};
+const offer = (name) => page.locator('.offer').filter({ has: page.locator('strong', { hasText: new RegExp(`^${name.replace(/[()%]/g, '\\$&')}$`) }) });
+const save = () => button('Uložit').click();
+const written = (many) => until(async () => {
+  const all = await entries();
+  assert.equal(all.length, many);
+  return all;
+});
+
+/** What is typed and what has to be the first hit. */
+const FIRST = {
+  rohlík: 'Rohlík', rohlik: 'Rohlík', rohlíky: 'Rohlík', rohlíku: 'Rohlík', houska: 'Kaiserka', bageta: 'Bageta světlá', chleba: 'Chléb pšenično-žitný (kmínový)',
+  chléb: 'Chléb pšenično-žitný (kmínový)', toust: 'Toustový chléb světlý', mléko: 'Mléko polotučné (1,5 %)', mleko: 'Mléko polotučné (1,5 %)', 'mléko plnotučné': 'Mléko plnotučné (3,3 %)',
+  jogurt: 'Jogurt bílý (3,3 %)', 'řecký jogurt': 'Jogurt řecký 5 %', kefír: 'Kefír nízkotučný (1 %)', smetana: 'Smetana na vaření 12 %', 'zakysaná smetana': 'Zakysaná smetana 15 %',
+  tvaroh: 'Tvaroh měkký odtučněný', 'tvaroh polotučný': 'Tvaroh polotučný', sýr: 'Eidam 45 % (tučný)', eidam: 'Eidam 45 % (tučný)', cottage: 'Cottage sýr', vejce: 'Vejce vařené',
+  vajíčka: 'Vejce vařené', vajec: 'Vejce vařené', máslo: 'Máslo', másla: 'Máslo', olej: 'Olej slunečnicový', kuře: 'Kuře pečené s kůží', 'kuřecí prsa': 'Kuřecí prsa pečená bez kůže',
+  'kuřecí stehno': 'Kuřecí stehno pečené s kůží', 'mleté hovězí': 'Mleté hovězí maso syrové (10 % tuku)', hovězí: 'Hovězí maso dušené', vepřové: 'Vepřová pečeně', šunka: 'Šunka vepřová', šunky: 'Šunka vepřová',
+  párky: 'Párek vepřový', salám: 'Měkký salám', losos: 'Losos pečený', tuňák: 'Tuňák ve vlastní šťávě', brambory: 'Brambory vařené', brambor: 'Brambory vařené', 'bramborová kaše': 'Bramborová kaše s mlékem a máslem',
+  hranolky: 'Hranolky smažené', rýže: 'Rýže vařená', rýži: 'Rýže vařená', 'rýže vařená': 'Rýže vařená', těstoviny: 'Těstoviny vařené', špagety: 'Těstoviny vařené', knedlík: 'Houskový knedlík', knedlíky: 'Houskový knedlík',
+  rajče: 'Rajče', rajčata: 'Rajče', okurka: 'Okurka salátová', okurek: 'Okurka salátová', paprika: 'Paprika červená', mrkev: 'Mrkev', cibule: 'Cibule', česnek: 'Česnek', zelí: 'Zelí bílé', brokolice: 'Brokolice vařená', špenát: 'Špenát listový',
+  jablko: 'Jablko', jablka: 'Jablko', jablek: 'Jablko', banán: 'Banán', banány: 'Banán', hruška: 'Hruška', pomeranč: 'Pomeranč', jahody: 'Jahody', čočka: 'Čočka vařená', fazole: 'Fazole červené vařené', cizrna: 'Cizrna vařená',
+  'ovesné vločky': 'Ovesné vločky', müsli: 'Müsli sypané', ořechy: 'Vlašské ořechy', mandle: 'Mandle', cukr: 'Cukr krystal', med: 'Med', mouka: 'Hladká mouka', čokoláda: 'Mléčná čokoláda',
+  káva: 'Káva černá', čaj: 'Čaj černý', pivo: 'Pivo světlé', víno: 'Víno červené', voda: 'Voda', džus: 'Pomerančový džus', řízek: 'Vepřový řízek smažený v trojobalu', řízky: 'Vepřový řízek smažený v trojobalu', guláš: 'Hovězí guláš', palačinky: 'Palačinky bez náplně',
+};
+
+await test(`${Object.keys(FIRST).length} ordinary words find the ordinary thing first`, async () => {
+  await byHand();
+  assert.ok(Object.keys(FIRST).length >= 60);
+  assert.deepEqual(await names(), [], 'nothing is offered before something is typed');
+  const wrong = [];
+  for (const [typed, wanted] of Object.entries(FIRST)) {
+    await search.fill(typed);
+    const [first] = await names();
+    if (first !== wanted) wrong.push(`${typed}: ${first} instead of ${wanted}`);
+  }
+  assert.deepEqual(wrong, []);
+  await search.fill('xyzq');
+  assert.deepEqual(await names(), []);
+});
+
+await test('a basic food is written with its values and says where they are from', async () => {
+  await byHand();
+  await search.fill('rohlík');
+  assert.match((await hits())[0][1], /^základní potravina, 2 g tuku a 272 kcal ve 100 g$/);
+  await offer('Rohlík').click();
+  await page.locator('[id^=item-grams-]').first().fill('86');
+  await button('Přidat položku').click();
+  await search.fill('svíčková na smetaně');
+  assert.match((await hits())[0][1], /^základní potravina, odhad, /);
+  await page.locator('.offer').first().click();
+  await save();
+  const [entry] = await written(1);
+  const [roll, sauce] = entry.items;
+  assert.deepEqual([roll.name, roll.grams, roll.kcal, roll.source ?? null], ['Rohlík', 86, 234, null]);
+  assert.ok(sauce.fat_high > sauce.fat, 'an estimate has an upper one too');
+  await go(`/zaznam/${day()}/${entry.id}`);
+  await reads(/Rohlík \| 86 g, 234 kcal, základní potravina, USDA/);
+  await reads(/základní potravina, odhad z receptu podle USDA/);
+
+  // Values written over are the person's, not those of USDA.
+  await api('PUT', `/entries/${entry.id}`, { revision: entry.revision, date: entry.date, time: entry.time, meal: entry.meal, title: entry.title, flags: entry.flags, items: [{ ...item('Rohlík', 86, 300, 9, 43, 9), fiber: 2 }] });
+  await goAnew(`/zaznam/${day()}/${entry.id}`);
+  await reads(/300 kcal/);
+  assert.doesNotMatch(await text(), /USDA/);
+});
+
+await test('own foods come first and win over a basic one of the same name', async () => {
+  await api('POST', '/foods', { name: 'Rohlík', per_100: { kcal: 300, protein: 9, carbs: 55, fat: 4, fiber: 3 }, codes: [], flags: null });
+  await api('POST', '/foods', { name: 'Domácí tvaroh', per_100: { kcal: 120, protein: 14, carbs: 4, fat: 5, fiber: 0 }, codes: [], flags: null });
+  await byHand();
+  await search.fill('rohlík');
+  const found = await hits();
+  assert.match(found[0].join(' '), /^Rohlík vlastní potravina/);
+  assert.equal(found.filter(([name]) => name === 'Rohlík').length, 1);
+  await search.fill('pečivo');
+  assert.match((await hits())[0].join(' '), /^Rohlík vlastní potravina/, 'also when another name of the basic one was typed');
+  await search.fill('tvaroh');
+  assert.deepEqual((await names()).slice(0, 2), ['Domácí tvaroh', 'Tvaroh měkký odtučněný']);
+});
+
+await test('what was eaten is offered once, as much as the last time', async () => {
+  for (const _ of [1, 2]) {
+    await byHand();
+    await search.fill('banán');
+    assert.equal((await names()).filter((name) => name === 'Banán').length, 1);
+    await offer('Banán').click();
+    await save();
+    await page.waitForURL(/#\/(den\/.*)?$/);
+  }
+  await written(2);
+});
+
+await test('"Znovu" finds it too and begins a meal with it, once', async () => {
+  await go('/znovu');
+  await page.locator('#again-search').fill('avokádo');
+  await link(/Avokádo/).click();
+  await page.locator('.items-edit > li').waitFor();
+  await until(async () => assert.match(page.url(), new RegExp(`#/novy/${day()}$`)));
+  await page.waitForTimeout(500);
+  await page.reload();
+  await reads(/Pokračuješ v rozepsaném jídle/);
+  assert.equal(await page.locator('.items-edit > li').count(), 1);
+  await save();
+  const [entry] = await written(1);
+  assert.deepEqual([entry.title, entry.items[0].grams, entry.items[0].kcal], ['Avokádo', 100, 160]);
+});
+
+await test('a recipe takes them as well', async () => {
+  const meal = await api('POST', '/meals', { key: newKey(), title: 'Zkušební kaše', flags: [], portions: 2, cooked_grams: null, unknown: [], items: [item('Voda na kaši', 200, 0, 0, 0, 0, 0, 0)] });
+  await go(`/moje/${meal.id}`);
+  await button('Přidat položku').click();
+  await search.fill('vločky');
+  await offer('Ovesné vločky').click();
+  await save();
+  await until(async () => {
+    const [{ items }] = await api('GET', '/meals');
+    assert.deepEqual(items.map(({ name, kcal }) => [name, kcal]), [['Voda na kaši', 0], ['Ovesné vločky', 190]]);
+  });
+});
+
+await test('without a signal it is found and written later', async () => {
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await until(() => page.evaluate(() => { if (!navigator.serviceWorker.controller) throw new Error('not yet'); }));
+  await context.setOffline(true);
+  await goAnew(`/novy/${day()}`);
+  await search.fill('jablko');
+  assert.equal((await names())[0], 'Jablko');
+  await offer('Jablko').click();
+  await reads(/Celkem 78 kcal/);
+  await context.setOffline(false);
+  await save();
+  const [entry] = await written(1);
+  assert.equal(entry.title, 'Jablko');
+});
+
+await end();
