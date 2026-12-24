@@ -5,7 +5,7 @@
 import * as api from './api.js';
 import { remember, remembered } from './device.js';
 import { addDays } from './format.js';
-import { queue } from './queue.js';
+import { MEAL_JOBS, queue } from './queue.js';
 import { withEntry, withoutEntry } from './reckoning.js';
 
 /** How many days back the strip goes. */
@@ -85,7 +85,7 @@ function remove(id) {
   }
 }
 
-queue.addEventListener('sent', ({ detail: { job, result } }) => { if (job.kind !== 'question') add(result); });
+queue.addEventListener('sent', ({ detail: { job, result } }) => { if (MEAL_JOBS.includes(job.kind)) add(result); });
 queue.addEventListener('gone', ({ detail: { job } }) => {
   if (job.entry) remove(job.entry.id);
   // Nobody knows which one it was, so what is being read now may still have it.

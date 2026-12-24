@@ -4,7 +4,7 @@ import { ApiError } from '../api.js';
 import { confirmed, fill, h, icon, notice } from '../dom.js';
 import { amount, field, form, numberOf } from '../form.js';
 import { grams, kcal, kilograms, now, typed } from '../format.js';
-import { loadPerson, savePerson } from '../person.js';
+import { changePerson, loadPerson } from '../person.js';
 import { storeWeight } from '../weight.js';
 
 const GOALS = [['lose', 'Zhubnout'], ['keep', 'Držet váhu'], ['gain', 'Přibrat'], ['', 'Bez cíle']];
@@ -140,9 +140,9 @@ export async function goal({ guard }) {
   const save = async () => {
     const changes = read();
     const kg = weight?.isConnected ? asNumber(weight, 'Váhu zadej v kilogramech, třeba 65,4.') : null;
-    if (kg !== null && !await storeWeight(now().date, kg)) return;
+    if (kg !== null && await storeWeight(now().date, kg) === 'refused') return;
     try {
-      stored = await savePerson({ ...stored.profile, ...changes });
+      stored = await changePerson(changes);
     } catch (problem) {
       if (problem.message && changes.manual.kcal !== null && /energi/i.test(problem.message)) byHand.open = true;
       throw problem;

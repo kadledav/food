@@ -154,7 +154,7 @@ export function day({ date, session, signal }) {
   queue.addEventListener('gone', changed, { signal });
 
   const drawVersion = () => fill(version, isNewVersion() && h('p', { class: 'new-version', role: 'status' }, 'Je tu nová verze',
-    h('button', { type: 'button', class: 'link', onclick: () => { if (!loadNew()) notice('Ještě se něco odesílá, zkus to za chvilku.'); } }, 'Načíst')));
+    h('button', { type: 'button', class: 'link', onclick: () => { if (!loadNew()) notice('Teď to nejde, něco je ještě rozdělané. Zkus to za chvilku.'); } }, 'Načíst')));
   document.addEventListener('newversion', drawVersion, { signal });
 
   draw();
@@ -165,7 +165,7 @@ export function day({ date, session, signal }) {
   const unlessOffline = (error) => { if (!(error instanceof ApiError)) throw error; };
   meetPerson().then(() => { if (!signal.aborted) draw(); }).catch(unlessOffline);
   loadRepertoire().catch(unlessOffline);
-  if (analyses.available) continueDraft();
+  continueDraft(analyses.available);
   return element;
 }
 

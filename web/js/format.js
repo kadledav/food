@@ -62,10 +62,11 @@ export function plural(count, one, few, many) {
 }
 
 /** "2 jídla a 1 dotaz", empty when there is nothing. */
-export const unsentWords = ({ meals, questions }) => [
+export const unsentWords = ({ meals, questions, weights }) => [
   meals > 0 && plural(meals, 'jídlo', 'jídla', 'jídel'),
   questions > 0 && plural(questions, 'dotaz', 'dotazy', 'dotazů'),
-].filter(Boolean).join(' a ');
+  weights > 0 && plural(weights, 'vážení', 'vážení', 'vážení'),
+].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' a $1');
 
 /** What a person typed: "27,5" as well as "27.5". NaN when it is no number. */
 export const parsed = (text) => (text.trim() === '' ? NaN : Number(text.replace(/\s/g, '').replace(',', '.')));

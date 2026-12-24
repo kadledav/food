@@ -17,7 +17,9 @@ const VALUES = [
 /** Without these a value would be only a guess. */
 const NEEDED = ['kcal', 'fat'];
 
-const valuesOf = ({ kcal: energy, protein, carbs, fat, fat_high: high, fiber }) => ({ kcal: energy, protein, carbs, fat, fat_high: high ?? fat, fiber });
+/** NaN for what is not filled in. */
+const valuesOf = ({ kcal: energy, protein, carbs, fat, fat_high: high, fiber }) => Object.fromEntries(
+  Object.entries({ kcal: energy, protein, carbs, fat, fat_high: high ?? fat, fiber }).map(([name, value]) => [name, value ?? NaN]));
 
 let fieldCount = 0;
 /** The same field stands in the page many times. */
@@ -47,7 +49,7 @@ export function valueFields(values, changed = () => {}) {
     })),
   };
 }
-/** One food: {element, read, totals}. */
+/** One food: {element, read, totals, state}; `item.weight` is what was typed as its grams in a kept one. */
 function itemRow(item, { changed, remove, open }) {
   const name = h('input', { id: `item-name-${fieldNumber()}`, value: item.name, maxlength: 100, autocomplete: 'off', 'aria-label': 'Název' });
   const weight = amount(`item-grams-${fieldNumber()}`, item.grams);
@@ -69,6 +71,10 @@ function itemRow(item, { changed, remove, open }) {
     food = null;
     draw();
   });
+  if (item.weight !== undefined) {
+    weight.value = item.weight;
+    values.show(totals());
+  }
   const said = h('span', {});
   const detail = h('div', { hidden: !open }, values.element);
   const toggle = h('button', { type: 'button', class: 'link', 'aria-expanded': String(open), onclick: () => {
@@ -98,6 +104,8 @@ function itemRow(item, { changed, remove, open }) {
     element,
     totals,
     name: () => name.value.trim(),
+    /** As it is written, to go on with later. */
+    state: () => ({ name: name.value, ...base.values, grams: base.grams, weight: weight.value, food_id: food }),
     focus: () => (item.name ? weight : name).focus(),
     /** As the server takes it; throws an ApiError when something is missing. */
     read: () => {
@@ -125,7 +133,7 @@ function itemRow(item, { changed, remove, open }) {
 /**
  * The list of foods with a sum. `offers` are what can be added: [{name, grams,
  * …values, flags, food_id?, about}]. `added` gets the one that was. Returns
- * {element, read, names, changed, choose}.
+ * {element, read, state, names, changed, choose}, `state` gives `items` for later.
  */
 export function itemsField(items, { offers, added }) {
   const list = h('ul', { class: 'items-edit' });
@@ -193,6 +201,7 @@ export function itemsField(items, { offers, added }) {
       if (rows.length === 0) throw new ApiError('Přidej aspoň jednu položku.', 422);
       return rows.map((row) => row.read());
     },
+    state: () => rows.map((row) => row.state()),
     names: () => rows.map((row) => row.name()),
     changed: () => touched,
     choose,

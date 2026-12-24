@@ -46,6 +46,8 @@ export function pickPhoto({ camera }) {
     document.getElementById('picked-photo')?.remove();
     // What is under an open sheet cannot be used.
     ([...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body).append(input);
+    // While it is in the page, `version` knows that the camera is open.
+    input.addEventListener('cancel', () => input.remove());
     input.addEventListener('change', () => {
       input.remove();
       if (input.files[0]) resolve(input.files[0]);
@@ -62,10 +64,16 @@ export const capturePhoto = (file, { kind, date, camera }) => capture({ kind, wa
 
 export const captureText = ({ kind, date }) => capture({ kind, way: 'text', moment: startOf(date) });
 
-/** What was filled in, but the page went away before it was handed over. */
-export async function finishDraft() {
+/**
+ * What was filled in, but the page went away before it was handed over. For a
+ * meal written by hand resolves to {kind: 'hand', date}, it has its own screen.
+ * `analyses`: is there a model for the other ones?
+ */
+export async function finishDraft(analyses) {
   const draft = await leftDraft();
   if (!draft || document.querySelector('dialog[open]')) return null;
+  if (draft.kind === 'hand') return { kind: 'hand', date: draft.content.when.date };
+  if (!analyses) return null;
   const { kind, moment, small, created } = draft;
   // Version 0.1.0 kept only the day. The photo was taken when the draft was made.
   const began = momentOf(created);

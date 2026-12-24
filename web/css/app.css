@@ -402,12 +402,14 @@ li + li > .meal, .meal + .meal { border-top: 1px solid var(--line); }
 
 .reuse { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr)); gap: .6rem; }
 .reuse > button { padding-inline: .6rem; }
+.unsent-weight { display: grid; gap: .3rem; padding: .7rem 0; border-block: 1px solid var(--line); }
 .heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
 .calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .3rem .2rem; text-align: center; }
 .calendar > span { color: var(--muted); font-size: .85rem; }
 .calendar > button { min-width: 0; padding: 0; border-color: transparent; background: none; font-variant-numeric: tabular-nums; }
 .calendar > .today { border-color: var(--control); }
 .calendar > button:disabled { color: var(--muted); font-weight: 400; opacity: .6; text-decoration: line-through; cursor: default; }
+.calendar > button:disabled[aria-pressed="true"] { text-decoration: none; }
 [aria-pressed="true"]:is(.chip, .calendar > button) { background: var(--action); border-color: var(--action); color: var(--on-action); }
 .choices > .chip { flex: 0 1 auto; font-weight: 500; }
 .chip[aria-pressed="true"]::before { content: "✓"; }

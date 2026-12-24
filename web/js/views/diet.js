@@ -4,7 +4,7 @@ import { ApiError } from '../api.js';
 import { h } from '../dom.js';
 import { field, form } from '../form.js';
 import { number, parsed } from '../format.js';
-import { savePerson } from '../person.js';
+import { changePerson } from '../person.js';
 
 /**
  * {element, changed}: the form, and whether something in it is not saved.
@@ -29,10 +29,9 @@ export function dietForm(stored, { enabled, button, done }) {
   showLimits();
 
   const save = async () => {
-    const { profile } = stored();
     const values = watch.checked ? { meal: parsed(meal.value), day: parsed(day.value) } : limits;
     if (!Object.values(values).every(Number.isFinite)) throw new ApiError('Limity zadej jako čísla, třeba 15 nebo 12,5.', 422);
-    done(await savePerson({ ...profile, diet: { enabled: watch.checked, limits: values } }));
+    done(await changePerson({ diet: { enabled: watch.checked, limits: values } }));
   };
   const state = () => JSON.stringify([watch.checked, watch.checked && [meal.value, day.value].map(parsed)]);
   let saved = state();

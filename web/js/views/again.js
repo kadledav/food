@@ -5,6 +5,7 @@ import { ApiError } from '../api.js';
 import { fill, h, icon, notice } from '../dom.js';
 import { grams, kcal, now } from '../format.js';
 import { status } from '../parts.js';
+import { isSame, portionName } from '../portion.js';
 import { likely, loadRepertoire, matches } from '../repertoire.js';
 import { refreshing } from '../refresh.js';
 import { changeWhen } from '../when.js';
@@ -23,8 +24,8 @@ async function write({ source, title, totals }, date) {
   else scrollTo({ top: 0, behavior: 'instant' });
 }
 
-/** The fat first, as everywhere; energy for who watches it. */
-const about = ({ totals: { fat_high: fat, kcal: energy } }) => [fat !== undefined && `${grams(fat)} tuku`, kcal(energy)].filter(Boolean).join(', ');
+/** The portion when it is not the usual one, then the fat, as everywhere, and the energy. */
+const about = ({ portion, totals: { fat_high: fat, kcal: energy } }) => [!isSame(portion, 1) && portionName(portion), fat !== undefined && `${grams(fat)} tuku`, kcal(energy)].filter(Boolean).join(', ');
 
 /** One tap writes the meal. `done` closes what the row stands in. */
 export const againRow = (meal, date, done = () => {}) => h('button', { type: 'button', class: 'again', onclick: () => { done(); return write(meal, date); } },

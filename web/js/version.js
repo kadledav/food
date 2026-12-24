@@ -1,21 +1,28 @@
 // Changes the page for a new version of the app. The service worker has it
-// ready soon after the opening; the page then loads again by itself, but never
-// when something could be lost by it or when somebody is just using it.
+// ready soon after the opening. The page then loads again by itself only while
+// nobody has done anything with it yet. Later there is a line with "Načíst":
+// a phone hides the page also during the camera, so being hidden or shown says
+// nothing about whether it is used.
 
-import { atRest } from './queue.js';
+import { atRest, isEmpty } from './queue.js';
 
 /** So soon after the opening nobody minds that the screen blinks. */
 const OPENING_MS = 8000;
+/** The return after such a time is an opening too. */
+const AWAY_MS = 30 * 60_000;
 /** Not again by itself for this long, whatever the server sends. */
 const ONCE_MS = 600_000;
 const LOADED_AT = 'version-loaded';
 
-/** What would be lost, or is just being done. */
-const BUSY = 'dialog[open], [aria-busy="true"], .just-written > *, input:focus, textarea:focus, select:focus';
+/** What would be lost, or is just being done; the last one is an open camera or gallery. */
+const BUSY = 'dialog[open], [aria-busy="true"], .just-written > *, input:focus, textarea:focus, select:focus, input[type="file"]';
 
 let ready = false;
-let touched = false;
-let opened = performance.now();
+/** Until when the page may load by itself, 0 since somebody touched it. */
+let untouchedUntil = Date.now() + OPENING_MS;
+let hiddenAt = 0;
+/** Was a camera or a gallery opened since the page was last shown? */
+let picked = false;
 let guarded = () => false;
 
 /** Is there a new version that waits for "Načíst"? */
@@ -43,28 +50,47 @@ function isFirst() {
   }
 }
 
-function arrived() {
-  ready = true;
-  if (!touched && performance.now() - opened < OPENING_MS && canGo() && isFirst()) location.reload();
+/** Loads the new version by itself, or offers it. */
+function change() {
+  if (Date.now() < untouchedUntil && !document.hidden && canGo() && isFirst()) location.reload();
   else document.dispatchEvent(new Event('newversion'));
+}
+
+function shown() {
+  const away = hiddenAt > 0 && Date.now() - hiddenAt >= AWAY_MS;
+  if (away && !picked && isEmpty() && canGo()) {
+    untouchedUntil = Date.now() + OPENING_MS;
+    if (ready) change();
+  }
+  picked = false;
+  navigator.serviceWorker.getRegistration().then((found) => found?.update()).catch(() => {});
 }
 
 /** `isGuarded` tells whether the shown screen may have something unsaved. */
 export async function watchVersions(isGuarded) {
   if (!('serviceWorker' in navigator)) return;
   guarded = isGuarded;
-  for (const type of ['pointerdown', 'keydown', 'input']) addEventListener(type, () => { touched = true; }, { capture: true, passive: true });
-  // The first worker of all brings nothing new.
-  if (navigator.serviceWorker.controller !== null) navigator.serviceWorker.addEventListener('controllerchange', arrived);
+  const touched = ({ target }) => {
+    untouchedUntil = 0;
+    if (target instanceof HTMLInputElement && target.type === 'file') picked = true;
+  };
+  for (const type of ['pointerdown', 'keydown', 'input', 'click']) addEventListener(type, touched, { capture: true, passive: true });
+  let isFirstWorker = navigator.serviceWorker.controller === null;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // The first worker of all brings nothing new.
+    if (!isFirstWorker) {
+      ready = true;
+      change();
+    }
+    isFirstWorker = false;
+  });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      if (ready) loadNew();
+    if (!document.hidden) {
+      shown();
       return;
     }
-    // The return to the app is an opening too.
-    opened = performance.now();
-    touched = false;
-    navigator.serviceWorker.getRegistration().then((found) => found?.update()).catch(() => {});
+    hiddenAt = Date.now();
+    untouchedUntil = 0;
   });
   await navigator.serviceWorker.register('/sw.js').catch(() => {});
 }

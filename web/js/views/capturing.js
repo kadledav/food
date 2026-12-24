@@ -14,13 +14,14 @@ const OFFERED = 3;
 
 function follow(taken) {
   if (taken?.kind === 'question') location.hash = `#/dotaz/${taken.key}`;
+  else if (taken?.kind === 'hand') location.hash = `#/novy/${taken.date}`;
   // The day where it was written, so that it does not seem to be lost.
   else if (taken && taken.date !== shownDay()) location.hash = dayAddress(taken.date);
   // A new meal is the first one of the list.
   else if (taken) scrollTo({ top: 0, behavior: 'instant' });
 }
 
-export const continueDraft = () => finishDraft().then(follow);
+export const continueDraft = (analyses) => finishDraft(analyses).then(follow);
 
 /** `analyses`: is there a model that would look at a photo? */
 export function capturing(date, analyses) {

@@ -3,37 +3,55 @@
 
 import { dayAddress } from '../address.js';
 import * as api from '../api.js';
-import * as diary from '../diary.js';
+import { checkCopies, copiesOf, copyTo, takeBackCopies, tryCopiesAgain } from '../copies.js';
 import { fill, h, notice, sheet } from '../dom.js';
-import { resize } from '../eating.js';
 import { field, form } from '../form.js';
 import { addDays, clock, dayOfMonth, longDay, now, onDay, plural, weekdayNumber } from '../format.js';
 import { newKey } from '../key.js';
 import { askPortion } from '../parts.js';
+import { queue, ready } from '../queue.js';
+import { holds } from '../saved.js';
 import { writeAgain } from '../written.js';
 
-/** The server writes at most so many copies at once. */
+/** At once; more of them would be a mistake rather than a wish. */
 const MOST_DAYS = 14;
 const WEEKS = 3;
 const WEEKDAYS = ['po', 'út', 'st', 'čt', 'pá', 'so', 'ne'];
 
+/** What a copy is doing, and the words for it. */
+const STATES = [['written', 'Zapsáno'], ['waiting', 'Zapíše se'], ['refused', 'Nezapsalo se']];
+
 /** `shown` returns the present state of the entry, `title` what to call it. */
-export function reusing(shown, title) {
+export function reusing(shown, title, signal) {
   const done = h('div', { role: 'status' });
 
+  let drawn = '';
   /** Says where the copies are, with the way to take them back. */
-  const say = (entries) => {
-    const [first] = entries;
+  const draw = () => {
+    const copies = copiesOf(shown().id);
+    const text = JSON.stringify(copies);
+    if (text === drawn) return;
+    drawn = text;
+    const where = (some) => (some.length === 1 ? onDay(some[0].date, now().date) : `na ${plural(some.length, 'den', 'dny', 'dní')}`);
+    const lines = STATES.map(([state, words]) => [words, copies.filter((copy) => copy.state === state)]).filter(([, some]) => some.length > 0);
     const undo = async () => {
-      await diary.change(() => Promise.all(entries.map(({ id }) => api.removeEntry(id).catch((problem) => { if (problem.status !== 404) throw problem; }))));
-      fill(done);
+      await takeBackCopies(shown().id);
+      draw();
       notice('Vráceno.');
     };
-    fill(done, h('div', { class: 'written' },
-      h('p', {}, h('strong', {}, `Zapsáno ${entries.length === 1 ? onDay(first.date, now().date) : `na ${plural(entries.length, 'den', 'dny', 'dní')}`}`)),
+    fill(done, copies.length > 0 && h('div', { class: 'written copied' },
+      lines.map(([words, some]) => h('p', {}, h('span', {}, h('strong', {}, `${words} ${where(some)}`), some[0].problem && ` ${some[0].problem}`))),
       h('span', { class: 'written-actions' },
-        entries.length === 1 && h('a', { class: 'button link', href: dayAddress(first.date) }, 'Ukázat'),
-        h('button', { type: 'button', class: 'link', onclick: undo }, 'Vrátit'))));
+        copies.length === 1 && h('a', { class: 'button link', href: dayAddress(copies[0].date) }, 'Ukázat'),
+        copies.some(({ state }) => state === 'refused') && h('button', { type: 'button', class: 'link', onclick: () => tryCopiesAgain(shown().id) }, 'Zkusit znovu'),
+        h('button', { type: 'button', class: 'link', onclick: undo }, copies.length === 1 ? 'Vrátit' : 'Vrátit vše'))));
+  };
+  queue.addEventListener('change', draw, { signal });
+  /** Hands the copies over; what happens with them is said under the buttons. */
+  const copy = async (dates, factor) => {
+    const safe = await copyTo(dates, { ...shown(), title: title() }, factor);
+    draw();
+    if (!safe) notice('Telefon to nedokázal uložit. Nech aplikaci otevřenou, dokud se to nezapíše.');
   };
 
   const today = async () => {
@@ -42,21 +60,21 @@ export function reusing(shown, title) {
     location.hash = '#/';
   };
 
-  let tomorrowKey = newKey();
   const tomorrow = async () => {
+    const date = addDays(now().date, 1);
+    if (copiesOf(shown().id).some((one) => one.date === date)) {
+      notice('Na zítřek už to zapsané je.');
+      return;
+    }
     const factor = await askPortion('Kolik na zítra zbylo?', { about: ['Tenhle záznam zůstane, jak je. Zítřejší porci pak jde ještě změnit.'] });
-    if (factor === null) return;
-    const { id, time, meal, portion } = shown();
-    const entry = await diary.change(() => api.copyEntry(id, { key: tomorrowKey, date: addDays(now().date, 1), time, meal }));
-    tomorrowKey = newKey();
-    say([factor === portion ? entry : await diary.change(() => resize(entry, factor))]);
+    if (factor !== null) await copy([date], factor);
   };
 
   const days = () => {
     const last = addDays(now().date, 1);
     const own = shown().date;
     const chosen = new Set();
-    const key = newKey();
+    const there = copiesOf(shown().id).map((copy) => copy.date);
     // Whole weeks, the last one with tomorrow in it.
     const first = addDays(last, -(weekdayNumber(last) - 1) - 7 * (WEEKS - 1));
     return sheet('Zapsat i na jiné dny', (close) => {
@@ -64,8 +82,8 @@ export function reusing(shown, title) {
       const tell = () => { count.textContent = chosen.size === 0 ? `Ve stejný čas, ${clock(shown().time)}. Vyber jeden nebo víc dní.` : `Vybráno: ${plural(chosen.size, 'den', 'dny', 'dní')}.`; };
       tell();
       const day = (date) => h('button', {
-        type: 'button', 'aria-pressed': 'false', disabled: date > last || date === own,
-        'aria-label': `${longDay(date)}${date === own ? ', tady už je' : ''}`,
+        type: 'button', 'aria-pressed': String(there.includes(date)), disabled: date > last || date === own || there.includes(date),
+        'aria-label': `${longDay(date)}${date === own || there.includes(date) ? ', tady už je' : ''}`,
         class: date === now().date ? 'today' : '',
         onclick: ({ currentTarget }) => {
           if (!chosen.delete(date) && chosen.size < MOST_DAYS) chosen.add(date);
@@ -81,21 +99,34 @@ export function reusing(shown, title) {
         count,
         form({ button: 'Zapsat', onsubmit: async () => {
           if (chosen.size === 0) throw new api.ApiError('Vyber aspoň jeden den.', 422);
-          const entries = await diary.change(() => api.copyToDays(shown().id, { key, dates: [...chosen].sort() }));
+          await copy([...chosen].sort());
           close();
-          say(entries);
         } }),
         h('button', { type: 'button', class: 'link', onclick: close }, 'Zrušit'),
       ];
     });
   };
 
+  /** Survives closing the sheet, for a try whose answer was lost. */
+  let mealKey = newKey();
+  const saveMeal = async (name) => {
+    const { id, flags, items } = shown();
+    const { id: made, revision, title: called } = await api.saveMeal({ key: mealKey, entry_id: id, title: name }).catch(async (problem) => {
+      if (!(problem instanceof api.Conflict)) throw problem;
+      // Saved before this page was loaded again.
+      const there = (await api.meals()).find((meal) => holds(meal, { title: name, items }));
+      if (!there) throw problem;
+      return there;
+    });
+    // The earlier try had another name.
+    if (!holds(called, name)) await api.changeMeal(made, { revision, title: name, flags, items });
+    mealKey = newKey();
+  };
   const keep = () => sheet('Uložit mezi moje jídla', (close) => {
     const name = h('input', { id: 'own-title', maxlength: 100, required: true, autocomplete: 'off', value: title() });
-    const key = newKey();
     return [
       form({ button: 'Uložit', onsubmit: async () => {
-        await api.saveMeal({ key, entry_id: shown().id, title: name.value.trim() });
+        await saveMeal(name.value.trim());
         close();
         notice('Uloženo. Příště ho zapíšeš přes Jinak.');
       } }, field('Název', name, 'S hodnotami, jaké tu teď jsou.')),
@@ -108,5 +139,8 @@ export function reusing(shown, title) {
     h('button', { type: 'button', onclick: tomorrow }, 'Zbylo na zítra'),
     h('button', { type: 'button', onclick: days }, 'Na jiné dny'),
     h('button', { type: 'button', onclick: keep }, 'Mezi moje jídla'));
+  draw();
+  // After a reload the queue has to be read first.
+  ready().then(() => checkCopies(shown().id)).then(draw);
   return h('section', {}, h('h2', {}, 'Příště bez focení'), buttons, done);
 }
