@@ -174,7 +174,7 @@ export function day({ date, session, signal }) {
     if (text === weights.dataset.shape) return;
     weights.dataset.shape = text;
     fill(weights, asks.length > 0 && h('p', { class: 'day-line' }, asks.length === 1 && asks[0].kg !== null ? `Váha ${kilograms(asks[0].kg)} čeká na tvoje rozhodnutí` : 'Váha čeká na tvoje rozhodnutí',
-      h('a', { class: 'button link', href: '#/prehled', 'data-focus': 'doubtful' }, 'Rozhodnout')));
+      h('a', { class: 'button link', href: '#/prehled/vaha', 'data-focus': 'doubtful' }, 'Rozhodnout')));
   };
 
   draw();

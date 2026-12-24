@@ -41,7 +41,7 @@ const ROUTES = [
   [/^potraviny\/(nova|\d+)$/, ([id], context) => food({ id: id === 'nova' ? null : Number(id), ...context })],
   [/^dotaz\/([\w-]+)$/, ([name], context) => question({ name, ...context })],
   [/^dotazy$/, (_, context) => pastQuestions(context)],
-  [/^prehled$/, (_, context) => overview(context)],
+  [/^prehled(\/vaha)?$/, (_, context) => overview(context)],
   [/^pro-lekare$/, (_, context) => doctorReport(context)],
   [/^cil$/, (_, context) => goal(context)],
   [/^ucty$/, (_, context) => accounts(context)],
@@ -112,8 +112,9 @@ function route() {
   // The way back may come sooner than the next look at the clock.
   turnDay();
   const where = address();
-  // Only lists are long; an entry and an answer always start at the top.
-  if (/^(zaznam|dotaz|novy|moje|potraviny)\//.test(where)) scrolled.delete(where);
+  // Only lists are long; an entry and an answer always start at the top, and so
+  // does the overview when it is opened for a weight to decide about.
+  if (/^(zaznam|dotaz|novy|moje|potraviny|prehled)\//.test(where)) scrolled.delete(where);
   const [pattern, view] = ROUTES.find(([one]) => one.test(where));
   return show((signal) => view(where.match(pattern).slice(1), { session: () => session, signal, guard: (ask) => { mayLeave = ask; }, restart: route }), where);
 }

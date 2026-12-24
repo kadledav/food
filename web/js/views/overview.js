@@ -291,6 +291,7 @@ export async function overview({ session, signal }) {
 
   let drawn = '';
   let drawnRest = '';
+  let drawnDoubts = '[]';
   /** Leaves the screen alone when nothing changed: an open list stays open. */
   const draw = () => {
     const shape = JSON.stringify([length, to, offline, missing, known[nameOf()], isLosing()]);
@@ -304,10 +305,14 @@ export async function overview({ session, signal }) {
       drawnRest = rest;
       drawRest();
     }
+    const asked = JSON.stringify(doubtfulWeights());
+    if (asked !== drawnDoubts) {
+      drawnDoubts = asked;
+      fill(doubts, doubtfulWeights().length > 0 && h('section', {}, h('h2', {}, 'Váha čeká na tvoje rozhodnutí'), doubtfulWeights().map(unsentWeight)));
+    }
     const weight = JSON.stringify([known.weight ?? null, unsentWeights().map(({ key, kg, state, problem }) => [key, kg, state, problem])]);
     if (weight !== weightBox.dataset.shape) {
       weightBox.dataset.shape = weight;
-      fill(doubts, doubtfulWeights().length > 0 && h('section', {}, h('h2', {}, 'Váha čeká na tvoje rozhodnutí'), doubtfulWeights().map(unsentWeight)));
       drawWeight();
     }
   };

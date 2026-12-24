@@ -37,16 +37,23 @@ export const dropWeight = (key) => discard(key);
 export const againWords = (job) => questionOf(job)?.yes ?? 'Zkusit znovu';
 export const resendWeight = (job) => tryAgain(job.key, questionOf(job)?.agreed);
 
-// The target follows from the weight. Without an answer the old one stays till the next time.
-queue.addEventListener('sent', ({ detail: { job } }) => { if (job.kind === 'weight') loadPerson().catch(unlessPassing); });
-
-// What was entered in this phone, by the day. A late one of these is no news.
+/**
+ * What was entered in this phone, by the day: the stored weight and all after
+ * it. One of these may come to the server late, which is no news.
+ */
 const MOST_DAYS = 30;
 const enteredOn = (date) => remembered('weighed')?.[date] ?? [];
-function noteEntered(date, kg) {
+function noteEntered(date, weights) {
   const others = Object.entries(remembered('weighed') ?? {}).filter(([one]) => one !== date).slice(1 - MOST_DAYS);
-  remember('weighed', Object.fromEntries([...others, [date, [...new Set([...enteredOn(date), kg])]]]));
+  remember('weighed', Object.fromEntries([...others, [date, weights]]));
 }
+
+queue.addEventListener('sent', ({ detail: { job } }) => {
+  if (job.kind !== 'weight') return;
+  noteEntered(job.date, [job.kg]);
+  // The target follows from the weight. Without an answer the old one stays till the next time.
+  loadPerson().catch(unlessPassing);
+});
 
 /** Hands it over; one of the same day that still waits becomes this one. Resolves to its key. */
 async function handOver(date, content) {
@@ -83,8 +90,9 @@ function outcome(key) {
  */
 export async function storeWeight(date, kg, { known = null, seen = [] } = {}) {
   if (kg !== null && !Number.isFinite(kg)) throw new api.ApiError('Váhu zadej v kilogramech, třeba 65,4.', 422);
-  const own = [...enteredOn(date), ...seen];
-  noteEntered(date, kg);
+  const entered = enteredOn(date);
+  noteEntered(date, [...entered, kg]);
+  const own = [...entered, ...seen];
   let content = { kg, sure: false, known, own };
   for (;;) {
     const result = await outcome(await handOver(date, content));
