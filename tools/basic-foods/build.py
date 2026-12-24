@@ -158,10 +158,11 @@ def food(name, others, grams, flags, values, **about):
 def of_plain_word(foods, word, name, leaner):
     """What is wrong when `word` does not lead to `name`, or that has no more fat than the `leaner` ones; else None."""
     having = [one["name"] for one in foods if word in (other.casefold() for other in [one["name"], *one["others"].split(", ")])]
-    if having != [name]:
+    # The search keeps the order of the tables.
+    if having[:1] != [name]:
         return f"{word}: leads to {having or 'nothing'} instead of {name}"
     fat = {one["name"]: one["fat"] for one in foods}
-    for other in leaner.split(";"):
+    for other in filter(str.strip, leaner.split(";")):
         if other.strip() not in fat:
             return f"{word}: there is no {other.strip()}"
         if fat[name] <= fat[other.strip()]:

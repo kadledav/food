@@ -39,6 +39,8 @@ const FIRST = {
   jablko: 'Jablko', jablka: 'Jablko', jablek: 'Jablko', banán: 'Banán', banány: 'Banán', hruška: 'Hruška', pomeranč: 'Pomeranč', jahody: 'Jahody', čočka: 'Čočka vařená', fazole: 'Fazole červené vařené', cizrna: 'Cizrna vařená',
   'ovesné vločky': 'Ovesné vločky', müsli: 'Müsli zapékané', ořechy: 'Vlašské ořechy', mandle: 'Mandle', cukr: 'Cukr krystal', med: 'Med', mouka: 'Hladká mouka', čokoláda: 'Mléčná čokoláda',
   káva: 'Káva černá', čaj: 'Čaj černý', pivo: 'Pivo světlé', víno: 'Víno červené', voda: 'Voda', džus: 'Pomerančový džus', řízek: 'Vepřový řízek smažený v trojobalu', řízky: 'Vepřový řízek smažený v trojobalu', guláš: 'Hovězí guláš', palačinky: 'Palačinky bez náplně',
+  kakao: 'Kakao s mlékem', 'horká čokoláda': 'Horká čokoláda z plnotučného mléka', 'hořká čokoláda': 'Hořká čokoláda (70 % a víc)', maso: 'Vepřová pečeně', 'opečené mleté': 'Mleté maso míchané opečené',
+  špek: 'Špek', koleno: 'Vepřové koleno pečené', 'přírodní řízek': 'Vepřová kýta pečená libová',
   // Not as they stand in the list.
   mrkve: 'Mrkev', mrkví: 'Mrkev', hovězího: 'Hovězí maso dušené', kuřecí: 'Kuřecí stehno pečené s kůží', mletého: 'Mleté maso míchané syrové', 'kuřecího masa': 'Kuřecí stehno pečené s kůží', 'rybího filé': 'Aljašská treska pečená', soli: 'Sůl', mléka: 'Mléko polotučné (1,5 %)', mlékem: 'Mléko polotučné (1,5 %)',
   ořechů: 'Vlašské ořechy', kávy: 'Káva černá', vody: 'Voda', polévky: 'Bramboračka', sýrem: 'Eidam 45 % (tučný)', okurky: 'Okurka salátová',
@@ -55,6 +57,8 @@ await test(`${Object.keys(FIRST).length} ordinary words find the ordinary thing 
     if (first !== wanted) wrong.push(`${typed}: ${first} instead of ${wanted}`);
   }
   assert.deepEqual(wrong, []);
+  await search.fill('müsli');
+  assert.deepEqual((await names()).slice(0, 2), ['Müsli zapékané', 'Müsli sypané']);
   await search.fill('xyzq');
   assert.deepEqual(await names(), []);
 });

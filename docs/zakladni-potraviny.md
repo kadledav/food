@@ -32,7 +32,7 @@ v aplikaci a rukou se nemění.
 - **Odhad**: jídla z `recipes.txt` (guláš, knedlík, český chléb, polotučný tvaroh) jsou jen spočítaná a aplikace to u nich píše. Každý vaří jinak, proto má tuk i horní odhad o čtvrtinu vyšší; pouhé směsi (mléko 1,5 %) ho nemají.
 - **Obyčejné slovo nevede k nejlibovější potravině.** Kdo napíše „tvaroh“, „mleté maso“, „uzené“ nebo „ryba“, nesmí dostat tu s nejmenším tukem, jinak by o tuku navíc nevěděl. Když není jisté, co se u nás pod slovem myslí, vede k té obvyklé tučnější, nebo k žádné. Libová má v názvu „libové“, „light“ nebo „bez kůže“. Slova hlídá `plain-words.txt`: skript skončí chybou, když slovo vede jinam nebo k potravině, která nemá víc tuku než libovější vedle ní. U druhů, které se tukem liší o desetiny gramu (šunka, zelenina, treska), se nehlídá nic.
 - **Co se u nás liší, je vynechané**: tlačenka, jitrnice, tavený sýr, eidam 30 %, žervé, pomazánkové máslo, brynza, tvarůžky, uzený losos, kuřecí paštika, treska v majonéze, zavináč, škvarky (USDA má jen vepřové kůže), langoš, nealkoholické a silné pivo, ovesný nápoj, sladkokyselé okurky. Lepší je hodnota z obalu.
-- Nejbližší, ne stejné: špekáček je klobáska knackwurst, koleno je pečená přední noha s kůží. Uzená makrela je odhad ze syrové, která uzením ztratí vodu.
+- Nejbližší, ne stejné: špekáček je klobáska knackwurst, koleno je pečená přední noha s tukem. Uzená makrela je odhad ze syrové, která uzením ztratí vodu.
 - Uzeniny a pečivo jsou americké výrobky nejbližší těm našim. U konkrétního výrobku je přesnější čárový kód.
 - Do jídla se hodnoty zapíšou jako u jiných položek. Změna seznamu proto nic zapsaného nezmění. Databáze zdroj neukládá: stránka ho pozná podle názvu a hodnot, a když je člověk přepíše, zdroj u nich nestojí.
 

@@ -19,6 +19,7 @@ Kapučíno s polotučným mlékem | kapučíno, cappuccino | 180 | | 0 | 180 | 1
 Latte s polotučným mlékem | latte, caffe latte, latte macchiato, káva latte | 250 | | 0 | 250 | 171891:30 170872:110 171267:110
 Káva s polotučným mlékem | káva s mlékem, bílá káva, kafe s mlékem | 220 | | 0 | 220 | 171890:180 170872:20 171267:20
 Vídeňská káva | káva se šlehačkou | 200 | c | 25 | 200 | 171890:170 170858:30
+Horká čokoláda z plnotučného mléka | horká čokoláda | 200 | | 25 | 200 | 171265:180 170273:25
 Čaj s medem | slazený čaj, čaj s cukrem | 260 | | 0 | 260 | 173227:250 169640:10
 Čaj s citronem a cukrem | čaj s citronem | 260 | | 0 | 260 | 173227:246 167747:6 169655:8
 
@@ -61,7 +62,7 @@ Krupicová kaše s máslem a kakaem | krupicová kaše, krupičná kaše, krupi�
 Krupicová kaše bez másla | krupicová kaše z mléka, krupička z mléka | 300 | | 0 | 300 | 168933:30 170872:135 171267:135 169655:8
 Rýžová kaše domácí | rýže s mlékem, rýžová kaše z polotučného mléka | 300 | | 25 | 600 | 169756:110 170872:250 171267:250 169655:20
 Jáhlová kaše s mlékem | jáhly s mlékem | 300 | | 25 | 300 | 169702:50 170872:125 171267:125 169640:10
-Müsli sypané | müsli s ovocem, müsli s ořechy | 60 |  | 25 | 100 | 173904:62 168164:14 170581:7 170562:5 174648:12
+Müsli sypané | müsli, müsli s ovocem, müsli s ořechy | 60 |  | 25 | 100 | 173904:62 168164:14 170581:7 170562:5 174648:12
 Müsli s polotučným mlékem | müsli s mlékem | 250 | | 25 | 250 | 173904:37 168164:8 170581:4 170562:3 174648:8 170872:95 171267:95
 
 ## Polévky
@@ -86,9 +87,9 @@ Svíčková omáčka bez masa a knedlíku | svíčková, svíčková omáčka, s
 Svíčková s hovězím masem bez knedlíku | svíčková na smetaně, svíčková s masem | 300 | c | 25 | 1700 | 170628:600 170393:300 170400:150 170417:100 170000:100 173430:50 170857:250 169761:30 169655:20 172234:15 172883:300
 Kuřecí stehno pečené s kůží | kuřecí, kuřecí stehno, kuřecí stehna, kuřecí čtvrtka, kuřecí maso, kuřecí maso pečené | 150 | m | 0 | 100 | 173625:60 173612:40
 Mleté maso míchané syrové | mleté, mleté maso, mleté maso vepřové a hovězí, míchané mleté maso | 120 | m | 0 | 100 | 167902:50 174036:50
-Mleté maso míchané opečené | opečené mleté maso, restované mleté maso | 100 | m | 0 | 100 | 167903:50 171798:50
+Mleté maso míchané opečené | opečené mleté, opečené mleté maso, restované mleté maso | 100 | m | 0 | 100 | 167903:50 171798:50
 Makrela uzená | uzená makrela | 100 | | 25 | 100 | 175119:140
-Hovězí guláš | guláš, maďarský guláš, hovězí gulášek | 250 | | 25 | 1100 | 171206:350 169491:350 170000:350 171401:50 169761:25 171329:15 170460:40
+Hovězí guláš | guláš, maďarský guláš, hovězí gulášek | 250 | | 25 | 1100 | 171206:500 169491:200 170000:350 171401:50 169761:25 171329:15 170460:40
 Vepřový guláš | guláš z vepřového, guláš vepřový | 250 | m | 25 | 1100 | 167843:700 170000:350 171025:30 169761:25 171329:15 170460:40
 Segedínský guláš | segedín, guláš segedínský | 300 | m,c,b | 25 | 1500 | 167843:600 169279:600 170000:150 171025:20 170857:200 169761:30 171329:10
 Rajská omáčka bez masa | rajská omáčka, rajská | 200 | | 25 | 1000 | 170460:600 170000:80 173430:40 169761:40 169655:40 172883:300
@@ -105,7 +106,7 @@ Smažený kapr | kapr, kapr smažený, kapr v trojobalu | 180 | f | 25 | 780 | 1
 Smažené rybí filé | rybí filé v trojobalu, smažená treska, smažená ryba | 170 | f | 25 | 760 | 173725:530 169761:40 171287:80 174928:100 171025:80
 Smažené žampiony | žampiony v trojobalu | 150 | f | 25 | 700 | 169251:450 169761:50 171287:90 174928:110 171025:100
 Sekaná pečená | sekaná, domácí sekaná, fašírka | 120 | m | 25 | 1050 | 167902:500 174036:500 172675:80 171265:80 171287:100 170000:80 169230:8
-Karbanátek smažený | karbanátek, karbanátky, smažený karbanátek, holandský řízek | 120 | f,m | 25 | 1000 | 167902:500 174036:400 172675:80 171265:80 171287:100 170000:80 174928:60 171025:60
+Karbanátek smažený | karbanátek, karbanátky, smažený karbanátek, holandský řízek | 120 | f,m | 25 | 1000 | 167902:400 174030:500 172675:80 171265:80 171287:100 170000:80 174928:60 171025:60
 Boloňská omáčka s masem | boloňská omáčka, bolognese, boloňské ragú, ragú | 200 | | 25 | 1100 | 174036:500 170460:500 170000:120 170393:100 171413:25
 Špagety s boloňskou omáčkou | boloňské špagety, špagety bolognese, špagety s masem | 400 | | 25 | 1900 | 168928:800 174036:500 170460:500 170000:120 170393:100 171413:25
 Špagety carbonara se smetanou | carbonara, špagety carbonara | 350 | c,m | 25 | 1400 | 168928:900 168322:100 170857:200 172184:60 170848:80
