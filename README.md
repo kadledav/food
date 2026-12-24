@@ -42,9 +42,11 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
   rozboru ukáže výrobek: kolik, tuk, verdikt a kolik se vejde nejvýš. Jedním klepnutím
   se dá vrátit k rozboru fotky. Pod Jinak se kód načte živě fotoaparátem nebo se opíšou
   čísla pod ním. Hodnoty jsou z Open Food Facts nebo z vlastních potravin; co chybí nebo
-  nesedí, se doplní podle obalu a příště to kód najde. Na server jdou jen číslice.
-- **Bez signálu:** aplikace se otevře a jídlo, dotaz, váha, oprava větou i potíže se
-  uloží. Zůstanou v telefonu, dokud je server nepotvrdí, a odešlou se samy, jakmile
+  nesedí, se doplní podle obalu a příště to kód najde. Kód v obrazu hledá telefon, fotka
+  se kvůli němu nikam neposílá. Do Open Food Facts jdou od serveru jen číslice kódu a dá
+  se to vypnout, viz [Nastavení](#nastavení).
+- **Bez signálu:** aplikace se otevře a jídlo, dotaz, načtený kód, váha, oprava větou
+  i potíže se uloží. Zůstanou v telefonu, dokud je server nepotvrdí, a odešlou se samy, jakmile
   to jde a aplikace je otevřená. Dvakrát se nic nezapíše.
 - **Jídlo:** z čeho se skládá, co udělalo s dneškem, porce ½, 1, 1½ nebo 2,
   doplňující otázka, důkladnější rozbor, úprava položek, změna času a smazání.
