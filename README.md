@@ -12,7 +12,7 @@ Jídelníček pro několik lidí, který běží na vlastním serveru. Ve vývoj
 - Každý vidí jen svoje záznamy, ani správce nevidí cizí.
 
 Zadání je v [docs/requirements.md](docs/requirements.md), popis API v
-[docs/api.md](docs/api.md).
+[docs/api.md](docs/api.md), návod na Zkratky v iPhonu v [docs/zkratky.md](docs/zkratky.md).
 
 ## Stránky
 

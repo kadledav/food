@@ -21,6 +21,16 @@ pub struct FatView {
     missing: usize,
 }
 
+impl FatView {
+    pub fn left(&self) -> f64 {
+        self.left
+    }
+
+    pub fn limits(&self) -> Limits {
+        self.limits
+    }
+}
+
 /// Energy of a day against its target.
 #[derive(Debug, Serialize)]
 pub struct EnergyView {
@@ -30,6 +40,12 @@ pub struct EnergyView {
     left: f64,
     /// Entries of the day whose energy nobody knows.
     missing: usize,
+}
+
+impl EnergyView {
+    pub fn left(&self) -> f64 {
+        self.left
+    }
 }
 
 /// What is left of a day after something was eaten, never below zero.

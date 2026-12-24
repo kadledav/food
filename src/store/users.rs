@@ -133,7 +133,7 @@ impl Store {
     }
 
     /// Changes the role and blocking; a blocked account is logged out
-    /// everywhere. An active administrator must remain. To be run atomically.
+    /// everywhere and loses its keys for shortcuts. An active administrator must remain. To be run atomically.
     pub fn change_account(
         &self,
         id: i64,
@@ -167,7 +167,7 @@ impl Store {
     }
 
     /// Sets a new password and logs the account out, except the session
-    /// `keep`. To be run atomically.
+    /// `keep`. Keys for shortcuts end too. To be run atomically.
     pub fn set_password(
         &self,
         id: i64,
@@ -191,7 +191,7 @@ impl Store {
         )?;
         self.db
             .execute("DELETE FROM device WHERE user_id = ?1", [id])?;
-        Ok(())
+        self.remove_shortcut_keys(id)
     }
 
     /// Fails when the password changed or the account was blocked since the

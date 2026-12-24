@@ -22,6 +22,7 @@ mod http;
 mod lookup;
 mod meal;
 mod need;
+mod notice;
 mod nutrition;
 mod open_food_facts;
 mod overview;
@@ -46,6 +47,7 @@ mod trend;
 mod trouble;
 mod unknown;
 mod week;
+mod whole_grams;
 
 pub use app::{Background, Service, reset_password};
 pub use store::Claim;

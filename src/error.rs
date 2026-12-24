@@ -14,6 +14,9 @@ use crate::text::decimal;
 pub enum AppError {
     #[error("nepřihlášeno")]
     LoggedOut,
+    /// The key of a shortcut is missing, wrong or was deleted.
+    #[error("klíč pro Zkratky neplatí")]
+    WrongKey,
     /// The page belongs to somebody else than who is logged in.
     #[error("přihlášený je někdo jiný")]
     OtherUser,
@@ -80,15 +83,18 @@ impl AppError {
     pub fn internal(error: impl std::fmt::Display) -> Self {
         Self::Internal(error.to_string())
     }
-}
 
-impl IntoResponse for AppError {
-    fn into_response(self) -> Response {
-        let (status, message) = match &self {
+    /// What the user is told. A failure of the server is also logged.
+    pub fn answer(&self) -> (StatusCode, String) {
+        match self {
             Self::LoggedOut => (StatusCode::UNAUTHORIZED, "Nejdřív se přihlas.".to_owned()),
             Self::OtherUser => (
                 StatusCode::UNAUTHORIZED,
                 "Mezitím se přihlásil někdo jiný. Načti aplikaci znovu.".to_owned(),
+            ),
+            Self::WrongKey => (
+                StatusCode::UNAUTHORIZED,
+                "Klíč už neplatí. V aplikaci v Nastavení vytvoř nový.".to_owned(),
             ),
             Self::Forbidden => (StatusCode::FORBIDDEN, "Tohle může jen správce.".to_owned()),
             Self::NotFound => (
@@ -137,7 +143,13 @@ impl IntoResponse for AppError {
                     "Na serveru se něco pokazilo. Podrobnosti jsou v logu.".to_owned(),
                 )
             }
-        };
+        }
+    }
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let (status, message) = self.answer();
         let body = match &self {
             Self::OtherUser => json!({ "message": message, "code": "other_user" }),
             Self::Doubt { code, .. } => json!({ "message": message, "code": code }),

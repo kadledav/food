@@ -12,6 +12,8 @@ anthropic = { version = "=0.3.0", default-features = false, features = ["rustls"
 # Salts come from `getrandom` directly.
 argon2 = { version = "=0.6.0", default-features = false, features = ["alloc", "password-hash"] }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+# Photos of shortcuts; `anthropic` brings the same one.
+base64 = "=0.23.1"
 getrandom = "=0.4.3"
 hex = "=0.4.3"
 # Directly, for the limits on connections that axum::serve does not have.

@@ -19,7 +19,13 @@ fn entry(key: &str) -> Value {
 }
 
 /// A body that comes when it is sent through the channel.
-struct Later(Option<oneshot::Receiver<Bytes>>);
+pub struct Later(Option<oneshot::Receiver<Bytes>>);
+
+impl Later {
+    pub fn new(body: oneshot::Receiver<Bytes>) -> Self {
+        Self(Some(body))
+    }
+}
 
 impl HttpBody for Later {
     type Data = Bytes;

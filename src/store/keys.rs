@@ -82,6 +82,26 @@ impl Store {
         }
     }
 
+    /// The last key that begins so, was used since `since` and whose thing is
+    /// still there.
+    pub fn recent_key(
+        &self,
+        user: i64,
+        beginning: &str,
+        since: i64,
+    ) -> Result<Option<String>, AppError> {
+        Ok(self
+            .db
+            .prepare_cached(
+                "SELECT key FROM request_key
+                 WHERE user_id = ?1 AND substr(key, 1, length(?2)) = ?2 AND created >= ?3
+                    AND coalesce(entry_id, query_id) IS NOT NULL
+                 ORDER BY created DESC LIMIT 1",
+            )?
+            .query_row(params![user, beginning, since], |row| row.get(0))
+            .optional()?)
+    }
+
     /// Runs `make`, which gives an entry, unless a request with this key did
     /// before. To be run atomically, like all that follow.
     pub fn make_entry_once(

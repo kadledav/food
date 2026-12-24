@@ -33,6 +33,9 @@ pub enum Source {
     User(i64),
     /// Setup of the first account.
     Setup,
+    /// Anybody with a wrong key for shortcuts. A right one is never counted, so
+    /// nobody's guessing stops its owner.
+    ShortcutKey,
 }
 
 #[derive(Default)]
@@ -81,7 +84,12 @@ impl Throttle {
         if wait > 0 {
             return Err(wait);
         }
-        if !matches!(source, Source::Device(_) | Source::User(_)) {
+        // The budget is for logging in: an old key in a shortcut that runs by
+        // itself must not use it up.
+        if !matches!(
+            source,
+            Source::Device(_) | Source::User(_) | Source::ShortcutKey
+        ) {
             self.spend(now)?;
         }
         if self.sources.len() >= MAX_SOURCES && !self.sources.contains_key(source) {

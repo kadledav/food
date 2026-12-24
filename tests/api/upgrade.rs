@@ -1,5 +1,7 @@
 //! A database of an older release is taken over with everything in it.
 
+use axum::body::Body;
+use axum::http::Request;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
@@ -10,7 +12,7 @@ const RELEASE_1: &str = include_str!("release-0.1.0.sql");
 const RELEASE_2: &str = include_str!("release-0.2.0.sql");
 const SCHEMA_3: &str = include_str!("schema-3.sql");
 const SCHEMA_4: &str = include_str!("schema-4.sql");
-const PRESENT: u32 = 6;
+const PRESENT: u32 = 7;
 
 fn version(world: &World) -> u32 {
     let database = Connection::open(world.database()).expect("the database");
@@ -280,6 +282,69 @@ async fn a_database_of_schema_4_keeps_all_it_had() {
         eva.get("/api/days/2026-03-10").await.ok()["entries"],
         json!([])
     );
+
+    // Nobody had a key for shortcuts before.
+    assert_eq!(eva.get("/api/shortcut-keys").await.ok(), json!([]));
+    let made = eva.post("/api/shortcut-keys", json!({ "name": "Telefon" }));
+    let made = made.await.ok();
+    let today = Request::builder()
+        .uri("/api/quick/today")
+        .header(
+            "authorization",
+            format!("Bearer {}", made["secret"].as_str().unwrap_or_default()),
+        )
+        .body(Body::empty())
+        .expect("a request");
+    let said = world.visitor().send(today).await.ok();
+    assert_eq!(said["ok"], true, "{said}");
+}
+
+/// Whatever version a database had, its tables are those of a new one: also of
+/// one of 0.5.0, which skips over 0.6.0.
+#[tokio::test]
+async fn every_database_ends_the_same() {
+    const LATER: [&str; 2] = [
+        include_str!("../../src/store/schema-5.sql"),
+        include_str!("../../src/store/schema-6.sql"),
+    ];
+    async fn ends_as(version_before: u32) -> Vec<(String, String, Option<String>)> {
+        let world = World::over(
+            |path| {
+                let database = Connection::open(path).expect("a database");
+                if version_before == 0 {
+                    return;
+                }
+                database.execute_batch(SCHEMA_4).expect("the dump");
+                for (step, version) in LATER.iter().zip(5..=version_before) {
+                    let set = format!("PRAGMA user_version = {version}");
+                    database.execute_batch(step).expect("a step");
+                    database.execute_batch(&set).expect("a version");
+                }
+            },
+            |_| {},
+        )
+        .await;
+        assert_eq!(version(&world), PRESENT);
+        let database = Connection::open(world.database()).expect("the database");
+        let whole: String = database
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .expect("a check");
+        assert_eq!(whole, "ok");
+        let mut objects = database
+            .prepare("SELECT type, name, sql FROM sqlite_schema ORDER BY type, name")
+            .expect("a query");
+        objects
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .expect("the schema")
+            .collect::<Result<_, _>>()
+            .expect("the schema")
+    }
+
+    let new = ends_as(0).await;
+    assert!(new.iter().any(|(_, name, _)| name == "shortcut_key"));
+    for before in [4, 5, 6] {
+        assert_eq!(ends_as(before).await, new, "from version {before}");
+    }
 }
 
 /// Schema 5 was in no release, but a development database may have it.
