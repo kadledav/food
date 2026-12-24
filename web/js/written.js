@@ -33,6 +33,11 @@ export const noteThrown = ({ title, date, restore }) => {
   last = { key: null, title, date, isMeal: false, factor: null, entry: null, restore, thrown: true };
 };
 
+/** {key, id} of the last meal given to the model: `id` of its entry once the server has it. */
+let captured = null;
+export const isJustCaptured = (id) => captured !== null && captured.id === id;
+export const forgetCaptured = () => { captured = null; };
+
 /**
  * `source` and `totals` are as in `repertoire`, `flags` what the person said
  * about it now, `job` what it was in the queue before; `restore` is called when
@@ -56,9 +61,11 @@ export async function writeTrouble(about, moment, job = null) {
 }
 
 queued.queue.addEventListener('handed', ({ detail: { job } }) => {
+  if (queued.MEAL_JOBS.includes(job.kind)) captured = job.kind === 'meal' ? { key: job.key, id: null } : null;
   if ([...queued.MEAL_JOBS, 'trouble'].includes(job.kind)) forgetWritten();
 });
 queued.queue.addEventListener('sent', ({ detail: { job, result } }) => {
+  if (job.key === captured?.key) captured.id = result.id;
   if (job.key === last?.key) last = { ...last, [job.kind === 'trouble' ? 'trouble' : 'entry']: result };
 });
 

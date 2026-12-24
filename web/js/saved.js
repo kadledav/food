@@ -7,7 +7,7 @@ import { ApiError, Conflict } from './api.js';
 const near = (name, one, other) => Math.abs(one - other) <= (name === 'kcal' ? 0.51 : 0.051);
 const isList = (value) => Array.isArray(value);
 /** The server tidies the spaces. */
-const tidy = (value) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value);
+export const tidy = (value) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value);
 
 /** Does `there` say everything that `sent` does? It may say more, for example sums. */
 export function holds(there, sent, name = null) {

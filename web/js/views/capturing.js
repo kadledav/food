@@ -44,7 +44,16 @@ export async function photographInstead(date, labelled, done) {
 export function capturing(date, analyses) {
   const photo = (kind, camera) => () => {
     // The picker may never answer, so the button must not wait for it.
-    pickPhoto({ camera }).then((file) => capturePhoto(file, { kind, date, camera })).then(follow);
+    pickPhoto({ camera }).then((file) => {
+      const taken = capturePhoto(file, { kind, date, camera }).then(follow);
+      if (kind === 'meal' && camera) busyWith(taken);
+    });
+  };
+  /** Making the photo ready takes a moment, and then nothing else says that something is going on. */
+  const taking = h('span', {}, 'Vyfotit');
+  const busyWith = async (work) => {
+    taking.textContent = 'Zapisuju…';
+    await work.finally(() => { taking.textContent = 'Vyfotit'; });
   };
   const text = (kind) => { captureText({ kind, date }).then(follow); };
 
@@ -78,7 +87,7 @@ export function capturing(date, analyses) {
 
   if (!analyses) return h('div', { class: 'bar' }, h('button', { type: 'button', class: 'button', onclick: others }, icon('write'), 'Zapsat jídlo'));
   return h('div', { class: 'bar capture-bar', role: 'group', 'aria-label': 'Zapsat jídlo nebo se zeptat' },
-    h('button', { type: 'button', class: 'primary', onclick: photo('meal', true) }, icon('camera'), 'Vyfotit'),
+    h('button', { type: 'button', class: 'primary', onclick: photo('meal', true) }, icon('camera'), taking),
     h('button', { type: 'button', class: 'ask', onclick: photo('question', true) }, icon('ask'), 'Můžu tohle?'),
     h('button', { type: 'button', class: 'side', onclick: others }, icon('more'), 'Jinak'));
 }

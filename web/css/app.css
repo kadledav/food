@@ -256,6 +256,10 @@ li + li > .meal, .meal + .meal { border-top: 1px solid var(--line); }
 .verdict.short, .dish-text { max-width: 100%; }
 .verdict.short > span, .dish-text { min-width: 0; }
 .meal-best { font-size: .9rem; }
+.counting .meal-title { text-decoration: none; }
+.meal-actions { display: flex; flex-wrap: wrap; gap: 0 1.1rem; }
+.meal-actions > .link { padding-inline: 0; }
+li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }
 .queued .actions { margin-top: .3rem; }
 
 .verdict { display: flex; gap: .35rem; font-size: .9rem; line-height: 1.3; }
