@@ -141,7 +141,7 @@ impl Doubt {
             Self::Impossible => "Některá hodnota nebyla možná, proto tu chybí.",
             Self::KjAsKcal => "Energie byla nejspíš v kJ místo v kcal, je přepočítaná.",
             Self::UnclearEnergy => {
-                "Energie nesedí k živinám: buď je v kJ místo v kcal, nebo chybí tuk. Co z toho není jisté, tu proto není."
+                "Energie v databázi nejspíš není správně, nebo v ní chybí tuk. Co tu není, doplň podle obalu."
             }
             Self::MoreEnergy => {
                 "Energie je na uvedené živiny moc, tuku může být víc. Jen u alkoholu to tak být může."

@@ -5,7 +5,9 @@ use serde_json::{Value, json};
 
 use crate::barcodes::{eat, food, scan};
 use crate::products::{Say, YOGURT, product, yogurt};
-use crate::world::{User, World};
+use crate::world::{User, World, item};
+
+const DAY: &str = "2026-03-01";
 
 async fn judged(user: &User, amount: f64) -> Value {
     let path = format!("/api/barcodes/{YOGURT}?flags=&amount={amount}");
@@ -65,6 +67,38 @@ async fn energy_without_fat_is_told_and_counted() {
         .get("/api/export/csv?from=2026-03-01&to=2026-03-01")
         .await;
     assert!(csv.text.contains(";0;16;"), "{}", csv.text);
+}
+
+#[tokio::test]
+async fn a_report_says_what_is_from_packages_and_what_is_doubted() {
+    let (world, admin) = World::new().await;
+    let light = product("Jogurt", (500.0, "g"), [66.0, 4.1, 5.2, 0.0]);
+    world.products.set(YOGURT, Say::Product(light));
+    let path = format!("/api/report?from={DAY}&to={DAY}");
+    let roast = json!({ "key": "roast-001", "date": DAY, "time": "12:00", "flags": [],
+                        "items": [item("pečeně", 200.0, 600.0, 30.0)] });
+    admin.post("/api/entries", roast).await.ok();
+    let estimated = admin.get(&path).await.ok();
+    assert_eq!(estimated["diary"]["from_packages"], false);
+    assert_eq!(estimated["fattiest"][0]["doubted"], false);
+
+    scan(&admin, YOGURT).await;
+    eat(&admin, "light-001", YOGURT, 500.0).await.ok();
+    let report = admin.get(&path).await.ok();
+    assert_eq!(report["diary"]["from_packages"], true);
+    let trouble = json!({ "key": "trouble-01", "date": DAY, "time": "17:00", "strength": 1 });
+    admin.post("/api/troubles", trouble).await.ok();
+    let report = admin.get(&path).await.ok();
+    let meals = report["troubles"][0]["meals"].as_array().expect("meals");
+    let doubted: Vec<_> = meals
+        .iter()
+        .filter(|meal| meal["doubted"] == true)
+        .collect();
+    assert_eq!(doubted.len(), 1, "{meals:?}");
+    assert_eq!(
+        (&doubted[0]["fat"], &doubted[0]["fat_high"]),
+        (&json!(0.0), &json!(16.0))
+    );
 }
 
 #[tokio::test]

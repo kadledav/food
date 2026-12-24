@@ -23,6 +23,8 @@
   --visible-top: 0px;
   --visible-height: 100dvh;
   --keyboard: 0px;
+  /* How far a bar is raised to stand on the keyboard. */
+  --lift: 0px;
   --bar: 0px;
 }
 @media (prefers-color-scheme: dark) {
@@ -141,6 +143,8 @@ form > button { justify-self: stretch; }
 .switch input:checked::before { left: 1.55rem; background: var(--on-action); }
 .limits { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); gap: .8rem; align-items: end; }
+/* A hint under one of them must not push the other down. */
+.pair:has(> .field > .hint) { align-items: start; }
 
 .choices { display: flex; flex-wrap: wrap; gap: .5rem; }
 .choices > button { flex: 1 1 auto; }
@@ -254,6 +258,7 @@ li + li > .meal, .meal + .meal { border-top: 1px solid var(--line); }
 .verdict { display: flex; gap: .35rem; font-size: .9rem; line-height: 1.3; }
 .verdict .icon { width: 1.15rem; height: 1.15rem; stroke-width: 2.3; margin-top: .02rem; }
 .verdict.careful .icon, .verdict.careful strong, .verdict.missing .icon { color: var(--careful); }
+.verdict.asking .icon { color: var(--muted); }
 .verdict.avoid .icon, .verdict.avoid strong { color: var(--avoid); }
 
 /* ── the bar under the thumb ──────────────────────────────────────────── */
@@ -397,6 +402,10 @@ button.meal { width: 100%; padding: .75rem 0; border: 0; border-radius: .4rem; b
 .form-bar > .error { flex: 1 0 100%; max-width: 48.5rem; }
 .form-bar > .button { flex: 0 1 auto; }
 .form-bar > .primary { flex: 1 1 7rem; max-width: 24rem; min-height: 3.2rem; font-family: var(--round); font-size: 1.1rem; }
+
+/* While a number is being typed, only the button that writes it down. */
+.typing :is(.form-bar, .product-bar) { bottom: var(--lift); padding-bottom: .6rem; }
+.typing .product-bar > :not(.primary) { display: none; }
 
 /* ── writing without a photo ──────────────────────────────────────────── */
 

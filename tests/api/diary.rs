@@ -391,7 +391,7 @@ async fn a_day_sums_up_each_kind_of_meal() {
     assert_eq!(
         meals[1]["verdict"],
         json!({
-            "level": "avoid", "reason": "Asi 15,3 g tuku, limit na jídlo je 15 g.",
+            "level": "avoid", "reason": "15,3 g tuku, limit na jídlo je 15 g.",
             "causes": ["meal"], "portion": 0.75, "meal_so_far": null,
         })
     );

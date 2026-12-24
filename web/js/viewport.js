@@ -4,6 +4,8 @@
 
 const view = globalThis.visualViewport;
 const GAP = 12;
+/** Less than this is only a bar of the browser. */
+const KEYBOARD = 100;
 
 function measure() {
   const root = document.documentElement;
@@ -11,18 +13,40 @@ function measure() {
   root.style.setProperty('--visible-top', `${view.offsetTop}px`);
   root.style.setProperty('--visible-height', `${view.height}px`);
   root.style.setProperty('--keyboard', `${keyboard}px`);
+  // A bar with the button of what is being filled in stands on the keyboard.
+  const covered = view.scale === 1 && keyboard > KEYBOARD ? Math.max(0, keyboard - view.offsetTop) : 0;
+  root.style.setProperty('--lift', `${covered}px`);
+  root.classList.toggle('typing', covered > 0);
   // While the person zooms in, everything stays under their fingers.
-  if (view.scale === 1 && keyboard > 100) showButton();
+  if (view.scale === 1 && keyboard > KEYBOARD) {
+    showButton();
+    showField();
+  }
+}
+
+/** The field being filled in, null outside a page: a dialog looks after itself. */
+function typedInto() {
+  const field = document.activeElement;
+  return field?.matches('input, textarea, select') && !field.closest('dialog') ? field : null;
+}
+
+/** Scrolls by what is hidden, but never so far that the field itself leaves at the top. */
+function reveal(field, hidden) {
+  const room = field.getBoundingClientRect().top - view.offsetTop - 2 * GAP;
+  if (hidden > 0 && room > 0) scrollBy({ top: Math.min(hidden, room), behavior: 'instant' });
 }
 
 function showButton() {
-  const field = document.activeElement;
-  const button = field?.matches('input, textarea, select') && field.form?.querySelector('[type="submit"]');
-  if (!button || field.closest('dialog')) return;
-  const end = view.offsetTop + view.height;
-  const hidden = button.getBoundingClientRect().bottom + GAP - end;
-  const room = field.getBoundingClientRect().top - view.offsetTop - 2 * GAP;
-  if (hidden > 0 && room > 0) scrollBy({ top: Math.min(hidden, room), behavior: 'instant' });
+  const field = typedInto();
+  const button = field?.form?.querySelector('[type="submit"]');
+  if (button) reveal(field, button.getBoundingClientRect().bottom + GAP - view.offsetTop - view.height);
+}
+
+/** The field must not end behind the bar that stands on the keyboard. */
+function showField() {
+  const field = typedInto();
+  const bar = document.querySelector(':is(.product-bar, .form-bar)');
+  if (field && bar) reveal(field, field.getBoundingClientRect().bottom + GAP - bar.getBoundingClientRect().top);
 }
 
 /** Safari may leave fixed bars shifted once the keyboard is gone; any scrolling puts them back. */
@@ -32,12 +56,13 @@ function settle() {
   scrollBy(0, 1);
 }
 
+/** With large text a bar would hide too much; then it keeps only the needful. */
+const MOST_COVERED = 0.36;
+
 /**
  * How much of the page the bar at the bottom covers, so that the end of the
  * page can be scrolled above it whatever its content and the size of the text.
  */
-/** With large text a bar would hide too much; then it keeps only the needful. */
-const MOST_COVERED = 0.36;
 function tellBar(bar) {
   // Measured with everything in it, so that it does not flicker between the two.
   bar?.classList.remove('tight');

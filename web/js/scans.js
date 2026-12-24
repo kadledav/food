@@ -2,9 +2,10 @@
 // queue: it is looked up as soon as there is a signal and stays in the phone,
 // with its photo if it has one, until the person writes it or throws it away.
 
+import { printed } from './format.js';
 import { lookUp } from './looking.js';
-import { amend, answered, discard, keepDraft, revise, send, unsent } from './queue.js';
-import { writeAgain } from './written.js';
+import { amend, answered, bringBack, discard, keepDraft, revise, send, unsent } from './queue.js';
+import { noteThrown, writeAgain } from './written.js';
 
 /** Answers that another try may change. */
 const PASSING = ['busy', 'unavailable'];
@@ -14,7 +15,7 @@ export const scans = () => [...unsent('scan'), ...answered('scan')].sort((a, b) 
 export const scanOf = (key) => scans().find((job) => job.key === key) ?? null;
 
 /** What to call it: the product, or its digits until it is known. */
-export const scanName = ({ barcode, answer }) => answer?.product?.name ?? `Kód ${barcode}`;
+export const scanName = ({ barcode, answer }) => answer?.product?.name ?? `Kód ${printed(barcode)}`;
 
 /**
  * `moment` is when it is eaten, `from` the kind of the capture it came from
@@ -60,6 +61,11 @@ const photographed = ({ from, barcode, moment, note, small, large, taken }) => k
 export const toCapture = (job) => keepDraft({ kind: job.from, answer: null, problem: null, tried: false }, job);
 
 export const forgetScan = ({ key }) => discard(key);
+/** The person does not want it; for a moment there is a way back, with its photo. */
+export async function throwScan(job) {
+  await forgetScan(job);
+  noteThrown({ title: scanName(job), date: job.moment.date, restore: () => bringBack(job) });
+}
 
 /** Does it stay when the person leaves it? Only what costs nothing to do again does not. */
 export const isKept = ({ state, small, waited, typed, answer }) => state !== 'answered' || Boolean(small) || waited || Boolean(typed) || PASSING.includes(answer.state);

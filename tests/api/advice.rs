@@ -554,7 +554,7 @@ async fn a_report_has_all_for_a_doctor() {
     let report = admin.get(path).await.ok();
     assert_eq!(
         report["diary"],
-        json!({ "days": 31, "written": 13, "complete": 12, "missing": 0 })
+        json!({ "days": 31, "written": 13, "complete": 12, "missing": 0, "from_packages": false })
     );
     let fat = &report["fat"];
     assert_eq!(

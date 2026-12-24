@@ -16,6 +16,7 @@ import { dropDraft, keepDraft, leftDraft, ready } from '../queue.js';
 import { loadRepertoire, offers, ownMeal } from '../repertoire.js';
 import { Changed, holds, orGone, pick, saveOver } from '../saved.js';
 import { whenChoice } from '../when.js';
+import { forgetWritten } from '../written.js';
 
 /** So long after the last letter it is kept. */
 const PAUSE_MS = 250;
@@ -139,6 +140,7 @@ export async function newEntry({ date, guard, signal, restart }) {
       // An earlier try got there, with what was filled in at that time.
       if (!holds(entry, asStored(wanted))) entry = await rewrite(entry.id, entry.revision, wanted);
       await drop();
+      forgetWritten();
       diary.add(entry);
       notice(`Zapsáno ${onDay(entry.date, now().date)}.`);
       return dayAddress(entry.date);

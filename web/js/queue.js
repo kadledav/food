@@ -70,7 +70,7 @@ const ANSWERED = ['scan'];
 const LANES = [['takeback', 'dish', 'again', 'trouble', 'mark', 'correct', 'weight'], ['scan'], ['question'], ['meal']].map((kinds) => ({ kinds, busy: false, failures: 0, timer: 0 }));
 
 /**
- * Tells `change`, `sent` (detail: {job, result}), `gone` (detail: {job}, what
+ * Tells `change`, `handed` (detail: {job}, a new one), `sent` (detail: {job, result}), `gone` (detail: {job}, what
  * was taken back) and `logout`.
  */
 export const queue = new EventTarget();
@@ -197,6 +197,7 @@ export async function send(content, draft = null) {
   await loaded;
   const job = { ...fresh(), small: null, large: null, ...draft, ...content, state: 'waiting', created: Date.now() };
   const safe = await keep(job);
+  tell('handed', { job });
   tell('change');
   sendNow({ kind: job.kind });
   return { key: job.key, safe };
@@ -221,6 +222,13 @@ export async function discard(key) {
   }
   tell('change');
   sendNow({ kind: 'takeback' });
+}
+
+/** Puts a discarded job where it was; `job` is what it was like. */
+export async function bringBack(job) {
+  await keep({ ...job, state: job.state === 'sending' ? 'waiting' : job.state });
+  tell('change');
+  sendNow({ kind: job.kind });
 }
 
 /** Takes back an entry of the diary; `what` is the job that made it. */

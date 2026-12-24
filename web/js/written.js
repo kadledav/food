@@ -1,5 +1,6 @@
-// What was written by one tap a moment ago, a meal or a trouble, so that it can
-// be taken back, or the portion of a meal changed, where it was tapped.
+// What was written or thrown away by one tap a moment ago, so that it can be
+// taken back, or the portion of a meal changed, where it was tapped. Only the
+// last one: a way back must never lead to something older than what was done since.
 
 import * as diary from './diary.js';
 import { resize } from './eating.js';
@@ -10,21 +11,27 @@ import { removeTrouble, TROUBLE } from './troubles.js';
 /**
  * {key, title, date, isMeal, factor, entry, trouble, restore}: `entry` or `trouble`
  * once the server has confirmed it, `restore` brings back what it was made from.
+ * With `thrown` nothing was written, and that is all.
  */
 let last = null;
 
 /**
- * {title, date, factor, entry, isMeal, waits}, null when there is nothing to take back:
+ * {title, date, factor, entry, isMeal, thrown, waits}, null when there is nothing to take back:
  * also when the server refused it, then its row on the day says why.
  */
 export function lastWritten() {
   if (!last) return null;
+  if (last.thrown) return { ...last, waits: false };
   const job = queued.unsent('again', 'trouble').find(({ key }) => key === last.key);
   const sent = last.entry ?? last.trouble;
   if (!sent && (!job || job.state === 'refused')) return null;
   return { ...last, factor: last.factor ?? last.entry?.portion ?? null, waits: !sent && job.problem !== null };
 }
 export const forgetWritten = () => { last = null; };
+/** `restore` puts back what was thrown away. */
+export const noteThrown = ({ title, date, restore }) => {
+  last = { key: null, title, date, isMeal: false, factor: null, entry: null, restore, thrown: true };
+};
 
 /**
  * `source` and `totals` are as in `repertoire`, `flags` what the person said
@@ -48,15 +55,19 @@ export async function writeTrouble(about, moment, job = null) {
   return safe;
 }
 
+queued.queue.addEventListener('handed', ({ detail: { job } }) => {
+  if ([...queued.MEAL_JOBS, 'trouble'].includes(job.kind)) forgetWritten();
+});
 queued.queue.addEventListener('sent', ({ detail: { job, result } }) => {
   if (job.key === last?.key) last = { ...last, [job.kind === 'trouble' ? 'trouble' : 'entry']: result };
 });
 
 export async function takeBack() {
-  const { key, title, date, entry, trouble, restore } = last;
+  const { key, title, date, entry, trouble, restore, thrown } = last;
   last = null;
   // First, so that the phone cannot lose it in between.
   await restore?.();
+  if (thrown) return;
   if (entry) await queued.takeBack({ id: entry.id }, { kind: 'again', title, moment: { date, time: entry.time } });
   else if (trouble) await removeTrouble(trouble);
   else await queued.discard(key);

@@ -46,6 +46,8 @@ struct Diary {
     written: usize,
     complete: usize,
     missing: u32,
+    /// Are some values from packages? The others are estimates.
+    from_packages: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -92,6 +94,9 @@ struct MealView {
     fat: f64,
     fat_high: f64,
     flags: Option<Flags>,
+    /// The fat of a product in it may be a mistake: `fat` is what is written
+    /// down, `fat_high` what it could be.
+    doubted: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -112,6 +117,7 @@ impl MealView {
             fat: meal.values.fat,
             fat_high: meal.values.fat_high,
             flags: meal.flags.clone(),
+            doubted: meal.doubted,
         }
     }
 }
@@ -151,18 +157,20 @@ pub fn report(
             })
             .collect(),
     };
-    let diary = Diary {
-        days: (to - from).get_days() + 1,
-        written: days.len(),
-        complete: whole.len(),
-        missing: days.iter().map(|day| day.missing).sum(),
-    };
-
     // A trouble may have come two days after the meal it was marked at.
     let mut meals = Vec::new();
     store.each_eaten(user, from.saturating_sub(2.days()), to, |meal| {
         meals.push(meal)
     })?;
+    let diary = Diary {
+        days: (to - from).get_days() + 1,
+        written: days.len(),
+        complete: whole.len(),
+        missing: days.iter().map(|day| day.missing).sum(),
+        from_packages: meals
+            .iter()
+            .any(|meal| meal.from_package && meal.when.date() >= from),
+    };
     let mut troubles = store.troubles(user, from, to)?;
     troubles.truncate(MAX_TROUBLES);
     let troubles = troubles.into_iter().map(|trouble| {

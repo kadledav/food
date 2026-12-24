@@ -791,19 +791,20 @@ averages as incomplete.
 
 ```json
 { "from": "2026-01-01", "to": "2026-03-01",
-  "diary": { "days": 60, "written": 52, "complete": 47, "missing": 2 },
+  "diary": { "days": 60, "written": 52, "complete": 47, "missing": 2, "from_packages": true },
   "limits": { "meal": 15, "day": 50 }, "target": {},
   "fat": { "limit": 50, "over": 9, "average": 44.5,
            "days": [{ "date": "2026-01-01", "fat": 38, "fat_high": 47, "kcal": 1750, "finished": true, "complete": true, "low": false }] },
   "weight": { "points": [{ "date": "2026-01-01", "kg": 65.4, "trend": 64.91 }], "change": -1.8 },
   "troubles": [{ "id": 4, "entry_id": null, "date": "2026-02-03", "time": "21:00", "strength": 2, "hours": null, "note": "",
-                 "meals": [{ "entry_id": 31, "date": "2026-02-03", "time": "18:30", "title": "Smažený sýr", "fat": 31, "fat_high": 38, "flags": ["fried"] }] }],
+                 "meals": [{ "entry_id": 31, "date": "2026-02-03", "time": "18:30", "title": "Smažený sýr", "fat": 31, "fat_high": 38, "flags": ["fried"], "doubted": false }] }],
   "patterns": {},
-  "fattiest": [{ "entry_id": 31, "date": "2026-02-03", "time": "18:30", "title": "Smažený sýr", "fat": 31, "fat_high": 38, "flags": ["fried"], "trouble": false }] }
+  "fattiest": [{ "entry_id": 31, "date": "2026-02-03", "time": "18:30", "title": "Smažený sýr", "fat": 31, "fat_high": 38, "flags": ["fried"], "doubted": false, "trouble": false }] }
 ```
 
 - `diary`: the days of the period, those with an entry, the complete ones and the entries without
-  values. Print it at the top: the rest is only as good as the diary.
+  values. Print it at the top: the rest is only as good as the diary. `from_packages`: some values
+  are of products found by a barcode, so say that not all are estimates.
 - `limits` are `null` with the diet off; `fat.limit`, `over` and `average` are then about the fat
   of the target and the likely fat. `over` and `average` count complete days only (as in
   the last 7 days, so never today). Today is among `fat.days` and in `diary.written`, with
@@ -815,6 +816,8 @@ averages as incomplete.
   weights.
 - `troubles` from the earliest, at most 200 (`patterns.troubles` is the number of all), with the
   marked meal or, without one, the meals of the 6 hours before (at most 10).
+- `doubted` of a meal: the fat of a product in it may be a mistake. `fat` is then what is written down
+  and `fat_high` what it could be: "0 g, možná až 16 g", never only the upper one.
 - `patterns` as above for the same period. `fattiest`: at most 10 entries with
   the most fat, and only fatty ones: over a half of the limit of a meal by the upper estimate, with
   the diet off over 15 g of the likely fat. When it is `[]`, leave the heading out as well.

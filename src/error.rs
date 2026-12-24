@@ -5,6 +5,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
+use crate::diet::at_most;
 use crate::nutrition::Item;
 use crate::text::decimal;
 
@@ -87,9 +88,9 @@ impl IntoResponse for AppError {
             Self::OtherProduct(item) => (
                 StatusCode::CONFLICT,
                 format!(
-                    "Kód mezitím znamená něco jiného: {}, až {} g tuku. Zkontroluj to.",
+                    "Kód mezitím znamená něco jiného: {}, {} g tuku. Zkontroluj to.",
                     item.name,
-                    decimal(item.values.fat_high)
+                    at_most(&item.values, "až ")
                 ),
             ),
             Self::WeightChanged(stored) => (

@@ -23,7 +23,13 @@ export const FLAGS = {
   bloating: 'nadýmavé',
 };
 
+/** Nothing speaks against it, only nobody has said whether it is fried and so on. */
+export const isOnlyAsking = ({ causes }) => causes.length === 1 && causes[0] === 'unknown_flags';
+/** What is known then, the same before eating and after. */
+const FITS = 'Tuk se\u00a0vejde';
+
 function diaryWord({ verdict: { level, causes } }) {
+  if (isOnlyAsking({ causes })) return FITS;
   const byFat = ['meal', 'meal_so_far', 'day'].some((cause) => causes.includes(cause));
   if (level !== 'careful' || byFat) return DIARY[level];
   return causes.includes('flags') ? UNGENTLE : UNSURE;
@@ -33,11 +39,12 @@ function diaryWord({ verdict: { level, causes } }) {
 export const flagNames = (flags) => (flags ?? []).map((flag) => FLAGS[flag]).filter(Boolean);
 const flagWords = (flags) => flagNames(flags).map((name) => `, ${name}`).join('');
 
-const short = (level, word, rest) => h('span', { class: `verdict short ${level}` }, icon(level),
+const short = (level, word, rest) => h('span', { class: `verdict short ${level}` }, icon(level === 'asking' ? 'ask' : level),
   h('span', {}, h('strong', {}, word), rest));
 
 /** One line for the day: the grams stand next to it. */
-export const shortVerdict = (entry) => short(entry.verdict.level, diaryWord(entry), flagWords(entry.flags));
+export const shortVerdict = (entry) => (isOnlyAsking(entry.verdict) ? short('asking', FITS, `, ${CAUSES.unknown_flags}`)
+  : short(entry.verdict.level, diaryWord(entry), flagWords(entry.flags)));
 
 /** In a few words, when neither the part that fits nor the flags say it. */
 const CAUSES = { meal: 'dost\u00a0tuku', meal_so_far: 'dost\u00a0tuku s\u00a0tím, co\u00a0už\u00a0bylo', day: 'na\u00a0dnešek moc\u00a0tuku', unknown_flags: 'neví\u00a0se, jestli je šetrné', doubt: 'hodnoty jsou nejisté' };
@@ -55,7 +62,7 @@ const whole = (reason) => tied(roundedReason(reason));
 /** Why not, null when nothing speaks against the food itself: then it says only the grams. */
 export const reasonOf = ({ causes, reason }) => (causes.every((cause) => cause === 'doubt') ? null : whole(reason));
 
-const reasoned = (verdict, word) => h('p', { class: `verdict ${verdict.level}` }, icon(verdict.level),
+const reasoned = (verdict, word) => h('p', { class: `verdict ${isOnlyAsking(verdict) ? 'asking' : verdict.level}` }, icon(isOnlyAsking(verdict) ? 'ask' : verdict.level),
   h('span', {}, h('strong', {}, `${word}.`), ` ${whole(verdict.reason)}`));
 
 /** The word and the whole reason. */
@@ -70,9 +77,6 @@ export const advice = ({ verdict }) => inLarge(verdict, ADVICE[verdict.level], r
 /** The same place once the dish was eaten. */
 export const eatenAdvice = (dish) => inLarge(dish.verdict, diaryWord(dish), reasonOf(dish.verdict));
 
-/** Nothing speaks against it, only nobody has said whether it is fried and so on. */
-export const isOnlyAsking = ({ causes }) => causes.length === 1 && causes[0] === 'unknown_flags';
-const FITS = 'Tuk se\u00a0vejde';
 /** Then it is not a warning: what is true, and the question belongs under it. */
 export const askingAdvice = () => h('div', { class: 'advice asking' }, h('p', { class: 'advice-word' }, h('strong', {}, FITS)));
 
@@ -85,16 +89,18 @@ export const forMeal = (meal) => TO_MEAL[meal];
 /** "K večeři" */
 export const toMeal = (meal) => TO_MEAL[meal][0].toUpperCase() + TO_MEAL[meal].slice(1);
 const withoutValues = (count) => (count === 1 ? 'je zapsané i\u00a0jídlo' : `${count < 5 ? 'jsou zapsaná' : 'je zapsáno'} i\u00a0${plural(count, '', 'jídla', 'jídel')}`);
+/** What is likely, which is what the verdict counts with, and the upper estimate. */
+const bothFats = (fat, high) => (grams(fat) === grams(high) ? grams(high) : `${fat < 1 ? '' : `asi ${grams(fat)}, `}nejvýš ${grams(high)}`);
 /**
  * What was eaten at the same meal before, null when nothing. Only the number:
  * what it means for the dish says the verdict.
  */
 export function mealSoFar({ meal_so_far: before }, past = false) {
   if (!before) return null;
-  const { meal, fat_high: fat, missing } = before;
+  const { meal, fat, fat_high: high, missing } = before;
   const start = toMeal(meal);
   return [
-    fat > 0 && `${start} ${past ? 'už bylo' : 'už máš'} ${grams(fat)} tuku.`,
+    high > 0 && `${start} ${past ? 'už bylo' : 'už máš'} ${bothFats(fat, high)} tuku.`,
     missing > 0 && `${start} ${withoutValues(missing)} bez hodnot, tuku může být víc.`,
   ].filter(Boolean).join(' ') || null;
 }

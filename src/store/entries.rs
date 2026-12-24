@@ -170,6 +170,11 @@ pub struct Eaten {
     pub names: Vec<String>,
     /// The trouble it was marked with.
     pub trouble: Option<i64>,
+    /// Is some of it a product found by its barcode?
+    pub from_package: bool,
+    /// May the fat of such a product be a mistake? Then `fat` is what is
+    /// written down and `fat_high` what it could be.
+    pub doubted: bool,
 }
 
 /// What one day contained.
@@ -902,7 +907,8 @@ impl Store {
         let mut entries = self.db.prepare_cached(
             "SELECT entry.id, entry.date, entry.time, meal, title, flags, total(kcal),
                 total(protein), total(carbs), total(fat), total(fat_high), total(fiber),
-                json_group_array(name ORDER BY kcal DESC, position), trouble.id, portion
+                json_group_array(name ORDER BY kcal DESC, position), trouble.id, portion,
+                max(code IS NOT NULL), max(code IS NOT NULL AND fat_high > fat)
              FROM entry JOIN item ON item.entry_id = entry.id
                 LEFT JOIN trouble ON trouble.entry_id = entry.id
              WHERE entry.user_id = ?1 AND entry.date BETWEEN ?2 AND ?3
@@ -923,6 +929,8 @@ impl Store {
                 names: row.get::<_, Json<_>>(12)?.0,
                 trouble: row.get(13)?,
                 portion: row.get(14)?,
+                from_package: row.get(15)?,
+                doubted: row.get(16)?,
             })
         })?;
         for entry in entries {

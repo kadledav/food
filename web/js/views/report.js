@@ -5,7 +5,7 @@ import { ApiError, LoginNeeded, OtherUser, report } from '../api.js';
 import { fill, h } from '../dom.js';
 import { field } from '../form.js';
 import { addDays, clock, fullDay, grams, kcal, kilograms, number, outOf, plural, shortDay } from '../format.js';
-import { status } from '../parts.js';
+import { doubtedFat, status } from '../parts.js';
 import { telling } from '../refresh.js';
 import { strengthName } from '../troubles.js';
 import { flagNames } from '../verdict.js';
@@ -20,10 +20,10 @@ const daysOf = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86
 const signed = (kg) => `${kg > 0 ? '+' : kg < 0 ? '−' : ''}${kilograms(Math.abs(kg))}`;
 
 /** What the whole paper stands on. */
-const diaryPart = ({ diary: { days, written, complete, missing } }) => h('section', {}, h('h3', {}, 'Zápisy'),
+const diaryPart = ({ diary: { days, written, complete, missing, from_packages: packages } }) => h('section', {}, h('h3', {}, 'Zápisy'),
   h('p', {}, `Zapsáno ${written} ${outOf(plural(days, 'dne', 'dnů', 'dnů'))}, z\u00a0toho celých ${complete}.`),
   missing > 0 && h('p', {}, `Bez hodnot: ${plural(missing, 'jídlo', 'jídla', 'jídel')}. V\u00a0součtech chybí.`),
-  h('p', { class: 'fine' }, 'Hodnoty jsou odhad z\u00a0fotek a\u00a0popisů, ne měření. Do průměrů se počítají jen celé dny: ty, kde jsou zapsaná aspoň dvě hlavní jídla (snídaně, oběd, večeře) a\u00a0všechno má hodnoty.'));
+  h('p', { class: 'fine' }, `Hodnoty jsou odhad z\u00a0fotek a\u00a0popisů, ne měření.${packages ? ' U\u00a0části jídel jsou z\u00a0obalů výrobků.' : ''} Do průměrů se počítají jen celé dny: ty, kde jsou zapsaná aspoň dvě hlavní jídla (snídaně, oběd, večeře) a\u00a0všechno má hodnoty.`));
 
 /** The upper estimate where a limit is watched, as everywhere in the app. */
 const fatOf = (one, limited) => (limited ? one.fat_high : one.fat);
@@ -59,7 +59,8 @@ const weightPart = ({ weight: { points, change } }) => points.length > 0 && h('s
   change != null && h('p', {}, `Vyhlazená váha od ${kilograms(points[0].trend)} do ${kilograms(points.at(-1).trend)}, změna ${signed(change)}.`),
   h('ul', { class: 'paper-days weights' }, points.map(({ date, kg }) => h('li', {}, h('span', {}, tight(shortDay(date))), h('span', {}, kilograms(kg))))));
 
-const mealWords = ({ title, fat, fat_high: high, flags }, limited) => [title, `${grams(limited ? high : fat)} tuku`, ...flagNames(flags)].join(', ');
+/** Of a food whose package may be wrong both numbers: the upper one alone would look like the truth. */
+const mealWords = ({ title, fat, fat_high: high, flags, doubted }, limited) => [title, `${doubted ? doubtedFat({ fat, fat_high: high }) : grams(limited ? high : fat)} tuku`, ...flagNames(flags)].join(', ');
 
 const afterWords = (hours) => (hours === 0 ? 'hned po jídle' : `${number(hours)}\u00a0h po jídle`);
 

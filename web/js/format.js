@@ -57,11 +57,15 @@ export function roundedDown(amount) {
 }
 /** A sentence of the server with its estimates in whole grams, limits as they are. */
 export const roundedReason = (text) => text.replace(
-  /(až|asi|nejvýš) (\d+(?:,\d+)?) g( tuku(?:, limit na jídlo je| z) (\d+(?:,\d+)?) g)?/gi,
-  (_, word, value, rest = '', limit) => {
+  /(?:(až|asi|nejvýš|limit) )?(\d+(?:,\d+)?) g( tuku(?:(?:, limit na jídlo je| z) (\d+(?:,\d+)?) g)?)?/gi,
+  (match, word, value, rest, limit, offset) => {
+    // Known values have no word before them.
+    if (word ? word.toLowerCase() === 'limit' : !rest) return match;
     const amount = parsed(value);
+    // Under a gram the word says it all: "do 1 g".
+    if (!word && tiny(amount)) return `${offset === 0 ? 'Do' : 'do'} 1 g${rest}`;
     const shown = tiny(amount) ? 1 : rounded(amount, limit && parsed(limit));
-    return `${word} ${shown} g${rest}`;
+    return `${word ? `${word} ` : ''}${shown} g${rest ?? ''}`;
   },
 ).replace(/\bz (\d+)/g, (_, count) => outOf(count));
 
@@ -69,6 +73,9 @@ export const roundedReason = (text) => text.replace(
 export const tied = (text) => text
   .replace(/(^|[\s(„])([aikosuvz]) +/gi, `$1$2${NBSP}`)
   .replace(/(\d) (?=g\b)/g, `$1${NBSP}`);
+
+/** The digits of a barcode in the groups in which they are printed under the bars. */
+export const printed = (code) => (code.length === 13 ? [code.slice(0, 1), code.slice(1, 7), code.slice(7)] : [code.slice(0, 4), code.slice(4)]).join(' ');
 
 const TITLE_CHARS = 70;
 /** A long note where a name belongs. */

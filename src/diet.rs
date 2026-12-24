@@ -230,23 +230,39 @@ impl Fat {
     /// What it says about `meal`, if anything is wrong.
     fn finding(self, limits: &Limits, meal: &Values) -> Option<(Level, String)> {
         let limit = decimal(limits.meal);
-        let (likely, high) = (decimal(meal.fat), decimal(meal.fat_high));
+        let (likely, high) = (likely(meal), at_most(meal, "až "));
         match self {
             Self::Fine => None,
             Self::Near => Some((
                 Level::Careful,
-                format!("až {high} g tuku z {limit} g na jídlo"),
+                format!("{high} g tuku z {limit} g na jídlo"),
             )),
             Self::MaybeOver => Some((
                 Level::Careful,
-                format!("až {high} g tuku, limit na jídlo je {limit} g"),
+                format!("{high} g tuku, limit na jídlo je {limit} g"),
             )),
             Self::Over => Some((
                 Level::Avoid,
-                format!("asi {likely} g tuku, limit na jídlo je {limit} g"),
+                format!("{likely} g tuku, limit na jídlo je {limit} g"),
             )),
         }
     }
+}
+
+/// Is the fat known, for example from a package? Then no word makes it vague.
+fn is_exact(meal: &Values) -> bool {
+    hundredths(meal.fat) == hundredths(meal.fat_high)
+}
+
+/// The upper estimate, after `word` when it is one.
+pub fn at_most(meal: &Values, word: &str) -> String {
+    let word = if is_exact(meal) { "" } else { word };
+    format!("{word}{}", decimal(meal.fat_high))
+}
+
+fn likely(meal: &Values) -> String {
+    let word = if is_exact(meal) { "" } else { "asi " };
+    format!("{word}{}", decimal(meal.fat))
 }
 
 /// What speaks against a meal, piece by piece.
@@ -290,8 +306,8 @@ impl Findings {
     /// `room` is the most fat that would be fine, in hundredths.
     fn verdict(mut self, meal: &Values, room: i64) -> Verdict {
         if self.reasons.is_empty() {
-            let high = decimal(meal.fat_high);
-            self.reasons.push(format!("nejvýš {high} g tuku"));
+            let high = at_most(meal, "nejvýš ");
+            self.reasons.push(format!("{high} g tuku"));
         }
         Verdict {
             level: self.level,
@@ -652,5 +668,13 @@ mod tests {
             "Až 22,5 g tuku, limit na jídlo je 15 g."
         );
         assert_eq!(judge(3.0, 4.0, Some(&[]), 0.0).reason, "Nejvýš 4 g tuku.");
+        // From a package it is known.
+        for (fat, expected) in [
+            (4.0, "4 g tuku."),
+            (12.5, "12,5 g tuku z 15 g na jídlo."),
+            (24.0, "24 g tuku, limit na jídlo je 15 g."),
+        ] {
+            assert_eq!(judge(fat, fat, Some(&[]), 0.0).reason, expected);
+        }
     }
 }

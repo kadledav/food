@@ -14,6 +14,7 @@ import { isLosing, meetPerson } from '../person.js';
 import { portionName } from '../portion.js';
 import { nextOffer } from '../offering.js';
 import * as questions from '../questions.js';
+import { labelledAs } from '../labels.js';
 import { discard, MEAL_JOBS, onItsWay, queue, tryAgain, unsent } from '../queue.js';
 import { withJobs } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
@@ -67,6 +68,8 @@ export function day({ date, session, signal }) {
     // What each row says about its entry, also when it is only on its way.
     const entries = [...present?.entries ?? []].reverse().map((entry) => ({
       entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry),
+      // The code finds it only once its values are saved.
+      unsaved: Boolean(entry.label) && !diary.isWaiting(entry) && labelledAs(entry.id) !== null,
     }));
     const shape = JSON.stringify([shown, entries.map(({ upset, unmarked, correction }) => [upset, unmarked, correction]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes }) => [key, state, why, slow, id, analysis, dishes]), scanned().map(({ key, state, problem: why, slow, answer, typed }) => [key, state, why, slow, answer, typed !== null])]);
     if (shape === drawn) return;
@@ -131,10 +134,10 @@ export function day({ date, session, signal }) {
     if (text === drawnWritten) return;
     drawnWritten = text;
     fill(justWritten, here && h('div', { class: 'written' },
-      h('p', {}, icon(here.waits ? 'sending' : 'ok'), h('span', {}, h('strong', {}, here.waits ? 'Zapíše se později' : 'Zapsáno'), ` ${here.title}`)),
+      h('p', {}, icon(here.thrown ? 'remove' : here.waits ? 'sending' : 'ok'), h('span', {}, h('strong', {}, here.thrown ? 'Zahozeno' : here.waits ? 'Zapíše se později' : 'Zapsáno'), ` ${here.title}`)),
       h('span', { class: 'written-actions' },
         here.isMeal && h('button', { type: 'button', class: 'link', 'data-focus': 'written-portion', onclick: () => resize(here.title) }, here.factor === null ? 'Porce' : portionName(here.factor)),
-        h('button', { type: 'button', class: 'link', 'data-focus': 'written-undo', onclick: undo }, 'Vrátit'))));
+        h('button', { type: 'button', class: 'link', 'data-focus': 'written-undo', 'aria-label': `Vrátit: ${here.title}`, onclick: undo }, 'Vrátit'))));
   };
 
   const drawStrip = () => {
@@ -346,7 +349,7 @@ function groups(day, rows) {
 }
 
 /** The number at the side is what the day is about: fat, or energy without the diet. */
-function entryRow({ entry, limits, upset, unmarked, correction }) {
+function entryRow({ entry, limits, upset, unmarked, correction, unsaved }) {
   const { analysis } = entry;
   const waiting = diary.isWaiting(entry);
   const known = entry.items.length > 0;
@@ -359,6 +362,7 @@ function entryRow({ entry, limits, upset, unmarked, correction }) {
       analysis?.state === 'failed' && status('missing', correctionState(entry) ? 'Oprava se nepovedla' : known ? 'Nový rozbor se nepovedl' : `Bez hodnot, čeká na tebe. ${analysis.failure.message}`),
       !waiting && entry.verdict && shortVerdict(entry),
       upset && (unmarked ? status('missing', 'Potíže se nezapsaly, otevři jídlo') : status('feeling', 'Nesedlo mi to')),
+      unsaved && status('missing', 'Zkontroluj hodnoty z obalu, pak ho příště poznám'),
       analysis?.question && !waiting && h('span', { class: 'meal-question' }, 'Jedna otázka na upřesnění')),
     h('span', { class: 'meal-side' },
       h('strong', {}, known ? (limits ? grams(entry.totals.fat_high, limits.meal) : kcal(entry.totals.kcal)) : '?',

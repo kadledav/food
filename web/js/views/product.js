@@ -8,13 +8,13 @@ import { energyEffect, watched } from '../energy.js';
 import { flagsField } from '../flags.js';
 import { amount as amountInput, numberOf } from '../form.js';
 import { isAbout, isOfMoment } from '../looking.js';
-import { fullDay, grams, inHundred, kcal, measure, momentOf, now, number, roundedDown, said, tied } from '../format.js';
+import { fullDay, grams, inHundred, kcal, measure, momentOf, now, number, printed, roundedDown, said, tied } from '../format.js';
 import { balance, doubtedFat, impact, status } from '../parts.js';
 import { meetPerson } from '../person.js';
 import { queue, ready, tryAgain } from '../queue.js';
 import { withFood } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
-import { forgetScan, isKept, judge, keepAnswer, keepTyped, keepWish, leaveScan, lookAgain, moveScan, reopen, scanName, scanOf, toCapture, writeScan } from '../scans.js';
+import { forgetScan, isKept, judge, keepAnswer, keepTyped, keepWish, leaveScan, lookAgain, moveScan, reopen, scanName, scanOf, throwScan, toCapture, writeScan } from '../scans.js';
 import { unsentThumbnail } from '../unsent.js';
 import { advice, askingAdvice, isOnlyAsking, mealSoFar } from '../verdict.js';
 import { changeWhen, takenOffer } from '../when.js';
@@ -119,8 +119,9 @@ export async function product({ key, session, signal }) {
 
   const write = async () => {
     if (!isEatable() || refusal) {
+      // What is wrong with an amount is said at its field.
       own.focus();
-      notice(refusal ?? (wish.amount > MOST ? tooMuch() : 'Napiš, kolik to bude.'));
+      if (refusal) notice(refusal);
       return;
     }
     let { moment } = job();
@@ -147,7 +148,7 @@ export async function product({ key, session, signal }) {
   };
   const throwAway = async () => {
     const address = homeOf(job());
-    await forgetScan({ key });
+    await throwScan(job());
     location.replace(address);
   };
 
@@ -201,6 +202,7 @@ export async function product({ key, session, signal }) {
     const isTooMuch = wish.amount > MOST;
     own.setAttribute('aria-invalid', String(isTooMuch));
     if (isTooMuch) fill(most, h('p', { class: 'error', role: 'alert' }, tooMuch()));
+    else if (!(wish.amount > 0)) fill(most, h('p', { class: 'hint' }, 'Napiš, kolik to bude.'));
     else fill(most, room > 0 && h('p', { class: 'fitting' }, `Vejde se nejvýš asi ${said(room)}.`,
       wish.amount > limit && h('button', { type: 'button', class: 'link', 'data-focus': 'most', onclick: () => take(room) }, 'Vzít tolik')));
   };
@@ -216,13 +218,8 @@ export async function product({ key, session, signal }) {
       doubts.map(({ message }) => h('p', {}, tied(message))),
       h('a', { class: 'button', href: packageAddress(key) }, 'Opravit podle obalu'));
     verdict.style.minHeight = '';
-    if (!(wish.amount > 0)) {
-      fill(verdict, status('missing', 'Napiš, kolik to bude.'), warning);
-      fill(effect);
-      return;
-    }
     if (!isEatable() || refusal) {
-      // Too much of it says so at the field.
+      // None or too much of it says so at the field.
       fill(verdict, refusal && status('missing', tied(refusal)), warning);
       fill(effect);
       return;
@@ -261,7 +258,7 @@ export async function product({ key, session, signal }) {
     // In an own food they are said once for ever, and there they are changed.
     flagsPart.hidden = !diet || from === 'own_food';
     if (flagsPart.hidden || flags) return;
-    flags = flagsField(wish.flags ?? known, { noneFirst: true, changed: () => want({ flags: flags.read() ?? undefined }) });
+    flags = flagsField(wish.flags ?? known, { settled: true, changed: () => want({ flags: flags.read() ?? undefined }) });
     fill(flagsPart, h('h2', {}, 'Je v tom něco z tohohle?'), from === 'last' && h('p', { class: 'hint' }, 'Jako minule. Když je to jinak, změň to.'), flags.element);
   };
 
@@ -446,7 +443,7 @@ export async function packageForm({ key, guard, signal }) {
   signal.addEventListener('abort', flush);
   return foodForm({
     heading: shown?.food ? 'Upravit potravinu' : shown ? 'Doplnit podle obalu' : 'Hodnoty z obalu',
-    intro: h('p', { class: 'hint' }, `Opiš hodnoty z tabulky na obalu. Uloží se mezi vlastní potraviny a příště je najde kód ${job.barcode}.`),
+    intro: h('p', { class: 'hint' }, `Opiš hodnoty z tabulky na obalu. Uloží se mezi vlastní potraviny a příště je najde kód ${printed(job.barcode)}.`),
     stored: shown?.food ?? null,
     start: shown && (shown.food ?? { name: shown.name, per_100: shown.per_100, unit: shown.unit, flags: shown.flags }),
     doubted: shown && !shown.food ? doubtedValues(shown) : {},

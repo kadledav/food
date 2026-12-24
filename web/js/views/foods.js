@@ -4,7 +4,7 @@ import * as api from '../api.js';
 import { confirmed, fill, h, notice } from '../dom.js';
 import { flagsField } from '../flags.js';
 import { choice, field, form } from '../form.js';
-import { grams, inHundred, kcal } from '../format.js';
+import { grams, inHundred, kcal, printed } from '../format.js';
 import { valueFields } from '../items.js';
 import { meetPerson, onDiet } from '../person.js';
 import { Changed, holds, orGone, pick, saveOver } from '../saved.js';
@@ -148,6 +148,6 @@ export function foodForm({ heading, intro = null, stored = null, start = stored,
         field('Název', name),
         h('section', {}, h('h2', {}, 'Hodnoty'), unit.element, values.element),
         flags && h('section', {}, h('h2', {}, 'Je v tom něco z tohohle?'), flags.element)),
-      stored?.codes?.length > 0 && h('p', { class: 'hint' }, `Najde se i čárovým kódem ${stored.codes.join(', ')}.`)),
+      stored?.codes?.length > 0 && h('p', { class: 'hint' }, `Najde se i čárovým kódem ${stored.codes.map(printed).join(', ')}.`)),
   };
 }
