@@ -69,9 +69,10 @@ export async function newRecipe({ session, signal }) {
       note.focus();
       throw new api.ApiError('Napiš, co v tom je, nebo recept vyfoť.', 422);
     }
+    // It stands under the text already.
     if (tooLong(text, LONGEST)) {
       note.focus();
-      throw new api.ApiError(tooLong(text, LONGEST), 422);
+      return;
     }
     await keep();
     const { key, safe } = await readRecipe({ note: text, file }, draft);
@@ -91,11 +92,11 @@ export async function newRecipe({ session, signal }) {
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/znovu' }, 'Zpět')));
   const write = form({ button: 'Přečíst', busy: 'Ukládám…', back: h('a', { class: 'button', href: '#/znovu' }, 'Zpět'), onsubmit: () => read() },
     field('Napiš nebo vlož recept', note, 'Suroviny s\u00a0množstvím stačí, postup vadit nebude.'),
+    error,
     h('p', { class: 'or' }, 'nebo'),
     h('div', { class: 'actions' },
       h('button', { type: 'button', onclick: photograph(true) }, icon('camera'), 'Vyfotit recept'),
-      h('button', { type: 'button', onclick: photograph(false) }, icon('gallery'), 'Galerie')),
-    error);
+      h('button', { type: 'button', onclick: photograph(false) }, icon('gallery'), 'Galerie')));
   write.classList.add('editor');
   return h('section', { class: 'plain-page' }, h('h1', {}, 'Nový recept'),
     h('p', { class: 'hint' }, 'Navaříš jednou a\u00a0pak už jen klepneš, kolik porcí to bylo.'), write);

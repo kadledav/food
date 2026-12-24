@@ -329,8 +329,8 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
       offer,
       product,
       error,
-      h('div', { class: 'actions' }, submit),
-      cancel(leave));
+      // Next to it, not under it: the button must not move away from the place that the product leaves for it.
+      h('div', { class: 'actions' }, cancel(leave), submit));
     return element;
   }, {
     mayLeave: async () => {

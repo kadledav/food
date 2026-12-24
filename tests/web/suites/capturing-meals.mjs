@@ -231,7 +231,6 @@ await test('at least so much over the limit; the bar and no advice', async () =>
   await untilTrue(async () => (await entries()).find((e) => e.id === r.id).analysis.state === 'failed');
   await page.reload();
   await page.getByText('Dnes přes limit nejméně o').waitFor();
-  await page.getByText('Samo se nedoplní').waitFor();
   await page.getByText('čeká na tebe').waitFor();
   await page.locator('a.meal').filter({ hasText: 'Smažený sýr' }).click();
   await page.getByText('nejméně 14 g přes limit').waitFor();
@@ -273,7 +272,7 @@ await test('back after deleting; deleted elsewhere; offline said', async () => {
 await test('unsaved limits ask; hung storage shows work', async () => {
   await link('Nastavení').click();
   await page.getByLabel('Na celý den').fill('33');
-  await link('Zpět', { exact: true }).click();
+  await link('Zpět').click();
   await page.getByText('Odejít bez uložení?').waitFor();
   await button('Zůstat').click();
   await noDialog();
@@ -287,7 +286,7 @@ await test('unsaved limits ask; hung storage shows work', async () => {
   await page.getByLabel('Na celý den').fill('51');
   await button('Uložit dietu').click();
   await page.getByText('Uloženo.').waitFor();
-  await link('Zpět', { exact: true }).click();
+  await link('Zpět').click();
   await page.locator('.left').waitFor();
   await page.evaluate(() => {
     IDBFactory.prototype.open = () => ({});

@@ -89,6 +89,7 @@ await test('losing weight: the energy of something incomplete is only a bound', 
   await api('PUT', '/profile', { revision, profile: { ...profile, goal: 'lose', pace: 0.25, height_cm: 170, birth_year: 1985, sex: 'female', activity: 'light', target_weight_kg: 70 } });
   const { id } = await api('POST', '/meals', { key: newKey(), title: 'Rizoto', items: [item('rýže', 200, 700, 14, 150, 2)], flags: [], unknown: ['pasta'], portions: 2 });
   await go(`/moje/${id}/kolik`);
+  await page.reload();
   await reads(/nejméně 350 kcal, pak dnes zbude nejvýš/);
   await api('PUT', '/profile', { revision: (await api('GET', '/profile')).revision, profile });
 });
@@ -164,7 +165,7 @@ await test('a photo waits for the signal; what was changed survives a reload', a
   network.down = true;
   await choosePhoto(await photo({ hue: 100 }), 'Vyfotit recept');
   await reads(/Čeká na signál/);
-  await link('Zpět', { exact: true }).click();
+  await link('Zpět').click();
   await reads(/Nové recepty/);
   network.down = false;
   await online();
