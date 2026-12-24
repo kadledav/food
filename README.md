@@ -234,7 +234,7 @@ services:
       - traefik.http.middlewares.food-inflight.inflightreq.amount=20
       - traefik.http.middlewares.food-inflight.inflightreq.sourcecriterion.ipstrategy.ipv6subnet=64
 
-      # Stránky. První otevření si vezme přes 200 souborů, dva telefony za jednou adresou dvakrát tolik.
+      # Stránky mají asi sto souborů a nová verze je stahuje všechny; za jednou adresou může být víc telefonů.
       - traefik.http.routers.food.rule=Host(`food.example.com`) && (Method(`GET`) || Method(`HEAD`))
       - traefik.http.routers.food.entrypoints=websecure
       - traefik.http.routers.food.tls.certresolver=letsencrypt
