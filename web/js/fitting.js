@@ -2,7 +2,7 @@
 // judges it: only by the last known day, and only whether to look first.
 
 import { dayAsLeft } from './added-fat.js';
-import { knownDay } from './diary.js';
+import { isCurrent, isWaiting, knownDay } from './diary.js';
 import { now } from './format.js';
 import { fatLimits } from './person.js';
 import { MEAL_JOBS, onItsWay, unsent } from './queue.js';
@@ -40,6 +40,9 @@ function isMealWaiting(day, meal) {
   return onItsWay(...MEAL_JOBS, 'takeback', 'fat').some(isOfMeal);
 }
 
+/** Does nobody know yet, or at all, how much fat this entry has? */
+const isUnknown = (entry) => isWaiting(entry) || entry.items.length === 0 || entry.unknown?.length > 0;
+
 /** From how much of the limit a meal is worth a warning, as the server has it. */
 const NEAR = 2 / 3;
 /** As the server keeps them, so that both compare the same numbers. */
@@ -47,8 +50,9 @@ const tenths = (value) => Math.round(value * 10) / 10;
 
 /**
  * What the phone can say at once about food that is eaten at `moment`, null
- * when only the server can judge it: at another meal than the present one, or
- * with something for the same meal on its way. Never milder than the server:
+ * when only the server can judge it: at another meal than the present one,
+ * with something for the same meal on its way, with anything of the day whose
+ * values are not known, or when the day was not loaded just now. Never milder than the server:
  * all that the day has at this meal counts, however long ago it was.
  * {level, isOver, left, all}: `isOver` when it has more than `left`, which is
  * how much fat still fits, `all` {fat, fat_high} of the meal together with this,
@@ -57,11 +61,11 @@ const tenths = (value) => Math.round(value * 10) / 10;
 export function atOnce({ fat, fat_high: high }, { date, time, meal }) {
   const limits = fatLimits();
   const day = date === now().date ? knownDay(date) : null;
-  if (!limits || day?.now?.left == null) return null;
+  if (!limits || day?.now?.left == null || !isCurrent(date) || day.entries.some(isUnknown)) return null;
   const present = day.now.meal;
   if ((meal || (time && kindAt(time))) !== present || kindAt(now().time) !== present || isMealWaiting(day, present)) return null;
   const isTrifle = tenths(high) <= TRIFLE;
-  const before = isTrifle ? [] : day.entries.filter((entry) => entry.meal === present && entry.items.length > 0);
+  const before = isTrifle ? [] : day.entries.filter((entry) => entry.meal === present);
   const sum = (name, own) => tenths(before.reduce((all, { totals }) => all + totals[name], tenths(own)));
   const [likely, most] = [sum('fat', fat), sum('fat_high', high)];
   const left = leftNow(date);
@@ -70,4 +74,11 @@ export function atOnce({ fat, fat_high: high }, { date, time, meal }) {
     level: likely > limits.meal ? 'avoid' : isOver || most > limits.meal * NEAR + 1e-6 ? 'careful' : 'ok',
     isOver, left: Math.max(left, 0), all: before.length > 0 ? { fat: likely, fat_high: most } : null,
   };
+}
+
+/** The same of the food by itself, whatever else was eaten: only what speaks against it is sure then. */
+export function byItselfAtOnce({ fat, fat_high: high }) {
+  const { meal } = fatLimits();
+  const level = tenths(fat) > meal ? 'avoid' : tenths(high) > meal * NEAR + 1e-6 ? 'careful' : 'ok';
+  return { level, isOver: false, left: null, all: null };
 }

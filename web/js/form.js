@@ -72,14 +72,30 @@ function rewrites(input) {
   input.addEventListener('beforeinput', (event) => { if (event.data) replace(event, event.data); });
 }
 
-/** An input for a decimal number, with the keyboard of numbers. */
-export function amount(id, value, attrs = {}) {
-  const input = h('input', { id, inputmode: 'decimal', maxlength: 7, autocomplete: 'off', value: Number.isFinite(value) ? typed(value) : '', ...attrs });
+/** What the numbers in the fields made by `amount` may be: {unit, longest}. */
+const kinds = new WeakMap();
+/** Room for the longest " kilogramů" behind a number. */
+const UNIT_CHARS = 10;
+
+/**
+ * An input for a decimal number, with the keyboard of numbers. With a `unit`,
+ * one of those in `parsed`, the number may be pasted or dictated with it.
+ */
+export function amount(id, value, { unit = null, maxlength = 7, ...attrs } = {}) {
+  const input = h('input', {
+    id, inputmode: 'decimal', maxlength: unit === null ? maxlength : maxlength + UNIT_CHARS, autocomplete: 'off', value: Number.isFinite(value) ? typed(value) : '', ...attrs,
+  });
+  kinds.set(input, { unit, longest: maxlength });
   rewrites(input);
   return input;
 }
-/** What is written in it, NaN when it is no number. */
-export const numberOf = parsed;
+/** What is written in a field made by `amount`, or a text; NaN when it is no number, or one longer than the field is for. */
+export function numberOf(written) {
+  if (typeof written === 'string') return parsed(written);
+  const { unit, longest } = kinds.get(written);
+  if (unit !== null && written.value.replace(/[^\d.,]/g, '').length > longest) return NaN;
+  return parsed(written.value, unit);
+}
 
 /** One of a few `options` [[value, label]], as buttons of a radio group. Returns {element, read}. */
 export function choice(name, title, options, value, onchange = () => {}) {

@@ -101,9 +101,9 @@ export const eatenFat = (totals, incomplete, limit) => (incomplete ? `nejméně 
 export const impact = (diet, fat, ...said) => h('div', { class: 'impact' }, h('p', {}, said), butter(diet, fat));
 
 function byWeight(weighs, take) {
-  const own = amountInput('portion-grams', NaN);
+  const own = amountInput('portion-grams', NaN, { unit: 'g' });
   return form({ button: 'Použít', quiet: true, onsubmit: () => {
-    const portion = numberOf(own.value) / weighs;
+    const portion = numberOf(own) / weighs;
     if (!(portion > 0 && portion <= MOST_PORTIONS)) throw new ApiError(`Napiš 1 až ${number(MOST_PORTIONS * weighs)}\u00a0g.`, 422);
     take(portion);
   } }, field('Nebo podle váhy (g)', own));

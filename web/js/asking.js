@@ -22,7 +22,7 @@ export async function askNumber({ stored, input, words, store }) {
       notice(result === 'stored' ? done : later);
     };
     return [
-      form({ button: 'Uložit', onsubmit: () => settle(numberOf(input.value), words.stored, words.waiting) },
+      form({ button: 'Uložit', onsubmit: () => settle(numberOf(input), words.stored, words.waiting) },
         h('div', { class: 'pair' }, field(words.label, input), field('Den', date)),
         words.hint && h('p', { class: 'hint' }, words.hint)),
       stored && h('button', { type: 'button', class: 'danger', onclick: () => settle(null, words.deleted, words.going) }, 'Smazat'),

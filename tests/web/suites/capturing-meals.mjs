@@ -23,6 +23,7 @@ const {
   button,
   link,
   noDialog,
+  online,
   choosePhoto,
   takePhoto,
   pickPhoto,
@@ -172,7 +173,12 @@ await test('a note added to a fresh meal is not lost by one tap', async () => {
 await test('a small barcode on the photo: written at once, and the product is offered instead', async () => {
   await choosePhoto(codePhoto(YOGURT, { module: 2.4 }), 'Vyfotit');
   await untilTrue(async () => (await entries()).length === 1);
+  // A look that fails first does not forget which meal the product replaces.
+  const cut = network.rule('GET', /^\/api\/barcodes\//, 'cut', 99);
   await button('Ukázat výrobek').click();
+  await page.getByText(/bez signálu|signál/i).first().waitFor();
+  cut.times = 0;
+  await online();
   await page.locator('.advice').waitFor();
   // Who only looks keeps the photo.
   assert.equal((await entries()).length, 1);

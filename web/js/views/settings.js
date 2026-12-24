@@ -1,7 +1,7 @@
 import * as api from '../api.js';
 import { confirmed, fill, h, notice } from '../dom.js';
-import { amount, field, form, NEW_PASSWORD, PASSWORD_RULE } from '../form.js';
-import { parsed, sinceWords, unsentWords } from '../format.js';
+import { amount, field, form, NEW_PASSWORD, numberOf, PASSWORD_RULE } from '../form.js';
+import { sinceWords, unsentWords } from '../format.js';
 import { explained } from '../one-time.js';
 import { changePerson, loadPerson } from '../person.js';
 import { proofOf } from '../proof.js';
@@ -110,9 +110,9 @@ export async function settings({ user, leave, guard, part, session, signal }) {
 
   const handForm = () => {
     const { hand_cm: length } = stored.profile;
-    const hand = amount('hand', length, { maxlength: 5 });
+    const hand = amount('hand', length, { unit: 'cm', maxlength: 5 });
     const save = async () => {
-      const value = hand.value.trim() === '' ? null : parsed(hand.value);
+      const value = hand.value.trim() === '' ? null : numberOf(hand);
       if (Number.isNaN(value)) throw new api.ApiError('Délku ruky zadej v centimetrech, třeba 18,5.', 422);
       saved(await changePerson({ hand_cm: value }));
     };

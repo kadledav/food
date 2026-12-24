@@ -2,8 +2,7 @@
 
 import { ApiError } from '../api.js';
 import { h } from '../dom.js';
-import { amount, field, form } from '../form.js';
-import { parsed } from '../format.js';
+import { amount, field, form, numberOf } from '../form.js';
 import { changePerson } from '../person.js';
 
 /**
@@ -14,7 +13,7 @@ import { changePerson } from '../person.js';
 export function dietForm(stored, { enabled, button, done }) {
   const { limits } = stored().profile.diet;
   const watch = h('input', { type: 'checkbox', id: 'diet', role: 'switch', checked: enabled });
-  const limit = (id, value) => amount(id, value, { required: true, maxlength: 6 });
+  const limit = (id, value) => amount(id, value, { unit: 'g', required: true, maxlength: 6 });
   const meal = limit('limit-meal', limits.meal);
   const day = limit('limit-day', limits.day);
   const box = h('div', { class: 'limits' },
@@ -29,11 +28,11 @@ export function dietForm(stored, { enabled, button, done }) {
   showLimits();
 
   const save = async () => {
-    const values = watch.checked ? { meal: parsed(meal.value), day: parsed(day.value) } : limits;
+    const values = watch.checked ? { meal: numberOf(meal), day: numberOf(day) } : limits;
     if (!Object.values(values).every(Number.isFinite)) throw new ApiError('Limity zadej jako čísla, třeba 15 nebo 12,5.', 422);
     done(await changePerson({ diet: { enabled: watch.checked, limits: values } }));
   };
-  const state = () => JSON.stringify([watch.checked, watch.checked && [meal.value, day.value].map(parsed)]);
+  const state = () => JSON.stringify([watch.checked, watch.checked && [meal, day].map(numberOf)]);
   let saved = state();
   const element = form({ button, onsubmit: async () => { await save(); saved = state(); } },
     h('label', { class: 'switch', for: 'diet' }, h('span', {}, 'Hlídat tuk'), watch),

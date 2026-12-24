@@ -28,7 +28,7 @@ export function askWeight(stored = null, isRefused = false) {
   const last = person()?.weight_kg ?? null;
   return askNumber({
     stored,
-    input: amount('weight', stored?.kg, { required: true, autofocus: true, placeholder: last ? `naposledy ${number(last)}` : 'třeba 65,4' }),
+    input: amount('weight', stored?.kg, { unit: 'kg', required: true, autofocus: true, placeholder: last ? `naposledy ${number(last)}` : 'třeba 65,4' }),
     words: {
       add: 'Zapsat váhu', change: 'Opravit váhu', label: 'Váha (kg)', stored: 'Váha je zapsaná.', waiting: 'Váha čeká v telefonu, odešle se sama.',
       deleted: 'Váha je smazaná.', going: 'Váha se smaže, až bude signál.',
