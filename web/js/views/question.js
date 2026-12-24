@@ -6,7 +6,7 @@ import { announce, confirmed as asks, fill, h, icon, notice } from '../dom.js';
 import { brief, gramsLeft, kcal, momentOf, named, now, said as saidMoment, tied } from '../format.js';
 import { energyEffect, watched } from '../energy.js';
 import { holds, isStuck, noJudgement, watchHolding } from '../holding.js';
-import { askPortion, balance, contents, fatRange, impact, mostFat, questionTitle, status, thumbnail } from '../parts.js';
+import { askPortion, balance, contents, impact, mostFat, questionTitle, status, thumbnail } from '../parts.js';
 import { isSame, portionName, scaled } from '../portion.js';
 import * as questions from '../questions.js';
 import { discard, MEAL_JOBS, queue, ready, send, takeBack, tryAgain, unsent } from '../queue.js';
@@ -197,7 +197,7 @@ export async function question({ name, session, signal }) {
     const { totals } = done ?? dish;
     const day = present(dish);
     const { limits } = shown.diet;
-    const fat = h('strong', {}, `${fatRange(totals, limits)} tuku`);
+    const fat = h('strong', {}, `${mostFat(totals, limits.meal)} tuku`);
     const part = !done && !spent && isConfirmed() && fitting(dish.verdict);
     if (!day?.diet) {
       return [
@@ -223,7 +223,7 @@ export async function question({ name, session, signal }) {
 
   const tip = (dish) => !written(dish) && dish.tip && h('p', { class: 'tip' }, h('strong', {}, 'Lehčí varianta: '), tied(dish.tip));
   const consists = (dish) => contents(written(dish) ?? dish, shown.diet?.limits, 'Hodnoty jsou odhad.');
-  const energy = ({ totals }) => h('p', { class: 'answer-energy' }, h('strong', {}, kcal(totals.kcal)), ` ${fatRange(totals)} tuku`);
+  const energy = ({ totals }) => h('p', { class: 'answer-energy' }, h('strong', {}, kcal(totals.kcal)), ` ${mostFat(totals)} tuku`);
   const before = (dish = null) => {
     const text = shown.diet && isConfirmed() && (dish && written(dish) ? mealSoFar(dish.verdict) : leftNow(shown.diet));
     return text && h('p', { class: 'fitting' }, text);
@@ -257,7 +257,7 @@ export async function question({ name, session, signal }) {
   /** One line under the name: what speaks for the dish or against it. */
   const said = (dish) => {
     const { totals, verdict } = dish;
-    if (!verdict) return h('span', { class: 'dish-fat' }, `${fatRange((written(dish) ?? dish).totals)} tuku`);
+    if (!verdict) return h('span', { class: 'dish-fat' }, `${mostFat((written(dish) ?? dish).totals)} tuku`);
     if (spent && !written(dish)) return byItself(dish);
     // Why there is no verdict is said once for all of them.
     if (unjudged(dish)) return h('span', { class: 'dish-fat' }, eating(dish) ? unjudged(dish) : kcal(totals.kcal));

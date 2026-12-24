@@ -4,7 +4,8 @@
 import { ApiError } from './api.js';
 import { fill, h, icon, sheet } from './dom.js';
 import { amount, field, numberOf } from './form.js';
-import { kcal, measure, range, typed } from './format.js';
+import { kcal, measure, typed } from './format.js';
+import { mostFat } from './parts.js';
 import { matches } from './repertoire.js';
 
 const VALUES = [
@@ -99,7 +100,7 @@ function itemRow(item, { changed, remove, open }) {
   } }, 'Hodnoty', icon('open'));
   const draw = () => {
     const { kcal: energy, fat, fat_high: high } = totals();
-    said.textContent = Number.isFinite(energy) && Number.isFinite(fat) ? `${kcal(energy)}, ${range(fat, high)} tuku` : 'Doplň hodnoty';
+    said.textContent = Number.isFinite(energy) && Number.isFinite(fat) ? `${kcal(energy)}, ${mostFat({ fat, fat_high: high })} tuku` : 'Doplň hodnoty';
     changed();
   };
   weight.addEventListener('input', () => {
@@ -160,7 +161,7 @@ export function itemsField(items, { offers, added }) {
     const all = rows.map((row) => row.totals());
     const total = (key) => all.reduce((before, one) => before + one[key], 0);
     const known = ['kcal', 'fat', 'fat_high'].every((key) => Number.isFinite(total(key)));
-    fill(sum, rows.length > 0 && (known ? ['Celkem ', h('strong', {}, `${kcal(total('kcal'))}, ${range(total('fat'), total('fat_high'))} tuku`)] : 'Celkem: něco ještě chybí'));
+    fill(sum, rows.length > 0 && (known ? ['Celkem ', h('strong', {}, `${kcal(total('kcal'))}, ${mostFat({ fat: total('fat'), fat_high: total('fat_high') })} tuku`)] : 'Celkem: něco ještě chybí'));
   };
   const add = (item, open) => {
     const row = itemRow(item, {
@@ -190,7 +191,7 @@ export function itemsField(items, { offers, added }) {
         const text = search.value.trim();
         fill(found,
           offers().filter(({ name }) => matches(name, text)).slice(0, 30).map((item) => h('li', {}, h('button', { type: 'button', class: 'offer', onclick: () => pick(item) },
-            h('strong', {}, item.name), h('small', {}, item.about ?? `${measure(item)}, ${kcal(item.kcal)}, ${range(item.fat, item.fat_high)} tuku`)))));
+            h('strong', {}, item.name), h('small', {}, item.about ?? `${measure(item)}, ${kcal(item.kcal)}, ${mostFat(item)} tuku`)))));
       };
       search.addEventListener('input', show);
       show();

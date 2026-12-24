@@ -8,7 +8,7 @@ import { announce, confirmed, fill, h, notice, sheet } from '../dom.js';
 import { resize, rewrite } from '../eating.js';
 import { grams, inHundred, kcal, mealName, named, said } from '../format.js';
 import { energyEffect, watched } from '../energy.js';
-import { balance, contents, fatRange, impact, isMeasured, status, title } from '../parts.js';
+import { balance, contents, impact, isMeasured, mostFat, status, title } from '../parts.js';
 import { isSame, portionChoices, portionOf, rememberPortion } from '../portion.js';
 import { queue } from '../queue.js';
 import { refreshing } from '../refresh.js';
@@ -147,11 +147,15 @@ export async function entry({ date, id, session, signal }) {
   };
 
   const effectOnDay = () => {
-    const { over, text, bound } = balance(day.diet);
+    const { over, amount, text, bound } = balance(day.diet);
+    const fat = mostFat(shown.totals, day.diet.limits.meal);
+    const beyond = `${isToday() ? 'nes jsi' : 'en den je to'} ${bound}${text} přes limit`;
+    // It is a part of what is over, not all of it and more.
+    if (over && shown.totals.fat_high < amount) return impact(day.diet, shown.totals.fat_high, `${isToday() ? 'D' : 'T'}${beyond}, z\u00a0toho tímhle ${fat}.`);
     const rest = over
-      ? `${isToday() ? 'dnes jsi' : 'ten den je to'} ${bound}${text} přes limit`
+      ? `${isToday() ? 'd' : 't'}${beyond}`
       : `${isToday() ? 'pak dnes zbývá' : date > session().today ? 'pak ten den zbývá' : 'pak ten den zbývalo'} ${bound}${text}`;
-    return impact(day.diet, shown.totals.fat_high, `Tímhle ${fatRange(shown.totals, day.diet.limits)} tuku, ${rest}.`);
+    return impact(day.diet, shown.totals.fat_high, `Tímhle ${fat} tuku, ${rest}.`);
   };
   const energyOnDay = () => {
     const energy = watched(day);
@@ -259,7 +263,7 @@ export async function entry({ date, id, session, signal }) {
       if (wasCorrected && !diary.isWaiting(shown)) {
         // Who has cancelled it stands lower on the page and does not expect it.
         const say = cameLate(shown) ? notice : announce;
-        say(shown.analysis?.failure?.message ?? `${cameLate(shown) ? LATE : 'Opraveno.'} Teď ${fatRange(shown.totals)} tuku, ${kcal(shown.totals.kcal)}.`);
+        say(shown.analysis?.failure?.message ?? `${cameLate(shown) ? LATE : 'Opraveno.'} Teď ${mostFat(shown.totals)} tuku, ${kcal(shown.totals.kcal)}.`);
       }
     } else {
       drawTop();

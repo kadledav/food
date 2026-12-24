@@ -11,7 +11,7 @@ import { announce, confirmed, fill, h, icon, keeper, notice, sheet } from '../do
 import { field, form } from '../form.js';
 import { backToForm, mendAddress } from '../mending.js';
 import { brief, addDays, clock, dayName, dayOfMonth, grams, gramsLeft, gramsOf, kcal, kilograms, longDay, mealName, momentOf, now, outOf, plural, shortDay, shortWeekday } from '../format.js';
-import { askPortion, balance, butter, fatRange, mostFat, questionTitle, status, thumbnail, title } from '../parts.js';
+import { askPortion, balance, butter, mostFat, questionTitle, status, thumbnail, title } from '../parts.js';
 import { isLosing, meetPerson } from '../person.js';
 import { portionName } from '../portion.js';
 import { nextOffer } from '../offering.js';
@@ -498,7 +498,7 @@ function answerLine({ dishes, nothing_left: spent = null, isJudged }) {
     return spent.lightest === null ? h('span', { class: 'meal-best' }, 'Nic lehkého')
       : [h('span', { class: 'meal-best' }, `Nejlehčí ${best.title}`), h('span', { class: 'dish-fat' }, `${mostFat(best.totals)} tuku, ${kcal(best.totals.kcal)}`)];
   }
-  const line = best.verdict && isJudged ? shortAdvice(best) : h('span', { class: 'dish-fat' }, `${kcal(best.totals.kcal)}, ${fatRange(best.totals)} tuku`);
+  const line = best.verdict && isJudged ? shortAdvice(best) : h('span', { class: 'dish-fat' }, `${kcal(best.totals.kcal)}, ${mostFat(best.totals)} tuku`);
   // Which one suits best may have changed too.
   return dishes.length > 1 ? [h('span', { class: 'meal-best' }, isJudged ? `Nejlíp ${best.title}` : best.title), line] : line;
 }

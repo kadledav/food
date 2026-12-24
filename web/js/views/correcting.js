@@ -5,7 +5,7 @@ import { isWaiting } from '../diary.js';
 import { fill, h, notice } from '../dom.js';
 import { field, form } from '../form.js';
 import { kcal } from '../format.js';
-import { fatRange, status } from '../parts.js';
+import { mostFat, status } from '../parts.js';
 import { discard, send, tryAgain, unsent } from '../queue.js';
 
 /** So long after it was cancelled a correction may still come to the server. */
@@ -51,7 +51,7 @@ export function corrected(entry, limits, undo) {
   if (!before || isWaiting(entry)) return null;
   const sentence = correctionState(entry) === 'done' ? `Opraveno: ${entry.analysis.correction}` : 'Opraveno podle tvé věty';
   return h('div', { class: 'written' },
-    h('p', {}, h('span', {}, h('strong', {}, sentence), cameLate(entry) && h('small', {}, LATE), h('small', {}, `Předtím ${fatRange(before.totals, limits)} tuku, ${kcal(before.totals.kcal)}`))),
+    h('p', {}, h('span', {}, h('strong', {}, sentence), cameLate(entry) && h('small', {}, LATE), h('small', {}, `Předtím ${mostFat(before.totals, limits?.meal)} tuku, ${kcal(before.totals.kcal)}`))),
     h('span', { class: 'written-actions' }, h('button', { type: 'button', class: 'link', 'data-focus': 'undo-correction', onclick: undo }, 'Vrátit')));
 }
 
