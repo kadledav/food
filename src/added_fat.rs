@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::nutrition::{Item, Unit, Values, tenths};
 
-const NAME: &str = "tuk z přípravy";
+const NAME: &str = "tuk navíc";
 /// In one portion; more is a mistake.
 const MAX_GRAMS: f64 = 100.0;
 const KCAL_IN_GRAM: f64 = 9.0;
@@ -92,6 +92,27 @@ impl AddedFat {
         }
         (items, now)
     }
+}
+
+/// Did a correction bring fat of its own although this one stayed? Who has
+/// added a spoon and then wrote that it was made on butter has it there twice.
+/// So much new fat as a half of this one is enough: butter is not all fat. More
+/// of what was there already is another amount of the meal, not this fat again.
+pub fn is_twice(before: &[Item], now: &[Item]) -> bool {
+    let is_there = |items: &[Item]| items.iter().any(|item| item.added);
+    let rest = |items: &[Item]| -> f64 {
+        let others = items.iter().filter(|item| !item.added);
+        others.map(|item| item.values.fat).sum()
+    };
+    let mut known: Vec<&str> = before.iter().map(|item| item.name.as_str()).collect();
+    let brings_item = now.iter().filter(|item| !item.added).any(|item| {
+        let place = known.iter().position(|name| *name == item.name);
+        place.map(|place| known.swap_remove(place)).is_none()
+    });
+    let added = now.iter().find(|item| item.added);
+    is_there(before)
+        && brings_item
+        && added.is_some_and(|added| rest(now) - rest(before) >= added.values.fat / 2.0)
 }
 
 /// Is it called as this fat? It is in every meal another amount of something

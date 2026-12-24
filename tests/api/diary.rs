@@ -401,7 +401,7 @@ async fn a_day_sums_up_each_kind_of_meal() {
         meals[1]["verdict"],
         json!({
             "level": "avoid", "reason": "15,3 g tuku, limit na jídlo je 15 g.",
-            "causes": ["meal"], "portion": 0.75, "meal_so_far": null, "too_fat": true, "alone": null,
+            "causes": ["meal"], "portion": 0.75, "meal_so_far": null, "too_fat": true, "alone": null, "said": "too_fat",
         })
     );
     assert_eq!(meals[2]["verdict"]["causes"], json!([]));
@@ -1118,6 +1118,11 @@ async fn a_harmless_food_is_judged_by_itself_in_a_meal_over_the_limit() {
     let own = json!({ "level": "ok", "reason": "Asi 4 g tuku.", "causes": [] });
     assert_eq!(soup["alone"]["level"], own["level"], "{soup}");
     assert_eq!(soup["alone"]["causes"], own["causes"]);
+    // The one word that the page and the notifications say.
+    assert_eq!(
+        (&soup["said"], &fried["said"]),
+        (&json!("fine_alone"), &json!("too_fat"))
+    );
     assert_eq!(
         (&soup["level"], &soup["too_fat"]),
         (&json!("avoid"), &json!(false))

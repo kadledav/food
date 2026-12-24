@@ -31,5 +31,5 @@ export const weigh = ({ date, kg, sure, ...job }, sending) => bring(job, 'weight
   (kg === null ? api.removeWeight(date, known, sending) : api.saveWeight(date, { kg, sure, known }, sending)));
 
 /** The same with a waist. */
-export const measure = ({ date, cm, ...job }, sending) => bring(job, 'waist_changed', (known) =>
-  (cm === null ? api.removeWaist(date, known, sending) : api.saveWaist(date, { cm, known }, sending)));
+export const measure = ({ date, cm, sure, ...job }, sending) => bring(job, 'waist_changed', (known) =>
+  (cm === null ? api.removeWaist(date, known, sending) : api.saveWaist(date, { cm, sure, known }, sending)));

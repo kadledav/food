@@ -216,16 +216,16 @@ services:
       - traefik.http.services.food.loadbalancer.server.scheme=http
       - traefik.http.services.food.loadbalancer.server.port=8080
 
-      # Přihlášení: 10 pokusů, pak jeden za 10 s z jedné adresy.
-      - traefik.http.routers.food-login.rule=Host(`food.example.com`) && (Path(`/api/login`) || Path(`/api/setup`))
+      # Přihlášení heslem i přes Google (to jsou dva požadavky): 20 naráz, pak jeden za 3 s z jedné adresy.
+      - traefik.http.routers.food-login.rule=Host(`food.example.com`) && (PathPrefix(`/api/login`) || PathPrefix(`/api/setup`))
       - traefik.http.routers.food-login.entrypoints=websecure
       - traefik.http.routers.food-login.tls.certresolver=letsencrypt
       - traefik.http.routers.food-login.service=food
       - traefik.http.routers.food-login.priority=30
       - traefik.http.routers.food-login.middlewares=food-login-rate,food-inflight,food-hsts
-      - traefik.http.middlewares.food-login-rate.ratelimit.average=6
+      - traefik.http.middlewares.food-login-rate.ratelimit.average=20
       - traefik.http.middlewares.food-login-rate.ratelimit.period=1m
-      - traefik.http.middlewares.food-login-rate.ratelimit.burst=10
+      - traefik.http.middlewares.food-login-rate.ratelimit.burst=20
       - traefik.http.middlewares.food-login-rate.ratelimit.sourcecriterion.ipstrategy.ipv6subnet=64
 
       # Data a fotky: nejvýš 20 rozdělaných požadavků z jedné adresy.
@@ -279,14 +279,14 @@ adresu Dockeru nebo routeru: to by limit platil pro všechny dohromady. `forward
 dala podvrhnout.
 
 **Neúspěšná přihlášení.** Aplikace o nich píše do svého logu řádek `WARN food::refusals: login failed count=3`: kolik jich
-bylo od minulého řádku, nejvýš jeden řádek za 10 s, bez zadaného jména a hesla. Patří k nim i špatný kód druhého kroku, nepovedené
+bylo od minulého řádku, nejvýš jeden řádek za 10 s, bez zadaného jména a hesla. Patří k nim i odmítnutý návrat od Googlu, špatný kód druhého kroku, nepovedené
 ověření správce, špatné současné heslo při jeho změně a špatný klíč pro Zkratky v iPhonu; ten v přístupovém logu proxy nepoznáte, protože zkratka dostává vždy odpověď `200`. **Adresu návštěvníka nezná,** vidí jen proxy, takže
 se z tohohle řádku nikdo zablokovat nedá, hodí se jen k upozornění. Adresy má přístupový log Traefiku. Pro fail2ban (odpověď `422` je
-špatné heslo, `429` příliš mnoho pokusů):
+špatné heslo nebo odmítnutý návrat od Googlu, `429` příliš mnoho pokusů):
 
 ```ini
 [Definition]
-failregex = "ClientHost":"<HOST>".*"DownstreamStatus":4(?:22|29),.*"RequestPath":"/api/(?:login|setup)["?]
+failregex = "ClientHost":"<HOST>".*"DownstreamStatus":4(?:22|29),.*"RequestPath":"/api/(?:login|setup)(?:/[^"?]*)?["?]
 datepattern = "time":"%%Y-%%m-%%dT%%H:%%M:%%S%%z
 ```
 
@@ -366,6 +366,10 @@ heslem, je odhlášený a přihlásí se znovu přes Google; co v telefonu ček�
 pro Zkratky v iPhonu platí dál, ať si každý v Nastavení zruší ty, které nezná. Hesla v databázi zůstanou
 uložená (jako otisky) a po odebrání `FOOD_LOGIN` zase platí.
 
+**Návrat k heslům:** účet, který vznikl až s `FOOD_LOGIN=google`, žádné heslo nemá. Přes Google se přihlásí
+dál, ale nemá čím potvrdit nic, co chce heslo, ani si vlastní nastavit. Dá mu ho až příkaz
+[`food reset-password`](#první-spuštění), který zároveň odpojí Google. Ten si pak účet připojí znovu v Nastavení.
+
 - **Kdo se může přihlásit**, vypíše `docker compose exec food /food google`.
 - **Nikdo se nemůže přihlásit?** Aplikace to řekne na přihlašovací stránce i v logu
   (`NO ADMINISTRATOR HAS LOGGED IN BY GOOGLE YET`). Účtu připíšete e-mail tímhle příkazem, funguje vždy, i když
@@ -374,6 +378,10 @@ uložená (jako otisky) a po odebrání `FOOD_LOGIN` zase platí.
   ```sh
   docker compose exec food /food google JMÉNO E-MAIL
   ```
+
+  Hesla příkaz nemění. Kde se přihlašuje i heslem, stačí pak to dosavadní samo, bez kódu. Může-li ho znát
+  někdo jiný, spusťte nejdřív `food reset-password` a pak tenhle příkaz. Zablokovaný účet neodblokuje
+  ani jeden z nich, jen na to upozorní; odblokuje ho správce v **Účtech**.
 
 - **Prázdná databáze:** první správce napíše jednorázový kód z logu a jméno a pokračuje ke Googlu.
 - **Poslednímu správci**, který se už přes Google přihlásil, aplikace Google odebrat nedovolí,
@@ -387,7 +395,7 @@ uložená (jako otisky) a po odebrání `FOOD_LOGIN` zase platí.
   Google ručí jen za adresy `@gmail.com` a firemní Google Workspace, u jiné se může přihlásit i ten, kdo ji
   měl dřív. Zvěte proto ty první, nebo ať si každý účet připojí sám v Nastavení.
 - **Kdo někdy znal heslo**, mohl si k účtu připojit svůj Google a nové heslo ho samo neodpojí. Proto je
-  připojený účet i s datem vidět v Nastavení a při změně hesla jde rovnou odpojit. Nové heslo od
+  připojený účet i s datem vidět v Nastavení a při změně hesla jde rovnou odpojit (kdo má druhý krok, zadá i kód). Nové heslo od
   správce nebo z příkazu `reset-password` Google odpojí vždy. Každé připojení i odpojení je v logu.
 - **Druhý krok aplikace** se po přihlášení přes Google neptá, i když ho máte zapnutý. Zapněte si
   dvoufázové ověření u Googlu. Kdo se dostane do vašeho Googlu, dostane se i do jídelníčku.
@@ -403,9 +411,8 @@ uložená (jako otisky) a po odebrání `FOOD_LOGIN` zase platí.
 - **Omezení na proxy.** Aplikace dokončí nejvýš 60 přihlášení přes Google za minutu z neznámých
   zařízení, dohromady od všech. Kdo by ten počet schválně vyčerpával, zdrží přihlášení nového telefonu
   (zařízení, která se už někdy přihlásila, ne). U aplikace dostupné z internetu proto na proxy omezte
-  počet požadavků z jedné adresy, třeba na 20 za minutu, pro `/api/login`, `/api/login/google`,
-  `/api/login/google/finish`, `/api/setup` a `/api/setup/google`. Pravidlo pro předpony `/api/login`
-  a `/api/setup` pokryje všechny.
+  počet požadavků z jedné adresy na všechno, co začíná `/api/login` nebo `/api/setup`, tedy i na cesty Googlu.
+  Příklad v části [Provoz z internetu](#provoz-z-internetu) to tak má.
 - **Když Google neodpovídá**, přihlásit se přes něj nejde. Přihlášených zařízení se to netýká,
   ta Google nepotřebují.
 - **Co Google ví:** že a kdy jste se do aplikace přihlásili a její adresu. O jídle nic. Aplikace si od něj uloží

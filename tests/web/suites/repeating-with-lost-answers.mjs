@@ -35,7 +35,7 @@ const again = async () => {
 };
 
 const half = async () => {
-  await page.locator('.just-written').getByRole('button', { name: /porce/i }).click();
+  await page.locator('.just-written').getByRole('button', { name: 'Změnit porci' }).click();
   await dialogButton('půlka porce').click();
 };
 

@@ -6,7 +6,7 @@ import { MEALS } from '../lib/diary.mjs';
 import { day } from '../lib/time.mjs';
 import { engine, item, newKey, start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, addPhotoEntry, settled, fresh, button, openWords, onAnotherPhone } = await start({
+const { page, network, test, end, api, addEntry, addPhotoEntry, settled, fresh, button, openWords, onAnotherPhone } = await start({
   beforeEach: 'startOver',
 });
 
@@ -110,6 +110,19 @@ await test('the day at 320 px and 210 %: its name is whole and nothing stands ov
       assert.ok(x >= 0 && x + width <= 320, `${name}: ${x} to ${x + width}`);
     }
   });
+});
+
+await test('large text: "tuku" stays right under its grams beside a long name', async () => {
+  const { id } = await addEntry(0, '08:05', 'breakfast', 'Kaše', [item('ovesné vločky s medem a ořechy', 150, 280, 10, 40, 5, 6)]);
+  await page.evaluate(() => { document.documentElement.style.fontSize = '210%'; });
+  await page.evaluate((hash) => { location.hash = hash; }, `#/zaznam/${day()}/${id}`);
+  await page.locator('.items-fat small').waitFor();
+  const [all, under] = await page.locator('.items-fat').evaluate((side) => {
+    const range = document.createRange();
+    range.selectNodeContents(side.firstChild);
+    return [range.getBoundingClientRect().bottom, side.querySelector('small').getBoundingClientRect().top];
+  });
+  assert.ok(Math.abs(under - all) < 12, `${under - all} px between them`);
 });
 
 await end();

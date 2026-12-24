@@ -1,4 +1,4 @@
-// One row at a meal: "Olej, máslo, zálivka navíc". It is closed until a tap,
+// One row at a meal: "Tuk navíc", as its item is called. It is closed until a tap,
 // so nobody has to care about it.
 
 import { fatOnWay, MOST_GRAMS, setFat, SPOONS } from '../added-fat.js';
@@ -10,7 +10,8 @@ import { status } from '../parts.js';
 import { isSame } from '../portion.js';
 import { discard, tryAgain } from '../queue.js';
 
-const NAME = 'Olej, máslo, zálivka navíc';
+const NAME = 'Tuk navíc';
+const EXAMPLES = 'olej, máslo, zálivka';
 /** What the person has said, so never "up to". */
 const gramsText = (grams) => `${number(grams)}\u00a0g`;
 
@@ -46,7 +47,7 @@ export function addedFat() {
     isOpen = false;
     const isSafe = await setFat(shown.stored, grams);
     draw();
-    announce(grams === null ? 'Vráceno.' : `Přidáno ${gramsText(grams)} tuku.`);
+    announce(grams === null ? 'Odebráno.' : `Přidáno ${gramsText(grams)} tuku.`);
     if (!isSafe) notice('Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se to zapíše.');
   };
   const other = async (before) => {
@@ -67,8 +68,8 @@ export function addedFat() {
     return h('section', {},
       h('div', { class: 'added-fat-row' },
         h('button', { type: 'button', class: 'added-fat-open', 'aria-expanded': String(isOpen), 'data-focus': 'added-fat', onclick: () => { isOpen = !isOpen; draw(); } },
-          h('span', {}, NAME, known !== null && h('strong', {}, `${gramsText(known)}${isWhole ? '' : ' v\u00a0celé porci'}`)), icon('open')),
-        known !== null && h('button', { type: 'button', class: 'link', 'data-focus': 'added-fat-back', 'aria-label': `Vrátit: ${NAME}`, onclick: () => set(null) }, 'Vrátit')),
+          h('span', {}, NAME, known === null ? h('small', {}, EXAMPLES) : h('strong', {}, `${gramsText(known)}${isWhole ? '' : ' v\u00a0celé porci'}`)), icon('open')),
+        known !== null && h('button', { type: 'button', class: 'link', 'data-focus': 'added-fat-back', 'aria-label': `Odebrat: ${NAME}`, onclick: () => set(null) }, 'Odebrat')),
       isOpen && h('div', { class: 'choices', role: 'group', 'aria-label': NAME },
         SPOONS.map(([size, name]) => chip(size === known, size, () => set(size === known ? null : size), `${name} ${gramsText(size)}`)),
         chip(known !== null && !isSpoon, 'other', () => other(known), 'Jiné množství')),

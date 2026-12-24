@@ -58,6 +58,8 @@ const BMI_WAIST: f64 = 35.0;
 pub const FADE_KG: f64 = 1.0;
 /// The weight is known by the trend only, and it follows energy for weeks.
 const NEAR_LOW_KG: f64 = 2.0;
+/// What gaining adds a day, in kcal.
+const GAINING: f64 = 300.0;
 /// Only the year of birth is known, so the whole year of the 18th birthday
 /// counts as before it.
 const ADULT_YEARS: f64 = 19.0;
@@ -96,6 +98,13 @@ pub enum Pace {
     Half,
 }
 
+impl Pace {
+    /// Energy that it takes from the body a day.
+    fn deficit(self) -> f64 {
+        f64::from(self) * KCAL_PER_KG / 7.0
+    }
+}
+
 impl From<Pace> for f64 {
     fn from(pace: Pace) -> Self {
         match pace {
@@ -130,6 +139,8 @@ pub struct Body {
     pub target_weight_kg: Option<f64>,
     /// How much more is really needed than what follows from the rest.
     pub adjustment: f64,
+    /// The weight that is being kept, only for keeping it.
+    pub kept_weight_kg: Option<f64>,
 }
 
 /// Energy for a day.
@@ -473,10 +484,10 @@ impl Body {
     fn change(&self) -> (f64, Option<Bound>) {
         let target = self.target_weight_kg;
         match self.goal {
-            Goal::Keep => (0.0, None),
+            Goal::Keep => (self.back_to_kept(), None),
             Goal::Gain => {
                 let part = target.map_or(1.0, |target| faded(target - self.weight_kg));
-                (300.0 * part, (part < 1.0).then_some(Bound::TargetWeight))
+                (GAINING * part, (part < 1.0).then_some(Bound::TargetWeight))
             }
             Goal::Lose if self.is_minor() => (0.0, Some(Bound::Minor)),
             Goal::Lose if self.is_under_healthy() => (0.0, Some(Bound::UnderHealthy)),
@@ -488,10 +499,22 @@ impl Body {
                 } else {
                     (wanted, Bound::TargetWeight)
                 };
-                let full = f64::from(self.pace) * KCAL_PER_KG / 7.0;
-                (-full * part, (part < 1.0).then_some(by))
+                (-self.pace.deficit() * part, (part < 1.0).then_some(by))
             }
         }
+    }
+
+    /// Who keeps a weight gets the energy for that one, not for the present one:
+    /// it slowly leads back. Never faster than the slowest pace of losing, and
+    /// nothing is taken from the young nor near the lowest healthy weight.
+    fn back_to_kept(&self) -> f64 {
+        let Some(weight_kg) = self.kept_weight_kg else {
+            return 0.0;
+        };
+        let kept = Self { weight_kg, ..*self };
+        let change = kept.usual_need() - self.usual_need();
+        let least = -Pace::Quarter.deficit() * self.trust_in_less();
+        change.clamp(least, GAINING)
     }
 
     /// Protein by weight, for losing.
@@ -577,6 +600,7 @@ mod tests {
         pace: Pace::Quarter,
         target_weight_kg: None,
         adjustment: 0.0,
+        kept_weight_kg: None,
     };
 
     const NOTHING: Manual = Manual {
@@ -599,6 +623,39 @@ mod tests {
 
     fn target(body: Option<&Body>, manual: &Manual, limit: Option<f64>) -> Option<Target> {
         super::target(body, manual, &ByHand::new(body, None, limit), limit)
+    }
+
+    #[test]
+    fn keeping_a_weight_leads_slowly_back_to_it() {
+        // 10 kcal a kilogram at rest, 1.55 times as much with this activity.
+        let keeps = |kept: Option<f64>, weight_kg: f64| {
+            let body = Body {
+                kept_weight_kg: kept,
+                weight_kg,
+                ..BODY
+            };
+            kcal(body)
+        };
+        let (at_it, _) = keeps(None, 80.0);
+        assert_eq!(keeps(Some(80.0), 80.0), (at_it, None));
+        assert_eq!(keeps(Some(80.0), 83.0), (at_it, None));
+        assert_eq!(keeps(Some(80.0), 78.0), (at_it, None));
+        // Never faster than a quarter of a kilogram a week.
+        assert_eq!(keeps(Some(80.0), 120.0).0, keeps(None, 120.0).0 - 270.0);
+        // Nor when the height says by now that it is too little: 60 kg at 180 cm.
+        assert_eq!(keeps(Some(58.0), 59.0), keeps(None, 59.0));
+        assert!(keeps(Some(60.0), 58.0).0 > keeps(None, 58.0).0);
+        // Nothing is taken from the young.
+        let young = Body {
+            age: 17.0,
+            weight_kg: 83.0,
+            ..BODY
+        };
+        let kept = Body {
+            kept_weight_kg: Some(80.0),
+            ..young
+        };
+        assert_eq!(kcal(kept).0, kcal(young).0);
     }
 
     #[test]
@@ -823,6 +880,7 @@ mod tests {
             pace: Pace::Quarter,
             target_weight_kg: None,
             adjustment: 0.0,
+            kept_weight_kg: None,
         };
         // Rest 876.5 kcal.
         let target = of(small);

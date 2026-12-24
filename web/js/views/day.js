@@ -34,6 +34,7 @@ import { productInstead } from './instead.js';
 import { askNote, noteOnWay, undoEntry, undoJob } from './noting.js';
 import { correctionOnWay, correctionState } from './correcting.js';
 import { askTrouble, callOnDay, troubleRow, troubleWords } from './feeling.js';
+import { foldedCall, noteBack, noteSeen, noteShown, wholeCall } from './calling.js';
 import { recipeRows, recipesShape } from './recipe.js';
 import { usualRow } from './usual.js';
 
@@ -58,8 +59,11 @@ export function day({ date, session, signal }) {
   const justWritten = h('div', { class: 'just-written', role: 'status' });
   const version = h('div', {});
   const weights = h('div', { role: 'status' });
+  /** The usual meal of this time, before those that are written already: else nobody would see it in the evening. */
+  const usual = h('div', {});
   const offer = h('div', {});
-  const element = h('div', { class: 'day' }, top, strip, version, weights, list, offer, justWritten, capturing(date, analyses.available));
+  const help = h('div', { class: 'help' });
+  const element = h('div', { class: 'day' }, top, strip, version, weights, help, usual, list, offer, justWritten, capturing(date, analyses.available));
 
   /** Questions without an answer and with one that was not looked at yet. */
   const asked = () => (date === today ? [...unsent('question'), ...questions.unseen().map((one) => ({ ...one, isJudged: holds(questions.readAt(one.id), today) }))] : []);
@@ -76,6 +80,24 @@ export function day({ date, session, signal }) {
   let readAt;
   const isRoomKnown = () => date === today && !problem && holds(readAt, today);
 
+  /** What the day says about calling for help, as `callingState`, and whether a tap has opened all of it. */
+  let calling = null;
+  let isCallOpen = false;
+  /** Once the whole of it was here, something else goes before it: one line is enough. */
+  const foldCall = () => {
+    noteSeen();
+    isCallOpen = false;
+  };
+
+  let drawnHelp = null;
+  /** The same box stays: who is tapping a number must not lose it. */
+  const drawHelp = () => {
+    const look = calling && (!calling.isFolded || isCallOpen ? 'whole' : 'folded');
+    if (look === drawnHelp) return;
+    drawnHelp = look;
+    fill(help, look && (look === 'whole' ? wholeCall() : foldedCall(() => { isCallOpen = true; draw(); })));
+  };
+
   let drawn = '';
   /** Leaves the screen alone when nothing changed: a tap may be just happening. */
   const draw = () => {
@@ -90,13 +112,15 @@ export function day({ date, session, signal }) {
     const entries = [...present?.entries ?? []].reverse().map((entry) => ({
       entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), fat: fatWords(entry), note: wordsOnWay(entry), isJust: isJustCaptured(entry.id), isNoted: isNotedSince(entry.id), product: productIn(entry),
     }));
-    const call = callOnDay(date, present, today);
+    calling = callOnDay(date, present, today);
+    noteShown(calling);
     /** Nothing was ever eaten here, nor said what to watch. */
     const isFirst = () => date === today && person()?.profile.goal === null && present?.entries.length === 0 && diary.lastDays(today).every(({ eaten, missing }) => eaten === null && missing === 0);
     const isPlaced = (job) => Boolean(present) && job.kind === 'meal' && job.state !== 'refused' && job.moment.date === date;
     const placed = waiting.filter(isPlaced).map(({ key, note, moment, problem: why, slow }) => ({ key, note, moment, problem: why, slow, product: productIn({ key }) }));
     const deleted = left.filter((job) => job.kind === 'takeback' && isHeld(job) && job.what.moment?.date === date).map(({ key, what: { title: name, moment } }) => ({ key, name, moment }));
-    const shape = JSON.stringify([shown, call !== null, isRoomKnown(), placed, deleted, entries.map(({ entry, upset, unmarked, correction, fat, note, isJust, isNoted, product }) => [entry.added_fat, upset, unmarked, correction, fat, note, isJust, isNoted, product]), troubles.map(({ key, state, problem: why, slow, about }) => [key, state, why, slow, about]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null]), date === today && recipesShape(), isFirst()]);
+    const alone = present ? troublesOf(present) : [];
+    const shape = JSON.stringify([shown, alone.map(({ id }) => id), calling, isCallOpen, isRoomKnown(), placed, deleted, entries.map(({ entry, upset, unmarked, correction, fat, note, isJust, isNoted, product }) => [entry.added_fat, upset, unmarked, correction, fat, note, isJust, isNoted, product]), troubles.map(({ key, state, problem: why, slow, about }) => [key, state, why, slow, about]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null]), date === today && recipesShape(), isFirst()]);
     if (shape === drawn) return;
     drawn = shape;
     fill(top,
@@ -117,15 +141,15 @@ export function day({ date, session, signal }) {
     const open = asked().map(askedRow);
     const reading = date === today ? recipeRows() : [];
     const undecided = scanned().map(scannedRow).reverse();
+    drawHelp();
     fill(list,
-      call,
       open.length > 0 && h('section', {}, h('h2', {}, 'Můžu tohle?'), h('ul', {}, open)),
       reading.length > 0 && h('section', {}, h('h2', {}, 'Nové recepty'), h('ul', {}, reading)),
       undecided.length > 0 && h('section', {}, h('h2', {}, 'Načtené kódy'), h('ul', {}, undecided)),
       refused.length > 0 && h('section', {}, h('h2', {}, 'Nezapsalo se'), h('ul', {}, refused)),
       going.length > 0 && h('section', {}, h('h2', {}, 'Čeká na odeslání'), h('ul', {}, going)),
       present && groups(present, entryRows(entries), countedRows(placed).map((row, index) => ({ ...placed[index].moment, row })), deletedRows(deleted).map((row, index) => ({ ...deleted[index].moment, row }))),
-      present && troublesOf(present).length > 0 && h('section', {}, h('h2', {}, TROUBLE), h('ul', {}, troublesOf(present).map((trouble) => troubleRow(trouble, changed)))),
+      alone.length > 0 && h('section', {}, h('h2', {}, TROUBLE), h('ul', {}, alone.map((trouble) => troubleRow(trouble, changed)))),
       present && present.entries.length === 0 && rows.length + placed.length + deleted.length === 0 && h('p', { class: 'empty' }, date === today ? 'Dnes ještě nic zapsaného.' : 'Ten den není nic zapsané.'),
       isFirst() && h('a', { class: 'button', href: '#/cil' }, 'Nastavit cíl'));
   };
@@ -164,10 +188,11 @@ export function day({ date, session, signal }) {
     if (text === drawnWritten) return;
     drawnWritten = text;
     const isFromPot = here?.weighs !== undefined;
+    const amountOf = ({ factor, weighs }) => (isFromPot ? helpingName(factor, weighs, true) : [null, 1].includes(factor) ? '' : portionName(factor));
     fill(justWritten, here && h('div', { class: 'written' },
-      h('p', {}, icon(here.thrown ? 'remove' : here.waits ? 'sending' : 'ok'), h('span', {}, h('strong', {}, here.thrown ? 'Zahozeno' : here.waits ? 'Zapíše se později' : 'Zapsáno'), ` ${here.title}${isFromPot ? `, ${helpingName(here.factor, here.weighs, true)}` : ''}`)),
+      h('p', {}, icon(here.thrown ? 'remove' : here.waits ? 'sending' : 'ok'), h('span', {}, h('strong', {}, here.thrown ? 'Zahozeno' : here.waits ? 'Zapíše se později' : 'Zapsáno'), ` ${[here.title, amountOf(here)].filter(Boolean).join(', ')}`)),
       h('span', { class: 'written-actions' },
-        here.isMeal && h('button', { type: 'button', class: 'link', 'data-focus': 'written-portion', onclick: () => resize(here) }, isFromPot ? 'Jiné množství' : here.factor === null ? 'Porce' : portionName(here.factor)),
+        here.isMeal && h('button', { type: 'button', class: 'link', 'data-focus': 'written-portion', onclick: () => resize(here) }, isFromPot ? 'Jiné množství' : 'Změnit porci'),
         h('button', { type: 'button', class: 'link', 'data-focus': 'written-undo', 'aria-label': `Vrátit: ${here.title}`, onclick: undo }, 'Vrátit'))));
   };
 
@@ -202,8 +227,15 @@ export function day({ date, session, signal }) {
   let offered = { reason: '', meal: null, at: undefined };
   const isOffering = () => offered.meal !== null && holds(offered.at, today);
   const asUsual = usualRow(date, () => drawOffer(), signal);
+  /** Nobody can be about to tap a meal yet: the screen has just come. Later the row comes under the meals, so that they do not move. */
+  let isFirstLook = true;
   /** One of them only. */
-  const drawOffer = ({ meal } = offered) => fill(offer, asUsual(shown, problem !== null) ?? (isOffering() && h('p', { class: 'quiet-link' }, h('a', { class: 'button link', href: `#/co-si-dat/${meal}`, 'data-focus': 'offer' }, `Co si dát ${forMeal(meal)}`))));
+  const drawOffer = ({ meal } = offered) => {
+    const element = asUsual(shown, problem !== null);
+    const isAbove = element && (isFirstLook || usual.childElementCount > 0 || !list.querySelector('a, button'));
+    fill(usual, isAbove && element);
+    fill(offer, element ? !isAbove && element : isOffering() && h('p', { class: 'quiet-link' }, h('a', { class: 'button link', href: `#/co-si-dat/${meal}`, 'data-focus': 'offer' }, `Co si dát ${forMeal(meal)}`)));
+  };
   /** Looks after all else is shown, nothing waits for it. */
   const lookForOffer = async (at) => {
     // What is only in this phone the server cannot count.
@@ -265,6 +297,16 @@ export function day({ date, session, signal }) {
   watchHolding(isOffering, { draw: redraw }, signal);
   watchHolding(isRoomKnown, { draw }, signal);
   watchHolding(() => questions.unseen().every(({ id }) => holds(questions.readAt(id), today)), { draw: redraw }, signal);
+  queue.addEventListener('handed', ({ detail: { job } }) => { if (MEAL_JOBS.includes(job.kind)) foldCall(); }, { signal });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { foldCall(); draw(); }
+    else {
+      noteBack();
+      // At once by what is known here, before anybody can tap.
+      isFirstLook = true;
+      drawOffer();
+      isFirstLook = false;
+    } }, { signal });
+  signal.addEventListener('abort', () => { foldCall(); noteShown(null); });
   signal.addEventListener('abort', () => { if (lastWritten()?.date === date) forgetWritten(); forgetCaptured(); });
   const changed = () => {
     shown = diary.knownDay(date);
@@ -294,6 +336,7 @@ export function day({ date, session, signal }) {
   drawWeights();
   drawWritten();
   drawOffer();
+  isFirstLook = false;
   refresh();
   // For "Jinak" and for the energy; without a signal the last known ones stay.
   const unlessOffline = (error) => { if (!(error instanceof ApiError)) throw error; };

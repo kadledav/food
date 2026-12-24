@@ -1034,8 +1034,14 @@ impl Store {
         }
         let fat = AddedFat::new(grams.unwrap_or_default()).map_err(AppError::Invalid)?;
         let mut items = added_fat::others(&entry.items);
-        if fat.is_some() && items.is_empty() {
+        if fat.is_some() && entry.items.is_empty() {
             return Err(AppError::invalid("Jídlo zatím nemá žádné položky."));
+        }
+        // Nothing would be left of a meal that the user has reduced to it.
+        if fat.is_none() && items.is_empty() && !entry.items.is_empty() {
+            return Err(AppError::invalid(
+                "Nic jiného v\u{a0}tomhle jídle není. Smaž celý záznam.",
+            ));
         }
         items.extend(fat.map(|fat| fat.item(entry.portion)));
         self.set_items(id, &items)?;

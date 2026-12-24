@@ -36,12 +36,18 @@ function breakfastWords({ breakfast: { days: count }, days }) {
   return `Snídaně zapsaná ${inCount(count)} ${outOf(plural(days, 'dne', 'dnů', 'dnů'))}.`;
 }
 
-/** The card of the overview; `data` is the answer of `api.nourishment`. */
-export function nourishmentCard(data) {
+/** The numbers while it is folded: "Vláknina 12 z 25 g, bílkoviny 80 z 95 g". */
+const shortWords = ({ fiber, protein }) => [['Vláknina', least(fiber), fiber.target], ['bílkoviny', grams(protein.average), protein.target]]
+  .map(([name, had, target]) => `${name} ${had}${target === null ? '' : ` z\u00a0${grams(target)}`}`).join(', ');
+
+/** The card of the overview; `data` is the answer of `api.nourishment`. Whether it `isOpen` the screen knows, `toggled` tells it. */
+export function nourishmentCard(data, isOpen, toggled) {
   const { days, enough, fiber, protein, night, pause, idea, too_little: isLittle } = data;
   const heading = h('h2', {}, 'Vláknina a\u00a0pravidelnost');
   if (!enough) return h('section', {}, heading, h('p', { class: 'hint' }, 'Ukáže se, až budou v\u00a0tomhle období zapsané aspoň 3\u00a0celé dny.'));
-  return h('section', { class: 'nourishment' }, heading,
+  // Folded: the overview is long, and this is nothing to act on every day.
+  return h('section', {}, h('details', { class: 'nourishment', open: isOpen, ontoggle: ({ target }) => toggled(target.open) },
+    h('summary', {}, heading, h('p', {}, shortWords(data))),
     h('p', {}, h('strong', {}, 'Vláknina '), `v\u00a0průměru ${least(fiber)}${aim(fiber.target, 'je ')}.${silentWords(fiber)}`),
     fiber.target !== null && bar(fiber),
     h('p', {}, h('strong', {}, 'Bílkoviny '), `v\u00a0průměru ${grams(protein.average)}${aim(protein.target, 'je ')}.`),
@@ -52,12 +58,11 @@ export function nourishmentCard(data) {
       h('p', {}, `Na zkoušku: „${tied(idea.title)}“ má ${grams(idea.fiber)} vlákniny a\u00a0nejvýš ${grams(idea.fat_high)} tuku.`),
       // BDA and EFSA, see the sources of L12 in docs/requirements.md.
       h('p', { class: 'hint' }, 'Vlákninu přidávej postupně a\u00a0k\u00a0ní pij.')),
-    h('details', {}, h('summary', {}, 'Podrobnosti'), h('div', {},
-      fiber.sources.length > 0 && h('h3', {}, 'Odkud byla vláknina'),
-      fiber.sources.length > 0 && h('ul', { class: 'sources' }, fiber.sources.map(({ title, fiber: amount, count, entry }) => h('li', {},
+    fiber.sources.length > 0 && h('h3', {}, 'Odkud byla vláknina'),
+    fiber.sources.length > 0 && h('ul', { class: 'sources' }, fiber.sources.map(({ title, fiber: amount, count, entry }) => h('li', {},
         h('a', { href: `#/zaznam/${entry.date}/${entry.id}` }, h('strong', {}, title), h('span', {}, `${grams(amount)} vlákniny${count > 1 ? `, ${count}krát` : ''}`))))),
-      pause && !isLittle && h('p', { class: 'hint' }, `Nejdelší pauza mezi jídly: ${longDay(pause.date)}, ${clock(pause.from)} až ${clock(pause.to)}.`),
-      h('p', { class: 'hint' }, `Za ${plural(days, 'celý zapsaný den', 'celé zapsané dny', 'celých zapsaných dní')} bez dneška, podle časů v\u00a0zápisu.`))));
+    pause && !isLittle && h('p', { class: 'hint' }, `Nejdelší pauza mezi jídly: ${longDay(pause.date)}, ${clock(pause.from)} až ${clock(pause.to)}.`),
+    h('p', { class: 'hint' }, `Za ${plural(days, 'celý zapsaný den', 'celé zapsané dny', 'celých zapsaných dní')} bez dneška, podle časů v\u00a0zápisu.`)));
 }
 
 /** The same for the paper of a doctor, null when there is too little to tell. */

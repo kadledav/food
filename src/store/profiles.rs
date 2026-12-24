@@ -28,12 +28,16 @@ pub struct EnergyChoice {
 impl Store {
     /// With its revision, 0 when nothing was saved yet.
     pub fn profile(&self, user: i64) -> Result<(i64, Profile), AppError> {
-        Ok(self
+        let (revision, mut profile) = self
             .db
             .prepare_cached("SELECT revision, data FROM profile WHERE user_id = ?1")?
-            .query_row([user], |row| Ok((row.get(0)?, row.get::<_, Json<_>>(1)?.0)))
+            .query_row([user], |row| {
+                Ok((row.get(0)?, row.get::<_, Json<Profile>>(1)?.0))
+            })
             .optional()?
-            .unwrap_or_default())
+            .unwrap_or_default();
+        profile.kept_weight_kg = self.kept_weight(user)?.map(|kept| kept.kg);
+        Ok((revision, profile))
     }
 
     /// The one that the page showed: an error when it is another one by now.

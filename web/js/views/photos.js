@@ -30,10 +30,14 @@ async function readAllowance() {
   }
 }
 
+/** With more of them left nobody has to count. */
+const FEW_LEFT = 20;
+
 /** Said before anything is sent: how many of the photos the model will still look at today. */
 function allowanceWords(allowance, count, daily) {
   if (!allowance) return h('p', { class: 'hint' }, `Bez signálu se neví, kolik rozborů dnes zbývá. Na den jich je ${daily}. Fotky se odešlou samy.`);
   const { left, limit } = allowance;
+  if (count <= left && left > FEW_LEFT) return null;
   if (count <= left) return h('p', { class: 'hint' }, `Rozbor vezme ${count} z\u00a0${left}, které dnes zbývají.`);
   const over = count - left;
   const isOne = over === 1;

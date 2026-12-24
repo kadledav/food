@@ -1,6 +1,7 @@
 // What the phone can tell about the fat of a food by itself, before the server
 // judges it: only by the last known day, and only whether to look first.
 
+import { dayAsLeft } from './added-fat.js';
 import { knownDay } from './diary.js';
 import { now } from './format.js';
 import { fatLimits } from './person.js';
@@ -16,7 +17,7 @@ const TRIFLE = 1;
 function leftNow(date) {
   const day = date === now().date ? knownDay(date) : null;
   if (day?.now?.left == null) return null;
-  const { diet } = withJobs(day, unsent(...MEAL_JOBS, 'takeback')).day;
+  const { diet } = withJobs(dayAsLeft(day), unsent(...MEAL_JOBS, 'takeback')).day;
   return Math.min(diet?.left ?? Infinity, day.now.left);
 }
 

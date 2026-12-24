@@ -1,6 +1,7 @@
 // "Nesedlo mi to" on the screen: at a meal one tap marks it and the rest is
 // optional, without a meal there is a short sheet.
 
+import { together } from '../amending.js';
 import * as api from '../api.js';
 import * as diary from '../diary.js';
 import { cancel, fill, h, icon, notice, sheet } from '../dom.js';
@@ -9,9 +10,9 @@ import { addDays, clock, named, now } from '../format.js';
 import { mostFat, status, title as titleOf } from '../parts.js';
 import { tryAgain } from '../queue.js';
 import { Changed } from '../saved.js';
-import { isGoing, JUST_NOW, markMeal, removeTrouble, rewriteTrouble, strengthName, STRENGTHS, strongOf, TROUBLE, troubleOf, troubleOnWay, troublesOf, unmarkMeal, waitingTroubles } from '../troubles.js';
+import { isGoing, JUST_NOW, markMeal, moveToMeal, removeTrouble, rewriteTrouble, strengthName, STRENGTHS, strongOf, TROUBLE, troubleOf, troubleOnWay, troublesOf, unmarkMeal, waitingTroubles } from '../troubles.js';
 import { writeTrouble } from '../written.js';
-import { isUrgent, sayWhenToCall, showWhenToCall, whenToCall } from './calling.js';
+import { callingState, sayWhenToCall, showWhenToCall, whenToCall } from './calling.js';
 
 const NOTE_CHARS = 200;
 const HOURS = [0, 1, 2, 3, 4, 6, 12, 24];
@@ -123,15 +124,52 @@ const lookBack = async ({ date, time }, today) => {
 const hoursAfter = (entry, moment) => Math.max(0, Math.floor((momentMs(moment) - momentMs(entry)) / 1_800_000) / 2);
 
 /**
+ * What the person says that it was after. `moment` tells when it was. The choice
+ * stays also while the time is being changed and does not fit it.
+ */
+function cause(moment) {
+  /** Undefined until something is chosen, null for "I do not know", which means the same. */
+  let chosen;
+  const known = () => (moment().date ? mealsBefore(moment()) : []);
+  const meal = () => (chosen ? known().find(({ id }) => id === chosen.id) : undefined);
+  const misfit = () => (chosen && !meal() ? `Jídlo ${named(titleOf(chosen))} k\u00a0tomuhle času nepatří. Oprav čas, nebo vyber něco jiného.` : null);
+  return {
+    /** Is there anything to choose from, or a choice to take back? */
+    isOffered: () => known().length > 0 || Boolean(chosen),
+    /** The chosen one, if there is any that fits. */
+    meal,
+    /** The same for storing it: what was chosen is never left out without a word. */
+    agreed: () => {
+      if (misfit()) throw new api.ApiError(misfit(), 422);
+      return meal();
+    },
+    view: (date, redraw) => [
+      fromWhat(known(), chosen && !meal() ? undefined : chosen && chosen.id, date, (value) => { chosen = value; redraw(); }),
+      misfit() && h('p', { class: 'hint', role: 'status' }, misfit()),
+    ],
+  };
+}
+
+/** The choice of what it was after: `known` meals and that nobody knows. `chosen` is the number of one, null or undefined, as in `cause`. */
+function fromWhat(known, chosen, date, choose) {
+  const { date: today } = now();
+  const row = (entry, title, more) => h('button', { type: 'button', 'aria-pressed': String(chosen === (entry && entry.id)), 'data-focus': `from-${entry && entry.id}`, onclick: () => choose(entry) },
+    h('strong', {}, title), more && h('span', {}, more));
+  return h('div', { class: 'part' }, h('h3', { id: 'feeling-from' }, 'Po čem, když to víš'),
+    h('div', { class: 'choices from', role: 'group', 'aria-labelledby': 'feeling-from' },
+      known.map((entry) => row(entry, titleOf(entry), [`${entry.date === today || entry.date === date ? '' : 'včera '}${clock(entry.time)}`, entry.items.length > 0 && `${mostFat(entry.totals)} tuku`].filter(Boolean).join(', '))),
+      row(null, 'Nevím, nebo něco jiného')));
+}
+
+/**
  * What came after which meal, with nothing chosen before. It belongs to that
- * meal then; what is from something else has only its time.
+ * meal then; what is from something else, or from what nobody has said, has
+ * only its time. The meal can be added later in `askTrouble`.
  */
 export async function askFeeling(date) {
   const { date: today } = now();
   const isToday = date === today;
   await lookBack(isToday ? now() : { date, time: '' }, today);
-  /** Undefined until something is chosen, null for "I do not know". */
-  let from;
   let strength = null;
   const day = h('input', { type: 'date', id: 'trouble-date', value: date, required: true, min: '2000-01-01', max: today });
   const time = h('input', { type: 'time', id: 'trouble-time' });
@@ -142,22 +180,15 @@ export async function askFeeling(date) {
   /** It is now, until the person says another time. */
   let isNow = isToday;
   const moment = () => (isNow ? now() : { date: day.value, time: time.value.slice(0, 5) });
+  const from = cause(moment);
   /** What is just being said; without a time it is as old as its meal, else the end of the day. */
   const about = () => {
     const at = moment();
-    const meal = at.time ? undefined : mealsBefore(at).find(({ id }) => id === from);
+    const meal = at.time ? undefined : from.meal();
     return { strength, written: JUST_NOW, came: momentMs(meal ?? { date: at.date, time: at.time || '23:59' }) };
   };
-  const row = (value, title, more) => h('button', { type: 'button', 'aria-pressed': String(from === value), 'data-focus': `from-${value}`, onclick: () => { from = value; draw(); } },
-    h('strong', {}, title), more && h('span', {}, more));
   const draw = () => {
-    const known = day.value ? mealsBefore(moment()) : [];
-    // One that is not before the trouble any more cannot be the cause.
-    if (from != null && !known.some(({ id }) => id === from)) from = undefined;
-    fill(meals, h('div', { class: 'part' }, h('h3', { id: 'feeling-from' }, 'Po čem'),
-      h('div', { class: 'choices from', role: 'group', 'aria-labelledby': 'feeling-from' },
-        known.map((entry) => row(entry.id, titleOf(entry), [`${entry.date === today || entry.date === date ? '' : 'včera '}${clock(entry.time)}`, entry.items.length > 0 && `${mostFat(entry.totals)} tuku`].filter(Boolean).join(', '))),
-        row(null, 'Nevím, nebo něco jiného'))));
+    fill(meals, from.view(date, draw));
     fill(levels, chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { strength = value; sayWhenToCall(about()); draw(); showWhenToCall(levels); }), whenToCall(about()));
   };
   const drawWhen = () => fill(when, isNow
@@ -169,8 +200,7 @@ export async function askFeeling(date) {
   await sheet('Není mi po jídle dobře', (close) => [
     form({ button: 'Zapsat', onsubmit: async () => {
       const at = moment();
-      const meal = mealsBefore(at).find(({ id }) => id === from);
-      if (from === undefined) throw new api.ApiError('Vyber, po čem to bylo, nebo že nevíš.', 422);
+      const meal = from.agreed();
       if (!at.time && !meal) throw new api.ApiError('Napiš, v\u00a0kolik to bylo.', 422);
       if (at.time && momentMs(at) > Date.now() + 60_000) throw new api.ApiError('Tenhle čas ještě nebyl.', 422);
       const words = note.value.trim();
@@ -198,29 +228,42 @@ export async function askTrouble(stored, refused = null) {
   const time = h('input', { type: 'time', id: 'trouble-time', value: before.time, required: true });
   const note = noteField(before.note);
   const levels = h('div', { class: 'part' });
+  const meals = h('div', {});
+  const moment = () => ({ date: day.value, time: time.value.slice(0, 5) });
+  /** The meal that it is given to only now. */
+  const from = cause(moment);
+  const drawMeals = () => fill(meals, stored && from.isOffered() && from.view(day.value, drawMeals));
   const about = () => ({ strength, written, came: momentMs({ date: day.value, time: time.value || '23:59' }) });
   const draw = () => fill(levels, chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { strength = value; written = JUST_NOW; sayWhenToCall(about()); draw(); showWhenToCall(levels); }), whenToCall(about()));
-  [day, time].forEach((input) => input.addEventListener('change', draw));
+  [day, time].forEach((input) => input.addEventListener('change', () => { draw(); drawMeals(); }));
   draw();
+  drawMeals();
   await sheet('Upravit potíže', (close) => {
     const save = async () => {
-      const moment = { date: day.value, time: time.value.slice(0, 5) };
-      if (momentMs(moment) > Date.now() + 60_000) throw new api.ApiError('Tenhle čas ještě nebyl.', 422);
+      const at = moment();
+      if (momentMs(at) > Date.now() + 60_000) throw new api.ApiError('Tenhle čas ještě nebyl.', 422);
       const about = { strength, note: note.value.trim() };
-      if (stored) {
+      const meal = from.agreed();
+      if (stored && meal) {
+        const its = { ...about, hours: hoursAfter(meal, at) };
+        const known = troubleOf(meal);
+        if (known && together(known, its).note.length > NOTE_CHARS) throw new api.ApiError('U\u00a0jídla už jedna poznámka je a\u00a0obě dohromady jsou moc dlouhé. Zkrať tuhle.', 422);
+        if (!await moveToMeal(meal, stored, its)) throw new api.ApiError(NOT_SAFE, 507);
+        notice(`Zapsáno k\u00a0jídlu ${named(titleOf(meal))}.`);
+      } else if (stored) {
         try {
-          diary.addTrouble(await diary.change(() => rewriteTrouble(stored, { ...moment, ...about, hours: null })));
+          diary.addTrouble(await diary.change(() => rewriteTrouble(stored, { ...at, ...about, hours: null })));
         } catch (problem) {
           if (problem instanceof Changed) stored = problem.stored;
           throw problem;
         }
-      } else if (!await writeTrouble(about, moment, refused)) notice(NOT_SAFE);
+      } else if (!await writeTrouble(about, at, refused)) notice(NOT_SAFE);
       changed = true;
       close();
     };
     return [
       form({ button: stored ? 'Uložit' : 'Zapsat', onsubmit: save },
-        levels, h('div', { class: 'pair' }, field('Kdy', day), field('Čas', time)), field('Poznámka, když je potřeba', note)),
+        meals, levels, h('div', { class: 'pair' }, field('Kdy', day), field('Čas', time)), field('Poznámka, když je potřeba', note)),
       stored && h('button', { type: 'button', class: 'danger', onclick: async () => { await removeTrouble(stored); changed = true; close(); } }, 'Smazat'),
       cancel(close),
     ].filter(Boolean);
@@ -236,8 +279,8 @@ const knownTroubles = (day) => (day ? [
 ] : []);
 
 /**
- * When not to wait, once for the whole day, or null; `day` may not be known.
- * Today says it also of what began on the days before.
+ * What the day says about when not to wait, once for all of it, as `callingState`;
+ * `day` may not be known. Today says it also of what began on the days before.
  */
 export function callOnDay(date, day, today) {
   const waiting = waitingTroubles().map((trouble) => ({ ...trouble, came: cameAfter(trouble, trouble.hours) }));
@@ -248,8 +291,7 @@ export function callOnDay(date, day, today) {
     const known = day ? [] : [1, 2, 3, 4, 5, 6, 7].map((count) => diary.knownDay(addDays(today, -count)));
     all = [...all, ...waiting, ...strong(day), ...known.flatMap((one) => [...knownTroubles(one), ...strong(one)])];
   }
-  const urgent = all.find(isUrgent);
-  return urgent ? whenToCall(urgent) : null;
+  return callingState(all);
 }
 
 /** A trouble without a meal in the list of its day; `changed` is called when it was edited. */

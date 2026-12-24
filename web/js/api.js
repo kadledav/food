@@ -98,7 +98,8 @@ export const setUp = (code, name, password) => call('POST', '/setup', { code, na
 export const logIn = (name, password, code) => call('POST', '/login', { name, password, code }, { anybody: true });
 export const logOut = () => call('POST', '/logout');
 /** With `unlinkGoogle` the Google account no longer opens this one. */
-export const changePassword = (old, password, unlinkGoogle = false) => call('PUT', '/password', { old, new: password, unlink_google: unlinkGoogle });
+/** With `unlinkGoogle` Google goes too, `code` of the second step is only for that. */
+export const changePassword = (old, password, unlinkGoogle = false, { code } = {}) => call('PUT', '/password', { old, new: password, unlink_google: unlinkGoogle, code });
 /** With `keys` the keys for shortcuts end too. */
 export const logOutOthers = (keys) => call('POST', '/logout/others', { keys });
 
@@ -162,7 +163,7 @@ export const removeWeight = (date, known, sending) => call('DELETE', `/weights/$
 
 /** The waist by days, and what the last one is next to the height, if that says anything. */
 export const waists = (from, to) => call('GET', `/waists?from=${from}&to=${to}`);
-/** `content` is {cm, known}, as with a weight. */
+/** `content` is {cm, sure, known}, as with a weight; the code is "unusual_waist". */
 export const saveWaist = (date, content, sending) => call('PUT', `/waists/${date}`, content, sending);
 export const removeWaist = (date, known, sending) => call('DELETE', `/waists/${date}`, { known }, sending);
 /** Which weight is kept, an offer to do so, and whether the weight went away from it. */

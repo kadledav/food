@@ -4,7 +4,7 @@
 use jiff::civil::Date;
 
 use crate::allowance::Left;
-use crate::diet::{Cause, Level, Verdict};
+use crate::diet::{Level, Said, Verdict};
 use crate::estimate::Failure;
 use crate::meal::Meal;
 use crate::nutrition::Values;
@@ -58,8 +58,7 @@ pub fn eaten(meal: Meal, day: Option<Date>, food: &Brief<'_>, today: Today) -> S
             meal.czech(),
             described(food, today)
         )),
-        food.verdict
-            .map(|verdict| format!("{}.", word_after(verdict))),
+        food.verdict.map(after_eating),
         food.after.and_then(|left| rest(&NOW, left, today.missing)),
     ])
 }
@@ -94,25 +93,29 @@ fn written(meal: Meal) -> &'static str {
     }
 }
 
-/// Nothing can be advised any more, only said what the meal was like. The
-/// same words as in the diary.
-fn word_after(verdict: &Verdict) -> &'static str {
-    let has = |cause| verdict.causes.contains(&cause);
-    match verdict.level {
-        Level::Ok => "V pohodě",
-        Level::Avoid => "Moc tuku",
-        Level::Careful if is_only_asking(verdict) => "Tuk se vejde",
-        Level::Careful if has(Cause::Meal) || has(Cause::MealSoFar) || has(Cause::Day) => {
-            "Na hraně"
-        }
-        Level::Careful if has(Cause::Flags) => "Nešetrné",
-        Level::Careful => "Nejisté",
-    }
-}
-
-/// Nothing speaks against the food, only nobody knows how it was made.
-fn is_only_asking(verdict: &Verdict) -> bool {
-    verdict.causes == [Cause::UnknownFlags]
+/// The same words as in the diary, and why the rest of the day may be so
+/// little although the food itself is fine.
+fn after_eating(verdict: &Verdict) -> String {
+    let word = match verdict.said() {
+        Said::Fine => "V pohodě",
+        Said::FineAlone => "Samo v pohodě",
+        Said::TooFat => "Moc tuku",
+        Said::Edge => "Na hraně",
+        Said::Fits => "Tuk se vejde",
+        Said::Ungentle => "Nešetrné",
+        Said::Unsure => "Nejisté",
+    };
+    let before = verdict.meal_so_far.filter(|_| verdict.alone.is_some());
+    let Some(before) = before else {
+        return format!("{word}.");
+    };
+    let and = if verdict.said() == Said::FineAlone {
+        ", ale"
+    } else {
+        " a"
+    };
+    let meal = before.meal.czech().to_lowercase();
+    format!("{word}{and} {meal} už je přes limit.")
 }
 
 // ── a question ─────────────────────────────────────────────────────────────
@@ -121,7 +124,7 @@ fn is_only_asking(verdict: &Verdict) -> bool {
 pub fn advice(food: &Brief<'_>, others: usize, today: Today) -> String {
     let word = food.verdict.map(|verdict| match verdict.level {
         Level::Ok => "V pohodě: ",
-        Level::Careful if is_only_asking(verdict) => "Tuk se vejde: ",
+        Level::Careful if verdict.is_only_asking() => "Tuk se vejde: ",
         Level::Careful => "Opatrně: ",
         Level::Avoid => "Radši ne: ",
     });
@@ -471,6 +474,53 @@ mod tests {
             said(6.0, 8.0, Some(&[]), Some(Date::constant(2026, 3, 1))),
             "Oběd 1. 3.: Kuře s rýží, 6 až 8 g tuku a 435 kcal."
         );
+    }
+
+    #[test]
+    fn light_food_after_a_fatty_one_is_not_to_blame() {
+        let mut before = Before {
+            day: 32.0,
+            meal: MealSoFar::nothing(Meal::Dinner),
+        };
+        before.meal.add(Some(&values(28.0, 32.0)));
+        let said = |fat, high, flags: Option<&[Flag]>| {
+            let values = values(fat, high);
+            let flags = flags.map(|flags| flags.iter().copied().collect::<Flags>());
+            let verdict = verdict(&Limits::default(), &values, flags.as_ref(), &before);
+            let food = Brief {
+                title: "Zeleninová polévka",
+                values: &values,
+                verdict: Some(&verdict),
+                after: left(13.0, 400.0),
+            };
+            eaten(Meal::Dinner, None, &food, TODAY)
+        };
+        for (fat, high, flags, expected) in [
+            (
+                3.0,
+                5.0,
+                Some(&[][..]),
+                "3 až 5 g tuku. Samo v pohodě, ale večeře už je přes limit.",
+            ),
+            (
+                3.0,
+                5.0,
+                Some(&[Flag::Spicy]),
+                "3 až 5 g tuku. Nešetrné a večeře už je přes limit.",
+            ),
+            (
+                3.0,
+                5.0,
+                None,
+                "3 až 5 g tuku. Nejisté a večeře už je přes limit.",
+            ),
+            (20.0, 22.0, Some(&[]), "20 až 22 g tuku. Moc tuku."),
+        ] {
+            assert_eq!(
+                said(fat, high, flags),
+                format!("Večeře: Zeleninová polévka, {expected} Dnes zbývá 13 g tuku a 400 kcal.")
+            );
+        }
     }
 
     #[test]
