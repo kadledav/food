@@ -33,6 +33,7 @@ import { askNote, noteOnWay, undoEntry, undoJob } from './noting.js';
 import { correctionOnWay, correctionState } from './correcting.js';
 import { askTrouble, troubleRow } from './feeling.js';
 import { recipeRows, recipesShape } from './recipe.js';
+import { usualRow } from './usual.js';
 
 /** After this long the shown day is said to be an older one. */
 const SLOW_MS = 3000;
@@ -175,7 +176,9 @@ export function day({ date, session, signal }) {
   /** `reason` is what it was found for: without a change of it nobody is asked again. `at` is when that was read the last time. */
   let offered = { reason: '', meal: null, at: undefined };
   const isOffering = () => offered.meal !== null && holds(offered.at, today);
-  const drawOffer = ({ meal } = offered) => fill(offer, isOffering() && h('p', { class: 'quiet-link' }, h('a', { class: 'button link', href: `#/co-si-dat/${meal}`, 'data-focus': 'offer' }, `Co si dát ${forMeal(meal)}`)));
+  const asUsual = usualRow(date, () => drawOffer(), signal);
+  /** One of them only. */
+  const drawOffer = ({ meal } = offered) => fill(offer, asUsual(shown, problem !== null) ?? (isOffering() && h('p', { class: 'quiet-link' }, h('a', { class: 'button link', href: `#/co-si-dat/${meal}`, 'data-focus': 'offer' }, `Co si dát ${forMeal(meal)}`))));
   /** Looks after all else is shown, nothing waits for it. */
   const lookForOffer = async (at) => {
     // What is only in this phone the server cannot count.
@@ -263,11 +266,12 @@ export function day({ date, session, signal }) {
   drawVersion();
   drawWeights();
   drawWritten();
+  drawOffer();
   refresh();
   // For "Jinak" and for the energy; without a signal the last known ones stay.
   const unlessOffline = (error) => { if (!(error instanceof ApiError)) throw error; };
   meetPerson().then(() => { if (!signal.aborted) draw(); }).catch(unlessOffline);
-  loadRepertoire().catch(unlessOffline);
+  loadRepertoire().then(() => { if (!signal.aborted) drawOffer(); }).catch(unlessOffline);
   continueDraft(analyses.available);
   return element;
 }

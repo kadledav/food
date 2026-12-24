@@ -3,6 +3,8 @@
 import { dayAddress } from '../address.js';
 import { ApiError, photoAddress } from '../api.js';
 import { knownDay } from '../diary.js';
+import { withJobs } from '../reckoning.js';
+import { MEAL_JOBS, unsent } from '../queue.js';
 import { fill, h, icon, notice } from '../dom.js';
 import { grams, kcal, now } from '../format.js';
 import { status } from '../parts.js';
@@ -36,7 +38,7 @@ function fatWords(fat) {
   return limit < fat ? h('span', { class: 'too-fat' }, words, h('span', { class: 'visually-hidden' }, ', víc než limit na jídlo')) : words;
 }
 /** The portion when it is known not to be the usual one, of a pot always, then the fat, as everywhere, and the energy. */
-const about = ({ portion = 1, helping = null, unknown = false, totals: { fat_high: fat, kcal: energy } }) => [(helping || !isSame(portion, 1)) && portionName(portion),
+export const about = ({ portion = 1, helping = null, unknown = false, totals: { fat_high: fat, kcal: energy } }) => [(helping || !isSame(portion, 1)) && portionName(portion),
   fat !== undefined && [unknown && 'nejméně ', fatWords(fat)].filter(Boolean), kcal(energy)]
   .filter(Boolean).flatMap((part, index) => (index > 0 ? [', ', part].flat() : [part].flat()));
 
@@ -45,15 +47,27 @@ export const helpingAddress = (id, from) => `#/moje/${id}/kolik${from ? `/${from
 
 /** Less fat than this changes no verdict. */
 const TRIFLE = 1;
+/**
+ * How much fat still fits now, as far as it is known here; null when it is
+ * not. What waits in this phone is counted in, which the server cannot do.
+ */
+function fatLeft(date) {
+  const day = date === now().date ? knownDay(date) : null;
+  if (!day?.diet) return null;
+  const { diet } = withJobs(day, unsent(...MEAL_JOBS, 'takeback')).day;
+  return Math.min(diet.left, day.now?.left ?? Infinity);
+}
 /** The likely fat is over the limit of a meal, or today over what earlier food has left of it. */
 function isTooFat({ fat, fat_high: high }, date) {
   const limits = fatLimits();
   if (!limits) return false;
-  const left = date === now().date ? knownDay(date)?.now?.left : null;
-  return fat > limits.meal || (left != null && high > TRIFLE && fat > left);
+  const left = fatLeft(date);
+  return fat > limits.meal || (left !== null && high > TRIFLE && fat > left);
 }
+/** Is there something to warn about before it is written? `date` null is now. */
+export const isDoubtful = ({ unknown, totals }, date) => unknown || isTooFat(totals, date ?? now().date);
 /** One tap writes a part of a pot only when there is nothing to warn about first. */
-const isToLookAt = ({ helping, unknown, totals }, date) => Boolean(helping) && (unknown || isTooFat(totals, date ?? now().date));
+const isToLookAt = (meal, date) => Boolean(meal.helping) && isDoubtful(meal, date);
 
 /**
  * One tap writes the meal, or opens `address`. `done` closes what the row stands in, `more` is

@@ -38,7 +38,8 @@ export function matches(name, text) {
  * `totals` are for a job of the queue, `totals` has the energy and the upper estimate of
  * the fat when it is known, `portion` is what they stand for, `own` is the
  * number of the own meal, `helping` what `writeAgain` needs for a part of a
- * recipe, null for others, `kinds` says how many times it was which kind of meal. With `unknown`
+ * recipe, null for others, `kinds` says how many times it was which kind of meal,
+ * `usual` at which kinds it is offered by itself. With `unknown`
  * something in it is in no sum.
  */
 function all() {
@@ -53,12 +54,12 @@ function all() {
     return {
       source: { meal: id }, title, totals: ofPortion(whole, portion), portion, own: id, unknown: unknown.length > 0,
       helping: isRecipe(meal) ? helpingOf(meal, portion) : null,
-      photo: same?.photo ?? null, times: same?.count ?? 0, kinds: kinds ?? same?.kinds ?? {},
+      photo: same?.photo ?? null, times: same?.count ?? 0, kinds: kinds ?? same?.kinds ?? {}, usual: meal.usual_at ?? [],
     };
   });
   return [...own, ...[...past.values()].map((meal) => ({
-    source: { entry: meal.entry_id }, title: meal.title, totals: { kcal: meal.kcal, fat_high: meal.fat_high }, portion: meal.portion ?? 1, own: null, helping: null, unknown: meal.incomplete,
-    photo: meal.photo ?? null, times: meal.count, kinds: meal.kinds ?? {},
+    source: { entry: meal.entry_id }, title: meal.title, totals: { kcal: meal.kcal, fat: meal.fat, fat_high: meal.fat_high }, portion: meal.portion ?? 1, own: null, helping: null, unknown: meal.incomplete,
+    photo: meal.photo ?? null, times: meal.count, kinds: meal.kinds ?? {}, usual: meal.usual_at ?? [],
   }))];
 }
 

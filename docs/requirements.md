@@ -89,6 +89,7 @@ Druhý cíl vedle tuku, zapíná se záměrem „zhubnout“. Tuk zůstává na 
 - M6 Připomínka: nejvýš jedna denně, vypnutá, dokud ji člověk nezapne, jen u ikony na ploše.
 - M7 Čárový kód ve stejném foťáku, hodnoty z Open Food Facts nebo z vlastních potravin.
 - M8 Volitelně nasycené tuky, cukry a sůl.
+- M9 Obvyklé jídlo na dnešku: co bylo v tuhle denní dobu aspoň 4krát za 30 dní, stojí pod dnešními jídly jako jeden řádek a zapíše se jedním klepnutím, s pruhem „Vrátit“. Jen dokud k tomu jídlu dnes nic není, nikdy spolu s „Co si dát“, nikdy samo a ne to, po čem bývají potíže. Jídlo s něčím neznámým nebo s tukem nad to, co zbývá, ukáže tuk a stupeň a nejdřív se otevře, podle stejného pravidla jako recepty v „Znovu“ (R5). Funguje i bez signálu, stupeň pak přijde se signálem.
 
 ## Recepty (R)
 
