@@ -156,7 +156,7 @@ await test('entry and answer: the effect on energy', async () => {
 });
 
 await test('over the target: said kindly, not in red', async () => {
-  const e = await addEntry(0, '13:00', 'lunch', 'Dort', [item('dort', 400, 2500, 10, 200, 3)]);
+  const e = await addEntry(0, '12:20', 'lunch', 'Dort', [item('dort', 400, 2500, 10, 200, 3)]);
   await go('/');
   const d = await today();
   const x = await text('.left-energy');

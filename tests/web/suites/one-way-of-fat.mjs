@@ -9,7 +9,7 @@ await api('PUT', '/profile', { ...(await api('GET', '/profile')).profile }).catc
 
 await test('one way of writing fat', async () => {
   await addEntry(0, '08:01', 'breakfast', 'Smažený sýr', [item('sýr', 200, 900, 60, 30, 30, 1)].map((i) => ({ ...i, fat_high: 81 })));
-  const soup = await addEntry(0, '13:00', 'lunch', 'Polévka', [{ ...item('polévka', 300, 95, 3, 13, 3, 2), fat: 3, fat_high: 5 }]);
+  const soup = await addEntry(0, '12:20', 'lunch', 'Polévka', [{ ...item('polévka', 300, 95, 3, 13, 3, 2), fat: 3, fat_high: 5 }]);
   await fresh();
   await page.locator('a.meal', { hasText: 'Polévka' }).click();
   await page.getByRole('heading', { name: 'Příště bez focení' }).waitFor();

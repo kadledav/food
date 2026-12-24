@@ -48,7 +48,7 @@ await test('entry editor: changed elsewhere, typed stays, second save wins', asy
   await api('PUT', '/entries/' + e.id, {
     revision: e.revision,
     date: e.date,
-    time: '13:00',
+    time: '12:20',
     meal: e.meal,
     title: 'Cizí',
     flags: e.flags,
@@ -61,7 +61,7 @@ await test('entry editor: changed elsewhere, typed stays, second save wins', asy
   await page.waitForURL(new RegExp(`${e.id}$`));
   const x = await api('GET', '/entries/' + e.id);
   assert.equal(x.title, 'Moje');
-  assert.equal(x.time, '13:00');
+  assert.equal(x.time, '12:20');
 });
 
 const withFat = async (grams) => {
