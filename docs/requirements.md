@@ -126,7 +126,7 @@ Web na iPhonu neumí přijmout fotku ze Sdílet ani přečíst Zdraví, Zkratky 
 
 - K1 V nastavení si každý vytvoří osobní klíč pro Zkratky v iPhonu. Ukáže se jednou, uložený je jen otisk. Klíčů je nejvýš 5, u každého je název a kdy byl naposledy použitý, zrušit jde kdykoli, aplikace se jen zeptá.
 - K2 Klíč umí jen zapsat jídlo, položit dotaz, zapsat váhu a přečíst jednu větu o dnešku. Nic jiného s ním nejde přečíst, změnit ani smazat. Ani odmítnutí neřekne nic, co už v deníku je: uloženou váhu ani jídla jiných dnů.
-- K3 Změna i reset hesla a zablokování účtu klíče zruší.
+- K3 Klíče zruší změna i reset hesla, zablokování účtu a odpojení, odebrání nebo výměna jeho Googlu (G4). Odhlášení ostatních zařízení jen tehdy, když si to člověk zapne (U4). Přechod na přihlášení jen přes Google je nechá.
 - K4 Fotka nebo text ze Zkratky projde stejnou cestou, limity a rozborem jako z aplikace (Z4, Z8, N4) a v deníku se nijak neliší.
 - K5 Odpověď je jedna česká věta do oznámení. Když je rozbor hotový do 20 sekund, je v ní výsledek, stupeň a zbytek dne. Stupeň říká stejnými slovy jako aplikace, z jednoho posouzení na serveru: lehké jídlo po tučném je „samo v pohodě“. U jídla z jiného dne jen výsledek. Jinak řekne, že je zapsáno a hodnoty se počítají. Gramy tuku a energie jsou v ní celé, zaokrouhlené stejně jako na stránkách, desetiny má jen váha. Stejně přijde i odmítnutí, telefon ho nepozná jako chybu spojení.
 - K6 Stejná fotka poslaná dvakrát je jedno jídlo.
@@ -185,4 +185,4 @@ Návrh:
 - 0.2: štíhlá linie L6 až L9, méně práce M1 až M5, hledání v Open Food Facts (data držet odděleně kvůli ODbL), čárové kódy.
 - 0.3: připomínka a nasycené tuky, cukry a sůl (M6, M8), podrobnější statistiky. Pitný režim a aktivity jen když se ukáže, že chybí; s hlídáním tuku nesouvisí.
 - 0.6: recepty (R).
-- 0.7: tuk navíc (D7 až D9), Zkratky v iPhonu (K), udržet váhu a pas (V), vláknina a pravidelnost (L10 až L13), kdy nečekat a volat (L14).
+- 0.7: tuk navíc (D7 až D9), základní potraviny (Z13), obvyklé jídlo (M9), víc fotek najednou (M10), Zkratky v iPhonu (K), udržet váhu a pas (V), vláknina a pravidelnost (L10 až L13), kdy nečekat a volat (L14), druhý krok přihlášení (U6), přihlášení přes Google (G), provoz z internetu (N9).
