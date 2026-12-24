@@ -285,8 +285,11 @@ fn declared(product: &Value) -> Declared {
     let value = |name: &str| nutrient(set, name);
     let is_about = |name: &str| modifier(set, name) == Some("~");
     let tags = tags(product);
+    let has_polyols = is_unclear(set, "polyols") || value("polyols").is_some_and(|had| had > 0.0);
+    let is_doubtful =
+        evident::is_doubtful_dairy(name.unwrap_or_default(), text("brands"), has_polyols);
     // Settled only when the alcohol is known or nobody speaks of it.
-    let flags = if is_unclear(set, "alcohol") {
+    let flags = if is_unclear(set, "alcohol") || is_doubtful {
         None
     } else {
         let (fat, alcohol) = (value("fat"), value("alcohol"));
@@ -536,6 +539,26 @@ mod tests {
         for unknown in [json!(null), json!(7), json!(["en:crisps"])] {
             assert_eq!(flags(json!(["en:milks", unknown])), None, "{unknown}");
         }
+    }
+
+    #[test]
+    fn plain_dairy_of_plants_or_with_sweeteners_is_not_settled_by_its_category() {
+        let flags = |brands: &str, polyols: Value| {
+            let yogurt = read(|product| {
+                for name in ["product_name", "product_name_cs"] {
+                    product[name] = json!("Bílý jogurt");
+                }
+                product["brands"] = json!(brands);
+                product["categories_tags"] = json!(["en:yogurts", "en:plain-yogurts"]);
+                product["nutrition"]["aggregated_set"]["nutrients"]["polyols"] = polyols;
+            });
+            yogurt.settled_flags().cloned()
+        };
+        assert_eq!(flags("Luční", json!(null)), Some([].into()));
+        assert_eq!(flags("Luční", json!({ "value": 0 })), Some([].into()));
+        assert_eq!(flags("Luční", json!({ "value": 2 })), None);
+        assert_eq!(flags("Luční", json!({ "value": 0, "modifier": ">" })), None);
+        assert_eq!(flags("Luční, Alpro", json!(null)), None);
     }
 
     #[test]

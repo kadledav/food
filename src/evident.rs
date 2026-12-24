@@ -233,6 +233,59 @@ const PLAIN_DAIRY: &[&str] = &[
     "bezlaktozovy",
     "bezlaktozove",
 ];
+/// Beginnings of words, in the categories and brands of dairy, by which it is
+/// made of plants, or not only of milk.
+const NO_PLAIN_DAIRY: &[&str] = &[
+    // Of plants, and who makes such.
+    "plant",
+    "rostlin",
+    "vegan",
+    "vegetal",
+    "substitut",
+    "alternativ",
+    "analog",
+    "imitat",
+    "coconut",
+    "kokos",
+    "oat",
+    "ovesn",
+    "almond",
+    "mandl",
+    "rice",
+    "ryzov",
+    "hazelnut",
+    "cashew",
+    "alpro",
+    "joya",
+    "provamel",
+    "valsoia",
+    "berief",
+    "natumi",
+    "ecomil",
+    "isola",
+    "califia",
+    "nemlek",
+    // Prepared in another way.
+    "fried",
+    "smazen",
+    "condens",
+    "kondenz",
+    "evaporat",
+    "powder",
+    "dried",
+    "susen",
+    // With something in it.
+    "flavo",
+    "ochucen",
+    "sweetened",
+    "slazen",
+    "fruit",
+    "ovocn",
+];
+/// The parent of every milk, whatever it says.
+const ANY_MILK: &str = "en:milks-liquid-and-powder";
+/// The per cent in a name are rounded, or of another batch.
+const OTHER_FAT: f64 = 1.0;
 /// From here on it is cream, whatever it is called.
 const FAT_OF_CREAM: f64 = 11.0;
 const UNITS: &[&str] = &["", "g", "kg", "ml", "cl", "dl", "l", "ks"];
@@ -430,21 +483,49 @@ fn hints(text: &str) -> bool {
     words(text).iter().any(is_hint)
 }
 
+fn is_no_plain_dairy(text: &str) -> bool {
+    let is_hint = |word: &String| NO_PLAIN_DAIRY.iter().any(|hint| word.starts_with(hint));
+    text != ANY_MILK && words(text).iter().any(is_hint)
+}
+
+/// A picture says something too, and nobody knows what. Accents may be
+/// characters of their own.
+fn has_picture(name: &str) -> bool {
+    let is_writing = |letter: char| {
+        letter.is_alphanumeric()
+            || letter.is_whitespace()
+            || letter.is_ascii_punctuation()
+            || ('\u{300}'..='\u{36f}').contains(&letter)
+            || "°®™©–—‐‑„“”‚‘’´«»·•…×".contains(letter)
+    };
+    !name.chars().all(is_writing)
+}
+
 /// "330ml", or the number and the unit apart.
 fn is_amount(word: &str) -> bool {
     UNITS.contains(&word.trim_start_matches(|letter: char| letter.is_ascii_digit()))
 }
 
+/// What stands before every "%" of a name, empty when it is no number.
+fn percents(name: &str) -> impl Iterator<Item = &str> {
+    let is_of_number = |letter: char| letter.is_ascii_digit() || ",.".contains(letter);
+    name.rmatch_indices('%').map(move |(at, _)| {
+        let number = name[..at].trim_end();
+        &number[number.trim_end_matches(is_of_number).len()..]
+    })
+}
+
+/// Are all per cent in the name the fat that it has?
+fn are_of_fat(name: &str, fat: f64) -> bool {
+    percents(name).all(|number| {
+        let number = number.replace(',', ".").parse::<f64>();
+        number.is_ok_and(|percent| (percent - fat).abs() <= OTHER_FAT + 1e-9)
+    })
+}
+
 /// Per cent may be of alcohol, unless it is all of it; so may degrees.
 fn has_strength(name: &str) -> bool {
-    let is_part = |before: &str| {
-        let number = before.trim_end();
-        let from = number
-            .trim_end_matches(|letter: char| letter.is_ascii_digit() || ",.".contains(letter));
-        &number[from.len()..] != "100"
-    };
-    let parts: Vec<_> = name.split('%').collect();
-    name.contains('°') || parts[..parts.len() - 1].iter().any(|part| is_part(part))
+    name.contains('°') || percents(name).any(|number| number != "100")
 }
 
 /// What a name says when all of its words are known.
@@ -456,7 +537,7 @@ enum Named {
 }
 
 fn named(name: &str, brand: &str) -> Option<Named> {
-    if hints(brand) {
+    if hints(brand) || has_picture(name) {
         return None;
     }
     let is_strong = has_strength(name);
@@ -468,7 +549,7 @@ fn named(name: &str, brand: &str) -> Option<Named> {
         |is_known: &dyn Fn(&str) -> bool| name.iter().all(|word| is_amount(word) || is_known(word));
     let is_dairy = |word: &str| DAIRY.contains(&word) || PLAIN_DAIRY.contains(&word);
     if has(DAIRY) && !has_degrees && are_all(&is_dairy) {
-        return Some(Named::Dairy);
+        return (!is_no_plain_dairy(brand)).then_some(Named::Dairy);
     }
     if is_strong {
         return None;
@@ -498,6 +579,12 @@ fn named(name: &str, brand: &str) -> Option<Named> {
 /// Is it only plain milk, yogurt or curd by its name?
 pub fn is_dairy(name: &str, brand: &str) -> bool {
     named(name, brand) == Some(Named::Dairy)
+}
+
+/// Does something speak against dairy that is called plain, whatever its
+/// categories say? Sweeteners, or a brand that has it of plants.
+pub fn is_doubtful_dairy(name: &str, brand: &str, has_polyols: bool) -> bool {
+    is_dairy(name, "") && (has_polyols || !is_dairy(name, brand))
 }
 
 /// Flags that this name alone tells, when all else is as such food has it.
@@ -536,7 +623,10 @@ pub fn flags(
     match named(name, brand)? {
         Named::Harmless => (0.0..=NO_FAT).contains(&fat).then(Flags::new),
         // How fat it is, the number says.
-        Named::Dairy => (0.0..FAT_OF_CREAM).contains(&fat).then(Flags::new),
+        Named::Dairy => {
+            let is_plain = !tags.iter().any(|tag| is_no_plain_dairy(tag)) && are_of_fat(name, fat);
+            ((0.0..FAT_OF_CREAM).contains(&fat) && is_plain).then(Flags::new)
+        }
         Named::Crisps => (FAT_OF_CRISPS.contains(&fat)).then(|| Flags::from([Flag::Fried])),
     }
 }
@@ -741,6 +831,73 @@ mod tests {
             assert_eq!(told(name, fat), None, "{name}");
         }
         assert_eq!(flags("Kefír", "", &[], Some(1.0), Some(0.8)), None);
+    }
+
+    #[test]
+    fn dairy_that_is_none_or_not_plain_is_asked_about() {
+        let of = |brand: &str, tag: &str| {
+            let tags = ["en:dairies", "en:milks-liquid-and-powder", tag];
+            flags("Bílé mléko", brand, &tags, Some(2.0), None)
+        };
+        for tag in ["en:milks", "en:dairy-desserts", "en:unsweetened-beverages"] {
+            assert_eq!(of("Luční", tag), Some([].into()), "{tag}");
+        }
+        for tag in [
+            "en:plant-based-foods",
+            "en:milk-substitutes",
+            "en:coconut-milks",
+            "en:oat-milks",
+            "en:almond-milks",
+            "en:fried-foods",
+            "en:sweetened-condensed-milks",
+            "en:powdered-milks",
+            "en:milk-powders",
+            "en:flavoured-milks",
+            "en:flavored-yogurts",
+            "en:fruit-yogurts",
+            "cs:ochucené-jogurty",
+        ] {
+            assert_eq!(of("Luční", tag), None, "{tag}");
+        }
+        for brand in ["Alpro", "Joya", "OATLY!", "Luční, Alpro"] {
+            assert_eq!(of(brand, "en:milks"), None, "{brand}");
+        }
+    }
+
+    #[test]
+    fn a_picture_in_a_name_is_a_word_that_nobody_knows() {
+        for name in ["Bílý jogurt 🌶️", "🍺 Kefír", "Džem 🌶", "Bílý jogurt ♥"] {
+            assert_eq!(told(name, 0.1), None, "{name}");
+        }
+        for name in [
+            "Bílý jogurt (150 g) – selský",
+            "Džem®",
+            "Bi\u{301}ly\u{301} jogurt",
+        ] {
+            assert_eq!(told(name, 0.1), Some([].into()), "{name}");
+        }
+    }
+
+    #[test]
+    fn per_cent_of_dairy_are_its_fat_or_nobody_knows_of_what() {
+        for (name, fat) in [
+            ("Mléko 1,5 %", 1.5),
+            ("Mléko 1.5%", 1.6),
+            ("Řecký jogurt 0 %", 0.2),
+            ("Bílý jogurt 3 %", 3.8),
+            ("Tvaroh 4% tuku", 3.0),
+        ] {
+            assert_eq!(told(name, fat), Some([].into()), "{name}");
+        }
+        for (name, fat) in [
+            ("Kefír 5 %", 1.0),
+            ("Bílý jogurt 0 %", 3.0),
+            ("Mléko 100%", 1.5),
+            ("Mléko % tuku", 1.5),
+            ("Mléko 1,5 % 12 %", 1.5),
+        ] {
+            assert_eq!(told(name, fat), None, "{name}");
+        }
     }
 
     #[test]
