@@ -182,17 +182,17 @@ export async function start({
   };
   /**
    * Goes from whatever the test before has left on the page to an address
-   * without the app. A page that is just going somewhere itself cancels that;
-   * only then it is tried again. Opening the app is never repeated, so nothing
-   * that is wrong with it is hidden.
+   * without the app. A page that is just going somewhere itself cancels that,
+   * or WebKit never says that it is there; only then it is tried again. Opening
+   * the app is never repeated, so nothing that is wrong with it is hidden.
    */
   const leaveFor = async (address) => {
     for (let tries = 1; ; tries++) {
       try {
-        await page.goto(address);
+        await page.goto(address, { timeout: 10_000 });
         return;
       } catch (error) {
-        if (tries === 3 || !/Load request cancelled|interrupted by another navigation/.test(error.message)) throw error;
+        if (tries === 3 || !/Load request cancelled|interrupted by another navigation|Timeout \d+ms exceeded/.test(error.message)) throw error;
         // Its own way has to end, else the next try is in the way of this one.
         await sleep(200);
       }
