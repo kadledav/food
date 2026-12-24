@@ -4,7 +4,8 @@
 // and a closed app, and never counts twice.
 //
 // A job: {kind, key, user, state, created, problem, tried, slow} and what its
-// kind needs: `meal` {note, moment, small, large}, `question` {note, small,
+// kind needs: `meal` {note, moment, small, large, more: the other photos of the
+// same meal, each {small, large}}, `question` {note, small,
 // large}, `scan` {barcode, from, moment, note, small, large, answer, waited,
 // wish, typed},
 // `dish` {question, dish, factor, moment}, `again` {source, title,
@@ -25,13 +26,14 @@
 // of no use), `instead` what the server has then, `tried` that the server may
 // already have it, `slow` that it is being sent for too long, `kept` that the
 // phone has stored it, `first` the note of a meal as it left the phone, `turn` grows each time it is kept,
+// `absorbed` the keys of the drafts that it was put together from,
 // `until` that a deletion starts only then and can be undone till that time. The pictures are ArrayBuffers, which every Safari can
 // store. A draft of the kind `hand` {content} is never sent: its screen makes
 // the entry with its key.
 
 import { addFat, addNote, correct, mark } from './amending.js';
 import { addTrouble, ApiError, Conflict, LoginNeeded, OtherUser, removeEntry, removeMade, removeTrouble, sendMeal, sendQuestion, sendRecipe, session } from './api.js';
-import { forgetJob, forgetLeaving, storeJob, storeLeaving, storedJob, storedJobs, withLeft } from './device.js';
+import { forgetJob, forgetLeaving, replaceDrafts, storeJob, storeLeaving, storedJob, storedJobs, withLeft } from './device.js';
 import { eat, eatAgain } from './eating.js';
 import { keepFood } from './keeping.js';
 import { newKey } from './key.js';
@@ -52,7 +54,8 @@ const HOLD_MS = 7000;
 const OLDEST_ASKED_MS = 6.9 * 86_400_000;
 const askedAt = ({ created }) => (Date.now() - created < OLDEST_ASKED_MS ? { asked: Math.floor(created / 1000) } : {});
 
-const pictures = ({ small, large }) => (small ? { small: new Blob([small]), large: new Blob([large]) } : {});
+const asBlobs = ({ small, large }) => ({ small: new Blob([small]), large: new Blob([large]) });
+const pictures = ({ small, large, more = [] }) => (small ? { ...asBlobs({ small, large }), more: more.map(asBlobs) } : {});
 /** How each kind is sent; `sending` {cancel, user} as in `api`. */
 const DELIVERIES = {
   meal: (job, sending) => sendMeal({ key: job.key, note: job.note, ...job.moment }, pictures(job), sending),
@@ -192,6 +195,7 @@ async function keep(job) {
   const turn = Math.max(job.turn ?? 0, jobs.get(job.key)?.turn ?? 0) + 1;
   Object.assign(job, { kept: false, turn });
   jobs.set(job.key, job);
+  for (const key of job.absorbed ?? []) jobs.delete(key);
   if (isLeaving && WRITTEN.includes(job.state)) storeLeaving(stored(job));
   else forgetLeaving(job.key);
   try {
@@ -209,7 +213,7 @@ async function drop(key) {
   // Nothing of it is to be stored any more, also when the page goes away now.
   if (job) job.kept = true;
   // One that stays stored is sent again with the same key, which is harmless.
-  await forgetJob(key).catch(() => {});
+  await forgetJob(key, job?.absorbed).catch(() => {});
   // Unless it was revised meanwhile.
   if (jobs.get(key) === job) jobs.delete(key);
 }
@@ -241,7 +245,66 @@ export async function leftDrafts(kind) {
   return mine('draft').filter((job) => job.kind === kind);
 }
 
-export const dropDraft = (draft) => drop(draft.key);
+/**
+ * Puts `job` in the place of these drafts, all at once or not at all: resolves to
+ * null when another tab has sent or dropped one of them, which this one then
+ * forgets too. Otherwise to {safe}; not `safe` when the phone could not store it.
+ */
+async function takePlace(drafts, job) {
+  const inPhone = drafts.filter(({ kept }) => kept).map(({ key }) => key);
+  // What only this page has nobody else could send.
+  if (inPhone.length === 0) return { safe: await keep(job) };
+  job.turn = Math.max(...drafts.map(({ turn = 0 }) => turn)) + 1;
+  let safe = true;
+  try {
+    if (!await replaceDrafts(inPhone, stored(job))) {
+      const found = await Promise.all(inPhone.map(storedJob));
+      inPhone.forEach((key, index) => { if (found[index]?.state !== 'draft') jobs.delete(key); });
+      return null;
+    }
+  } catch {
+    safe = false;
+  }
+  for (const { key } of drafts) jobs.delete(key);
+  jobs.set(job.key, Object.assign(job, { kept: safe }));
+  return { safe };
+}
+
+/** Changes a draft; to false when it is a draft no more. */
+export async function changeDraft(draft, content) {
+  await loaded;
+  return await takePlace([draft], { ...draft, ...content }) !== null;
+}
+
+/**
+ * Hands over one job made of these drafts, under the key of the first one.
+ * Resolves to {safe} as `send` does, or to null when one is a draft no more;
+ * then nothing was handed over and `leftDrafts` knows which are left.
+ */
+export async function sendDrafts(content, drafts) {
+  await loaded;
+  const [first, ...others] = drafts;
+  const job = { ...first, ...content, absorbed: others.map(({ key }) => key), state: 'waiting', created: Date.now() };
+  const taken = await takePlace(drafts, job);
+  if (taken) handOver(job);
+  return taken;
+}
+
+/** One that another tab has sent meanwhile stays. */
+export async function dropDraft(draft) {
+  const job = jobs.get(draft.key);
+  // Nothing of it is to be stored any more, also when the page goes away now.
+  if (job) job.kept = true;
+  forgetLeaving(draft.key);
+  await replaceDrafts([draft.key]).catch(() => {});
+  if (jobs.get(draft.key) === job) jobs.delete(draft.key);
+}
+
+function handOver(job) {
+  tell('handed', { job });
+  tell('change');
+  sendNow({ kind: job.kind });
+}
 
 /** For a logout: what was not confirmed does not wait for the next login. */
 export async function dropDrafts() {
@@ -258,9 +321,7 @@ export async function send(content, draft = null) {
   await loaded;
   const job = { ...fresh(), small: null, large: null, ...draft, ...content, state: 'waiting', created: Date.now() };
   const safe = await keep(job);
-  tell('handed', { job });
-  tell('change');
-  sendNow({ kind: job.kind });
+  handOver(job);
   return { key: job.key, safe };
 }
 
@@ -274,8 +335,8 @@ export async function discard(key) {
   const job = jobs.get(key);
   if (!job) return;
   if (job.tried && !KEYLESS.includes(job.kind)) {
-    const { small, large, ...what } = stored(job);
-    await keep({ ...fresh(), key, kind: 'takeback', what, entry: null, state: 'waiting' });
+    const { small, large, more, ...what } = stored(job);
+    await keep({ ...fresh(), key, kind: 'takeback', absorbed: job.absorbed, what, entry: null, state: 'waiting' });
     running.get(key)?.stop();
   } else {
     await drop(key);

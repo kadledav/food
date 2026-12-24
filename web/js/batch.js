@@ -1,21 +1,29 @@
-// More photos of meals at once from the gallery. Each is made small one after
-// another and kept in the phone as a draft of its own, so nothing that is ready
-// can be lost. Once they are confirmed each goes to the queue as a meal, under
-// the key that it has had from the beginning, so none can be written twice.
+// More photos at once from the gallery. Each is made small one after another
+// and kept in the phone as a draft of its own, so nothing that is ready can be
+// lost. Those that were taken together are one meal unless the person says
+// otherwise. Once they are confirmed each meal goes to the queue as one job with
+// all of its photos, under the key that its first one has had from the beginning,
+// so none can be written twice.
 
 import { ApiError } from './api.js';
 import { remember, remembered } from './device.js';
 import { now } from './format.js';
 import { reduced } from './picture.js';
-import { dropDraft, keepDraft, leftDrafts, send } from './queue.js';
+import { changeDraft, dropDraft, keepDraft, leftDrafts, sendDrafts } from './queue.js';
 import { takenAt } from './taken.js';
 import { kindAt } from './when.js';
 
 /** At once; more of them nobody would look through. */
 export const MOST_PHOTOS = 10;
+/** Of one meal; the server takes no more. */
+export const MOST_OF_MEAL = 4;
 /** Photos so near to the first one are offered as one meal. */
 const TOGETHER_MS = 20 * 60_000;
-/** The kind of the drafts; `taken` is null when nobody knows it, `apart` and `out` are what the person chose. */
+/**
+ * The kind of the drafts; `taken` is null when nobody knows it. What the person
+ * chose: `apart` that each photo of its group is another meal, `joined` that its
+ * group belongs to the one before, `out` that it is not to be written.
+ */
 const KIND = 'photo';
 
 /** Tells `change` while the photos are being made ready. */
@@ -62,7 +70,7 @@ async function prepare(mine, files, date) {
       const { small, large } = await reduced(file);
       const pictures = { small: await small.arrayBuffer(), large: await large.arrayBuffer() };
       if (mine.stopped) return;
-      await keepDraft({ kind: KIND, place, note: '', taken, moment: taken ?? { date }, apart: false, out: false, ...pictures });
+      await keepDraft({ kind: KIND, place, note: '', taken, moment: taken ?? { date }, apart: false, joined: false, out: false, ...pictures });
     } catch (problem) {
       if (!(problem instanceof ApiError)) console.error(problem);
       mine.failed += 1;
@@ -82,7 +90,8 @@ export const isKnown = ({ time = '', meal = '' }) => time !== '' || meal !== '';
 /**
  * The photos in groups that may be one meal, from the oldest; those that do not
  * say when they were taken are one group at the beginning. A group is
- * {photos, isTimeless}.
+ * {photos, isTimeless}. A group that the person joined to the one before is a
+ * part of it.
  */
 async function near() {
   const photos = (await leftDrafts(KIND)).sort((a, b) => a.created - b.created || a.place - b.place);
@@ -93,54 +102,75 @@ async function near() {
     if (last && instant(photo.taken) - instant(last.photos[0].taken) <= TOGETHER_MS) last.photos.push(photo);
     else groups.push({ photos: [photo], isTimeless: false });
   }
-  return [...(timeless.length > 0 ? [{ photos: timeless, isTimeless: true }] : []), ...groups];
+  return [...(timeless.length > 0 ? [{ photos: timeless, isTimeless: true }] : []), ...groups].reduce((all, group) => {
+    if (all.length > 0 && group.photos.some(({ joined }) => joined)) {
+      all.at(-1).photos.push(...group.photos);
+      all.at(-1).isTimeless = false;
+    } else all.push(group);
+    return all;
+  }, []);
 }
 
 const whole = ({ date, time = '', meal = '' }) => ({ date, time, meal: meal || (time && kindAt(time)) });
 
+const written = (photos) => photos.filter(({ out }) => !out);
+/** What is known about any of them counts for all. */
+const momentOfAll = (photos) => whole((photos.find(({ moment, out }) => !out && isKnown(moment)) ?? written(photos)[0] ?? photos[0]).moment);
+
 /**
- * What would be written, meal by meal: {photos, moment, isTimeless, isDivided}.
- * `moment` is {date, time, meal}, the last two empty when nobody knows them.
- * `isDivided`: it was one group and the person took it apart.
+ * What would be written, meal by meal: {photos, moment, isTimeless, group,
+ * isDivided, isTooMany}. `moment` is {date, time, meal}, the last two empty when
+ * nobody knows them. `group` are all photos that were together before the person
+ * took them apart (`isDivided`). `isTooMany`: they are together, but one meal
+ * cannot have so many, so each will be one.
  */
 export async function meals() {
   return (await near()).flatMap(({ photos, isTimeless }) => {
-    const isDivided = photos.some(({ apart }) => apart);
+    const isApart = photos.length > 1 && photos.some(({ apart }) => apart);
+    // When it was is asked only once, for all of them.
+    const isDivided = isApart && isKnown(momentOfAll(photos));
     return (isDivided ? photos.map((photo) => [photo]) : [photos]).map((some) => ({
-      photos: some, isTimeless, isDivided, moment: whole((some.find(({ out }) => !out) ?? some[0]).moment),
+      photos: some, isTimeless, group: photos, isApart, isDivided, isTooMany: written(some).length > MOST_OF_MEAL, moment: momentOfAll(some),
     }));
   });
 }
 
-/** Changes the drafts of these photos; {moment}, {out} or {apart}. */
+/** How many entries, each with one analysis, will come of these meals. */
+export const countWritten = (some) => some.reduce((sum, { photos, isTooMany }) => sum + (isTooMany ? written(photos).length : Math.min(1, written(photos).length)), 0);
+
+/** Changes the drafts of these photos; {moment}, {out}, {apart} or {joined}. */
 export async function change(photos, changes) {
-  for (const photo of photos) await keepDraft(changes, photo);
+  for (const photo of photos) await changeDraft(photo, changes);
 }
 
-/** One meal again out of what was taken apart: all that `photo` was together with. */
-export async function join(photo) {
-  const group = (await near()).find(({ photos }) => photos.some(({ key }) => key === photo.key));
-  if (group) await change(group.photos, { apart: false });
+/** As one meal; resolves as `sendDrafts`, to null when all of them were sent by another tab. */
+async function sendMeal(photos, moment) {
+  if (photos.length === 0) return null;
+  const more = photos.slice(1).map(({ small, large }) => ({ small, large }));
+  const sent = await sendDrafts({ kind: 'meal', moment, more, apart: undefined, joined: undefined, out: undefined, place: undefined }, photos);
+  if (sent) return sent;
+  const left = new Set((await leftDrafts(KIND)).map(({ key }) => key));
+  const rest = photos.filter(({ key }) => left.has(key));
+  return rest.length < photos.length ? sendMeal(rest, moment) : null;
 }
 
 /**
- * Hands all over to the queue, but for those left out. A photo is one meal of
- * the queue; those of one meal have its time and its kind. When the page goes
- * away in the middle, the rest is still here as it was. Resolves to
- * {moments, safe}.
+ * Hands all over to the queue, but for those left out: each meal as one job with
+ * its photos. The drafts of the photos end in the same moment in which the job is
+ * kept, so when the page goes away in the middle, the rest is still here as it
+ * was. Resolves to {moments, safe}, a moment for each meal.
  */
 export async function sendAll() {
   await ready;
   const chosen = await meals();
   const moments = [];
   let safe = true;
-  for (const { photos, moment } of chosen) {
-    for (const photo of photos) {
-      if (photo.out) {
-        await dropDraft(photo);
-        continue;
-      }
-      const sent = await send({ kind: 'meal', moment, apart: undefined, out: undefined, place: undefined }, photo);
+  for (const { photos, moment, isTooMany } of chosen) {
+    for (const photo of photos.filter(({ out }) => out)) await dropDraft(photo);
+    const all = written(photos);
+    for (const some of isTooMany ? all.map((photo) => [photo]) : [all]) {
+      const sent = await sendMeal(some, moment);
+      if (!sent) continue;
       safe &&= sent.safe;
       moments.push(moment);
     }

@@ -149,7 +149,7 @@ form > button { justify-self: stretch; }
 .choices { display: flex; flex-wrap: wrap; gap: .5rem; }
 .choices > button { flex: 1 1 auto; }
 .portions > button { flex: 1 1 0; font-size: 1.15rem; padding-inline: .3rem; }
-.portions > [aria-pressed="true"] { background: var(--action); border-color: var(--action); color: var(--on-action); }
+:is(.portions, .one-or-each) > [aria-pressed="true"] { background: var(--action); border-color: var(--action); color: var(--on-action); }
 
 /* ── the butter ───────────────────────────────────────────────────────── */
 
@@ -309,6 +309,10 @@ li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }
 .whole-photo { flex: 0 1 auto; min-height: 0; display: grid; place-items: center; }
 .whole-photo img { max-width: 100%; max-height: 70dvh; border-radius: 1rem; }
 .entry-photo img { display: block; width: 100%; height: min(32dvh, 220px); object-fit: cover; border-radius: 0 0 1.75rem 1.75rem; }
+/* More photos of one meal share the place of one. */
+.entry-photo:has(> :nth-child(2)) { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 2px; height: min(32dvh, 220px); border-radius: 0 0 1.75rem 1.75rem; overflow: hidden; }
+.entry-photo > button:not(:only-child), .entry-photo > button:not(:only-child) > img { height: 100%; min-height: 0; border-radius: 0; }
+.entry-photo > button:first-child:nth-last-child(3) { grid-row: span 2; }
 .entry > div:not(.entry-photo) { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }
 .entry > div:not(.entry-photo):empty { display: none; }
 .entry section { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }

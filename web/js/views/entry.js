@@ -284,12 +284,15 @@ export async function entry({ date, id, session, signal }) {
   let reuseSection = null;
   const draw = () => {
     drawnFat = waitingFat();
-    const picture = shown.analysis?.photo;
-    const address = picture && api.photoAddress(picture, picture.large ? 'large' : 'small');
-    if (photo.dataset.address !== String(address)) {
-      photo.dataset.address = String(address);
-      const image = () => h('img', { src: address, alt: `Fotka: ${title(shown)}` });
-      fill(photo, address && h('button', { type: 'button', 'aria-label': 'Ukázat celou fotku', onclick: () => whole(image()) }, image()));
+    const { photo: first, more_photos: more = [] } = shown.analysis ?? {};
+    const addresses = (first ? [first, ...more] : []).map((one) => api.photoAddress(one, one.large ? 'large' : 'small'));
+    if (photo.dataset.address !== addresses.join()) {
+      photo.dataset.address = addresses.join();
+      const order = (index) => (addresses.length > 1 ? ` ${index + 1} z\u00a0${addresses.length}` : '');
+      fill(photo, addresses.map((address, index) => {
+        const image = () => h('img', { src: address, alt: `Fotka${order(index)}: ${title(shown)}` });
+        return h('button', { type: 'button', 'aria-label': `Ukázat celou fotku${order(index)}`, onclick: () => whole(image()) }, image());
+      }));
     }
     drawTop();
     drawQuestion();

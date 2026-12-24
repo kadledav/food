@@ -1,10 +1,10 @@
-// More photos at once: when each was taken, which belong to one meal and
-// which are there twice. One button writes them all.
+// More photos at once: when each was taken and which of them are one meal. One
+// button writes them all.
 
 import { dayAddress } from '../address.js';
 import * as api from '../api.js';
 import {
-  addPhotos, batch, change, dropAll, interrupted, isKnown, isPreparing, join, meals, progress, sendAll,
+  addPhotos, batch, change, countWritten, dropAll, interrupted, isKnown, isPreparing, meals, MOST_OF_MEAL, progress, sendAll,
 } from '../batch.js';
 import { pickPhotos } from '../capture.js';
 import { confirmed, fill, h, notice } from '../dom.js';
@@ -15,6 +15,7 @@ import { telling } from '../refresh.js';
 import { changeWhen } from '../when.js';
 
 const photosOf = (count) => plural(count, 'fotka', 'fotky', 'fotek');
+const mealsOf = (count) => plural(count, 'jídlo', 'jídla', 'jídel');
 
 /** {limit, left} of the analyses of today; null when the server does not say now. */
 async function readAllowance() {
@@ -33,7 +34,7 @@ async function readAllowance() {
 /** With more of them left nobody has to count. */
 const FEW_LEFT = 20;
 
-/** Said before anything is sent: how many of the photos the model will still look at today. */
+/** Said before anything is sent: how many of the meals the model will still look at today. */
 function allowanceWords(allowance, count, daily) {
   if (!allowance) return h('p', { class: 'hint' }, `Bez signálu se neví, kolik rozborů dnes zbývá. Na den jich je ${daily}. Fotky se odešlou samy.`);
   const { left, limit } = allowance;
@@ -41,11 +42,11 @@ function allowanceWords(allowance, count, daily) {
   if (count <= left) return h('p', { class: 'hint' }, `Rozbor vezme ${count} z\u00a0${left}, které dnes zbývají.`);
   const over = count - left;
   const isOne = over === 1;
-  const which = left === 0 ? (isOne ? 'Fotka' : 'Všechny') : isOne ? 'Poslední fotka' : `Poslední ${photosOf(over)}`;
+  const which = left === 0 ? (isOne ? 'Jídlo' : 'Všechna') : isOne ? 'Poslední jídlo' : `${over < 5 ? 'Poslední' : 'Posledních'} ${mealsOf(over)}`;
   const isSingular = isOne || (left > 0 && over > 4);
-  const rest = `${which} se ${isSingular ? 'zapíše' : 'zapíšou'} bez hodnot. Zítra u\u00a0${isOne ? 'ní' : 'nich'} klepni na Zkusit znovu, nebo ${isOne ? 'ji' : 'je'} teď vynech.`;
+  const rest = `${which} se ${isSingular ? 'zapíše' : 'zapíšou'} bez hodnot. Zítra u\u00a0${isOne ? 'něj' : 'nich'} klepni na Zkusit znovu, nebo ${isOne ? 'ho' : 'je'} teď vynech.`;
   const spent = left === 0 ? `Dnešní rozbory jsou vyčerpané (${limit} na den).`
-    : `Dnes už ${left > 1 && left < 5 ? 'zbývají' : 'zbývá'} jen ${plural(left, 'rozbor', 'rozbory', 'rozborů')} a\u00a0k\u00a0zapsání ${count < 5 ? 'jsou' : 'je'} ${photosOf(count)}.`;
+    : `Dnes už ${left > 1 && left < 5 ? 'zbývají' : 'zbývá'} jen ${plural(left, 'rozbor', 'rozbory', 'rozborů')} a\u00a0k\u00a0zapsání ${count < 5 ? 'jsou' : 'je'} ${mealsOf(count)}.`;
   return status('missing', `${spent} ${rest}`);
 }
 
@@ -86,7 +87,7 @@ export async function photos({ session, guard, signal }) {
       lost > 0 && h('div', {}, status('missing', `Příprava se přerušila, ${lost === 1 ? 'jedna vybraná fotka tu chybí' : `${photosOf(lost)} z\u00a0vybraných tu chybí`}. V\u00a0galerii ${lost === 1 ? 'zůstala' : 'zůstaly'}.`), again('Vybrat znovu')),
       failed > 0 && h('div', {}, status('missing', `${failed === 1 ? 'Jedna fotka nejde' : `${photosOf(failed)} ${failed < 5 ? 'nejdou' : 'nejde'}`} otevřít, proto tu ${failed === 1 ? 'není' : 'nejsou'}.`), again('Vybrat jinou')),
       extra > 0 && h('div', {}, status('missing', `Najednou jde ${photosOf(count)}. ${plural(extra, 'zbylou', 'zbylé', 'zbylých')} vyber potom.`)),
-      kept().length > 0 && allowance !== undefined && allowanceWords(allowance, isPreparing() ? count - failed : kept().length, session().analyses.limit));
+      kept().length > 0 && allowance !== undefined && allowanceWords(allowance, countWritten(shown) + (isPreparing() ? count - done : 0), session().analyses.limit));
   };
 
   /** One question for all that do not say when they were taken. Resolves to whether it was answered. */
@@ -106,24 +107,38 @@ export async function photos({ session, guard, signal }) {
     h('span', { class: 'photo-about' }, about, photo.out && h('span', {}, 'Nezapíše se')),
     h('span', { class: 'photo-actions' }, actions, h('button', { type: 'button', class: 'link', 'data-focus': `out-${photo.key}`, onclick: async () => { await change([photo], { out: !photo.out }); await read(); } }, photo.out ? 'Vrátit' : 'Vynechat')));
 
+  /** Are the photos that belong together one meal, or is each another one? */
+  const choice = ({ group, isApart, isTooMany }) => {
+    const way = (name, apart, isChosen) => h('button', {
+      type: 'button', 'aria-pressed': String(isChosen), disabled: isTooMany && !apart, 'data-focus': `apart-${group[0].key}-${apart}`,
+      // Taken apart is each of them, also of those that the person has joined.
+      onclick: async () => { await change(group, apart ? { apart, joined: false } : { apart }); await read(); },
+    }, name);
+    const isEach = isApart || isTooMany;
+    return h('div', { class: 'choices one-or-each', role: 'group', 'aria-label': `${photosOf(group.length)}: jedno jídlo, nebo každá zvlášť?` },
+      way('Jedno jídlo', false, !isEach), way('Každá zvlášť', true, isEach));
+  };
+
   const meal = (one, index) => {
-    const { photos: some, moment, isTimeless, isDivided } = one;
+    const { photos: some, moment, group, isApart, isDivided, isTooMany } = one;
     const left = some.filter(({ out }) => !out).length;
     const isAsking = !isKnown(moment);
     const text = said(moment, now().date);
     const before = shown[index - 1];
-    const follows = isDivided && before?.isDivided && before.isTimeless === isTimeless && !isAsking;
+    const isFirst = before?.group !== group;
+    const canJoin = before && isFirst && !isApart && !before.isApart && some.length + before.photos.length <= MOST_OF_MEAL;
     const heading = h('h2', {}, isAsking ? 'Kdy to bylo?' : [mealName(moment.meal), h('small', {}, text)]);
     const when = h('button', { type: 'button', class: isAsking ? '' : 'link', 'data-focus': `when-${some[0].key}`, onclick: () => ask(one) }, isAsking ? 'Vybrat den' : 'Změnit');
     // One photo with its time needs only one row.
     const isRow = some.length === 1 && !isAsking;
     return h('section', { class: 'photo-meal' },
+      isFirst && group.length > 1 && choice(one),
       !isRow && h('div', { class: 'heading' }, heading, when),
       isAsking && h('p', { class: 'hint' }, some.length === 1 ? 'Fotka neříká, kdy vznikla.' : `${photosOf(some.length)} ${some.length < 5 ? 'neříkají' : 'neříká'}, kdy ${some.length < 5 ? 'vznikly' : 'vzniklo'}.`),
       h('ul', {}, isRow ? row(some[0], heading, when) : some.map((photo) => row(photo, photo.taken && h('span', {}, clock(photo.taken.time))))),
-      left > 1 && !isAsking && h('p', { class: 'hint' }, `Jedno jídlo, ${photosOf(left)}. Každá se počítá zvlášť, stejný talíř podruhé vynech.`),
-      some.length > 1 && !isAsking && h('p', {}, h('button', { type: 'button', class: 'link', 'data-focus': `apart-${some[0].key}`, onclick: async () => { await change(some, { apart: true }); await read(); } }, 'Rozdělit na víc jídel')),
-      follows && h('p', {}, h('button', { type: 'button', class: 'link', 'data-focus': `join-${some[0].key}`, onclick: async () => { await join(some[0]); await read(); } }, 'Spojit s\u00a0předchozím')));
+      isTooMany ? h('p', { class: 'hint' }, `Do jednoho jídla jdou nejvýš ${MOST_OF_MEAL} fotky. Takhle se každá počítá zvlášť, ty navíc můžeš vynechat.`)
+        : left > 1 && !isApart && h('p', { class: 'hint' }, 'Spočítá se najednou, stejný talíř jen jednou.'),
+      canJoin && h('p', {}, h('button', { type: 'button', class: 'link', 'data-focus': `join-${some[0].key}`, onclick: async () => { await change([some[0]], { joined: true }); await read(); } }, 'Patří k\u00a0předchozímu jídlu')));
   };
 
   let drawn = '';
@@ -131,7 +146,7 @@ export async function photos({ session, guard, signal }) {
     if (signal.aborted) return;
     drawLead();
     // Without the pictures, which never change.
-    const shape = JSON.stringify([now().date, shown.map(({ photos: some, ...rest }) => [rest, some.map(({ key, out }) => [key, out])])]);
+    const shape = JSON.stringify([now().date, shown.map(({ photos: some, group, ...rest }) => [rest, group[0].key, some.map(({ key, out }) => [key, out])])]);
     if (shape === drawn) return;
     drawn = shape;
     fill(list, shown.map(meal), shown.length === 0 && !isPreparing() && h('p', { class: 'empty' }, 'Žádná fotka tu nečeká.'));
@@ -147,6 +162,11 @@ export async function photos({ session, guard, signal }) {
     draw();
   };
 
+  const done = () => {
+    notice('Fotky už jsou vyřízené v\u00a0jiném okně.');
+    location.replace('#/');
+  };
+
   const write = async () => {
     error.textContent = '';
     submit.textContent = isPreparing() ? 'Připravuju…' : 'Zapisuju…';
@@ -154,6 +174,7 @@ export async function photos({ session, guard, signal }) {
     try {
       while (isPreparing()) await new Promise((resolve) => { batch.addEventListener('change', resolve, { once: true }); });
       await read();
+      if (shown.length === 0) return done();
       if (kept().length === 0) {
         error.textContent = 'Není co zapsat, všechny fotky jsou vynechané.';
         return;
@@ -161,10 +182,11 @@ export async function photos({ session, guard, signal }) {
       for (let asking; (asking = shown.find((one) => !isKnown(one.moment) && one.photos.some(({ out }) => !out)));) if (!await ask(asking)) return;
       const { moments, safe } = await sendAll();
       guard(null);
+      if (moments.length === 0) return done();
       const days = [...new Set(moments.map(({ date }) => date))].sort().reverse();
       const count = (date) => moments.filter((one) => one.date === date).length;
       if (!safe) notice('Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se jídla odešlou.');
-      else notice(`Zapsáno: ${listed(days.map((date) => `${photosOf(count(date))} ${onDay(date, now().date)}`))}.`);
+      else notice(`Zapsáno: ${listed(days.map((date) => `${mealsOf(count(date))} ${onDay(date, now().date)}`))}.`);
       location.replace(dayAddress(days[0]));
     } finally {
       submit.textContent = 'Zapsat vše';
