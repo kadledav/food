@@ -253,7 +253,11 @@ export async function entry({ date, id, session, signal }) {
       const wasCorrected = (diary.isWaiting(shown) && correctionState(shown)) || (cameLate(fresh) && !cameLate(shown));
       shown = fresh;
       draw();
-      if (wasCorrected && !diary.isWaiting(shown)) announce(shown.analysis?.failure?.message ?? `${cameLate(shown) ? LATE : 'Opraveno.'} Teď ${fatRange(shown.totals)} tuku, ${kcal(shown.totals.kcal)}.`);
+      if (wasCorrected && !diary.isWaiting(shown)) {
+        // Who has cancelled it stands lower on the page and does not expect it.
+        const say = cameLate(shown) ? notice : announce;
+        say(shown.analysis?.failure?.message ?? `${cameLate(shown) ? LATE : 'Opraveno.'} Teď ${fatRange(shown.totals)} tuku, ${kcal(shown.totals.kcal)}.`);
+      }
     } else {
       drawTop();
       felt.update(shown);
