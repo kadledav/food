@@ -54,7 +54,7 @@ user (messages, reasons) are Czech, everything else is English.
 | `PUT /password` | `{old, new, unlink_google?, code?}` | `204`, other devices are logged out and keys for shortcuts deleted. Google stays unless `unlink_google` is true, so show whose it is. Taking it away needs the `code` of the second step when that is on, as `/google/unlink` does |
 | `GET /users` ᴬ | | `[Account]`, each also with `google`: `{email, used, since, ends}` or `null`, see [below](#logging-in-by-google) |
 | `POST /users` ᴬ | `{name, password, role, proof?}` | `Account`; an administrator needs `proof` |
-| `PUT /users/{id}` ᴬ | `{revision, role, blocked, proof?}` | `Account`; `422` for the last active administrator; `proof` is needed when somebody becomes an active administrator by it |
+| `PUT /users/{id}` ᴬ | `{revision, role, blocked, proof?}` | `Account`; `422` for the last active administrator; `proof` is needed when somebody becomes an active administrator by it, and for blocking the own account |
 | `PUT /users/{id}/password` ᴬ | `{password, proof}` | `204`, the account is logged out, its second step turned off and its Google taken away; `422` for the own one, which needs the old password (`PUT /password`) |
 
 ᴬ administrators only. Names have 1 to 40 characters, new passwords 12 to 200. `422` also for one of the
@@ -95,8 +95,8 @@ with `error`, in the query. That page is the app: it takes them out of the addre
 | `POST /google/prove` | | `{address}`: only to prove who it is |
 | `POST /login/google/finish` | `{state, code}` | `204`, logged in; `{done: "link"}` or `{done: "proof"}` |
 | `GET /google` | | `{link: {email, used, since, ends} or null, proved}`: the own one, and for how many seconds the last proof holds |
-| `POST /google/unlink` | `{password, code?}` | `204`, other devices are logged out and keys for shortcuts deleted |
-| `PUT /users/{id}/google` ᴬ | `{email, proof}` | `204`: this address opens the account, `null` none does. Whoever logged in by the one before is logged out and the keys for shortcuts are deleted. Not for the own account |
+| `POST /google/unlink` | `{password, code?}` | `204`, other devices are logged out and keys for shortcuts deleted. Works also with Google off on the server: `GET /google` still has the link then |
+| `PUT /users/{id}/google` ᴬ | `{email, proof}` | `204`: this address opens the account, `null` none does. Whoever logged in by the one before is logged out and the keys for shortcuts are deleted. With `"google": "only"` everybody is, and an address also turns the second step off. Not for the own account |
 
 - `409` with `"code": "lost_attempt"`: it was used already, has ended or began in another browser. Begin again.
   `503`: Google does not answer or does not know the app. `422`: Google did not confirm it, or its account opens
@@ -104,7 +104,7 @@ with `error`, in the query. That page is the app: it takes them out of the addre
 - `since` is when it was added, in seconds since 1970. `used: false`: an administrator wrote the address and nobody has logged in with it yet. The first login with
   this verified address ties the account to that Google account; `email` is only a label then. Until then `ends` says when the invitation
   ends, 14 days after `since`; it is `null` once used.
-- With `"google": "only"` everything with a password and `/second-step` (except `GET`) answers `409`. `POST /users`
+- With `"google": "only"` everything with a password answers `409`. `POST /users`
   takes `email` instead of `password` and always needs `proof`. `proof` has no password (`{}`, or `{code}` with
   the second step on): the person must have come back from `POST /google/prove` in this session in the last 5
   minutes, else `422` with `proof_needed`. Sessions that a password has opened end when the app starts so. `422` also when the last administrator with Google would be lost.
@@ -147,8 +147,12 @@ password without a right code is a failed attempt too.
 - The link for the app is
   `otpauth://totp/HOST:NAME?secret=SECRET&issuer=HOST`, with `HOST` and `NAME` percent-encoded. The host as the
   issuer lets the Passwords app of an iPhone offer the right login.
+- With `"google": "only"` there is no password in these bodies: the person must have come back from
+  `POST /google/prove` as above, else `422` with `proof_needed`. `off` and `recovery` need the `code` as well. A login by Google never asks for
+  the code, only what takes a `proof` does.
 - Changing the own password and blocking leave it as it is. Only a reset by another administrator and
-  `food reset-password` on the server turn it off.
+  `food reset-password` on the server turn it off, where only Google logs in a new address by another administrator and
+  `food google NAME E-MAIL`.
 
 ## Sending a photo or a note
 

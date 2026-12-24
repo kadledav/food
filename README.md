@@ -303,8 +303,9 @@ Uložte je mimo telefon.
   jistí, změňte heslo, ostatní zařízení se tím odhlásí.
 - **Ztracený telefon i záložní kódy:** druhý krok vypne jiný správce tím, že účtu nastaví nové
   heslo, nebo příkaz `reset-password` výše. Změna vlastního hesla ho nevypne.
+- **S `FOOD_LOGIN=google`** funguje trochu jinak, viz [Co je dobré vědět](#co-je-dobré-vědět).
 - **Rozdělané zapnutí** platí 15 minut a skončí i změnou hesla. Pak se začíná znovu.
-- **Odemčený telefon správce** nestačí na nového správce ani na nové heslo cizího účtu. Aplikace
+- **Odemčený telefon správce** nestačí na nového správce, na nové heslo cizího účtu ani na zablokování sebe sama. Aplikace
   k tomu chce heslo toho, kdo to dělá, a kód, když má druhý krok zapnutý.
 - **Hodiny serveru** musí jít přesně, odchylka nad půl minuty kódy znefunkční. Aplikace to při
   přihlášení pozná a řekne, o kolik minut se liší od telefonu. Záložní kódy fungují i tak.
@@ -354,14 +355,14 @@ prohlížeč. Server sám se ale musí dostat na `oauth2.googleapis.com`.
 ### Jen Google, bez hesel
 
 1. Připojte Google aspoň jednomu správci a vyzkoušejte, že se jím přihlásí.
-2. Správcům teď zapněte i druhý krok, později už to nejde: chrání pak správu účtů na odemčeném
-   telefonu (viz níže).
-3. Projděte, co vypíše `docker compose exec food /food google`. Google, který si k účtu kdysi připojil
+2. Projděte, co vypíše `docker compose exec food /food google`. Google, který si k účtu kdysi připojil
    někdo, kdo znal heslo, účet otevře i po přepnutí. Adresu, kterou neznáte, odeberte v **Účty → Google**,
    svou v Nastavení, a dejte účtu nové heslo.
-4. Nastavte `FOOD_LOGIN=google` a restartujte.
+3. Nastavte `FOOD_LOGIN=google` a restartujte.
+4. Každý správce ať si v Nastavení zapne druhý krok, chrání pak správu účtů na odemčeném telefonu
+   (viz níže). Zapnout ho jde kdykoli.
 
-Přihlášení heslem, změnu i nové heslo a druhý krok server od té chvíle odmítá. Kdo se dřív přihlásil
+Přihlášení heslem, změnu i nové heslo server od té chvíle odmítá. Kdo se dřív přihlásil
 heslem, je odhlášený a přihlásí se znovu přes Google; co v telefonu čeká na odeslání, tam zůstane. Klíče
 pro Zkratky v iPhonu platí dál, ať si každý v Nastavení zruší ty, které nezná. Hesla v databázi zůstanou
 uložená (jako otisky) a po odebrání `FOOD_LOGIN` zase platí.
@@ -403,8 +404,13 @@ dál, ale nemá čím potvrdit nic, co chce heslo, ani si vlastní nastavit. Dá
   heslem (a kódem, má-li druhý krok), v režimu jen s Googlem novou cestou přes Google. Ta druhá má
   ale mez: Google na přání aplikace o heslo znovu nežádá, takže v telefonu, kde je správce ke Googlu
   přihlášený, stačí účet vybrat. Kdo drží jeho odemčený telefon, tuhle pojistku nejspíš projde.
-  Kdo má druhý krok zapnutý z doby hesel, zadá i jeho kód. Lepší by byl přístupový klíč (passkey),
-  ten aplikace zatím neumí.
+  Proto ať si každý správce zapne druhý krok, pak zadá i kód.
+- **Druhý krok bez hesel.** Zapne se po potvrzení přes Google prvním kódem z aplikace. Vypnutí a nové
+  záložní kódy chtějí potvrzení i kód, nebo záložní kód. Ptá se na něj jen správa účtů, přihlášení přes Google
+  ne, takže kdo účty nespravuje, nic tím nezíská. Kód mějte v aplikaci, která se sama zamyká, třeba v Heslech
+  v iPhonu. Dokud správce druhý krok nemá, může mu ho na odemčeném telefonu zapnout i ten, kdo ho drží. Kdo
+  přijde o telefon i záložní kódy, tomu ho vypne jiný správce tím, že účtu v **Účtech** znovu napíše e-mail, nebo
+  příkaz `food google JMÉNO E-MAIL`; obojí účet všude odhlásí. Nikdo se tím nezamkne, na kód se přihlášení neptá.
 - **iPhone, ikona na ploše:** cesta ke Googlu a zpět má zůstat v aplikaci na ploše, na skutečném
   telefonu to ale ještě nikdo nevyzkoušel. Kdyby se Google otevřel v Safari, přihlášení skončí větou, že začalo
   v jiném prohlížeči. Než zapnete `FOOD_LOGIN=google`, zkuste to z ikony na svém telefonu.

@@ -105,7 +105,7 @@ export const logOutOthers = (keys) => call('POST', '/logout/others', { keys });
 
 /** The second step of logging in: {state: "off" | "started" | "on", recovery_left, recovery_set, recovery_seen}. */
 export const secondStep = () => call('GET', '/second-step');
-/** The only answer with the `secret` for an authenticator app. */
+/** The only answer with the `secret` for an authenticator app. Without a password where Google has proved who it is. */
 export const startSecondStep = (password) => call('POST', '/second-step', { password });
 /** The only answers with the codes of `recovery`, with the number of their `recovery_set`. */
 export const confirmSecondStep = (code) => call('POST', '/second-step/confirm', { code });

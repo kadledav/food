@@ -34,6 +34,8 @@ function clockWords(serverSeconds) {
 
 /** For whoever has lost the phone and the recovery codes as well. */
 export const ALL_LOST = 'Nemáš telefon ani záložní kódy? Druhý krok ti vypne příkaz reset-password na serveru, nebo jiný správce tím, že účtu nastaví nové heslo.';
+/** The same where people log in only by Google. */
+export const ALL_LOST_BY_GOOGLE = 'Nemáš telefon ani záložní kódy? Druhý krok ti vypne příkaz food google na serveru, nebo jiný správce tím, že ti v\u00a0Účtech znovu napíše adresu tvého Googlu.';
 
 /**
  * The refusal of a code in words that help. `isRecovery`: it was surely no code
