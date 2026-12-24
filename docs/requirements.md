@@ -114,6 +114,7 @@ Nechceme: odznaky a série, skóre člověka, půst, fotky a odhady postavy, cha
 - N6 Velká fotka se po 30 dnech smaže, náhled zůstává.
 - N7 Obrazovky se navrhují a zkoušejí pro iPhone 16 Pro a iPhone 18 Pro (402 × 874 bodů, Safari i ikona na ploše): výřez nahoře a lišta dole nic nezakrývají, ovládá se palcem, klávesnice nezakryje pole ani tlačítko, psaní do pole stránku nepřiblíží. Žádná funkce přitom nesmí selhat na jiném telefonu ani na počítači.
 - N8 Je to webová stránka. Na iPhonu jde ze Safari přidat na plochu a pak se chová jako aplikace: vlastní ikona a název, celá obrazovka bez lišty prohlížeče, přihlášení vydrží, focení otevře fotoaparát. Nic z toho nesmí být podmínkou, v běžném Safari funguje vše také.
+- N9 Provoz z internetu: ani přihlášený člověk nesmí vyčerpat paměť kontejneru. Nejvýš 60 nových jídel na den, omezená délka názvů v jednom záznamu a nejvýš dvě velké odpovědi najednou, jedna na člověka.
 
 ## Další verze
 

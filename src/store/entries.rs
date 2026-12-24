@@ -241,8 +241,12 @@ pub struct RecentItem {
 }
 
 const FAT_SOURCES: i64 = 5;
-/// More entries than anybody eats in a day. A day is always shown whole.
+/// More entries than anybody eats in a day.
+const MAX_NEW_A_DAY: u32 = 60;
+/// Of older versions. A day is always shown whole.
 pub const MAX_ENTRIES_A_DAY: u32 = 500;
+/// Of everything in an entry together: 30 long Czech names.
+const MAX_NAMES_BYTES: usize = 4000;
 /// An older date is a mistake.
 const FIRST_YEAR: i16 = 2000;
 /// Of one request.
@@ -301,6 +305,11 @@ pub(super) fn checked_title(title: &str, items: &[Item]) -> Result<String, AppEr
         Some(first) if title.is_empty() => first.name.clone(),
         _ => title,
     })
+}
+
+fn names_bytes(items: &[Item], unknown: &Unknown) -> usize {
+    let names = items.iter().map(|item| &item.name).chain(unknown.names());
+    names.map(String::len).sum()
 }
 
 impl When {
@@ -531,9 +540,9 @@ impl Store {
             .db
             .prepare_cached("SELECT count(*) FROM entry WHERE user_id = ?1 AND date = ?2")?
             .query_row(params![user, Word(date)], |row| row.get(0))?;
-        if count >= MAX_ENTRIES_A_DAY {
+        if count >= MAX_NEW_A_DAY {
             return Err(AppError::invalid(format!(
-                "Na jeden den jde zapsat nejvýš {MAX_ENTRIES_A_DAY} jídel."
+                "Na jeden den jde zapsat nejvýš {MAX_NEW_A_DAY} jídel."
             )));
         }
         Ok(())
@@ -619,13 +628,13 @@ impl Store {
     }
 
     /// `old` are the items that these replace: the page may leave out where
-    /// their values came from, and what was `unknown` besides them.
+    /// their values came from, and what was unknown besides them.
     pub(super) fn checked_content(
         &self,
         user: i64,
         content: &Content,
         old: &[Item],
-        unknown: &Unknown,
+        old_unknown: &Unknown,
     ) -> Result<Checked, AppError> {
         if content.items.len() > MAX_ITEMS {
             return Err(AppError::invalid(format!(
@@ -686,17 +695,26 @@ impl Store {
             items.push(item);
             flags.push(part.flags);
         }
+        let title = checked_title(&content.title, &items)?;
+        let unknown = match &content.unknown {
+            Some(names) => Unknown::checked(names).map_err(AppError::Invalid)?,
+            None => old_unknown.after(old, &items),
+        };
+        // What is longer already may stay as it is.
+        let most = MAX_NAMES_BYTES.max(names_bytes(old, old_unknown));
+        if names_bytes(&items, &unknown) > most {
+            return Err(AppError::invalid(
+                "Názvy jsou dohromady moc dlouhé. Zkrať je, nebo jídlo rozděl na dvě.",
+            ));
+        }
         Ok(Checked {
-            title: checked_title(&content.title, &items)?,
+            title,
             portion: content
                 .portion
                 .map(checked_portion)
                 .transpose()
                 .map_err(AppError::Invalid)?,
-            unknown: match &content.unknown {
-                Some(names) => Unknown::checked(names).map_err(AppError::Invalid)?,
-                None => unknown.after(old, &items),
-            },
+            unknown,
             flags: content.flags.clone().or_else(|| flags_of_all(&flags)),
             items,
         })

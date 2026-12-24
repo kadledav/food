@@ -5,6 +5,7 @@ mod barcodes;
 mod diary;
 mod drafts;
 mod entries;
+mod large;
 mod meals;
 mod personal;
 mod photos;
@@ -48,6 +49,7 @@ struct App {
     analyst: Bell,
     lookup: Lookup,
     uploads: Uploads,
+    large: large::Places,
     time_zone: TimeZone,
     public_hosts: Vec<String>,
     /// Is there a key to the API?
@@ -200,6 +202,7 @@ pub fn router(
         analyst,
         lookup,
         uploads: Uploads::new(),
+        large: large::Places::default(),
         time_zone: config.time_zone,
         public_hosts: config.public_hosts,
         analyses: config.analysis.is_some(),
@@ -292,6 +295,7 @@ pub fn router(
         .route("/keys/{key}", delete(entries::take_back))
         .route("/photos/{id}/{size}/{version}", get(photos::show))
         .merge(admin)
+        .route_layer(from_fn_with_state(app.clone(), large::few_at_once))
         .route_layer(from_fn_with_state(app.clone(), require_login));
     Router::new()
         .nest("/api", private.merge(public))

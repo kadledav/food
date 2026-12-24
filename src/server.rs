@@ -38,11 +38,11 @@ pub struct Limits {
     /// From the first byte of a request until its answer is sent. An answer
     /// sent in parts has this long for each of them.
     pub request: Duration,
-    /// For waiting in a `Queue`, and for a body received after it.
+    /// For waiting in a `Queue`, and for what is received or sent after it.
     pub upload: Duration,
-    /// Without any data of such a body.
+    /// Without any data of it moving.
     pub pause: Duration,
-    /// The same while somebody waits in the queue. The whole body then has
+    /// The same while somebody waits in the queue. All of it then has
     /// `request` more.
     pub stall: Duration,
     /// Between two requests. Longer than reverse proxies keep an idle
@@ -184,7 +184,9 @@ async fn within_limits(
                 return Poll::Ready(());
             }
             let look = match state.stage {
-                Stage::Receiving(..) => deadline.min(Instant::now() + limits.stall / 5),
+                Stage::Receiving(..) | Stage::Sending(..) => {
+                    deadline.min(Instant::now() + limits.stall / 5)
+                }
                 _ => deadline,
             };
             // A timer set anew at every poll would never fire.
@@ -197,7 +199,7 @@ async fn within_limits(
     .await;
 }
 
-/// Those who wait until others received their bodies.
+/// Those who wait until others received or sent something large.
 #[derive(Clone, Default)]
 pub struct Queue(Arc<Mutex<Waiting>>);
 
@@ -238,7 +240,7 @@ impl Drop for InQueue<'_> {
     }
 }
 
-/// Comes with every request, for a handler of large bodies.
+/// Comes with every request, for a handler of large bodies and answers.
 #[derive(Clone)]
 pub struct Pace(Arc<Activity>);
 
@@ -253,6 +255,23 @@ impl Pace {
         self.0
             .enter(Stage::Receiving(Instant::now(), queue.clone()));
         turn
+    }
+
+    /// One time for all parts of the answer until its last one, which is when
+    /// the result has to be dropped. A reader who stops, and one too slow for
+    /// those in the queue, loses the connection.
+    pub fn one_time(&self, queue: &Queue) -> OneTime {
+        self.0.enter(Stage::Sending(Instant::now(), queue.clone()));
+        OneTime(self.0.clone())
+    }
+}
+
+/// See `Pace::one_time`.
+pub struct OneTime(Arc<Activity>);
+
+impl Drop for OneTime {
+    fn drop(&mut self) {
+        self.0.enter(Stage::Answering(Instant::now()));
     }
 }
 
@@ -282,6 +301,8 @@ enum Stage {
     /// The body, for which those in the queue wait.
     Receiving(Instant, Queue),
     Answering(Instant),
+    /// A large answer, for which those in the queue wait.
+    Sending(Instant, Queue),
 }
 
 impl State {
@@ -292,7 +313,7 @@ impl State {
             Stage::Head(start) => *start + limits.head,
             Stage::Handling(start) | Stage::Answering(start) => *start + limits.request,
             Stage::Queued(start) => *start + limits.upload,
-            Stage::Receiving(start, queue) => {
+            Stage::Receiving(start, queue) | Stage::Sending(start, queue) => {
                 let moved = self.moved.max(*start);
                 let patient = (*start + limits.upload).min(moved + limits.pause);
                 let Some(since) = queue.since() else {

@@ -700,7 +700,7 @@ async fn a_full_day_says_so() {
         assert_eq!(refused.status, 422, "{}", refused.text);
         assert_eq!(
             refused.message(),
-            "Na jeden den jde zapsat nejvýš 500 jídel."
+            "Na jeden den jde zapsat nejvýš 60 jídel."
         );
     }
     assert_eq!(day().await.as_array().map(Vec::len), Some(500));
@@ -710,6 +710,60 @@ async fn a_full_day_says_so() {
     let mut change = when;
     change["revision"] = first["revision"].clone();
     admin.put(&path(&first["id"], ""), change).await.ok();
+    // So is what the phone sends again because the answer was lost.
+    let again = write(&admin, "first-001", "2026-03-01", "12:00", rice()).await;
+    assert_eq!(again["id"], first["id"]);
+    let export = "/api/export/csv?from=2026-03-01&to=2026-03-01";
+    let rows = admin.get(export).await.text.lines().count();
+    assert_eq!(rows, 501);
+}
+
+#[tokio::test]
+async fn a_day_has_room_for_sixty_new_entries() {
+    let (_world, admin) = World::new().await;
+    let entry = |n: usize| {
+        json!({ "key": format!("one-of-many-{n}"), "date": "2026-03-01", "time": "12:00",
+                "items": [item("rýže", 100.0, 130.0, 0.3)] })
+    };
+    for n in 0..60 {
+        admin.post("/api/entries", entry(n)).await.ok();
+    }
+    let refused = admin.post("/api/entries", entry(60)).await;
+    assert_eq!(refused.status, 422, "{}", refused.text);
+    admin.post("/api/entries", entry(59)).await.ok();
+}
+
+#[tokio::test]
+async fn names_of_one_entry_are_not_too_long_together() {
+    let (world, admin) = World::new().await;
+    let entry = |key: &str, name: &str| {
+        let name = |n| format!("{n:02}{}", name.repeat(98));
+        let items: Vec<_> = (0..30).map(|n| item(&name(n), 10.0, 13.0, 0.1)).collect();
+        json!({ "key": key, "date": "2026-03-01", "time": "12:00", "items": items })
+    };
+    // Names of a hundred letters pass, also when some have two bytes.
+    let mut czech = entry("long-name-1", "a");
+    czech["items"][0]["name"] = json!("ž".repeat(100));
+    let written = admin.post("/api/entries", czech).await.ok();
+    let refused = admin.post("/api/entries", entry("long-name-2", "🍞")).await;
+    assert_eq!(refused.status, 422);
+    assert!(refused.message().contains("Zkrať"), "{}", refused.text);
+    let unknown: Vec<_> = (0..30)
+        .map(|n| format!("{n:02}{}", "🍞".repeat(98)))
+        .collect();
+    let mut more = entry("long-name-3", "a");
+    more["unknown"] = json!(unknown);
+    assert_eq!(admin.post("/api/entries", more).await.status, 422);
+
+    // One of an older version still goes to another time.
+    let old = "UPDATE item SET name = printf('%02d', position) || replace(printf('%98c', ' '), ' ', '🍞')";
+    let database = rusqlite::Connection::open(world.database()).expect("the database");
+    assert_eq!(database.execute(old, []), Ok(30));
+    let path = format!("/api/entries/{}", written["id"]);
+    let mut shown = admin.get(&path).await.ok();
+    shown["time"] = json!("13:00");
+    let moved = admin.put(&path, shown).await.ok();
+    assert_eq!(moved["time"], "13:00");
 }
 
 #[tokio::test]

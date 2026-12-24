@@ -10,6 +10,7 @@ mod diary;
 mod doubts;
 mod first_run;
 mod keys;
+mod large;
 mod meals;
 mod products;
 mod queries;
