@@ -124,9 +124,9 @@ pub struct Product {
     pub serving: Option<f64>,
     pub package: Option<f64>,
     pub doubts: Vec<Doubt>,
-    /// `None` unless its kind settles them.
+    /// `None` unless its kind settles them, see `settled_flags`.
     #[serde(default)]
-    pub flags: Option<Flags>,
+    flags: Option<Flags>,
     #[serde(default)]
     is_category_known: bool,
     /// The last fat that could be believed, while this one is not.
@@ -598,6 +598,12 @@ impl Product {
     pub fn is_believable(&self) -> bool {
         let is_fine = |doubt: &Doubt| *doubt == Doubt::Prepared;
         self.missing().is_empty() && self.doubts.iter().all(is_fine)
+    }
+
+    /// The flags that its kind settles, `None` when nobody knows them. A kind is
+    /// told also by the fat, so with values in doubt it may be something else.
+    pub fn settled_flags(&self) -> Option<&Flags> {
+        self.flags.as_ref().filter(|_| self.is_believable())
     }
 
     /// Are the values and amounts of the food as it is eaten, not as sold?

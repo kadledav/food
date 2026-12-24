@@ -140,7 +140,7 @@ impl Store {
             Some(_) => None,
             None => self.product(code)?,
         };
-        let flags = product.and_then(|known| known.product.flags);
+        let flags = product.and_then(|known| known.product.settled_flags().cloned());
         Ok(flags.map(|flags| (flags, FlagsFrom::Product)))
     }
 

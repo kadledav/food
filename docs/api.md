@@ -557,7 +557,7 @@ without a name: who scans the same can tell from `fetched` or the speed that som
   - `product`: nobody, but its categories in Open Food Facts settle them: plain yogurt, milk, water, lemonade,
     fruit juice, fresh fruit and common fresh vegetables, plain rice and flour have none (`[]`), beer and wine
     have `alcohol`, crisps `fried`, cream `cream`. Only when every category is one that is known to belong to such
-    food and the fat is what it usually has; anything else stays `null`. Declared alcohol counts more than the
+    food, the fat is what it usually has, nothing is missing and there is no doubt (besides `prepared`); anything else stays `null`. Declared alcohol counts more than the
     category: above 1.2 % `alcohol` is added, from 0.5 to 1.2 %, unclear, or under that in a beer, they stay `null`.
     Do not ask when they are settled, but let them be changed.
   - `null`, and `flags` are `null` as well: nobody, so the best verdict is `careful` with the cause
