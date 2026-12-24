@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Answer, Body, Me, Shared, now};
-use crate::auth::SecondStepState;
+use crate::auth::{Proof, SecondStepState};
 use crate::error::AppError;
 
 /// An answer that no browser may keep.
@@ -29,20 +29,12 @@ pub async fn show(State(app): Shared, Extension(me): Me) -> Answer<Value> {
     }))
 }
 
-#[derive(Deserialize)]
-pub struct Password {
-    password: String,
-}
-
 pub async fn start(
     State(app): Shared,
     Extension(me): Me,
-    Body(form): Body<Password>,
+    Body(proof): Body<Proof>,
 ) -> Result<Response, AppError> {
-    let secret = app
-        .auth
-        .start_second_step(&me, &form.password, now())
-        .await?;
+    let secret = app.auth.start_second_step(&me, &proof, now()).await?;
     Ok(once(&json!({ "secret": secret })))
 }
 
@@ -60,31 +52,20 @@ pub async fn confirm(
     Ok(once(&json!({ "recovery": codes })))
 }
 
-#[derive(Deserialize)]
-pub struct Both {
-    password: String,
-    code: String,
-}
-
 pub async fn renew_recovery(
     State(app): Shared,
     Extension(me): Me,
-    Body(form): Body<Both>,
+    Body(proof): Body<Proof>,
 ) -> Result<Response, AppError> {
-    let codes = app
-        .auth
-        .renew_recovery_codes(&me, &form.password, &form.code, now())
-        .await?;
+    let codes = app.auth.renew_recovery_codes(&me, &proof, now()).await?;
     Ok(once(&json!({ "recovery": codes })))
 }
 
 pub async fn turn_off(
     State(app): Shared,
     Extension(me): Me,
-    Body(form): Body<Both>,
+    Body(proof): Body<Proof>,
 ) -> Result<StatusCode, AppError> {
-    app.auth
-        .turn_off_second_step(&me, &form.password, &form.code, now())
-        .await?;
+    app.auth.turn_off_second_step(&me, &proof, now()).await?;
     Ok(StatusCode::NO_CONTENT)
 }

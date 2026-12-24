@@ -109,7 +109,7 @@ impl Store {
             .collect::<Result<_, _>>()?)
     }
 
-    fn account(&self, id: i64) -> Result<Account, AppError> {
+    pub fn account(&self, id: i64) -> Result<Account, AppError> {
         self.db
             .prepare_cached(&format!("SELECT {ACCOUNT} FROM user WHERE id = ?1"))?
             .query_row([id], read_account)

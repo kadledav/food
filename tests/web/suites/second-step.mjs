@@ -49,7 +49,7 @@ await test('it is on after the password, the app and one right code', async () =
   await reads(/Vypnutý\./);
   await field('Heslo').fill('neni to ono');
   await button('Zapnout').click();
-  await reads(/Heslo nesouhlasí/);
+  await reads(/Tvoje heslo nesouhlasí/);
   await field('Heslo').fill(PASSWORD);
   await button('Zapnout').click();
   const opener = link('Otevřít Hesla');
@@ -182,7 +182,7 @@ await test('turning off needs both, and its lost answer is found out', async () 
   await page.locator('#off-password').fill('neni to ono');
   await page.locator('#off-code').fill(recovery[0]);
   await button('Vypnout', { exact: true }).click();
-  await reads(/Heslo nesouhlasí/);
+  await reads(/Tvoje heslo nesouhlasí/);
   await page.locator('#off-password').fill(PASSWORD);
   // It never got there: the form stays as it is.
   const cut = network.rule('POST', /second-step\/off/, 'cut', SEVERAL);
@@ -238,8 +238,34 @@ await test('a new password from the administrator turns it off, and the form say
     await row.getByRole('button', { name: 'Nové heslo' }).click();
     await reads(/Druhý krok přihlášení se u účtu vypne/, 'dialog');
     await page.locator('#reset-password').fill(PASSWORD);
+    // Who is doing this proves it the way they log in.
+    await page.getByLabel('Tvoje heslo', { exact: true }).fill(PASSWORD);
+    const code = page.getByLabel('Kód', { exact: true });
+    await code.fill(app.wrong());
+    await button('Nastavit heslo').click();
+    await reads(/Kód nesouhlasí/, 'dialog');
+    await code.fill(await app.next());
     await button('Nastavit heslo').click();
     await reads(/Heslo je nastavené/, '#notice');
+    // An administrator who comes back is a new one too.
+    await go('/ucty');
+    await button('Přidat účet').click();
+    assert.equal(await page.getByLabel('Tvoje heslo', { exact: true }).count(), 0);
+    await page.locator('#account-name').fill('druhy spravce');
+    await page.locator('#account-password').fill(PASSWORD);
+    await page.getByLabel('Může spravovat účty').check();
+    await page.getByLabel('Tvoje heslo', { exact: true }).fill(PASSWORD);
+    await page.getByLabel('Kód', { exact: true }).fill(recovery.shift());
+    await dialogButton('Přidat účet').click();
+    await reads(/Účet druhy spravce je založený/, '#notice');
+    const admin = page.locator('.accounts li', { hasText: 'druhy spravce' });
+    await admin.getByRole('button', { name: 'Zablokovat' }).click();
+    await dialogButton('Zablokovat').click();
+    await admin.getByRole('button', { name: 'Odblokovat' }).click();
+    await page.getByLabel('Tvoje heslo', { exact: true }).fill(PASSWORD);
+    await page.getByLabel('Kód', { exact: true }).fill(recovery.shift());
+    await dialogButton('Odblokovat').click();
+    await reads(/druhy spravce se může zase přihlásit/, '#notice');
     await other.reload();
     await logIn('petr', other);
     await other.getByText('Hlídat tuk?').waitFor();

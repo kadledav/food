@@ -31,9 +31,10 @@ pub enum Source {
     Device(String),
     /// Somebody logged in who proves the password again.
     User(i64),
-    /// Somebody logged in who proves a code of the second step. Apart from
-    /// `User`, where a right password alone ends the pauses.
-    SecondStep(i64),
+    /// Somebody logged in who proves who they are, with a code of the second
+    /// step when that is on. Apart from `User`, where a right password alone
+    /// ends the pauses.
+    Proof(i64),
     /// Setup of the first account.
     Setup,
 }
@@ -86,7 +87,7 @@ impl Throttle {
         }
         if !matches!(
             source,
-            Source::Device(_) | Source::User(_) | Source::SecondStep(_)
+            Source::Device(_) | Source::User(_) | Source::Proof(_)
         ) {
             self.spend(now)?;
         }

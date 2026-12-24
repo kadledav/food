@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 import { day, sleep } from '../lib/time.mjs';
-import { item, start } from '../lib/world.mjs';
+import { PASSWORD, item, start } from '../lib/world.mjs';
 
 const { browser, page, network, test, end, api, addEntry, settled, go, button, link, dialogButton, text } = await start({
   phone: { acceptDownloads: true },
@@ -73,6 +73,12 @@ await test('accounts: add, new password, block, unblock', async () => {
   const row = page.locator('.accounts li', { hasText: 'Petr' });
   await row.getByRole('button', { name: 'Nové heslo' }).click();
   await page.locator('#reset-password').fill('jine-heslo-1');
+  // A phone left open is not enough.
+  const own = page.getByLabel('Tvoje heslo', { exact: true });
+  await own.fill('neni to ono');
+  await button('Nastavit heslo').click();
+  await page.locator('dialog .error', { hasText: 'Tvoje heslo nesouhlasí' }).waitFor();
+  await own.fill(PASSWORD);
   await button('Nastavit heslo').click();
   await sleep(500);
   const login = async (pw) => {

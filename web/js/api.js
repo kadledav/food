@@ -103,14 +103,16 @@ export const secondStep = () => call('GET', '/second-step');
 export const startSecondStep = (password) => call('POST', '/second-step', { password });
 /** The only answers with the codes of `recovery`. */
 export const confirmSecondStep = (code) => call('POST', '/second-step/confirm', { code });
-export const renewRecoveryCodes = (password, code) => call('POST', '/second-step/recovery', { password, code });
-export const endSecondStep = (password, code) => call('POST', '/second-step/off', { password, code });
+export const renewRecoveryCodes = (proof) => call('POST', '/second-step/recovery', proof);
+export const endSecondStep = (proof) => call('POST', '/second-step/off', proof);
 
 /** Accounts, for an administrator. */
 export const accounts = () => call('GET', '/users');
-export const addAccount = (name, password, role) => call('POST', '/users', { name, password, role });
+/** `proof` of who does it, {password, code}, is needed for an administrator. */
+export const addAccount = (name, password, role, proof) => call('POST', '/users', { name, password, role, proof });
+/** With a `proof` in the content when somebody becomes an administrator by it, or gets in again as one. */
 export const changeAccount = (id, content) => call('PUT', `/users/${id}`, content);
-export const resetPassword = (id, password) => call('PUT', `/users/${id}/password`, { password });
+export const resetPassword = (id, password, proof) => call('PUT', `/users/${id}/password`, { password, proof });
 
 export const profile = () => call('GET', '/profile');
 export const saveProfile = (revision, profile) => call('PUT', '/profile', { revision, profile });

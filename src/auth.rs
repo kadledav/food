@@ -1,9 +1,11 @@
 //! Logging in: passwords, sessions, known devices and the first account.
 
+mod proof;
 mod second_step;
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use tokio::sync::Semaphore;
@@ -14,6 +16,7 @@ use crate::store::{Account, Credentials, Role, Session, SharedStore, Store, name
 use crate::text::{fits, tidy};
 use crate::throttle::{Source, Throttle};
 
+pub use proof::Proof;
 pub use second_step::State as SecondStepState;
 
 /// A device stays logged in this long after it was last used, and is known
@@ -29,6 +32,14 @@ pub struct Auth {
     throttle: Mutex<Throttle>,
     /// While there is no account; whoever reads the log may make the first.
     setup_code: Mutex<Option<String>>,
+}
+
+/// How an account is to be, over the state with `revision`.
+#[derive(Deserialize)]
+pub struct AccountChange {
+    revision: i64,
+    role: Role,
+    blocked: bool,
 }
 
 /// What a browser gets after logging in.
@@ -203,39 +214,76 @@ impl Auth {
 
     // ── for administrators ─────────────────────────────────────────────────
 
+    /// Another administrator needs a proof of who makes one.
     pub async fn add_account(
         &self,
+        admin: &Session,
         name: &str,
         role: Role,
         password: &str,
+        proof: Option<&Proof>,
         now: i64,
     ) -> Result<Account, AppError> {
         let name = checked_name(name)?;
         let hash = self.new_hash(password).await?;
-        self.store.lock()?.add_account(&name, role, &hash, now)
+        let add = |store: &Store| store.add_account(&name, role, &hash, now);
+        match (role, proof) {
+            (Role::User, _) => add(&*self.store.lock()?),
+            (Role::Admin, None) => Err(AppError::ProofNeeded),
+            (Role::Admin, Some(proof)) => self.proved(admin, proof, now, add).await,
+        }
     }
 
-    /// Sets a password of an account, logs it out and turns its second step
-    /// off, as whoever lost everything has to get in again. For the own account
-    /// of the administrator it is a change like any other, see
-    /// `change_password`.
+    /// Changes the role and blocking. Whoever makes somebody an administrator,
+    /// or lets a blocked one in again, has to prove who they are.
+    pub async fn change_account(
+        &self,
+        admin: &Session,
+        id: i64,
+        change: AccountChange,
+        proof: Option<&Proof>,
+        now: i64,
+    ) -> Result<Account, AppError> {
+        let rules = |account: &Account| account.role == Role::Admin && !account.blocked;
+        let work = |store: &Store| {
+            let before = store.account(id)?;
+            let after = store.change_account(id, change.revision, change.role, change.blocked)?;
+            Ok((!rules(&before) && rules(&after), after))
+        };
+        if let Some(proof) = proof {
+            let (_, account) = self.proved(admin, proof, now, work).await?;
+            return Ok(account);
+        }
+        self.store.lock()?.atomically(|store| match work(store)? {
+            (true, _) => Err(AppError::ProofNeeded),
+            (false, account) => Ok(account),
+        })
+    }
+
+    /// Sets a password of somebody else's account, logs it out and turns its
+    /// second step off, as whoever lost everything has to get in again. The own
+    /// one needs the old password, see `change_password`: whoever finds the
+    /// page open must not take the account over.
     pub async fn reset_password(
         &self,
         admin: &Session,
         id: i64,
         password: &str,
+        proof: Option<&Proof>,
         now: i64,
-    ) -> Result<Option<String>, AppError> {
+    ) -> Result<(), AppError> {
+        if id == admin.account.id {
+            return Err(AppError::invalid(
+                "Svoje heslo změň v Nastavení, je k tomu potřeba to současné.",
+            ));
+        }
+        let proof = proof.ok_or(AppError::ProofNeeded)?;
         let hash = self.new_hash(password).await?;
-        self.store.lock()?.atomically(|store| {
-            if id == admin.account.id {
-                set_own_password(store, admin, &hash, now).map(Some)
-            } else {
-                store.set_password(id, &hash, None)?;
-                store.remove_second_step(id)?;
-                Ok(None)
-            }
+        self.proved(admin, proof, now, |store| {
+            store.set_password(id, &hash, None)?;
+            store.remove_second_step(id)
         })
+        .await
     }
 
     async fn new_hash(&self, password: &str) -> Result<String, AppError> {

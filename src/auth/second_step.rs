@@ -2,7 +2,7 @@
 //! is lost, one of the recovery codes. The rule is `pass`; whoever logs in goes
 //! through it in the same transaction that makes the session.
 
-use super::{Auth, check_session, digest, lock};
+use super::{Auth, Proof, check_session, digest, lock};
 use crate::error::AppError;
 use crate::store::{Session, Store};
 use crate::throttle::Source;
@@ -44,18 +44,17 @@ impl Auth {
     pub async fn start_second_step(
         &self,
         session: &Session,
-        password: &str,
+        proof: &Proof,
         now: i64,
     ) -> Result<String, AppError> {
-        self.prove_password(session, &Source::User(session.account.id), password, now)
-            .await?;
-        lock(&self.throttle)?.succeeded(&Source::User(session.account.id));
+        // Before the proof, which would want a code.
+        check_is_on(&*self.store.lock()?, session, false)?;
         let secret = Secret::random()?;
-        self.store.lock()?.atomically(|store| {
-            check_session(store, session, now)?;
+        self.proved(session, proof, now, |store| {
             check_is_on(store, session, false)?;
             store.start_second_step(session.account.id, &secret)
-        })?;
+        })
+        .await?;
         Ok(secret.text())
     }
 
@@ -68,7 +67,7 @@ impl Auth {
         now: i64,
     ) -> Result<Vec<String>, AppError> {
         let user = session.account.id;
-        self.attempt(&Source::SecondStep(user), now)?;
+        self.attempt(&Source::Proof(user), now)?;
         let codes = self.store.lock()?.atomically(|store| {
             check_session(store, session, now)?;
             check_is_on(store, session, false)?;
@@ -81,7 +80,7 @@ impl Auth {
             store.activate_second_step(user)?;
             new_recovery_codes(store, user)
         })?;
-        lock(&self.throttle)?.succeeded(&Source::SecondStep(user));
+        lock(&self.throttle)?.succeeded(&Source::Proof(user));
         Ok(codes)
     }
 
@@ -89,68 +88,27 @@ impl Auth {
     pub async fn renew_recovery_codes(
         &self,
         session: &Session,
-        password: &str,
-        code: &str,
+        proof: &Proof,
         now: i64,
     ) -> Result<Vec<String>, AppError> {
-        self.with_both(session, password, code, now, new_recovery_codes)
-            .await
+        self.proved(session, proof, now, |store| {
+            check_is_on(store, session, true)?;
+            new_recovery_codes(store, session.account.id)
+        })
+        .await
     }
 
     pub async fn turn_off_second_step(
         &self,
         session: &Session,
-        password: &str,
-        code: &str,
+        proof: &Proof,
         now: i64,
     ) -> Result<(), AppError> {
-        self.with_both(session, password, code, now, Store::remove_second_step)
-            .await
-    }
-
-    /// Does `work` for somebody logged in who proves the password and a code
-    /// again.
-    async fn with_both<T>(
-        &self,
-        session: &Session,
-        password: &str,
-        code: &str,
-        now: i64,
-        work: impl FnOnce(&Store, i64) -> Result<T, AppError>,
-    ) -> Result<T, AppError> {
-        let user = session.account.id;
-        let source = Source::SecondStep(user);
-        self.prove_password(session, &source, password, now).await?;
-        let done = self.store.lock()?.atomically(|store| {
-            check_session(store, session, now)?;
+        self.proved(session, proof, now, |store| {
             check_is_on(store, session, true)?;
-            use_code(store, user, code, now)?;
-            work(store, user)
-        })?;
-        // Not sooner: a right password alone must not bring new guesses.
-        lock(&self.throttle)?.succeeded(&source);
-        Ok(done)
-    }
-
-    /// Counts as a failure of `source` until that is told otherwise.
-    async fn prove_password(
-        &self,
-        session: &Session,
-        source: &Source,
-        password: &str,
-        now: i64,
-    ) -> Result<(), AppError> {
-        self.attempt(source, now)?;
-        let stored = self
-            .store
-            .lock()?
-            .credentials(&session.account.name)?
-            .ok_or(AppError::LoggedOut)?;
-        if self.hasher.matches(password, stored.password).await? {
-            Ok(())
-        } else {
-            Err(AppError::invalid("Heslo nesouhlasí."))
-        }
+            store.remove_second_step(session.account.id)
+        })
+        .await
     }
 }
 

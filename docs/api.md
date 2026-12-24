@@ -41,11 +41,15 @@ user (messages, reasons) are Czech, everything else is English.
 | `POST /logout` | | `204` |
 | `PUT /password` | `{old, new}` | `204`, other devices are logged out |
 | `GET /users` ᴬ | | `[Account]` |
-| `POST /users` ᴬ | `{name, password, role}` | `Account` |
-| `PUT /users/{id}` ᴬ | `{revision, role, blocked}` | `Account`; `422` for the last active administrator |
-| `PUT /users/{id}/password` ᴬ | `{password}` | `204`, the account is logged out and its second step turned off (not of the own account) |
+| `POST /users` ᴬ | `{name, password, role, proof?}` | `Account`; an administrator needs `proof` |
+| `PUT /users/{id}` ᴬ | `{revision, role, blocked, proof?}` | `Account`; `422` for the last active administrator; `proof` is needed when somebody becomes an active administrator by it |
+| `PUT /users/{id}/password` ᴬ | `{password, proof}` | `204`, the account is logged out and its second step turned off; `422` for the own one, which needs the old password (`PUT /password`) |
 
 ᴬ administrators only. Passwords have 8 to 200 characters, names 1 to 40.
+`proof` = `{password, code?}` of who does it, so that a phone left open is not enough: the own password and,
+with the own second step on, a code. `422` with `"code": "proof_needed"` when it is missing, with
+`code_needed` or `wrong_code` as at the login, without `code` when the password is wrong. When the request
+fails for something else, the code is not used up.
 `Account` = `{id, revision, name, role: "admin" | "user", blocked}`.
 
 `GET /session` is the first request of the page:

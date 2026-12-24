@@ -8,7 +8,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 
 - U1 Přihlášení jménem a heslem, zařízení zůstává přihlášené. Bez veřejné registrace.
 - U2 Prvního správce založí jednorázový kód, který aplikace při prázdné databázi vypíše do logu.
-- U3 Správce zakládá účty, nastavuje nové heslo, blokuje a odblokuje. Poslední aktivní správce se nedá zablokovat ani zbavit role.
+- U3 Správce zakládá účty, nastavuje nové heslo, blokuje a odblokuje. Poslední aktivní správce se nedá zablokovat ani zbavit role. Nového správce a nové heslo cizímu účtu potvrdí svým heslem (a kódem, má-li druhý krok), odemčený telefon na to nestačí.
 - U4 Každý si mění vlastní heslo. Změna, reset i zablokování odhlásí ostatní zařízení toho účtu.
 - U5 Jídelníček, fotky, váha, profil a export vidí jen vlastník, ani správce ne.
 - U6 Kdo chce, zapne si druhý krok přihlášení: po správném hesle šestimístný kód z aplikace v telefonu (TOTP), každý platí jednou. Výchozí je vypnuto. Zapne se až po prvním správném kódu, k němu osm záložních kódů na jedno použití. Zařízení, které jednou prošlo, se dál neptá. Vypnutí a nové záložní kódy chtějí heslo i kód. Jinak ho vypne jen jiný správce novým heslem nebo příkaz na serveru.
