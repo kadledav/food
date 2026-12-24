@@ -101,6 +101,8 @@ pub struct Eaten {
     pub title: String,
     pub flags: Option<Flags>,
     pub values: Values,
+    /// Which the values belong to.
+    pub portion: f64,
     /// Names of the items, from the one with the most energy.
     pub names: Vec<String>,
     /// The trouble it was marked with.
@@ -772,7 +774,7 @@ impl Store {
         let mut entries = self.db.prepare_cached(
             "SELECT entry.id, entry.date, entry.time, meal, title, flags, total(kcal),
                 total(protein), total(carbs), total(fat), total(fat_high), total(fiber),
-                json_group_array(name ORDER BY kcal DESC, position), trouble.id
+                json_group_array(name ORDER BY kcal DESC, position), trouble.id, portion
              FROM entry JOIN item ON item.entry_id = entry.id
                 LEFT JOIN trouble ON trouble.entry_id = entry.id
              WHERE entry.user_id = ?1 AND entry.date BETWEEN ?2 AND ?3
@@ -792,6 +794,7 @@ impl Store {
                 values: read_values(row, 6)?.rounded(),
                 names: row.get::<_, Json<_>>(12)?.0,
                 trouble: row.get(13)?,
+                portion: row.get(14)?,
             })
         })?;
         for entry in entries {

@@ -2,7 +2,7 @@ import * as api from '../api.js';
 import { confirmed, h, notice } from '../dom.js';
 import { field, form } from '../form.js';
 import { number, parsed, unsentWords } from '../format.js';
-import { loadPerson, savePerson } from '../person.js';
+import { changePerson, loadPerson } from '../person.js';
 import { countUnsent, dropDrafts, leftDraft } from '../queue.js';
 import { dietForm } from './diet.js';
 import { exportForm } from './export.js';
@@ -47,7 +47,7 @@ export async function settings({ user, leave, guard }) {
     const save = async () => {
       const value = hand.value.trim() === '' ? null : parsed(hand.value);
       if (Number.isNaN(value)) throw new api.ApiError('Délku ruky zadej v centimetrech, třeba 18,5.', 422);
-      saved(await savePerson({ ...stored.profile, hand_cm: value }));
+      saved(await changePerson({ hand_cm: value }));
     };
     return form({ button: 'Uložit délku', quiet: true, onsubmit: save },
       field('Délka ruky (cm)', hand, 'Od zápěstí po špičku prostředníčku. Když je ruka na fotce, odhad porce bude přesnější. Nepovinné.'));

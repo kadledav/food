@@ -10,7 +10,8 @@ import { addDays, dayName, dayOfMonth, grams, gramsOf, kcal, kilograms, longDay,
 import { isLosing, loadPerson, onDiet } from '../person.js';
 import { status } from '../parts.js';
 import { refreshing } from '../refresh.js';
-import { askWeight } from '../weight.js';
+import { queue } from '../queue.js';
+import { askWeight, dropWeight, resendWeight, unsentWeights } from '../weight.js';
 import { needProposal, needWords } from './need.js';
 import { patternWords } from './patterns.js';
 import { weekSummary } from './week.js';
@@ -84,21 +85,25 @@ function wording({ fat_limit: limit, target }) {
   };
 }
 
-/** What stands over the charts; `week` is the balance when it is shown too. */
-function periodWords({ days, average, fat_limit: limit, target, missing }, week) {
+/**
+ * What stands over the charts; `week` is the balance when it is shown too,
+ * `finished` the same statistics without today, null for an older period.
+ */
+function periodWords({ days, average: whole, fat_limit: limit, target, missing: unknown }, week, finished) {
+  const { average, missing } = finished ?? { average: whole, missing: unknown };
   const { aim, isOver, isKnown } = wording({ fat_limit: limit, target });
   // One period has one summary: the balance counts only whole days, so an
   // average of all of them next to it would say something else.
   const isSummed = (name) => Boolean(week?.low_days === 0 && week[name]);
-  const mean = (text, to) => `Průměr zapsaných dní je ${missing > 0 ? 'zatím ' : ''}${text}${to ? `, ${to}` : ''}.`;
+  const mean = (text, to) => `Průměr zapsaných dní${finished ? ' bez dneška' : ''} je ${missing > 0 ? 'zatím ' : ''}${text}${to ? `, ${to}` : ''}.`;
   const known = days.filter(isKnown).length;
   const over = days.filter(isOver).length;
   const overWords = over === 0 ? 'Do limitu se vešel každý den.'
     : `Přes limit ${over === 1 ? 'byl' : over < 5 ? 'byly' : 'bylo'} ${plural(over, 'den', 'dny', 'dní')} z\u00a0${known}.`;
-  if (!average) return { fat: 'Hodnoty zatím chybí.', energy: '' };
+  if (!whole) return { fat: 'Hodnoty zatím chybí.', energy: '' };
   return {
-    fat: [!isSummed('fat') && mean(grams(fatOf(average, limit)), aim?.text), limit !== null && overWords].filter(Boolean).join(' '),
-    energy: isSummed('energy') ? '' : mean(kcal(average.kcal), target && `cíl ${kcal(target.kcal)}`),
+    fat: [average && !isSummed('fat') && mean(grams(fatOf(average, limit)), aim?.text), limit !== null && overWords].filter(Boolean).join(' '),
+    energy: !average || isSummed('energy') ? '' : mean(kcal(average.kcal), target && `cíl ${kcal(target.kcal)}`),
   };
 }
 
@@ -148,10 +153,10 @@ export async function overview({ session, signal }) {
   };
 
   /** Both charts of the days and the line that says what the chosen day was like. */
-  const daily = (statistics, week) => {
+  const daily = ({ statistics, week, finished = null }) => {
     const { days, fat_limit: limit, target, missing: unknown } = statistics;
     const { aim, isOver, isKnown, values } = wording(statistics);
-    const words = periodWords(statistics, week);
+    const words = periodWords(statistics, week, finished);
     const byDate = new Map(days.map((one) => [one.date, one]));
     const dates = daysFrom(addDays(to, 1 - length), length);
     const column = (value, over) => (date) => {
@@ -218,7 +223,7 @@ export async function overview({ session, signal }) {
       offline && status('missing', shown ? 'Bez signálu. Tohle je poslední známý stav.' : 'Bez signálu. Tohle období telefon nezná, zkus to později.'),
       !shown && !offline && h('p', { class: 'hint' }, missing ? 'Tohle období se nepovedlo načíst.' : 'Načítá se…'),
       shown?.week && h('section', { class: 'balance' }, h('h2', {}, 'Posledních 7 dní'), weekWords(shown.week, shown.statistics.fat_limit !== null)),
-      shown && (shown.statistics.days.length > 0 ? daily(shown.statistics, shown.week)
+      shown && (shown.statistics.days.length > 0 ? daily(shown)
         : h('p', { class: 'empty' }, 'V tomhle období není nic zapsané.')),
       shown?.statistics.fat_sources.length > 0 && sources(shown.statistics.fat_sources, shown.statistics.fat_limit));
   };
@@ -228,6 +233,13 @@ export async function overview({ session, signal }) {
     point = null;
     await load();
   };
+  /** One that the server does not have yet. An unusual one waits for a word of the person. */
+  const unsentWeight = ({ key, date, kg, state, problem, code }) => h('div', { class: 'unsent-weight' },
+    h('p', {}, h('strong', {}, `${dayName(date, today)} ${kilograms(kg)}`)),
+    state === 'refused' ? status('missing', problem) : status('sending', problem ?? 'Odesílá se'),
+    h('div', { class: 'actions' },
+      state === 'refused' && h('button', { type: 'button', onclick: () => resendWeight(key, code === 'unusual_weight') }, code === 'unusual_weight' ? 'Ano, uložit' : 'Zkusit znovu'),
+      h('button', { type: 'button', class: 'link', onclick: () => dropWeight(key) }, 'Zahodit')));
   const drawWeight = () => {
     const trend = known.weight;
     const points = trend?.points ?? [];
@@ -244,6 +256,7 @@ export async function overview({ session, signal }) {
     drawChosen();
     fill(weightBox,
       h('div', { class: 'heading' }, h('h2', {}, 'Váha'), h('button', { type: 'button', 'data-focus': 'weigh', onclick: () => write(null) }, 'Zapsat váhu')),
+      unsentWeights().map(unsentWeight),
       trend && weightWords(trend),
       points.length > 1 && [
         course({
@@ -286,7 +299,7 @@ export async function overview({ session, signal }) {
       drawnRest = rest;
       drawRest();
     }
-    const weight = JSON.stringify(known.weight ?? null);
+    const weight = JSON.stringify([known.weight ?? null, unsentWeights().map(({ key, state, problem }) => [key, state, problem])]);
     if (weight !== weightBox.dataset.shape) {
       weightBox.dataset.shape = weight;
       drawWeight();
@@ -296,8 +309,10 @@ export async function overview({ session, signal }) {
   const load = refreshing(async () => {
     const [name, last, days] = [nameOf(), to, length];
     try {
-      const [statistics, week, weight, summary, energy, patterns] = await Promise.all([
+      const [statistics, finished, week, weight, summary, energy, patterns] = await Promise.all([
         api.statistics(addDays(last, 1 - days), last),
+        // Today is not over, so an average with it would say too little.
+        last === today ? api.statistics(addDays(last, 1 - days), addDays(today, -1)) : null,
         // The balance is about the last seven days, so it stands with them only.
         days === 7 && last === today ? api.week(today) : null,
         api.weights(addDays(today, 1 - WEIGHT_DAYS), today),
@@ -307,7 +322,7 @@ export async function overview({ session, signal }) {
         // The words follow the diet and the goal, which may have changed in another phone.
         loadPerson(),
       ]);
-      Object.assign(known, { [name]: { statistics, week }, weight, summary, energy, patterns });
+      Object.assign(known, { [name]: { statistics, finished, week }, weight, summary, energy, patterns });
       offline = false;
       missing = false;
       const kept = Object.fromEntries(['weight', 'summary', 'energy', 'patterns', ...PERIODS.map(([count]) => `last-${count}`)].filter((one) => known[one]).map((one) => [one, known[one]]));
@@ -320,6 +335,8 @@ export async function overview({ session, signal }) {
     if (!signal.aborted) draw();
     return offline || missing ? 'offline' : 'settled';
   }, signal);
+  queue.addEventListener('change', draw, { signal });
+  queue.addEventListener('sent', ({ detail: { job } }) => { if (job.kind === 'weight') load(); }, { signal });
   draw();
   load();
 

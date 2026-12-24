@@ -11,7 +11,7 @@ use super::{Answer, App, Body, Me, Period, Shared};
 use crate::allowance::Allowance;
 use crate::error::AppError;
 use crate::need::{self, Need};
-use crate::profile::Profile;
+use crate::profile::{Profile, Weighed};
 use crate::store::{Correction, Food, NewFood, Weight};
 use crate::trend::{self, Trend};
 
@@ -46,7 +46,9 @@ pub async fn set_profile(
     let (user, today) = (me.account.id, app.today());
     app.store.lock()?.atomically(|store| {
         let (_, old) = store.profile(user)?;
-        let weight = trend::weight_on(store, user, today)?;
+        let trend = trend::weight_on(store, user, today)?;
+        let last = store.weight_on(user, today)?;
+        let weight = trend.zip(last).map(|(trend, last)| Weighed { trend, last });
         change.profile.check_change(&old, weight, today)?;
         store.set_profile(user, change.revision, &change.profile)?;
         if old.activity.is_some() && change.profile.activity != old.activity {

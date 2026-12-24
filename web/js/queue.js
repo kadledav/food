@@ -1,22 +1,24 @@
 // Things on their way to the server: meals, questions, chosen dishes, troubles,
-// corrections and what is taken back. Each is kept in the phone with its key
-// until the server confirms it, so it survives a lost signal, a reload and a
-// closed app, and never counts twice.
+// corrections, weights and what is taken back. Each is kept in the phone with
+// its key until the server confirms it, so it survives a lost signal, a reload
+// and a closed app, and never counts twice.
 //
 // A job: {kind, key, user, state, created, problem, tried, slow} and what its
 // kind needs: `meal` {note, moment, small, large}, `question` {note, small,
 // large}, `dish` {question, dish, factor, moment}, `again` {source, title,
-// totals, factor, moment}, `trouble` {title, about, moment}, `mark` {entry,
-// changes, marking, undone}, `correct` {entry, sentence}, `takeback` {what,
-// entry}: the job that is taken back, and its entry when it is known. `state`
-// is `draft` (not confirmed by the person yet, so something may still be
-// missing), `waiting`, `sending` or `refused` (the server will not take it as
-// it is). `problem` says why it waits, `tried` that the server may already have
-// it, `slow` that it is being sent for too long, `kept` that the phone has
-// stored it. The pictures are ArrayBuffers, which every Safari can store.
+// totals, factor, food, moment}, `trouble` {title, about, moment}, `mark`
+// {entry, changes, marking, undone}, `correct` {entry, sentence}, `weight`
+// {date, kg, sure}, `takeback` {what, entry}: the job that is taken back, and
+// its entry when it is known. `state` is `draft` (not confirmed by the person
+// yet, so something may still be missing), `waiting`, `sending` or `refused`
+// (the server will not take it as it is). `problem` says why it waits, `code`
+// names a refusal, `tried` that the server may already have it, `slow` that it
+// is being sent for too long, `kept` that the phone has stored it. The pictures
+// are ArrayBuffers, which every Safari can store. A draft of the kind `hand`
+// {content} is never sent: its screen makes the entry with its key.
 
 import { correct, mark } from './amending.js';
-import { addTrouble, ApiError, Conflict, LoginNeeded, OtherUser, removeEntry, removeMade, removeTrouble, sendMeal, sendQuestion, session } from './api.js';
+import { addTrouble, ApiError, Conflict, LoginNeeded, OtherUser, removeEntry, removeMade, removeTrouble, saveWeight, sendMeal, sendQuestion, session } from './api.js';
 import { forgetJob, storeJob, storedJob, storedJobs } from './device.js';
 import { eat, eatAgain } from './eating.js';
 import { newKey } from './key.js';
@@ -41,18 +43,19 @@ const DELIVERIES = {
   trouble: ({ key, about, moment }, cancel) => addTrouble({ key, ...moment, ...about }, cancel),
   mark,
   correct,
+  weight: ({ date, kg, sure }, cancel) => saveWeight(date, kg, sure, cancel),
   takeback: ({ key, what, entry }, cancel) => (entry ? removeEntry(entry.id, cancel) : what.trouble ? removeTrouble(what.trouble, cancel) : removeMade(key, cancel))
     .catch((problem) => { if (problem.status !== 404) throw problem; }),
 };
 /** The kinds that will be entries of the diary. */
 export const MEAL_JOBS = ['meal', 'dish', 'again'];
-/** The kinds that change an entry which is there already. The server does not know the key of such a job. */
-const CHANGES = ['mark', 'correct'];
+/** The kinds whose key the server does not know: changes of an entry, and weights. */
+const KEYLESS = ['mark', 'correct', 'weight'];
 /**
  * What is sent one after another. Lanes do not wait for each other: an answer
  * does not wait for the photos of meals, and nothing at all for a slow photo.
  */
-const LANES = [['takeback', 'dish', 'again', 'trouble', ...CHANGES], ['question'], ['meal']].map((kinds) => ({ kinds, busy: false, failures: 0, timer: 0 }));
+const LANES = [['takeback', 'dish', 'again', 'trouble', ...KEYLESS], ['question'], ['meal']].map((kinds) => ({ kinds, busy: false, failures: 0, timer: 0 }));
 
 /**
  * Tells `change`, `sent` (detail: {job, result}), `gone` (detail: {job}, what
@@ -88,10 +91,16 @@ export const unsent = (...kinds) => mine('waiting', 'sending', 'refused').filter
 /** Is everything stored in the phone and nothing just being sent? Then the page may go away. */
 export const atRest = () => [...jobs.values()].every(({ kept, state }) => kept && state !== 'sending');
 
-/** How many {meals, questions, others} of this person wait in this phone. */
+/** Does nothing of this person wait in the phone, not even a draft? */
+export const isEmpty = () => ![...jobs.values()].some((job) => job.user === user);
+
+/** How many {meals, questions, weights, others} of this person wait in this phone. */
 export async function countUnsent() {
   await loaded;
-  return { meals: unsent(...MEAL_JOBS).length, questions: unsent('question').length, others: unsent('trouble', ...CHANGES).length };
+  return {
+    meals: unsent(...MEAL_JOBS).length, questions: unsent('question').length,
+    weights: unsent('weight').length, others: unsent('trouble', 'mark', 'correct').length,
+  };
 }
 
 export async function startSending(owner) {
@@ -144,9 +153,10 @@ export async function keepDraft(content, draft = null) {
   return next;
 }
 
-export async function leftDraft() {
+/** The oldest one, only of `kind` if any. */
+export async function leftDraft(kind = null) {
   await loaded;
-  return mine('draft')[0] ?? null;
+  return mine('draft').find((job) => kind === null || job.kind === kind) ?? null;
 }
 
 export const dropDraft = (draft) => drop(draft.key);
@@ -173,13 +183,14 @@ export async function send(content, draft = null) {
 
 /**
  * Takes back a job that was not confirmed. One that the server may already
- * have is taken back there too, as soon as there is a signal. Only a change of
- * an entry may stay done: the entry then shows it, with its own way back.
+ * have is taken back there too, as soon as there is a signal. Only one without
+ * a key there may stay done: a change of an entry, which then shows it with its
+ * own way back, and a weight.
  */
 export async function discard(key) {
   const job = jobs.get(key);
   if (!job) return;
-  if (job.tried && !CHANGES.includes(job.kind)) {
+  if (job.tried && !KEYLESS.includes(job.kind)) {
     const { small, large, ...what } = stored(job);
     await keep({ ...fresh(), key, kind: 'takeback', what, entry: null, state: 'waiting' });
     running.get(key)?.stop();
@@ -242,7 +253,7 @@ export async function amend(key, changes) {
  * Resolves to false when the phone could not store it.
  */
 export async function revise(key, changes) {
-  const job = { ...jobs.get(key), ...changes, state: 'waiting', problem: null, slow: false };
+  const job = { ...jobs.get(key), ...changes, state: 'waiting', problem: null, code: null, slow: false };
   const safe = await keep(job);
   tell('change');
   sendNow({ kind: job.kind });
@@ -319,8 +330,8 @@ async function deliver(job) {
     job.slow = true;
     tell('change');
   }, SLOW_MS);
-  const settle = (state, problem) => {
-    Object.assign(job, { state, problem });
+  const settle = (state, problem, code = null) => {
+    Object.assign(job, { state, problem, code });
     tell('change');
   };
   try {
@@ -344,7 +355,7 @@ async function deliver(job) {
       settle('waiting', job.problem);
       return 'stopped';
     }
-    if (problem instanceof Conflict) {
+    if (problem instanceof Conflict && problem.code === null) {
       // It did arrive once, and was deleted since.
       await drop(job.key);
       tell('change');
@@ -358,7 +369,7 @@ async function deliver(job) {
       return 'held';
     }
     if (cause && !cause.passing) {
-      settle('refused', cause.message);
+      settle('refused', cause.message, cause.code);
       await storeJob(stored(job)).catch(() => {});
       return 'done';
     }

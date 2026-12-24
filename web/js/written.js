@@ -4,6 +4,7 @@
 import * as diary from './diary.js';
 import { resize } from './eating.js';
 import * as queued from './queue.js';
+import { Changed } from './saved.js';
 import { removeTrouble, TROUBLE } from './troubles.js';
 
 /** {key, title, date, isMeal, factor, entry, trouble}: `entry` or `trouble` once the server has confirmed it. */
@@ -51,8 +52,13 @@ export async function takeBack() {
 /** Resolves to false when it is just being sent. */
 export async function setPortion(factor) {
   const { key, entry } = last;
-  if (entry) last = { ...last, entry: await diary.change(() => resize(entry, factor)) };
-  else if (!await queued.amend(key, { factor })) return false;
+  if (entry) {
+    const resized = await diary.change(() => resize(entry, factor)).catch((problem) => {
+      if (problem instanceof Changed) last = { ...last, entry: problem.stored };
+      throw problem;
+    });
+    last = { ...last, entry: resized };
+  } else if (!await queued.amend(key, { factor })) return false;
   last = { ...last, factor };
   return true;
 }

@@ -3,6 +3,7 @@
 
 import * as api from './api.js';
 import { remember, remembered } from './device.js';
+import { Changed, saveOver } from './saved.js';
 
 let known = null;
 let asked = false;
@@ -30,8 +31,24 @@ export const person = () => known;
 export const loadPerson = async () => know(await api.profile());
 /** Asks only once, for screens that are drawn again and again. */
 export const meetPerson = async () => (asked ? known : loadPerson());
-/** `profile` is all of it, with the change. */
-export const savePerson = async (profile) => know(await api.saveProfile(known.revision, profile));
+/**
+ * `changes` are the parts of the profile to be rewritten. When somebody changed
+ * it meanwhile, it throws `Changed`, and the next try is over the new state.
+ */
+export async function changePerson(changes) {
+  const { revision, profile } = known;
+  try {
+    return know(await saveOver({
+      revision,
+      sent: { profile: changes },
+      save: () => api.saveProfile(revision, { ...profile, ...changes }),
+      load: api.profile,
+    }));
+  } catch (problem) {
+    if (problem instanceof Changed) know(problem.stored);
+    throw problem;
+  }
+}
 
 /**
  * Takes the proposed energy; when the answer was lost, the profile tells

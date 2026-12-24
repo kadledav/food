@@ -29,6 +29,7 @@ pub struct Habit {
     pub title: String,
     pub entry: i64,
     pub values: Values,
+    portion: f64,
     pub flags: Option<Flags>,
     /// The key of the item with the most energy.
     pub main: String,
@@ -57,6 +58,8 @@ struct RecentMeal {
     title: String,
     kcal: f64,
     fat_high: f64,
+    /// Which the values belong to.
+    portion: f64,
     photo: Option<PhotoView>,
     count: u32,
     kinds: Kinds,
@@ -76,6 +79,7 @@ impl Habit {
             title: String::new(),
             entry: 0,
             values: Values::default(),
+            portion: 1.0,
             flags: None,
             main: String::new(),
             last: Date::ZERO,
@@ -97,6 +101,7 @@ impl Habit {
         self.title = eaten.title;
         self.entry = eaten.id;
         self.values = eaten.values;
+        self.portion = eaten.portion;
         self.flags = eaten.flags;
     }
 
@@ -159,6 +164,7 @@ pub fn recent(store: &Store, user: i64, today: Date) -> Result<Recent, AppError>
             title: habit.title,
             kcal: habit.values.kcal,
             fat_high: habit.values.fat_high,
+            portion: habit.portion,
             photo: store.photo_of_entry(habit.entry)?,
             count: habit.count,
             kinds: habit.kinds,

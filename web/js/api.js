@@ -107,7 +107,7 @@ export const week = (date) => call('GET', `/weeks/${date}`);
 
 export const weights = (from, to) => call('GET', `/weights/trend?from=${from}&to=${to}`);
 /** Refused with the code "unusual_weight" until it is `sure`. */
-export const saveWeight = (date, kg, sure) => call('PUT', `/weights/${date}`, { kg, sure });
+export const saveWeight = (date, kg, sure, cancel) => call('PUT', `/weights/${date}`, { kg, sure }, { cancel });
 export const removeWeight = (date) => call('DELETE', `/weights/${date}`);
 
 /** The last finished week, from Monday to Sunday. */

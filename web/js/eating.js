@@ -3,6 +3,8 @@
 
 import * as api from './api.js';
 import { isSame, portionOf, rememberPortion, scaled } from './portion.js';
+import { ownFoods } from './repertoire.js';
+import { saveOver } from './saved.js';
 
 /**
  * A dish of a question. `question` is {id, revision}, `dish` the chosen one as
@@ -25,9 +27,17 @@ export async function eat({ key, question, dish, factor, moment }, cancel) {
 
 /**
  * Something eaten before: `source` is {meal} of the own meals or {entry} of the
- * diary, by their numbers. `factor` is its portion, null as it was.
+ * diary, by their numbers. `factor` is its portion, null as it was. `food`
+ * {title, flags, items} is the whole portion when the part is known already:
+ * then it is written at once, never as the whole first.
  */
-export async function eatAgain({ key, source, factor, moment }, cancel) {
+export async function eatAgain({ key, source, factor, food = null, moment }, cancel) {
+  if (food && factor !== null) {
+    const { title, flags, items } = food;
+    const part = await api.addEntry({ key, title, flags, portion: factor, items: scaled(items, factor), ...moment }, cancel);
+    rememberPortion(part, food);
+    return part;
+  }
   const entry = source.meal
     ? await api.eatMeal(source.meal, { key, ...moment, portion: factor ?? 1 }, cancel)
     : await api.copyEntry(source.entry, { key, ...moment }, cancel);
@@ -35,11 +45,32 @@ export async function eatAgain({ key, source, factor, moment }, cancel) {
   return factor === null || isSame(factor, entry.portion) ? entry : resize(entry, factor);
 }
 
+/**
+ * How a meal that is sent looks when it is stored, for `holds`: only what is
+ * sure. What is not said follows from the rest, the flags from the items and
+ * the kind of meal from the time. The values of an own food are counted there.
+ */
+export const asStored = ({ items, ...content }) => ({
+  ...Object.fromEntries(Object.entries(content).filter(([, value]) => value !== null && value !== undefined)),
+  items: items.map((item) => (item.food_id ? { name: ownFoods().find(({ id }) => id === item.food_id)?.name ?? '', grams: item.grams } : item)),
+});
+
+/**
+ * Saves an entry over the one with `revision`, `content` is all of it. Throws
+ * `Changed` when somebody else changed it meanwhile. Resolves to its new state.
+ */
+export const rewrite = (id, revision, content) => saveOver({
+  revision,
+  sent: asStored(content),
+  save: () => api.changeEntry(id, { revision, ...content }),
+  load: () => api.entry(id),
+});
+
 /** Changes the portion of an entry. Resolves to its new state. */
 export async function resize(entry, factor) {
   const { items } = portionOf(entry);
   const { id, revision, date, time, meal, title, flags } = entry;
-  const fresh = await api.changeEntry(id, { revision, date, time, meal, title, flags, portion: factor, items: scaled(items, factor) });
+  const fresh = await rewrite(id, revision, { date, time, meal, title, flags, portion: factor, items: scaled(items, factor) });
   rememberPortion(fresh, { items });
   return fresh;
 }

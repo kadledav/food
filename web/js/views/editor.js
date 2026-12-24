@@ -5,26 +5,33 @@ import { dayAddress } from '../address.js';
 import * as api from '../api.js';
 import * as diary from '../diary.js';
 import { confirmed, h, notice } from '../dom.js';
+import { asStored, rewrite } from '../eating.js';
 import { flagsField } from '../flags.js';
 import { field, form } from '../form.js';
 import { now, onDay } from '../format.js';
 import { itemsField } from '../items.js';
-import { newKey } from '../key.js';
 import { meetPerson, onDiet } from '../person.js';
+import { dropDraft, keepDraft, leftDraft } from '../queue.js';
 import { loadRepertoire, offers, ownMeal } from '../repertoire.js';
+import { Changed, holds, orGone, pick, saveOver } from '../saved.js';
 import { whenChoice } from '../when.js';
+
+/** So long after the last letter it is kept. */
+const PAUSE_MS = 250;
 
 /**
  * `food` is {title, flags, items}, `save` gets the new one and resolves to the
- * address where to go. `more` are fields between the name and the items.
+ * address where to go. `more` are fields between the name and the items,
+ * `unsaved` says that `food` was left half-written. Returns {element, choose,
+ * content}, `content` gives `food` as it is now, for later.
  */
-function editor({ heading, food, more = null, end = null, back, save, guard }) {
+function editor({ heading, food, unsaved = false, more = null, end = null, back, save, guard }) {
   const title = h('input', { id: 'meal-title', maxlength: 100, autocomplete: 'off', value: food.title, placeholder: 'podle první položky' });
   const flags = onDiet() || food.flags?.length ? flagsField(food.flags) : null;
   const items = itemsField(food.items, { offers, added: (item) => flags?.add(item.flags) });
   const state = () => JSON.stringify([title.value.trim(), flags?.read()]);
   const before = state();
-  guard(async () => (!items.changed() && state() === before)
+  guard(async () => (!unsaved && !items.changed() && state() === before)
     || confirmed('Odejít bez uložení?', 'Změny ještě nejsou uložené.', 'Odejít', 'Zůstat'));
   const element = form({ button: 'Uložit', busy: 'Ukládám…', back: h('a', { class: 'button', href: back }, 'Zpět'), onsubmit: async () => {
     const consists = items.read();
@@ -39,6 +46,7 @@ function editor({ heading, food, more = null, end = null, back, save, guard }) {
   element.classList.add('editor');
   return {
     choose: items.choose,
+    content: () => ({ title: title.value, flags: flags ? flags.read() : food.flags, items: items.state() }),
     element: h('section', { class: 'plain-page' }, h('h1', {}, heading), element, end),
   };
 }
@@ -62,47 +70,87 @@ export async function editEntry({ date, id, session, guard }) {
     save: async (food) => {
       const { revision, time, meal } = shown;
       try {
-        await diary.change(() => api.changeEntry(id, { revision, date, time, meal, ...food }));
+        await diary.change(() => rewrite(id, revision, { date, time, meal, ...food }));
       } catch (problem) {
-        if (!(problem instanceof api.Conflict)) throw problem;
-        shown = await api.entry(id);
-        throw new api.ApiError('Záznam se mezitím změnil. Když teď uložíš znovu, bude platit tvoje verze.', 409);
+        if (problem instanceof Changed) shown = problem.stored;
+        throw problem;
       }
       return address;
     },
   }).element;
 }
 
-/** A meal written by hand, without the model. */
-export async function newEntry({ date, guard }) {
+/** A meal written by hand, without the model. What is filled in is kept in the phone all the time. */
+export async function newEntry({ date, guard, signal }) {
   await prepare();
-  const when = whenChoice(date === now().date ? now() : { date });
-  const key = newKey();
-  const { element, choose } = editor({
+  let draft = await leftDraft('hand');
+  const left = draft?.content;
+  const when = whenChoice(left?.when ?? (date === now().date ? now() : { date }));
+
+  // One change of the draft after another, so that the last one stays.
+  let keeping = Promise.resolve();
+  let timer = 0;
+  let kept = '';
+  const content = () => ({ ...screen.content(), when: when.state() });
+  const keepNow = () => {
+    clearTimeout(timer);
+    const text = JSON.stringify(content());
+    if (text === kept || signal.aborted) return keeping;
+    kept = text;
+    keeping = keeping.then(async () => { draft = await keepDraft({ kind: 'hand', content: JSON.parse(text) }, draft); });
+    return keeping;
+  };
+  const keepSoon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(keepNow, PAUSE_MS);
+  };
+  const drop = async () => {
+    clearTimeout(timer);
+    await keeping;
+    if (draft) await dropDraft(draft);
+    draft = null;
+  };
+
+  const screen = editor({
     heading: 'Zapsat ručně',
-    food: { title: '', flags: null, items: [] },
+    food: left ?? { title: '', flags: null, items: [] },
+    unsaved: left !== undefined,
     more: when.element,
     back: dayAddress(date),
-    guard,
+    guard: (ask) => guard(ask && (async () => {
+      const leaves = await ask();
+      if (leaves) await drop();
+      return leaves;
+    })),
     save: async (food) => {
-      const entry = await api.addEntry({ key, ...when.read(), ...food });
+      const wanted = { ...when.read(), ...food };
+      // The key of the draft goes along, so it is written once also after a reload.
+      await keepNow();
+      let entry = await api.addEntry({ key: draft.key, ...wanted });
+      // An earlier try got there, with what was filled in at that time.
+      if (!holds(entry, asStored(wanted))) entry = await rewrite(entry.id, entry.revision, wanted);
+      await drop();
       diary.add(entry);
       notice(`Zapsáno ${onDay(entry.date, now().date)}.`);
       return dayAddress(entry.date);
     },
   });
+  kept = JSON.stringify(content());
+  for (const type of ['input', 'change', 'click']) screen.element.addEventListener(type, keepSoon);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) keepNow(); }, { signal });
   // There is nothing to look at before the first food.
-  setTimeout(choose);
-  return element;
+  if (!left?.items.length) setTimeout(() => screen.choose().then(keepNow));
+  return screen.element;
 }
 
 export async function editMeal({ id, guard }) {
   await prepare();
-  const meal = ownMeal(id);
-  if (!meal) throw new api.ApiError('Tohle jídlo už mezi tvými není.', 404);
+  const missing = 'Tohle jídlo už mezi tvými není.';
+  let meal = ownMeal(id);
+  if (!meal) throw new api.ApiError(missing, 404);
   const remove = async () => {
     if (!await confirmed('Smazat z mých jídel?', 'Co je zapsané v jídelníčku, zůstane.', 'Smazat', 'Nechat')) return;
-    await api.removeMeal(id);
+    await api.removeMeal(id).catch(orGone);
     guard(null);
     location.replace('#/znovu');
     notice('Jídlo je smazané.');
@@ -114,7 +162,18 @@ export async function editMeal({ id, guard }) {
     guard,
     end: h('p', { class: 'entry-remove' }, h('button', { type: 'button', class: 'link danger', onclick: remove }, 'Smazat z mých jídel')),
     save: async (food) => {
-      await api.changeMeal(id, { revision: meal.revision, ...food });
+      const { revision } = meal;
+      try {
+        await saveOver({
+          revision,
+          sent: asStored(food),
+          save: () => api.changeMeal(id, { revision, ...food }),
+          load: async () => pick(await api.meals(), id, missing),
+        });
+      } catch (problem) {
+        if (problem instanceof Changed) meal = problem.stored;
+        throw problem;
+      }
       return '#/znovu';
     },
   }).element;

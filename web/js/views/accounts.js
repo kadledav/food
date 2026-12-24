@@ -4,6 +4,7 @@
 import * as api from '../api.js';
 import { confirmed, fill, h, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
+import { Changed, pick, saveOver } from '../saved.js';
 
 const secret = (id) => h('input', { id, type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', required: true, minlength: 8, maxlength: 200 });
 const PASSWORD_HINT = 'Aspoň 8 znaků. Předej ho a řekni, ať si ho v nastavení změní.';
@@ -21,9 +22,14 @@ export async function accounts({ session }) {
   };
   const change = async ({ id, revision, role, blocked }, changes, text) => {
     try {
-      await api.changeAccount(id, { revision, role, blocked, ...changes });
+      await saveOver({
+        revision,
+        sent: changes,
+        save: () => api.changeAccount(id, { revision, role, blocked, ...changes }),
+        load: async () => pick(await api.accounts(), id, 'Tenhle účet už neexistuje.'),
+      });
     } catch (problem) {
-      if (!(problem instanceof api.Conflict)) throw problem;
+      if (!(problem instanceof Changed)) throw problem;
       await reload('Účet se mezitím změnil, zkus to znovu.');
       return;
     }
@@ -45,13 +51,33 @@ export async function accounts({ session }) {
       h('button', { type: 'button', onclick: close }, 'Zavřít'),
     ]);
   };
+  /** The name of a try without an answer: nobody knows whether the account is there. */
+  let unsure = null;
   const add = () => {
     const name = h('input', { id: 'account-name', required: true, maxlength: 40, autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
     const first = secret('account-password');
     const admin = h('input', { type: 'checkbox', id: 'account-admin', role: 'switch' });
+    const make = async () => {
+      const wanted = { name: name.value.trim(), role: admin.checked ? 'admin' : 'user' };
+      const made = unsure && (await api.accounts()).find((one) => one.name === unsure && !all.some(({ id }) => id === one.id));
+      if (made?.name === wanted.name) {
+        // What was changed in the sheet since then holds.
+        await api.resetPassword(made.id, first.value);
+        if (made.role !== wanted.role) await api.changeAccount(made.id, { revision: made.revision, role: wanted.role, blocked: made.blocked });
+        return made;
+      }
+      try {
+        return await api.addAccount(wanted.name, first.value, wanted.role);
+      } catch (problem) {
+        if (problem.unreachable) unsure = wanted.name;
+        // So that the one with this name is to be seen in the list.
+        if (problem instanceof api.Conflict) await reload();
+        throw problem;
+      }
+    };
     return sheet('Nový účet', (close) => [
       form({ button: 'Přidat účet', onsubmit: async () => {
-        const made = await api.addAccount(name.value.trim(), first.value, admin.checked ? 'admin' : 'user');
+        const made = await make();
         close();
         await reload(`Účet ${made.name} je založený.`);
       } },

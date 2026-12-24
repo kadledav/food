@@ -40,6 +40,7 @@ fn eaten(id: i64, day: i32, hour: i8, title: &str, items: &[&str], fat: f64) -> 
         },
         names: items.iter().map(|name| (*name).to_owned()).collect(),
         trouble: None,
+        portion: 1.0,
     }
 }
 

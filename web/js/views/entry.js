@@ -4,7 +4,7 @@ import { dayAddress } from '../address.js';
 import * as api from '../api.js';
 import * as diary from '../diary.js';
 import { announce, confirmed, fill, h, notice, sheet } from '../dom.js';
-import { resize } from '../eating.js';
+import { resize, rewrite } from '../eating.js';
 import { grams, kcal, mealName, said } from '../format.js';
 import { energyEffect, watched } from '../energy.js';
 import { balance, contents, fatRange, impact, status, title } from '../parts.js';
@@ -12,6 +12,7 @@ import { isSame, portionChoices, portionOf, rememberPortion } from '../portion.j
 import { queue } from '../queue.js';
 import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
+import { orGone } from '../saved.js';
 import { troubleOf } from '../troubles.js';
 import { fitting, fullVerdict, mealSoFar } from '../verdict.js';
 import { changeWhen } from '../when.js';
@@ -68,7 +69,7 @@ export async function entry({ date, id, session, signal }) {
     } catch (problem) {
       if (!(problem instanceof api.Conflict)) throw problem;
       await refresh();
-      throw new api.ApiError('Záznam se mezitím změnil. Teď je tu nový stav, zkus to znovu.', problem.status);
+      throw new api.ApiError('Záznam se mezitím změnil. Tady je, jak vypadá teď.', problem.status);
     } finally {
       busy = false;
       element.removeAttribute('aria-busy');
@@ -95,7 +96,7 @@ export async function entry({ date, id, session, signal }) {
   const move = () => changeWhen(shown, async (moment) => {
     const save = () => keepingFood(() => {
       const { revision, title: name, flags, items } = shown;
-      return api.changeEntry(id, { revision, title: name, flags, items, ...moment });
+      return rewrite(id, revision, { title: name, flags, items, ...moment });
     });
     // The values may have come meanwhile. They do not matter for the time, and
     // the second try already has them.
@@ -113,7 +114,7 @@ export async function entry({ date, id, session, signal }) {
 
   const remove = async () => {
     if (!await confirmed('Smazat záznam?', `${title(shown)} zmizí z jídelníčku${gonePart()}. Vrátit to nejde.`, 'Smazat', 'Nechat')) return;
-    await diary.change(() => api.removeEntry(id));
+    await diary.change(() => api.removeEntry(id).catch(orGone));
     await forgetCorrection(shown);
     // The way back does not lead to what is gone.
     location.replace(dayAddress(date));
@@ -223,7 +224,7 @@ export async function entry({ date, id, session, signal }) {
     felt.update(shown);
     drawContents();
     drawCorrection();
-    fill(reuse, shown.items.length > 0 && (reuseSection ??= reusing(() => shown, () => title(shown))));
+    fill(reuse, shown.items.length > 0 && (reuseSection ??= reusing(() => shown, () => title(shown), signal)));
     drawAgain();
   };
 

@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 use crate::diet::Limits;
 use crate::error::AppError;
 use crate::target::{
-    self, Activity, Body, Goal, Manual, Pace, Sex, Target, lowest_energy, lowest_healthy_weight,
+    self, Activity, Body, Bound, ByHand, Goal, Manual, Pace, Range, Sex, Target,
+    lowest_healthy_weight,
 };
 use crate::text::decimal;
 
@@ -41,6 +42,61 @@ pub struct Diet {
     pub enabled: bool,
     pub limits: Limits,
 }
+
+/// What is known about the present weight, in kg.
+#[derive(Debug, Clone, Copy)]
+pub struct Weighed {
+    pub trend: f64,
+    /// What the scales showed last.
+    pub last: f64,
+}
+
+/// A value that can be set by hand and why a very odd one is refused.
+struct HandValue {
+    of: fn(&Manual) -> Option<f64>,
+    range: fn(&ByHand) -> Range,
+    unit: &'static str,
+    too_little: &'static str,
+    too_much: &'static str,
+}
+
+const HAND_VALUES: [HandValue; 5] = [
+    HandValue {
+        of: |manual| manual.kcal,
+        range: |ranges| ranges.kcal,
+        unit: "kcal",
+        too_little: "Tak málo energie by ti nedělalo dobře.",
+        too_much: "Tolik energie by ti nedělalo dobře.",
+    },
+    HandValue {
+        of: |manual| manual.protein,
+        range: |ranges| ranges.protein,
+        unit: "g",
+        too_little: "Tak málo bílkovin by ti nedělalo dobře, tělo by si je bralo ze svalů.",
+        too_much: "Tolik bílkovin tělo nevyužije.",
+    },
+    HandValue {
+        of: |manual| manual.carbs,
+        range: |ranges| ranges.carbs,
+        unit: "g",
+        too_little: "Tak málo sacharidů by ti nedělalo dobře, mozek a svaly z nich berou sílu.",
+        too_much: "Tolik sacharidů tělo nevyužije.",
+    },
+    HandValue {
+        of: |manual| manual.fat,
+        range: |ranges| ranges.fat,
+        unit: "g",
+        too_little: "Tak málo tuku by ti nedělalo dobře, tělo ho potřebuje třeba kvůli vitaminům.",
+        too_much: "Tolik tuku by ti nedělalo dobře.",
+    },
+    HandValue {
+        of: |manual| manual.fiber,
+        range: |ranges| ranges.fiber,
+        unit: "g",
+        too_little: "Tak málo vlákniny by ti nedělalo dobře, potřebuje ji trávení.",
+        too_much: "Tolik vlákniny by trávení nezvládlo.",
+    },
+];
 
 impl Profile {
     pub fn check(&self) -> Result<(), AppError> {
@@ -95,7 +151,7 @@ impl Profile {
     pub fn check_change(
         &self,
         old: &Self,
-        weight_kg: Option<f64>,
+        weight: Option<Weighed>,
         today: Date,
     ) -> Result<(), AppError> {
         let ages = today.year() - MAX_AGE..=today.year();
@@ -105,14 +161,80 @@ impl Profile {
         if born.is_some_and(|year| !ages.contains(&year)) {
             return Err(AppError::invalid("Rok narození není v pořádku."));
         }
-        let least = self.least_by_hand(weight_kg, today);
-        let kept = (old.goal, old.manual.kcal) == (self.goal, self.manual.kcal);
-        let low = self.manual.kcal.is_some_and(|kcal| kcal < least);
-        if low && !kept && self.goal == Some(Goal::Lose) {
-            return Err(AppError::invalid(format!(
-                "Tak málo energie by ti nedělalo dobře. Při hubnutí nastav aspoň {} kcal na den.",
-                decimal(least)
-            )));
+        if (old.goal, old.target_weight_kg) != (self.goal, self.target_weight_kg)
+            && let Some(weight) = weight
+        {
+            self.check_direction(weight)?;
+        }
+        self.check_by_hand(old, weight.map(|weight| weight.trend), today)
+    }
+
+    /// The target weight is where the goal leads to. The trend may be a little
+    /// behind the scales, so it has to be wrong by both.
+    fn check_direction(&self, weight: Weighed) -> Result<(), AppError> {
+        let Some((target, goal)) = self.target_weight_kg.zip(self.goal) else {
+            return Ok(());
+        };
+        let Weighed { trend, last } = weight;
+        let too_thin = self
+            .height_cm
+            .is_some_and(|height| last <= lowest_healthy_weight(height));
+        let (is, instead) = match goal {
+            Goal::Lose if target > trend.max(last) && too_thin => (
+                "vyšší",
+                "Hubnout by ti teď nedělalo dobře, zvol raději držet váhu nebo přibrat.",
+            ),
+            Goal::Lose if target > trend.max(last) => (
+                "vyšší",
+                "Na hubnutí zvol nižší, nebo si nastav, že chceš přibrat.",
+            ),
+            Goal::Gain if target < trend.min(last) => (
+                "nižší",
+                "Na přibírání zvol vyšší, nebo si nastav, že chceš zhubnout.",
+            ),
+            Goal::Lose | Goal::Keep | Goal::Gain => return Ok(()),
+        };
+        Err(AppError::invalid(format!(
+            "Cílová váha je {is} než současná, ta je {} kg. {instead}",
+            decimal(last)
+        )))
+    }
+
+    /// Too little is refused only when losing: another goal may have a reason
+    /// that a doctor knows. Too much is good for nobody.
+    fn check_by_hand(
+        &self,
+        old: &Self,
+        weight_kg: Option<f64>,
+        today: Date,
+    ) -> Result<(), AppError> {
+        let ranges = self.by_hand(weight_kg, today);
+        for value in HAND_VALUES {
+            let new = (value.of)(&self.manual);
+            let Some(set) = new.filter(|_| (old.goal, (value.of)(&old.manual)) != (self.goal, new))
+            else {
+                continue;
+            };
+            let range = (value.range)(&ranges);
+            match range.bound(set) {
+                Some(Bound::UnderMinimum) if self.goal == Some(Goal::Lose) => {
+                    return Err(AppError::invalid(format!(
+                        "{} Při hubnutí nastav aspoň {} {} na den.",
+                        value.too_little,
+                        decimal(range.least),
+                        value.unit
+                    )));
+                }
+                Some(Bound::OverMaximum) => {
+                    return Err(AppError::invalid(format!(
+                        "{} Nastav nejvýš {} {} na den.",
+                        value.too_much,
+                        decimal(range.most),
+                        value.unit
+                    )));
+                }
+                _ => {}
+            }
         }
         Ok(())
     }
@@ -150,8 +272,8 @@ impl Profile {
         target::target(
             body.as_ref(),
             &self.manual,
-            self.least_by_hand(weight_kg, day),
-            self.limits().map(|limits| limits.day),
+            &self.by_hand(weight_kg, day),
+            self.fat_limit(),
         )
     }
 
@@ -161,10 +283,14 @@ impl Profile {
         self.body(weight_kg, day).map(|body| body.usual_need())
     }
 
-    /// Without the whole profile only what holds for everybody.
-    fn least_by_hand(&self, weight_kg: Option<f64>, day: Date) -> f64 {
+    fn by_hand(&self, weight_kg: Option<f64>, day: Date) -> ByHand {
         let body = self.body(weight_kg, day);
-        body.map_or_else(|| lowest_energy(self.sex), |body| body.least_by_hand())
+        ByHand::new(body.as_ref(), self.sex, self.fat_limit())
+    }
+
+    /// Of the diet, for a day.
+    fn fat_limit(&self) -> Option<f64> {
+        self.limits().map(|limits| limits.day)
     }
 
     /// Makes `kcal` the target. One that is set by hand stays set by hand.
