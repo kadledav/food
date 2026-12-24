@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 import { codePhoto } from '../lib/barcode-pictures.mjs';
 import { unknownCode } from '../lib/codes.mjs';
-import { until, untilTrue } from '../lib/time.mjs';
+import { day, until, untilTrue } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
 const {
@@ -57,15 +57,48 @@ await testTable('it is right: one tap saves the food and writes it', async () =>
   await until(async () => assert.doesNotMatch(await text(), /Načtené kódy/));
 });
 
-await testTable('too much fat for the meal is said before it is written', async () => {
+await testTable('too much fat for the meal is said by the phone, and one tap still does all', async () => {
   await photographTable();
+  await reads(/Radši ne \| Je v tom 18 g tuku, vejde se nejvýš 15 g/);
+  // It is what has to be read from the package.
+  assert.match(await page.locator('.package-values .main').innerText(), /Tuky\s+18\sg/);
+  assert.equal(await button('Sedí, posoudit').count(), 0);
+  assert.equal((await foods()).length, 0, 'nothing counts before the tap');
+  // The words may be under the edge of a small screen, the button never is.
+  await button('Sedí, i tak zapsat').click();
+  const { items: [item] } = await theEntry();
+  assert.deepEqual([item.fat, (await foods()).length], [18, 1]);
+});
+
+await testTable('nobody is asked whether jam is fried; crisps are', async () => {
+  readsAs((label) => { Object.assign(label, { name: 'Meruňkový džem', flags: [] }); Object.assign(label.per_100, { fat: 0.1, fat_high: 0.1, saturated_fat: 0 }); });
+  await photographTable();
+  await reads(/Tuk se vejde/);
+  await reads(/Nic smaženého, tučného ani ostrého, podle údajů o výrobku/);
+  assert.doesNotMatch(await text(), /Je v tom něco z tohohle/);
+  await confirm();
+  const { flags } = await theEntry();
+  assert.deepEqual([flags, (await foods())[0].flags], [[], []]);
+
+  await startOver();
+  code = unknownCode();
+  readsAs((label) => { Object.assign(label, { name: 'Brambůrky', flags: ['fried'] }); });
+  await photographTable();
+  await reads(/Pozor: smažené/);
+  assert.doesNotMatch(await text(), /Je v tom něco z tohohle/);
+});
+
+await testTable('on another day only the server knows what is left, so it is asked first', async () => {
+  await photographTable();
+  await reads(/Sedí to s obalem/);
+  await button('Změnit čas').click();
+  await page.locator('#when-date').fill(day(-3));
+  await page.locator('dialog').getByRole('button', { name: /Uložit|Hotovo|Použít|Změnit/ }).click();
   await reads(/Posoudí se, až hodnoty potvrdíš/);
   assert.equal(await button('Sedí, zapsat').count(), 0);
   await button('Sedí, posoudit').click();
-  await reads(/Radši ne/);
-  assert.equal((await entries()).length, 0);
-  await button('Zapsat', { exact: true }).click();
-  await theEntry();
+  await button('Zapsat', { exact: true }).waitFor();
+  assert.equal((await foods()).length, 1);
 });
 
 await testTable('a name that was not on the photo is asked for, and not forgotten', async () => {

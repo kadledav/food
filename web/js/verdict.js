@@ -100,6 +100,19 @@ const inLarge = ({ level }, word, reason) => h('div', { class: `advice ${level}`
 
 /** The answer to "Můžu tohle?", readable at arm's length. */
 export const advice = ({ verdict }) => inLarge(verdict, ADVICE[verdict.level], reasonOf(verdict));
+/**
+ * What the phone says by itself before the server can judge it, by `atOnce` of
+ * fitting.js: about the fat and the known `flags`, null when nobody knows them.
+ */
+export function adviceAtOnce({ fits, left, level }, { fat, fat_high: high }, flags) {
+  if (fits && !flags?.length) return askingAdvice();
+  const reasons = [
+    !fits && `Je v\u00a0tom ${high > fat ? 'až ' : ''}${grams(high, left)} tuku, ${left > 0 ? `vejde se nejvýš ${gramsLeft(left)}` : 'už se nevejde nic'}.`,
+    flags?.length > 0 && `Pozor: ${flagNames(flags).join(', ')}.`,
+  ];
+  const worst = level === 'ok' ? 'careful' : level;
+  return inLarge({ level: worst }, ADVICE[worst], reasons.filter(Boolean).join(' '));
+}
 /** The same place once the dish was eaten. */
 export const eatenAdvice = (dish, limits) => inLarge(own(dish.verdict), diaryWord(dish),
   [reasonOf(own(dish.verdict)), dish.verdict.alone && overBefore(dish.verdict, limits)].filter(Boolean).join(' '));

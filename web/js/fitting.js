@@ -29,8 +29,14 @@ export function isTooFat({ fat, fat_high: high }, date) {
   return fat > limits.meal || (left != null && high > TRIFLE && fat > left);
 }
 
-/** Even the most fat that may be in it fits; false also when nobody knows. */
-export function surelyFits({ fat_high: high }, date) {
+/**
+ * What the phone can say about it at once: {fits, left, level}, `left` is how
+ * much fat still fits and `level` as in a verdict, never a stricter one than
+ * the server would give. Null when nobody knows what is left.
+ */
+export function atOnce({ fat, fat_high: high }, date) {
   const left = leftNow(date);
-  return left != null && high <= left;
+  if (left == null) return null;
+  const fits = high <= Math.max(left, TRIFLE);
+  return { fits, left: Math.max(left, 0), level: fits ? 'ok' : fat > (fatLimits()?.meal ?? Infinity) ? 'avoid' : 'careful' };
 }

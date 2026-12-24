@@ -5,7 +5,7 @@ import { dayAddress } from '../address.js';
 import * as api from '../api.js';
 import { fill, h, notice } from '../dom.js';
 import { energyEffect, watched } from '../energy.js';
-import { surelyFits } from '../fitting.js';
+import { atOnce } from '../fitting.js';
 import { flagsField, flagWordsOf } from '../flags.js';
 import { amount as amountInput, numberOf } from '../form.js';
 import { isAbout, isOfMoment } from '../looking.js';
@@ -20,7 +20,7 @@ import { refreshing } from '../refresh.js';
 import { answerOf, forgetScan, isKept, judge, keepAnswer, keepWish, leaveScan, lookAgain, moveScan, reopen, scanName, scanOf, throwScan, toCapture, writeScan } from '../scans.js';
 import { followTables, readAgain, readTable, tableState } from '../tables.js';
 import { unsentThumbnail } from '../unsent.js';
-import { advice, askingAdvice, isOnlyAsking, leftNow } from '../verdict.js';
+import { advice, adviceAtOnce, askingAdvice, isOnlyAsking, leftNow } from '../verdict.js';
 import { changeWhen, takenOffer } from '../when.js';
 import { pickPhoto } from '../capture.js';
 import { photographInstead } from './capturing.js';
@@ -108,12 +108,16 @@ export async function product({ key, session, signal }) {
   const isWatched = ({ diet, own: isOwn }) => Boolean(diet) || (isOwn === true && onDiet());
   /** Is it an amount that can be judged and written? */
   const isEatable = () => wish?.amount > 0 && wish.amount <= MOST;
-  /** Values from a photo that must not be written before they are judged: who asks wants to know, and what speaks against it is said first. */
+  /**
+   * Values from a photo that must not be written before the server judges them:
+   * who asks wants to know. Else what speaks against it is said by the phone,
+   * right there, so that one tap confirms and writes; only when the phone does
+   * not know what is left of the day it cannot.
+   */
   const isToJudge = (known) => {
     if (!known.unchecked) return false;
     if (job().from === 'question') return true;
-    const speaksAgainst = (wish?.flags ?? known.product.flags ?? []).length > 0;
-    return isWatched(known) && isEatable() && (speaksAgainst || !surelyFits(item(), job().moment.date));
+    return isWatched(known) && isEatable() && atOnce(item(), job().moment.date) === null;
   };
   /** What would be written: for another amount than the server has judged it is only counted. */
   const item = (amount = wish.amount) => {
@@ -299,7 +303,9 @@ export async function product({ key, session, signal }) {
     // The question stands right under what it is about, and stays there.
     if (isAsking && !flagsPart.hidden && flagsPart.previousElementSibling !== verdict) verdict.after(flagsPart);
     fill(verdict,
-      isAsking || (known.unchecked && !isToJudge(known)) ? askingAdvice() : isJudged && judged ? advice({ verdict: judged }) : h('div', { class: 'advice' }, status('waiting', known.unchecked ? 'Posoudí se, až hodnoty potvrdíš.' : noJudgement({ at: known.asked?.at, date: job().moment.date, offline: isOffline(known) }))),
+      isAsking ? askingAdvice()
+        : known.unchecked && !isToJudge(known) ? adviceAtOnce(atOnce(eaten, job().moment.date), eaten, wish.flags ?? known.product.flags)
+          : isJudged && judged ? advice({ verdict: judged }) : h('div', { class: 'advice' }, status('waiting', known.unchecked ? 'Posoudí se, až hodnoty potvrdíš.' : noJudgement({ at: known.asked?.at, date: job().moment.date, offline: isOffline(known) }))),
       warning,
       isJudged && judged && leftNow(diet) && h('p', { class: 'fitting' }, leftNow(diet)));
     // What is left of another day, or was left some time ago, says nothing.
@@ -485,8 +491,10 @@ export async function product({ key, session, signal }) {
         facts.hidden = true;
       }
       const isAsked = isToJudge(known);
+      // The warning may be under the edge of a small screen, the button never is.
+      const isAgainst = known.unchecked && !isAsked && isWatched(known) && isEatable() && !atOnce(item(), shown.moment.date).fits;
       drawBar(h('button', { type: 'button', class: 'primary', 'data-focus': 'write', 'aria-busy': String(isSaving), onclick: isAsked ? judgeIt : write },
-        isSaving ? 'Ukládám…' : isAsked ? 'Sedí, posoudit' : known.unchecked ? 'Sedí, zapsat' : toPhoto() ? 'Zapsat výrobek' : 'Zapsat'));
+        isSaving ? 'Ukládám…' : isAsked ? 'Sedí, posoudit' : known.unchecked ? `Sedí, ${isAgainst ? 'i\u00a0tak ' : ''}zapsat` : toPhoto() ? 'Zapsat výrobek' : 'Zapsat'));
     } else {
       wish = null;
       flags = null;
