@@ -161,6 +161,9 @@ Když správce zapomene heslo, nové mu vypíše tento příkaz a odhlásí ho v
 docker compose exec food /food reset-password JMÉNO
 ```
 
+Když se nové zařízení nemůže přihlásit, protože někdo pořád hádá heslo, zastavte ho na proxy
+nebo ve VPN; už přihlášených zařízení se to netýká.
+
 ## Nastavení
 
 Vše se nastavuje proměnnými prostředí.
