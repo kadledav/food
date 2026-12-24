@@ -63,6 +63,15 @@ const why = ({ level, causes, portion }, flags) => shortFitting(portion) || flag
 export const shortAdvice = ({ verdict, flags }) => short(verdict.level, ADVICE[verdict.level], why(verdict, flags));
 /** The same for a meal that was chosen because all of it fits: one thought, not two against each other. */
 export const fittingAdvice = ({ verdict, flags }) => short(verdict.level, 'Vejde se', why(verdict, flags).replace(/^, /, ', jen pozor: '));
+/**
+ * When nothing is left all of a menu is too much, so only what a dish is by
+ * itself is said; null when there is nothing against it.
+ */
+export function byItself({ verdict, flags }) {
+  if (verdict.too_fat) return short('avoid', DIARY.avoid, flagWords(flags));
+  if (flags === null) return short('asking', UNSURE, `, ${CAUSES.unknown_flags}`);
+  return flags.length > 0 ? short('careful', UNGENTLE, flagWords(flags)) : null;
+}
 /** The answer in one sentence, for a screen reader. */
 export const saidAdvice = ({ verdict }) => `${ADVICE[verdict.level]}. ${whole(verdict.reason)}`;
 
@@ -112,6 +121,13 @@ const TO_MEAL = {
 };
 /** "k večeři" */
 export const forMeal = (meal) => TO_MEAL[meal];
+const ON_MEAL = {
+  breakfast: 'snídani', morning_snack: 'svačinu', lunch: 'oběd', afternoon_snack: 'svačinu', dinner: 'večeři', late_snack: 'svačinu',
+};
+/** "na svačinu" */
+export const onMeal = (meal) => `na\u00a0${ON_MEAL[meal]}`;
+/** Which limit has nothing left, `diet` is of the query. */
+export const nothingLeft = ({ limit }, { now: { meal } }) => (limit === 'day' ? 'Dnešní limit je vyčerpaný.' : `Limit ${onMeal(meal)} je vyčerpaný.`);
 /** "K večeři" */
 export const toMeal = (meal) => TO_MEAL[meal][0].toUpperCase() + TO_MEAL[meal].slice(1);
 const withoutValues = (count) => (count === 1 ? 'je zapsané i\u00a0jídlo' : `${count < 5 ? 'jsou zapsaná' : 'je zapsáno'} i\u00a0${plural(count, '', 'jídla', 'jídel')}`);

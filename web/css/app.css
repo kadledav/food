@@ -345,6 +345,11 @@ button.meal { width: 100%; padding: .75rem 0; border: 0; border-radius: .4rem; b
 .answer-energy { font-size: 1.15rem; }
 .answer-energy > strong { display: block; font-family: var(--round); font-size: min(3.1rem, 13.5vw); font-weight: 800; line-height: 1; letter-spacing: -.02em; }
 
+.answer .lightest { gap: .6rem; padding: 1.1rem 1.2rem 1.2rem; border-radius: 1.25rem; background: var(--panel); }
+.lightest h2 { font-size: 1.5rem; }
+.lightest .primary { min-height: 3.2rem; margin-top: .4rem; font-family: var(--round); font-size: 1.1rem; }
+.lightest > .written { background: none; padding-inline: 0; }
+
 .dishes > li { border-top: 1px solid var(--line); }
 .dishes > li:last-child { border-bottom: 1px solid var(--line); }
 .dish-row {

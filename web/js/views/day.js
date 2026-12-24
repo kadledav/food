@@ -10,7 +10,7 @@ import { announce, confirmed, fill, h, icon, keeper, notice, sheet } from '../do
 import { field, form } from '../form.js';
 import { backToForm, mendAddress } from '../mending.js';
 import { brief, addDays, clock, dayName, dayOfMonth, grams, gramsOf, kcal, kilograms, longDay, mealName, momentOf, now, outOf, plural, shortDay, shortWeekday } from '../format.js';
-import { askPortion, balance, butter, fatRange, questionTitle, status, thumbnail, title } from '../parts.js';
+import { askPortion, balance, butter, fatRange, mostFat, questionTitle, status, thumbnail, title } from '../parts.js';
 import { isLosing, meetPerson } from '../person.js';
 import { portionName } from '../portion.js';
 import { nextOffer } from '../offering.js';
@@ -72,7 +72,7 @@ export function day({ date, session, signal }) {
       // The code finds it only once its values are saved.
       unsaved: Boolean(entry.label) && !diary.isWaiting(entry) && labelledAs(entry.id) !== null,
     }));
-    const shape = JSON.stringify([shown, entries.map(({ upset, unmarked, correction }) => [upset, unmarked, correction]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, isJudged }) => [key, state, why, slow, id, analysis, dishes, isJudged]), scanned().map(({ key, state, problem: why, slow, answer, typed }) => [key, state, why, slow, answer, typed !== null])]);
+    const shape = JSON.stringify([shown, entries.map(({ upset, unmarked, correction }) => [upset, unmarked, correction]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map(({ key, state, problem: why, slow, answer, typed }) => [key, state, why, slow, answer, typed !== null])]);
     if (shape === drawn) return;
     drawn = shape;
     fill(top,
@@ -399,17 +399,22 @@ function queuedRow({ key, kind, source, state, slow, tried, name, problem, code,
 }
 
 /** The answer in one line; of a menu the dish that suits best. */
-function answerLine({ dishes, isJudged }) {
+function answerLine({ dishes, nothing_left: spent = null, isJudged }) {
   const [best] = dishes;
+  if (dishes.length > 1 && isJudged && spent) {
+    return spent.lightest === null ? h('span', { class: 'meal-best' }, 'Nic lehkého')
+      : [h('span', { class: 'meal-best' }, `Nejlehčí ${best.title}`), h('span', { class: 'dish-fat' }, `${mostFat(best.totals)} tuku, ${kcal(best.totals.kcal)}`)];
+  }
   const line = best.verdict && isJudged ? shortAdvice(best) : h('span', { class: 'dish-fat' }, `${kcal(best.totals.kcal)}, ${fatRange(best.totals)} tuku`);
   // Which one suits best may have changed too.
   return dishes.length > 1 ? [h('span', { class: 'meal-best' }, isJudged ? `Nejlíp ${best.title}` : best.title), line] : line;
 }
-const answerWords = ({ analysis, dishes }, isJudged) => (dishes.length === 0 ? `bez odpovědi. ${analysis.failure?.message ?? ''}`
+const answerWords = ({ analysis, dishes, nothing_left: spent = null }, isJudged) => (dishes.length === 0 ? `bez odpovědi. ${analysis.failure?.message ?? ''}`
+  : dishes.length > 1 && isJudged && spent ? (spent.lightest === null ? 'nic lehkého' : `nejlehčí je ${dishes[0].title}`)
   : dishes[0].verdict && isJudged ? `${dishes[0].title}: ${saidAdvice(dishes[0])}` : dishes[0].title);
 
 /** A question of this phone: a job of the queue, or what the server knows about it. */
-function askedRow({ id, key, state, problem, slow, note, small, analysis, dishes, created, isJudged }) {
+function askedRow({ id, key, state, problem, slow, note, small, analysis, dishes, nothing_left, created, isJudged }) {
   const sent = id !== undefined;
   const { time } = momentOf(sent ? questions.askedAt({ id, created }) : created);
   return h('li', {}, h('a', { class: 'meal', href: `#/dotaz/${id ?? key}`, 'data-focus': `question-${id ?? key}` },
@@ -419,7 +424,7 @@ function askedRow({ id, key, state, problem, slow, note, small, analysis, dishes
       !sent && status(state === 'refused' ? 'avoid' : 'sending', state !== 'sending' ? (problem ?? 'Čeká na odeslání') : slow ? 'Odesílá se dlouho, asi je slabý signál' : 'Odesílá se'),
       sent && questions.isWaiting({ analysis }) && status('waiting', 'Zjišťuje se'),
       sent && analysis.state === 'failed' && status('missing', 'Nepovedlo se'),
-      sent && analysis.state === 'done' && dishes.length > 0 && answerLine({ dishes, isJudged })),
+      sent && analysis.state === 'done' && dishes.length > 0 && answerLine({ dishes, nothing_left, isJudged })),
     h('span', { class: 'meal-side' }, h('time', {}, clock(time)))));
 }
 
