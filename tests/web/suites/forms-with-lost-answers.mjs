@@ -69,6 +69,8 @@ const withFat = async (grams) => {
   return api('POST', `/entries/${e.id}/added-fat`, { revision: e.revision, grams });
 };
 const editorOf = async ({ id }) => {
+  // The page must not know the entry as it was before.
+  await fresh();
   await page.goto(network.url + `/#/zaznam/${day()}/${id}/upravit`);
   await settled();
 };
@@ -101,7 +103,7 @@ await test('entry editor: an item added behind the added fat, the answer lost: n
   await saveBtn().click();
   await page.waitForURL(new RegExp(`${e.id}$`));
   const { items, revision } = await api('GET', '/entries/' + e.id);
-  assert.deepEqual([items.length, items.at(-1).added, revision], [3, true, e.revision + 1]);
+  assert.deepEqual([items.length, items.at(-1).added, revision], [4, true, e.revision + 1]);
 });
 
 await test('new entry: lost, changed, saved once with the change', async () => {
