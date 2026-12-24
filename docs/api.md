@@ -399,7 +399,8 @@ say so before. A copy of an entry has none.
   When troubles and the menu both follow the days of the week (troubles on Mondays, the same
   dinner on Sundays), that dinner can be listed: the calendar really connects them.
 - `fat` compares meals by the upper estimate with the limit of a meal of the profile (also with
-  the diet off, then its usual value). It is what to think of first: with `stands_out` show it
+  the diet off, then its usual value). A meal with something `unknown` in it is left out, unless what is known is
+  over the limit already: so `over` and `within` may be fewer than `all`. It is what to think of first: with `stands_out` show it
   above the lists, without it only as numbers, not as a finding. The averages are in grams a meal,
   over the same kinds of meals, `null` when there is nothing to compare. `null` as a whole with
   fewer than `minimum` troubles, and when no meal is over the limit or all are: there is nothing to
