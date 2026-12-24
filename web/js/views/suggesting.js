@@ -6,7 +6,7 @@ import { fill, h } from '../dom.js';
 import { field } from '../form.js';
 import { gramsLeft, kcal, MEALS, now, plural } from '../format.js';
 import { status } from '../parts.js';
-import { MEAL_JOBS, queue, unsent } from '../queue.js';
+import { MEAL_JOBS, onItsWay, queue } from '../queue.js';
 import { refreshing } from '../refresh.js';
 import { fittingAdvice } from '../verdict.js';
 import { againRow } from './again.js';
@@ -67,7 +67,7 @@ export function suggesting({ meal, session, signal }) {
 
   const draw = () => {
     // The server cannot count what is still in this phone.
-    const waiting = unsent(...MEAL_JOBS).filter(({ moment }) => moment.date === session().today).length;
+    const waiting = onItsWay(...MEAL_JOBS).filter(({ moment }) => moment.date === session().today).length;
     const unknown = (shown?.missing ?? 0) + waiting;
     if (shown) kind.value = shown.meal;
     fill(body,

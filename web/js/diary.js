@@ -44,6 +44,8 @@ function know(day) {
 
 /** The entries of the day that the phone knows, by their numbers. */
 export const knownEntries = (date) => (days.get(date)?.entries ?? []).map(({ id }) => id);
+/** What the phone knows about this entry, null when nothing. */
+export const knownEntry = (id) => [...days.values()].flatMap(({ entries }) => entries).find((one) => one.id === id) ?? null;
 export const knownDay = (date) => days.get(date) ?? null;
 
 export async function loadDay(date, today) {

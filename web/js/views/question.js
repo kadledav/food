@@ -13,6 +13,7 @@ import { withFood, withJobs } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
 import { unsentThumbnail } from '../unsent.js';
+import { backToForm, mendAddress } from '../mending.js';
 import { advice, eatenAdvice, fitting, mealSoFar, reasonOf, saidAdvice, shortAdvice, shortVerdict } from '../verdict.js';
 
 /** After this long the answer is reminded to be an old one. */
@@ -124,8 +125,9 @@ export async function question({ name, session, signal }) {
   const outcome = (mark, text, more, ...buttons) => h('div', { class: 'written' },
     h('p', { role: 'status' }, icon(mark), h('span', {}, h('strong', {}, text), more && h('span', { class: 'written-more' }, more))),
     h('span', { class: 'written-actions' }, buttons));
-  const retry = ({ key, state, slow, problem }) => (state === 'refused' || slow || problem)
-    && h('button', { type: 'button', class: 'link', onclick: () => tryAgain(key) }, 'Zkusit znovu');
+  const retry = ({ key, kind, state, slow, problem }) => (state === 'refused' && kind !== 'takeback'
+    ? h('a', { class: 'button link', href: mendAddress({ key }) }, 'Upravit')
+    : (state === 'refused' || slow || problem) && h('button', { type: 'button', class: 'link', onclick: () => tryAgain(key) }, 'Zkusit znovu'));
 
   /** The button that writes the dish down, or what became of it. */
   const choice = (dish) => {
@@ -136,7 +138,7 @@ export async function question({ name, session, signal }) {
     if (waiting) {
       const { state, problem, slow, factor } = waiting;
       const text = state === 'refused' ? problem : problem || slow ? 'Zapíše se, až bude signál' : 'Zapisuje se';
-      return outcome('sending', text, `, ${portionName(factor)}`, retry(waiting), undoing);
+      return outcome(state === 'refused' ? 'avoid' : 'sending', text, `, ${portionName(factor)}`, retry(waiting), undoing);
     }
     if (back) {
       const { state, problem, slow, entry } = back;
@@ -275,9 +277,16 @@ export async function question({ name, session, signal }) {
       status(state === 'refused' ? 'avoid' : 'sending', state !== 'sending' ? (problem ?? 'Čeká na odeslání') : slow ? 'Odesílá se dlouho, asi je slabý signál' : 'Odesílá se'),
       state !== 'refused' && h('p', { class: 'hint' }, 'Můžeš to zavřít, odpověď najdeš na dnešku.'),
       h('div', { class: 'actions' },
-        (state !== 'sending' || slow) && h('button', { type: 'button', onclick: () => tryAgain(key) }, state === 'waiting' ? 'Odeslat teď' : 'Zkusit znovu'),
+        state === 'refused' && analyses.available ? h('button', { type: 'button', onclick: () => putRight(key) }, 'Upravit')
+          : (state !== 'sending' || slow) && h('button', { type: 'button', onclick: () => tryAgain(key) }, state === 'waiting' ? 'Odeslat teď' : 'Zkusit znovu'),
         h('button', { type: 'button', class: 'danger', onclick: () => forget(key) }, 'Smazat')));
     fill(bar, back());
+  };
+
+  /** The form opens on the day. */
+  const putRight = async (key) => {
+    await backToForm(key);
+    location.replace('#/');
   };
 
   const forget = async (key) => {

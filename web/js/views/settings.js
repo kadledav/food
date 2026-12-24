@@ -1,7 +1,7 @@
 import * as api from '../api.js';
 import { confirmed, h, notice } from '../dom.js';
-import { field, form } from '../form.js';
-import { number, parsed, unsentWords } from '../format.js';
+import { amount, field, form } from '../form.js';
+import { parsed, unsentWords } from '../format.js';
 import { changePerson, loadPerson } from '../person.js';
 import { countUnsent, dropDrafts, leftDraft } from '../queue.js';
 import { dietForm } from './diet.js';
@@ -43,7 +43,7 @@ export async function settings({ user, leave, guard }) {
 
   const handForm = () => {
     const { hand_cm: length } = stored.profile;
-    const hand = h('input', { id: 'hand', inputmode: 'decimal', maxlength: 5, autocomplete: 'off', value: length == null ? '' : number(length) });
+    const hand = amount('hand', length, { maxlength: 5 });
     const save = async () => {
       const value = hand.value.trim() === '' ? null : parsed(hand.value);
       if (Number.isNaN(value)) throw new api.ApiError('Délku ruky zadej v centimetrech, třeba 18,5.', 422);

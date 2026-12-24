@@ -33,8 +33,8 @@ export const unsentWeights = () => unsent('weight');
 /** Those that wait for a word of the person. */
 export const doubtfulWeights = () => unsentWeights().filter(({ state }) => state === 'refused');
 export const dropWeight = (key) => discard(key);
-/** What to call the button that sends a refused one again. */
-export const againWords = (job) => questionOf(job)?.yes ?? 'Zkusit znovu';
+/** What to call the button that sends a refused one again; null when that would end the same. */
+export const againWords = (job) => questionOf(job)?.yes ?? null;
 export const resendWeight = (job) => tryAgain(job.key, questionOf(job)?.agreed);
 
 /**
@@ -106,15 +106,15 @@ export async function storeWeight(date, kg, { known = null, seen = [] } = {}) {
   }
 }
 
-/** Resolves to true when something changed. `stored` {date, kg} is one to correct. */
-export async function askWeight(stored = null) {
+/** Resolves to true when something changed. `stored` {date, kg} is one to correct; the server does not have it when `isRefused`. */
+export async function askWeight(stored = null, isRefused = false) {
   let changed = false;
   const last = person()?.weight_kg ?? null;
   const kg = amount('weight', stored?.kg, { required: true, autofocus: true, placeholder: last ? `naposledy ${number(last)}` : 'třeba 65,4' });
   const date = h('input', { type: 'date', id: 'weight-date', value: stored?.date ?? now().date, max: now().date, min: '2000-01-01', required: true, disabled: stored !== null });
   await sheet(stored ? 'Opravit váhu' : 'Zapsat váhu', (close) => {
     const store = async (value, done, later) => {
-      const result = await storeWeight(date.value, value, { known: stored?.kg ?? null, seen: last === null ? [] : [last] });
+      const result = await storeWeight(date.value, value, { known: isRefused ? null : stored?.kg ?? null, seen: last === null ? [] : [last] });
       if (result === 'refused') return;
       changed = true;
       close();

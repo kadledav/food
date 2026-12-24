@@ -242,8 +242,8 @@ export async function overview({ session, signal }) {
       shown?.statistics.fat_sources.length > 0 && sources(shown.statistics.fat_sources));
   };
 
-  const write = async (stored) => {
-    if (!await askWeight(stored)) return;
+  const write = async (stored, isRefused) => {
+    if (!await askWeight(stored, isRefused)) return;
     point = null;
     await load();
   };
@@ -254,7 +254,8 @@ export async function overview({ session, signal }) {
       h('p', {}, h('strong', {}, kg === null ? `Smazat váhu, ${dayName(date, today).toLocaleLowerCase('cs')}` : `${dayName(date, today)} ${kilograms(kg)}`)),
       state === 'refused' ? status('missing', problem) : status('sending', problem ?? 'Odesílá se'),
       h('div', { class: 'actions' },
-        state === 'refused' && h('button', { type: 'button', onclick: () => resendWeight(job) }, againWords(job)),
+        state === 'refused' && (againWords(job) ? h('button', { type: 'button', onclick: () => resendWeight(job) }, againWords(job))
+          : kg !== null && h('button', { type: 'button', onclick: () => write({ date, kg }, true) }, 'Upravit')),
         h('button', { type: 'button', class: 'link', onclick: () => dropWeight(key) }, 'Zahodit')));
   };
   const drawWeight = () => {

@@ -55,7 +55,8 @@ export function feeling() {
       h('div', { class: 'heading' }, h('h2', {}, 'Nesedlo mi to'), h('button', { type: 'button', class: 'link', 'data-focus': 'unmark', onclick: () => unmarkMeal(shown) }, 'Vrátit')),
       way && [
         status(way.state === 'refused' ? 'avoid' : 'sending', way.problem ?? 'Odesílá se dlouho, asi je slabý signál'),
-        h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => tryAgain(way.key) }, 'Zkusit znovu')),
+        // A refused one is put right by what is under it.
+        way.state !== 'refused' && h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => tryAgain(way.key) }, 'Zkusit znovu')),
       ],
       chips('Jak moc', 'strength', STRENGTHS, strength, (value) => say({ strength: value })),
       chips('Za jak dlouho po jídle', 'hours', possible.map((one) => [one, hoursName(one)]), hours, (value) => say({ hours: value })),
@@ -85,19 +86,20 @@ export const troubleWords = ({ strength, hours, note }) => [
   strengthName(strength), hours !== null && (hours === 0 ? 'hned po jídle' : `po\u00a0${hoursName(hours)}`), note,
 ].filter(Boolean).join(', ');
 
-/** Resolves to true when something changed. `stored` is one of the server to change. */
-export async function askTrouble(date, stored = null) {
+/** Resolves to true when something changed. `stored` is one of the server to change, `refused` a job that it did not take. */
+export async function askTrouble(date, stored = null, refused = null) {
   let changed = false;
-  let strength = stored?.strength ?? null;
+  const before = stored ?? (refused && { ...refused.about, ...refused.moment });
+  let strength = before?.strength ?? null;
   const today = now().date;
-  const start = stored ?? (date === today ? now() : { date, time: '' });
+  const start = before ?? (date === today ? now() : { date, time: '' });
   const day = h('input', { type: 'date', id: 'trouble-date', value: start.date, required: true, min: '2000-01-01', max: today });
   const time = h('input', { type: 'time', id: 'trouble-time', value: start.time, required: true });
-  const note = noteField(stored?.note ?? '');
+  const note = noteField(before?.note ?? '');
   const levels = h('div', {});
   const draw = () => fill(levels, chips('Jak moc', 'strength', STRENGTHS, strength, (value) => { strength = value; draw(); }));
   draw();
-  await sheet(stored ? 'Upravit potíže' : 'Není mi po jídle dobře', (close) => {
+  await sheet(before ? 'Upravit potíže' : 'Není mi po jídle dobře', (close) => {
     const save = async () => {
       const moment = { date: day.value, time: time.value.slice(0, 5) };
       if (momentMs(moment) > Date.now() + 60_000) throw new api.ApiError('Tenhle čas ještě nebyl.', 422);
@@ -109,12 +111,12 @@ export async function askTrouble(date, stored = null) {
           if (problem instanceof Changed) stored = problem.stored;
           throw problem;
         }
-      } else if (!await writeTrouble(about, moment)) notice(NOT_SAFE);
+      } else if (!await writeTrouble(about, moment, refused)) notice(NOT_SAFE);
       changed = true;
       close();
     };
     return [
-      !stored && h('p', { class: 'hint' }, 'Když víš, po čem to bylo, označ radši to jídlo: otevři ho a klepni na Nesedlo mi to.'),
+      !before && h('p', { class: 'hint' }, 'Když víš, po čem to bylo, označ radši to jídlo: otevři ho a klepni na Nesedlo mi to.'),
       form({ button: stored ? 'Uložit' : 'Zapsat', onsubmit: save },
         levels, h('div', { class: 'pair' }, field('Kdy', day), field('Čas', time)), field('Poznámka (nepovinná)', note)),
       stored && h('button', { type: 'button', class: 'danger', onclick: async () => { await removeTrouble(stored); changed = true; close(); } }, 'Smazat'),

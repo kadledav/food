@@ -10,8 +10,9 @@ import { flagsField } from '../flags.js';
 import { field, form } from '../form.js';
 import { now, onDay } from '../format.js';
 import { itemsField } from '../items.js';
+import { mealToMend, sendMended } from '../mending.js';
 import { meetPerson, onDiet } from '../person.js';
-import { dropDraft, keepDraft, leftDraft } from '../queue.js';
+import { dropDraft, keepDraft, leftDraft, ready } from '../queue.js';
 import { loadRepertoire, offers, ownMeal } from '../repertoire.js';
 import { Changed, holds, orGone, pick, saveOver } from '../saved.js';
 import { whenChoice } from '../when.js';
@@ -149,6 +150,31 @@ export async function newEntry({ date, guard, signal, restart }) {
   // There is nothing to look at before the first food.
   if (!left?.items.length) setTimeout(() => screen.choose().then(keepNow));
   return screen.element;
+}
+
+/** What the server knows about its sum, null when that is not known here. */
+const totalsOf = (items) => (items.every((item) => item.fat_high !== undefined)
+  ? Object.fromEntries(['kcal', 'protein', 'carbs', 'fat', 'fat_high', 'fiber'].map((name) => [name, items.reduce((sum, item) => sum + item[name], 0)])) : null);
+
+/** A meal that the server did not take as it was. Until it is saved it stays as it is. */
+export async function mendEntry({ key, guard }) {
+  await Promise.all([prepare(), ready()]);
+  const meal = await mealToMend(key);
+  if (!meal) throw new api.ApiError('Tohle jídlo už na opravu nečeká.', 404);
+  const when = whenChoice(meal.moment);
+  return editor({
+    heading: 'Upravit jídlo',
+    intro: meal.guessed && h('p', { class: 'hint' }, 'Hodnoty jsou za celé jídlo. Kolik gramů to bylo, se už neví, 100 g je jen odhad.'),
+    food: meal,
+    more: when.element,
+    back: dayAddress(meal.moment.date),
+    guard,
+    save: async (food) => {
+      const moment = when.read();
+      if (!await sendMended(key, { food, moment, totals: totalsOf(food.items) })) notice('Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se jídlo zapíše.');
+      return dayAddress(moment.date);
+    },
+  }).element;
 }
 
 export async function editMeal({ id, guard }) {

@@ -3,7 +3,7 @@
 
 import { dayAddress } from '../address.js';
 import * as api from '../api.js';
-import { checkCopies, copiesOf, copyTo, takeBackCopies, tryCopiesAgain } from '../copies.js';
+import { checkCopies, copiesOf, copyTo, takeBackCopies } from '../copies.js';
 import { fill, h, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
 import { addDays, clock, dayOfMonth, longDay, now, onDay, plural, weekdayNumber } from '../format.js';
@@ -39,12 +39,13 @@ export function reusing(shown, title, signal) {
       draw();
       notice('Vráceno.');
     };
+    const refused = copies.filter(({ state }) => state === 'refused');
     fill(done, copies.length > 0 && h('div', { class: 'written copied' },
       lines.map(([words, some]) => h('p', {}, h('span', {}, h('strong', {}, `${words} ${where(some)}`), some[0].problem && ` ${some[0].problem}`))),
       h('span', { class: 'written-actions' },
-        copies.length === 1 && h('a', { class: 'button link', href: dayAddress(copies[0].date) }, 'Ukázat'),
-        copies.some(({ state, hopeless }) => state === 'refused' && !hopeless) && h('button', { type: 'button', class: 'link', onclick: () => tryCopiesAgain(shown().id) }, 'Zkusit znovu'),
-        h('button', { type: 'button', class: 'link', onclick: undo }, copies.every(({ hopeless }) => hopeless) ? 'Smazat' : copies.length === 1 ? 'Vrátit' : 'Vrátit vše'))));
+        // One that was refused can be put right on its day.
+        (copies.length === 1 || refused.length > 0) && h('a', { class: 'button link', href: dayAddress((refused[0] ?? copies[0]).date) }, refused.length > 0 && copies.length > 1 ? 'Ukázat nezapsané' : 'Ukázat'),
+        h('button', { type: 'button', class: 'link', onclick: undo }, refused.length === copies.length ? 'Smazat' : copies.length === 1 ? 'Vrátit' : 'Vrátit vše'))));
   };
   queue.addEventListener('change', draw, { signal });
   /** Hands the copies over; what happens with them is said under the buttons. */

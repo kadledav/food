@@ -15,7 +15,7 @@ import { accounts } from './views/accounts.js';
 import { again } from './views/again.js';
 import { day } from './views/day.js';
 import { firstChoice } from './views/diet.js';
-import { editEntry, editMeal, newEntry } from './views/editor.js';
+import { editEntry, editMeal, mendEntry, newEntry } from './views/editor.js';
 import { entry } from './views/entry.js';
 import { food, foods } from './views/foods.js';
 import { goal } from './views/goal.js';
@@ -35,6 +35,7 @@ const ROUTES = [
   [/^zaznam\/(\d{4}-\d\d-\d\d)\/(\d+)$/, ([date, id], context) => entry({ date, id: Number(id), ...context })],
   [/^zaznam\/(\d{4}-\d\d-\d\d)\/(\d+)\/upravit$/, ([date, id], context) => editEntry({ date, id: Number(id), ...context })],
   [/^novy\/(\d{4}-\d\d-\d\d)$/, ([date], context) => newEntry({ date, ...context })],
+  [/^oprava\/([\w-]+)$/, ([key], context) => mendEntry({ key, ...context })],
   [/^znovu(?:\/(\d{4}-\d\d-\d\d))?$/, ([date], context) => again({ date: date ?? session.today, ...context })],
   [/^co-si-dat(?:\/(\w+))?$/, ([meal], context) => suggesting({ meal, ...context })],
   [/^moje\/(\d+)$/, ([id], context) => editMeal({ id: Number(id), ...context })],
@@ -152,7 +153,7 @@ function route() {
   const where = address();
   // Only lists are long; an entry and an answer always start at the top, and so
   // does the overview when it is opened for a weight to decide about.
-  if (/^(zaznam|dotaz|kod|novy|moje|potraviny|prehled)\//.test(where)) scrolled.delete(where);
+  if (/^(zaznam|dotaz|kod|novy|oprava|moje|potraviny|prehled)\//.test(where)) scrolled.delete(where);
   const [pattern, view] = ROUTES.find(([one]) => one.test(where));
   return show((signal) => view(where.match(pattern).slice(1), { session: () => session, signal, guard: (ask) => { mayLeave = ask; }, restart: route }), where);
 }

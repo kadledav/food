@@ -100,6 +100,9 @@ export const ready = () => loaded;
 /** What the person confirmed and the server did not yet. */
 export const unsent = (...kinds) => mine('waiting', 'sending', 'refused').filter(({ kind }) => kinds.includes(kind));
 
+/** Of these what gets to the server without the person: the rest was refused. */
+export const onItsWay = (...kinds) => unsent(...kinds).filter(({ state }) => state !== 'refused');
+
 /** What has its answer and waits for the person. */
 export const answered = (...kinds) => mine('answered').filter(({ kind }) => kinds.includes(kind));
 
@@ -166,6 +169,8 @@ export async function keepDraft(content, draft = null) {
   await loaded;
   const next = { ...(draft ?? fresh()), ...content, state: 'draft' };
   await keep(next);
+  // Until now it was on the day.
+  if (draft && draft.state !== 'draft') tell('change');
   return next;
 }
 

@@ -5,7 +5,7 @@
 import * as api from './api.js';
 import { remember, remembered } from './device.js';
 import { isSame, portionOf } from './portion.js';
-import { discard, queue, send, takeBack, tryAgain, unsent } from './queue.js';
+import { discard, queue, send, takeBack, unsent } from './queue.js';
 
 const KEPT_MS = 86_400_000;
 
@@ -14,13 +14,13 @@ const all = () => (remembered('copies') ?? []).filter(({ made }) => Date.now() -
 const change = (key, changes) => remember('copies', all().map((copy) => (copy.key === key ? { ...copy, ...changes } : copy)));
 const forget = (key) => remember('copies', all().filter((copy) => copy.key !== key));
 
-/** From the oldest day: {key, date, state, problem, hopeless}, `state` is `written`, `waiting` or `refused`. */
+/** From the oldest day: {key, date, state, problem}, `state` is `written`, `waiting` or `refused`. */
 export function copiesOf(id) {
   const jobs = unsent('again');
   return all().filter(({ of }) => of === id).map(({ key, date, entry }) => {
     const job = jobs.find((one) => one.key === key);
-    if (job) return { key, date, state: job.state === 'refused' ? 'refused' : 'waiting', problem: job.problem, hopeless: job.code === 'gone' };
-    return { key, date, state: entry === null ? 'gone' : 'written', problem: null, hopeless: false };
+    if (job) return { key, date, state: job.state === 'refused' ? 'refused' : 'waiting', problem: job.problem };
+    return { key, date, state: entry === null ? 'gone' : 'written', problem: null };
   }).filter(({ state }) => state !== 'gone').sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -48,10 +48,6 @@ export async function takeBackCopies(id) {
     else await discard(key);
   }
 }
-
-export const tryCopiesAgain = async (id) => {
-  for (const { key, state, hopeless } of copiesOf(id)) if (state === 'refused' && !hopeless) await tryAgain(key);
-};
 
 /** Some may have been deleted or moved elsewhere. Without a signal the last known holds. */
 export async function checkCopies(id) {

@@ -62,8 +62,9 @@ const arrived = (job, entries) => (job.tried
 
 /**
  * The day as it will be when `jobs` get to the server: those that write a
- * meal, and `takeback`. Returns {day, left}: `left` are the jobs that are not
- * on the day yet.
+ * meal, and `takeback`. What the server has refused will not get there as it
+ * is, so it changes nothing. Returns {day, left}: `left` are the jobs that are
+ * not on the day yet.
  */
 export function withJobs(day, jobs) {
   let result = day;
@@ -71,7 +72,11 @@ export function withJobs(day, jobs) {
   let free = day.entries;
   const left = [];
   for (const job of jobs) {
-    const { kind, what, entry } = job;
+    const { kind, what, entry, state } = job;
+    if (state === 'refused') {
+      if (kind === 'takeback' || job.moment.date === day.date) left.push(job);
+      continue;
+    }
     if (kind === 'takeback') {
       const gone = entry ? free.find(({ id }) => id === entry.id) : what.moment && arrived(what, free);
       if (gone) {

@@ -2,8 +2,8 @@
 
 import { ApiError } from '../api.js';
 import { h } from '../dom.js';
-import { field, form } from '../form.js';
-import { number, parsed } from '../format.js';
+import { amount, field, form } from '../form.js';
+import { parsed } from '../format.js';
 import { changePerson } from '../person.js';
 
 /**
@@ -14,9 +14,9 @@ import { changePerson } from '../person.js';
 export function dietForm(stored, { enabled, button, done }) {
   const { limits } = stored().profile.diet;
   const watch = h('input', { type: 'checkbox', id: 'diet', role: 'switch', checked: enabled });
-  const amount = (id, value) => h('input', { id, inputmode: 'decimal', value: number(value), required: true, maxlength: 6, autocomplete: 'off' });
-  const meal = amount('limit-meal', limits.meal);
-  const day = amount('limit-day', limits.day);
+  const limit = (id, value) => amount(id, value, { required: true, maxlength: 6 });
+  const meal = limit('limit-meal', limits.meal);
+  const day = limit('limit-day', limits.day);
   const box = h('div', { class: 'limits' },
     h('div', { class: 'pair' }, field('Na jedno jídlo (g)', meal), field('Na celý den (g)', day)),
     h('p', { class: 'hint' }, 'Předvyplněné hodnoty jsou jen orientační. Uprav je podle svého lékaře.'));

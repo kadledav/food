@@ -41,9 +41,9 @@ export async function writeAgain({ source, title, totals, flags, moment }, job =
   return safe;
 }
 
-/** A trouble without a meal; `about` is {strength, note}. Resolves as `writeAgain`. */
-export async function writeTrouble(about, moment) {
-  const { key, safe } = await queued.send({ kind: 'trouble', title: TROUBLE, about, moment });
+/** A trouble without a meal; `about` is {strength, note}, `job` as in `writeAgain`. Resolves as that. */
+export async function writeTrouble(about, moment, job = null) {
+  const { key, safe } = await queued.send({ kind: 'trouble', title: TROUBLE, about, moment, problem: null, code: null, tried: false }, job);
   last = { key, title: TROUBLE, date: moment.date, isMeal: false, factor: null, entry: null };
   return safe;
 }

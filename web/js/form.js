@@ -14,11 +14,60 @@ export function field(label, input, hint) {
     hint && h('p', { class: 'hint' }, hint));
 }
 
+const MOVES = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
+/**
+ * The first thing written or deleted after the field was entered replaces all
+ * of it, a second tap places the caret to correct one digit. The selection only
+ * shows it: Safari loses the one made on focus when the tap ends, so the new
+ * number does not rely on it.
+ */
+function rewrites(input) {
+  let whole = false;
+  /** The page may enter the field itself, and that is no tap. */
+  let tapped = false;
+  const select = () => { if (whole) input.select(); };
+  const keep = () => { whole = false; };
+  /** Done here when the selection is lost: what the browser would do belongs to the lost one. */
+  const replace = (event, text) => {
+    if (!whole) return;
+    whole = false;
+    if (input.selectionStart === 0 && input.selectionEnd === input.value.length) return;
+    event.preventDefault();
+    input.value = text.trim().slice(0, input.maxLength);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  input.addEventListener('focus', () => {
+    whole = true;
+    select();
+  });
+  input.addEventListener('blur', () => {
+    keep();
+    tapped = false;
+  });
+  input.addEventListener('pointerdown', () => {
+    if (tapped) keep();
+    tapped = true;
+  });
+  input.addEventListener('click', () => {
+    select();
+    setTimeout(select);
+  });
+  input.addEventListener('keydown', (event) => {
+    const { key, metaKey, ctrlKey } = event;
+    if (MOVES.includes(key)) keep();
+    // With the caret in front there is nothing to delete, so nothing else tells about it.
+    else if (['Backspace', 'Delete'].includes(key)) replace(event, '');
+    else if (key.length === 1 && !metaKey && !ctrlKey) replace(event, key);
+  });
+  input.addEventListener('paste', (event) => replace(event, event.clipboardData.getData('text/plain')));
+  // A keyboard that does not name its keys. Safari gives no text when the field is full.
+  input.addEventListener('beforeinput', (event) => { if (event.data) replace(event, event.data); });
+}
+
 /** An input for a decimal number, with the keyboard of numbers. */
 export function amount(id, value, attrs = {}) {
   const input = h('input', { id, inputmode: 'decimal', maxlength: 7, autocomplete: 'off', value: Number.isFinite(value) ? typed(value) : '', ...attrs });
-  // A tap is meant to rewrite the number.
-  input.addEventListener('focus', () => input.select());
+  rewrites(input);
   return input;
 }
 /** What is written in it, NaN when it is no number. */

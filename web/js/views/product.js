@@ -314,7 +314,9 @@ export async function product({ key, session, signal }) {
           : status('waiting', slow ? 'Trvá to déle než obvykle…' : 'Hledá se výrobek…'),
       !kept ? h('p', {}, 'Telefon nemá místo, kód se do něj neuložil. Nech aplikaci otevřenou, nebo jídlo ', h('a', { href: `#/novy/${job().moment.date}` }, 'zapiš hned ručně'), '.')
         : state !== 'refused' && (problem || slow) && h('p', { class: 'hint' }, 'Můžeš to zavřít, kód najdeš na dnešku.'),
-      (state === 'refused' || problem || slow) && h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => tryAgain(key) }, 'Zkusit teď')));
+      (state === 'refused' || problem || slow) && h('div', { class: 'actions' }, state === 'refused'
+        ? h('a', { class: 'button', href: `#/novy/${job().moment.date}` }, 'Zapsat ručně')
+        : h('button', { type: 'button', onclick: () => tryAgain(key) }, 'Zkusit teď')));
     drawBar(null);
   };
 

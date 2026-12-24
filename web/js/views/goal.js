@@ -86,7 +86,7 @@ export async function goal({ guard }) {
   const { profile } = stored;
   const lone = (id, value, more) => amount(id, value ?? NaN, more);
   const height = lone('height', profile.height_cm);
-  const born = h('input', { id: 'born', inputmode: 'numeric', maxlength: 4, autocomplete: 'off', placeholder: 'třeba 1985', value: profile.birth_year ?? '' });
+  const born = lone('born', profile.birth_year, { inputmode: 'numeric', maxlength: 4, placeholder: 'třeba 1985' });
   const weight = stored.weight_kg === null ? lone('goal-weight', null) : null;
   const wished = lone('wished', profile.target_weight_kg);
   const activity = select('activity', ACTIVITIES, profile.activity);
