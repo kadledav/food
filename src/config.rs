@@ -45,6 +45,8 @@ pub struct Google {
 pub struct Products {
     /// The real one, except for tests and development.
     pub base_url: String,
+    /// They search by words elsewhere than they keep the products.
+    pub search_url: String,
     /// For a whole question. Somebody stands in a shop and waits.
     pub timeout: Duration,
 }
@@ -135,13 +137,20 @@ impl Products {
                 return Err(format!("FOOD_OPEN_FOOD_FACTS={other}: must be on or off"));
             }
         }
-        let base_url = var("FOOD_OPEN_FOOD_FACTS_URL")
-            .unwrap_or_else(|| "https://world.openfoodfacts.org".to_owned());
+        // What stands in for them stands in for both.
+        let (base_url, search_url) = match var("FOOD_OPEN_FOOD_FACTS_URL") {
+            Some(url) => (url.clone(), url),
+            None => (
+                "https://world.openfoodfacts.org".to_owned(),
+                "https://search.openfoodfacts.org".to_owned(),
+            ),
+        };
         if !is_safe(&base_url) {
             return Err("FOOD_OPEN_FOOD_FACTS_URL must be https:// or http://127.0.0.1".to_owned());
         }
         Ok(Some(Self {
             base_url,
+            search_url,
             timeout: PRODUCT_TIMEOUT,
         }))
     }

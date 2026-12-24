@@ -2,7 +2,7 @@
 //! Open Food Facts is asked.
 
 use std::collections::VecDeque;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use tokio::time::{Instant, timeout_at};
@@ -28,7 +28,7 @@ const MAX_UNKNOWN: usize = 200;
 pub struct Lookup {
     store: SharedStore,
     /// Without it nobody outside is asked.
-    source: Option<OpenFoodFacts>,
+    source: Option<Arc<OpenFoodFacts>>,
     unknown: Mutex<Unknown>,
 }
 
@@ -78,7 +78,7 @@ impl From<Refusal> for Miss {
 }
 
 impl Lookup {
-    pub fn new(store: SharedStore, source: Option<OpenFoodFacts>) -> Self {
+    pub fn new(store: SharedStore, source: Option<Arc<OpenFoodFacts>>) -> Self {
         Self {
             store,
             source,

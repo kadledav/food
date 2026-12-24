@@ -226,6 +226,7 @@ impl World {
             daily_analyses: 30,
             products: Some(Products {
                 base_url: products.url.clone(),
+                search_url: products.url.clone(),
                 timeout: Duration::from_secs(30),
             }),
             shortcut_wait: Duration::from_secs(20),

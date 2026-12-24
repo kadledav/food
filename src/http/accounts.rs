@@ -150,6 +150,7 @@ pub async fn session(State(app): Shared, headers: HeaderMap) -> Result<Response,
             "limit": app.daily_analyses,
             "spent": spent,
         },
+        "product_search": app.search.is_on(),
     });
     tell_google(&app, &headers, &mut answer);
     let answer = Json(answer);

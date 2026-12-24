@@ -3,11 +3,13 @@
 
 mod categories;
 mod pace;
+mod search;
 
 use std::time::Duration;
 
 use reqwest::redirect::Policy;
 use reqwest::{Client, RequestBuilder, Response, StatusCode};
+use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::{Mutex, MutexGuard};
 use tokio::time::{Instant, timeout};
@@ -19,6 +21,7 @@ use crate::fetch;
 use crate::nutrition::Unit;
 use crate::product::{Declared, Group, Nutrients, Product};
 use pace::{Limits, Pace};
+pub use search::{Hit, Words};
 
 /// They ask every app to say who it is.
 const USER_AGENT: &str = concat!("food/", env!("CARGO_PKG_VERSION"));
@@ -51,6 +54,34 @@ const GROUPS: [(&str, Group); 5] = [
 /// In 100 ml with one percent of alcohol.
 const ALCOHOL_GRAMS: f64 = 0.789;
 
+/// What the licence of the data wants to be shown with them.
+#[derive(Debug, Serialize)]
+pub struct Credit {
+    name: &'static str,
+    url: String,
+    licence: &'static str,
+    licence_url: &'static str,
+}
+
+impl Credit {
+    fn with(url: String) -> Self {
+        Self {
+            name: "Open Food Facts",
+            url,
+            licence: "ODbL 1.0",
+            licence_url: "https://opendatacommons.org/licenses/odbl/1-0/",
+        }
+    }
+
+    pub fn of_product(code: &Barcode) -> Self {
+        Self::with(format!("https://world.openfoodfacts.org/product/{code}"))
+    }
+
+    pub fn of_all() -> Self {
+        Self::with("https://world.openfoodfacts.org".to_owned())
+    }
+}
+
 /// Why there is no answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
@@ -62,13 +93,16 @@ pub enum Refusal {
 pub struct OpenFoodFacts {
     client: Client,
     base_url: String,
+    search_url: String,
     /// How long a question waits for those before it.
     patience: Duration,
     /// Who holds it may ask, one at a time.
     pace: Mutex<Pace>,
+    /// The same for searching, which they count apart.
+    search_pace: Mutex<Pace>,
 }
 
-/// The right to ask one question.
+/// The right to ask one question about a product.
 pub struct Turn<'a> {
     source: &'a OpenFoodFacts,
     user: i64,
@@ -92,15 +126,21 @@ impl OpenFoodFacts {
         Ok(Self {
             client,
             base_url: settings.base_url.trim_end_matches('/').to_owned(),
+            search_url: settings.search_url.trim_end_matches('/').to_owned(),
             patience: settings.timeout,
             pace: Mutex::new(Pace::new(LIMITS)),
+            search_pace: Mutex::new(Pace::new(search::LIMITS)),
         })
     }
 
     /// Waits until nobody else asks. Somebody may have asked about the same
     /// product meanwhile.
     pub async fn turn(&self, user: i64) -> Result<Turn<'_>, Refusal> {
-        let pace = timeout(self.patience, self.pace.lock()).await;
+        self.turn_by(&self.pace, user).await
+    }
+
+    async fn turn_by<'a>(&'a self, pace: &'a Mutex<Pace>, user: i64) -> Result<Turn<'a>, Refusal> {
+        let pace = timeout(self.patience, pace.lock()).await;
         Ok(Turn {
             source: self,
             user,
@@ -225,8 +265,8 @@ fn is_unclear(set: &Value, name: &str) -> bool {
 }
 
 /// All its categories; none when there are more than any product has.
-fn tags(product: &Value) -> Vec<&str> {
-    let tags = product.get("categories_tags").and_then(Value::as_array);
+fn tags(categories: Option<&Value>) -> Vec<&str> {
+    let tags = categories.and_then(Value::as_array);
     let tags = tags.filter(|tags| tags.len() <= MAX_CATEGORIES);
     // What is no text is no known category either.
     tags.into_iter()
@@ -272,7 +312,7 @@ fn declared(product: &Value) -> Declared {
     let in_unit = |size: Option<(f64, Unit)>| size.filter(|size| size.1 == unit).map(|size| size.0);
     let value = |name: &str| nutrient(set, name);
     let is_about = |name: &str| modifier(set, name) == Some("~");
-    let tags = tags(product);
+    let tags = tags(product.get("categories_tags"));
     let has_polyols = is_unclear(set, "polyols") || value("polyols").is_some_and(|had| had > 0.0);
     let is_doubtful =
         evident::is_doubtful_dairy(name.unwrap_or_default(), text("brands"), has_polyols);

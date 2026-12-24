@@ -8,7 +8,7 @@ use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
@@ -32,11 +32,22 @@ pub enum Say {
     Silence,
 }
 
+/// One question of theirs.
+#[derive(Clone)]
+pub struct Search {
+    pub uri: Uri,
+    pub headers: HeaderMap,
+    pub body: Value,
+}
+
 pub struct FakeProducts {
     pub url: String,
     /// By the code; what is not here they do not know.
     known: Mutex<HashMap<String, Say>>,
     questions: Mutex<Vec<(Uri, HeaderMap)>>,
+    /// What it says to a search, whatever is looked for.
+    to_search: Mutex<Say>,
+    searches: Mutex<Vec<Search>>,
     /// Questions take a permit before they are answered.
     gate: Semaphore,
 }
@@ -51,10 +62,13 @@ impl FakeProducts {
             url: format!("http://{address}"),
             known: Mutex::default(),
             questions: Mutex::default(),
+            to_search: Mutex::new(Say::Text(json!({ "hits": [] }).to_string())),
+            searches: Mutex::default(),
             gate: Semaphore::new(OPEN),
         });
         let router = Router::new()
             .route("/api/v3.6/product/{code}", get(answer))
+            .route("/search", post(search))
             .with_state(fake.clone());
         tokio::spawn(axum_serve(listener, router));
         fake
@@ -63,6 +77,19 @@ impl FakeProducts {
     pub fn set(&self, code: &str, say: Say) {
         let mut known = self.known.lock().expect("products");
         known.insert(code.to_owned(), say);
+    }
+
+    /// What every search finds from now on.
+    pub fn set_found(&self, hits: &[Value]) {
+        self.set_search(Say::Text(json!({ "hits": hits }).to_string()));
+    }
+
+    pub fn set_search(&self, say: Say) {
+        *self.to_search.lock().expect("an answer") = say;
+    }
+
+    pub fn searches(&self) -> Vec<Search> {
+        self.searches.lock().expect("searches").clone()
     }
 
     pub fn questions(&self) -> Vec<(Uri, HeaderMap)> {
@@ -78,7 +105,7 @@ impl FakeProducts {
     }
 
     pub async fn asked(&self, count: usize) {
-        while self.questions().len() < count {
+        while self.questions().len() + self.searches().len() < count {
             sleep(Duration::from_millis(5)).await;
         }
     }
@@ -108,13 +135,48 @@ async fn answer(
                                 "result": { "id": "product_found" } });
             axum::Json(found).into_response()
         }
-        Some(Say::Text(text)) => text.into_response(),
-        Some(Say::Status(status)) => StatusCode::from_u16(status)
+        Some(say) => plainly(say).await,
+    }
+}
+
+async fn search(
+    State(fake): State<Arc<FakeProducts>>,
+    uri: Uri,
+    headers: HeaderMap,
+    axum::Json(body): axum::Json<Value>,
+) -> Response {
+    let search = Search { uri, headers, body };
+    fake.searches.lock().expect("searches").push(search);
+    fake.gate.acquire().await.expect("open").forget();
+    let say = fake.to_search.lock().expect("an answer").clone();
+    plainly(say).await
+}
+
+async fn plainly(say: Say) -> Response {
+    match say {
+        Say::Product(value) => axum::Json(value).into_response(),
+        Say::Text(text) => text.into_response(),
+        Say::Status(status) => StatusCode::from_u16(status)
             .expect("a status")
             .into_response(),
-        Some(Say::Redirect(to)) => (StatusCode::FOUND, [(header::LOCATION, to)]).into_response(),
-        Some(Say::Silence) => std::future::pending().await,
+        Say::Redirect(to) => {
+            (StatusCode::TEMPORARY_REDIRECT, [(header::LOCATION, to)]).into_response()
+        }
+        Say::Silence => std::future::pending().await,
     }
+}
+
+/// A product as a search has it, with these values in 100: kcal, protein,
+/// carbohydrates, fat.
+pub fn hit(code: &str, name: &str, brand: &str, values: [f64; 4]) -> Value {
+    let [kcal, protein, carbs, fat] = values;
+    json!({
+        "code": code, "product_name": name, "brands": [brand],
+        "quantity": "150 g", "product_quantity": 150.0, "product_quantity_unit": "g",
+        "categories": ["en:yogurts"],
+        "nutriments": { "energy-kcal_100g": kcal, "proteins_100g": protein,
+                        "carbohydrates_100g": carbs, "fat_100g": fat },
+    })
 }
 
 /// A product with these values in 100: kcal, protein, carbohydrates, fat.
