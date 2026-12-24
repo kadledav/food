@@ -217,15 +217,16 @@ export async function start({
     ]);
     await chooser.setFiles(file);
   };
-  /** The same with the photo of a meal, until its form shows it. */
-  const takePhoto = async (opener = 'Vyfotit', file = undefined, where = page) => {
-    await choosePhoto(file ?? await photo(), opener, where);
-    await where.locator('.capture-photo img').waitFor();
-  };
   /** Picks a file for a new meal from the gallery. */
-  const pickPhoto = async (file) => {
-    await button('Jinak').click();
-    await choosePhoto(file, page.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Galerie' }));
+  const pickPhoto = async (file, where = page) => {
+    await button('Jinak', {}, where).click();
+    await choosePhoto(file, where.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Galerie' }), where);
+  };
+  /** A photo, until its form shows it: from the gallery, as a meal from the camera has no form, or by another `opener`. */
+  const takePhoto = async (opener = null, file = undefined, where = page) => {
+    const chosen = file ?? await photo();
+    await (opener ? choosePhoto(chosen, opener, where) : pickPhoto(chosen, where));
+    await where.locator('.capture-photo img').waitFor();
   };
   /** Types the digits of a barcode, from today. Returns the address of the product. */
   const typeCode = async (code, where = page) => {

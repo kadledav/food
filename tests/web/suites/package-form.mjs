@@ -54,7 +54,7 @@ await test('a doubted value has to be filled in; Upravit of an own food returns 
 
 await test('the package form keeps what is typed', async () => {
   await typeCode('8590000000046');
-  await link('Doplnit podle obalu').click();
+  await link('Opsat z obalu').click();
   await page.getByLabel('Tuky (g)').fill('4');
   await page.getByLabel('Název').fill('Moje šunka');
   await sleep(700);
@@ -69,7 +69,7 @@ await test('the package form keeps what is typed', async () => {
   assert.equal(await page.getByLabel('Tuky (g)').inputValue(), '4');
   await link('Zpět').click();
   await dialogButton('Odejít').click();
-  await link('Doplnit podle obalu').click();
+  await link('Opsat z obalu').click();
   await page.getByLabel('Název').waitFor();
   assert.equal(await page.getByLabel('Tuky (g)').inputValue(), '');
   await page.getByLabel('Tuky (g)').fill('5');
@@ -83,7 +83,7 @@ await test('the package form keeps what is typed', async () => {
 
 await test('after the photo of a table the day says what is left to do', async () => {
   await typeCode('8590000000046');
-  await link('Doplnit podle obalu').waitFor();
+  await link('Opsat z obalu').waitFor();
   const f = codePhoto(YOGURT);
   await choosePhoto(f, 'Vyfotit tabulku');
   await page.locator('.capture img').waitFor();

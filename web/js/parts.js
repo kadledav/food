@@ -84,8 +84,8 @@ export const mostFat = ({ fat, fat_high: high }, limit) => {
   return high > fat && /^\d/.test(text) ? `až\u00a0${text}` : text;
 };
 
-/** The same in a sentence about food with something `unknown` in it: then no number is the most. */
-export const eatenFat = (totals, unknown, limit) => `${unknown.length > 0 ? `nejméně ${range(totals.fat, totals.fat_high, limit)}` : mostFat(totals, limit)} tuku`;
+/** The same of food with something in it that is in no sum: when it is `incomplete`, no number is the most. */
+export const eatenFat = (totals, incomplete, limit) => (incomplete ? `nejméně ${range(totals.fat, totals.fat_high, limit)}` : mostFat(totals, limit));
 
 /** What a meal does to the day: a sentence, or its parts, over the butter. */
 export const impact = (diet, fat, ...said) => h('div', { class: 'impact' }, h('p', {}, said), butter(diet, fat));

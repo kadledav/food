@@ -165,7 +165,7 @@ await test('a refused meal whose origin is gone, and Smazat', async () => {
   await until(async () => assert.ok(!/Nezapsalo/.test(await text('.day'))));
   network.rule('POST', /entries.analyse/, 'refuse', 9);
   await button('Jinak').click();
-  await button('Napsat').first().click();
+  await page.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Napsat' }).click();
   await page.locator('#note').fill('rohlík');
   await formButton('Zapsat').click();
   await until(async () => assert.match(await text('.day'), /Nezapsalo se/));
@@ -178,7 +178,7 @@ await test('a refused question goes back to its form', async () => {
   await go('/');
   network.rule('POST', /queries/, 'refuse', 9);
   await button('Jinak').click();
-  await button('Napsat').last().click();
+  await page.getByRole('group', { name: 'Můžu tohle?' }).getByRole('button', { name: 'Napsat' }).click();
   await page.locator('#note').fill('smažený sýr?');
   await formButton('Zjistit').click();
   await until(async () => assert.match(await text('.answer'), /nevezme/));

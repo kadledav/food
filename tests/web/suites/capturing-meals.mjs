@@ -107,7 +107,7 @@ await test('draft keeps the note and a text; removed after saving, discarding, l
   assert.equal(await page.locator('dialog').count(), 0);
 });
 
-await test('every waiting meal says why and can be deleted', async () => {
+await test('every waiting meal says why and can be taken back', async () => {
   await context.setOffline(true);
   for (const x of ['jedna', 'dva', 'tři']) {
     await openWords('Nové jídlo', x);
@@ -115,12 +115,13 @@ await test('every waiting meal says why and can be deleted', async () => {
     await noDialog();
   }
   await settled();
-  assert.equal(await page.locator('.queued').count(), 3);
+  assert.equal(await page.locator('.counting').count(), 3);
   await untilTrue(async () => (await page.getByText('Čeká na signál').count()) === 3);
-  assert.equal(await page.locator('.queued').getByRole('button', { name: 'Smazat' }).count(), 3);
-  await page.locator('.queued').filter({ hasText: 'dva' }).getByRole('button', { name: 'Smazat' }).click();
-  await top().getByRole('button', { name: 'Smazat' }).click();
-  await untilTrue(async () => (await page.locator('.queued').count()) === 2);
+  assert.equal(await page.locator('.counting').getByRole('button', { name: 'Vrátit' }).count(), 3);
+  // No question: it can be brought back.
+  await page.locator('.counting').filter({ hasText: 'dva' }).getByRole('button', { name: 'Vrátit' }).click();
+  await untilTrue(async () => (await page.locator('.counting').count()) === 2);
+  await page.locator('.just-written').getByText('Zahozeno dva').waitFor();
   await context.setOffline(false);
   await untilTrue(async () => (await entries()).length === 2);
   assert(!(await entries()).some((e) => e.analysis.note === 'dva'));

@@ -150,14 +150,14 @@ export async function entry({ date, id, session, signal }) {
 
   const effectOnDay = () => {
     const { over, amount, text, bound } = balance(day.diet);
-    const fat = eatenFat(shown.totals, shown.unknown, day.diet.limits.meal);
+    const fat = eatenFat(shown.totals, shown.unknown?.length > 0, day.diet.limits.meal);
     const beyond = `${isToday() ? 'nes jsi' : 'en den je to'} ${bound}${text} přes limit`;
     // It is a part of what is over, not all of it and more.
     if (over && shown.totals.fat_high < amount) return impact(day.diet, shown.totals.fat_high, `${isToday() ? 'D' : 'T'}${beyond}, z\u00a0toho tímhle ${fat}.`);
     const rest = over
       ? `${isToday() ? 'd' : 't'}${beyond}`
       : `${isToday() ? 'pak dnes zbývá' : date > session().today ? 'pak ten den zbývá' : 'pak ten den zbývalo'} ${bound}${text}`;
-    return impact(day.diet, shown.totals.fat_high, `Tímhle ${fat}, ${rest}.`);
+    return impact(day.diet, shown.totals.fat_high, `Tímhle ${fat} tuku, ${rest}.`);
   };
   const energyOnDay = () => {
     const energy = watched(day);

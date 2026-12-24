@@ -91,9 +91,11 @@ await test('the next time the flags are as the last time', async () => {
   await typeCode('8590000000015');
   await page.locator('.advice').waitFor();
   const x = await text('.product');
-  assert.match(x, /Jako minule/);
-  assert.match(x, /jako minule/);
+  assert.match(x, /75 g \| jako minule/);
+  assert.match(x, /Nic smaženého, tučného ani ostrého, jako minule/);
   assert.ok(!/Neví se/.test(x));
+  // Said once, so it is not asked again, only offered to be changed.
+  await button('Změnit', { exact: true }).click();
   assert.equal(await button('nic z toho').getAttribute('aria-pressed'), 'true');
 });
 

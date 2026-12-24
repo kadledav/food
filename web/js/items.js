@@ -150,12 +150,12 @@ function itemRow(item, { changed, remove, open }) {
 /**
  * The list of foods with a sum. `offers` are what can be added: [{name, grams,
  * …values, flags, food_id?, about}]. `added` gets the one that was, `redrawn`
- * is called after each change, `unknown` gives the names of what is not in the sum.
+ * is called after each change, `isPartly` says whether there is food that is not in the sum.
  * One with `better` has better values than its own to be offered: `offer(item,
  * settle)` draws that. Returns {element, read, state, names, changed, choose,
  * complete, redraw, parts}, `state` gives `items` for later.
  */
-export function itemsField(items, { offers, added, redrawn = () => {}, unknown = () => [], offer = null }) {
+export function itemsField(items, { offers, added, redrawn = () => {}, isPartly = () => false, offer = null }) {
   const list = h('ul', { class: 'items-edit' });
   const sum = h('p', { class: 'items-sum', role: 'status' });
   let rows = [];
@@ -169,7 +169,7 @@ export function itemsField(items, { offers, added, redrawn = () => {}, unknown =
   };
   const draw = () => {
     const known = totals();
-    fill(sum, rows.length > 0 && (known ? ['Celkem ', h('strong', {}, `${kcal(known.kcal)}, ${eatenFat(known, unknown())}`)] : 'Celkem: něco ještě chybí'));
+    fill(sum, rows.length > 0 && (known ? ['Celkem ', h('strong', {}, `${kcal(known.kcal)}, ${eatenFat(known, isPartly())} tuku`)] : 'Celkem: něco ještě chybí'));
     redrawn();
   };
   /** `place` is the row that it replaces. */

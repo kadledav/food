@@ -122,10 +122,10 @@ export async function helping({ id, from, session, signal }) {
     const after = answer && withFood({ totals: {}, meals: [], diet: answer.diet, energy: answer.energy }, { totals });
     const spent = after && watched(after);
     const least = meal.unknown.length > 0 ? 'nejméně ' : '';
-    const fat = h('strong', {}, eatenFat(totals, meal.unknown, fatLimits()?.meal));
+    const fat = h('strong', {}, `${eatenFat(totals, meal.unknown.length > 0, fatLimits()?.meal)} tuku`);
     if (!answer?.diet) {
       fill(effect,
-        h('p', { class: 'answer-energy' }, onDiet() ? [fat, ` ${kcal(totals.kcal)}`] : [h('strong', {}, `${least}${kcal(totals.kcal)}`), ` ${eatenFat(totals, meal.unknown)}`]),
+        h('p', { class: 'answer-energy' }, onDiet() ? [fat, ` ${kcal(totals.kcal)}`] : [h('strong', {}, `${least}${kcal(totals.kcal)}`), ` ${eatenFat(totals, meal.unknown.length > 0)} tuku`]),
         spent && energyEffect(totals, spent));
       return;
     }

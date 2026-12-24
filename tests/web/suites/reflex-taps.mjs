@@ -6,11 +6,12 @@ import { codePhoto, slantedPhoto } from '../lib/barcode-pictures.mjs';
 import { sleep, until } from '../lib/time.mjs';
 import { BISCUITS, start } from '../lib/world.mjs';
 
-const { page, test, end, entries, wipe, settled, go, startOver, button, choosePhoto, formButton, throwAway } = await start();
+const { page, test, end, entries, wipe, settled, go, startOver, button, pickPhoto, formButton, throwAway } = await start();
 
-const photograph = async (file, opener = 'Vyfotit') => {
+/** From the gallery: a meal from the camera has no form. */
+const photograph = async (file) => {
   await go('/');
-  await choosePhoto(file, opener);
+  await pickPhoto(file);
 };
 let place;
 

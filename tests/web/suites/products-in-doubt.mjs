@@ -142,7 +142,7 @@ await test('no fat: no verdict and no Zapsat', async () => {
     },
   });
   await typeCode('8590000000053');
-  await link('Doplnit podle obalu').waitFor();
+  await link('Opsat z obalu').waitFor();
   assert.equal(await button('Zapsat').count(), 0);
   assert.match(await text('.product'), /Nasycených tuků je víc/);
 });

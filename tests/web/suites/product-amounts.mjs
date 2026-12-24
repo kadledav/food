@@ -232,7 +232,7 @@ await test('sentences', async () => {
   await link('Zpět').click();
   await page.setViewportSize({ width: 320, height: 640 });
   await typeCode('8590000009995');
-  await link('Doplnit podle obalu')
+  await link('Opsat z obalu')
     .waitFor()
     .catch(() => {});
   const cut = await page.evaluate(() => {

@@ -123,19 +123,20 @@ await test('what the same meal already has', async () => {
   await page.goto(network.url + '/#/dotaz/' + id);
   await settled();
   const s = await text();
-  assert.match(s, /už máš 14 g tuku/);
+  // The verdict has the sum already, so under it is only what is left.
+  assert.match(s, /Na [a-zěíč]+ zbývá 1 g\./);
   await fresh();
   await ask('listek');
   assert.match(await text(), /14 g/);
 });
 
-await test('a dish without fat after a full meal: the sum is only said', async () => {
+await test('a dish without fat after a full meal: only that nothing is left', async () => {
   const { id, diet } = await askedAbout((dish) => dish.totals.fat_high <= 1);
   await addMeal('Dřív', 22, diet.meal_so_far.meal, { time: now() });
   const [dish] = (await api('GET', `/queries/${id}`)).dishes;
   assert.equal(dish.verdict.level, 'ok');
   await go(`/dotaz/${id}`);
-  await reads(/už máš 22 g tuku/);
+  await reads(/Na [a-zěíč]+ už nezbývá nic/);
 });
 
 await test('a part shows what was written; the advised part is offered', async () => {
