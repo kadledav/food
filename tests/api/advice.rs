@@ -85,7 +85,7 @@ async fn suggestions_are_usual_meals_that_fit() {
     );
     assert_eq!(
         answer["left_out"],
-        json!({ "fat": 0, "meal_fat": 1, "energy": 1, "today": 0, "troubles": 1 })
+        json!({ "fat": 0, "meal_fat": 1, "energy": 1, "today": 0, "troubles": 1, "unknown": 0 })
     );
     let first = &answer["suggestions"][0];
     assert_eq!(
@@ -103,7 +103,7 @@ async fn suggestions_are_usual_meals_that_fit() {
     assert_eq!(titles(&later), ["Gulášovka", "Ryba"]);
     assert_eq!(
         later["left_out"],
-        json!({ "fat": 0, "meal_fat": 1, "energy": 2, "today": 1, "troubles": 1 })
+        json!({ "fat": 0, "meal_fat": 1, "energy": 2, "today": 1, "troubles": 1, "unknown": 0 })
     );
     let kinds = &admin.get("/api/recent").await.ok()["meals"];
     let lentils = kinds.as_array().expect("meals").iter();

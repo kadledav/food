@@ -120,6 +120,41 @@ pub fn flags_of_all(parts: &[Option<Flags>]) -> Option<Flags> {
     (known || !all.is_empty()).then_some(all)
 }
 
+impl RawValues {
+    /// Can so much food have these values? The error is a Czech sentence.
+    fn check_weight(&self, grams: f64) -> Result<(), String> {
+        let fat_high = self.fat_high.unwrap_or(self.fat);
+        let parts = [self.protein, self.carbs, self.fat, fat_high, self.fiber];
+        // NaN is in no range.
+        if !parts
+            .iter()
+            .all(|part| (0.0..=grams + ROUNDING_GRAMS).contains(part))
+        {
+            return Err("Živiny nesmí být záporné ani vážit víc než samo jídlo.".to_owned());
+        }
+        if self.protein + self.carbs + self.fat > grams * 1.05 + ROUNDING_GRAMS {
+            return Err("Bílkoviny, sacharidy a tuky dohromady váží víc než jídlo.".to_owned());
+        }
+        if !(0.0..=grams * MAX_KCAL_PER_GRAM + ROUNDING_GRAMS).contains(&self.kcal) {
+            return Err("Tolik energie se do takové hmotnosti nevejde.".to_owned());
+        }
+        Ok(())
+    }
+}
+
+impl From<&RawValues> for Values {
+    fn from(raw: &RawValues) -> Self {
+        Self {
+            kcal: raw.kcal,
+            protein: raw.protein,
+            carbs: raw.carbs,
+            fat: raw.fat,
+            fat_high: raw.fat_high.unwrap_or(raw.fat).max(raw.fat),
+            fiber: raw.fiber,
+        }
+    }
+}
+
 impl Values {
     /// Checks the values of `grams` of a food and rounds them. The error is
     /// a Czech sentence.
@@ -129,29 +164,19 @@ impl Values {
                 "Hmotnost musí být větší než 0 a nejvýš {MAX_GRAMS} g."
             ));
         }
-        let fat_high = raw.fat_high.unwrap_or(raw.fat);
-        let parts = [raw.protein, raw.carbs, raw.fat, fat_high, raw.fiber];
-        // NaN is in no range.
-        if !parts
-            .iter()
-            .all(|part| (0.0..=grams + ROUNDING_GRAMS).contains(part))
-        {
-            return Err("Živiny nesmí být záporné ani vážit víc než samo jídlo.".to_owned());
-        }
-        if raw.protein + raw.carbs + raw.fat > grams * 1.05 + ROUNDING_GRAMS {
-            return Err("Bílkoviny, sacharidy a tuky dohromady váží víc než jídlo.".to_owned());
-        }
-        if !(0.0..=grams * MAX_KCAL_PER_GRAM + ROUNDING_GRAMS).contains(&raw.kcal) {
-            return Err("Tolik energie se do takové hmotnosti nevejde.".to_owned());
-        }
-        Ok(Self {
-            kcal: raw.kcal.round(),
-            protein: tenths(raw.protein),
-            carbs: tenths(raw.carbs),
-            fat: tenths(raw.fat),
-            fat_high: tenths(fat_high.max(raw.fat)),
-            fiber: tenths(raw.fiber),
-        })
+        raw.check_weight(grams)?;
+        Ok(Self::from(raw).rounded())
+    }
+
+    /// Could food with these values weigh so little?
+    pub fn fit_in(&self, grams: f64) -> bool {
+        self.of_grams(100.0).check_weight(grams).is_ok()
+    }
+
+    /// Values of so many times as much food.
+    pub fn times(&self, portion: f64) -> Self {
+        // `of_grams` multiplies by a hundredth of what it gets.
+        Self::from(&self.of_grams(portion * 100.0)).rounded()
     }
 
     /// Values of `grams`, when these are of 100 g.
@@ -288,8 +313,7 @@ impl Item {
         if portion == 1.0 {
             return Ok(self.clone());
         }
-        // `of_grams` multiplies by a hundredth of what it gets.
-        let values = self.values.of_grams(portion * 100.0);
+        let values = self.values.times(portion).of_grams(100.0);
         let more = Self::checked(&self.name, self.grams * portion, &values)?;
         Ok(Self {
             unit: self.unit,

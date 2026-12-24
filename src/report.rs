@@ -97,6 +97,8 @@ struct MealView {
     /// The fat of a product in it may be a mistake: `fat` is what is written
     /// down, `fat_high` what it could be.
     doubted: bool,
+    /// Is there more in it, with unknown values?
+    incomplete: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -118,6 +120,7 @@ impl MealView {
             fat_high: meal.values.fat_high,
             flags: meal.flags.clone(),
             doubted: meal.doubted,
+            incomplete: meal.incomplete,
         }
     }
 }

@@ -8,7 +8,7 @@ use super::columns::Word;
 use crate::error::AppError;
 
 const DAY: i64 = 24 * 3600;
-/// Large photos and whole queries.
+/// Large photos, whole queries and drafts of recipes.
 const PHOTO_DAYS: i64 = 30;
 /// Keys only have to outlive a request that a phone sends late.
 const KEY_DAYS: i64 = 60;
@@ -23,12 +23,17 @@ impl Store {
                 "UPDATE photo SET large = NULL WHERE created < ?1 AND large IS NOT NULL",
                 [too_old],
             )?;
-            let queries = db
-                .prepare_cached("DELETE FROM query WHERE created < ?1 RETURNING analysis_id")?
-                .query_map([too_old], |row| row.get(0))?
-                .collect::<Result<Vec<_>, _>>()?;
-            for analysis in queries {
-                store.remove_analysis(analysis)?;
+            for delete in [
+                "DELETE FROM query WHERE created < ?1 RETURNING analysis_id",
+                "DELETE FROM draft WHERE created < ?1 RETURNING analysis_id",
+            ] {
+                let analyses = db
+                    .prepare_cached(delete)?
+                    .query_map([too_old], |row| row.get(0))?
+                    .collect::<Result<Vec<_>, _>>()?;
+                for analysis in analyses {
+                    store.remove_analysis(analysis)?;
+                }
             }
             db.execute("DELETE FROM session WHERE expires <= ?1", [now])?;
             db.execute("DELETE FROM device WHERE expires <= ?1", [now])?;
@@ -66,7 +71,7 @@ mod tests {
     }
 
     #[test]
-    fn old_queries_go_and_entries_keep_the_thumbnail() {
+    fn old_queries_and_drafts_go_and_entries_keep_the_thumbnail() {
         let store = Store::in_memory().expect("a store");
         let user = store.add_first_admin("eva", "-", NOW).expect("a user");
         let day = Date::constant(2027, 1, 15);
@@ -79,6 +84,9 @@ mod tests {
         store
             .add_query(user, "query-key", &input(), budget, NOW, NOW)
             .expect("a query");
+        store
+            .add_draft(user, "draft-key", &input(), budget, NOW)
+            .expect("a draft");
         let first = store.next_job().expect("a job").expect("the entry");
         let second = store.next_job().expect("a job").expect("the query");
         let dishes = vec![DishEstimate {
@@ -94,6 +102,7 @@ mod tests {
 
         store.clean_up(NOW + 30 * DAY, day).expect("cleaned");
         assert!(store.query(user, 1).is_ok());
+        assert!(store.draft(user, 1).is_ok());
         assert_eq!(
             store.photo(user, 1, Size::Large).expect("a photo").bytes,
             10
@@ -101,6 +110,8 @@ mod tests {
 
         store.clean_up(NOW + 30 * DAY + 1, day).expect("cleaned");
         assert!(store.query(user, 1).is_err());
+        assert!(store.draft(user, 1).is_err());
+        assert!(store.photo(user, 3, Size::Small).is_err());
         assert!(store.photo(user, 2, Size::Small).is_err());
         assert!(store.photo(user, 1, Size::Large).is_err());
         assert!(store.photo(user, 1, Size::Small).is_ok());

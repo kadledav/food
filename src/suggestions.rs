@@ -25,7 +25,7 @@ const MIN_COUNT: u32 = 2;
 pub struct Suggestions {
     meal: Meal,
     left: Left,
-    /// Entries of today without values.
+    /// Entries of today without values or without a part of them.
     missing: usize,
     suggestions: Vec<Suggestion>,
     left_out: LeftOut,
@@ -61,6 +61,9 @@ struct LeftOut {
     energy: u32,
     today: u32,
     troubles: u32,
+    /// With something in it that nobody knows the values of: nobody can say
+    /// that it fits.
+    unknown: u32,
 }
 
 /// Something that could be eaten.
@@ -68,6 +71,7 @@ struct Candidate {
     own: Option<i64>,
     title: String,
     values: Values,
+    incomplete: bool,
     flags: Option<Flags>,
     main: String,
     /// Unknown for an own meal that was not eaten lately.
@@ -85,7 +89,8 @@ impl Candidate {
             own: Some(meal.id),
             main: main.map_or_else(String::new, |item| food_key(&item.name)),
             title: meal.title.clone(),
-            values: meal.totals,
+            values: meal.per_portion,
+            incomplete: !meal.unknown.is_empty(),
             flags: meal.flags.clone(),
             habit,
         }
@@ -96,6 +101,7 @@ impl Candidate {
             own: None,
             title: habit.title.clone(),
             values: habit.values,
+            incomplete: habit.incomplete,
             flags: habit.flags.clone(),
             main: habit.main.clone(),
             habit: Some(habit),
@@ -131,6 +137,8 @@ pub fn suggestions(
             left_out.today += 1;
         } else if habit.is_some_and(Habit::disagrees) {
             left_out.troubles += 1;
+        } else if candidate.incomplete {
+            left_out.unknown += 1;
         } else if !fits {
             let is_over = left
                 .fat

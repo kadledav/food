@@ -1,6 +1,6 @@
-//! Own meals.
+//! Own meals and recipes.
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use serde::Deserialize;
@@ -9,7 +9,9 @@ use super::{Answer, Body, Me, Moment, Shared, entries, now};
 use crate::error::AppError;
 use crate::habits::{self, UsualMeal};
 use crate::overview::EntryView;
-use crate::store::{Content, OwnMeal};
+use crate::recipe::Amount;
+use crate::serving::{Serving, serving};
+use crate::store::{Content, Helping, NewMeal, OwnMeal, YieldChange};
 
 pub async fn list(State(app): Shared, Extension(me): Me) -> Answer<Vec<UsualMeal>> {
     let store = app.store.lock()?;
@@ -19,8 +21,8 @@ pub async fn list(State(app): Shared, Extension(me): Me) -> Answer<Vec<UsualMeal
 #[derive(Deserialize)]
 pub struct Saving {
     key: String,
-    entry_id: i64,
-    title: Option<String>,
+    #[serde(flatten)]
+    meal: NewMeal,
 }
 
 pub async fn save(
@@ -28,16 +30,30 @@ pub async fn save(
     Extension(me): Me,
     Body(new): Body<Saving>,
 ) -> Answer<OwnMeal> {
-    let meal = app.store.lock()?.atomically(|store| {
-        store.save_meal(
-            me.account.id,
-            &new.key,
-            new.entry_id,
-            new.title.as_deref(),
-            now(),
-        )
-    })?;
+    let user = me.account.id;
+    let store = app.store.lock()?;
+    let meal = store.atomically(|store| store.save_meal(user, &new.key, &new.meal, now()))?;
     Ok(Json(meal))
+}
+
+/// Without any of it one portion is asked about, eaten now.
+#[derive(Deserialize)]
+pub struct Asked {
+    portion: Option<f64>,
+    grams: Option<f64>,
+}
+
+pub async fn before_eating(
+    State(app): Shared,
+    Extension(me): Me,
+    Path(id): Path<i64>,
+    Query(moment): Query<Moment>,
+    Query(asked): Query<Asked>,
+) -> Answer<Serving> {
+    let when = moment.when(&app.now())?;
+    let amount = Amount::new(asked.portion, asked.grams).map_err(AppError::Invalid)?;
+    let store = app.store.lock()?;
+    Ok(Json(serving(&store, me.account.id, id, amount, when)?))
 }
 
 #[derive(Deserialize)]
@@ -45,6 +61,8 @@ pub struct MealChange {
     revision: i64,
     #[serde(flatten)]
     content: Content,
+    #[serde(flatten)]
+    food: YieldChange,
 }
 
 pub async fn change(
@@ -53,10 +71,10 @@ pub async fn change(
     Path(id): Path<i64>,
     Body(new): Body<MealChange>,
 ) -> Answer<OwnMeal> {
-    let meal = app
-        .store
-        .lock()?
-        .atomically(|store| store.change_meal(me.account.id, id, new.revision, &new.content))?;
+    let user = me.account.id;
+    let store = app.store.lock()?;
+    let meal = store
+        .atomically(|store| store.change_meal(user, id, new.revision, &new.content, &new.food))?;
     Ok(Json(meal))
 }
 
@@ -74,7 +92,8 @@ pub struct Eating {
     key: String,
     #[serde(flatten)]
     moment: Moment,
-    portion: Option<f64>,
+    #[serde(flatten)]
+    helping: Helping,
 }
 
 pub async fn eat(
@@ -86,6 +105,6 @@ pub async fn eat(
     let user = me.account.id;
     let when = eating.moment.when(&app.now())?;
     entries::changed(&app, user, |store| {
-        store.eat_meal(user, id, &eating.key, when, eating.portion, now())
+        store.eat_meal(user, id, &eating.key, when, &eating.helping, now())
     })
 }

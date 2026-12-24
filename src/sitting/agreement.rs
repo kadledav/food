@@ -161,7 +161,8 @@ fn day_question_and_suggestions_agree() {
         let noon = "12:00".parse().expect("a time");
         let long_ago = When::new(long_ago, noon, Meal::Lunch, long_ago)?;
         let water = diary.write(user, long_ago, Some(&food(WATER, 0.0)))?;
-        store.save_meal(user, "agreement-water", water, None, 0)?;
+        let water = serde_json::from_value(json!({ "entry_id": water })).expect("a meal");
+        store.save_meal(user, "agreement-water", &water, 0)?;
         for day in &days {
             for (when, fat) in &day.1 {
                 diary.write(user, *when, fat.map(|fat| food("Jídlo", fat)).as_ref())?;

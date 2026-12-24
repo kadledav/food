@@ -23,7 +23,8 @@ use crate::store::Input;
 const AT_ONCE: usize = 2;
 /// Received or waiting: one user must not fill the queue for the others.
 const AT_ONCE_OF_USER: usize = 3;
-const MAX_META_BYTES: usize = 8 * 1024;
+/// The text of a recipe has the most.
+const MAX_META_BYTES: usize = 16 * 1024;
 const MAX_UPLOAD_BYTES: usize = MAX_META_BYTES + MAX_BYTES;
 
 pub struct Uploads {

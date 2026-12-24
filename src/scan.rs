@@ -384,7 +384,10 @@ pub fn scan(
             verdict.map(Verdict::doubted)
         };
         scan.after = Some(after);
-        scan.most = view.per_100.fat_high.and_then(|fat| judge.largest(fat));
+        scan.most = view.per_100.fat_high.and_then(|fat| {
+            // Rounded as an item is.
+            judge.largest(|amount| tenths(fat * amount / 100.0), MAX_GRAMS)
+        });
         scan.item = Some(item);
     }
     scan.product = Some(view);
