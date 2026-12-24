@@ -106,7 +106,7 @@ const EVERYTHING = null;
 const CHANGES = [
   // Nothing that a browser could see.
   [/\.md$|^LICENSE$|^THIRD-PARTY-NOTICES\.txt$|^\.gitignore$|\.DS_Store$/, []],
-  [/^(deploy|docs|tests\/api)\/|^tests\/server\.rs$|^src\/(.*\/)?tests\.rs$/, []],
+  [/^(deploy|docs|tests\/api|tests\/fixtures)\/|^tests\/server\.rs$|^src\/(.*\/)?tests\.rs$/, []],
   [/^tools\/(allowed-images\.txt|release\.py|dep-age\.py|licenses\.py|image-smoke\.py|try-shortcut\.py)$/, []],
   [/^tools\/basic-foods\/|^tests\/basic_foods\.rs$/, []],
   // The pages.

@@ -2,23 +2,41 @@
 
 use std::sync::LazyLock;
 
-use axum::http::{StatusCode, Uri, header};
+use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use include_dir::{Dir, File, include_dir};
 use sha2::{Digest, Sha256};
 
+use crate::partial::Partial;
+
 static WEB: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/web");
 const PAGE: &str = "index.html";
 const WORKER: &str = "sw.js";
+/// Of the help; there does not have to be one. Its picture is beside it.
+const VIDEO: &str = "video/napoveda.mp4";
+
+static HELP_VIDEO: LazyLock<Option<Partial>> = LazyLock::new(|| {
+    let file = WEB.get_file(VIDEO)?;
+    Some(Partial::new(file.contents(), "video/mp4"))
+});
+
+/// How large the video of the help is, when there is one.
+pub fn help_video_bytes() -> Option<usize> {
+    HELP_VIDEO.as_ref().map(Partial::bytes)
+}
 
 /// The service worker keeps the other files in the phone. It has to change
-/// with any of them, so their list and their hash are written into it.
+/// with any of them, so their list and their hash are written into it. The
+/// video is not among them: only who wants to see it downloads it.
 static FILLED_WORKER: LazyLock<String> = LazyLock::new(|| {
     let mut files = files(&WEB);
     files.sort_by_key(|file| file.path());
     let mut hash = Sha256::new();
     let mut paths = Vec::new();
     for file in files {
+        if is_video(file) {
+            continue;
+        }
         hash.update(file.contents());
         match file.path().to_str() {
             Some(WORKER) | None => {}
@@ -40,10 +58,15 @@ fn files<'a>(dir: &'a Dir<'a>) -> Vec<&'a File<'a>> {
     dir.files().chain(inner).collect()
 }
 
-pub async fn serve(uri: Uri) -> Response {
-    match uri.path().trim_start_matches('/') {
-        "" => page(),
-        path => file(path),
+fn is_video(file: &File) -> bool {
+    file.path().extension().is_some_and(|name| name == "mp4")
+}
+
+pub async fn serve(method: Method, uri: Uri, headers: HeaderMap) -> Response {
+    match (uri.path().trim_start_matches('/'), HELP_VIDEO.as_ref()) {
+        ("", _) => page(),
+        (VIDEO, Some(video)) => video.answer(&method, &headers),
+        (path, _) => file(path),
     }
 }
 
@@ -62,6 +85,7 @@ fn file(path: &str) -> Response {
         Some("js") => "text/javascript; charset=utf-8",
         Some("svg") => "image/svg+xml",
         Some("png") => "image/png",
+        Some("jpg") => "image/jpeg",
         Some("webmanifest") => "application/manifest+json",
         _ => "application/octet-stream",
     };
@@ -85,8 +109,23 @@ mod tests {
         for file in files(&WEB) {
             let path = file.path().to_str().expect("a path");
             let listed = worker.contains(&format!("\"/{path}\""));
-            assert_eq!(listed, path != WORKER && path != PAGE, "{path}");
+            let is_kept = path != WORKER && path != PAGE && !is_video(file);
+            assert_eq!(listed, is_kept, "{path}");
         }
+    }
+
+    #[test]
+    fn the_video_has_its_picture_and_there_is_no_other() {
+        let mut videos = files(&WEB);
+        videos.retain(|file| is_video(file));
+        assert!(
+            videos
+                .iter()
+                .all(|file| file.path().to_str() == Some(VIDEO))
+        );
+        let picture = VIDEO.replace(".mp4", ".jpg");
+        let has_picture = WEB.get_file(&picture).is_some();
+        assert_eq!(!videos.is_empty(), has_picture, "{picture}");
     }
 
     #[test]

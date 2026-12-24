@@ -86,6 +86,11 @@ impl Lookup {
         }
     }
 
+    /// May Open Food Facts be asked at all?
+    pub fn is_on(&self) -> bool {
+        self.source.is_some()
+    }
+
     /// What is known without asking anybody.
     pub fn known(&self, user: i64, code: &Barcode) -> Result<Option<Found>, AppError> {
         let store = self.store.lock()?;
