@@ -46,6 +46,8 @@ const why = ({ level, causes, portion }, flags) => shortFitting(portion) || flag
 
 /** One line for a menu: how much of it would fit, or what else is wrong. */
 export const shortAdvice = ({ verdict, flags }) => short(verdict.level, ADVICE[verdict.level], why(verdict, flags));
+/** The same for a meal that was chosen because all of it fits: one thought, not two against each other. */
+export const fittingAdvice = ({ verdict, flags }) => short(verdict.level, 'Vejde se', why(verdict, flags).replace(/^, /, ', jen pozor: '));
 /** The answer in one sentence, for a screen reader. */
 export const saidAdvice = ({ verdict }) => `${ADVICE[verdict.level]}. ${whole(verdict.reason)}`;
 
@@ -88,6 +90,8 @@ const TO_MEAL = {
   breakfast: 'ke\u00a0snídani', morning_snack: 'k\u00a0dopolední svačině', lunch: 'k\u00a0obědu',
   afternoon_snack: 'k\u00a0odpolední svačině', dinner: 'k\u00a0večeři', late_snack: 'k\u00a0pozdní svačině',
 };
+/** "k večeři" */
+export const forMeal = (meal) => TO_MEAL[meal];
 /** "K večeři" */
 export const toMeal = (meal) => TO_MEAL[meal][0].toUpperCase() + TO_MEAL[meal].slice(1);
 const withoutValues = (count) => (count === 1 ? 'je zapsané i\u00a0jídlo' : `${count < 5 ? 'jsou zapsaná' : 'je zapsáno'} i\u00a0${plural(count, '', 'jídla', 'jídel')}`);

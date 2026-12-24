@@ -13,8 +13,8 @@ import { refreshing } from '../refresh.js';
 import { queue } from '../queue.js';
 import { againWords, askWeight, doubtfulWeights, dropWeight, resendWeight, unsentWeights } from '../weight.js';
 import { cannotGoLower, needProposal, needWords } from './need.js';
-import { patternWords } from './patterns.js';
-import { advisesMore, weekSummary } from './week.js';
+import { patternWords, stands } from './patterns.js';
+import { weekSummary } from './week.js';
 
 const PERIODS = [[7, 'Týden'], [30, 'Měsíc']];
 const WEIGHT_DAYS = 90;
@@ -25,10 +25,10 @@ const EVEN = 0.05;
 
 const daysFrom = (from, count) => Array.from({ length: count }, (_, index) => addDays(from, index));
 
-/** The balance of a week in words; `low_days` is what matters more. `isAdvised` when the summary over it says to eat more already. */
-function weekWords({ days, energy, fat, low_days: low, low_under: least }, onDiet, isAdvised) {
+/** The balance of a week in words; `low_days` is what matters more. */
+function weekWords({ days, energy, fat, low_days: low, low_under: least }, onDiet) {
   if (low > 0) {
-    return [h('p', {}, `Už ${plural(low, 'den', 'dny', 'dní')} po sobě je zapsáno míň než ${kcal(least)}.${isAdvised ? '' : ' Možná se jen něco nezapsalo. Jestli ne, klidně si dopřej víc, jídla má být dost.'}`)];
+    return [h('p', {}, `Už ${plural(low, 'den', 'dny', 'dní')} po sobě je zapsáno míň než ${kcal(least)}. Možná se jen něco nezapsalo. Jestli ne, klidně si dopřej víc, jídla má být dost.`)];
   }
   if (days === 0) return [h('p', { class: 'hint' }, 'Souhrn se ukáže, až bude některý den zapsaný celý, aspoň dvě hlavní jídla, třeba oběd i\u00a0večeře.')];
   const compare = ({ eaten, target, difference }, write, aim = 'cíl') => {
@@ -133,10 +133,11 @@ export async function overview({ session, signal }) {
 
   const switcher = h('div', { class: 'choices periods', role: 'group', 'aria-label': 'Období' });
   const body = h('div', { class: 'plain-page-part' });
-  /** What the last week was like, over the numbers of the chosen days. */
   /** Weights that wait for a word of the person come before all else. */
   const doubts = h('div', { class: 'plain-page-part' });
   const top = h('div', { class: 'plain-page-part' });
+  /** What the last finished week was like: another question than the chosen days, so it is apart from them. */
+  const lookBack = h('div', { class: 'plain-page-part' });
   const weightBox = h('section', {});
   const end = h('div', { class: 'plain-page-part' });
 
@@ -234,7 +235,7 @@ export async function overview({ session, signal }) {
     fill(body,
       offline && status('missing', shown ? 'Bez signálu. Tohle je poslední známý stav.' : 'Bez signálu. Tohle období telefon nezná, zkus to později.'),
       !shown && !offline && h('p', { class: `hint ${missing ? '' : 'loading'}` }, missing ? 'Tohle období se nepovedlo načíst.' : 'Načítá se…'),
-      shown?.week && h('section', { class: 'balance' }, h('h2', {}, 'Posledních 7 dní'), weekWords(shown.week, shown.statistics.fat_limit !== null, advisesMore(known.summary))),
+      shown?.week && h('section', { class: 'balance' }, h('h2', {}, 'Posledních 7 dní'), weekWords(shown.week, shown.statistics.fat_limit !== null)),
       shown && (shown.statistics.days.length > 0 ? daily(shown)
         : h('p', { class: 'empty' }, 'V tomhle období není nic zapsané.')),
       shown?.statistics.fat_sources.length > 0 && sources(shown.statistics.fat_sources, shown.statistics.fat_limit));
@@ -291,13 +292,22 @@ export async function overview({ session, signal }) {
 
   /** Does the notice about too little food in the last days hold? */
   const isLittle = () => known['last-7']?.week?.low_days > 0;
+  /** And is it on the screen, over the look back? */
+  const isAdvised = () => isLittle() && nameOf() === 'last-7';
   /** What does not depend on the chosen days: over them and under them. */
   const drawRest = () => {
     const { summary, energy, patterns } = known;
-    fill(top, needProposal(energy, load), weekSummary(summary, onDiet(), isLittle(), cannotGoLower(energy)));
+    const repeated = h('section', {}, h('h2', { tabindex: -1 }, 'Co se opakuje před potížemi'), patterns && patternWords(patterns));
+    const show = () => {
+      repeated.scrollIntoView({ block: 'start' });
+      repeated.firstElementChild.focus({ preventScroll: true });
+    };
+    fill(top, needProposal(energy, load),
+      patterns && stands(patterns) && h('p', { class: 'offer' }, h('button', { type: 'button', class: 'link', 'data-focus': 'patterns', onclick: show }, 'Před potížemi se něco opakuje')));
+    fill(lookBack, weekSummary(summary, { onDiet: onDiet(), isLittle: isLittle(), isAdvised: isAdvised(), isLowest: cannotGoLower(energy) }));
     fill(end,
       needWords(energy),
-      patterns && h('section', {}, h('h2', {}, 'Co se opakuje před potížemi'), patternWords(patterns)),
+      patterns && repeated,
       h('a', { class: 'button', href: '#/pro-lekare' }, 'Zpráva pro lékaře'));
   };
 
@@ -306,13 +316,13 @@ export async function overview({ session, signal }) {
   let drawnDoubts = '[]';
   /** Leaves the screen alone when nothing changed: an open list stays open. */
   const draw = () => {
-    const shape = JSON.stringify([length, to, offline, missing, known[nameOf()], isLosing(), advisesMore(known.summary)]);
+    const shape = JSON.stringify([length, to, offline, missing, known[nameOf()], isLosing()]);
     if (shape !== drawn) {
       drawn = shape;
       drawSwitcher();
       drawBody();
     }
-    const rest = JSON.stringify([known.summary, known.energy, known.patterns, isLosing(), onDiet(), isLittle()]);
+    const rest = JSON.stringify([known.summary, known.energy, known.patterns, isLosing(), onDiet(), isLittle(), isAdvised()]);
     if (rest !== drawnRest) {
       drawnRest = rest;
       drawRest();
@@ -363,6 +373,6 @@ export async function overview({ session, signal }) {
 
   return h('section', { class: 'plain-page overview' },
     h('h1', {}, 'Přehled'),
-    doubts, top, switcher, body, weightBox, end,
+    doubts, top, switcher, body, lookBack, weightBox, end,
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/' }, 'Zpět na dnešek')));
 }

@@ -8,7 +8,7 @@ import { gramsLeft, kcal, MEALS, now, plural } from '../format.js';
 import { status } from '../parts.js';
 import { MEAL_JOBS, queue, unsent } from '../queue.js';
 import { refreshing } from '../refresh.js';
-import { shortAdvice } from '../verdict.js';
+import { fittingAdvice } from '../verdict.js';
 import { againRow } from './again.js';
 
 /** What is left; `sure` when all of today is known. */
@@ -47,19 +47,20 @@ function emptyWords({ left, left_out: out }) {
   return 'Zatím není z čeho vybírat. Až nějaké jídlo zapíšeš víckrát, najdeš ho tady.';
 }
 
-export function suggesting({ session, signal }) {
+/** `meal` is the kind to begin with, else the one of the present time. */
+export function suggesting({ meal, session, signal }) {
   /** What the server said last, null before the first answer. */
   let shown = null;
   let problem = null;
   /** The kind of meal, null for the one of the present time. */
-  let chosen = null;
+  let chosen = MEALS.some(([key]) => key === meal) ? meal : null;
   const kind = h('select', { id: 'suggested-meal' }, MEALS.map(([key, label]) => h('option', { value: key }, label)));
   const body = h('div', { class: 'plain-page-part', role: 'status' });
 
   const row = ({ meal_id: own, entry_id: past, title, totals, flags, verdict, why }) => h('li', {}, againRow(
     { source: own === null ? { entry: past } : { meal: own }, title, totals, kind: chosen }, null, () => {},
     [
-      verdict && verdict.level !== 'ok' && shortAdvice({ verdict, flags }),
+      verdict && verdict.level !== 'ok' && fittingAdvice({ verdict, flags }),
       why.troubles > 0 && h('small', {}, `${why.troubles}krát po něm byly potíže`),
     ],
   ));
@@ -106,7 +107,7 @@ export function suggesting({ session, signal }) {
     load();
   });
   queue.addEventListener('sent', load, { signal });
-  kind.value = '';
+  kind.value = chosen ?? '';
   draw();
   load();
   return h('section', { class: 'plain-page' },

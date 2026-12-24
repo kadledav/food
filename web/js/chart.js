@@ -51,12 +51,15 @@ export function columns({ label, days, limit, picked, pick }) {
     const every = slot >= em * 1.9 ? 1 : Math.ceil((em * 3) / slot);
     const chosen = picked();
     const parts = [chosen !== null && svg('rect', { x: chosen * slot, y: em * 1.4, width: slot, height: floor - em * 1.4, class: 'chart-chosen' })];
-    days.forEach(({ value, over, unsure, name }, index) => {
+    days.forEach(({ value, over: isOver, unsure, name }, index) => {
       const middle = (index + 0.5) * slot;
       if (value !== null) {
         const tall = Math.max(2, floor - y(value));
-        parts.push(svg('rect', { x: middle - thick / 2, y: floor - tall, width: thick, height: tall, rx: Math.min(4, thick / 3, tall / 2), class: over ? 'chart-over' : 'chart-column' }));
-        if (unsure) parts.push(text(middle, floor - tall - em * 0.25, '?', 'middle', 'chart-name'));
+        parts.push(svg('rect', { x: middle - thick / 2, y: floor - tall, width: thick, height: tall, rx: Math.min(4, thick / 3, tall / 2), class: isOver ? 'chart-over' : 'chart-column' }));
+        // Over the column, but where the line of the limit would cross it, inside.
+        const above = floor - tall - em * 0.25;
+        const crossed = limit && y(limit.value) < above + em * 0.15 && y(limit.value) > above - em * 0.85;
+        if (unsure) parts.push(text(middle, crossed ? above + em * 1.2 : above, '?', 'middle', crossed ? 'chart-inside' : 'chart-name'));
       }
       if ((days.length - 1 - index) % every === 0) parts.push(text(middle, height - em * 0.3, name, 'middle', `chart-name ${index === chosen ? 'chart-name-chosen' : ''}`));
     });

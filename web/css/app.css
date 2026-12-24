@@ -188,6 +188,7 @@ form > button { justify-self: stretch; }
 .left .butter { margin-top: .6rem; }
 .left-eaten { color: var(--muted); font-size: .95rem; }
 .day-line, .resumed { display: flex; align-items: center; justify-content: space-between; gap: 0 .8rem; color: var(--muted); }
+.day > div > .offer { padding: 1rem var(--side) 0; }
 .day-line { padding: 0 var(--side) .5rem; }
 /* Over a screen that could not load the rest; "Načítá se…" would not be true. */
 .unloaded { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; padding: calc(.9rem + env(safe-area-inset-top)) var(--side) .9rem; border-bottom: 1px solid var(--line); background: var(--panel); }
@@ -490,6 +491,7 @@ p.chosen > span { flex: 1 1 9rem; }
 .chart-over { fill: var(--avoid); }
 .chart-chosen { fill: var(--page); }
 .chart-name { fill: var(--muted); }
+.chart-inside { fill: var(--panel); font-weight: 700; }
 .chart-name-chosen { fill: var(--ink); font-weight: 700; }
 .chart-word { fill: var(--ink); font-weight: 650; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
 .chart-floor { stroke: var(--control); }

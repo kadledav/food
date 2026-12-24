@@ -26,17 +26,14 @@ function wentWell({ written, complete, fat, energy, change }, onDiet) {
 }
 
 /** Eating more is advised only when the server says so: a day or two are more likely holes in the diary. */
-function littleWords({ low, too_little: isTooLittle }) {
+function littleWords({ low, too_little: isTooLittle }, isAdvised) {
   // It also counts days that are not in `low`, so a small number would mislead.
-  if (isTooLittle) return `${low < 3 ? 'V\u00a0týdnu je' : plural(low, 'den má', 'dny mají', 'dní má')} zapsaného hodně málo jídla. Možná se jen něco nezapsalo. Jestli ne, klidně si dopřej víc, jídla má být dost.`;
+  if (isTooLittle) return `${low < 3 ? 'V\u00a0týdnu je' : plural(low, 'den má', 'dny mají', 'dní má')} zapsaného hodně málo jídla.${isAdvised ? '' : ' Možná se jen něco nezapsalo. Jestli ne, klidně si dopřej víc, jídla má být dost.'}`;
   return `${plural(low, 'den má', 'dny mají', 'dní má')} zapsáno málo jídla, možná v\u00a0${low === 1 ? 'něm' : 'nich'} něco chybí.`;
 }
 
 /** Is some of the food of that week likely missing? */
 const isThin = ({ low, too_little: isTooLittle }) => low > 0 || isTooLittle === true;
-
-/** Does the summary say to eat more? Then nothing else on the screen has to. */
-export const advisesMore = (summary) => Boolean(summary?.written > 0 && summary.enough && summary.too_little);
 
 function toTry({ complete, fat, energy, swap, fat_sources: [source] }, isLowest) {
   if (swap) return `${toMeal(swap.meal)} třeba ${tied(swap.to.title)} (${grams(swap.to.fat)} tuku) místo ${tied(swap.from.title)} (${grams(swap.from.fat)}). Obojí už v\u00a0jídelníčku máš.`;
@@ -55,18 +52,19 @@ function weightLine({ weight }) {
 /**
  * Null when nothing was written that week. `isLittle` says that the last days
  * have too little food: then no day is praised, neither for its fat nor for
- * being written, and nothing lighter is advised. `isLowest` says that the target
+ * being written, and nothing lighter is advised; with `isAdvised` the screen
+ * says to eat more already. `isLowest` says that the target
  * of energy cannot go lower and the weight does not either.
  */
-export function weekSummary(summary, onDiet, isLittle, isLowest) {
+export function weekSummary(summary, { onDiet, isLittle, isAdvised, isLowest }) {
   if (!summary || summary.written === 0) return null;
   const { from, to, enough, complete, written } = summary;
   const isUnsure = isLittle || isThin(summary);
   // Nothing lighter is advised after too little food.
-  const advice = isThin(summary) ? littleWords(summary) : !isLittle && toTry(summary, isLowest);
+  const advice = isThin(summary) ? littleWords(summary, isAdvised) : !isLittle && toTry(summary, isLowest);
   const weight = weightLine(summary);
   return h('section', { class: 'week' },
-    h('div', { class: 'heading' }, h('h2', {}, 'Minulý týden'), h('span', { class: 'hint' }, [from, to].map((day) => shortDay(day).replaceAll(' ', '\u00a0')).join(' až '))),
+    h('div', { class: 'heading' }, h('h2', {}, 'Ohlédnutí za minulým týdnem'), h('span', { class: 'hint' }, [from, to].map((day) => shortDay(day).replaceAll(' ', '\u00a0')).join(' až '))),
     enough ? [
       isUnsure ? h('p', {}, `${writtenDays(written)}, z\u00a0toho celých ${complete}.`)
         : h('div', {}, h('h3', {}, 'Povedlo se'), wentWell(summary, onDiet).map((text) => h('p', {}, text))),

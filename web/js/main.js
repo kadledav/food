@@ -36,7 +36,7 @@ const ROUTES = [
   [/^zaznam\/(\d{4}-\d\d-\d\d)\/(\d+)\/upravit$/, ([date, id], context) => editEntry({ date, id: Number(id), ...context })],
   [/^novy\/(\d{4}-\d\d-\d\d)$/, ([date], context) => newEntry({ date, ...context })],
   [/^znovu(?:\/(\d{4}-\d\d-\d\d))?$/, ([date], context) => again({ date: date ?? session.today, ...context })],
-  [/^co-si-dat$/, (_, context) => suggesting(context)],
+  [/^co-si-dat(?:\/(\w+))?$/, ([meal], context) => suggesting({ meal, ...context })],
   [/^moje\/(\d+)$/, ([id], context) => editMeal({ id: Number(id), ...context })],
   [/^potraviny$/, () => foods()],
   [/^potraviny\/(nova|\d+)$/, ([id], context) => food({ id: id === 'nova' ? null : Number(id), ...context })],

@@ -11,6 +11,7 @@ import { brief, addDays, clock, dayName, dayOfMonth, grams, gramsOf, kcal, kilog
 import { askPortion, balance, butter, fatRange, questionTitle, status, thumbnail, title } from '../parts.js';
 import { isLosing, meetPerson } from '../person.js';
 import { portionName } from '../portion.js';
+import { nextOffer } from '../offering.js';
 import * as questions from '../questions.js';
 import { discard, MEAL_JOBS, queue, tryAgain, unsent } from '../queue.js';
 import { withJobs } from '../reckoning.js';
@@ -19,7 +20,7 @@ import { loadRepertoire } from '../repertoire.js';
 import { TROUBLE, troubleOf, troublesOf } from '../troubles.js';
 import { unsentThumbnail } from '../unsent.js';
 import { isWaiting as isNewVersion, loadNew } from '../version.js';
-import { isOnlyAsking, saidAdvice, shortAdvice, shortAsking, shortVerdict } from '../verdict.js';
+import { forMeal, isOnlyAsking, saidAdvice, shortAdvice, shortAsking, shortVerdict } from '../verdict.js';
 import { doubtfulWeights } from '../weight.js';
 import { changeWhen } from '../when.js';
 import { forgetWritten, lastWritten, setPortion, takeBack } from '../written.js';
@@ -44,7 +45,8 @@ export function day({ date, session, signal }) {
   const justWritten = h('div', { class: 'just-written', role: 'status' });
   const version = h('div', {});
   const weights = h('div', { role: 'status' });
-  const element = h('div', { class: 'day' }, top, strip, version, weights, list, justWritten, capturing(date, analyses.available));
+  const offer = h('div', {});
+  const element = h('div', { class: 'day' }, top, strip, version, weights, list, offer, justWritten, capturing(date, analyses.available));
 
   /** Questions without an answer and with one that was not looked at yet. */
   const asked = () => (date === today ? [...unsent('question'), ...questions.unseen()] : []);
@@ -132,6 +134,31 @@ export function day({ date, session, signal }) {
     else strip.scrollLeft = from;
   };
 
+  /** What the offer was found for: without a change of it nobody is asked again. */
+  let offeredFor = '';
+  const drawOffer = (meal) => fill(offer, meal && h('p', { class: 'offer' }, h('a', { class: 'button link', href: `#/co-si-dat/${meal}`, 'data-focus': 'offer' }, `Co si dát ${forMeal(meal)}`)));
+  /** Looks after all else is shown, nothing waits for it. */
+  const lookForOffer = async () => {
+    // What is only in this phone the server cannot count.
+    const isCounted = date === today && !problem && shown && unsent(...MEAL_JOBS).length === 0;
+    const reason = isCounted ? JSON.stringify([now().time.slice(0, 2), shown.entries.map(({ id, meal, totals }) => [id, meal, totals])]) : '';
+    if (reason === offeredFor) return;
+    offeredFor = reason;
+    if (!isCounted) {
+      drawOffer(null);
+      return;
+    }
+    try {
+      const meal = await nextOffer(shown.entries.map((entry) => entry.meal));
+      if (reason === offeredFor && !signal.aborted) drawOffer(meal);
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      // It is only an offer; the next look tries again.
+      offeredFor = '';
+      drawOffer(null);
+    }
+  };
+
   const load = async () => {
     try {
       const slow = shown && setTimeout(() => {
@@ -152,7 +179,10 @@ export function day({ date, session, signal }) {
       if (!(error instanceof ApiError) || !error.passing) throw error;
       problem = error.unreachable ? 'Bez signálu.' : error.message;
     }
-    if (!signal.aborted) draw();
+    if (!signal.aborted) {
+      draw();
+      lookForOffer();
+    }
     if (problem) return 'offline';
     return shown.entries.some(diary.isWaiting) || (date === today && questions.unseen().some(questions.isWaiting)) ? 'waiting' : 'settled';
   };

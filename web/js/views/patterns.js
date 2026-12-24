@@ -20,7 +20,8 @@ const lists = ({ meals, items, flags }) => [
   ['Druh jídla', flags.map((one) => ({ ...one, name: FLAGS[one.flag] ?? one.flag }))],
 ].filter(([, list]) => list.length > 0);
 
-const stands = (patterns) => patterns.fat?.stands_out || lists(patterns).length > 0;
+/** Is there anything that repeats before the troubles? */
+export const stands = (patterns) => patterns.fat?.stands_out || lists(patterns).length > 0;
 
 /** Empty when there is nothing to compare: "0 z 0" says nothing. */
 function fatWords({ limit, over, within, average_before: before, average_others: others }) {
