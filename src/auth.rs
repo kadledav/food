@@ -17,7 +17,7 @@ use crate::text::{fits, tidy};
 use crate::throttle::{Source, Throttle};
 
 pub use proof::Proof;
-pub use second_step::State as SecondStepState;
+pub use second_step::{RecoveryCodes, State as SecondStepState};
 
 /// A device stays logged in this long after it was last used, and is known
 /// for as long after a login.

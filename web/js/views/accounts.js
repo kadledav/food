@@ -86,7 +86,7 @@ export async function accounts({ session }) {
     const first = secret('account-password');
     const admin = h('input', { type: 'checkbox', id: 'account-admin', role: 'switch', onchange: () => ask(admin.checked) });
     const proof = myProof('new-proof');
-    const asked = h('div', {});
+    const asked = h('div', { class: 'more-fields' });
     let isAsked = false;
     /** Asks who is doing this only when the server wants to know. */
     const ask = (isNeeded) => {

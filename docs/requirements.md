@@ -11,7 +11,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - U3 Správce zakládá účty, nastavuje nové heslo, blokuje a odblokuje. Poslední aktivní správce se nedá zablokovat ani zbavit role. Nového správce a nové heslo cizímu účtu potvrdí svým heslem (a kódem, má-li druhý krok), odemčený telefon na to nestačí.
 - U4 Každý si mění vlastní heslo. Změna, reset i zablokování odhlásí ostatní zařízení toho účtu.
 - U5 Jídelníček, fotky, váha, profil a export vidí jen vlastník, ani správce ne.
-- U6 Kdo chce, zapne si druhý krok přihlášení: po správném hesle šestimístný kód z aplikace v telefonu (TOTP), každý platí jednou. Výchozí je vypnuto. Zapne se až po prvním správném kódu, k němu osm záložních kódů na jedno použití. Zařízení, které jednou prošlo, se dál neptá. Vypnutí a nové záložní kódy chtějí heslo i kód. Jinak ho vypne jen jiný správce novým heslem nebo příkaz na serveru.
+- U6 Kdo chce, zapne si druhý krok přihlášení: po správném hesle šestimístný kód z aplikace v telefonu (TOTP), každý platí jednou. Výchozí je vypnuto. Zapne se až po prvním správném kódu, k němu osm záložních kódů na jedno použití. Zařízení, které jednou prošlo, se dál neptá. Dokud nikdo nepotvrdí, že záložní kódy má, aplikace chce nové. Rozdělané zapnutí končí po 15 minutách a změnou hesla. Vypnutí a nové záložní kódy chtějí heslo i kód. Jinak ho vypne jen jiný správce novým heslem nebo příkaz na serveru.
 
 ## Zápis jídla (Z)
 

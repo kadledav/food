@@ -23,14 +23,17 @@ export function digitsInput(id, onfull) {
 /** For what is written on paper, or for either of the two. */
 export const recoveryInput = (id, autocomplete = 'off') => h('input', { id, name: id, autocomplete, autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false', required: true, maxlength: 40 });
 
-/** "asi o 4 minuty napřed", or null when the clocks agree well enough. */
+/** "asi o 4 minuty", or null when the clocks agree well enough. Which of them is wrong nobody knows. */
 function clockWords(serverSeconds) {
-  const ahead = serverSeconds - Date.now() / 1000;
-  if (Math.abs(ahead) <= FINE_SECONDS) return null;
-  const minutes = Math.max(1, Math.round(Math.abs(ahead) / 60));
-  const much = minutes < 60 ? `asi o\u00a0${minutes === 1 ? 'minutu' : plural(minutes, 'minutu', 'minuty', 'minut')}` : 'o\u00a0víc než hodinu';
-  return `${much} ${ahead > 0 ? 'napřed' : 'pozadu'}`;
+  const apart = Math.abs(serverSeconds - Date.now() / 1000);
+  if (apart <= FINE_SECONDS) return null;
+  const minutes = Math.max(1, Math.round(apart / 60));
+  if (minutes >= 60) return 'o\u00a0víc než hodinu';
+  return `asi o\u00a0${minutes === 1 ? 'minutu' : plural(minutes, 'minutu', 'minuty', 'minut')}`;
 }
+
+/** For whoever has lost the phone and the recovery codes as well. */
+export const ALL_LOST = 'Nemáš telefon ani záložní kódy? Druhý krok ti vypne jiný správce tím, že účtu nastaví nové heslo, nebo příkaz reset-password na serveru.';
 
 /**
  * The refusal of a code in words that help. `isRecovery`: it was surely no code
@@ -41,5 +44,5 @@ export function explained(problem, { isRecovery = false, hasRecovery = true } = 
   const say = (text) => new ApiError(text, problem.status, problem.code);
   if (isRecovery) return say('Záložní kód nesouhlasí, nebo už byl použitý.');
   const clock = clockWords(problem.stored);
-  return clock ? say(`Kód nesouhlasí, protože hodiny serveru jdou proti tomuhle zařízení ${clock}. Musí se srovnat.${hasRecovery ? ' Do té doby funguje jen záložní kód.' : ''}`) : problem;
+  return clock ? say(`Kód nesouhlasí. Hodiny serveru a\u00a0tohoto zařízení se liší ${clock}, kvůli tomu kódy z\u00a0aplikace nemusí platit.${hasRecovery ? ' Záložní kód platí i\u00a0tak.' : ''}`) : problem;
 }

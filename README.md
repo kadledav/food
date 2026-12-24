@@ -189,8 +189,11 @@ Uložte je mimo telefon.
   jistí, změňte heslo, ostatní zařízení se tím odhlásí.
 - **Ztracený telefon i záložní kódy:** druhý krok vypne jiný správce tím, že účtu nastaví nové
   heslo, nebo příkaz `reset-password` výše. Změna vlastního hesla ho nevypne.
+- **Rozdělané zapnutí** platí 15 minut a skončí i změnou hesla. Pak se začíná znovu.
+- **Odemčený telefon správce** nestačí na nového správce ani na nové heslo cizího účtu. Aplikace
+  k tomu chce heslo toho, kdo to dělá, a kód, když má druhý krok zapnutý.
 - **Hodiny serveru** musí jít přesně, odchylka nad půl minuty kódy znefunkční. Aplikace to při
-  přihlášení pozná a řekne, o kolik minut jdou špatně. Záložní kódy fungují i tak.
+  přihlášení pozná a řekne, o kolik minut se liší od telefonu. Záložní kódy fungují i tak.
 - **Hádání:** kdo nezná heslo, ke kódu se nedostane. Kdo ho zná, smí po pár pokusech zkoušet
   jeden kód za minutu a v každé chvíli platí tři z milionu. To je šance asi 0,4 % za den,
   poloviční po 160 dnech nepřetržitého hádání. V logu je pak u každého pokusu

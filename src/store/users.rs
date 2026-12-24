@@ -167,7 +167,8 @@ impl Store {
     }
 
     /// Sets a new password and logs the account out, except the session
-    /// `keep`. To be run atomically.
+    /// `keep`. Somebody else may have begun to turn the second step on, so that
+    /// ends as well. To be run atomically.
     pub fn set_password(
         &self,
         id: i64,
@@ -181,6 +182,7 @@ impl Store {
         if changed == 0 {
             return Err(AppError::NotFound);
         }
+        self.end_started_second_step(id)?;
         self.log_out(id, keep)
     }
 

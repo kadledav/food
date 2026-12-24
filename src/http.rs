@@ -225,6 +225,10 @@ pub fn router(
         )
         .route("/second-step/confirm", post(second_step::confirm))
         .route("/second-step/recovery", post(second_step::renew_recovery))
+        .route(
+            "/second-step/recovery/seen",
+            post(second_step::see_recovery),
+        )
         .route("/second-step/off", post(second_step::turn_off))
         .route(
             "/profile",

@@ -4,13 +4,15 @@
 
 use super::{Auth, Proof, check_session, digest, lock};
 use crate::error::AppError;
-use crate::store::{Session, Store};
+use crate::store::{SecondStep, Session, Store};
 use crate::throttle::Source;
 use crate::totp::{Code, Secret, base32};
 
 const RECOVERY_CODES: usize = 8;
 /// So that nobody finds one from its digest.
 const RECOVERY_BYTES: usize = 10;
+/// So long a secret waits for its first code.
+const START_SECONDS: i64 = 15 * 60;
 /// Characters written together in a recovery code.
 const GROUP: usize = 4;
 
@@ -23,18 +25,28 @@ pub enum State {
         recovery_left: u32,
         /// Tells a page that new codes were made whose answer it did not get.
         recovery_set: u32,
+        /// Has somebody said that they have them?
+        recovery_seen: bool,
     },
 }
 
+/// New recovery codes, which nobody will ever see again.
+pub struct RecoveryCodes {
+    pub codes: Vec<String>,
+    /// The number of this set, for `see_recovery_codes`.
+    pub set: u32,
+}
+
 impl Auth {
-    pub fn second_step(&self, session: &Session) -> Result<State, AppError> {
-        let known = self.store.lock()?.second_step(session.account.id)?;
+    pub fn second_step(&self, session: &Session, now: i64) -> Result<State, AppError> {
+        let known = present(&*self.store.lock()?, session.account.id, now)?;
         Ok(match known {
             None => State::Off,
             Some(step) if !step.active => State::Started,
             Some(step) => State::On {
                 recovery_left: step.recovery_left,
                 recovery_set: step.recovery_set,
+                recovery_seen: step.recovery_seen,
             },
         })
     }
@@ -52,26 +64,25 @@ impl Auth {
         let secret = Secret::random()?;
         self.proved(session, proof, now, |store| {
             check_is_on(store, session, false)?;
-            store.start_second_step(session.account.id, &secret)
+            store.start_second_step(session.account.id, &secret, now)
         })
         .await?;
         Ok(secret.text())
     }
 
-    /// The first right code turns the second step on. Returns the recovery
-    /// codes, which nobody will ever see again.
+    /// The first right code turns the second step on.
     pub fn confirm_second_step(
         &self,
         session: &Session,
         code: &str,
         now: i64,
-    ) -> Result<Vec<String>, AppError> {
+    ) -> Result<RecoveryCodes, AppError> {
         let user = session.account.id;
         self.attempt(&Source::Proof(user), now)?;
         let codes = self.store.lock()?.atomically(|store| {
             check_session(store, session, now)?;
             check_is_on(store, session, false)?;
-            if store.second_step(user)?.is_none() {
+            if present(store, user, now)?.is_none() {
                 return Err(AppError::conflict(
                     "Zapnutí druhého kroku mezitím přestalo platit. Začni znovu.",
                 ));
@@ -90,12 +101,25 @@ impl Auth {
         session: &Session,
         proof: &Proof,
         now: i64,
-    ) -> Result<Vec<String>, AppError> {
+    ) -> Result<RecoveryCodes, AppError> {
         self.proved(session, proof, now, |store| {
             check_is_on(store, session, true)?;
             new_recovery_codes(store, session.account.id)
         })
         .await
+    }
+
+    /// The person has the recovery codes of the set.
+    pub fn see_recovery_codes(&self, session: &Session, set: u32) -> Result<(), AppError> {
+        let is_seen = self
+            .store
+            .lock()?
+            .see_recovery_codes(session.account.id, set)?;
+        if is_seen {
+            Ok(())
+        } else {
+            Err(AppError::conflict("Tyhle záložní kódy už neplatí."))
+        }
     }
 
     pub async fn turn_off_second_step(
@@ -145,6 +169,13 @@ fn use_code(store: &Store, user: i64, code: &str, now: i64) -> Result<(), AppErr
     }
 }
 
+/// How it stands, without a secret that has waited too long. A clock that was
+/// set back ends one too.
+fn present(store: &Store, user: i64, now: i64) -> Result<Option<SecondStep>, AppError> {
+    let step = store.second_step(user)?;
+    Ok(step.filter(|step| step.active || (0..START_SECONDS).contains(&(now - step.started))))
+}
+
 fn is_on(store: &Store, user: i64) -> Result<bool, AppError> {
     Ok(store.second_step(user)?.is_some_and(|step| step.active))
 }
@@ -160,7 +191,7 @@ fn check_is_on(store: &Store, session: &Session, expected: bool) -> Result<(), A
     }))
 }
 
-fn new_recovery_codes(store: &Store, user: i64) -> Result<Vec<String>, AppError> {
+fn new_recovery_codes(store: &Store, user: i64) -> Result<RecoveryCodes, AppError> {
     let codes = (0..RECOVERY_CODES)
         .map(|_| {
             let mut random = [0; RECOVERY_BYTES];
@@ -169,8 +200,8 @@ fn new_recovery_codes(store: &Store, user: i64) -> Result<Vec<String>, AppError>
         })
         .collect::<Result<Vec<_>, AppError>>()?;
     let digests: Vec<_> = codes.iter().map(|code| recovery_digest(code)).collect();
-    store.set_recovery_codes(user, &digests)?;
-    Ok(codes)
+    let set = store.set_recovery_codes(user, &digests)?;
+    Ok(RecoveryCodes { codes, set })
 }
 
 /// `ABCD-EFGH-IJKL-MNOP`
