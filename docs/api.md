@@ -253,7 +253,8 @@ its photo is deleted after 30 days.
   `null` then.
   Without the diet `verdict` and `diet` are `null`.
 - `typical`: the values are only usual for a dish of that name; say so.
-- `tip` may be `null`. `entry_id` is set when the dish was eaten.
+- `tip` may be `null`; it says how to make the dish lighter, never how much of it to eat (that is
+  `verdict.portion`) nor that it is fine then: the verdict holds. `entry_id` is set when the dish was eaten.
 - `written` = `{portion, totals}` of that entry as it is in the diary now, `null` while
   there is none. `items`, `totals` and `flags` stay those of the whole dish, but `verdict`
   and `after` of an eaten dish are those of its entry, also when it was eaten on another day:

@@ -30,7 +30,7 @@ DISHES = [
     ("Kuřecí prsa s rýží", [item("kuřecí prsa", 150, 200, 42, 0, 3, 6), item("rýže", 180, 235, 5, 50, 1, 2)],
      [], None),
     ("Hovězí guláš s knedlíkem", [item("guláš", 250, 330, 28, 12, 18, 24), item("knedlík", 150, 330, 10, 66, 2, 4)],
-     ["fatty_meat", "spicy"], "Nech si dát jen trochu omáčky."),
+     ["fatty_meat", "spicy"], "Nech si omáčku dát zvlášť."),
     ("Zeleninová polévka", [item("polévka", 300, 95, 3, 13, 3, 5)], [], None),
 ]
 
