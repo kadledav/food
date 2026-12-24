@@ -2,7 +2,7 @@
 
 import { ApiError, energy } from '../api.js';
 import { confirmed, fill, h, icon, notice } from '../dom.js';
-import { amount, field, form, numberOf } from '../form.js';
+import { amount, choice, field, form, numberOf } from '../form.js';
 import { grams, kcal, kilograms, listed, now, typed } from '../format.js';
 import { changePerson, loadPerson } from '../person.js';
 import { storeWeight } from '../weight.js';

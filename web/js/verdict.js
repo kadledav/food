@@ -59,14 +59,30 @@ const reasoned = (verdict, word) => h('p', { class: `verdict ${verdict.level}` }
 /** The word and the whole reason. */
 export const fullVerdict = (entry) => reasoned(entry.verdict, diaryWord(entry));
 
-const inLarge = ({ verdict }, word) => h('div', { class: `advice ${verdict.level}` },
-  h('p', { class: 'advice-word' }, icon(verdict.level), h('strong', {}, word)),
-  reasonOf(verdict) && h('p', {}, reasonOf(verdict)));
+const inLarge = ({ level }, word, reason) => h('div', { class: `advice ${level}` },
+  h('p', { class: 'advice-word' }, icon(level), h('strong', {}, word)),
+  reason && h('p', {}, reason));
 
 /** The answer to "Můžu tohle?", readable at arm's length. */
-export const advice = (dish) => inLarge(dish, ADVICE[dish.verdict.level]);
+export const advice = ({ verdict }) => inLarge(verdict, ADVICE[verdict.level], reasonOf(verdict));
 /** The same place once the dish was eaten. */
-export const eatenAdvice = (dish) => inLarge(dish, diaryWord(dish));
+export const eatenAdvice = (dish) => inLarge(dish.verdict, diaryWord(dish), reasonOf(dish.verdict));
+
+/** The server ends the reason with it when a value is doubted. */
+const DOUBTED = 'Některé hodnoty jsou pochybné, zkontroluj je podle obalu.';
+/** The same where the page itself says what is doubted. */
+export function doubtedAdvice({ verdict }) {
+  const { level, reason, causes } = verdict;
+  const others = causes.some((cause) => cause !== 'doubt');
+  return inLarge(verdict, ADVICE[level], others ? whole(reason.replace(DOUBTED, '').trim()) : null);
+}
+
+/** Nothing speaks against it, only nobody has said whether it is fried and so on. */
+export const isOnlyAsking = ({ causes }) => causes.length === 1 && causes[0] === 'unknown_flags';
+const FITS = 'Tuk se\u00a0vejde';
+/** Then it is not a warning: what is true, and the question belongs under it. */
+export const askingAdvice = () => h('div', { class: 'advice asking' }, h('p', { class: 'advice-word' }, h('strong', {}, FITS)));
+export const shortAsking = () => h('span', { class: 'verdict short' }, h('strong', {}, FITS));
 
 const TO_MEAL = {
   breakfast: 'ke\u00a0snídani', morning_snack: 'k\u00a0dopolední svačině', lunch: 'k\u00a0obědu',

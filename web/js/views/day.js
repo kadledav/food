@@ -19,7 +19,7 @@ import { loadRepertoire } from '../repertoire.js';
 import { TROUBLE, troubleOf, troublesOf } from '../troubles.js';
 import { unsentThumbnail } from '../unsent.js';
 import { isWaiting as isNewVersion, loadNew } from '../version.js';
-import { saidAdvice, shortAdvice, shortVerdict } from '../verdict.js';
+import { isOnlyAsking, saidAdvice, shortAdvice, shortAsking, shortVerdict } from '../verdict.js';
 import { doubtfulWeights } from '../weight.js';
 import { changeWhen } from '../when.js';
 import { forgetWritten, lastWritten, setPortion, takeBack } from '../written.js';
@@ -369,7 +369,8 @@ function askedRow({ id, key, state, problem, slow, note, small, analysis, dishes
 /** A barcode that waits for a signal, or for the person to say how much of it. */
 function scannedRow(job) {
   const { key, state, problem, slow, answer, created } = job;
-  const line = answer?.verdict && shortAdvice({ verdict: answer.verdict, flags: answer.product.flags });
+  const verdict = answer?.verdict;
+  const line = verdict && (isOnlyAsking(verdict) ? shortAsking() : shortAdvice({ verdict, flags: answer.product.flags }));
   return h('li', {}, h('a', { class: 'meal', href: `#/kod/${key}`, 'data-focus': `scan-${key}` },
     unsentThumbnail(job),
     h('span', { class: 'meal-text' },

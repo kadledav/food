@@ -7,7 +7,7 @@ import { fill, h, notice } from '../dom.js';
 import { energyEffect, watched } from '../energy.js';
 import { flagsField } from '../flags.js';
 import { amount as amountInput, numberOf } from '../form.js';
-import { fullDay, grams, inHundred, kcal, measure, momentOf, now, number, said, tied } from '../format.js';
+import { fullDay, grams, inHundred, kcal, measure, momentOf, now, number, roundedDown, said, tied } from '../format.js';
 import { balance, fatRange, impact, status } from '../parts.js';
 import { meetPerson } from '../person.js';
 import { scaled } from '../portion.js';
@@ -16,7 +16,7 @@ import { withFood } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { forgetScan, isKept, judge, keepAnswer, leaveScan, lookAgain, moveScan, reopen, scanName, scanOf, toCapture, writeScan } from '../scans.js';
 import { unsentThumbnail } from '../unsent.js';
-import { advice, mealSoFar } from '../verdict.js';
+import { advice, askingAdvice, doubtedAdvice, isOnlyAsking, mealSoFar } from '../verdict.js';
 import { changeWhen } from '../when.js';
 import { photographInstead } from './capturing.js';
 import { foodForm } from './foods.js';
@@ -38,8 +38,15 @@ function gone() {
   return h('div', {});
 }
 
+/** The values are of the food as it is eaten, not of what is in the package. */
+const isPrepared = ({ doubts }) => doubts.some(({ code }) => code === 'prepared');
+/** Prepared food of an unknown portion: any number would be made up. */
+const isUnmeasured = (shown, { from }) => from === 'usual' && isPrepared(shown);
+
 /** [{label, value}] to choose from by one tap, the last amount first. */
-function amountsOf({ serving, package: whole }, offered) {
+function amountsOf(shown, offered) {
+  if (isUnmeasured(shown, offered)) return [];
+  const { serving, package: whole } = shown;
   const all = [
     offered.from === 'last' && ['jako minule', offered.value],
     serving && ['porce', serving],
@@ -77,10 +84,11 @@ export async function product({ key, session, signal }) {
   const quantity = h('section', { hidden: true });
   const verdict = h('div', { class: 'answer-body', role: 'status' });
   const flagsPart = h('section', { hidden: true });
+  const effect = h('div', { class: 'answer-body', role: 'status' });
   const facts = h('div', { class: 'answer-body' });
   const end = h('p', { class: 'entry-remove' });
   const bar = h('nav', { class: 'bar answer-bar product-bar', 'aria-label': 'Co dál' });
-  const element = h('article', { class: 'answer product' }, top, body, quantity, verdict, flagsPart, facts, end, bar);
+  const element = h('article', { class: 'answer product' }, top, body, quantity, verdict, effect, flagsPart, facts, end, bar);
 
   /** The answer for what the person wants now, not for what they wanted before. */
   const fits = ({ amount, product: { flags, flags_from: from } }) => amount.value === wish.amount
@@ -150,9 +158,9 @@ export async function product({ key, session, signal }) {
   const most = h('div', {});
   const drawQuantity = ({ product: shown, most: limit }, offered) => {
     if (!quantity.hasChildNodes()) {
-      own.value = String(wish.amount).replace('.', ',');
+      own.value = wish.amount > 0 ? String(wish.amount).replace('.', ',') : '';
       fill(quantity, h('h2', {}, 'Kolik'), choices,
-        h('div', { class: 'own-amount' }, h('label', { for: own.id }, 'Jiné množství'), h('span', { class: 'item-grams' }, own, h('span', { 'aria-hidden': 'true' }, shown.unit))),
+        h('div', { class: 'own-amount' }, h('label', { for: own.id }, isUnmeasured(shown, offered) ? 'Kolik toho bylo' : 'Jiné množství'), h('span', { class: 'item-grams' }, own, h('span', { 'aria-hidden': 'true' }, shown.unit))),
         most);
     }
     const said = (value) => measure({ grams: value, unit: shown.unit });
@@ -160,31 +168,35 @@ export async function product({ key, session, signal }) {
       type: 'button', 'aria-pressed': String(value === wish.amount), 'data-focus': `amount-${value}`, onclick: () => take(value),
     }, h('strong', {}, said(value)), name && h('small', {}, name))));
     // With nothing left the verdict says why.
-    fill(most, limit > 0 && h('p', { class: 'fitting' }, `Vejde se nejvýš ${said(limit)}.`,
-      wish.amount > limit && h('button', { type: 'button', class: 'link', 'data-focus': 'most', onclick: () => take(limit) }, 'Vzít tolik')));
+    const room = roundedDown(limit ?? 0);
+    fill(most, room > 0 && h('p', { class: 'fitting' }, `Vejde se nejvýš asi ${said(room)}.`,
+      wish.amount > limit && h('button', { type: 'button', class: 'link', 'data-focus': 'most', onclick: () => take(room) }, 'Vzít tolik')));
   };
 
   // ── is it all right ───────────────────────────────────────────────────
 
   const drawVerdict = (answer) => {
     const { product: { doubts }, verdict: judged, diet, energy } = answer;
+    const warning = doubts.length > 0 && h('div', { class: 'doubts' },
+      doubts.map(({ message }) => h('p', {}, tied(message))),
+      h('a', { class: 'button', href: packageAddress(key) }, 'Opravit podle obalu'));
     if (!(wish.amount > 0)) {
-      fill(verdict, status('missing', 'Napiš, kolik to bude.'));
+      verdict.removeAttribute('aria-busy');
+      fill(verdict, status('missing', 'Napiš, kolik to bude.'), warning);
+      fill(effect);
       return;
     }
     const isJudged = fits(answer);
     if (!isJudged && !late && !offline) {
       // For a blink of an eye the last one stays, dimmed.
-      verdict.setAttribute('aria-busy', 'true');
+      for (const part of [verdict, effect]) part.setAttribute('aria-busy', 'true');
       return;
     }
-    verdict.removeAttribute('aria-busy');
+    for (const part of [verdict, effect]) part.removeAttribute('aria-busy');
     const eaten = item();
-    const warning = doubts.length > 0 && h('div', { class: 'doubts' },
-      doubts.map(({ message }) => h('p', {}, tied(message))),
-      h('a', { class: 'button', href: packageAddress(key) }, 'Opravit podle obalu'));
     if (!diet) {
       fill(verdict, h('p', { class: 'answer-energy' }, h('strong', {}, kcal(eaten.kcal)), ` ${fatWords(eaten)} tuku`), warning);
+      fill(effect);
       return;
     }
     const after = withFood({ totals: {}, meals: [], diet, energy }, { totals: eaten });
@@ -192,10 +204,14 @@ export async function product({ key, session, signal }) {
     const today = job().moment.date === now().date;
     const rest = over ? `${today ? 'pak budeš dnes' : 'ten den to pak je'} ${bound}${text} přes limit` : `pak ${today ? 'dnes' : 'ten den'} zbude ${bound}${text}`;
     const spent = watched(after);
+    const isAsking = isJudged && judged && isOnlyAsking(judged);
+    // The question stands right under what it is about, and stays there.
+    if (isAsking && !flagsPart.hidden && flagsPart.previousElementSibling !== verdict) verdict.after(flagsPart);
     fill(verdict,
-      isJudged && judged ? advice({ verdict: judged }) : h('div', { class: 'advice' }, status('waiting', offline ? 'Verdikt pro tuhle volbu přijde se signálem.' : 'Verdikt se zjišťuje.')),
+      isAsking ? askingAdvice() : isJudged && judged ? (warning ? doubtedAdvice : advice)({ verdict: judged }) : h('div', { class: 'advice' }, status('waiting', offline ? 'Verdikt pro tuhle volbu přijde se signálem.' : 'Verdikt se zjišťuje.')),
       warning,
-      isJudged && judged && mealSoFar(judged) && h('p', { class: 'fitting' }, mealSoFar(judged)),
+      isJudged && judged && mealSoFar(judged) && h('p', { class: 'fitting' }, mealSoFar(judged)));
+    fill(effect,
       impact(after.diet, eaten.fat_high, h('strong', {}, `${fatWords(eaten, diet.limits)} tuku`), `${rest}.`),
       spent && energyEffect(eaten, spent, { today }));
   };
@@ -227,7 +243,7 @@ export async function product({ key, session, signal }) {
   const drawTop = ({ answer, moment, created }) => {
     const shown = answer?.product;
     const change = () => changeWhen(moment, async (chosen) => { await moveScan(job(), chosen); refresh(); });
-    const about = [shown?.brand && !shown.name.includes(shown.brand) && shown.brand, shown?.quantity].filter(Boolean).join(', ');
+    const about = [shown?.brand && !shown.name.includes(shown.brand) && shown.brand, shown && !isPrepared(shown) && shown.quantity].filter(Boolean).join(', ');
     fill(top, unsentThumbnail(job()),
       h('div', {},
         h('h1', {}, tied(scanName(job()))),
@@ -272,18 +288,18 @@ export async function product({ key, session, signal }) {
     const shown = job();
     if (!shown || signal.aborted) return;
     const { answer, state, offered } = shown;
-    if (isComplete(answer) && !wish) wish = { amount: answer.amount.value, flags: answer.product.flags_from === 'asked' ? answer.product.flags : undefined };
+    if (isComplete(answer) && !wish) wish = { amount: isUnmeasured(answer.product, answer.amount) ? NaN : answer.amount.value, flags: answer.product.flags_from === 'asked' ? answer.product.flags : undefined };
     const shape = JSON.stringify([shown, wish, late, offline]);
     if (shape === drawn) return;
     drawn = shape;
     drawTop(shown);
     const complete = state === 'answered' && isComplete(answer);
-    for (const part of [quantity, verdict, facts]) part.hidden = !complete;
+    for (const part of [quantity, verdict, effect, facts]) part.hidden = !complete;
     body.hidden = complete;
     if (complete) {
       drawQuantity(answer, offered ?? answer.amount);
-      drawVerdict(answer);
       drawFlags(answer);
+      drawVerdict(answer);
       drawFacts(answer);
       fill(bar, back(), toPhoto(), h('button', { type: 'button', class: 'primary', 'data-focus': 'write', onclick: write }, 'Zapsat'));
     } else {

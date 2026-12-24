@@ -50,6 +50,11 @@ export function range(low, high, limit) {
   if (tiny(high) || from >= to) return grams(high, limit);
   return low < 1 ? `do${NBSP}${grams(high, limit)}` : `${whole.format(from)} až ${grams(high, limit)}`;
 }
+/** How much still fits, as people measure: rounded down to tens, under a hundred to fives, never up. */
+export function roundedDown(amount) {
+  const step = amount >= 100 ? 10 : 5;
+  return amount < step ? amount : Math.floor(amount / step) * step;
+}
 /** A sentence of the server with its estimates in whole grams, limits as they are. */
 export const roundedReason = (text) => text.replace(
   /(až|asi|nejvýš) (\d+(?:,\d+)?) g( tuku(?:, limit na jídlo je| z) (\d+(?:,\d+)?) g)?/gi,

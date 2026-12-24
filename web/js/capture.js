@@ -80,6 +80,9 @@ export const captureText = ({ kind, date }) => capture({ kind, way: 'text', mome
  * `analyses`: is there a model for the other ones?
  */
 export async function finishDraft(analyses) {
+  if (document.querySelector('dialog[open]')) return null;
+  // What was thrown away just now is still being cleared away.
+  await last;
   const draft = await leftDraft('meal', 'question') ?? await leftDraft('hand');
   if (!draft || document.querySelector('dialog[open]')) return null;
   if (draft.kind === 'hand') return { kind: 'hand', date: draft.content.when.date };
@@ -98,7 +101,15 @@ function resume(draft) {
 /** The present is known; at what time something was eaten on another day is not. */
 const startOf = (date) => (date === now().date ? now() : { date });
 
-async function capture({ kind, way, moment, file = null, camera = false, draft = null, labelled = draft?.labelled ?? null }) {
+/** Ends when the last form is closed and its draft handed over or gone. */
+let last = Promise.resolve();
+function capture(what) {
+  const taken = fillIn(what);
+  last = taken.then(() => {}, () => {});
+  return taken;
+}
+
+async function fillIn({ kind, way, moment, file = null, camera = false, draft = null, labelled = draft?.labelled ?? null }) {
   const words = WORDS[kind];
   const note = h('textarea', {
     id: 'note', rows: way === 'photo' ? 1 : 3, maxlength: NOTE_CHARS, enterkeyhint: 'done', autofocus: way === 'text',
