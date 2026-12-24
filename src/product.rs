@@ -97,6 +97,8 @@ pub struct Declared {
     pub same_in_serving: Option<f64>,
     /// Which 100 the values are of is not said, or it is something else.
     pub not_per_100: bool,
+    /// Zeros were read from the package, nobody left them there unfilled.
+    pub are_zeros_true: bool,
     /// The fat is only "about" this.
     pub about_fat: bool,
     /// So is another value.
@@ -166,7 +168,7 @@ impl Doubt {
             Self::Impossible => "Některá hodnota nebyla možná, proto tu chybí.",
             Self::KjAsKcal => "Energie byla nejspíš v kJ místo v kcal, je přepočítaná.",
             Self::UnclearEnergy => {
-                "Energie v databázi nejspíš není správně, nebo v ní chybí tuk. Co tu není, doplň podle obalu."
+                "Energie nejspíš není správně, nebo chybí tuk. Co tu není, doplň podle obalu."
             }
             Self::TwoEnergies => {
                 "Energie v kJ a v kcal si neodpovídají, počítá se s tou vyšší. Zkontroluj obě."
@@ -513,7 +515,7 @@ impl Product {
             per_100 = Nutrients::default();
             doubts.push(Doubt::NotPer100);
         }
-        if per_100.is_empty() {
+        if per_100.is_empty() && !declared.are_zeros_true {
             per_100 = Nutrients::default();
             doubts.push(Doubt::Empty);
         }

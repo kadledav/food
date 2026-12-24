@@ -320,6 +320,7 @@ fn declared(product: &Value) -> Declared {
         package: in_unit(package),
         same_in_serving: same_in_serving(product, set),
         not_per_100: has_values && !is_per_100,
+        are_zeros_true: false,
         about_fat: is_about("fat"),
         about_others: ["energy-kcal", "proteins", "carbohydrates"]
             .into_iter()

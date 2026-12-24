@@ -465,7 +465,7 @@ word in `reads` is `422`; without it, it is `dishes`. `dishes` is always `[]`, a
 
 - `per_100` (in 100 of `unit`, `g` or `ml`), `missing` and `doubts` are as in the `product` of a barcode, made by
   the same checks: energy in kJ is converted, values of a portion are computed for 100, and what cannot be is
-  `null` with a doubt. **`null` is unknown, not zero**: fill in the form with what is known and let the user add
+  `null` with a doubt. A table of nothing but zeros is true here (water), so there is no `empty`. **`null` is unknown, not zero**: fill in the form with what is known and let the user add
   the rest. Show the sentences of `doubts` by the form. `name` is `null` when it is not on the photo.
 - Save it by `POST /foods` (or `PUT /foods/{id}`) with the `codes`, after the user looked at it.
 - `label` is `null` until then, and of a query about dishes. `failed` with `no_label`: no table that can be read.

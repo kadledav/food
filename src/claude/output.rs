@@ -379,6 +379,8 @@ fn table(raw: RawColumn) -> Option<Product> {
             salt: in_100(raw.salt),
         },
         kj: in_100(raw.kj),
+        // What cannot be read is null.
+        are_zeros_true: true,
         prepared: raw.prepared,
         ..Declared::default()
     });
@@ -776,6 +778,45 @@ mod tests {
         assert_eq!(one, (Some(452.0), Some(19.3), vec![more]));
         let right = read(json!(452), 18.0, json!(62));
         assert_eq!(right, (Some(452.0), Some(18.0), vec![]));
+    }
+
+    #[test]
+    fn a_table_of_zeros_is_one_of_water() {
+        let water = read_table(|label| {
+            for name in [
+                "kj",
+                "kcal",
+                "fat",
+                "saturated_fat",
+                "carbs",
+                "sugars",
+                "protein",
+                "salt",
+            ] {
+                label[name] = json!(0);
+            }
+            label["fiber"] = json!(null);
+        });
+        let water = water.expect("a table");
+        assert_eq!((water.missing(), &water.doubts), (vec![], &vec![]));
+        let values = water.per_100;
+        assert_eq!((values.kcal, values.fat_high), (Some(0.0), Some(0.0)));
+    }
+
+    #[test]
+    fn a_doubt_about_a_table_speaks_of_no_database() {
+        let unclear = read_table(|label| {
+            (label["kj"], label["kcal"]) = (json!(null), json!(293));
+            (label["protein"], label["carbs"]) = (json!(0.5), json!(17));
+            for name in ["saturated_fat", "sugars", "fiber"] {
+                label[name] = json!(null);
+            }
+            label["fat"] = json!(0);
+        });
+        let unclear = unclear.expect("a table");
+        assert_eq!(unclear.doubts, [Doubt::UnclearEnergy]);
+        let said = serde_json::to_string(&unclear.doubts_said()).expect("JSON");
+        assert!(!said.contains("databáz"), "{said}");
     }
 
     #[test]
