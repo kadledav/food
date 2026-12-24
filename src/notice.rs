@@ -9,7 +9,8 @@ use crate::estimate::Failure;
 use crate::meal::Meal;
 use crate::nutrition::Values;
 use crate::overview::Brief;
-use crate::text::decimal;
+use crate::text::{decimal, energy};
+use crate::whole_grams;
 
 pub const TOO_OLD: &str = "Fotka je starší než týden, zapiš ji v aplikaci.";
 pub const BAD_TIME: &str = "Datu ze zkratky nerozumím. Nastav v ní formát ISO 8601 i s časem.";
@@ -31,16 +32,28 @@ pub fn counting(meal: Meal) -> String {
     format!("{} se ještě počítají.", but_values(meal))
 }
 
-/// Of something eaten today, or on `day`. `missing` are the entries of today
-/// that nobody knows the values of.
-pub fn eaten(meal: Meal, day: Option<Date>, food: &Brief<'_>, missing: usize) -> String {
+/// What else a sentence about food needs to know of today.
+#[derive(Clone, Copy)]
+pub struct Today {
+    /// Entries that nobody knows the values of.
+    pub missing: usize,
+    /// Fat for one meal, with the diet.
+    pub meal_limit: Option<f64>,
+}
+
+/// Of something eaten today, or on `day`.
+pub fn eaten(meal: Meal, day: Option<Date>, food: &Brief<'_>, today: Today) -> String {
     let day_said = day.map_or_else(String::new, |day| format!(" {}", short(day)));
     let left = food.after.filter(|_| day.is_none());
     sentences([
-        Some(format!("{}{day_said}: {}.", meal.czech(), described(food))),
+        Some(format!(
+            "{}{day_said}: {}.",
+            meal.czech(),
+            described(food, today)
+        )),
         food.verdict
             .map(|verdict| format!("{}.", word_after(verdict))),
-        left.and_then(|left| rest(&NOW, left, missing)),
+        left.and_then(|left| rest(&NOW, left, today.missing)),
     ])
 }
 
@@ -98,22 +111,22 @@ fn is_only_asking(verdict: &Verdict) -> bool {
 // ── a question ─────────────────────────────────────────────────────────────
 
 /// About the most suitable dish; `others` are in the app.
-pub fn advice(food: &Brief<'_>, others: usize, missing: usize) -> String {
+pub fn advice(food: &Brief<'_>, others: usize, today: Today) -> String {
     let word = food.verdict.map(|verdict| match verdict.level {
         Level::Ok => "V pohodě: ",
         Level::Careful if is_only_asking(verdict) => "Tuk se vejde: ",
         Level::Careful => "Opatrně: ",
         Level::Avoid => "Radši ne: ",
     });
-    let start = format!("{}{}.", word.unwrap_or_default(), described(food));
+    let start = format!("{}{}.", word.unwrap_or_default(), described(food, today));
     let part = food.verdict.and_then(|verdict| verdict.portion);
     let (why, effect) = match part {
         Some(part) => (None, Some(fitting(part).to_owned())),
         None => (
             food.verdict
                 .filter(|verdict| verdict.level != Level::Ok)
-                .map(|verdict| verdict.reason.clone()),
-            food.after.and_then(|left| rest(&THEN, left, missing)),
+                .map(|verdict| whole_grams::reason(&verdict.reason)),
+            food.after.and_then(|left| rest(&THEN, left, today.missing)),
         ),
     };
     sentences([Some(start), why, effect, more(others)])
@@ -169,9 +182,12 @@ pub fn today(day: &SoFar<'_>, not_written: Option<Meal>) -> String {
         if day.is_empty {
             return "Dnes ještě není nic zapsané.".to_owned();
         }
-        let kcal = decimal(day.eaten.kcal);
+        let kcal = energy(day.eaten.kcal);
         let missing = missing_words(day.missing);
-        format!("Dnes zatím {kcal} kcal a {}{missing}.", fat(day.eaten))
+        format!(
+            "Dnes zatím {kcal} kcal a {}{missing}.",
+            fat(day.eaten, None)
+        )
     });
     sentences([meal, Some(sum)])
 }
@@ -198,21 +214,18 @@ fn sentences<const N: usize>(parts: [Option<String>; N]) -> String {
 }
 
 /// "Kuře s rýží, 6 až 8 g tuku". The energy only when there is no verdict.
-fn described(food: &Brief<'_>) -> String {
+fn described(food: &Brief<'_>, today: Today) -> String {
     let kcal = match food.verdict {
         Some(_) => String::new(),
-        None => format!(" a {} kcal", decimal(food.values.kcal)),
+        None => format!(" a {} kcal", energy(food.values.kcal)),
     };
-    format!("{}, {}{kcal}", food.title, fat(food.values))
+    let fat = fat(food.values, today.meal_limit);
+    format!("{}, {fat}{kcal}", food.title)
 }
 
-fn fat(values: &Values) -> String {
-    let (likely, high) = (decimal(values.fat), decimal(values.fat_high));
-    if likely == high {
-        format!("{high} g tuku")
-    } else {
-        format!("{likely} až {high} g tuku")
-    }
+fn fat(values: &Values, limit: Option<f64>) -> String {
+    let range = whole_grams::range(values.fat, values.fat_high, limit);
+    format!("{range} tuku")
 }
 
 fn short(day: Date) -> String {
@@ -241,35 +254,53 @@ const THEN: Tense = Tense {
 /// `None` when nothing is counted: neither the diet nor a target.
 fn rest(tense: &Tense, left: Left, missing: usize) -> Option<String> {
     let counted = [
-        left.fat.map(|fat| (fat, "g tuku", "žádný tuk")),
-        left.kcal.map(|kcal| (kcal, "kcal", "žádná energie")),
+        left.fat.map(|fat| Counted {
+            is_some: fat > 0.0,
+            shown: whole_grams::left(fat),
+            unit: "g tuku",
+            nothing: "žádný tuk",
+        }),
+        left.kcal.map(|kcal| Counted {
+            is_some: kcal > 0.0,
+            shown: Some(kcal),
+            unit: "kcal",
+            nothing: "žádná energie",
+        }),
     ];
     let counted = counted.into_iter().flatten();
-    let (some, none): (Vec<_>, Vec<_>) = counted.partition(|(amount, ..)| *amount > 0.0);
-    let none = match none[..] {
+    let (some, none): (Vec<_>, Vec<_>) = counted.partition(|counted| counted.is_some);
+    let none = match &none[..] {
         [] => None,
-        [(.., nothing)] => Some(nothing),
+        [one] => Some(one.nothing),
         _ => Some("žádný tuk ani energie"),
     };
-    let Some((first, ..)) = some.first() else {
+    let Some(first) = some.first() else {
         return none.map(|nothing| format!("{} {nothing}.", tense.nothing));
     };
-    let start = if missing > 0 {
-        format!("{} míň než", tense.one)
-    } else if [2.0, 3.0, 4.0].contains(first) {
-        tense.few.to_owned()
-    } else {
-        tense.one.to_owned()
+    let start = match first.shown {
+        Some(_) if missing > 0 => format!("{} nejvýš", tense.one),
+        Some(2.0 | 3.0 | 4.0) => tense.few.to_owned(),
+        _ => tense.one.to_owned(),
     };
-    let amounts = some
-        .iter()
-        .map(|(amount, unit, _)| format!("{} {unit}", decimal(*amount)));
+    let amounts = some.iter().map(|counted| match counted.shown {
+        Some(amount) => format!("{} {}", energy(amount), counted.unit),
+        None => format!("do 1 {}", counted.unit),
+    });
     let parts: Vec<_> = amounts.chain(none.map(str::to_owned)).collect();
     Some(format!(
         "{start} {}{}.",
         parts.join(" a "),
         missing_words(missing)
     ))
+}
+
+/// Something that is counted, and how much of it is left.
+struct Counted {
+    is_some: bool,
+    /// Whole, `None` for less than one.
+    shown: Option<f64>,
+    unit: &'static str,
+    nothing: &'static str,
 }
 
 fn missing_words(count: usize) -> String {
@@ -289,6 +320,15 @@ mod tests {
     use super::*;
     use crate::diet::{Before, Limits, MealSoFar, verdict};
     use crate::nutrition::{Flag, Flags};
+
+    const TODAY: Today = Today {
+        missing: 0,
+        meal_limit: Some(15.0),
+    };
+    const NO_DIET: Today = Today {
+        meal_limit: None,
+        ..TODAY
+    };
 
     fn values(fat: f64, fat_high: f64) -> Values {
         Values {
@@ -331,7 +371,15 @@ mod tests {
             (Some(2.0), None, 0, "Dnes zbývají 2 g tuku."),
             (Some(4.0), Some(5.0), 0, "Dnes zbývají 4 g tuku a 5 kcal."),
             (Some(5.0), None, 0, "Dnes zbývá 5 g tuku."),
-            (Some(2.5), None, 0, "Dnes zbývá 2,5 g tuku."),
+            (Some(2.5), None, 0, "Dnes zbývají 2 g tuku."),
+            (Some(4.6), None, 0, "Dnes zbývá 5 g tuku."),
+            (Some(0.4), None, 0, "Dnes zbývá do 1 g tuku."),
+            (
+                Some(0.4),
+                Some(1640.0),
+                1,
+                "Dnes zbývá do 1 g tuku a 1\u{a0}640 kcal, u jednoho jídla chybí hodnoty.",
+            ),
             (Some(22.0), None, 0, "Dnes zbývá 22 g tuku."),
             (None, Some(3.0), 0, "Dnes zbývají 3 kcal."),
             (
@@ -359,19 +407,19 @@ mod tests {
                 Some(2.0),
                 None,
                 1,
-                "Dnes zbývá míň než 2 g tuku, u jednoho jídla chybí hodnoty.",
+                "Dnes zbývá nejvýš 2 g tuku, u jednoho jídla chybí hodnoty.",
             ),
             (
                 Some(8.0),
                 None,
                 2,
-                "Dnes zbývá míň než 8 g tuku, u dvou jídel chybí hodnoty.",
+                "Dnes zbývá nejvýš 8 g tuku, u dvou jídel chybí hodnoty.",
             ),
             (
                 Some(8.0),
                 None,
                 5,
-                "Dnes zbývá míň než 8 g tuku, u 5 jídel chybí hodnoty.",
+                "Dnes zbývá nejvýš 8 g tuku, u 5 jídel chybí hodnoty.",
             ),
         ] {
             assert_eq!(said(&NOW, fat, kcal, missing), expected);
@@ -394,15 +442,16 @@ mod tests {
                 verdict: Some(&verdict),
                 after: left(21.0, 640.0),
             };
-            eaten(Meal::Lunch, day, &food, 0)
+            eaten(Meal::Lunch, day, &food, TODAY)
         };
         for (fat, high, flags, expected) in [
             (6.0, 8.0, Some(&[][..]), "6 až 8 g tuku. V pohodě."),
             (1.0, 1.0, Some(&[]), "1 g tuku. V pohodě."),
-            (0.5, 2.0, Some(&[]), "0,5 až 2 g tuku. V pohodě."),
+            (0.5, 2.0, Some(&[]), "do 2 g tuku. V pohodě."),
             (6.0, 8.0, None, "6 až 8 g tuku. Tuk se vejde."),
             (6.0, 8.0, Some(&[Flag::Fried]), "6 až 8 g tuku. Nešetrné."),
-            (12.0, 16.5, Some(&[]), "12 až 16,5 g tuku. Na hraně."),
+            (12.0, 16.5, Some(&[]), "12 až 17 g tuku. Na hraně."),
+            (12.0, 15.2, Some(&[]), "12 až 16 g tuku. Na hraně."),
             (62.0, 75.0, Some(&[]), "62 až 75 g tuku. Moc tuku."),
         ] {
             assert_eq!(
@@ -429,11 +478,11 @@ mod tests {
             }),
         };
         assert_eq!(
-            eaten(Meal::Dinner, None, &food, 0),
+            eaten(Meal::Dinner, None, &food, NO_DIET),
             "Večeře: Kuře, 6 až 8 g tuku a 435 kcal. Dnes zbývá 640 kcal."
         );
         food.after = None;
-        assert_eq!(advice(&food, 0, 0), "Kuře, 6 až 8 g tuku a 435 kcal.");
+        assert_eq!(advice(&food, 0, NO_DIET), "Kuře, 6 až 8 g tuku a 435 kcal.");
     }
 
     #[test]
@@ -483,7 +532,7 @@ mod tests {
                 verdict: Some(&verdict),
                 after: left(5.0, 205.0),
             };
-            advice(&food, others, 0)
+            advice(&food, others, TODAY)
         };
         let after = "Pak dnes zbude 5 g tuku a 205 kcal.";
         for (fat, high, flags, before, expected) in [
@@ -509,6 +558,16 @@ mod tests {
                 format!(
                     "Tuk se vejde: Sýr, 4 až 8 g tuku. \
                      Neví se, jestli je smažené, tučné nebo ostré. {after}"
+                ),
+            ),
+            (
+                9.6,
+                12.5,
+                Some(&[]),
+                0.0,
+                format!(
+                    "Opatrně: Sýr, 10 až 13 g tuku. \
+                     Až 13 g tuku z 15 g na jídlo. {after}"
                 ),
             ),
             (

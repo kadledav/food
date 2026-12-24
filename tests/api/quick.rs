@@ -930,7 +930,7 @@ async fn today_has_what_the_day_has() {
             .ok();
     }
     let today = phone.today().await.ok();
-    assert_eq!(today["message"], "Dnes zbývá 2,4 g tuku.");
+    assert_eq!(today["message"], "Dnes zbývají 2 g tuku.");
     assert_eq!(
         (&today["fat_left"], &today["missing_meal"]),
         (&json!(2.4), &Value::Null)

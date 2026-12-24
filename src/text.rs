@@ -39,6 +39,15 @@ pub fn decimal(tenths: f64) -> String {
         .replace('.', ",")
 }
 
+/// Whole kilocalories as the pages write them: "1 640", with a hard space.
+pub fn energy(kcal: f64) -> String {
+    let digits = kcal.round().to_string();
+    match digits.len().checked_sub(3).filter(|split| *split > 0) {
+        Some(split) => format!("{}\u{a0}{}", &digits[..split], &digits[split..]),
+        None => digits,
+    }
+}
+
 const MONTHS: [&str; 12] = [
     "leden",
     "únor",
@@ -208,6 +217,14 @@ mod tests {
         assert_eq!(
             [15.0, 22.54, 0.04].map(decimal),
             ["15".to_owned(), "22,5".to_owned(), "0".to_owned()]
+        );
+    }
+
+    #[test]
+    fn energy_has_no_tenths_and_a_space_after_thousands() {
+        assert_eq!(
+            [0.0, 434.5, 999.6, 12_345.0].map(energy),
+            ["0", "435", "1\u{a0}000", "12\u{a0}345"]
         );
     }
 

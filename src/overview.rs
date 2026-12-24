@@ -127,6 +127,11 @@ impl DayView {
         &self.totals
     }
 
+    /// Of the diet.
+    pub fn meal_limit(&self) -> Option<f64> {
+        self.diet.as_ref().map(|diet| diet.limits().meal)
+    }
+
     pub fn missing(&self) -> usize {
         self.missing
     }

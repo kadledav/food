@@ -43,5 +43,6 @@ mod throttle;
 mod trend;
 mod trouble;
 mod week;
+mod whole_grams;
 
 pub use app::{Background, Service, reset_password};

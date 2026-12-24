@@ -25,6 +25,10 @@ impl FatView {
     pub fn left(&self) -> f64 {
         self.left
     }
+
+    pub fn limits(&self) -> Limits {
+        self.limits
+    }
 }
 
 /// Energy of a day against its target.

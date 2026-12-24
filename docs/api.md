@@ -157,7 +157,8 @@ the diary (some `entry_id` is set): do not offer it then.
 ## Shortcuts of an iPhone
 
 A shortcut cannot log in, so it has a personal key. The page manages the keys, the shortcut
-uses one.
+uses one. How to make the shortcuts is in [zkratky.md](zkratky.md) (Czech), and
+`tools/try-shortcut.py` sends the same requests without a phone.
 
 | Request (logged in) | Body | Answer |
 |---|---|---|
@@ -190,6 +191,9 @@ notification. Statuses are the usual ones: `401` the key is missing, wrong or de
 address, `409` the food of this photo was deleted since, `422` refused input or no key of the server
 to the model, `429` too many wrong keys or uploads. The server reads the body also when it refuses
 it (up to 8 MB), so that the phone gets the sentence and not a broken connection.
+
+Grams of fat and energy in `message` are whole and rounded as on the pages, only a weight has
+tenths. The numbers next to `message` keep theirs.
 
 **A meal and a question** take the same way as from the page: the same uploads, limits,
 analysis and verdict, and the entry looks like any other.

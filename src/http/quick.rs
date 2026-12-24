@@ -33,8 +33,8 @@ use super::{Answer, App, BAD_SHAPE, Body, Moment, Shared, entries, now, queries}
 use crate::error::AppError;
 use crate::estimate::Failure;
 use crate::meal::Meal;
-use crate::notice::{self, SoFar};
-use crate::overview;
+use crate::notice::{self, SoFar, Today};
+use crate::overview::{self, DayView};
 use crate::photo::Photo;
 use crate::store::{AnalysisView, Input, KeyHolder, KnownWeight, Restart, Store};
 use crate::text::tidy;
@@ -351,8 +351,8 @@ fn said_of_meal(
     }
     if let Some(food) = entry.brief() {
         let day = Some(entry.date()).filter(|date| *date != today);
-        let missing = overview::day(store, user, today)?.missing();
-        return Ok(Some(notice::eaten(entry.meal(), day, &food, missing)));
+        let today = known_of(&overview::day(store, user, today)?);
+        return Ok(Some(notice::eaten(entry.meal(), day, &food, today)));
     }
     let failure = entry.analysis().and_then(AnalysisView::failure);
     let failure = failure.unwrap_or(Failure::NoFood);
@@ -361,6 +361,13 @@ fn said_of_meal(
         failure,
         from_photo,
     )))
+}
+
+fn known_of(today: &DayView) -> Today {
+    Today {
+        missing: today.missing(),
+        meal_limit: today.meal_limit(),
+    }
 }
 
 #[derive(Serialize)]
@@ -387,8 +394,8 @@ async fn question(
         }
         Ok(Some(match query.first() {
             Some((dish, others)) => {
-                let missing = overview::day(store, holder.user, now.date())?.missing();
-                notice::advice(&dish, others, missing)
+                let today = overview::day(store, holder.user, now.date())?;
+                notice::advice(&dish, others, known_of(&today))
             }
             None => {
                 let failure = query.analysis().failure().unwrap_or(Failure::NoFood);
