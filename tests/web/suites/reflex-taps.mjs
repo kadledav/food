@@ -34,6 +34,24 @@ await test('a large code: the product, and the whole old place belongs to Rozebr
   await startOver();
 });
 
+await test('today is never uncovered between the form and the product', async () => {
+  await go('/');
+  await page.evaluate(() => {
+    window.uncovered = 0;
+    let hasForm = false;
+    new MutationObserver(() => {
+      const isThere = Boolean(document.querySelector('.capture'));
+      hasForm ||= isThere;
+      if (hasForm && !isThere && !document.querySelector('.product')) window.uncovered++;
+    }).observe(document.body, { childList: true, subtree: true, attributes: true });
+  });
+  await pickPhoto(slantedPhoto(BISCUITS, 0.45));
+  await page.locator('.advice').waitFor();
+  assert.equal(await page.locator('dialog').count(), 0);
+  assert.equal(await page.evaluate(() => window.uncovered), 0);
+  await startOver();
+});
+
 await test('a small code: only a line, and nothing moves under the finger', async () => {
   await photograph(slantedPhoto(BISCUITS, 0.2));
   await page.locator('.capture img').waitFor();
@@ -80,12 +98,7 @@ for (const [name, s] of [
               document.querySelector('.capture') ? 'form' : document.querySelector('.product') ? 'product' : 'day',
             );
         if (!written.length) {
-          // On a slow machine the first tap may come before the button. The next one then leads to the form.
-          if (before === 'form' && after === 'product') {
-            await page.touchscreen.tap(x, y);
-            await formButton('Zapsat').waitFor();
-            await sleep(700);
-          } else assert.equal(after, 'form', `at ${at}: ${before} -> ${after}`);
+          assert.equal(after, 'form', `at ${at}: ${before} -> ${after}`);
           await page.touchscreen.tap(x, y);
           written = await until(async () => {
             const l = await entries();
