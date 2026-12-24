@@ -6,7 +6,7 @@ import { takenAt } from '../lib/photos.mjs';
 import { day, until } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
-const { page, test, end, entries, photo, fresh, button, reads, choosePhoto, dialogButton } = await start({ dailyAnalyses: 2 });
+const { page, test, end, entries, photo, fresh, button, reads, choosePhoto, link, dialogButton } = await start({ dailyAnalyses: 2 });
 
 const shots = () => Promise.all(['07:50', '12:10', '18:40'].map(async (time, index) => takenAt(await photo({ hue: 60 * index }), `${day(-1)} ${time}:00`)));
 const choose = async () => {
@@ -36,7 +36,7 @@ await test('photos without a time are counted one by one before anybody says whe
   await reads(/k zapsání jsou 3 jídla|\(2 na den\)\. Všechna se zapíšou bez hodnot/, '.photos');
   await button('Jedno jídlo').click();
   await reads(/\(2 na den\)\. Jídlo se zapíše bez hodnot/, '.photos');
-  await button('Zahodit').click();
+  await link('Zahodit').click();
   await dialogButton('Zahodit').click();
 });
 

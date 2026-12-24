@@ -107,8 +107,8 @@ export async function photos({ session, guard, signal }) {
     h('span', { class: 'photo-about' }, about, photo.out && h('span', {}, 'Nezapíše se')),
     h('span', { class: 'photo-actions' }, actions, h('button', { type: 'button', class: 'link', 'data-focus': `out-${photo.key}`, onclick: async () => { await change([photo], { out: !photo.out }); await read(); } }, photo.out ? 'Vrátit' : 'Vynechat')));
 
-  /** Are the photos that belong together one meal, or is each another one? */
   const wayPlace = (group, each) => `${each ? 'each' : 'one'}-${group[0].key}`;
+  /** Are the photos that belong together one meal, or is each another one? */
   const choice = ({ group, isEach, isTooMany }) => {
     const way = (name, each) => h('button', {
       type: 'button', 'aria-pressed': String(isEach === each), disabled: isTooMany && !each, 'data-focus': wayPlace(group, each),
