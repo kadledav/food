@@ -35,6 +35,8 @@ and `fiber` are in grams for that weight, not per 100 g.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HiddenFat {
     InItems,
+    /// There too, and it says how much of the fat of an item it is.
+    Marked,
     /// In a field of its own, and in no item.
     Apart,
 }
@@ -44,7 +46,8 @@ impl HiddenFat {
         match (&request.amendment, request.task) {
             // What has it in its items already stays so.
             (Some(amendment), _) if amendment.added_fat.is_none() => Self::InItems,
-            (Some(_), _) | (None, Task::Meal) => Self::Apart,
+            (Some(_), _) => Self::Apart,
+            (None, Task::Meal) => Self::Marked,
             // A cook knows what goes into the pot, and of a menu nobody asks.
             (None, Task::Dishes | Task::Recipe | Task::Label) => Self::InItems,
         }
@@ -57,7 +60,7 @@ frying, butter, dressings and sauces that may be hidden. The less you can see, t
 It is never lower than `fat`.
 ";
 
-/// Instead of `FAT`.
+/// Instead of `FAT` for a meal that has the fat apart already.
 const FAT_APART: &str = "\
 - `fat` is the most likely amount. `fat_high` is a cautious upper estimate. The less you can see, \
 the higher it is. It is never lower than `fat`.
@@ -184,6 +187,14 @@ items it is about.
 - If `correction` says nothing about the food, return the meal as it is.
 - `confidence` says how well the values of the corrected meal can be known.";
 
+/// Goes on after `MEAL`. The rules of fat stay word for word as they are:
+/// asked for apart, the model added it on top of what the items had anyway.
+const MARKED_FAT: &str = "
+- `hidden_fat` of an item says how much of its `fat` and `fat_high` is fat used to prepare it that \
+cannot be seen: oil or butter for frying, a dressing. It is a part of these two numbers and never \
+changes them. Fat that can be seen or belongs to the food itself (mayonnaise, a cream sauce, the \
+crust of a schnitzel, the skin) is not hidden. null when there is none.";
+
 /// Only when the meal has it apart.
 const AMENDED_FAT: &str = "
 - `added_fat` of `present` is the fat it was prepared with. Return null for it, unless the \
@@ -207,17 +218,17 @@ pub fn system(request: &Request, hidden: HiddenFat) -> String {
         Task::Label => return [LABEL, INPUT_IS_DATA, LABEL_RULES].concat(),
     };
     let flags = if request.diet { FLAGS } else { "" };
-    let (fat, amended_fat) = match hidden {
+    let (fat, more) = match hidden {
         HiddenFat::InItems => (FAT, ""),
-        HiddenFat::Apart if request.amendment.is_some() => (FAT_APART, AMENDED_FAT),
-        HiddenFat::Apart => (FAT_APART, ""),
+        HiddenFat::Marked => (FAT, MARKED_FAT),
+        HiddenFat::Apart => (FAT_APART, AMENDED_FAT),
     };
     let rules: &[&str] = match request.task {
         Task::Recipe => &[fat, LEAN, SOURCES],
         _ => &[SERVED, fat, SIZES, LEAN, HAND, SOURCES],
     };
     let rules = rules.concat();
-    [FOOD, INPUT_IS_DATA, RULES, &rules, task, amended_fat, flags].concat()
+    [FOOD, INPUT_IS_DATA, RULES, &rules, task, more, flags].concat()
 }
 
 /// The user's words travel as JSON strings: nothing in them can end the data.
@@ -262,6 +273,10 @@ pub fn schema(request: &Request, hidden: HiddenFat) -> Value {
     item["name"] = text.clone();
     item["grams"] = number.clone();
     item["fat_high"] = number.clone();
+    let fat = nullable(object(json!({ "fat": number, "fat_high": number })));
+    if hidden == HiddenFat::Marked {
+        item["hidden_fat"] = fat.clone();
+    }
     let items = json!({
         "type": "array",
         "description": format!("At most {MAX_ITEMS}"),
@@ -281,11 +296,7 @@ pub fn schema(request: &Request, hidden: HiddenFat) -> Value {
         Task::Meal => {
             fields["confidence"] = json!({ "type": "string", "enum": ["low", "medium", "high"] });
             if hidden == HiddenFat::Apart {
-                let fat = object(json!({ "fat": number, "fat_high": number }));
-                fields["added_fat"] = match request.amendment {
-                    Some(_) => nullable(fat),
-                    None => fat,
-                };
+                fields["added_fat"] = fat;
             }
             if request.amendment.is_none() {
                 fields["question"] = nullable(object(json!({
@@ -532,22 +543,33 @@ mod tests {
     }
 
     #[test]
-    fn hidden_fat_is_asked_for_apart_only_in_a_meal() {
+    fn hidden_fat_is_marked_in_a_meal_and_apart_in_its_correction() {
+        let meal = request("rýže");
+        let (told, wanted) = (system(&meal), schema(&meal));
+        // Not a word of the rest changes, else the estimates would.
+        let before = super::system(&meal, HiddenFat::InItems);
+        assert_eq!(told.replace(MARKED_FAT, ""), before);
+        assert_ne!(told, before);
+        let item = &wanted["properties"]["items"]["items"]["properties"];
+        assert!(item["hidden_fat"]["anyOf"].is_array(), "{item}");
+        for task in [Task::Dishes, Task::Recipe] {
+            let other = Request {
+                task,
+                ..request("rýže")
+            };
+            assert!(!system(&other).contains("hidden_fat"));
+            assert!(!schema(&other).to_string().contains("hidden_fat"));
+        }
+
         let is_apart = |request: &Request| {
             let (told, wanted) = (system(request), schema(request).to_string());
             let is_apart = told.contains("`added_fat`");
             // Both at once would count it twice.
             assert_ne!(is_apart, told.contains("count the oil used for frying"));
             assert_eq!(is_apart, wanted.contains("added_fat"));
+            assert!(!wanted.contains("hidden_fat"));
             is_apart
         };
-        assert!(is_apart(&request("rýže")));
-        for task in [Task::Dishes, Task::Recipe] {
-            assert!(!is_apart(&Request {
-                task,
-                ..request("rýže")
-            }));
-        }
         let correction = |added_fat| Request {
             amendment: Some(Amendment {
                 sentence: "bylo to nasucho".to_owned(),

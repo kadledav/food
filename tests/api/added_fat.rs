@@ -4,15 +4,16 @@ use serde_json::{Value, json};
 
 use crate::world::{Reply, User, World, item, soup};
 
-/// Chicken with 4 g of fat at most, prepared with so much more.
+/// Chicken with 4 g of fat at most, prepared with so much more, as the model
+/// says it: all of it is in the item.
 fn chicken(fat: f64, fat_high: f64) -> Value {
     json!({
         "title": "Kuřecí prsa",
         "items": [
-            { "name": "kuřecí prsa", "grams": 150, "kcal": 165, "protein": 34, "carbs": 0,
-              "fat": 2.7, "fat_high": 4, "fiber": 0 },
+            { "name": "kuřecí prsa", "grams": 150, "kcal": 165.0 + 9.0 * fat, "protein": 34,
+              "carbs": 0, "fat": 2.7 + fat, "fat_high": 4.0 + fat_high, "fiber": 0,
+              "hidden_fat": { "fat": fat, "fat_high": fat_high } },
         ],
-        "added_fat": { "fat": fat, "fat_high": fat_high },
         "flags": [], "confidence": "medium", "question": null, "label": null,
     })
 }
@@ -73,7 +74,17 @@ async fn one_tap_says_how_much_fat_it_was() {
     let estimated = json!({ "position": 1, "estimate": { "fat": 6.0, "fat_high": 14.0 },
                             "said": null, "grams": null });
     assert_eq!(entry["added_fat"], estimated);
-    assert_eq!(entry["totals"]["fat_high"], 18.0);
+    // It is no more in the chicken, and all together is what the model said.
+    let chicken = &entry["items"][0];
+    assert_eq!(
+        (&chicken["kcal"], &chicken["fat"], &chicken["fat_high"]),
+        (&json!(165.0), &json!(2.7), &json!(4.0))
+    );
+    let totals = &entry["totals"];
+    assert_eq!(
+        (&totals["kcal"], &totals["fat"], &totals["fat_high"]),
+        (&json!(219.0), &json!(8.7), &json!(18.0))
+    );
     // Over the limit of a meal by the upper estimate only.
     assert_eq!(entry["verdict"]["level"], "careful");
 

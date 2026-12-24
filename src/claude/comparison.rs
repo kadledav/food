@@ -1,6 +1,8 @@
-//! The prompt that has hidden fat in the items beside the one that has it
-//! apart, on the same photos. It asks the real model, which costs money, so
-//! it runs only on purpose:
+//! The prompt without hidden fat beside the one that marks it in the items, on
+//! the same photos. The model says something else every time, so the old one
+//! is asked twice: only what differs more than that is a change. It asks the
+//! real model, three times a photo, which costs money, so it runs only on
+//! purpose:
 //!
 //!     FOOD_COMPARE_PHOTOS=folder cargo test --lib comparison::comparison -- \
 //!         --ignored --nocapture
@@ -10,6 +12,7 @@
 //! models and the address come from the environment as for the server;
 //! `FOOD_COMPARE_PRECISE=1` asks the stronger model. The key is never printed.
 
+use std::fmt::{Display, Formatter};
 use std::path::{Path, PathBuf};
 
 use super::prompt::HiddenFat;
@@ -21,11 +24,9 @@ use crate::photo::without_metadata;
 
 /// So that a wrong folder does not cost much.
 const MAX_PHOTOS: usize = 25;
-/// How much the new prompt may differ from the old one.
+/// How much the new prompt may differ from the old one, which is the mean of
+/// its two answers.
 const TOLERANCE: f64 = 0.1;
-/// In the name of an item that may be the same fat once more.
-const FATS: [&str; 6] = ["olej", "másl", "sádl", "zálivk", "dresink", "tuk"];
-
 /// Fat of a whole meal in grams, the likely one and the upper estimate.
 #[derive(Clone, Copy)]
 struct Fat {
@@ -40,12 +41,19 @@ struct Tokens {
     output: i64,
 }
 
-/// The fat of one photo by both prompts.
-struct Pair {
+/// The fat of one photo by the old prompt, by the same once more, and by the
+/// new one.
+struct Triple {
     old: Fat,
+    again: Fat,
     new: Fat,
-    /// Items that may have the added fat in them too.
-    twice: Vec<String>,
+}
+
+/// Of one number of all photos.
+struct Differences {
+    median: f64,
+    /// Of their sizes.
+    mean: f64,
 }
 
 fn photos(folder: &Path) -> Vec<PathBuf> {
@@ -131,17 +139,6 @@ fn show(hidden: HiddenFat, meal: &MealEstimate) {
     }
 }
 
-/// Names of items that look like the added fat, when there is some.
-fn twice(meal: &MealEstimate) -> Vec<String> {
-    let names = meal.items.iter().map(|item| item.name.clone());
-    let is_fat = |name: &String| {
-        let name = name.to_lowercase();
-        FATS.iter().any(|fat| name.contains(fat))
-    };
-    let names = names.filter(|_| meal.added_fat.is_some());
-    names.filter(is_fat).collect()
-}
-
 fn median(values: impl Iterator<Item = f64>) -> f64 {
     let mut values: Vec<_> = values.collect();
     values.sort_by(f64::total_cmp);
@@ -153,32 +150,63 @@ fn median(values: impl Iterator<Item = f64>) -> f64 {
     }
 }
 
+impl Differences {
+    fn new(values: impl Iterator<Item = f64>) -> Self {
+        let values: Vec<_> = values.collect();
+        let sizes: f64 = values.iter().map(|value| value.abs()).sum();
+        Self {
+            median: median(values.iter().copied()),
+            mean: sizes / values.len().max(1) as f64,
+        }
+    }
+}
+
+impl Display for Differences {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        let Self { median, mean } = self;
+        write!(f, "median {median:+.1}, mean of sizes {mean:.1} g")
+    }
+}
+
 /// What the new prompt must keep, and whether it does.
-fn conditions(pairs: &[Pair]) -> [(String, bool); 3] {
-    let old = median(pairs.iter().map(|pair| pair.old.likely));
-    let new = median(pairs.iter().map(|pair| pair.new.likely));
-    let old_high: f64 = pairs.iter().map(|pair| pair.old.high).sum();
-    let new_high: f64 = pairs.iter().map(|pair| pair.new.high).sum();
-    let twice: Vec<_> = pairs.iter().flat_map(|pair| &pair.twice).collect();
+fn conditions(photos: &[Triple]) -> [(String, bool); 2] {
+    let old = |photo: &Triple, of: fn(&Fat) -> f64| (of(&photo.old) + of(&photo.again)) / 2.0;
+    let old_likely = median(photos.iter().map(|photo| old(photo, |fat| fat.likely)));
+    let new_likely = median(photos.iter().map(|photo| photo.new.likely));
+    let old_high: f64 = photos.iter().map(|photo| old(photo, |fat| fat.high)).sum();
+    let new_high: f64 = photos.iter().map(|photo| photo.new.high).sum();
     [
         (
-            format!("median of the likely fat {old:.1} -> {new:.1} g"),
-            (new - old).abs() <= old * TOLERANCE,
+            format!("median of the likely fat {old_likely:.1} -> {new_likely:.1} g"),
+            (new_likely - old_likely).abs() <= old_likely * TOLERANCE,
         ),
         (
             format!("sum of the upper estimates {old_high:.1} -> {new_high:.1} g"),
             new_high >= old_high * (1.0 - TOLERANCE),
         ),
-        (
-            format!("items that may have the added fat too: {twice:?}"),
-            twice.is_empty(),
-        ),
     ]
+}
+
+/// The noise and the change, for the likely fat and for the upper estimate.
+fn print_differences(photos: &[Triple]) {
+    type Number = fn(&Fat) -> f64;
+    let numbers: [(&str, Number); 2] = [("likely", |fat| fat.likely), ("upper", |fat| fat.high)];
+    for (name, of) in numbers {
+        let noise = photos.iter().map(|photo| of(&photo.again) - of(&photo.old));
+        println!("{name}: old - old  {}", Differences::new(noise));
+        // Against each of the old ones, so that both lines have the same noise.
+        let change = photos.iter().flat_map(|photo| {
+            let new = of(&photo.new);
+            [new - of(&photo.old), new - of(&photo.again)]
+        });
+        println!("{name}: new - old  {}", Differences::new(change));
+    }
 }
 
 #[tokio::test]
 #[ignore = "asks the real model, only for choosing the prompt"]
 async fn comparison() {
+    const PROMPTS: [HiddenFat; 3] = [HiddenFat::InItems, HiddenFat::Marked, HiddenFat::InItems];
     let folder = std::env::var_os("FOOD_COMPARE_PHOTOS").expect("FOOD_COMPARE_PHOTOS");
     let precise = std::env::var("FOOD_COMPARE_PRECISE").is_ok_and(|value| value == "1");
     let settings = Config::from_env().expect("the settings").analysis;
@@ -186,54 +214,57 @@ async fn comparison() {
     let photos = photos(Path::new(&folder));
     println!("{} photos, at most {MAX_PHOTOS} are used", photos.len());
     let (mut old_tokens, mut new_tokens) = (Tokens::default(), Tokens::default());
-    let mut pairs = Vec::new();
-    let mut failed = 0;
+    let mut compared = Vec::new();
+    let (mut failed, mut split) = (0, 0);
     for photo in photos.iter().take(MAX_PHOTOS) {
         println!("{}", photo.file_name().unwrap_or_default().display());
-        let request = || request(photo, precise);
-        let old = ask(&claude, request(), HiddenFat::InItems, &mut old_tokens).await;
-        let new = ask(&claude, request(), HiddenFat::Apart, &mut new_tokens).await;
-        for (hidden, meal) in [(HiddenFat::InItems, &old), (HiddenFat::Apart, &new)] {
-            if let Some(meal) = meal {
-                show(hidden, meal);
+        let mut fats = Vec::new();
+        for hidden in PROMPTS {
+            let tokens = match hidden {
+                HiddenFat::InItems => &mut old_tokens,
+                _ => &mut new_tokens,
+            };
+            if let Some(meal) = ask(&claude, request(photo, precise), hidden, tokens).await {
+                show(hidden, &meal);
+                fats.push(fat(&meal));
+                split += u32::from(meal.added_fat.is_some());
             }
         }
-        match old.zip(new) {
-            Some((old, new)) => pairs.push(Pair {
-                old: fat(&old),
-                new: fat(&new),
-                twice: twice(&new),
-            }),
-            None => failed += 1,
+        match fats[..] {
+            [old, new, again] => compared.push(Triple { old, again, new }),
+            _ => failed += 1,
         }
     }
-    println!("\n{} photos compared, {failed} failed", pairs.len());
-    for (what, is_kept) in conditions(&pairs) {
+    println!(
+        "\n{} photos compared, {failed} failed, {split} with added fat",
+        compared.len()
+    );
+    print_differences(&compared);
+    for (what, is_kept) in conditions(&compared) {
         println!("{}  {what}", if is_kept { "ok " } else { "BAD" });
     }
-    for (hidden, tokens) in [
-        (HiddenFat::InItems, old_tokens),
-        (HiddenFat::Apart, new_tokens),
-    ] {
+    for (name, tokens) in [("old, twice", old_tokens), ("new", new_tokens)] {
         let Tokens { input, output } = tokens;
-        println!("{hidden:?}: {input} input and {output} output tokens");
+        println!("{name}: {input} input and {output} output tokens");
     }
 }
 
 #[test]
 fn conditions_of_a_new_prompt() {
-    let pair = |old: (f64, f64), new: (f64, f64), twice: &[&str]| {
+    let photo = |old: (f64, f64), again: (f64, f64), new: (f64, f64)| {
         let fat = |(likely, high)| Fat { likely, high };
-        Pair {
+        Triple {
             old: fat(old),
+            again: fat(again),
             new: fat(new),
-            twice: twice.iter().map(|name| (*name).to_owned()).collect(),
         }
     };
-    let kept = |pairs: &[Pair]| conditions(pairs).map(|(_, is_kept)| is_kept);
-    let same = pair((10.0, 20.0), (10.9, 18.1), &[]);
-    let less = pair((30.0, 40.0), (20.0, 25.0), &["olej"]);
-    assert_eq!(kept(&[same]), [true; 3]);
-    assert_eq!(kept(&[less]), [false; 3]);
-    assert_eq!(median([3.0, 1.0, 2.0, 10.0].into_iter()), 2.5);
+    let kept = |photos: &[Triple]| conditions(photos).map(|(_, is_kept)| is_kept);
+    // Between two answers that differ a lot.
+    let same = photo((8.0, 10.0), (12.0, 30.0), (10.9, 18.1));
+    let less = photo((30.0, 40.0), (30.0, 40.0), (20.0, 25.0));
+    assert_eq!(kept(&[same]), [true; 2]);
+    assert_eq!(kept(&[less]), [false; 2]);
+    let differences = Differences::new([3.0, -1.0, -2.0, 10.0].into_iter());
+    assert_eq!((differences.median, differences.mean), (1.0, 4.0));
 }

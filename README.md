@@ -232,10 +232,11 @@ python3 tools/dep-age.py            # nic mladšího než 5 dní
 python3 tools/licenses.py --check   # bez --check soubor přegeneruje
 ```
 
-Rozbor jídla má tuk z přípravy zvlášť. Starý a nový pokyn se dají porovnat na
+Rozbor jídla označí, kolik tuku je z přípravy. Starý a nový pokyn se dají porovnat na
 stejných fotkách (`*.jpg` tak, jak je posílá aplikace, poznámka k `obed.jpg` může být
-v `obed.txt`). Ptá se skutečného modelu, takže to něco stojí; vezme nejvýš 25 fotek a
-vypíše i počet tokenů. Klíč a modely bere z prostředí jako server:
+v `obed.txt`). Ptá se skutečného modelu, u každé fotky třikrát, takže to něco stojí:
+starým pokynem dvakrát, aby bylo vidět, jak se odpovědi liší samy od sebe. Vezme nejvýš
+25 fotek a vypíše i počet tokenů. Klíč a modely bere z prostředí jako server:
 
 ```sh
 FOOD_COMPARE_PHOTOS=slozka cargo test --locked --lib comparison::comparison -- --ignored --nocapture

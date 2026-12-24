@@ -66,6 +66,16 @@ def meal(note: str, diet: bool) -> dict:
     return answer
 
 
+def prepared(items: list[dict], dry: bool) -> list[dict]:
+    """The first item gets the fat that the photo does not show, and says so."""
+    items = [part | {"hidden_fat": None} for part in items]
+    if not dry:
+        first = items[0]
+        items[0] = first | {"kcal": first["kcal"] + 54, "fat": first["fat"] + 6, "fat_high": first["fat_high"] + 14,
+                            "hidden_fat": {"fat": 6, "fat_high": 14}}
+    return items
+
+
 def table(note: str) -> dict:
     if "necitelne" in note:
         return {"label": None}
@@ -226,9 +236,8 @@ class Handler(BaseHTTPRequestHandler):
             answer = corrected(data["present"], note, "flags" in schema["properties"])
         else:
             answer = meal(note, "flags" in schema["properties"])
-            if "added_fat" in schema["properties"]:
-                has_none = "nasucho" in note or answer["label"]
-                answer["added_fat"] = {"fat": 0, "fat_high": 0} if has_none else {"fat": 6, "fat_high": 14}
+            if "hidden_fat" in schema["properties"]["items"]["items"]["properties"]:
+                answer["items"] = prepared(answer["items"], "nasucho" in note or answer["label"])
         print(f"{request['model']}: {length} bytes, {kind}", flush=True)
         self.reply(200, {
             "id": "msg_fake", "type": "message", "role": "assistant", "model": request["model"],

@@ -293,8 +293,9 @@ date, time or meal does not (send the content as it was, also empty).
 
 ### Added fat
 
-Oil or butter for frying and a dressing cannot be seen on a photo. An estimate of a meal has them apart, as the
-last one of `items`, and no other item has that fat in it. The user may say how much it was; nobody asks for it, and
+Oil or butter for frying and a dressing cannot be seen on a photo. The model says how much of the fat of each
+item it is, and the server makes one item of it, the last one of `items`; no other item has that fat in it. All together
+is as much as the model said. The user may say how much it was; nobody asks for it, and
 without an answer the careful estimate counts.
 
 ```json
@@ -303,7 +304,7 @@ without an answer the careful estimate counts.
 "added_fat": { "position": 1, "estimate": { "fat": 6, "fat_high": 14 }, "said": null, "grams": null }
 ```
 
-- `added_fat` is `null` when there is no such item: nothing was added, less than 1 g by the upper estimate is not worth an item, the entry was
+- `added_fat` is `null` when there is no such item: nothing was added, less than 1 g by the upper estimate stays where it is, the entry was
   written by hand or before this existed, or the user changed that item. A query and a recipe never have it.
 - `position` is the place of the item in `items`. Only that item has `added: true`.
 - `estimate`: "Odhadem 6 až 14 g." It stays there when the user said something else, to go back to.

@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::nutrition::{Item, Unit, Values, tenths};
+use crate::nutrition::{Item, MAX_ITEMS, Unit, Values, tenths};
 
 const NAME: &str = "tuk z přípravy";
 /// Less by the upper estimate is not worth an item.
@@ -11,6 +11,11 @@ const LEAST_GRAMS: f64 = 1.0;
 /// In one portion; more is a mistake.
 const MAX_GRAMS: f64 = 100.0;
 const KCAL_IN_GRAM: f64 = 9.0;
+/// The same, with the rounding of small amounts and of butter, which is not
+/// only fat.
+const LEAST_KCAL_IN_GRAM: f64 = 8.0;
+/// Protein or carbohydrates in what is left of butter without its fat.
+const CRUMB_GRAMS: f64 = 0.5;
 
 /// How much fat it is, in grams.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -57,8 +62,28 @@ impl Range {
         }
     }
 
-    pub fn is_worth_an_item(&self) -> bool {
+    fn is_worth_an_item(&self) -> bool {
         self.fat_high >= LEAST_GRAMS
+    }
+
+    fn kcal(&self) -> f64 {
+        (self.fat * KCAL_IN_GRAM).round()
+    }
+
+    /// As much of it as `item` can have in it, at most `most` grams. What is
+    /// left there must be possible too.
+    fn possible_in(&self, item: &Item, most: f64) -> Self {
+        let of = item.values;
+        // Rounded down, not to be more than any of them.
+        let down = |grams: f64| (grams * 10.0 + 1e-6).floor() / 10.0;
+        let limits = [of.fat, of.kcal / LEAST_KCAL_IN_GRAM, most];
+        let fat = down(limits.into_iter().fold(self.fat, f64::min));
+        let high = self.fat_high.max(fat);
+        let high = high.min(of.fat_high - of.fat + fat).min(most);
+        Self {
+            fat,
+            fat_high: down(high).max(fat),
+        }
     }
 
     fn times(&self, portion: f64) -> Self {
@@ -92,6 +117,44 @@ impl Range {
             code: None,
             added: false,
         }
+    }
+}
+
+/// Takes the fat used for preparing out of the items that have it in them,
+/// and says how much it was. All of the fat is as much as before, and so is
+/// the energy, unless an item has less than its fat gives. Weights stay what
+/// they were said to be; oil that was only for preparing is no item any more.
+/// When it is not worth an item, everything stays where it is.
+pub fn taken_out(items: Vec<Item>, hidden: &[Option<Range>]) -> (Vec<Item>, Option<Range>) {
+    let mut taken = Range::exactly(0.0);
+    let mut others = Vec::with_capacity(items.len());
+    for (at, item) in items.iter().enumerate() {
+        let part = hidden.get(at).copied().flatten();
+        let part = part.map(|part| part.possible_in(item, MAX_GRAMS - taken.fat_high));
+        let Some(part) = part.filter(|part| part.fat_high > 0.0) else {
+            others.push(item.clone());
+            continue;
+        };
+        let more = Range {
+            fat: tenths(taken.fat + part.fat),
+            fat_high: tenths(taken.fat_high + part.fat_high),
+        };
+        // By the sums, so that their rounding does not add up.
+        let kcal = more.kcal() - taken.kcal();
+        taken = more;
+        let mut rest = item.clone();
+        rest.values.kcal = (rest.values.kcal - kcal).max(0.0);
+        rest.values.fat = tenths(rest.values.fat - part.fat);
+        rest.values.fat_high = tenths(rest.values.fat_high - part.fat_high);
+        let Values { protein, carbs, .. } = rest.values;
+        if rest.values.fat_high > 0.0 || protein + carbs > CRUMB_GRAMS {
+            others.push(rest);
+        }
+    }
+    let is_possible = !others.is_empty() && others.len() < MAX_ITEMS;
+    match taken.is_worth_an_item() && is_possible {
+        true => (others, Some(taken)),
+        false => (items, None),
     }
 }
 
@@ -192,6 +255,7 @@ pub fn as_ingredients(items: Vec<Item>) -> Vec<Item> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::nutrition::total;
 
     fn estimate(fat: f64, fat_high: f64) -> AddedFat {
         let range = Range::new(fat, fat_high).expect("a range");
@@ -207,6 +271,104 @@ mod tests {
         assert_eq!(Range::new(500.0, 900.0), Range::new(100.0, 100.0));
         let crumb = Range::new(0.3, 0.9).expect("a range");
         assert_eq!(AddedFat::estimated(crumb), None);
+    }
+
+    fn food(name: &str, grams: f64, kcal: f64, fat: f64, fat_high: f64) -> Item {
+        let values = Values {
+            kcal,
+            protein: grams / 10.0,
+            fat,
+            fat_high,
+            ..Values::default()
+        };
+        Item {
+            name: name.to_owned(),
+            grams,
+            values,
+            ..Range::exactly(0.0).item()
+        }
+    }
+
+    /// The sums before and after, which must be the same.
+    fn sums(items: &[Item], hidden: &[Option<Range>]) -> (Values, Values) {
+        let (mut others, taken) = taken_out(items.to_vec(), hidden);
+        let is_left = |item: &Item| {
+            let Values { fat, fat_high, .. } = item.values;
+            fat >= 0.0 && fat_high >= fat && item.values.kcal >= 0.0
+        };
+        assert!(others.iter().all(is_left), "{others:?}");
+        assert!(others.len() < MAX_ITEMS || taken.is_none());
+        others.extend(taken.map(|fat| fat.item()));
+        (total(items), total(&others))
+    }
+
+    #[test]
+    fn no_split_changes_the_sums() {
+        let items = [
+            food("řízek", 200.0, 520.0, 22.0, 32.0),
+            food("brambory", 150.0, 247.0, 13.3, 19.7),
+            food("citron", 10.0, 3.0, 0.0, 0.0),
+            food("omáčka", 60.0, 290.0, 17.7, 25.1),
+        ];
+        let parts = [0.0, 0.04, 0.35, 1.0, 4.45, 8.0, 13.3, 40.0, 100.0];
+        let mut splits = 0;
+        for low in parts {
+            for high in parts {
+                for other in parts {
+                    // Also more than there is, and an upper one below the
+                    // likely one.
+                    let hidden = [
+                        Range::new(low, high),
+                        None,
+                        Range::new(high, low),
+                        Range::new(other, low),
+                    ];
+                    let (before, after) = sums(&items, &hidden);
+                    assert_eq!(before, after, "{hidden:?}");
+                    splits += u32::from(taken_out(items.to_vec(), &hidden).1.is_some());
+                }
+            }
+        }
+        assert!(splits > 500, "{splits}");
+    }
+
+    #[test]
+    fn what_is_taken_out_is_in_the_item_no_more() {
+        let items = vec![
+            food("kuře", 150.0, 246.0, 8.7, 18.0),
+            food("rýže", 180.0, 235.0, 1.0, 2.0),
+        ];
+        let hidden = [Range::new(6.0, 14.0), None];
+        let (others, taken) = taken_out(items.clone(), &hidden);
+        assert_eq!(taken, Range::new(6.0, 14.0));
+        let chicken = &others[0];
+        assert_eq!((chicken.values.fat, chicken.values.fat_high), (2.7, 4.0));
+        assert_eq!((chicken.values.kcal, chicken.grams), (192.0, 150.0));
+        assert_eq!(others[1], items[1]);
+
+        // Next to nothing is left where it is.
+        let crumb = [Range::new(0.2, 0.9), None];
+        assert_eq!(taken_out(items.clone(), &crumb), (items.clone(), None));
+        assert_eq!(taken_out(items.clone(), &[]), (items, None));
+    }
+
+    #[test]
+    fn oil_that_was_only_for_preparing_is_no_item_any_more() {
+        let mut oil = food("olej", 10.0, 88.0, 10.0, 10.0);
+        oil.values.protein = 0.0;
+        let mut butter = food("máslo", 14.0, 104.0, 11.5, 11.6);
+        butter.values.protein = 0.1;
+        let rice = food("rýže", 180.0, 235.0, 1.0, 2.0);
+        let all = Range::new(50.0, 50.0);
+        let items = vec![oil.clone(), rice.clone(), butter];
+        let (others, taken) = taken_out(items, &[all, None, all]);
+        assert_eq!((others, taken), (vec![rice], Range::new(21.5, 21.6)));
+        // A spoon of oil alone is the food.
+        assert_eq!(taken_out(vec![oil.clone()], &[all]), (vec![oil], None));
+        // There is no place for one more.
+        let many = vec![food("rýže", 180.0, 235.0, 5.0, 9.0); MAX_ITEMS];
+        let hidden = [Range::new(1.0, 2.0); MAX_ITEMS];
+        assert_eq!(taken_out(many.clone(), &hidden), (many, None));
     }
 
     #[test]
