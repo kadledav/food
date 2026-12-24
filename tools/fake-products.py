@@ -20,6 +20,7 @@ the app with FOOD_OPEN_FOOD_FACTS_URL=http://127.0.0.1:8191. The codes:
     8590000000121  yogurt with 0 g of fat and the energy of 3 g
     8590000000138  soup with the values of the prepared food, a bowl has 250 g
     8590000000152  cocoa with the values of the prepared drink, its serving is of the powder
+    8590000000169  beer without its alcohol: the category explains the energy
     8590000000145  spread with more saturated fat than fat: the fat is missing
     20000011       a chocolate bar with a short code
 
@@ -51,9 +52,9 @@ def nutrient_set(per: str, kcal: float | None, protein: float | None, carbs: flo
 
 
 def product(name: str, brand: str, size: float, unit: str, values: dict | None, serving: float | None = None,
-            others: list[dict] | None = None) -> dict:
+            others: list[dict] | None = None, categories: list[str] | None = None) -> dict:
     found = {"product_name": name, "product_name_cs": name, "brands": brand, "quantity": f"{size:g} {unit}",
-             "product_quantity": size, "product_quantity_unit": unit}
+             "product_quantity": size, "product_quantity_unit": unit, "categories_tags": categories or []}
     if serving:
         found |= {"serving_quantity": serving, "serving_quantity_unit": unit}
     if values:
@@ -85,6 +86,9 @@ PRODUCTS = {
     "8590000000152": product("Kakao", "Kakaovka", 200, "g",
                              nutrient_set("100g", 76, 3.4, 9.5, 2.5, 1.6, 9.3, 0.1) | {"preparation": "prepared"},
                              serving=20),
+    "8590000000169": product("Světlý ležák", "Bublina", 500, "ml",
+                             nutrient_set("100ml", 43, 0.5, 3.6, 0, 0, 0, 0.01),
+                             categories=["en:beverages", "en:alcoholic-beverages", "en:beers"]),
     "8590000000145": product("Kakaový krém", "Oříšek", 350, "g",
                              nutrient_set("100g", 300, 5, 20, 0, 15, 18, 0.1), serving=15),
     "20000011": product("Hořká čokoláda", "Kakaovka", 40, "g",

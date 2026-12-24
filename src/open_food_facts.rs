@@ -13,15 +13,15 @@ use tokio::time::{Instant, timeout};
 use crate::barcode::Barcode;
 use crate::config::Products;
 use crate::nutrition::Unit;
-use crate::product::{Declared, Nutrients, Product};
+use crate::product::{Declared, Group, Nutrients, Product};
 
 /// They ask every app to say who it is.
 const USER_AGENT: &str = concat!("food/", env!("CARGO_PKG_VERSION"));
 /// The version that the reading below knows; their server keeps its shape.
 const PATH: &str = "/api/v3.6/product/";
 const FIELDS: &str = "code,product_name_cs,product_name,brands,quantity,product_quantity,\
-    product_quantity_unit,serving_quantity,serving_quantity_unit,nutrition.aggregated_set,\
-    nutrition.input_sets";
+    product_quantity_unit,serving_quantity,serving_quantity_unit,categories_tags,\
+    nutrition.aggregated_set,nutrition.input_sets";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 /// Most answers have under 20 kB.
 const MAX_ANSWER_BYTES: usize = 128 * 1024;
@@ -31,6 +31,15 @@ const CALLS: usize = 10;
 /// Of one user: the others can always scan something too.
 const SHARE: usize = 6;
 const PERIOD: Duration = Duration::from_secs(60);
+
+/// Most products have under 20 categories.
+const MAX_CATEGORIES: usize = 200;
+/// Every product has also those above its own; the first here counts.
+const GROUPS: [(&str, Group); 3] = [
+    ("en:alcoholic-beverages", Group::AlcoholicDrink),
+    ("en:vinegars", Group::Vinegar),
+    ("en:legumes", Group::Legumes),
+];
 
 /// In 100 ml with one percent of alcohol.
 const ALCOHOL_GRAMS: f64 = 0.789;
@@ -218,6 +227,13 @@ fn nutrient(set: &Value, name: &str) -> Option<f64> {
     number(nutrient.get("value")).filter(|_| known)
 }
 
+fn group(product: &Value) -> Option<Group> {
+    let tags = product.get("categories_tags")?.as_array()?;
+    let has = |tag: &str| tags.iter().take(MAX_CATEGORIES).any(|one| one == tag);
+    let found = GROUPS.iter().find(|(tag, _)| has(tag));
+    found.map(|(_, group)| *group)
+}
+
 fn declared(product: &Value) -> Declared {
     let text = |name: &str| {
         product
@@ -278,6 +294,8 @@ fn declared(product: &Value) -> Declared {
             .into_iter()
             .any(is_about),
         alcohol: value("alcohol").map(|percent| percent * ALCOHOL_GRAMS),
+        polyols: value("polyols"),
+        group: group(product),
         prepared,
     }
 }
@@ -423,6 +441,30 @@ mod tests {
             set["nutrients"]["alcohol"] = json!({ "value": 5, "unit": "% vol" });
         });
         assert_eq!(beer.doubts, []);
+        // Or the category alone, but not the name.
+        let beer = |tags: Value| {
+            read(|p| {
+                (p["product_name"], p["categories_tags"]) = (json!("Pivo"), tags);
+                p["nutrition"]["aggregated_set"]["nutrients"]["energy-kcal"]["value"] = json!(94);
+            })
+            .doubts
+        };
+        let tags = json!(["en:beverages", "en:alcoholic-beverages", "en:beers"]);
+        assert_eq!(beer(tags), []);
+        for tags in [
+            json!(null),
+            json!([]),
+            json!("en:alcoholic-beverages"),
+            json!([1, null, "en:beverages", "cs:pivo"]),
+        ] {
+            assert_eq!(beer(tags), [Doubt::MoreEnergy]);
+        }
+        let gum = with(|set| {
+            set["nutrients"]["carbohydrates"]["value"] = json!(65);
+            set["nutrients"]["energy-kcal"]["value"] = json!(198);
+            set["nutrients"]["polyols"] = json!({ "value": 64 });
+        });
+        assert_eq!(gum.doubts, []);
     }
 
     #[test]

@@ -16,7 +16,8 @@ use crate::store::{Food, SharedStore, Store, StoredProduct};
 const DAY: i64 = 24 * 3600;
 /// Makers change what they put in and people correct what they typed.
 const FRESH: i64 = 30 * DAY;
-/// After newer values were asked for in vain.
+/// After newer values were asked for in vain, or when the next answer tells
+/// which of two is right.
 const PAUSE: i64 = DAY;
 /// Who scans something known does not wait longer for newer values.
 const PATIENCE: Duration = Duration::from_secs(2);
@@ -211,13 +212,20 @@ fn is_to_ask(known: Option<&Found>, now: i64) -> bool {
     match known {
         None => true,
         Some(Found::OwnFood(_)) => false,
-        Some(Found::Product(known)) => now - known.fetched >= FRESH && now - known.checked >= PAUSE,
+        Some(Found::Product(known)) => {
+            let fresh = if known.product.is_to_confirm() {
+                PAUSE
+            } else {
+                FRESH
+            };
+            now - known.fetched >= fresh && now - known.checked >= PAUSE
+        }
     }
 }
 
-/// Somebody deleted values that were there.
+/// Somebody deleted values that were there, and nothing spoke against them.
 fn is_worse(new: &Product, old: &Product) -> bool {
-    new.missing().len() > old.missing().len()
+    old.is_believable() && new.missing().len() > old.missing().len()
 }
 
 #[cfg(test)]
