@@ -15,7 +15,7 @@ import { backToForm, mendAddress } from '../mending.js';
 import { brief, addDays, clock, dayName, dayTitle, dayOfMonth, grams, gramsLeft, gramsOf, kcal, kilograms, longDay, mealName, momentOf, named, now, outOf, plural, shortDay, shortWeekday } from '../format.js';
 import { askPortion, balance, butter, failureWords, mostFat, questionTitle, status, thumbnail, title } from '../parts.js';
 import { isLosing, meetPerson, person } from '../person.js';
-import { portionName } from '../portion.js';
+import { helpingName, portionName } from '../portion.js';
 import { nextOffer } from '../offering.js';
 import * as questions from '../questions.js';
 import { discard, isHeld, keepEntry, MEAL_JOBS, onItsWay, queue, tryAgain, unsent } from '../queue.js';
@@ -163,7 +163,7 @@ export function day({ date, session, signal }) {
     drawnWritten = text;
     const isFromPot = here?.weighs !== undefined;
     fill(justWritten, here && h('div', { class: 'written' },
-      h('p', {}, icon(here.thrown ? 'remove' : here.waits ? 'sending' : 'ok'), h('span', {}, h('strong', {}, here.thrown ? 'Zahozeno' : here.waits ? 'Zapíše se později' : 'Zapsáno'), ` ${here.title}${isFromPot ? `, ${portionName(here.factor)}` : ''}`)),
+      h('p', {}, icon(here.thrown ? 'remove' : here.waits ? 'sending' : 'ok'), h('span', {}, h('strong', {}, here.thrown ? 'Zahozeno' : here.waits ? 'Zapíše se později' : 'Zapsáno'), ` ${here.title}${isFromPot ? `, ${helpingName(here.factor, here.weighs, true)}` : ''}`)),
       h('span', { class: 'written-actions' },
         here.isMeal && h('button', { type: 'button', class: 'link', 'data-focus': 'written-portion', onclick: () => resize(here) }, isFromPot ? 'Jiné množství' : here.factor === null ? 'Porce' : portionName(here.factor)),
         h('button', { type: 'button', class: 'link', 'data-focus': 'written-undo', 'aria-label': `Vrátit: ${here.title}`, onclick: undo }, 'Vrátit'))));
@@ -237,7 +237,7 @@ export function day({ date, session, signal }) {
     }
     if (!signal.aborted) {
       draw();
-      lookForOffer(at);
+        lookForOffer(at);
     }
     if (problem) return 'offline';
     return !isAllRead || shown.entries.some(diary.isWaiting) || (date === today && questions.unseen().some(questions.isWaiting)) ? 'waiting' : 'settled';

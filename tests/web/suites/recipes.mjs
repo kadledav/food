@@ -131,6 +131,15 @@ await test('a weighed pot is eaten by grams, and never more is offered than ther
   assert.doesNotMatch(await text(), /Vejde se nejvýš/);
   await button('Zapsat', { exact: true }).click();
   assert.equal((await count(1))[0].portion, 0.5);
+  await reads(/Zapsáno Guláš, půlka porce, 150 g/, '.just-written');
+  await go(`/moje/${(await meals())[0].id}/kolik`);
+  await page.getByLabel('Podle váhy').fill('200');
+  await button('Zapsat', { exact: true }).click();
+  await count(2);
+  await reads(/Zapsáno Guláš, 200 g/, '.just-written');
+  await go('/znovu');
+  await reads(/Guláš \| 200 g, /, '.again-list');
+  await api('DELETE', `/meals/${(await meals())[0].id}`);
 
   const light = { title: 'Polévka', items: [item('zelenina', 400, 200, 8, 40, 2)], flags: [], portions: 2, cooked_grams: 500 };
   const soup = await api('POST', '/meals', { key: newKey(), ...light });
