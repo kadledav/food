@@ -207,11 +207,14 @@ export function day({ date, session, signal }) {
   let offered = { reason: '', meal: null, at: undefined };
   const isOffering = () => offered.meal !== null && holds(offered.at, today);
   const asUsual = usualRow(date, () => drawOffer(), signal);
+  /** Nobody can be about to tap a meal yet: the screen has just come. Later the row comes under the meals, so that they do not move. */
+  let isFirstLook = true;
   /** One of them only. */
   const drawOffer = ({ meal } = offered) => {
     const element = asUsual(shown, problem !== null);
-    fill(usual, element);
-    fill(offer, !element && isOffering() && h('p', { class: 'quiet-link' }, h('a', { class: 'button link', href: `#/co-si-dat/${meal}`, 'data-focus': 'offer' }, `Co si dát ${forMeal(meal)}`)));
+    const isAbove = element && (isFirstLook || usual.childElementCount > 0 || !list.querySelector('a, button'));
+    fill(usual, isAbove && element);
+    fill(offer, element ? !isAbove && element : isOffering() && h('p', { class: 'quiet-link' }, h('a', { class: 'button link', href: `#/co-si-dat/${meal}`, 'data-focus': 'offer' }, `Co si dát ${forMeal(meal)}`)));
   };
   /** Looks after all else is shown, nothing waits for it. */
   const lookForOffer = async (at) => {
@@ -277,6 +280,10 @@ export function day({ date, session, signal }) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { foldCall(); draw(); }
     else {
       whole.at = Date.now();
+      // At once by what is known here, before anybody can tap.
+      isFirstLook = true;
+      drawOffer();
+      isFirstLook = false;
     } }, { signal });
   signal.addEventListener('abort', foldCall);
   signal.addEventListener('abort', () => { if (lastWritten()?.date === date) forgetWritten(); forgetCaptured(); });
@@ -307,6 +314,7 @@ export function day({ date, session, signal }) {
   drawWeights();
   drawWritten();
   drawOffer();
+  isFirstLook = false;
   refresh();
   // For "Jinak" and for the energy; without a signal the last known ones stay.
   const unlessOffline = (error) => { if (!(error instanceof ApiError)) throw error; };
