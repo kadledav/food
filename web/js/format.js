@@ -11,6 +11,7 @@ export const kcal = (value) => `${whole.format(value)}${NBSP}kcal`;
 // chosen number and keeps its decimals. Sums are made of exact values.
 
 export const kilograms = (value) => `${decimal.format(value)}${NBSP}kg`;
+export const centimetres = (value) => `${decimal.format(value)}${NBSP}cm`;
 /** Whole grams that stay on the side of the limit where the value is. */
 function rounded(value, limit) {
   const near = Math.round(value);

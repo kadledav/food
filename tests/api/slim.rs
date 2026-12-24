@@ -428,6 +428,8 @@ async fn the_target_weight_is_where_the_goal_leads() {
 async fn the_computed_energy_may_be_set_by_hand() {
     let (_world, admin) = World::new().await;
     let today = today(&admin).await;
+    // As a new goal at this weight losing would be refused.
+    put_profile(&admin, losing(json!({}))).await.ok();
     weigh(&admin, today, json!({ "kg": 52 })).await;
     let year = today.year();
     for (born, bound) in [(year - 40, "under_healthy"), (year - 16, "minor")] {
@@ -527,6 +529,8 @@ async fn too_little_energy_is_refused_or_told() {
     assert!((1500.0..1800.0).contains(&under), "{under}");
 
     // Under BMI 18.5, which is 89.5 kg here, nothing is taken off by hand either.
+    // Losing was the goal before, as a new one it would be refused.
+    put_profile(&admin, losing(json!({}))).await.ok();
     let tall = |goal: &str, kcal: i32| {
         losing(json!({ "goal": goal, "height_cm": 220, "manual": { "kcal": kcal } }))
     };

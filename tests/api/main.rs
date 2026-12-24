@@ -8,6 +8,7 @@ mod barcodes;
 mod corrections;
 mod diary;
 mod doubts;
+mod figure;
 mod first_run;
 mod keys;
 mod meals;

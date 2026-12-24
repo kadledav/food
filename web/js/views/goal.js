@@ -98,7 +98,9 @@ export async function goal({ guard }) {
     h('p', { class: 'hint' }, 'Pomalé tempo se dá vydržet a jídla při něm zůstane dost. Rychlejší aplikace nenabízí.'));
   const wishedBox = field('Cílová váha (kg)', wished, 'Nepovinná. Podle ní Přehled odhadne, kdy tam asi budeš.');
   const about = h('div', { class: 'part' });
-  const wants = choice('goal', 'Co chceš', GOALS, profile.goal ?? '', () => adapt());
+  // Who weighs no more than what is just healthy has nowhere to lose to.
+  const mayLose = stored.may_lose !== false || profile.goal === 'lose';
+  const wants = choice('goal', 'Co chceš', GOALS.filter(([key]) => key !== 'lose' || mayLose), profile.goal ?? '', () => adapt());
   const adapt = () => {
     paceBox.hidden = wants.read() !== 'lose';
     wishedBox.hidden = !['lose', 'gain'].includes(wants.read());
@@ -189,5 +191,5 @@ export async function goal({ guard }) {
   return h('section', { class: 'plain-page goal' },
     h('h1', {}, 'Můj cíl'),
     form({ button: 'Uložit', culprit, onsubmit: save, back: h('a', { class: 'button', href: '#/nastaveni' }, 'Zpět') },
-      wants.element, paceBox, wishedBox, about, result, byHand));
+      wants.element, !mayLose && h('p', { class: 'hint' }, 'Hubnutí tu není, váha je na spodní hranici zdravého rozmezí nebo pod ní.'), paceBox, wishedBox, about, result, byHand));
 }

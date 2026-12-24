@@ -11,7 +11,7 @@
 // totals, factor, food, flags, unknown, moment, others}, `trouble` {title, about, moment}, `mark`
 // {entry, changes, marking, undone}, `correct` {entry, sentence}, `note`
 // {entry, note} for a meal that the server has already, `weight`
-// {date, kg, sure, known, own}, `food` {barcode, title, stored, former,
+// {date, kg, sure, known, own}, `waist` {date, cm, known, own}, `food` {barcode, title, stored, former,
 // content, typed}: the values of a product from its package, `table` {barcode,
 // small, large, answer}: a photo of them, `recipe` {note, small, large, answer,
 // typed, saving}: its text or photo, `takeback` {what, entry}: the job that
@@ -35,7 +35,7 @@ import { keepFood } from './keeping.js';
 import { newKey } from './key.js';
 import { lookUp } from './looking.js';
 import { tidy } from './saved.js';
-import { weigh } from './weighing.js';
+import { measure, weigh } from './weighing.js';
 
 const FIRST_PAUSE_MS = 3000;
 const LONGEST_PAUSE_MS = 30_000;
@@ -63,6 +63,7 @@ const DELIVERIES = {
   correct,
   note: addNote,
   weight: weigh,
+  waist: measure,
   food: keepFood,
   takeback: ({ key, what, entry }, sending) => (entry ? removeEntry(entry.id, sending) : what.trouble ? removeTrouble(what.trouble, sending) : removeMade(key, sending))
     .catch((problem) => { if (problem.status !== 404) throw problem; }),
@@ -70,7 +71,7 @@ const DELIVERIES = {
 /** The kinds that will be entries of the diary. */
 export const MEAL_JOBS = ['meal', 'dish', 'again'];
 /** The kinds whose key the server does not know: changes of an entry, weights, foods, and what is only looked up. */
-const KEYLESS = ['mark', 'correct', 'note', 'weight', 'food', 'scan'];
+const KEYLESS = ['mark', 'correct', 'note', 'weight', 'waist', 'food', 'scan'];
 /** The kinds that stay in the phone with their answer. */
 const ANSWERED = ['scan', 'table', 'recipe'];
 /**
@@ -78,7 +79,7 @@ const ANSWERED = ['scan', 'table', 'recipe'];
  * does not wait for the photos of meals, and nothing at all for a slow photo.
  * A note may wait for the model.
  */
-const LANES = [['food', 'takeback', 'dish', 'again', 'trouble', 'mark', 'correct', 'weight'], ['scan'], ['question', 'table', 'recipe'], ['meal'], ['note']].map((kinds) => ({ kinds, busy: false, failures: 0, timer: 0 }));
+const LANES = [['food', 'takeback', 'dish', 'again', 'trouble', 'mark', 'correct', 'weight', 'waist'], ['scan'], ['question', 'table', 'recipe'], ['meal'], ['note']].map((kinds) => ({ kinds, busy: false, failures: 0, timer: 0 }));
 
 /** The values of this product wait to get to the server. */
 const isComing = (barcode) => onItsWay('food').some((food) => food.barcode === barcode);
@@ -133,7 +134,7 @@ export async function countUnsent() {
   await loaded;
   return {
     meals: unsent(...MEAL_JOBS).length, questions: unsent('question', 'table').length,
-    scans: unsent('scan').length + answered('scan').length, weights: unsent('weight').length, others: unsent('trouble', 'mark', 'correct', 'note', 'food', 'recipe').length,
+    scans: unsent('scan').length + answered('scan').length, weights: unsent('weight').length, others: unsent('trouble', 'mark', 'correct', 'note', 'waist', 'food', 'recipe').length,
   };
 }
 

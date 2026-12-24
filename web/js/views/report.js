@@ -4,7 +4,7 @@
 import { ApiError, LoginNeeded, OtherUser, report } from '../api.js';
 import { fill, h } from '../dom.js';
 import { field } from '../form.js';
-import { addDays, clock, fullDay, grams, kcal, kilograms, number, outOf, plural, shortDay } from '../format.js';
+import { addDays, centimetres, clock, fullDay, grams, kcal, kilograms, number, outOf, plural, shortDay } from '../format.js';
 import { doubtedFat, status } from '../parts.js';
 import { telling } from '../refresh.js';
 import { strengthName } from '../troubles.js';
@@ -59,6 +59,9 @@ const weightPart = ({ weight: { points, change } }) => points.length > 0 && h('s
   change != null && h('p', {}, `Vyhlazená váha od ${kilograms(points[0].trend)} do ${kilograms(points.at(-1).trend)}, změna ${signed(change)}.`),
   h('ul', { class: 'paper-days weights' }, points.map(({ date, kg }) => h('li', {}, h('span', {}, tight(shortDay(date))), h('span', {}, kilograms(kg))))));
 
+const waistPart = ({ waist }) => waist?.length > 0 && h('section', {}, h('h3', {}, 'Pas'),
+  h('ul', { class: 'paper-days weights' }, waist.map(({ date, cm }) => h('li', {}, h('span', {}, tight(shortDay(date))), h('span', {}, centimetres(cm))))));
+
 /** Of a food whose package may be wrong both numbers: the upper one alone would look like the truth. */
 const mealWords = ({ title, fat, fat_high: high, flags, doubted, incomplete }, limited) => [title, `${incomplete ? 'nejméně ' : ''}${doubted ? doubtedFat({ fat, fat_high: high }) : grams(limited ? high : fat)} tuku`, ...flagNames(flags)].join(', ');
 
@@ -85,11 +88,11 @@ const fattiestPart = ({ fattiest, limits }) => fattiest.length > 0 && h('section
 const paper = (data) => h('article', { class: 'paper' },
   h('h2', {}, 'Jídelníček a potíže'),
   h('p', {}, between(data.from, data.to)),
-  !data.diary?.written && !data.troubles?.length && !data.weight?.points.length
+  !data.diary?.written && !data.troubles?.length && !data.weight?.points.length && !data.waist?.length
     ? h('p', {}, 'V\u00a0tomhle období není nic zapsané.')
     : [
       // What the server leaves out of a thin diary is not on the paper.
-      data.diary && diaryPart(data), data.fat && fatPart(data), data.weight && weightPart(data), data.troubles && troublesPart(data),
+      data.diary && diaryPart(data), data.fat && fatPart(data), data.weight && weightPart(data), waistPart(data), data.troubles && troublesPart(data),
       data.patterns && data.troubles?.length > 0 && h('section', {}, h('h3', {}, 'Co se opakuje před potížemi'), patternWords(data.patterns, { numbers: true })),
       data.fattiest && fattiestPart(data),
     ]);
