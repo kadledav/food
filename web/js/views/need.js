@@ -21,9 +21,13 @@ const BOUNDS = {
   minor: () => 'Do osmnácti let aplikace neubírá nic.',
 };
 
+/** To who wants to lose, when the lowest target is near the need: that losing is slower would not be true. */
+const STILL = 'Níž cíl nejde, jídla by bylo málo. Při současném pohybu se váha nejspíš skoro nezmění, pomůže spíš víc pohybu než míň jídla.';
+
 /** From the need to the target, in one or two sentences; null when they are the same. */
 function boundWords(proposal) {
-  const { kcal: next, need, bound } = proposal;
+  const { kcal: next, need, bound, still } = proposal;
+  if (still) return STILL;
   if (bound !== null) return BOUNDS[bound]?.(proposal) ?? 'Cíl je kvůli dalším pravidlům výpočtu trochu jiný.';
   if (next === need) return null;
   return next < need ? 'Cíl je nižší, aby váha pomalu ubývala.' : 'Cíl je vyšší, aby váha pomalu přibývala.';
@@ -64,6 +68,7 @@ const REASONS = {
   not_sure: ({ days }) => `Zatím to nejde říct jistě.${days ? ` Čím déle budeš zapisovat a\u00a0vážit se, tím jistější odpověď bude, nejlepší po osmi týdnech, tedy asi za ${plural(days, 'den', 'dny', 'dní')}.` : ''}`,
   unclear: () => 'Váha hodně kolísá, takže to z\u00a0ní nejde poznat.',
   fits: () => 'Podle zápisů a\u00a0váhy ano.',
+  lowest: ({ message }) => message,
   not_less: ({ message }) => message,
   waiting: ({ until }) => `Teď se čeká, co udělá poslední rozhodnutí. Znovu se to ukáže ${until ? `po ${shortDay(until).replaceAll(' ', '\u00a0')}` : 'za pár týdnů'}.`,
 };
@@ -72,6 +77,9 @@ const otherReason = ({ message }) => message || 'Teď k\u00a0tomu není co říc
 
 /** What is written against the target; no fault, only a fact. */
 const overWords = ({ eaten, target }) => `Podle zápisů jíš v\u00a0průměru ${kcal(eaten)} na den, cíl je ${kcal(target)}.`;
+
+/** Is the target the lowest one already, while the weight does not get down? */
+export const cannotGoLower = (energy) => energy?.reason?.code === 'lowest';
 
 /** One quiet sentence about the present target, null when there is nothing to say. */
 export function needWords({ proposal, reason, data } = {}) {

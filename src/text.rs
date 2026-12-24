@@ -1,5 +1,7 @@
 //! Tidying of short texts that people and the model write.
 
+use jiff::civil::Date;
+
 /// Characters that nobody sees, or that turn the text around: a name with one
 /// is not what it looks like.
 fn is_hidden(letter: char) -> bool {
@@ -35,6 +37,27 @@ pub fn decimal(tenths: f64) -> String {
     ((tenths * 10.0).round() / 10.0)
         .to_string()
         .replace('.', ",")
+}
+
+const MONTHS: [&str; 12] = [
+    "leden",
+    "únor",
+    "březen",
+    "duben",
+    "květen",
+    "červen",
+    "červenec",
+    "srpen",
+    "září",
+    "říjen",
+    "listopad",
+    "prosinec",
+];
+
+/// "duben 2027", which also fits after "na".
+pub fn month_and_year(date: Date) -> String {
+    let month = MONTHS[usize::from(date.month().unsigned_abs()) - 1];
+    format!("{month} {}", date.year())
 }
 
 /// The same for nearly the same names of a food: without regard to case,

@@ -737,9 +737,9 @@ averages as incomplete.
 `GET /summary`, with `?date=` as of an earlier day. Always from Monday to Sunday:
 
 ```json
-{ "from": "2026-02-23", "to": "2026-03-01", "written": 7, "complete": 6, "enough": true,
+{ "from": "2026-02-23", "to": "2026-03-01", "written": 7, "complete": 6, "enough": true, "low": 0, "too_little": false,
   "fat": { "limit": 50, "days": 4, "average": 47.5 },
-  "energy": { "target": 1800, "days": 5, "low": 0, "too_little": false, "average": 1790 },
+  "energy": { "target": 1800, "days": 5, "average": 1790 },
   "weight": { "trend": 64.9, "per_week": -0.3 },
   "fat_sources": [{ "title": "Smažený sýr", "fat": 31, "fat_high": 38, "count": 1,
                     "entry": { "id": 31, "date": "2026-02-26" } }],
@@ -754,7 +754,9 @@ averages as incomplete.
 - `fat` is the upper estimate against the limit of a day with the diet, else the likely fat
   against the target. `average` is of the complete days. Both parts are `null` without a complete
   day or without anything to compare with.
-- `energy.too_little`: whether to tell the user to eat more. `true` with `low` of 3 or more, in a row
+- `low`: complete days under `low_under`, `too_little`: whether to tell the user to eat more. Both
+  come also without a target, when `energy` is `null`. While either says something, praise nothing,
+  not the fat either. `too_little` is `true` with `low` of 3 or more, in a row
   or not, and when the notice about too little food (`low_days` of the last 7 days) held on a day of
   the week. That one also counts days that are not complete or are before the week, so `low` may be
   0 to 2 then: do not say the number under 3. `GET /energy` never proposes less while it is `true`.
@@ -762,6 +764,7 @@ averages as incomplete.
     dopřej víc, jídla má být dost."
   - `false` and `low` 1 or 2: no advice, only "2 dny mají zapsaného hodně málo jídla, možná se něco
     nezapsalo."
+  - When `low_days` of the last 7 days stands next to it, give the advice to eat more only once.
 - `enough`: at least 3 complete days. Without them say that there is little to tell; `change`
   and `swap` are `null` then.
 - `weight`: the trend on the last weighing of the week, `null` without one; `per_week` as in the
@@ -942,7 +945,7 @@ barcodes it is found by, at most 20; sent, they replace all it had. A code is ch
 ```json
 { "points": [{ "date": "2026-03-01", "kg": 65.4, "trend": 64.91 }],
   "now": { "trend": 64.91, "per_week": -0.31 },
-  "goal": { "kg": 60, "estimate": { "from": "2026-05-24", "to": "2026-08-10" }, "reason": null } }
+  "goal": { "kg": 60, "estimate": { "from": "2026-05-24", "to": "2026-08-10" }, "earliest": null, "reason": null } }
 ```
 
 - `points`: the days of the period with a weight. `trend` is the smoothed weight: a line
@@ -963,14 +966,15 @@ barcodes it is found by, at most 20; sent, they replace all it had. A code is ch
 | `few_data` | at least 6 weights are needed in the last 56 days, the first and the last at least 42 days apart |
 | `other_way` | the trend goes away from it or stands still |
 | `unclear` | it goes there, but so unevenly that it may as well stand still |
-| `too_far` | later than in two years |
+| `not_before` | the likely day is within two years, but it may be later: only the near end is known, it is in `earliest` (else `null`). `message`: "Na 63 kg to při stejném tempu vychází nejdřív asi na duben 2027, přesněji to zatím nejde říct." |
+| `too_far` | at the likely pace later than in two years |
 
 ### Energy by what really happens
 
 After some weeks the diary and the weight tell how much the user really needs. `GET /energy`:
 
 ```json
-{ "proposal": { "kcal": 1740, "present": 1610, "need": 2010, "eaten": 1650, "per_week": -0.33, "wanted": 1740, "bound": null },
+{ "proposal": { "kcal": 1740, "present": 1610, "need": 2010, "eaten": 1650, "per_week": -0.33, "wanted": 1740, "bound": null, "still": false },
   "reason": null,
   "data": { "days": 54, "complete": 45, "weights": 15, "needed": { "days": 21, "complete": 14, "weights": 6 } } }
 ```
@@ -989,6 +993,10 @@ After some weeks the diary and the weight tell how much the user really needs. `
     `underweight`, `under_healthy`, `minor`: as in `target.bounds`.
   - `too_little`: less would be too near to `low_under`. `wanted` is never under it either: "Níž cíl
     nejde, bylo by to málo."
+  - `still`: `true` when the user wants to lose, `bound` is the lowest target that there is (`floor`,
+    `resting`, `too_little`) and `kcal` is less than 150 under the `need`. Then do not say that
+    losing is slower: "Při současném pohybu se váha nejspíš skoro nezmění, pomůže spíš víc pohybu
+    než míň jídla."
   Never call `kcal` what keeps the weight; that is only `need`. Without `step` `wanted` = `kcal`.
 - It comes only on a clear signal, so for most people never or a few times a year.
 - Less than now is never proposed
@@ -1000,7 +1008,7 @@ After some weeks the diary and the weight tell how much the user really needs. `
     a small need. Less must come out also without them, and then the numbers are without them,
   - when the `need` would be under `floor` or `resting`: nobody lives on so little, something is
     not written,
-  - when `energy.too_little` of the summary of the last finished week is `true`,
+  - when `too_little` of the summary of the last finished week is `true`,
   - near `low_under`: under 1.15 times as much, in whole tens. Food differs from day to day, so who
     kept to a target just above it would soon read that they eat too little. The step is smaller
     then, or there is none.
@@ -1026,6 +1034,7 @@ After some weeks the diary and the weight tell how much the user really needs. `
 | `not_sure` | the target may be right or not, nobody can tell yet: never say that it fits. `days`: for so many more days of writing and weighing the answer gets surer (up to 8 weeks), missing when it is about as sure as it can be. No promise that it will be clear then |
 | `unclear` | not even 8 weeks help, the weight jumps too much |
 | `fits` | the right target is within about 250 kcal of the present one, also with the likely error |
+| `lowest` | the user wants to lose, but the target cannot go lower (`floor`, `resting`, `too_little`): it is near the need, so the weight hardly changes, or the diary asks for less. Never say that it fits. Show the `message`, also on the page of the goal instead of "Hubnutí proto půjde pomaleji", see below |
 | `not_less` | there is no proposal, for a reason above; show only the message |
 | `waiting` | one was refused or accepted in the last 21 days; `until` in `reason` has the day |
 
@@ -1033,9 +1042,19 @@ For `not_sure` say: "Zatím to nejde říct jistě. Čím déle budeš zapisovat
 odpověď bude, nejlepší po osmi týdnech, tedy asi za 14 dní." Without `days` only: "Zatím to nejde říct
 jistě."
 
-`over` = `{eaten, target}` comes with `not_sure`, `unclear` and `fits` when the average of the counted
+`message` of `lowest` is one of these; the advice on movement is missing near the lowest healthy weight:
+
+- "Níž už cíl jít nemůže, jídla by bylo málo. Při současném pohybu se váha nejspíš skoro nezmění,
+  pomůže spíš víc pohybu než míň jídla. Zkontroluj i velikost porcí v zápisech." The target is less than 150 kcal under the need.
+- "Níž už cíl jít nemůže, jídla by bylo málo. Hubnutí proto půjde pomaleji, pomůže spíš víc pohybu
+  než míň jídla. Zkontroluj i velikost porcí v zápisech." It is more, but the diary clearly asks
+  for less. Who writes every portion too small looks the same as one with a small need.
+- "Buď v zápisech něco chybí, nebo už cíl níž jít nemůže a pomůže spíš víc pohybu než míň jídla."
+  The need may look small only because of days under `low_under`.
+
+`over` = `{eaten, target}` comes with `not_sure`, `unclear`, `fits` and `lowest` when the average of the counted
 days is more than 5 % over the present target; missing otherwise, and when the notice about too little
-food held in that time or `energy.too_little` of the last summary is `true`. It is only what is written, no fault: "Podle zápisů jíš v průměru 2 200 kcal
+food held in that time or `too_little` of the last summary is `true`. It is only what is written, no fault: "Podle zápisů jíš v průměru 2 200 kcal
 na den, cíl je 1 610."
 
 | Request | Body | Answer |

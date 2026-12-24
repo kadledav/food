@@ -539,4 +539,88 @@ fn a_target_held_above_too_little_is_judged_by_the_need() {
     assert_eq!(by(-0.8), Ok(150.0));
     // Needs less than thought, but the target stays where it is.
     assert_eq!(by(0.0), Err(Code::NotLess));
+    let told = decided(|_| 1740.0, (80.0, 0.0), &loses).expect_err("no proposal");
+    assert!(matches!(told, Code::Lowest(Lowest { still: true, .. })));
+}
+
+/// Rests on 1131 kcal and needs 1753 at 67.3 kg. The lowest target is 1350.
+const HELD: &str = r#"{"height_cm":155,"birth_year":1956,"sex":"female","activity":"moderate",
+    "goal":"lose","pace":0.5}"#;
+
+#[test]
+fn a_target_that_cannot_go_lower_is_not_said_to_fit() {
+    let held = profile(HELD);
+    let target = held.target(Some(67.3), day(56)).expect("a target");
+    assert_eq!(target.kcal, 1350.0);
+    let lowest = |still, doubt| {
+        Err(Code::Lowest(Lowest {
+            still,
+            doubt,
+            may_lose: true,
+        }))
+    };
+    let by = |kcal: f64, per_week| decided(|_| kcal, (67.3, per_week), &held);
+    // The weight stands still, or goes up a little, on what is the target.
+    for kcal in [1300.0, 1400.0, 1480.0] {
+        assert_eq!(by(kcal, 0.0), lowest(true, false), "{kcal}");
+    }
+    assert_eq!(by(1350.0, 0.05), lowest(true, false));
+    // Loses, only slower than wanted: 250 kcal a day.
+    assert_eq!(by(1350.0, -0.23), Err(Code::Fits));
+    // Nobody lives on so little.
+    assert_eq!(by(1190.0, 0.0), Err(Code::NotLess));
+    // Small days may be the cause as well.
+    let holes = |n| if n % 5 == 0 { 700.0 } else { 1550.0 };
+    assert_eq!(decided(holes, (67.3, 0.0), &held), lowest(true, true));
+    let row = |n| {
+        if (30..34).contains(&n) {
+            1100.0
+        } else {
+            1420.0
+        }
+    };
+    assert_eq!(decided(row, (67.3, 0.0), &held), lowest(true, true));
+}
+
+#[test]
+fn a_target_that_is_not_held_still_fits() {
+    // Loses 0.25 kg a week on 1740 kcal, as it should.
+    let fits = decided(|_| 1740.0, (82.0, -0.25), &profile(LOSES));
+    assert_eq!(fits, Err(Code::Fits));
+    // Keeps the weight, and that is what is wanted: also at a low need.
+    let keeps = HELD.replace("lose", "keep");
+    let fits = decided(|_| 1750.0, (67.3, 0.0), &profile(&keeps));
+    assert_eq!(fits, Err(Code::Fits));
+    let reached = HELD.replace("\"pace\"", "\"target_weight_kg\":68,\"pace\"");
+    let fits = decided(|_| 1750.0, (67.3, 0.0), &profile(&reached));
+    assert_eq!(fits, Err(Code::Fits));
+}
+
+#[test]
+fn the_lowest_target_is_told_in_plain_words() {
+    let words = |still, doubt, may_lose| {
+        let lowest = Lowest {
+            still,
+            doubt,
+            may_lose,
+        };
+        lowest.message()
+    };
+    assert_eq!(
+        words(true, false, true),
+        "Níž už cíl jít nemůže, jídla by bylo málo. Při současném pohybu se váha nejspíš skoro \
+         nezmění, pomůže spíš víc pohybu než míň jídla. Zkontroluj i velikost porcí v zápisech."
+    );
+    assert_eq!(
+        words(false, false, true),
+        "Níž už cíl jít nemůže, jídla by bylo málo. Hubnutí proto půjde pomaleji, pomůže spíš \
+         víc pohybu než míň jídla. Zkontroluj i velikost porcí v zápisech."
+    );
+    assert_eq!(
+        words(true, true, true),
+        "Buď v zápisech něco chybí, nebo už cíl níž jít nemůže a pomůže spíš víc pohybu než míň \
+         jídla."
+    );
+    // Near the lowest healthy weight nobody is led on.
+    assert!((0..4).all(|n| !words(n % 2 == 0, n > 1, false).contains("pomůže")));
 }

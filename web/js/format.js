@@ -20,10 +20,24 @@ function rounded(value, limit) {
 }
 const tiny = (value) => value > 0 && value < 1;
 
+/**
+ * "ze 7", "z 5 dnů": `shown` is a number or a text that begins with one. The
+ * first word of the number decides: ze dvou, tří, čtyř, šesti, sedmi, also
+ * with -náct, -cet and -set, and ze sta.
+ */
+export function outOf(shown) {
+  let first = parseInt(String(shown).replace(/\s/g, ''), 10);
+  if (first === 1000 || Math.floor(first / 1000) === 1) first = 0;
+  while (first >= 1000) first = Math.floor(first / 1000);
+  const isHundred = first >= 100 && first < 200;
+  const word = first >= 100 ? Math.floor(first / 100) : first >= 20 ? Math.floor(first / 10) : first % 10;
+  return `${isHundred || [2, 3, 4, 6, 7].includes(word) ? 'ze' : 'z'}${NBSP}${shown}`;
+}
+
 /** "9 g". `limit` is the one that the value is compared with nearby. */
 export const grams = (value, limit) => (tiny(value) ? `do${NBSP}1${NBSP}g` : `${whole.format(rounded(value, limit))}${NBSP}g`);
 /** "41 z 50 g" */
-export const gramsOf = (value, limit) => `${tiny(value) ? `méně než${NBSP}1` : whole.format(rounded(value, limit))} z${NBSP}${number(limit)}${NBSP}g`;
+export const gramsOf = (value, limit) => `${tiny(value) ? `méně než${NBSP}1` : whole.format(rounded(value, limit))} ${outOf(number(limit))}${NBSP}g`;
 /** What is left: a half goes down, as the eaten half next to it goes up. */
 export const gramsLeft = (value) => grams(value < 1 ? value : Math.ceil(value - 0.5));
 /** "4 až 6 g", or one number when both look the same. */
@@ -40,7 +54,7 @@ export const roundedReason = (text) => text.replace(
     const shown = tiny(amount) ? 1 : rounded(amount, limit && parsed(limit));
     return `${word} ${shown} g${rest}`;
   },
-);
+).replace(/\bz (\d+)/g, (_, count) => outOf(count));
 
 /** A text as shown: a one-letter word does not end a line, "8 g" stays together. */
 export const tied = (text) => text

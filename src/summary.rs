@@ -31,6 +31,10 @@ pub struct Summary {
     written: usize,
     complete: usize,
     enough: bool,
+    /// Complete days with far too little energy; it takes no target to tell.
+    low: usize,
+    /// Enough of them to say that the user should eat more.
+    too_little: bool,
     fat: Option<FatDays>,
     energy: Option<EnergyDays>,
     weight: Option<Now>,
@@ -50,11 +54,8 @@ struct FatDays {
 #[derive(Debug, Serialize)]
 struct EnergyDays {
     target: f64,
+    /// Neither over it nor far too little.
     days: usize,
-    /// With far too little.
-    low: usize,
-    /// Enough of them to say that the user should eat more.
-    too_little: bool,
     average: f64,
 }
 
@@ -177,8 +178,6 @@ pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summ
         EnergyDays {
             target,
             days: count(&|values| !is_over_target(values.kcal, target) && values.kcal >= little),
-            low: week.low_days(today),
-            too_little: week.is_too_little(today),
             average: averages.kcal,
         }
     });
@@ -197,6 +196,8 @@ pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summ
         written: days.len(),
         complete: whole.len(),
         enough,
+        low: week.low_days(today),
+        too_little: week.is_too_little(today),
         fat,
         energy,
         weight: trend::now(store, user, to)?

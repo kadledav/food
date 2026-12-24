@@ -2,10 +2,10 @@
 // no cause and no diagnosis, and it always says so.
 
 import { h } from '../dom.js';
-import { grams, listed } from '../format.js';
+import { grams, listed, outOf } from '../format.js';
 import { FLAGS } from '../verdict.js';
 
-const share = ({ times, before }) => `${before} z\u00a0${times}`;
+const share = ({ times, before }) => `${before} ${outOf(times)}`;
 
 const plainName = ({ name }) => name.trim().toLowerCase();
 
