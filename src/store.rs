@@ -19,23 +19,21 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use rusqlite::{Connection, Transaction, TransactionBehavior};
+use rusqlite::{Connection, ErrorCode, Transaction, TransactionBehavior};
 
 use crate::error::AppError;
 
-pub use analyses::{AnalysisView, Budget, Input, Job, Restart};
+pub use analyses::{AnalysisView, Budget, Input, Job, JobId, Restart};
 pub use entries::{Content, DayValues, Entry, FatSource, Recent, When};
 pub use foods::{Food, NewFood};
 pub use profiles::Weight;
 pub use queries::{Dish, Query};
 pub use users::{Account, Credentials, Role, Session, name_key};
 
-/// What makes each version of the schema from the one before. Never change
-/// one that a released app has used.
-const SCHEMA: [&str; 2] = [
-    include_str!("store/schema.sql"),
-    include_str!("store/schema-2.sql"),
-];
+const SCHEMA: &str = include_str!("store/schema.sql");
+/// Of the schema. A released one never changes, a new version needs a step
+/// from it.
+const VERSION: u32 = 1;
 /// How long to wait for another process that has the database locked. Short,
 /// because the only thread waits with it.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(1);
@@ -66,18 +64,28 @@ impl SharedStore {
 impl Store {
     pub fn open(path: &Path) -> Result<Self, AppError> {
         // Private from the first byte on; SQLite gives its other files the
-        // same permissions.
+        // same permissions. Nothing else in the directory is ours, and who
+        // owns it is not our business.
         let created = OpenOptions::new()
             .write(true)
             .create_new(true)
             .mode(0o600)
             .open(path);
         match created {
-            Err(error) if error.kind() != ErrorKind::AlreadyExists => Err(AppError::Internal(
-                format!("cannot create the database {}: {error}", path.display()),
-            )),
-            _ => Self::prepare(Connection::open(path)?),
+            Err(error) if error.kind() != ErrorKind::AlreadyExists => {
+                Err(unusable(path, &error.to_string()))
+            }
+            _ => Self::connect(path),
         }
+    }
+
+    fn connect(path: &Path) -> Result<Self, AppError> {
+        let opened = Connection::open(path).map_err(AppError::from);
+        opened.and_then(Self::prepare).map_err(|error| match error {
+            // The write-ahead log beside the database may be the problem too.
+            AppError::Db(error) if may_be_permissions(&error) => unusable(path, &error.to_string()),
+            error => error,
+        })
     }
 
     #[cfg(test)]
@@ -98,22 +106,25 @@ impl Store {
              PRAGMA cache_size = -512;",
         )?;
         let store = Self { db };
-        store.atomically(|store| store.update_schema(&SCHEMA))?;
+        store.atomically(Self::make_schema)?;
         Ok(store)
     }
 
-    fn update_schema(&self, steps: &[&str]) -> Result<(), AppError> {
+    fn make_schema(&self) -> Result<(), AppError> {
         let version: u32 = self
             .db
             .query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        let missing = steps.get(version as usize..).ok_or_else(|| {
-            AppError::Internal(format!("database version {version} is newer than this app"))
-        })?;
-        for step in missing {
-            self.db.execute_batch(step)?;
+        match version {
+            0 => self
+                .db
+                .execute_batch(&format!("{SCHEMA} PRAGMA user_version = {VERSION};"))?,
+            VERSION => {}
+            _ => {
+                return Err(AppError::Internal(format!(
+                    "the database has version {version}, this app knows only {VERSION}"
+                )));
+            }
         }
-        self.db
-            .execute_batch(&format!("PRAGMA user_version = {};", steps.len()))?;
         Ok(())
     }
 
@@ -130,6 +141,34 @@ impl Store {
     }
 }
 
+fn may_be_permissions(error: &rusqlite::Error) -> bool {
+    matches!(
+        error.sqlite_error_code(),
+        Some(ErrorCode::CannotOpen | ErrorCode::ReadOnly | ErrorCode::PermissionDenied)
+    )
+}
+
+/// Says what an administrator needs to put it right.
+fn unusable(path: &Path, error: &str) -> AppError {
+    let path = path.display();
+    let user = user().unwrap_or_else(|| "the user of this app".to_owned());
+    AppError::Internal(format!(
+        "cannot write the database {path}: {error}. The directory must exist and {user} must be \
+         able to write to it and to the files of the database in it"
+    ))
+}
+
+/// Who runs the app, as Linux tells.
+fn user() -> Option<String> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let effective = |name: &str| {
+        let line = status.lines().find_map(|line| line.strip_prefix(name))?;
+        line.split_whitespace().nth(1)
+    };
+    let (uid, gid) = (effective("Uid:")?, effective("Gid:")?);
+    Some(format!("uid {uid} (gid {gid})"))
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt;
@@ -137,29 +176,48 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_older_database_is_updated() {
-        let old = Store {
-            db: Connection::open_in_memory().expect("a database"),
+    fn a_database_of_another_version_is_refused() {
+        let store = Store::in_memory().expect("a store");
+        store.make_schema().expect("nothing to do");
+        store
+            .db
+            .execute_batch("PRAGMA user_version = 2")
+            .expect("another version");
+        assert!(store.make_schema().is_err());
+    }
+
+    #[test]
+    fn says_which_directory_cannot_be_written() {
+        let directory = std::env::temp_dir().join(format!("food-closed-{}", std::process::id()));
+        let path = directory.join("food.sqlite");
+        let refused = |why: &str| {
+            let error = Store::open(&path).expect_err(why).to_string();
+            assert!(error.contains(&path.display().to_string()), "{error}");
+            assert!(error.contains("must be able to write"), "{error}");
         };
-        old.update_schema(&SCHEMA[..1]).expect("version 1");
-        old.db
-            .execute_batch(
-                "INSERT INTO user (name, name_key, password, role, created)
-                 VALUES ('eva', 'eva', '-', 'admin', 0);
-                 INSERT INTO food (user_id, name, name_key, kcal, protein, carbs, fat, fat_high,
-                    fiber) VALUES (1, 'Sýr', 'sýr', 300, 20, 1, 24, 24, 0);
-                 INSERT INTO entry (user_id, date, time, meal, title, flags) VALUES
-                    (1, '2026-03-01', '12:00', 'lunch', 'Kaše', '[]'),
-                    (1, '2026-03-01', '18:00', 'dinner', 'Řízek', '[\"fried\"]');",
-            )
-            .expect("data");
-        old.update_schema(&SCHEMA).expect("the present version");
-        // In version 1 nobody can tell "none" from "not asked".
-        assert_eq!(old.entry(1, 1).expect("an entry").flags, None);
-        assert!(old.entry(1, 2).expect("an entry").flags.is_some());
-        assert_eq!(old.food(1, 1).expect("a food").flags, None);
-        old.update_schema(&SCHEMA).expect("nothing to do");
-        assert!(old.update_schema(&SCHEMA[..1]).is_err());
+        refused("no directory");
+        std::fs::create_dir_all(&directory).expect("a directory");
+        let foreign = directory.join("foreign.txt");
+        std::fs::write(&foreign, "not ours").expect("a foreign file");
+        let mode = |mode: u32| {
+            let permissions = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(&directory, permissions).expect("permissions");
+        };
+        mode(0o555);
+        // Nothing stops root.
+        let root = std::fs::write(directory.join("probe"), "").is_ok();
+        if !root {
+            refused("not writable");
+        }
+        mode(0o755);
+        drop(Store::open(&path).expect("a store"));
+        mode(0o555);
+        if !root {
+            refused("no place for the write-ahead log");
+        }
+        mode(0o755);
+        assert_eq!(std::fs::read(&foreign).expect("the file"), b"not ours");
+        std::fs::remove_dir_all(&directory).expect("cleaned");
     }
 
     #[test]

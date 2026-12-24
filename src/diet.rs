@@ -31,18 +31,39 @@ pub enum Level {
     Avoid,
 }
 
+/// What a verdict is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cause {
+    /// The limit of a meal.
+    Meal,
+    /// What is left of the day.
+    Day,
+    Flags,
+    UnknownFlags,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Verdict {
     pub level: Level,
     /// A short Czech sentence.
     pub reason: String,
+    /// In the order of the sentence, empty when nothing is wrong.
+    pub causes: Vec<Cause>,
     /// How much of the portion fits the limits: `None` for all of it, zero
-    /// when not even a quarter does.
+    /// when not even a quarter does. Thirds are rounded.
     pub portion: Option<f64>,
 }
 
-/// Parts of a portion that people can put on a plate.
-const PARTS: [f64; 5] = [0.75, 0.67, 0.5, 0.33, 0.25];
+/// Parts of a portion that people can put on a plate: numerator, denominator
+/// and the number that is shown.
+const PARTS: [(i64, i64, f64); 5] = [
+    (3, 4, 0.75),
+    (2, 3, 0.67),
+    (1, 2, 0.5),
+    (1, 3, 0.33),
+    (1, 4, 0.25),
+];
 
 impl Limits {
     /// What may still be eaten on a day, never below zero.
@@ -51,59 +72,107 @@ impl Limits {
     }
 }
 
-/// Judges a meal: too much fat is what is likely, a warning comes also from
-/// the upper estimate and from flags, `None` when nobody looked for them.
-/// `eaten` is the fat of the same day without this meal, its upper estimate.
-pub fn verdict(limits: &Limits, meal: &Values, flags: Option<&Flags>, eaten: f64) -> Verdict {
-    let left = limits.left(eaten);
-    let high = grams(meal.fat_high);
-    let limit = grams(limits.meal);
-    let mut level = Level::Ok;
-    let mut reasons = Vec::new();
-    if meal.fat > limits.meal {
-        level = Level::Avoid;
-        let fat = grams(meal.fat);
-        reasons.push(format!("asi {fat} g tuku, limit na jídlo je {limit} g"));
-    } else if meal.fat_high > limits.meal {
-        level = Level::Careful;
-        reasons.push(format!("až {high} g tuku, limit na jídlo je {limit} g"));
-    } else if meal.fat_high > limits.meal * 2.0 / 3.0 {
-        level = Level::Careful;
-        reasons.push(format!("až {high} g tuku z {limit} g na jídlo"));
+/// For comparing: whole numbers have exact thirds and exact sums.
+fn hundredths(grams: f64) -> i64 {
+    (grams * 100.0).round() as i64
+}
+
+/// What speaks against a meal, piece by piece.
+struct Findings {
+    level: Level,
+    causes: Vec<Cause>,
+    reasons: Vec<String>,
+}
+
+impl Findings {
+    /// Too much fat for a meal is what is likely, the upper estimate warns.
+    fn of_fat(limits: &Limits, meal: &Values) -> Self {
+        let mut findings = Self {
+            level: Level::Ok,
+            causes: Vec::new(),
+            reasons: Vec::new(),
+        };
+        let limit = grams(limits.meal);
+        let (likely, high) = (grams(meal.fat), grams(meal.fat_high));
+        let most = hundredths(limits.meal);
+        let (level, reason) = if hundredths(meal.fat) > most {
+            let reason = format!("asi {likely} g tuku, limit na jídlo je {limit} g");
+            (Level::Avoid, reason)
+        } else if hundredths(meal.fat_high) > most {
+            let reason = format!("až {high} g tuku, limit na jídlo je {limit} g");
+            (Level::Careful, reason)
+        } else if hundredths(meal.fat_high) * 3 > most * 2 {
+            (
+                Level::Careful,
+                format!("až {high} g tuku z {limit} g na jídlo"),
+            )
+        } else {
+            return findings;
+        };
+        findings.add(level, Cause::Meal, reason);
+        findings
     }
-    match flags {
-        None => {
-            level = level.max(Level::Careful);
-            reasons.push("neví se, jestli je smažené, tučné nebo ostré".to_owned());
+
+    fn add(&mut self, level: Level, cause: Cause, reason: String) {
+        self.level = self.level.max(level);
+        self.causes.push(cause);
+        self.reasons.push(reason);
+    }
+
+    /// `room` is the most fat that would be fine, in hundredths.
+    fn verdict(mut self, meal: &Values, room: i64) -> Verdict {
+        if self.reasons.is_empty() {
+            let high = grams(meal.fat_high);
+            self.reasons.push(format!("nejvýš {high} g tuku"));
         }
-        Some(flags) if !flags.is_empty() => {
-            level = level.max(Level::Careful);
-            let names: Vec<_> = flags.iter().map(|flag| name(*flag)).collect();
-            reasons.push(names.join(", "));
+        Verdict {
+            level: self.level,
+            reason: sentence(&self.reasons.join("; ")),
+            causes: self.causes,
+            portion: portion(hundredths(meal.fat_high), room),
         }
-        Some(_) => {}
-    }
-    if meal.fat_high > left {
-        level = level.max(Level::Careful);
-        let day = grams(limits.day);
-        reasons.push(format!("překročí denní limit {day} g tuku"));
-    }
-    if reasons.is_empty() {
-        reasons.push(format!("nejvýš {high} g tuku"));
-    }
-    Verdict {
-        level,
-        reason: sentence(&reasons.join("; ")),
-        portion: portion(meal.fat_high, limits.meal.min(left)),
     }
 }
 
-fn portion(fat: f64, room: f64) -> Option<f64> {
+/// Judges a meal: by its fat, by what is left of the day and by flags, `None`
+/// when nobody looked for them. `eaten` is the fat of the same day without
+/// this meal, its upper estimate.
+pub fn verdict(limits: &Limits, meal: &Values, flags: Option<&Flags>, eaten: f64) -> Verdict {
+    let mut findings = Findings::of_fat(limits, meal);
+    match flags {
+        None => findings.add(
+            Level::Careful,
+            Cause::UnknownFlags,
+            "neví se, jestli je smažené, tučné nebo ostré".to_owned(),
+        ),
+        Some(flags) if !flags.is_empty() => {
+            let names: Vec<_> = flags.iter().map(|flag| name(*flag)).collect();
+            findings.add(Level::Careful, Cause::Flags, names.join(", "));
+        }
+        Some(_) => {}
+    }
+    let left = hundredths(limits.day - eaten).max(0);
+    if hundredths(meal.fat_high) > left {
+        let day = grams(limits.day);
+        let reason = format!("překročí denní limit {day} g tuku");
+        findings.add(Level::Careful, Cause::Day, reason);
+    }
+    findings.verdict(meal, hundredths(limits.meal).min(left))
+}
+
+/// Judges all that was eaten at one meal only by the limit of a meal.
+pub fn verdict_on_fat(limits: &Limits, meal: &Values) -> Verdict {
+    Findings::of_fat(limits, meal).verdict(meal, hundredths(limits.meal))
+}
+
+fn portion(fat: i64, room: i64) -> Option<f64> {
     if fat <= room {
         return None;
     }
-    let part = PARTS.into_iter().find(|part| fat * part <= room);
-    Some(part.unwrap_or(0.0))
+    let part = PARTS
+        .into_iter()
+        .find(|(part, whole, _)| fat * part <= room * whole);
+    Some(part.map_or(0.0, |(_, _, shown)| shown))
 }
 
 fn name(flag: Flag) -> &'static str {
@@ -187,6 +256,9 @@ mod tests {
             (15.0, 0.0, None),
             (20.0, 0.0, Some(0.75)),
             (22.0, 0.0, Some(0.67)),
+            // Exactly two thirds and one third.
+            (22.5, 0.0, Some(0.67)),
+            (22.6, 0.0, Some(0.5)),
             (30.0, 0.0, Some(0.5)),
             (45.0, 0.0, Some(0.33)),
             (60.0, 0.0, Some(0.25)),
@@ -197,10 +269,46 @@ mod tests {
             (10.0, 50.0, Some(0.0)),
             (10.0, 70.0, Some(0.0)),
             (0.0, 70.0, None),
+            // 0.3 g and 0.1 g, which have no exact sums in binary.
+            (0.3, 49.7, None),
+            (0.3, 49.9, Some(0.33)),
         ] {
             let verdict = judge(1.0, fat_high, Some(&[]), eaten);
             assert_eq!(verdict.portion, expected, "{fat_high} after {eaten}");
         }
+    }
+
+    #[test]
+    fn names_the_causes_in_the_order_of_the_sentence() {
+        for (verdict, expected) in [
+            (judge(3.0, 4.0, Some(&[]), 0.0), &[][..]),
+            (judge(3.0, 10.1, Some(&[]), 0.0), &[Cause::Meal]),
+            (
+                judge(3.0, 4.0, None, 48.0),
+                &[Cause::UnknownFlags, Cause::Day],
+            ),
+            (
+                judge(16.0, 20.0, Some(&[Flag::Fried]), 48.0),
+                &[Cause::Meal, Cause::Flags, Cause::Day],
+            ),
+        ] {
+            assert_eq!(verdict.causes, expected, "{}", verdict.reason);
+        }
+    }
+
+    #[test]
+    fn a_whole_meal_is_judged_only_by_its_fat() {
+        let values = Values {
+            fat: 12.0,
+            fat_high: 20.0,
+            ..Values::default()
+        };
+        let verdict = verdict_on_fat(&LIMITS, &values);
+        assert_eq!(verdict.level, Level::Careful);
+        assert_eq!(verdict.causes, [Cause::Meal]);
+        assert_eq!(verdict.portion, Some(0.75));
+        let little = verdict_on_fat(&LIMITS, &Values::default());
+        assert_eq!((little.level, little.causes), (Level::Ok, Vec::new()));
     }
 
     #[test]

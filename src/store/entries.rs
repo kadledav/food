@@ -47,12 +47,16 @@ pub struct Content {
     pub title: String,
     /// What the user says about all of it; otherwise they follow from items.
     pub flags: Option<Flags>,
+    /// How many times the first estimate the items stand for. Without it a
+    /// new entry has 1 and a changed one keeps its own.
+    pub portion: Option<f64>,
     pub items: Vec<Portion>,
 }
 
 /// `Content` after the checks.
 struct Checked {
     title: String,
+    portion: Option<f64>,
     flags: Option<Flags>,
     items: Vec<Item>,
 }
@@ -63,6 +67,7 @@ pub struct Entry {
     pub revision: i64,
     pub when: When,
     pub title: String,
+    pub portion: f64,
     pub flags: Option<Flags>,
     pub items: Vec<Item>,
     pub confidence: Option<Confidence>,
@@ -117,14 +122,16 @@ pub struct RecentMeal {
     pub count: u32,
 }
 
-/// How many of each are lately eaten.
+/// How many of each are offered again.
 const RECENT: i64 = 30;
 /// How far back it counts how often something is eaten.
 const HABIT_DAYS: i64 = 60;
 const FAT_SOURCES: i64 = 5;
+const MAX_PORTION: f64 = 20.0;
 
 /// What `read_entry` reads, without items.
-const ENTRY: &str = "id, revision, date, time, meal, title, flags, confidence, label, analysis_id";
+const ENTRY: &str =
+    "id, revision, date, time, meal, title, flags, confidence, label, portion, analysis_id";
 
 /// What the columns of an entry hold; the rest is in other tables.
 struct EntryRow {
@@ -147,9 +154,10 @@ fn read_entry(row: &Row<'_>) -> rusqlite::Result<EntryRow> {
             items: Vec::new(),
             confidence: row.get::<_, Option<Word<_>>>(7)?.map(|Word(word)| word),
             label: row.get::<_, Option<Json<_>>>(8)?.map(|Json(label)| label),
+            portion: row.get(9)?,
             analysis: None,
         },
-        analysis: row.get(9)?,
+        analysis: row.get(10)?,
     })
 }
 
@@ -237,6 +245,7 @@ impl Store {
             return Err(AppError::invalid("Přidej aspoň jednu položku."));
         }
         let id = self.insert_entry(user, when, &new.title, new.flags.as_ref(), &new.items)?;
+        self.set_portion(id, new.portion.unwrap_or(1.0))?;
         self.remember_key(user, key, Made::Entry(id), now)?;
         Ok(id)
     }
@@ -282,6 +291,7 @@ impl Store {
         }
         let copy =
             self.insert_entry(user, when, &entry.title, entry.flags.as_ref(), &entry.items)?;
+        self.set_portion(copy, entry.portion)?;
         self.remember_key(user, key, Made::Entry(copy), now)?;
         Ok(copy)
     }
@@ -294,6 +304,7 @@ impl Store {
         }
     }
 
+    /// Writes a new entry, as one whole portion.
     pub(super) fn insert_entry(
         &self,
         user: i64,
@@ -318,6 +329,14 @@ impl Store {
         let id = self.db.last_insert_rowid();
         self.set_items(id, items)?;
         Ok(id)
+    }
+
+    fn set_portion(&self, entry: i64, portion: f64) -> Result<(), AppError> {
+        self.db.execute(
+            "UPDATE entry SET portion = ?2 WHERE id = ?1",
+            params![entry, portion],
+        )?;
+        Ok(())
     }
 
     fn set_items(&self, entry: i64, items: &[Item]) -> Result<(), AppError> {
@@ -379,8 +398,16 @@ impl Store {
             _ => title,
         };
         let flags = content.flags.clone().or_else(|| flags_of_all(&flags));
+        let portion = content.portion.map(|n| (n * 100.0).round() / 100.0);
+        // NaN is in no range.
+        if portion.is_some_and(|n| !(0.01..=MAX_PORTION).contains(&n)) {
+            return Err(AppError::invalid(format!(
+                "Porce musí být větší než 0 a nejvýš {MAX_PORTION}."
+            )));
+        }
         Ok(Checked {
             title,
+            portion,
             flags,
             items,
         })
@@ -425,9 +452,11 @@ impl Store {
         )?;
         let stored = self.entry(user, id)?;
         let new = self.checked_content(user, content)?;
-        // Flags say nothing while there is nothing they could be about.
-        let same_flags = new.flags == stored.flags || new.items.is_empty();
-        if new.title == stored.title && same_flags && new.items == stored.items {
+        let portion = new.portion.unwrap_or(stored.portion);
+        // These say nothing while there is nothing they could be about.
+        let same = (&new.flags, portion) == (&stored.flags, stored.portion);
+        let same = same || new.items.is_empty();
+        if new.title == stored.title && same && new.items == stored.items {
             return Ok(());
         }
         if new.items.is_empty() {
@@ -438,6 +467,7 @@ impl Store {
             params![id, new.title, Json(&new.flags)],
         )?;
         self.set_items(id, &new.items)?;
+        self.set_portion(id, portion)?;
         if let Some(analysis) = analysis {
             self.settle_analysis(analysis)?;
         }
@@ -501,7 +531,7 @@ impl Store {
     pub(super) fn fill_entry(&self, analysis: i64, meal: &MealEstimate) -> Result<(), AppError> {
         let id: i64 = self.db.query_row(
             "UPDATE entry SET revision = revision + 1, title = ?2, flags = ?3, confidence = ?4,
-                label = ?5
+                label = ?5, portion = 1
              WHERE analysis_id = ?1 RETURNING id",
             params![
                 analysis,
@@ -562,7 +592,7 @@ impl Store {
         Ok(sources)
     }
 
-    /// What was eaten lately, the most frequent first.
+    /// What was eaten most often lately, and after it the latest.
     pub fn recent(&self, user: i64, today: Date) -> Result<Recent, AppError> {
         let since = today
             .checked_sub(HABIT_DAYS.days())
@@ -577,7 +607,8 @@ impl Store {
                     SELECT item.*, flags, max(entry_id) AS last, position AS place,
                         count(DISTINCT entry_id) FILTER (WHERE date > ?3) AS count
                     FROM item JOIN entry ON id = entry_id
-                    WHERE user_id = ?1 GROUP BY name ORDER BY last DESC, position LIMIT ?2
+                    WHERE user_id = ?1 GROUP BY name
+                    ORDER BY count DESC, last DESC, place LIMIT ?2
                  ) ORDER BY count DESC, last DESC, place"
             ))?
             .query_map(params![user, RECENT, Word(since)], |row| {
@@ -600,7 +631,7 @@ impl Store {
                         count(*) FILTER (WHERE date > ?3) AS count
                     FROM entry
                     WHERE user_id = ?1 AND EXISTS (SELECT 1 FROM item WHERE entry_id = id)
-                    GROUP BY title ORDER BY last DESC LIMIT ?2
+                    GROUP BY title ORDER BY count DESC, last DESC LIMIT ?2
                  ) ORDER BY count DESC, last DESC",
             )?
             .query_map(params![user, RECENT, Word(since)], |row| {

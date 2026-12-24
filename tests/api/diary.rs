@@ -263,6 +263,138 @@ async fn what_is_eaten_often_comes_first() {
 }
 
 #[tokio::test]
+async fn what_is_eaten_often_is_found_behind_newer_names() {
+    let (_world, admin) = World::new().await;
+    let today = admin.get("/api/session").await.ok()["today"].clone();
+    let today = today.as_str().expect("a date");
+    let names = ["kaše", "kaše"].map(str::to_owned).into_iter();
+    let names = names.chain((0..35).map(|n| format!("novinka {n}")));
+    for (n, name) in names.enumerate() {
+        let items = json!([item(&name, 100.0, 100.0, 1.0)]);
+        write(&admin, &format!("behind-{n:03}"), today, "12:00", items).await;
+    }
+    let recent = admin.get("/api/recent").await.ok();
+    for (kind, name) in [("items", "name"), ("meals", "title")] {
+        let shown = recent[kind].as_array().expect("a list");
+        assert_eq!(shown.len(), 30);
+        assert_eq!(
+            (&shown[0][name], &shown[0]["count"]),
+            (&json!("kaše"), &json!(2))
+        );
+        assert_eq!(shown[1][name], "novinka 34");
+        assert_eq!(shown[29][name], "novinka 6");
+    }
+}
+
+#[tokio::test]
+async fn a_portion_is_remembered_until_a_new_estimate() {
+    let (_world, admin) = World::new().await;
+    admin.eat("portion-01", "polévka").await;
+    let entry = admin.finished("entries", &json!(1)).await;
+    assert_eq!(entry["portion"], 1.0);
+    let change = |entry: &Value, portion: Value, kcal: f64| {
+        let mut change = entry.clone();
+        change["items"][0]["kcal"] = json!(kcal);
+        change["items"][0]["grams"] = json!(kcal * 2.0);
+        change["portion"] = portion;
+        change
+    };
+    let path = "/api/entries/1";
+    for wrong in [0.0, -1.0, 20.1] {
+        let refused = admin.put(path, change(&entry, json!(wrong), 160.0)).await;
+        assert_eq!(refused.status, 422, "{wrong}");
+    }
+    let half = admin.put(path, change(&entry, json!(1.505), 240.0)).await;
+    let entry = half.ok();
+    assert_eq!(
+        (&entry["portion"], &entry["totals"]["kcal"]),
+        (&json!(1.51), &json!(240.0))
+    );
+    // An older page does not know it.
+    let mut silent = change(&entry, Value::Null, 250.0);
+    silent.as_object_mut().expect("an entry").remove("portion");
+    let entry = admin.put(path, silent).await.ok();
+    assert_eq!(entry["portion"], 1.51);
+
+    let copy = json!({ "key": "portion-02" });
+    let copy = admin.post("/api/entries/1/copy", copy).await.ok();
+    assert_eq!(copy["portion"], 1.51);
+    let again = json!({ "revision": entry["revision"] });
+    let running = admin.post("/api/entries/1/analyse", again).await.ok();
+    // The old values are still there, and so is what they stand for.
+    assert_eq!(running["portion"], 1.51);
+    let entry = admin.finished("entries", &json!(1)).await;
+    assert_eq!(
+        (&entry["portion"], &entry["totals"]["kcal"]),
+        (&json!(1.0), &json!(160.0))
+    );
+
+    let new =
+        json!({ "key": "portion-03", "portion": 2, "items": [item("rohlík", 90.0, 240.0, 2.0)] });
+    assert_eq!(admin.post("/api/entries", new).await.ok()["portion"], 2.0);
+    let day = entry["date"].as_str().expect("a date");
+    let path = format!("/api/export/json?from={day}&to={day}");
+    assert!(admin.get(&path).await.text.contains("rohlík"));
+}
+
+#[tokio::test]
+async fn a_day_sums_up_each_kind_of_meal() {
+    let (world, admin) = World::new().await;
+    let day = "2026-03-01";
+    let path = format!("/api/days/{day}");
+    assert_eq!(admin.get(&path).await.ok()["meals"], json!([]));
+    // Written later, but lunch is before dinner.
+    for (key, time, fat) in [
+        ("kinds-0001", "19:00", 4.0),
+        ("kinds-0002", "12:00", 7.1),
+        ("kinds-0003", "12:30", 8.2),
+    ] {
+        let items = json!([item("jídlo", 200.0, 300.0, fat)]);
+        write(&admin, key, day, time, items).await;
+    }
+    world.fake.set(Reply::Status(500));
+    for (key, time) in [("kinds-0004", "12:40"), ("kinds-0005", "08:00")] {
+        let meta = json!({ "key": key, "note": "něco", "date": day, "time": time });
+        let entry = admin.upload("/api/entries/analyse", &meta, None).await.ok();
+        admin.finished("entries", &entry["id"]).await;
+    }
+    let meals = admin.get(&path).await.ok()["meals"].clone();
+    let shown: Vec<_> = meals
+        .as_array()
+        .expect("meals")
+        .iter()
+        .map(|meal| {
+            json!([
+                meal["meal"],
+                meal["fat_high"],
+                meal["missing"],
+                meal["verdict"]
+            ])
+        })
+        .collect();
+    assert_eq!(
+        json!(shown),
+        json!([
+            ["breakfast", 0.0, 1, null],
+            ["lunch", 15.3, 1, null],
+            ["dinner", 4.0, 0, null],
+        ])
+    );
+
+    admin.start_diet().await;
+    let meals = admin.get(&path).await.ok()["meals"].clone();
+    assert_eq!(meals[0]["verdict"], Value::Null, "nothing is known");
+    assert_eq!(
+        meals[1]["verdict"],
+        json!({
+            "level": "avoid", "reason": "Asi 15,3 g tuku, limit na jídlo je 15 g.",
+            "causes": ["meal"], "portion": 0.75,
+        })
+    );
+    assert_eq!(meals[2]["verdict"]["causes"], json!([]));
+}
+
+#[tokio::test]
 async fn unknown_values_are_not_zero() {
     let (world, admin) = World::new().await;
     admin.start_diet().await;

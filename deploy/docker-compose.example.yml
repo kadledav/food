@@ -1,0 +1,42 @@
+# Example stack. Copy it, replace food.example.com and set the image to the tag
+# AND digest from the release notes. Put `.env.example` next to it as `.env`
+# and fill it in (never commit it).
+#
+# Before the first start prepare the data directory on a local disk of this
+# machine, never on NFS or SMB: SQLite needs working locks and shared memory.
+#   sudo install -d -o 3103 -g 3103 -m 0750 /srv/food
+# Other ways, for example a directory shared by a group, are in the README.
+#
+# The app speaks plain HTTP: put a reverse proxy with TLS in front of it. With
+# FOOD_PUBLIC_HOST set, the login cookie works over HTTPS only and requests for
+# any other host name are refused.
+name: food
+
+services:
+  food:
+    image: ghcr.io/kadledav/food:X.Y.Z@sha256:DIGEST-FROM-THE-RELEASE-NOTES
+    restart: unless-stopped
+    # The default of the image. Any user that can write to the data directory
+    # works; the app never changes who owns it.
+    user: "3103:3103"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      - FOOD_ANTHROPIC_API_KEY=${FOOD_ANTHROPIC_API_KEY-}
+      - FOOD_PUBLIC_HOST=food.example.com
+      - FOOD_TIMEZONE=Europe/Prague
+      - FOOD_DAILY_ANALYSES=30
+    volumes:
+      - /srv/food:/data
+    # The proxy reaches port 8080; publish it on this machine only.
+    ports:
+      - "127.0.0.1:8080:8080"
+    # About 8 MB in normal use, 31 MB at most when measured with logins, uploads
+    # and an export at once; the rest is the cache of files and headroom.
+    mem_limit: 64m
+    memswap_limit: 64m
+    pids_limit: 32
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }

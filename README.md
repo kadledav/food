@@ -34,13 +34,70 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
 Otevírání bez signálu potřebuje HTTPS (nebo `localhost`), jinak to prohlížeč
 nedovolí.
 
+## Instalace
+
+Hotové image pro amd64 i arm64 jsou v `ghcr.io/kadledav/food`. Je potřeba Docker
+s Compose a před aplikací reverzní proxy s HTTPS. Aplikace běží jako uživatel
+`3103:3103`, bez práv navíc a se souborovým systémem jen pro čtení. Zapisuje pouze
+do `/data`.
+
+1. Připravte adresář pro data:
+
+   ```sh
+   sudo install -d -o 3103 -g 3103 -m 0750 /srv/food
+   ```
+
+2. Zkopírujte [deploy/docker-compose.example.yml](deploy/docker-compose.example.yml)
+   jako `docker-compose.yml` a [deploy/.env.example](deploy/.env.example) jako `.env`.
+   Doplňte verzi i s otiskem (digest) z poznámek k vydání, jméno serveru a klíč.
+3. `docker compose up -d` a pak `docker compose logs food`, kde je kód pro první
+   přihlášení.
+
+**Adresář s daty musí být na místním disku serveru.** Databáze SQLite v režimu WAL
+na NFS ani SMB spolehlivě nefunguje a může se poškodit.
+
+Adresář může patřit i někomu jinému, stačí, když do něj uživatel aplikace smí
+zapisovat. Vlastníka adresáře aplikace nikdy nemění a cizích souborů si nevšímá.
+Sahá jen na `food.sqlite` a soubory `food.sqlite-wal` a `food.sqlite-shm` vedle něj,
+které vytváří čitelné jen pro sebe. Další možnosti:
+
+```sh
+# Sdílený adresář, do kterého smí skupina 3103
+sudo chgrp 3103 /srv/food && sudo chmod 2770 /srv/food
+# Právo jen pro uživatele aplikace, vlastník zůstane
+sudo setfacl -m u:3103:rwx /srv/food
+```
+
+Jiného uživatele určí `user:` v Compose, také on musí mít právo zápisu. Při změně
+uživatele je potřeba předat mu i stávající databázi: `sudo chown UID:GID
+/srv/food/food.sqlite*`. Když aplikace zapisovat nemůže, skončí a do logu napíše
+cestu a číslo uživatele, kterému právo chybí.
+
+**Aktualizace:** změňte verzi i otisk v Compose a spusťte `docker compose up -d`.
+
+**Záloha:** samotná kopie souboru za běhu nestačí, část dat je ve vedlejším souboru.
+Buď aplikaci na chvíli zastavte a zkopírujte `food.sqlite`, nebo za běhu použijte
+`sqlite3` na serveru:
+
+```sh
+docker compose stop && sudo cp /srv/food/food.sqlite* /zaloha/ && docker compose start
+sudo sqlite3 /srv/food/food.sqlite "VACUUM INTO '/zaloha/food-$(date +%F).sqlite'"
+```
+
+Obnovení: zastavte aplikaci, smažte `food.sqlite*`, vraťte zálohu jako `food.sqlite`,
+nastavte jí vlastníka `3103:3103` a aplikaci spusťte. V záloze jsou fotky a údaje
+všech uživatelů, patří na bezpečné místo.
+
 ## První spuštění
 
 Dokud neexistuje žádný účet, aplikace při startu vypíše do logu jednorázový kód.
 S ním se v prohlížeči založí první správce, ten pak zakládá ostatní.
 
-Když správce zapomene heslo, vypíše mu nové příkaz `food reset-password JMÉNO`
-(v kontejneru aplikace).
+Když správce zapomene heslo, nové mu vypíše tento příkaz a odhlásí ho všude:
+
+```sh
+docker compose exec food /food reset-password JMÉNO
+```
 
 ## Nastavení
 
@@ -60,6 +117,19 @@ Vše se nastavuje proměnnými prostředí.
 
 K rozboru se posílá jen fotka bez metadat, poznámka, případně délka ruky a to,
 zda se hodnotí dieta. Jméno, profil ani historie ne.
+
+## Vydání
+
+Verze v `Cargo.toml` se zvýší, commit se pošle do `main` a po zelené CI dostane tag
+`vX.Y.Z`. Workflow odmítne tag, který nesedí s verzí, není na `main` nebo jeho commit
+nemá zelenou CI. Pro obě platformy pak image postaví, vyzkouší a teprve potom vydá.
+
+Totéž doma (s Podmanem místo Dockeru přidejte `--format docker`):
+
+```sh
+docker build -t food:smoke .
+python3 tools/image-smoke.py food:smoke
+```
 
 ## Vývoj
 

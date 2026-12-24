@@ -1,18 +1,19 @@
 //! The background task that sends waiting requests to the model, a few at a
 //! time, and stores what comes back.
 
+use std::collections::VecDeque;
 use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::Notify;
-use tokio::task::JoinSet;
+use tokio::task::{JoinError, JoinSet};
 use tokio::time::{sleep, timeout};
 
 use crate::claude::Claude;
 use crate::error::AppError;
-use crate::estimate::Failure;
-use crate::store::{Job, SharedStore};
+use crate::estimate::{Estimate, Failure};
+use crate::store::{Job, JobId, SharedStore};
 
 const CALLS_AT_ONCE: usize = 2;
 /// How long calls may go on after the server is asked to stop. An answer
@@ -21,7 +22,7 @@ const GRACE: Duration = Duration::from_secs(5);
 
 /// Pauses after an error of the database, each twice as long as the last.
 const FIRST_PAUSE: Duration = Duration::from_secs(1);
-const LONGEST_PAUSE: Duration = Duration::from_secs(60);
+const LONGEST_PAUSE: Duration = Duration::from_secs(10);
 
 /// Tells the analyst that something new waits.
 #[derive(Clone, Default)]
@@ -57,38 +58,58 @@ impl Analyst {
     pub async fn run(self, stop: impl Future<Output = ()>) {
         let mut stop = pin!(stop);
         let mut calls = JoinSet::new();
+        let mut answers = Answers::default();
         let mut pause = FIRST_PAUSE;
         loop {
+            let stored = answers.store(&self.store);
+            let started = self.start_calls(&mut calls);
             // Nobody rings again for what waits already.
-            let mut failed = false;
-            while calls.len() < CALLS_AT_ONCE {
-                match self.next_job() {
-                    Ok(Some(job)) => {
-                        calls.spawn(answer(self.store.clone(), self.claude.clone(), job));
-                    }
-                    Ok(None) => break,
-                    Err(error) => {
-                        tracing::error!(%error, "cannot read waiting requests");
-                        failed = true;
-                        break;
-                    }
-                }
-            }
+            let failed = !(stored && started);
             let wait = pause;
-            pause = if failed { longer(pause) } else { FIRST_PAUSE };
+            pause = if failed {
+                (pause * 2).min(LONGEST_PAUSE)
+            } else {
+                FIRST_PAUSE
+            };
             tokio::select! {
                 () = &mut stop => break,
                 () = self.bell.0.notified() => {}
                 () = sleep(wait), if failed => {}
-                Some(_) = calls.join_next(), if !calls.is_empty() => {}
+                Some(answer) = calls.join_next(), if !calls.is_empty() => answers.add(answer),
             }
         }
-        if timeout(GRACE, async { while calls.join_next().await.is_some() {} })
-            .await
-            .is_err()
-        {
+        // At once, not after a pause: the time may run out.
+        answers.store(&self.store);
+        let last = async {
+            while let Some(answer) = calls.join_next().await {
+                answers.add(answer);
+                answers.store(&self.store);
+            }
+        };
+        if timeout(GRACE, last).await.is_err() {
             tracing::warn!("stopped before the model answered");
         }
+        if !answers.store_for_the_last_time(&self.store) {
+            tracing::error!("stopped with an estimate that could not be stored");
+        }
+    }
+
+    /// Sends what waits while there is a place. Returns whether the queue
+    /// could be read.
+    fn start_calls(&self, calls: &mut JoinSet<Answer>) -> bool {
+        while calls.len() < CALLS_AT_ONCE {
+            match self.next_job() {
+                Ok(Some(job)) => {
+                    calls.spawn(answer(self.claude.clone(), job));
+                }
+                Ok(None) => break,
+                Err(error) => {
+                    tracing::error!(%error, "cannot read waiting requests");
+                    return false;
+                }
+            }
+        }
+        true
     }
 
     fn next_job(&self) -> Result<Option<Job>, AppError> {
@@ -96,30 +117,60 @@ impl Analyst {
     }
 }
 
-async fn answer(store: SharedStore, claude: Option<Arc<Claude>>, job: Job) {
+struct Answer {
+    id: JobId,
+    outcome: Result<Estimate, Failure>,
+}
+
+async fn answer(claude: Option<Arc<Claude>>, job: Job) -> Answer {
     let outcome = match claude {
         Some(claude) => claude.estimate(job.request).await,
         None => Err(Failure::Disabled),
     };
-    // It was paid for, so it is kept until the database takes it.
-    let mut pause = FIRST_PAUSE;
-    loop {
-        let stored = store
-            .lock()
-            .and_then(|store| store.finish_job(job.id, &outcome));
-        match stored {
-            Ok(true) => return,
-            Ok(false) => {
-                tracing::info!("an estimate came for something changed or deleted meanwhile");
-                return;
-            }
-            Err(error) => tracing::error!(%error, "an estimate was not stored yet"),
-        }
-        sleep(pause).await;
-        pause = longer(pause);
+    Answer {
+        id: job.id,
+        outcome,
     }
 }
 
-fn longer(pause: Duration) -> Duration {
-    (pause * 2).min(LONGEST_PAUSE)
+/// Answers that are not stored yet. They were paid for, so they are kept
+/// until the database takes them.
+#[derive(Default)]
+struct Answers(VecDeque<Answer>);
+
+impl Answers {
+    fn add(&mut self, answer: Result<Answer, JoinError>) {
+        match answer {
+            // Before those that failed: their error may be only their own.
+            Ok(answer) => self.0.push_front(answer),
+            Err(error) => tracing::error!(%error, "a call of the model broke"),
+        }
+    }
+
+    /// Returns whether nothing is left. The first error ends it: each attempt
+    /// may block everybody for a second.
+    fn store(&mut self, store: &SharedStore) -> bool {
+        while let Some(answer) = self.0.pop_front() {
+            let stored = store
+                .lock()
+                .and_then(|store| store.finish_job(answer.id, &answer.outcome));
+            match stored {
+                Ok(true) => {}
+                Ok(false) => {
+                    tracing::info!("an estimate came for something changed or deleted meanwhile");
+                }
+                Err(error) => {
+                    tracing::error!(%error, "an estimate was not stored yet");
+                    self.0.push_back(answer);
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    /// Every one gets its turn, whatever happens to the others.
+    fn store_for_the_last_time(&mut self, store: &SharedStore) -> bool {
+        (0..=self.0.len()).any(|_| self.store(store))
+    }
 }

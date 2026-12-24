@@ -100,6 +100,30 @@ async fn a_slow_upload_has_time_when_nobody_waits() {
 }
 
 #[tokio::test]
+async fn one_user_cannot_fill_the_queue() {
+    let (world, admin, address) = start().await;
+    let eva = world.user(&admin, "eva").await;
+    let mut held = Vec::new();
+    for key in ["many-00001", "many-00002", "many-00003"] {
+        held.push(Upload::start(address, &admin, key).await);
+    }
+    sleep(STALL / 3).await;
+    let meta = json!({ "key": "many-00004", "note": "polévka" });
+    let refused = admin.upload("/api/entries/analyse", &meta, None).await;
+    assert_eq!(refused.status, 429);
+    assert!(refused.message().contains("nejvýš 3 fotky"));
+    // Somebody else waits for a place and gets it.
+    let mut hers = Upload::start(address, &eva, "hers-00001").await;
+    hers.send(1, Duration::ZERO).await;
+    assert!(hers.succeeded().await);
+    // Those that ran out of time count no more.
+    for upload in held {
+        assert!(!upload.succeeded().await);
+    }
+    admin.upload("/api/entries/analyse", &meta, None).await.ok();
+}
+
+#[tokio::test]
 async fn silent_uploads_make_way_for_a_waiting_one() {
     let (_world, admin, address) = start().await;
     let silent = [

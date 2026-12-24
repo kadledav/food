@@ -8,7 +8,7 @@ user (messages, reasons) are Czech, everything else is English.
 - **Errors** have a status and `{ "message": "Czech sentence" }` to show as it is:
   `401` logged out, `403` administrators only, `404` not there (also for things of
   others), `409` the page is stale or the thing exists (reload, show the message),
-  `422` refused input, `429` too many attempts, `500` failure. Without this JSON
+  `422` refused input, `429` too many attempts or uploads, `500` failure. Without this JSON
   come: `400` with plain text for addresses that do not parse (`/entries/x`, a
   wrong date), an empty `404` for a path that is no part of the API. So read the
   message only when there is one, and have a general sentence for the rest.
@@ -74,10 +74,11 @@ stored too, as `failed` with `daily_limit`.
 **Slow networks.** The body may pause for 40 s and take 3 minutes. Two uploads are
 received at once; while another one waits for them, they may pause for 5 s and take
 30 s more. A connection that ran out of time is closed without an answer: send the
-same body with the same `key` again.
+same body with the same `key` again. One user may have 3 uploads on the way (received
+or waiting); the next one gets `429` with a message, so send them one after another.
 
 **Early refusals.** A refusal may come before the whole body was read (`401`, `422`
-for a body that is too large or without a key on the server), and the browser then
+for a body that is too large or without a key on the server, `429`), and the browser then
 often reports only a network error. After such an error call `GET /session`: when
 its `state` is `in` and `analyses.available` is `true`, repeat the upload, otherwise
 follow the state.
@@ -128,12 +129,17 @@ the diary (some `entry_id` is set): do not offer it then.
   "title": "Kuře s rýží",
   "items": [{ "name": "rýže", "grams": 180, "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1 }],
   "totals": { "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1 },
-  "flags": ["fried"], "confidence": "medium", "label": null,
-  "verdict": { "level": "careful", "reason": "Smažené.", "portion": null },
+  "portion": 1, "flags": ["fried"], "confidence": "medium", "label": null,
+  "verdict": { "level": "careful", "reason": "Smažené.", "causes": ["flags"], "portion": null },
   "analysis": null }
 ```
 
 - `meal`: `breakfast`, `morning_snack`, `lunch`, `afternoon_snack`, `dinner`, `late_snack`.
+- `portion`: how many times the meal that was estimated or written at first the `items`
+  stand for, `1` at first. Only a note for the page: `items` and `totals` are already
+  multiplied. To change it from 1 to 1.5, send the items times 1.5 and `portion: 1.5`.
+  A copy keeps it, a new estimate sets it back to 1. More than 0, at most 20, rounded to
+  hundredths.
 - `flags`: a list of `fried`, `fatty_meat`, `cream`, `alcohol`, `spicy`, `bloating`;
   `[]` when none applies, `null` when nobody knows (by hand without an answer, or
   analysed with the diet off).
@@ -142,17 +148,21 @@ the diary (some `entry_id` is set): do not offer it then.
 - `verdict` only with the diet on and with items. `level`: `avoid` when the likely fat
   is over the limit of a meal; `careful` when the upper estimate is over two thirds of
   it or over what is left of the day, with any flag, and with unknown flags; else `ok`.
+- `verdict.causes`: why, in the order of the sentence in `reason`, empty for `ok`:
+  `meal` (the limit of a meal, or two thirds of it), `flags`, `unknown_flags`, `day`
+  (over what was left of the day).
 - `verdict.portion`: how much of it fits by the upper estimate both the limit of a meal
   and what was left of the day. `null`: all of it. Else one of the numbers `0.75`,
-  `0.67`, `0.5`, `0.33`, `0.25`, or `0` when not even a quarter fits.
+  `0.67`, `0.5`, `0.33`, `0.25`, or `0` when not even a quarter fits. The server counts
+  with exact thirds.
 - `analysis` is `null` for an entry by hand or a copy.
 - `label: {name, per_100: Values}`: a product read from its package, waits for a decision.
 
 | Request | Body | Answer |
 |---|---|---|
-| `POST /entries` | `{key, date?, time?, meal?, title?, flags?, items}` | `Entry` |
+| `POST /entries` | `{key, date?, time?, meal?, title?, portion?, flags?, items}` | `Entry` |
 | `GET /entries/{id}` | | `Entry` |
-| `PUT /entries/{id}` | `{revision, date, time, meal, title, flags, items}` | `Entry` |
+| `PUT /entries/{id}` | `{revision, date, time, meal, title, portion?, flags, items}` | `Entry` |
 | `DELETE /entries/{id}` | | `204`, with its photo |
 | `POST /entries/{id}/copy` | `{key, date?, time?, meal?}` | the new `Entry` |
 | `POST /entries/{id}/skip-question` | `{revision}` | `Entry` |
@@ -167,7 +177,8 @@ missing, they follow from the items: from own foods and from `flags` of whole it
 as `/recent` gives them. If any of those is unknown and the others have none, they are
 unknown. So ask "nothing of this applies?" only when `flags` is `null`.
 
-`PUT` replaces everything. Changing the title, flags or items while the analysis
+`PUT` replaces everything, only a missing `portion` stays as it was. Changing the
+title, portion, flags or items while the analysis
 is `pending` or `running` cancels it: what the user wrote wins. Changing only the
 date, time or meal does not (send the content as it was, also empty).
 
@@ -180,7 +191,7 @@ its photo is deleted after 30 days.
 { "id": 3, "revision": 2, "created": 1772360000,
   "diet": { "limits": { "meal": 15, "day": 50 }, "eaten": 31.5, "left": 18.5, "missing": 0 },
   "dishes": [{ "position": 1, "title": "Kuře s rýží", "items": [], "totals": {}, "flags": [],
-               "tip": "Bez omáčky.", "typical": true, "verdict": { "level": "ok", "reason": "Nejvýš 8 g tuku.", "portion": null },
+               "tip": "Bez omáčky.", "typical": true, "verdict": { "level": "ok", "reason": "Nejvýš 8 g tuku.", "causes": [], "portion": null },
                "entry_id": null }],
   "analysis": {} }
 ```
@@ -203,13 +214,25 @@ its photo is deleted after 30 days.
 
 | Request | Answer |
 |---|---|
-| `GET /days/{date}` | `{date, target, totals, missing, diet, entries}`, entries in the order of time |
+| `GET /days/{date}` | `{date, target, totals, missing, diet, meals, entries}`, entries in the order of time |
 | `GET /statistics?from=&to=` | see below, at most 366 days |
 | `GET /recent` | `{items, meals}`, see below |
 | `GET /export/csv?from=&to=`, `GET /export/json?from=&to=` | a file to download, use a plain link |
 
 `target` = `{kcal, protein, carbs, fat, fiber}` or `null` when the profile is not
 filled in. `diet` is as in a query, `null` with the diet off.
+
+`meals` sums up the entries of each kind of meal, in the order of the day, only kinds
+that have an entry:
+
+```json
+[{ "meal": "lunch", "fat_high": 17.5, "missing": 0,
+   "verdict": { "level": "careful", "reason": "Až 17,5 g tuku, limit na jídlo je 15 g.", "causes": ["meal"], "portion": 0.75 } }]
+```
+
+This `verdict` compares only the fat of all of it with the limit of a meal: no flags and
+no limit of the day. It is `null` with the diet off and when no entry of that kind has
+values.
 
 **`missing`** is the number of entries without values (analysis waiting or failed).
 Their fat is not zero but unknown: with `missing` above 0 show the totals, `left` and
@@ -227,8 +250,8 @@ averages as incomplete.
 - `fat_sources`: up to five titles that brought the most fat (`fat`) in the period,
   `count` is how many times. Empty when nothing had any fat.
 
-`/recent` has the 30 latest different items and meals, those eaten most often in the
-last 60 days first:
+`/recent` has 30 different items and meals: those eaten most often in the last 60 days
+first, and when there are fewer of them, older ones from the latest:
 
 ```json
 { "items": [{ "name": "rýže", "grams": 180, "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1,

@@ -57,7 +57,7 @@ struct NewQuery {
 pub async fn add(State(app): Shared, Extension(me): Me, request: Request) -> Answer<QueryView> {
     app.check_analyses()?;
     let user = me.account.id;
-    let (new, input) = app.uploads.receive::<NewQuery>(request).await?;
+    let (new, input) = app.uploads.receive::<NewQuery>(user, request).await?;
     let budget = app.budget();
     let answer = changed(&app, user, |store| {
         store.add_query(user, &new.key, &input, budget, now())

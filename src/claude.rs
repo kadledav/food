@@ -145,7 +145,8 @@ fn bad_request(message: &str) -> Failure {
     let message = message.to_lowercase();
     if message.contains("credit balance") {
         Failure::BadKey
-    } else if message.contains("image") {
+    } else if message.contains("image") && !message.contains("support") {
+        // One that takes no images at all is a wrong model, not a wrong photo.
         Failure::BadRequest
     } else {
         Failure::Misconfigured

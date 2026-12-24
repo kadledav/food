@@ -126,11 +126,19 @@ fn nothing(given: bool) -> Failure {
 }
 
 fn meal(raw: RawMeal, diet: bool) -> Option<MealEstimate> {
-    let Items { items, whole } = items(raw.items)?;
+    let Items {
+        items,
+        whole,
+        weighed,
+    } = items(raw.items)?;
+    let certain = whole && weighed;
     Some(MealEstimate {
         title: title(raw.title, &items),
         flags: flags(raw.flags, whole).filter(|_| diet),
-        confidence: raw.confidence.filter(|_| whole).unwrap_or(Confidence::Low),
+        confidence: raw
+            .confidence
+            .filter(|_| certain)
+            .unwrap_or(Confidence::Low),
         question: raw.question.and_then(question),
         label: raw.label.and_then(|label| read_label(&label)),
         items,
@@ -153,25 +161,52 @@ fn dish(raw: Value, diet: bool) -> Option<DishEstimate> {
 struct Items {
     /// At least one.
     items: Vec<Item>,
-    /// Nothing that weighs anything was left out.
+    /// Nothing that matters was left out.
     whole: bool,
+    /// Every weight is what the model said.
+    weighed: bool,
 }
 
 fn items(raw: Vec<Value>) -> Option<Items> {
     let mut whole = raw.len() <= MAX_ITEMS;
+    let mut weighed = true;
     let mut items = Vec::new();
     for raw in raw.into_iter().take(MAX_ITEMS) {
-        let raw = serde_json::from_value::<RawItem>(raw).ok();
-        // A pinch of salt is written as 0 g.
-        if raw.as_ref().is_some_and(|raw| raw.grams == 0.0) {
-            continue;
+        let mut raw = serde_json::from_value::<RawItem>(raw).ok();
+        if let Some(raw) = raw.as_mut().filter(|raw| raw.grams == 0.0) {
+            // A pinch of salt.
+            if is_nothing(&raw.values) {
+                continue;
+            }
+            // Butter without a weight still has its fat.
+            raw.grams = least_grams(&raw.values);
+            weighed = false;
         }
         match raw.and_then(|raw| item(&raw)) {
             Some(item) => items.push(item),
             None => whole = false,
         }
     }
-    (!items.is_empty()).then_some(Items { items, whole })
+    (!items.is_empty()).then_some(Items {
+        items,
+        whole,
+        weighed,
+    })
+}
+
+/// Sizes, so that a mistake with a minus does not look like nothing.
+fn nutrients(values: &RawValues) -> f64 {
+    let fat = values.fat.abs().max(values.fat_high.unwrap_or(0.0).abs());
+    values.protein.abs() + values.carbs.abs() + fat + values.fiber.abs()
+}
+
+fn is_nothing(values: &RawValues) -> bool {
+    nutrients(values) <= 0.5 && values.kcal.abs() <= 5.0
+}
+
+/// The least that food with these values can weigh.
+fn least_grams(values: &RawValues) -> f64 {
+    nutrients(values).max(values.kcal / 9.0)
 }
 
 fn item(raw: &RawItem) -> Option<Item> {
@@ -469,5 +504,32 @@ mod tests {
         let mut menu = vec![good; 19];
         menu.extend([empty, half, json!("Svíčková")]);
         assert_eq!(read_dishes(&menu).expect("dishes").len(), 19);
+    }
+
+    #[test]
+    fn food_without_a_weight_keeps_its_fat() {
+        let butter = json!({
+            "name": "máslo", "grams": 0, "kcal": 111, "protein": 0.1, "carbs": 0.1,
+            "fat": 11, "fat_high": 12, "fiber": 0,
+        });
+        let meal = read_meal(&meal_of(json!([soup(), butter]))).expect("a meal");
+        let added = &meal.items[1];
+        assert_eq!(
+            (added.grams, added.values.fat, added.values.fat_high),
+            (12.3, 11.0, 12.0)
+        );
+        assert_eq!(meal.confidence, Confidence::Low);
+        // Nothing is lost, so the flags are what the model said.
+        assert!(meal.flags.is_some());
+
+        let dish = json!({ "title": "Chléb", "items": [soup(), butter], "flags": [] });
+        let dishes = read_dishes(&[dish]).expect("dishes");
+        assert_eq!(dishes[0].items.len(), 2);
+
+        // What makes no sense with any weight is not passed over quietly.
+        let mut wrong = butter;
+        wrong["protein"] = json!(-12);
+        let meal = read_meal(&meal_of(json!([soup(), wrong]))).expect("a meal");
+        assert_eq!((meal.items.len(), meal.confidence), (1, Confidence::Low));
     }
 }

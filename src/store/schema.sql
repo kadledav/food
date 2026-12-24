@@ -55,6 +55,8 @@ CREATE TABLE food (
     fat REAL NOT NULL,
     fat_high REAL NOT NULL,
     fiber REAL NOT NULL,
+    -- JSON: list of flags for the diet, null when nobody knows.
+    flags TEXT NOT NULL,
     UNIQUE (user_id, name_key)
 ) STRICT;
 
@@ -97,8 +99,10 @@ CREATE TABLE entry (
     time TEXT NOT NULL,
     meal TEXT NOT NULL,
     title TEXT NOT NULL,
-    -- JSON: list of flags for the diet.
-    flags TEXT NOT NULL DEFAULT '[]',
+    -- How many times the first estimate the items stand for.
+    portion REAL NOT NULL DEFAULT 1,
+    -- JSON: like those of a food.
+    flags TEXT NOT NULL,
     confidence TEXT,
     -- JSON: a product read from its package, until it is saved or refused.
     label TEXT,
@@ -137,6 +141,7 @@ CREATE TABLE dish (
     title TEXT NOT NULL,
     -- JSON: list of items.
     items TEXT NOT NULL,
+    -- JSON: like those of a food.
     flags TEXT NOT NULL,
     tip TEXT,
     typical INTEGER NOT NULL CHECK (typical IN (0, 1)),

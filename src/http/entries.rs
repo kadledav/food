@@ -60,7 +60,7 @@ pub async fn add_to_analyse(
 ) -> Answer<EntryView> {
     app.check_analyses()?;
     let user = me.account.id;
-    let (new, input) = app.uploads.receive::<Making>(request).await?;
+    let (new, input) = app.uploads.receive::<Making>(user, request).await?;
     let when = new.moment.when(&app.now());
     let budget = app.budget();
     let answer = changed(&app, user, |store| {

@@ -1,9 +1,11 @@
 //! Puts entries, targets and the diet together the way the pages show them.
 
+use std::collections::BTreeMap;
+
 use jiff::civil::Date;
 use serde::Serialize;
 
-use crate::diet::{Level, Limits, Verdict, verdict};
+use crate::diet::{Level, Limits, Verdict, verdict, verdict_on_fat};
 use crate::error::AppError;
 use crate::estimate::{Confidence, Label};
 use crate::meal::{Clock, Meal};
@@ -26,6 +28,7 @@ pub struct EntryView {
     title: String,
     items: Vec<Item>,
     totals: Values,
+    portion: f64,
     flags: Option<Flags>,
     confidence: Option<Confidence>,
     label: Option<Label>,
@@ -42,7 +45,20 @@ pub struct DayView {
     /// Entries that are not in the totals because nobody knows their values.
     missing: usize,
     diet: Option<FatView>,
+    /// Kinds that have an entry, in the order of the day.
+    meals: Vec<MealView>,
     entries: Vec<EntryView>,
+}
+
+/// All entries of one kind of meal together.
+#[derive(Debug, Serialize)]
+pub struct MealView {
+    meal: Meal,
+    fat_high: f64,
+    /// Entries without values.
+    missing: usize,
+    /// Only of the fat, against the limit of a meal.
+    verdict: Option<Verdict>,
 }
 
 /// Fat of a day against its limits, by the upper estimates.
@@ -125,8 +141,29 @@ pub fn day(store: &Store, user: i64, date: Date) -> Result<DayView, AppError> {
         totals: eaten.rounded(),
         missing,
         diet: limits.map(|limits| FatView::new(limits, eaten.fat_high, missing)),
+        meals: meals(&entries, limits),
         entries,
     })
+}
+
+fn meals(entries: &[EntryView], limits: Option<Limits>) -> Vec<MealView> {
+    let mut kinds: BTreeMap<Meal, Vec<&EntryView>> = BTreeMap::new();
+    for entry in entries {
+        kinds.entry(entry.meal).or_default().push(entry);
+    }
+    let sum_up = |(meal, entries): (Meal, Vec<&EntryView>)| {
+        let sum = entries.iter().map(|e| e.totals).sum::<Values>().rounded();
+        let missing = entries.iter().filter(|e| e.items.is_empty()).count();
+        MealView {
+            meal,
+            fat_high: sum.fat_high,
+            missing,
+            verdict: limits
+                .filter(|_| missing < entries.len())
+                .map(|limits| verdict_on_fat(&limits, &sum)),
+        }
+    };
+    kinds.into_iter().map(sum_up).collect()
 }
 
 /// An entry as its day shows it: the verdict counts what was eaten before.
@@ -153,6 +190,7 @@ fn view(entry: Entry, limits: Option<Limits>, eaten: f64) -> EntryView {
         title: entry.title,
         items: entry.items,
         totals,
+        portion: entry.portion,
         flags: entry.flags,
         confidence: entry.confidence,
         label: entry.label,

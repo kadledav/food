@@ -6,11 +6,14 @@ Checked: crates of Cargo.lock (transitive ones included), the Rust release of
 rust-toolchain.toml, `FROM` and `COPY --from` images, apt packages and the
 Debian snapshot of the Dockerfile, and in .github/workflows every `uses:`
 (commit SHA with its tag), `runs-on:`, `image:` and `container:`; `image:` lines
-of deploy/*.yml. In `run:` steps and the Dockerfile also what commands install:
-cargo, pip and npm packages (exact versions; their own dependencies are not
-followed), images of docker and podman; everything else that installs or
-downloads something is refused, because it cannot be dated. It catches
-accidents, not someone who sets out to hide a dependency. Set GITHUB_TOKEN to
+of deploy/*.yml.
+
+In `run:` steps and the Dockerfile it also recognizes the usual ways to install
+something (cargo, pip, npm, docker, podman, apt, curl and a few more), by simple
+patterns, not by understanding the shell: exact versions of cargo, pip and npm
+packages are dated without their own dependencies, the rest is only reported.
+A script, a variable or an unusual command can hide a dependency from it, so it
+catches accidents and does not replace reading a change. Set GITHUB_TOKEN to
 raise the GitHub API rate limit.
 Standard library only.
 """

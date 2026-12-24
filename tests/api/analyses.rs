@@ -282,6 +282,10 @@ async fn every_failure_is_explained_and_can_be_repeated() {
             Reply::BadRequest("Your credit balance is too low to access the API."),
             "bad_key",
         ),
+        (
+            Reply::BadRequest("This model does not support image input."),
+            "misconfigured",
+        ),
         (Reply::Status(401), "bad_key"),
         (Reply::Status(402), "bad_key"),
         (Reply::Status(403), "bad_key"),
@@ -385,6 +389,52 @@ async fn a_paid_answer_waits_for_a_locked_database() {
     let entry = admin.finished("entries", &json!(1)).await;
     assert_eq!(entry["title"], "Bramborová polévka");
     assert_eq!(world.fake.requests().len(), 1, "paid once");
+}
+
+#[tokio::test]
+async fn a_stop_stores_a_waiting_answer_at_once() {
+    let (mut world, admin) = World::new().await;
+    world.fake.close();
+    admin.eat("stopped-01", "polévka").await;
+    world.fake.received(1).await;
+    let lock = world.locked();
+    world.fake.open();
+    // The first attempts fail, and a longer and longer pause follows.
+    tokio::time::sleep(Duration::from_millis(3500)).await;
+    drop(lock);
+    let begun = std::time::Instant::now();
+    world.stop().await;
+    assert!(begun.elapsed() < Duration::from_millis(500));
+    let entry = admin.get("/api/entries/1").await.ok();
+    assert_eq!(entry["title"], "Bramborová polévka");
+}
+
+#[tokio::test]
+async fn an_answer_that_cannot_be_stored_blocks_nobody() {
+    let (world, admin) = World::new().await;
+    let other = rusqlite::Connection::open(world.database()).expect("the database");
+    other
+        .execute_batch(
+            "CREATE TRIGGER trouble BEFORE UPDATE OF state ON analysis
+             WHEN new.state = 'done' AND new.id <= 2
+             BEGIN SELECT raise(ABORT, 'trouble'); END",
+        )
+        .expect("a trigger");
+    // As many as there are calls at once.
+    admin.eat("trouble-01", "polévka").await;
+    admin.eat("trouble-02", "polévka").await;
+    world.fake.received(2).await;
+    admin.eat("trouble-03", "polévka").await;
+    let begun = std::time::Instant::now();
+    let third = admin.finished("entries", &json!(3)).await;
+    assert!(begun.elapsed() < Duration::from_millis(800), "no pause");
+    assert_eq!(third["analysis"]["state"], "done");
+    other.execute_batch("DROP TRIGGER trouble").expect("calm");
+    for id in [1, 2] {
+        let entry = admin.finished("entries", &json!(id)).await;
+        assert_eq!(entry["title"], "Bramborová polévka");
+    }
+    assert_eq!(world.fake.requests().len(), 3, "each paid once");
 }
 
 #[tokio::test]

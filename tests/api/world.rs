@@ -19,6 +19,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
+use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout};
 use tower::ServiceExt;
@@ -182,6 +183,7 @@ pub struct World {
     router: Router,
     pub setup_code: Option<String>,
     background: JoinHandle<()>,
+    stop: Option<oneshot::Sender<()>>,
     directory: PathBuf,
 }
 
@@ -209,13 +211,14 @@ impl World {
             daily_analyses: 30,
         };
         change(&mut config);
-        let (router, setup_code, background) = start(&config);
+        let (router, setup_code, background, stop) = start(&config);
         Self {
             fake,
             config,
             router,
             setup_code,
             background,
+            stop: Some(stop),
             directory,
         }
     }
@@ -244,7 +247,16 @@ impl World {
     pub async fn restart(&mut self) {
         self.background.abort();
         let _ = (&mut self.background).await;
-        (self.router, self.setup_code, self.background) = start(&self.config);
+        let stop;
+        (self.router, self.setup_code, self.background, stop) = start(&self.config);
+        self.stop = Some(stop);
+    }
+
+    /// Stops the background work in order, as the server does.
+    pub async fn stop(&mut self) {
+        self.stop = None;
+        let end = timeout(PATIENCE, &mut self.background).await;
+        end.expect("an end").expect("no panic");
     }
 
     pub fn database(&self) -> &std::path::Path {
@@ -309,10 +321,16 @@ impl Drop for World {
     }
 }
 
-fn start(config: &Config) -> (Router, Option<String>, JoinHandle<()>) {
+type Running = (Router, Option<String>, JoinHandle<()>, oneshot::Sender<()>);
+
+fn start(config: &Config) -> Running {
     let service = Service::new(config.clone()).expect("a working app");
-    let background = tokio::spawn(service.background.run(std::future::pending()));
-    (service.router, service.setup_code, background)
+    let (stop, stopped) = oneshot::channel();
+    let background = tokio::spawn(service.background.run(async {
+        // An error means that `stop` was dropped.
+        let _ = stopped.await;
+    }));
+    (service.router, service.setup_code, background, stop)
 }
 
 // ── a browser ──────────────────────────────────────────────────────────────

@@ -1,8 +1,17 @@
 # Nothing that the app is built from may be younger than 5 days. The check asks
-# registries about every pin and takes minutes, so it does not run on a push.
+# registries about every pin and takes minutes, so it runs only on a push that
+# changes a file with pins.
 name: Age of dependencies
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - Cargo.lock
+      - rust-toolchain.toml
+      - "**/Dockerfile*"
+      - .github/workflows/**
+      - deploy/**
   schedule:
     - cron: "23 4 * * 1"
   workflow_dispatch:

@@ -22,6 +22,9 @@ pub enum AppError {
     /// Too many attempts; seconds until the next one.
     #[error("další pokus za {0} s")]
     Wait(i64),
+    /// More at once than one user may have. Shown as it is.
+    #[error("{0}")]
+    TooMany(String),
     #[error("databáze: {0}")]
     Db(#[from] rusqlite::Error),
     #[error("vnitřní chyba: {0}")]
@@ -58,6 +61,7 @@ impl IntoResponse for AppError {
             ),
             Self::Invalid(message) => (StatusCode::UNPROCESSABLE_ENTITY, message.clone()),
             Self::Conflict(message) => (StatusCode::CONFLICT, message.clone()),
+            Self::TooMany(message) => (StatusCode::TOO_MANY_REQUESTS, message.clone()),
             Self::Wait(seconds) => (
                 StatusCode::TOO_MANY_REQUESTS,
                 format!("Příliš mnoho pokusů. Zkus to znovu za {seconds} s."),
