@@ -90,6 +90,17 @@ impl Auth {
             && !self.store.lock()?.has_google_admin()?)
     }
 
+    /// A return from Google that was refused is a failed login like a wrong
+    /// password. A server that is out of order is not.
+    pub fn note_refused_return(&self, error: &AppError, now: i64) {
+        if matches!(
+            error,
+            AppError::Invalid(_) | AppError::LostAttempt | AppError::Wait(_)
+        ) {
+            self.refusals.note(now);
+        }
+    }
+
     /// Has anybody logged in on this device before?
     pub fn is_known_device(&self, device: Option<&str>, now: i64) -> Result<bool, AppError> {
         match device {

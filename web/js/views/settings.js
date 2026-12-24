@@ -2,7 +2,9 @@ import * as api from '../api.js';
 import { confirmed, fill, h, notice } from '../dom.js';
 import { amount, field, form, NEW_PASSWORD, PASSWORD_RULE } from '../form.js';
 import { parsed, unsentWords } from '../format.js';
+import { explained } from '../one-time.js';
 import { changePerson, loadPerson } from '../person.js';
+import { proofOf } from '../proof.js';
 import { countUnsent, dropDrafts, leftDraft } from '../queue.js';
 import { dietForm } from './diet.js';
 import { exportForm } from './export.js';
@@ -23,7 +25,12 @@ export async function settings({ user, leave, guard, part, session, signal }) {
   const googleSays = h('p', {}, 'Zjišťuju, jestli je připojený…');
   /** In the form of a new password: whoever knew the old one may have added a Google account of theirs. */
   const googleAsks = h('div', { class: 'more-fields' });
-  const unlinking = h('input', { type: 'checkbox', id: 'unlink-google', role: 'switch' });
+  const unlinking = h('input', { type: 'checkbox', id: 'unlink-google', role: 'switch', onchange: () => drawCode() });
+  /** Only for taking Google away, a new password alone does not ask for it. */
+  const code = proofOf(user, 'unlink', { needsCode: true, hasPassword: false });
+  const codeAsks = h('div', { class: 'more-fields' });
+  let hasStep = false;
+  const drawCode = () => fill(codeAsks, hasStep && unlinking.checked && code.fields);
   /** The settings do not wait for it, they have to open without a signal too. */
   const loadGoogle = async () => {
     let link;
@@ -45,7 +52,9 @@ export async function settings({ user, leave, guard, part, session, signal }) {
     fill(googleAsks, isLinked && [
       h('p', {}, `Účet otevře i\u00a0Google ${linkWords(link)}. Nové heslo na tom nic nezmění.`),
       h('label', { class: 'switch', for: 'unlink-google' }, h('span', {}, 'Odpojit tenhle Google'), unlinking),
+      codeAsks,
     ]);
+    drawCode();
   };
   const draw = () => {
     const diet = dietForm(() => stored, { enabled: stored.profile.diet.enabled, button: 'Uložit dietu', done: saved });
@@ -108,7 +117,15 @@ export async function settings({ user, leave, guard, part, session, signal }) {
     const next = secret('new-password', 'new-password', NEW_PASSWORD);
     const save = async () => {
       const isUnlinked = unlinking.checked;
-      await api.changePassword(old.value, next.value, isUnlinked);
+      try {
+        await api.changePassword(old.value, next.value, isUnlinked, isUnlinked && hasStep ? code.given() : {});
+      } catch (problem) {
+        if (problem.code !== 'code_needed') throw explained(problem);
+        // It was turned on elsewhere, or nobody could say so yet.
+        hasStep = true;
+        drawCode();
+        throw new api.ApiError('Doplň ještě kód druhého kroku.', problem.status, problem.code);
+      }
       old.value = '';
       next.value = '';
       notice(isUnlinked ? 'Heslo je změněné a\u00a0Google odpojený.' : 'Heslo je změněné.');
@@ -150,6 +167,8 @@ export async function settings({ user, leave, guard, part, session, signal }) {
   if (google === 'only') return box;
   api.secondStep().then(({ state }) => {
     if (state !== 'on') return;
+    hasStep = true;
+    drawCode();
     fill(step, h('strong', {}, 'Zapnutý. '), 'Po hesle se aplikace zeptá na kód z\u00a0telefonu.');
     stepLink.textContent = 'Kódy a\u00a0vypnutí';
   }).catch((problem) => { if (!(problem instanceof api.ApiError)) throw problem; });

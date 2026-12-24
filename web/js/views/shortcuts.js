@@ -22,7 +22,7 @@ function freeName(keys) {
 }
 
 /** `guard` takes what to ask before this screen is left, null for nothing. */
-export async function shortcuts({ signal, guard }) {
+export async function shortcuts({ session, signal, guard }) {
   let keys = await api.shortcutKeys();
   const list = h('ul', { class: 'shortcut-keys' });
   const fresh = h('div', {});
@@ -160,6 +160,6 @@ export async function shortcuts({ signal, guard }) {
       h('h2', {}, 'Klíč'),
       h('p', {}, 'Zkratka ho má místo hesla. Deník s\u00a0ním nikdo nepřečte.'),
       fresh, list, making),
-    h('section', {}, h('h2', {}, 'Návod'), shortcutGuide()),
+    h('section', {}, h('h2', {}, 'Návod'), shortcutGuide({ hasPasswords: session().google !== 'only' })),
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/nastaveni' }, 'Zpět')));
 }

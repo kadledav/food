@@ -1,5 +1,5 @@
 //! Failed logins in the log of the app, for whoever looks after the server;
-//! a wrong key of a shortcut is one too, and so is a failed proof of who does
+//! a refused return from Google and a wrong key of a shortcut are too, and so is a failed proof of who does
 //! what an open phone is not enough for, a new password of one's own included.
 //!
 //! The line never says which name, password or key was tried, and a flood of

@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 
+import { authenticator } from '../lib/authenticator.mjs';
 import { EVA, PETR, STRANGER, startGoogle } from '../lib/google.mjs';
 import { day, sleep, until } from '../lib/time.mjs';
 import { NAME, PASSWORD, start } from '../lib/world.mjs';
@@ -237,6 +238,38 @@ await test('a new password shows whose Google opens the account', async () => {
   await button('Zjistit znovu').click();
   await reads(/Účet otevře i Google eva@example\.com/);
   await page.getByLabel('Odpojit tenhle Google').waitFor();
+});
+
+await test('with the second step a new password takes Google away only with a code', async () => {
+  const { secret } = await api('POST', '/second-step', { password: PASSWORD });
+  const codes = authenticator(secret);
+  await api('POST', '/second-step/confirm', { code: await codes.next() });
+  await go('/');
+  await go('/nastaveni');
+  await reads(/Zapnutý\. Po hesle/);
+  const code = page.getByLabel('Kód', { exact: true });
+  await page.getByLabel('Odpojit tenhle Google').waitFor();
+  assert.equal(await code.count(), 0);
+  await page.getByLabel('Odpojit tenhle Google').check();
+  await code.waitFor();
+  await page.getByLabel('Odpojit tenhle Google').uncheck();
+  assert.equal(await code.count(), 0);
+  await page.getByLabel('Odpojit tenhle Google').check();
+  await page.getByLabel('Současné heslo').fill(PASSWORD);
+  await page.getByLabel('Nové heslo').fill('jine-heslo-1');
+  await code.fill(await codes.next());
+  await button('Změnit heslo').click();
+  await reads(/a Google odpojený/, '#notice');
+  assert.equal((await api('GET', '/google')).link, null);
+  assert.equal(await code.count(), 0);
+  // As it was, for the next ones.
+  await api('PUT', '/password', { old: 'jine-heslo-1', new: PASSWORD });
+  await api('POST', '/second-step/off', { password: PASSWORD, code: await codes.next() });
+  await go('/google');
+  await page.getByLabel('Heslo', { exact: true }).fill(PASSWORD);
+  await button('Připojit Google').click();
+  await choose(EVA);
+  await reads(/Připojený\./);
 });
 
 await test('it is taken away with the password', async () => {

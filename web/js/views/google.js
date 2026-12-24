@@ -31,10 +31,12 @@ export async function google({ session }) {
       invited && h('p', {}, `Správce ti připsal ${invited.email}. Připojí se, až se jím poprvé přihlásíš.`),
       h('p', { class: 'hint' }, 'Kdo se dostane do tvého Googlu, dostane se pak i\u00a0sem. Měj ho proto dobře zabezpečený.'),
       proving('google-link', { button: 'Připojit Google', busy: 'Otevírám Google…' }, (proof) => depart(() => api.linkGoogle(proof)))));
+  let unknown = 'Neznáš ho? Odpoj ho a\u00a0změň si heslo.';
+  if (isOnly) unknown = user.role === 'admin' ? 'Neznáš ho? Vyměnit ho jde jen na serveru příkazem food google.' : 'Neznáš ho? Řekni to správci, ať ti v\u00a0Účtech připíše tvůj.';
   const drawLinked = (linked) => fill(box,
     h('section', { class: 'panel' },
       h('p', {}, h('strong', {}, 'Připojený.'), ` ${linkWords(linked)}`),
-      h('p', {}, 'Neznáš ho? Odpoj ho a\u00a0změň si heslo.'),
+      h('p', {}, unknown),
       h('p', { class: 'hint' }, 'Při přihlášení přes Google se aplikace neptá na heslo ani na svůj druhý krok, to hlídá Google.')),
     !isOnly && h('section', { class: 'panel' },
       h('details', {}, h('summary', {}, 'Odpojit Google'),
