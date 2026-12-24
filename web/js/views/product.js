@@ -120,7 +120,7 @@ export async function product({ key, session, signal }) {
   const isToJudge = (known) => {
     if (!known.unchecked) return false;
     if (job().from === 'question') return true;
-    return isWatched(known) && isEatable() && atOnce(item(), job().moment) === null;
+    return isWatched(known) && isEatable() && atOnce(item(), job().moment, key) === null;
   };
   /** What the phone itself knows of the flags, null when nobody has said them. */
   const flagsNow = (known) => wish.flags ?? known.product.flags;
@@ -315,7 +315,7 @@ export async function product({ key, session, signal }) {
     fill(verdict,
       itself && againstAtOnce(itself, eaten, fatLimits(), flagsNow(known)) && adviceAtOnce(itself, eaten, fatLimits(), flagsNow(known)),
       isAsking ? askingAdvice()
-        : known.unchecked && !isToJudge(known) ? adviceAtOnce(atOnce(eaten, job().moment), eaten, fatLimits(), flagsNow(known))
+        : known.unchecked && !isToJudge(known) ? adviceAtOnce(atOnce(eaten, job().moment, key), eaten, fatLimits(), flagsNow(known))
           : isJudged && judged ? advice({ verdict: judged }) : h('div', { class: 'advice' }, status('waiting', known.unchecked ? 'Posoudí se, až hodnoty potvrdíš.' : noJudgement({ at: known.asked?.at, date: job().moment.date, offline: isOffline(known) }))),
       warning,
       isJudged && judged && leftNow(diet) && h('p', { class: 'fitting' }, leftNow(diet)));
@@ -524,7 +524,7 @@ export async function product({ key, session, signal }) {
       doubt();
       queueMicrotask(followDay);
     }
-    const today = complete && known.unchecked && isEatable() && atOnce(item(), shown.moment);
+    const today = complete && known.unchecked && isEatable() && atOnce(item(), shown.moment, key);
     const food = foodOnWay(shown.barcode);
     const table = isPreparing ? { state: 'reading' } : tableState(shown.barcode);
     const shape = JSON.stringify([shown, known, waits, today, table, isPreparing, isSaving, food && [food.state, food.problem], wish, refusal, offline, complete && isFresh(known), complete && noJudgement({ at: known.asked?.at, date: shown.moment.date, offline })]);
@@ -546,7 +546,7 @@ export async function product({ key, session, signal }) {
       const isAsked = isToJudge(known);
       const isSaid = known.unchecked && !isAsked && isWatched(known) && isEatable();
       // What speaks against it stands before the table, and the button repeats it.
-      const against = isSaid && againstAtOnce(atOnce(item(), shown.moment), item(), fatLimits(), flagsNow(known));
+      const against = isSaid && againstAtOnce(atOnce(item(), shown.moment, key), item(), fatLimits(), flagsNow(known));
       const before = isSaid ? top : quantity;
       if (before.nextElementSibling !== verdict) before.after(verdict);
       drawBar(h('button', { type: 'button', class: 'primary', 'data-focus': 'write', disabled: waits === 'soon', 'aria-busy': String(isSaving), onclick: isAsked ? judgeIt : write },

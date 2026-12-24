@@ -183,6 +183,55 @@ await testTable('back from the background, or without a signal, nothing calms be
   await reads(/Radši ne \| Je v tom 6 g tuku, už se nevejde nic/);
 });
 
+/** A meal from this phone that gets to the server only as far as the rules of the network let it. */
+const eatFromPhone = (moment) => page.evaluate(async (at) => {
+  const { send } = await import('/js/queue.js');
+  await send({ kind: 'meal', note: 'smažený sýr', moment: at });
+}, moment);
+const breakfast = (date) => ({ date, time: '08:00', meal: 'breakfast' });
+await testTable('another meal of the day still on its way: nothing calms, what speaks against is said', async () => {
+  readsWithFat(6);
+  network.rule('POST', /^\/api\/entries/, 'cut', 99);
+  await eatFromPhone(breakfast(day(0)));
+  await photographTable();
+  await neverCalm();
+  await page.getByLabel('Jiné množství').fill('300');
+  await reads(/Radši ne \| Je v tom 18 g tuku/);
+  await page.getByLabel('Jiné množství').fill('100');
+  await neverCalm();
+  network.clear();
+});
+
+await testTable('a correction said without a signal: nothing calms until the server has it, a weight changes nothing', async () => {
+  readsWithFat(6);
+  const { id } = await addMeal('Kuře', 2, 'breakfast', { time: '08:00' });
+  await fresh();
+  network.rule('POST', /^\/api\/entries/, 'cut', 99);
+  network.rule('PUT', /^\/api\/weights/, 'cut', 99);
+  const send = (job) => page.evaluate(async (it) => { await (await import('/js/queue.js')).send(it); }, job);
+  await send({ kind: 'weight', date: day(0), kg: 80, sure: false, known: null, own: false });
+  await photographTable();
+  await button('Sedí, zapsat').waitFor();
+  await send({ kind: 'correct', entry: { id }, sentence: 'bylo to smažené' });
+  await neverCalm();
+  network.clear();
+});
+
+await testTable('a refused meal of the day is eaten too; one of another day changes nothing', async () => {
+  readsWithFat(6);
+  const refused = network.rule('POST', /^\/api\/entries/, 'refuse', 2);
+  await eatFromPhone(breakfast(day(-2)));
+  await until(() => assert.equal(refused.hits, 1));
+  await photographTable();
+  await button('Sedí, zapsat').waitFor();
+  await reads(/Tuk se vejde/);
+  await eatFromPhone(breakfast(day(0)));
+  await until(() => assert.equal(refused.hits, 2));
+  await neverCalm();
+  await sleep(2500);
+  await neverCalm();
+});
+
 await testTable('at another meal, or with one on its way, only the server can judge it', async () => {
   await photographTable();
   await reads(/Sedí to s obalem/);

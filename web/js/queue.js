@@ -140,6 +140,9 @@ export const ready = () => loaded;
 /** What the person confirmed and the server did not yet. */
 export const unsent = (...kinds) => mine('waiting', 'sending', 'refused').filter(({ kind }) => kinds.includes(kind));
 
+/** The same of all kinds but these. */
+export const unsentBut = (...kinds) => mine('waiting', 'sending', 'refused').filter(({ kind }) => !kinds.includes(kind));
+
 /** Of these what gets to the server without the person: the rest was refused. */
 export const onItsWay = (...kinds) => unsent(...kinds).filter(({ state }) => state !== 'refused');
 
