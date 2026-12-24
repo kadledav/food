@@ -39,6 +39,8 @@ import { usualRow } from './usual.js';
 
 /** After this long the shown day is said to be an older one. */
 const SLOW_MS = 3000;
+/** Between a meal and what stands over the page under it. */
+const GAP = 8;
 /** What was only to be read: that the server forgets it later is no news. */
 const READ_ONLY = ['table', 'recipe'];
 
@@ -169,6 +171,19 @@ export function day({ date, session, signal }) {
         h('button', { type: 'button', class: 'link', 'data-focus': 'written-undo', 'aria-label': `Vrátit: ${here.title}`, onclick: undo }, 'Vrátit'))));
   };
 
+  /** Has the person moved the page since the last meal was written? Then it stays where it is. */
+  let moved = null;
+  for (const type of ['pointerdown', 'wheel', 'keydown']) addEventListener(type, () => { moved = lastWritten()?.key ?? null; }, { signal, passive: true });
+  /** What was just written must be seen whole, also how it suits, which comes later: the line about it may stand over it. */
+  const uncover = () => requestAnimationFrame(() => {
+    const last = lastWritten();
+    const row = last?.entry && last.date === date && last.key !== moved && list.querySelector(`[data-focus="entry-${last.entry.id}"]`);
+    const line = justWritten.firstElementChild;
+    if (signal.aborted || !row || !line) return;
+    const [{ top, bottom }, { top: edge }] = [row, line].map((one) => one.getBoundingClientRect());
+    if (bottom > edge && top < innerHeight) scrollBy({ top: Math.min(bottom - edge + GAP, top), behavior: 'instant' });
+  });
+
   const drawStrip = () => {
     const first = strip.childElementCount === 0;
     const from = strip.scrollLeft;
@@ -237,7 +252,8 @@ export function day({ date, session, signal }) {
     }
     if (!signal.aborted) {
       draw();
-        lookForOffer(at);
+      uncover();
+      lookForOffer(at);
     }
     if (problem) return 'offline';
     return !isAllRead || shown.entries.some(diary.isWaiting) || (date === today && questions.unseen().some(questions.isWaiting)) ? 'waiting' : 'settled';
@@ -254,6 +270,7 @@ export function day({ date, session, signal }) {
     shown = diary.knownDay(date);
     draw();
     drawWritten();
+    uncover();
     refresh();
   };
   queue.addEventListener('sent', changed, { signal });
