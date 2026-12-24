@@ -45,7 +45,7 @@ const fake = (name, delay) => launch(
 );
 
 /** `productsAreOn` false: the app has Open Food Facts switched off. */
-export async function startServers({ analysisDelay, productsAreOn }) {
+export async function startServers({ analysisDelay, dailyAnalyses, productsAreOn }) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'food-web-'));
   const [claude, products] = await Promise.all([fake('fake-claude.py', analysisDelay), fake('fake-products.py', 0.2)]);
   const app = await launch(APP, [], /listening on 127\.0\.0\.1:(\d+)/, {
@@ -54,7 +54,7 @@ export async function startServers({ analysisDelay, productsAreOn }) {
     FOOD_DB: path.join(folder, 'test.sqlite'),
     FOOD_LISTEN: '127.0.0.1:0',
     FOOD_TIMEZONE: zone,
-    FOOD_DAILY_ANALYSES: '500',
+    FOOD_DAILY_ANALYSES: String(dailyAnalyses),
     FOOD_ANTHROPIC_API_KEY: 'fake',
     FOOD_ANTHROPIC_BASE_URL: `http://127.0.0.1:${claude.port}`,
     FOOD_OPEN_FOOD_FACTS: productsAreOn ? 'on' : 'off',

@@ -6,7 +6,7 @@ import { addLongDiary } from '../lib/diary.mjs';
 import { day, sleep } from '../lib/time.mjs';
 import { item, newKey, start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, addPhotoEntry, analysed, changeProfile, settled, go, text } = await start();
+const { page, network, test, end, api, addEntry, addPhotoEntry, analysed, changeProfile, settled, go, text } = await start();
 
 await test('nothing to offer on an empty diary', async () => {
   await page.goto(network.url);
@@ -19,10 +19,19 @@ await addLongDiary({ api, addPhotoEntry, analysed, changeProfile });
 
 let meal = '';
 
+await test('the usual lunch stands there first, never both', async () => {
+  await go('/');
+  await page.locator('.usual').waitFor();
+  await settled();
+  assert.equal(await page.locator('.quiet-link').count(), 0);
+  await addEntry(0, '12:00', 'lunch', 'Polévka', [item('polévka', 300, 120, 5, 18, 2)]);
+});
+
 await test('today offers the next meal, quietly, the link opens that meal', async () => {
   await go('/x');
   await go('/');
   await page.locator('.quiet-link').waitFor();
+  assert.equal(await page.locator('.usual').count(), 0);
   const x = await text('.quiet-link');
   assert.match(x, /^Co si dát k/);
   assert.ok(!/\d/.test(x));

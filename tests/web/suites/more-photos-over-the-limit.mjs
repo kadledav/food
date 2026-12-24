@@ -1,0 +1,43 @@
+// More photos than there are analyses left today: said before they are sent.
+
+import assert from 'node:assert/strict';
+
+import { takenAt } from '../lib/photos.mjs';
+import { day, until } from '../lib/time.mjs';
+import { start } from '../lib/world.mjs';
+
+const { page, test, end, entries, photo, fresh, button, reads, choosePhoto } = await start({ dailyAnalyses: 2 });
+
+const shots = () => Promise.all(['07:50', '12:10', '18:40'].map(async (time, index) => takenAt(await photo({ hue: 60 * index }), `${day(-1)} ${time}:00`)));
+const choose = async () => {
+  await button('Jinak').click();
+  await choosePhoto(await shots(), page.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Galerie' }));
+};
+
+await test('two are left for three photos: which one gets no values is said before', async () => {
+  await choose();
+  await reads(/Dnes už zbývá jen 2 rozbory, fotek je 3\. Poslední fotka se zapíše bez hodnot/, '.photos');
+  await button('Vynechat').first().click();
+  await reads(/Rozbor vezme 2 z 2, které dnes zbývají/, '.photos');
+  await button('Vrátit').click();
+  await reads(/Poslední fotka se zapíše bez hodnot/, '.photos');
+  await button('Zapsat vše').click();
+  await until(async () => {
+    const found = (await entries(-1)).map(({ time, analysis: { state, failure } }) => [time, state, failure?.code ?? null]);
+    assert.deepEqual(found, [['07:50', 'done', null], ['12:10', 'done', null], ['18:40', 'failed', 'daily_limit']]);
+  });
+});
+
+await test('its values can be found out later, as it was said', async () => {
+  const [, , last] = await entries(-1);
+  await page.goto(page.url().replace(/#.*/, `#/zaznam/${day(-1)}/${last.id}`));
+  await button('Zkusit znovu').waitFor();
+});
+
+await test('none is left: said before', async () => {
+  await fresh();
+  await choose();
+  await reads(/Dnešní rozbory jsou vyčerpané \(2 na den\)\. Všechny se zapíšou bez hodnot/, '.photos');
+});
+
+await end();

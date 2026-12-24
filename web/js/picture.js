@@ -8,21 +8,28 @@ const LARGE = { side: 1280, bytes: 600_000 };
 const SMALL = { side: 400, bytes: 40_000 };
 const QUALITIES = [0.82, 0.7, 0.55, 0.4];
 
-/** Resolves to JPEGs {small, large}. `opened` gets the whole photo before it is made small, for as long as it runs. */
-export async function reduced(file, opened = () => {}) {
+/**
+ * Resolves to JPEGs {small, large}. `opened` gets the whole photo before it is made small, for as long as it runs.
+ * Without it the memory of the large one is free at the end: more of them may follow.
+ */
+export async function reduced(file, opened = null) {
   const address = URL.createObjectURL(file);
+  const image = new Image();
+  let canvas = null;
   try {
-    const image = new Image();
     image.src = address;
     await image.decode().catch(() => {
       throw new ApiError('Tenhle soubor se nedá otevřít jako fotka. Zkus jinou.', 422);
     });
-    opened(image);
-    const canvas = drawn(image, image.naturalWidth, image.naturalHeight, LARGE.side);
+    opened?.(image);
+    canvas = drawn(image, image.naturalWidth, image.naturalHeight, LARGE.side);
     const large = await jpeg(canvas, LARGE.bytes);
     const small = await jpeg(drawn(canvas, canvas.width, canvas.height, SMALL.side), SMALL.bytes);
     return { small, large };
   } finally {
+    // Safari would keep both until it gets to cleaning up.
+    if (canvas) canvas.width = 0;
+    if (!opened) image.removeAttribute('src');
     URL.revokeObjectURL(address);
   }
 }

@@ -14,7 +14,7 @@
 // {date, kg, sure, known, own}, `food` {barcode, title, stored, former,
 // content, typed}: the values of a product from its package, `table` {barcode,
 // small, large, answer}: a photo of them, `recipe` {note, small, large, answer,
-// typed, saving}: its text or photo, `takeback` {what, entry}: the job that
+// typed, saving}: its text or photo, `photo` (only a draft, see `batch`), `takeback` {what, entry}: the job that
 // is taken back, and its entry when it is known. `state` is `draft` (not confirmed by the
 // person yet, so something may still be missing), `waiting`, `sending`,
 // `refused` (the server will not take it as it is) or `answered` (a scan, a
@@ -211,6 +211,12 @@ export async function keepDraft(content, draft = null) {
 export async function leftDraft(...kinds) {
   await loaded;
   return mine('draft').find(({ kind }) => kinds.includes(kind)) ?? null;
+}
+
+/** All of one kind. */
+export async function leftDrafts(kind) {
+  await loaded;
+  return mine('draft').filter((job) => job.kind === kind);
 }
 
 export const dropDraft = (draft) => drop(draft.key);

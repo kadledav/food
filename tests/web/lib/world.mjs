@@ -35,6 +35,7 @@ export const item = (name, grams, kcal, protein, carbs, fat, fat_high = fat, fib
 /**
  * Options:
  *   analysisDelay   seconds before the fake Claude answers
+ *   dailyAnalyses   how many estimates one person may have in a day
  *   productsAreOn   false switches Open Food Facts off in the app
  *   serviceWorkers  'allow' for suites in which the service worker matters
  *   phone, launch   more options of the browser's context and of the browser
@@ -43,9 +44,9 @@ export const item = (name, grams, kcal, protein, carbs, fat, fat_high = fat, fib
  *   beforeEach      called before every test; 'startOver' for tests that share nothing
  */
 export async function start({
-  analysisDelay = 0.3, productsAreOn = true, serviceWorkers = 'block', phone = {}, launch = {}, prepare, isLoggedIn = true, beforeEach,
+  analysisDelay = 0.3, dailyAnalyses = 500, productsAreOn = true, serviceWorkers = 'block', phone = {}, launch = {}, prepare, isLoggedIn = true, beforeEach,
 } = {}) {
-  const servers = await startServers({ analysisDelay, productsAreOn });
+  const servers = await startServers({ analysisDelay, dailyAnalyses, productsAreOn });
   const network = await startNetwork(servers.port);
   const browser = await { chromium, webkit }[engine].launch(launch);
   const errors = [];

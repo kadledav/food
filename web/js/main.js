@@ -24,6 +24,7 @@ import { history as pastQuestions } from './views/history.js';
 import { overview } from './views/overview.js';
 import { packageForm } from './views/package.js';
 import { product } from './views/product.js';
+import { photos } from './views/photos.js';
 import { question } from './views/question.js';
 import { newRecipe, readingRecipe } from './views/recipe.js';
 import { doctorReport } from './views/report.js';
@@ -51,6 +52,7 @@ const ROUTES = [
   [/^kod\/([\w-]+)$/, ([key], context) => product({ key, ...context })],
   [/^kod\/([\w-]+)\/obal$/, ([key], context) => packageForm({ key, ...context })],
   [/^obal\/([\w-]+)$/, ([key], context) => packageForm({ key, ...context })],
+  [/^fotky$/, (_, context) => photos(context)],
   [/^dotazy$/, (_, context) => pastQuestions(context)],
   [/^prehled(\/vaha)?$/, (_, context) => overview(context)],
   [/^pro-lekare$/, (_, context) => doctorReport(context)],

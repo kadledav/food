@@ -644,6 +644,14 @@ summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem);
 
 /* ── a sheet ──────────────────────────────────────────────────────────── */
 
+/* More photos at once. */
+.photo-meal ul { display: grid; gap: .5rem; padding: 0; list-style: none; }
+.photo-meal li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .3rem .8rem; }
+.photo-meal h2 small { display: block; color: var(--muted); font-family: system-ui, sans-serif; font-size: 1rem; font-weight: 400; }
+.photo-meal .link { padding-inline: 0; }
+.photo-meal .out > .thumbnail { opacity: .4; }
+.photo-meal .out > span { color: var(--muted); }
+
 /* The dialog itself fills what the keyboard leaves visible. */
 .sheet {
   position: fixed; top: var(--visible-top); left: 0; bottom: auto;
