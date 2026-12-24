@@ -246,7 +246,7 @@ that got its `analysis` only by a correction has neither: `422` for such a run, 
 (`photo` is `null` and `note` is empty).
 
 After a correction the entry has `before_correction: {title, totals, fat_twice}`, what it was before. `fat_twice`: the
-correction brought fat although the user had added some with one tap, and that is still there. Ask whether to remove it.
+correction brought a new item with fat although the user had added some with one tap, and that is still there. Ask whether to remove it.
 `POST /entries/{id}/undo-correction` with `{revision}` puts all of that back, once, with
 the open question of the estimate, but without proposed values that were refused in between. `409`
 when there is nothing to go back to or the analysis runs. Any other change of the content (by hand, by

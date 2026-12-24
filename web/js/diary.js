@@ -141,7 +141,10 @@ const MADE = {
   note: ({ entry }, fresh) => { if (fresh) replace(entry.id, () => fresh); },
   // The sums of the day are counted here until the server says them.
   fat: (_, fresh) => { if (fresh && days.has(fresh.date)) know(withChanged(days.get(fresh.date), fresh)); },
-  mark: ({ entry }, trouble) => markEntry(entry, trouble),
+  mark: ({ entry, moved = [] }, trouble) => {
+    markEntry(entry, trouble);
+    if (trouble) moved.forEach(dropTrouble);
+  },
 };
 queue.addEventListener('sent', ({ detail: { job, result } }) => {
   if (MEAL_JOBS.includes(job.kind)) add(result);

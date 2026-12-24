@@ -126,12 +126,12 @@ pub fn reset_password(database: &Path, name: &str) -> Result<String, AppError> {
     Ok(password)
 }
 
-/// The database and the account of this name in it.
 /// Can the account not log in, whatever password or Google it has?
 pub fn is_blocked(database: &Path, name: &str) -> Result<bool, AppError> {
     Ok(known(database, name)?.1.blocked)
 }
 
+/// The database and the account of this name in it.
 fn known(database: &Path, name: &str) -> Result<(Store, Account), AppError> {
     let store = existing(database)?;
     let known = store

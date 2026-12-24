@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 
-import { day, until } from '../lib/time.mjs';
+import { day, sleep, until } from '../lib/time.mjs';
 import { item, newKey, start } from '../lib/world.mjs';
 
 const { page, network, test, end, api, troubles, entries, addEntry, startOver, fresh, setHidden, pickPhoto, photo, go, button, dialogButton, settled, noDialog, onAnotherPhone } = await start();
@@ -13,6 +13,8 @@ const said = (where = '') => page.locator(`${where} .calling`);
 const words = async (where) => (await said(where).innerText()).replace(/[\u00a0,]/g, ' ').replace(/\s+/g, ' ');
 const RIGHT = 'Nečekej a volej 155 nebo 112 když máš aspoň jedno z toho: náhlá prudká bolest bolest do zad se zvracením horečka nebo zimnice žloutne ti kůže nebo oči '
   + 'Hned k lékaři nebo na pohotovost když máš aspoň jedno z toho: bolest déle než půl hodiny bolest se zvracením neudržíš ani vodu tmavá moč a světlá stolice';
+/** So long it has to be on the screen before it counts as seen. */
+const READ_MS = 2200;
 /** What the day says about the same once it was seen there. */
 const FOLDED = 'Nečekej a volej 155 nebo 112 Kdy?';
 /** Is it whole on the screen? */
@@ -121,6 +123,7 @@ await test('written without a signal it stays on the day, with the strength', as
   assert.match(await row.innerText(), /hodně/);
   await shot('den-bez-signalu');
   // Also after the app was closed.
+  await sleep(READ_MS);
   await page.evaluate(() => { location.hash = '#/prehled'; });
   await page.locator('.overview').waitFor();
   await page.evaluate(() => { location.hash = '#/'; });
@@ -168,6 +171,7 @@ await test('seen once it is one line, so that a new meal is not pushed away', as
   // Reading it takes as long as it takes: the day is loaded meanwhile again.
   await settled();
   assert.equal(await words('.day'), RIGHT);
+  await sleep(READ_MS);
   await pickPhoto(await photo());
   await button('Zapsat', { exact: true }).click();
   await page.locator('.meal.counting').first().waitFor();
@@ -175,30 +179,33 @@ await test('seen once it is one line, so that a new meal is not pushed away', as
   await page.evaluate(() => scrollTo(0, 0));
   assert.ok(await isSeen(page.locator('.meals .meal').first()), 'the new meal is on the screen');
   await until(async () => {
-    const { x, width, height } = await said('.day').boundingBox();
+    const { x, width, height } = await said('.day').evaluate((box) => box.getBoundingClientRect().toJSON());
     assert.ok(height < 70, 'one line');
     assert.ok(x > 10 && x + width < await page.evaluate(() => innerWidth) - 10, 'in line with the rest');
   });
   await shot('den-sbaleny');
   assert.deepEqual(await page.locator('.day .calling a').evaluateAll((all) => all.map((one) => one.getAttribute('href'))), ['tel:155', 'tel:112']);
-  for (const one of await page.locator('.day .calling :is(a, button)').all()) {
-    const { width, height } = await one.boundingBox();
-    assert.ok(width >= 44 && height >= 44, `${width} x ${height}`);
-  }
+  const sizes = await page.locator('.day .calling :is(a, button)').evaluateAll((all) => all.map((one) => one.getBoundingClientRect()).map(({ width, height }) => [width, height]));
+  assert.equal(sizes.length, 3);
+  assert.ok(sizes.flat().every((size) => size >= 44), JSON.stringify(sizes));
   await button('Kdy volat 155 nebo 112').click();
   assert.equal(await words('.day'), RIGHT);
   // The next day of the app begins with the line again, and what is said again opens it.
   await fresh();
-  assert.equal(await words('.day'), FOLDED);
+  await until(async () => assert.equal(await words('.day'), FOLDED));
   await openSheet();
   await button('hodně', { exact: true }).click();
   await writeAlone();
   await noDialog();
   await until(async () => assert.equal(await words('.day'), RIGHT));
-  // Away from the app and back.
+  // Away from the app and back: only a look at it is not enough.
   await setHidden(true);
   await setHidden(false);
-  assert.equal(await words('.day'), FOLDED);
+  assert.equal(await words('.day'), RIGHT);
+  await sleep(READ_MS);
+  await setHidden(true);
+  await setHidden(false);
+  await until(async () => assert.equal(await words('.day'), FOLDED));
   // Another phone has not shown it yet.
   await onAnotherPhone({}, async (other) => {
     await go('/', other);
@@ -209,6 +216,26 @@ await test('seen once it is one line, so that a new meal is not pushed away', as
 
 const mark = (entry, about) => api('POST', `/entries/${entry.id}/trouble`, { key: newKey(), ...about });
 const write = (moment, about) => api('POST', '/troubles', { key: newKey(), ...moment, ...about });
+
+await test('a new one from another phone is whole, whatever was seen or sent here before', async () => {
+  await clear();
+  await write(ago(1), { strength: 3 });
+  await go('/');
+  await said('.day').waitFor();
+  assert.equal(await words('.day'), RIGHT);
+  await sleep(READ_MS);
+  await setHidden(true);
+  await setHidden(false);
+  await until(async () => assert.equal(await words('.day'), FOLDED));
+  await write(ago(0), { strength: 3 });
+  // This phone sends something of its own before it knows about that one.
+  await openSheet();
+  await button('trochu').click();
+  await writeAlone();
+  await noDialog();
+  await until(async () => assert.equal((await troubles()).filter(({ strength }) => strength === 1).length, 1));
+  await until(async () => assert.equal(await words('.day'), RIGHT));
+});
 
 await test('at a marked meal it is on the day too', async () => {
   await clear();
