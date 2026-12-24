@@ -184,7 +184,7 @@ arrive and no id is known.
   "portion": 1, "flags": ["fried"], "confidence": "medium", "label": null,
   "verdict": { "level": "careful", "reason": "Smažené.", "causes": ["flags"], "portion": null, "meal_so_far": null },
   "after": { "fat": 18.5, "kcal": 620 }, "analysis": null, "trouble": null, "proposals": [],
-  "before_correction": null }
+  "before_correction": null, "added_fat": null }
 ```
 
 - `meal`: `breakfast`, `morning_snack`, `lunch`, `afternoon_snack`, `dinner`, `late_snack`.
@@ -231,6 +231,7 @@ arrive and no id is known.
 - `trouble`: the meal did not agree with the user, see [Troubles](#troubles-after-a-meal).
 - `proposals`: better values for estimated items, see [Remembered values](#remembered-values).
 - `before_correction: {title, totals}`: the last correction by a sentence can be taken back.
+- `added_fat`: the fat used to prepare it, which the photo does not show, see [Added fat](#added-fat).
 
 | Request | Body | Answer |
 |---|---|---|
@@ -244,6 +245,7 @@ arrive and no id is known.
 | `POST /entries/{id}/trouble` | `{key?, strength?, hours?, note?}` | `Trouble`; marked already: the one there is, unchanged |
 | `POST /entries/{id}/proposal` | `{revision, position, apply}` | `Entry`, the item replaced or left, the proposal gone |
 | `POST /entries/{id}/undo-correction` | `{revision}` | `Entry` as before its last correction |
+| `POST /entries/{id}/added-fat` | `{revision, grams}` | `Entry` with so much [added fat](#added-fat), `null` for the estimate again |
 | `POST /entries/{id}/label` | `{revision, save, code?, unit?}` | `{food: Food or null, entry}`; saving replaces a food of the same name, which keeps its codes; `code` is remembered with it; `unit: "ml"` when the table on the package is for 100 ml |
 
 `date` may be at the latest tomorrow of the server's day (the phone's time zone may be
@@ -260,13 +262,14 @@ fat_high?, fiber?, flags?, unit?, source?, code?}`, or a portion of an own food,
 or of what a [barcode](#barcodes) stands for, `{code, grams}`. Without
 a `title` the entry is called after its first item.
 
-An item in an answer may have three more fields. They are missing when there is nothing to say:
+An item in an answer may have four more fields. They are missing when there is nothing to say:
 
 - `unit`: `"ml"` when `grams` is not a weight but millilitres (a drink by its package). Missing: grams.
   Never add the two up; energy and nutrients are in kcal and grams with both.
 - `source`: where the values come from, `open_food_facts` or `own_food`. Missing: an estimate or
   written by hand. With `open_food_facts` show "Open Food Facts" at the item.
 - `code`: the barcode it was written by.
+- `added`: `true` for the [added fat](#added-fat).
 
 Send them back as they came. The server keeps `source` and `code` only while the values are still
 those of that food (another amount is fine), so an item changed by hand is the user's own again. A
@@ -287,6 +290,47 @@ from `time`, as with a new entry. Changing the
 title, portion, flags or items while the analysis
 is `pending` or `running` cancels it: what the user wrote wins. Changing only the
 date, time or meal does not (send the content as it was, also empty).
+
+### Added fat
+
+Oil or butter for frying and a dressing cannot be seen on a photo. An estimate of a meal has them apart, as the
+last one of `items`, and no other item has that fat in it. The user may say how much it was; nobody asks for it, and
+without an answer the careful estimate counts.
+
+```json
+"items": [{ "name": "kuřecí prsa", "grams": 150, "kcal": 165, "protein": 34, "carbs": 0, "fat": 2.7, "fat_high": 4, "fiber": 0 },
+          { "name": "tuk z přípravy", "grams": 14, "kcal": 54, "protein": 0, "carbs": 0, "fat": 6, "fat_high": 14, "fiber": 0, "added": true }],
+"added_fat": { "position": 1, "estimate": { "fat": 6, "fat_high": 14 }, "said": null, "grams": null }
+```
+
+- `added_fat` is `null` when there is no such item: nothing was added, less than 1 g by the upper estimate is not worth an item, the entry was
+  written by hand or before this existed, or the user changed that item. A query and a recipe never have it.
+- `position` is the place of the item in `items`. Only that item has `added: true`.
+- `estimate`: "Odhadem 6 až 14 g." It stays there when the user said something else, to go back to.
+- `said`: how much it is by the user, `null` when nobody said it. `estimate` and `said` are of the present `portion`, as
+  `items` are. `grams` is what was sent, for one whole portion: choose the marked button by it, never by `said`, which is
+  rounded.
+- The item `grams` is its upper estimate, for no food weighs less than its fat: show `estimate` or `said` instead of it.
+
+`POST /entries/{id}/added-fat` with `{revision, grams}`: `grams` of **one whole portion**, 0 to 100 (0; a teaspoon of oil 4.5; a
+tablespoon 13.5; two 27), or `null` for the estimate again. Then `fat` and `fat_high` of the item are the same, its energy is
+9 kcal in a gram, and the verdict, the sums and what is left follow. With 0 the item stays, with zeros. No model is asked
+and nothing of the daily limit is spent. Flags stay: fried food is fried with 0 g too, and the verdict says why it is
+`careful`. `409` for another `revision` and while an analysis runs, `422` without such an item and for another amount.
+`before_correction` is `null` then.
+
+- In a `PUT` send the item back **with `added: true` as long as the user did not change it**. The server ignores its values then and
+  computes them for the `portion` of the request, so no portion and back changes it. When the user changes the item, leave
+  `added` out: it is an item as any other then and `added_fat` is `null`. The same happens when a page that does not know
+  the field sends the entry back. An item that is left out is gone. `422` for two such items, and for one when the entry has no
+  `added_fat`. Its place is always the last one.
+- A copy has it too, with what was said. A new estimate forgets what was said.
+- A correction by a sentence that says nothing about it keeps the estimate and what was said; "snědl jsem půl" halves it.
+  "Bylo to na sucho" is as if the user had sent 0.
+- An own meal, a recipe and a new entry from `items` have it as an ordinary ingredient, without `added`; one with 0 g is left
+  out. Send it there as it is in the entry.
+- It has no proposal, it is never remembered in `/corrections`, and it is not in `/recent` nor in what repeats before troubles.
+  It counts in all sums, in `fat_sources` and in the exports.
 
 ### Remembered values
 

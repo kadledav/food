@@ -52,6 +52,9 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - D4 Zbývající tuk na dnešek je vidět na hlavní obrazovce.
 - D6 U jídla nad limit aplikace řekne, jaká část porce se vejde („do limitu asi půlka“), podle limitu na jídlo a zbytku dne.
 - D5 Aplikace nikde netvrdí, že nahrazuje lékaře.
+- D7 Tuk z přípravy, který na fotce není vidět (olej, máslo, zálivka), je v rozboru jídla vlastní položka s pravděpodobným a horním odhadem. Ostatní položky ho neobsahují, nikdy se nepočítá dvakrát. Pod 1 g podle horního odhadu se neuvádí. Nepatří do zapamatovaných oprav, do nedávných položek ani mezi suroviny, které se opakují před potížemi; do součtů a exportu ano. Ve vlastním jídle a v receptu je to obyčejná surovina.
+- D8 U zapsaného jídla jde tenhle tuk jedním klepnutím určit: žádný, lžička, lžíce, dvě lžíce nebo gramy. Horní odhad se tím u něj srovná s pravděpodobným a stupeň i zbytek dne se hned přepočtou. Nevolá se model a jde se vrátit k odhadu. Změna porce ani oprava větou, která o tuku nemluví, určené množství neztratí.
+- D9 Je to nepovinné. Při zápisu se na to aplikace neptá, bez odpovědi platí opatrný odhad.
 
 ## Obrazovky (O)
 
@@ -120,3 +123,4 @@ Nechceme: odznaky a série, skóre člověka, půst, fotky a odhady postavy, cha
 - 0.2: štíhlá linie L6 až L9, méně práce M1 až M5, hledání v Open Food Facts (data držet odděleně kvůli ODbL), čárové kódy.
 - 0.3: připomínka a nasycené tuky, cukry a sůl (M6, M8), podrobnější statistiky. Pitný režim a aktivity jen když se ukáže, že chybí; s hlídáním tuku nesouvisí.
 - 0.6: recepty (R).
+- 0.7: skrytý tuk (D7 až D9).
