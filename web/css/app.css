@@ -487,7 +487,9 @@ textarea.long { max-height: 45dvh; min-height: 9.5rem; }
 .icon-only { flex: none; width: max(44px, 2.75rem); padding: 0; border-color: transparent; background: none; color: var(--muted); }
 .links { display: flex; flex-wrap: wrap; gap: .6rem; }
 .just-written { position: fixed; inset: auto 0 calc(var(--bar) + .4rem); z-index: 1; padding: 0 var(--side); pointer-events: none; }
-.just-written > .written { max-width: 38rem; margin: 0 auto; pointer-events: auto; border: 1.5px solid var(--control); }
+.just-written > .written { max-width: 38rem; margin: 0 auto; pointer-events: auto; border: 1.5px solid var(--control); font-size: min(1rem, 6vw); }
+.just-written .link { min-height: 44px; padding: .2em .5em; font-size: inherit; }
+.just-written .written-actions { flex-wrap: wrap; justify-content: flex-end; }
 .just-written p { min-width: 0; flex: 1 1 11rem; }
 .just-written p > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .day:has(.just-written > .written) { padding-bottom: calc(var(--bar) + 7rem); }

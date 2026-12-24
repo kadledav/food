@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 
 import { MEALS } from '../lib/diary.mjs';
 import { day } from '../lib/time.mjs';
-import { engine, start } from '../lib/world.mjs';
+import { engine, item, newKey, start } from '../lib/world.mjs';
 
-const { page, network, test, end, addPhotoEntry, settled, fresh, button, openWords, onAnotherPhone } = await start({
+const { page, network, test, end, api, addPhotoEntry, settled, fresh, button, openWords, onAnotherPhone } = await start({
   beforeEach: 'startOver',
 });
 
@@ -98,6 +98,16 @@ await test('the day at 320 px and 210 %: its name is whole and nothing stands ov
         };
       });
       assert.deepEqual(found, { over: 0, outside: 0, lines: 1 }, `${ago} days ago`);
+    }
+    // The way back of what was just written stays on the screen.
+    await api('POST', '/meals', { key: newKey(), title: 'Hovězí guláš', items: [item('hovězí', 900, 1500, 160, 20, 40)], flags: [], portions: 5, cooked_grams: 1650 });
+    await q.goto(`${network.url}/#/znovu`);
+    await q.locator('.again-list .again', { hasText: 'guláš' }).click();
+    await q.locator('.just-written .written').waitFor();
+    await settled(q);
+    for (const name of [/^Vrátit/, 'Jiné množství']) {
+      const { x, width } = await q.locator('.just-written').getByRole('button', { name }).boundingBox();
+      assert.ok(x >= 0 && x + width <= 320, `${name}: ${x} to ${x + width}`);
     }
   });
 });
