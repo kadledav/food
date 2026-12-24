@@ -9,9 +9,10 @@ use crate::allowance::{Allowance, EnergyView, FatView, Left};
 use crate::days::is_finished;
 use crate::diet::{self, Before, Limits, MealSoFar, Verdict, verdict};
 use crate::error::AppError;
-use crate::estimate::{Confidence, Label};
+use crate::estimate::{Confidence, Label, Task};
 use crate::meal::{Clock, Meal};
-use crate::nutrition::{Flags, Item, Values, tenths, total};
+use crate::nutrition::{Flags, Item, Unit, Values, tenths, total};
+use crate::product::{DoubtSaid, Needed, Nutrients, Product};
 use crate::sitting::{MAX_ENTRIES, Sittings, Today};
 use crate::store::{
     AnalysisView, DayValues, Dish, Entry, FatSource, ProposalView, Query, Store, Trouble, When,
@@ -90,7 +91,31 @@ pub struct QueryView {
     energy: Option<EnergyView>,
     /// From the most suitable one with the diet, else as they came.
     dishes: Vec<DishView>,
+    reads: Task,
+    label: Option<LabelView>,
     analysis: AnalysisView,
+}
+
+/// What was read from the table on a package.
+#[derive(Debug, Serialize)]
+struct LabelView {
+    name: Option<String>,
+    unit: Unit,
+    per_100: Nutrients,
+    missing: Vec<Needed>,
+    doubts: Vec<DoubtSaid>,
+}
+
+impl From<Product> for LabelView {
+    fn from(product: Product) -> Self {
+        Self {
+            name: product.name(),
+            unit: product.unit,
+            per_100: product.per_100,
+            missing: product.missing(),
+            doubts: product.doubts_said(),
+        }
+    }
 }
 
 /// Fat of today and of the meal that is usual now.
@@ -365,6 +390,8 @@ impl<'a> Judge<'a> {
             diet: self.diet(),
             energy: self.energy(),
             dishes: dishes.collect::<Result<_, _>>()?,
+            reads: query.reads,
+            label: query.label.map(LabelView::from),
             analysis: query.analysis,
         })
     }

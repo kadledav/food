@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::barcode::Barcode;
-use crate::nutrition::{Item, MAX_GRAMS, MAX_NAME_CHARS, Origin, RawValues, Unit, tenths};
+use crate::nutrition::{Flags, Item, MAX_GRAMS, MAX_NAME_CHARS, Origin, RawValues, Unit, tenths};
 use crate::text::{tidy, tidy_within};
 
 /// In 100 of the unit; `None` is not zero but unknown.
@@ -43,6 +43,17 @@ pub enum Doubt {
     NotPer100,
     Approximate,
     FatFell,
+}
+
+/// The same for a drink that may be an alcoholic one.
+const MORE_ENERGY_OR_ALCOHOL: &str =
+    "Energie je na uvedené živiny moc, tuku může být víc. Jen u alkoholu to tak být může.";
+
+/// A doubt with a Czech sentence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct DoubtSaid {
+    code: Doubt,
+    message: &'static str,
 }
 
 /// Values without which nothing can be computed.
@@ -93,6 +104,10 @@ pub struct Declared {
     /// Sweeteners that count as carbohydrates, with less energy.
     pub polyols: Option<f64>,
     pub group: Option<Group>,
+    /// Is it known what kind of food it is?
+    pub is_category_known: bool,
+    /// `None` unless its kind settles them.
+    pub flags: Option<Flags>,
     /// The values are of the food as it is prepared.
     pub prepared: bool,
 }
@@ -109,6 +124,11 @@ pub struct Product {
     pub serving: Option<f64>,
     pub package: Option<f64>,
     pub doubts: Vec<Doubt>,
+    /// `None` unless its kind settles them.
+    #[serde(default)]
+    pub flags: Option<Flags>,
+    #[serde(default)]
+    is_category_known: bool,
     /// The last fat that could be believed, while this one is not.
     #[serde(default)]
     fat_before: Option<f64>,
@@ -136,16 +156,14 @@ const SILENT_FIBER: (f64, f64) = (0.15, 8.0);
 const SILENT_FIBER_OF_LEGUMES: (f64, f64) = (0.6, 20.0);
 
 impl Doubt {
-    pub fn message(self) -> &'static str {
+    fn message(self) -> &'static str {
         match self {
             Self::Impossible => "Některá hodnota nebyla možná, proto tu chybí.",
             Self::KjAsKcal => "Energie byla nejspíš v kJ místo v kcal, je přepočítaná.",
             Self::UnclearEnergy => {
                 "Energie v databázi nejspíš není správně, nebo v ní chybí tuk. Co tu není, doplň podle obalu."
             }
-            Self::MoreEnergy => {
-                "Energie je na uvedené živiny moc, tuku může být víc. Jen u alkoholu to tak být může."
-            }
+            Self::MoreEnergy => "Energie je na uvedené živiny moc, tuku může být víc.",
             Self::Energy => {
                 "Energie je na uvedené živiny málo. U sladidel to tak být může, jinak je něco špatně."
             }
@@ -532,6 +550,8 @@ impl Product {
             serving: serving.map(tenths),
             package: package.map(tenths),
             doubts,
+            flags: declared.flags,
+            is_category_known: declared.is_category_known,
             fat_before: None,
         }
     }
@@ -585,27 +605,52 @@ impl Product {
         self.doubts.contains(&Doubt::Prepared)
     }
 
+    pub fn doubts_said(&self) -> Vec<DoubtSaid> {
+        let may_be_alcoholic = self.unit == Unit::Ml && !self.is_category_known;
+        let doubts = self.doubts.iter().map(|doubt| DoubtSaid {
+            code: *doubt,
+            message: match doubt {
+                Doubt::MoreEnergy if may_be_alcoholic => MORE_ENERGY_OR_ALCOHOL,
+                doubt => doubt.message(),
+            },
+        });
+        doubts.collect()
+    }
+
     /// The name with the brand, unless that is in it: two yogurts of the same
     /// name are not the same food. It also says when the food is prepared, so
     /// that everybody knows what the amount is of.
-    pub fn title(&self, code: &Barcode) -> String {
+    /// `None` when it has neither.
+    pub fn name(&self) -> Option<String> {
         let plain = |text: &str| -> String {
             let letters = text.chars().filter(|letter| letter.is_alphanumeric());
             letters.flat_map(char::to_lowercase).collect()
         };
         let title = match &self.brand {
+            None if self.name.is_empty() => return None,
             Some(brand) if self.name.is_empty() => brand.clone(),
             Some(brand) if !plain(&self.name).contains(&plain(brand)) => {
                 format!("{}, {brand}", self.name)
             }
-            _ if self.name.is_empty() => format!("Výrobek {code}"),
             _ => self.name.clone(),
         };
         if !self.is_prepared() || is_called_prepared(&title) {
-            return tidy_within(&title, MAX_NAME_CHARS);
+            return Some(tidy_within(&title, MAX_NAME_CHARS));
         }
         let room = MAX_NAME_CHARS - PREPARED.chars().count() - 2;
-        format!("{}, {PREPARED}", tidy_within(&title, room))
+        Some(format!("{}, {PREPARED}", tidy_within(&title, room)))
+    }
+
+    /// Something to call it always.
+    pub fn title(&self, code: &Barcode) -> String {
+        self.name().unwrap_or_else(|| format!("Výrobek {code}"))
+    }
+
+    /// Is any of the needed values known?
+    pub fn has_values(&self) -> bool {
+        let values = &self.per_100;
+        let needed = [values.kcal, values.protein, values.carbs, values.fat];
+        needed.iter().any(Option::is_some)
     }
 
     pub fn missing(&self) -> Vec<Needed> {
@@ -726,6 +771,24 @@ mod tests {
                 (&vec![Doubt::Empty], 4)
             );
         }
+    }
+
+    #[test]
+    fn alcohol_is_mentioned_only_for_an_unknown_drink() {
+        let message = |unit: Unit, is_category_known: bool| {
+            let product = with(|product| {
+                product.per_100.kcal = Some(160.0);
+                (product.unit, product.is_category_known) = (unit, is_category_known);
+            });
+            product.doubts_said()[0].message
+        };
+        let (short, long) = (message(Unit::G, false), message(Unit::Ml, false));
+        assert!(short.ends_with("tuku může být víc.") && !short.contains("alkohol"));
+        assert!(long.starts_with(short) && long.contains("alkohol"));
+        assert_eq!(
+            [message(Unit::G, true), message(Unit::Ml, true)],
+            [short; 2]
+        );
     }
 
     #[test]

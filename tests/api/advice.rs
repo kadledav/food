@@ -85,7 +85,14 @@ async fn suggestions_are_usual_meals_that_fit() {
     );
     assert_eq!(
         answer["left_out"],
-        json!({ "fat": 0, "meal_fat": 1, "energy": 1, "today": 0, "troubles": 1, "unknown": 0 })
+        json!({ "fat": 0, "meal_fat": 1, "energy": 1, "today": 0, "troubles": 1, "unknown": 0, "examples": [
+            { "title": "Pečené koleno", "fat_high": 12.0, "why": "energy" },
+            { "title": "Smažený sýr", "fat_high": 35.0, "why": "meal_fat" },
+        ] })
+    );
+    assert_eq!(
+        answer["left"],
+        json!({ "fat": 50.0, "kcal": 1800.0, "meal_fat": 15.0 })
     );
     let first = &answer["suggestions"][0];
     assert_eq!(
@@ -101,10 +108,13 @@ async fn suggestions_are_usual_meals_that_fit() {
     eat(&admin, today, "00:05", "Čočka", 1400.0, 1.0).await;
     let later = admin.get(path).await.ok();
     assert_eq!(titles(&later), ["Gulášovka", "Ryba"]);
-    assert_eq!(
-        later["left_out"],
-        json!({ "fat": 0, "meal_fat": 1, "energy": 2, "today": 1, "troubles": 1, "unknown": 0 })
-    );
+    let left_out = &later["left_out"];
+    let counts =
+        ["fat", "meal_fat", "energy", "today", "troubles", "unknown"].map(|why| &left_out[why]);
+    assert_eq!(json!(counts), json!([0, 1, 2, 1, 1, 0]));
+    // The one that is eaten more often is the first.
+    assert_eq!(left_out["examples"].as_array().map(Vec::len), Some(3));
+    assert_eq!(left_out["examples"][0]["title"], "Kuře s rýží");
     let kinds = &admin.get("/api/recent").await.ok()["meals"];
     let lentils = kinds.as_array().expect("meals").iter();
     let lentils = lentils.clone().find(|meal| meal["title"] == "Čočka");
@@ -120,11 +130,28 @@ async fn suggestions_are_usual_meals_that_fit() {
 
     // Not even the whole rest of the day is enough for one of them now.
     eat(&admin, today, "00:10", "Slanina", 10.0, 20.0).await;
-    let left_out = &admin.get(path).await.ok()["left_out"];
+    let answer = admin.get(path).await.ok();
+    let left_out = &answer["left_out"];
     assert_eq!(
         (&left_out["fat"], &left_out["meal_fat"]),
         (&json!(1), &json!(0))
     );
+    // That was no lunch, so all of its limit is left; the soup now is.
+    assert_eq!(answer["left"]["meal_fat"], 15.0);
+    let soup = json!({ "key": "soup-now-1", "meal": "lunch", "flags": [],
+                       "items": [item("polévka", 300.0, 100.0, 4.0)] });
+    admin.post("/api/entries", soup).await.ok();
+    let left = &admin.get(path).await.ok()["left"];
+    assert_eq!(left["meal_fat"], 11.0);
+    let without_diet = eva.get(path).await.ok();
+    assert_eq!(without_diet["left"]["meal_fat"], Value::Null);
+    eva.start_diet().await;
+    for days in [3, 4] {
+        eat(&eva, before(today, days), "12:00", "Husa", 700.0, 60.0).await;
+    }
+    let left_out = &eva.get(path).await.ok()["left_out"];
+    let goose = json!([{ "title": "Husa", "fat_high": 60.0, "why": "fat" }]);
+    assert_eq!(left_out["examples"], goose, "more than a day allows");
 }
 
 #[tokio::test]

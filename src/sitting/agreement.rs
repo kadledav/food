@@ -8,10 +8,10 @@ use serde_json::{Value, json};
 
 use crate::dice::Dice;
 use crate::error::AppError;
-use crate::estimate::Failure;
+use crate::estimate::{Failure, Task};
 use crate::meal::Meal;
 use crate::overview;
-use crate::store::{Budget, Content, Input, Role, Store, When};
+use crate::store::{Budget, Content, Input, Question, Role, Store, When};
 use crate::suggestions::suggestions;
 
 const KINDS: [Meal; 3] = [Meal::Lunch, Meal::Dinner, Meal::LateSnack];
@@ -61,9 +61,9 @@ impl Diary<'_> {
         match food {
             Some(food) => self.store.add_entry(user, &key, when, food, 0),
             None => {
-                let (input, budget) = question(when.date());
+                let (question, budget) = question(when.date());
                 self.store
-                    .add_entry_to_analyse(user, &key, when, &input, budget, 0)
+                    .add_entry_to_analyse(user, &key, when, &question.input, budget, 0)
             }
         }
     }
@@ -92,12 +92,17 @@ impl Diary<'_> {
     }
 }
 
-fn question(day: Date) -> (Input, Budget) {
+fn question(day: Date) -> (Question, Budget) {
     let input = Input {
         note: "něco".to_owned(),
         photo: None,
     };
-    (input, Budget { day, limit: 1000 })
+    let question = Question {
+        reads: Task::Dishes,
+        input,
+        asked: 0,
+    };
+    (question, Budget { day, limit: 1000 })
 }
 
 /// What a watered day says about the meal that goes on now or comes next: a
@@ -169,8 +174,8 @@ fn day_question_and_suggestions_agree() {
             }
             diary.write_watered(watered, day)?;
         }
-        let (input, budget) = question(first);
-        store.add_query(user, "agreement-query", &input, budget, 0, 0)
+        let (question, budget) = question(first);
+        store.add_query(user, "agreement-query", &question, budget, 0)
     });
     let query = written.expect("written");
     while let Some(job) = store.next_job().expect("a job") {

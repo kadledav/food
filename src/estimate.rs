@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::nutrition::{Flags, Item, Values};
+use crate::product::Product;
 use crate::unknown::Unknown;
 
 pub const MAX_DISHES: usize = 20;
@@ -23,6 +24,8 @@ pub enum Task {
     Dishes,
     /// What is cooked at once for more portions.
     Recipe,
+    /// Only the table of values on a package.
+    Label,
 }
 
 /// Everything that is sent, and nothing else about the user.
@@ -62,6 +65,7 @@ pub enum Estimate {
     Meal(MealEstimate),
     Dishes(Vec<DishEstimate>),
     Recipe(RecipeEstimate),
+    Label(Product),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -146,6 +150,8 @@ pub enum Failure {
     TooLong,
     Unusable,
     NoFood,
+    /// There is no table of values, or it cannot be read.
+    NoLabel,
 }
 
 impl Failure {
@@ -168,6 +174,9 @@ impl Failure {
             Self::TooLong => "Odpověď byla moc dlouhá. Zkus vyfotit menší část.",
             Self::Unusable => "Rozbor vrátil nesmyslné hodnoty. Zkus ho znovu.",
             Self::NoFood => "Žádné jídlo jsem nenašel. Zkus jinou fotku nebo přidej popis.",
+            Self::NoLabel => {
+                "Tabulku hodnot jsem na fotce nepřečetl. Vyfoť ji zblízka a rovně, nebo hodnoty opiš."
+            }
         }
     }
 

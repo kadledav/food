@@ -78,7 +78,7 @@ impl Claude {
         // An answer has a few hundred tokens for a meal and about 3000 for a
         // whole menu or a long recipe; the rest is for thinking, which counts in.
         let max_tokens = match request.task {
-            Task::Meal => 8_000,
+            Task::Meal | Task::Label => 8_000,
             Task::Dishes | Task::Recipe => 16_000,
         };
         let system = prompt::system(&request);

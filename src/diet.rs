@@ -137,6 +137,11 @@ impl MealSoFar {
         self.incomplete += 1;
     }
 
+    /// What is left of the limit of a meal, never below zero.
+    pub fn left(&self, limits: &Limits) -> f64 {
+        tenths((limits.meal - self.fat_high).max(0.0))
+    }
+
     /// Judges all of it only by the limit of a meal, unless nobody knows any
     /// of its fat.
     pub fn verdict(&self, limits: &Limits) -> Option<Verdict> {

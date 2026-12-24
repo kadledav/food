@@ -805,3 +805,72 @@ async fn two_phones_do_not_make_two_of_it() {
     let meta = json!({ "key": "draft-0002", "note": "guláš" });
     assert_eq!(admin.upload("/api/drafts", &meta, None).await.status, 409);
 }
+
+#[tokio::test]
+async fn a_recipe_a_label_and_dishes_do_not_mix() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let photo = jpeg("", 1000);
+    let photo = Some((&photo[..], &photo[..]));
+    let table = json!({ "label": { "name": "Rýže", "amount": 100, "unit": "g", "prepared": false,
+        "kj": 1460, "kcal": 349, "fat": 1, "saturated_fat": null, "carbs": 77, "sugars": 0,
+        "fiber": null, "protein": 7, "salt": 0 } });
+    let dish = json!({ "dishes": [{ "title": "Rizoto", "items": [part("rizoto", 300.0, 400.0, 6.0, 9.0)],
+        "flags": [], "tip": null, "typical": false }] });
+    world.fake.set(Reply::Json(reading(json!([]), json!(4))));
+    let draft = read(&admin, "mixed-recipe", "300 g rýže\n2 lžíce oleje").await;
+    let asked = async |key: &str, reads: &str, answer: &Value| {
+        world.fake.set(Reply::Json(answer.clone()));
+        let meta = json!({ "key": key, "reads": reads });
+        let query = admin.upload("/api/queries", &meta, photo).await.ok();
+        admin.finished("queries", &query["id"]).await
+    };
+    let label = asked("mixed-label", "label", &table).await;
+    let dishes = asked("mixed-dishes", "dishes", &dish).await;
+    assert_eq!(draft["items"].as_array().map(Vec::len), Some(3));
+    assert_eq!(
+        (&label["label"]["name"], &label["dishes"]),
+        (&json!("Rýže"), &json!([]))
+    );
+    assert_eq!(
+        (&dishes["label"], &dishes["dishes"][0]["title"]),
+        (&Value::Null, &json!("Rizoto"))
+    );
+
+    // Each is asked for in its own way, also the second time.
+    let again = async |kind: &str, thing: &Value, answer: Value| {
+        world.fake.set(Reply::Json(answer));
+        let path = format!("/api/{kind}/{}/analyse", thing["id"]);
+        let change = json!({ "revision": thing["revision"], "precise": true });
+        admin.post(&path, change).await.ok();
+        admin.finished(kind, &thing["id"]).await
+    };
+    let label = again("queries", &label, table).await;
+    let dishes = again("queries", &dishes, dish).await;
+    let draft = again("drafts", &draft, reading(json!(["pasta"]), json!(4))).await;
+    for thing in [&label, &dishes, &draft] {
+        assert_eq!(thing["analysis"]["state"], "done", "{thing}");
+    }
+    let requests = world.fake.requests();
+    let wanted: Vec<_> = requests
+        .iter()
+        .map(|(_, request)| {
+            let schema = &request["output_config"]["format"]["schema"]["properties"];
+            ["portions", "label", "dishes"].map(|name| schema[name].is_object())
+        })
+        .collect();
+    let (recipe, label, menu) = (
+        [true, false, false],
+        [false, true, false],
+        [false, false, true],
+    );
+    assert_eq!(wanted, [recipe, label, menu, label, menu, recipe]);
+
+    // The label is in no list, the recipe is not eaten before it is saved.
+    let queries = admin.get("/api/queries").await.ok();
+    assert_eq!(queries.as_array().map(Vec::len), Some(1));
+    assert_eq!(queries[0]["id"], dishes["id"]);
+    let session = admin.get("/api/session").await.ok();
+    assert_eq!(session["analyses"]["spent"], 6);
+    assert_eq!(admin.get("/api/meals").await.ok(), json!([]));
+}

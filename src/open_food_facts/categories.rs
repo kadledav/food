@@ -1,0 +1,347 @@
+//! What the categories of a product settle about its flags. Only a list of
+//! what is known counts: no category, or one that is not here, settles
+//! nothing, because it may be the one that matters. People add categories by
+//! hand, and also wrong ones.
+
+use std::ops::RangeInclusive;
+
+use crate::nutrition::{Flag, Flags};
+
+/// They say nothing about what a product is.
+const VAGUE: [&str; 6] = [
+    "en:beverages",
+    "en:beverages-and-beverages-preparations",
+    "en:plant-based-foods",
+    "en:plant-based-foods-and-beverages",
+    "en:groceries",
+    "en:undefined",
+];
+
+/// Food that always has the same flags.
+struct Kind {
+    /// One of these must be there.
+    settling: &'static [&'static str],
+    /// Besides them and the vague ones only these may be.
+    fitting: &'static [&'static str],
+    flag: Option<Flag>,
+    /// Fat that such food has in 100: with other fat it is something else.
+    fat: RangeInclusive<f64>,
+}
+
+const KINDS: [Kind; 10] = [
+    // Plain yogurt. Not every yogurt: some are of cream.
+    Kind {
+        settling: &["en:plain-yogurts", "en:natural-yogurts"],
+        fitting: &[
+            "en:dairies",
+            "en:desserts",
+            "en:dairy-desserts",
+            "en:fermented-dairy-desserts",
+            "en:fermented-foods",
+            "en:fermented-milk-products",
+            "en:yogurts",
+            "en:cow-milk-yogurts",
+            "en:low-fat-yogurts",
+            "en:whole-milk-yogurts",
+            "en:skyrs",
+        ],
+        flag: None,
+        fat: 0.0..=5.0,
+    },
+    // Milk.
+    Kind {
+        settling: &["en:milks"],
+        fitting: &[
+            "en:dairies",
+            "en:milks-liquid-and-powder",
+            "en:cow-milks",
+            "en:goat-milks",
+            "en:skimmed-milks",
+            "en:semi-skimmed-milks",
+            "en:whole-milks",
+            "en:fresh-milks",
+            "en:pasteurised-milks",
+            "en:homogenized-milks",
+            "en:uht-milks",
+            "en:lactose-free-milk",
+            "en:lactose-free-milks",
+        ],
+        flag: None,
+        fat: 0.0..=5.0,
+    },
+    // Water, lemonade and fruit juice.
+    Kind {
+        settling: &[
+            "en:waters",
+            "en:lemonades",
+            "en:lemonade",
+            "en:sodas",
+            "en:colas",
+            "en:fruit-juices",
+            "en:orange-juices",
+            "en:apple-juices",
+        ],
+        fitting: &[
+            "en:non-alcoholic-beverages",
+            "en:unsweetened-beverages",
+            "en:sweetened-beverages",
+            "en:artificially-sweetened-beverages",
+            "en:carbonated-drinks",
+            "en:diet-beverages",
+            "en:diet-sodas",
+            "en:fruit-sodas",
+            "en:orange-soft-drinks",
+            "en:lemon-soft-drinks",
+            "en:spring-waters",
+            "en:mineral-waters",
+            "en:natural-mineral-waters",
+            "en:carbonated-waters",
+            "en:fruit-based-beverages",
+            "en:juices-and-nectars",
+            "en:concentrated-fruit-juices",
+            "en:squeezed-juices",
+            "en:squeezed-orange-juices",
+            "en:squeezed-apple-juices",
+            "en:grape-juices",
+            "en:multifruit-juices",
+        ],
+        flag: None,
+        fat: 0.0..=0.5,
+    },
+    // Fresh fruit.
+    Kind {
+        settling: &["en:fresh-fruits"],
+        fitting: &[
+            "en:fresh-foods",
+            "en:fresh-plant-based-foods",
+            "en:fruits-and-vegetables-based-foods",
+            "en:fruits-based-foods",
+            "en:fruits",
+            "en:tropical-fruits",
+            "en:citrus",
+            "en:berries",
+            "en:apples",
+            "en:apricots",
+            "en:bananas",
+            "en:blueberries",
+            "en:cherries",
+            "en:grapes",
+            "en:kiwifruits",
+            "en:kiwis",
+            "en:lemons",
+            "en:mandarin-oranges",
+            "en:mangoes",
+            "en:melons",
+            "en:oranges",
+            "en:peaches",
+            "en:pears",
+            "en:pineapples",
+            "en:plums",
+            "en:raspberries",
+            "en:strawberries",
+        ],
+        flag: None,
+        fat: 0.0..=1.0,
+    },
+    // Fresh vegetables that are named: others are cabbage, onions or chili.
+    Kind {
+        settling: &[
+            "en:beetroots",
+            "en:carrots",
+            "en:courgettes",
+            "en:cucumbers",
+            "en:lettuces",
+            "en:pumpkins",
+            "en:spinachs",
+            "en:tomatoes",
+            "en:cherry-tomatoes",
+        ],
+        fitting: &[
+            "en:fresh-foods",
+            "en:fresh-plant-based-foods",
+            "en:fruits-and-vegetables-based-foods",
+            "en:vegetables-based-foods",
+            "en:vegetables",
+            "en:fresh-vegetables",
+            "en:root-vegetables",
+            "en:leaf-vegetables",
+            "en:tomatoes-and-their-products",
+        ],
+        flag: None,
+        fat: 0.0..=1.0,
+    },
+    // Plain rice. Only "rice" may be a spiced one.
+    Kind {
+        settling: &[
+            "en:white-rices",
+            "en:brown-rices",
+            "en:long-grain-rices",
+            "en:round-grain-rices",
+            "en:basmati-rices",
+            "en:jasmine-rices",
+        ],
+        fitting: &[
+            "en:cereals-and-potatoes",
+            "en:cereals-and-their-products",
+            "en:cereal-grains",
+            "en:seeds",
+            "en:rices",
+            "en:aromatic-rices",
+            "en:indica-rices",
+            "en:parboiled-rices",
+        ],
+        flag: None,
+        fat: 0.0..=4.0,
+    },
+    // Flour of cereals. Only "flour" may be of chickpeas.
+    Kind {
+        settling: &[
+            "en:cereal-flours",
+            "en:wheat-flours",
+            "en:white-wheat-flours",
+            "en:rye-flours",
+            "en:spelt-flours",
+        ],
+        fitting: &[
+            "en:cereals-and-potatoes",
+            "en:cereals-and-their-products",
+            "en:flours",
+        ],
+        flag: None,
+        fat: 0.0..=4.0,
+    },
+    // Beer and wine. Beer without alcohol has a category that is not here.
+    Kind {
+        settling: &["en:beers", "en:wines"],
+        fitting: &[
+            "en:alcoholic-beverages",
+            "en:lagers",
+            "en:pale-lagers",
+            "en:ales",
+            "en:country-specific-beers",
+            "en:belgian-beers",
+            "en:czech-beers",
+            "en:german-beers",
+            "en:red-wines",
+            "en:rose-wines",
+            "en:white-wines",
+            "en:sparkling-wines",
+        ],
+        flag: Some(Flag::Alcohol),
+        fat: 0.0..=0.5,
+    },
+    // Crisps. Those from an oven have less fat.
+    Kind {
+        settling: &["en:crisps", "en:potato-crisps"],
+        fitting: &[
+            "en:snacks",
+            "en:salty-snacks",
+            "en:appetizers",
+            "en:chips-and-fries",
+            "en:cereals-and-potatoes",
+            "en:potatoes",
+        ],
+        flag: Some(Flag::Fried),
+        fat: 20.0..=50.0,
+    },
+    // Cream.
+    Kind {
+        settling: &["en:creams"],
+        fitting: &[
+            "en:dairies",
+            "en:fermented-foods",
+            "en:fermented-milk-products",
+            "en:fresh-creams",
+            "en:sour-creams",
+            "en:whipping-creams",
+            "en:liquid-creams",
+            "en:uht-creams",
+        ],
+        flag: Some(Flag::Cream),
+        fat: 8.0..=50.0,
+    },
+];
+
+/// Is there any category that says what it is?
+pub fn are_known(tags: &[&str]) -> bool {
+    tags.iter().any(|tag| !VAGUE.contains(tag))
+}
+
+/// Flags of a product with all these categories and so much fat in 100, `None`
+/// when they are not certain.
+pub fn settled_flags(tags: &[&str], fat: Option<f64>) -> Option<Flags> {
+    let fat = fat?;
+    let is_of = |kind: &&Kind| {
+        let fits = |tag: &&str| {
+            VAGUE.contains(tag) || kind.settling.contains(tag) || kind.fitting.contains(tag)
+        };
+        kind.fat.contains(&fat)
+            && tags.iter().all(fits)
+            && tags.iter().any(|tag| kind.settling.contains(tag))
+    };
+    let kind = KINDS.iter().find(is_of)?;
+    Some(kind.flag.into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const YOGURT: [&str; 4] = [
+        "en:dairies",
+        "en:fermented-foods",
+        "en:yogurts",
+        "en:plain-yogurts",
+    ];
+
+    #[test]
+    fn known_categories_settle_the_flags() {
+        let cases: [(&[&str], f64, Option<Flag>); 9] = [
+            (&YOGURT, 3.0, None),
+            (&["en:milks", "en:semi-skimmed-milks"], 1.5, None),
+            (&["en:beverages", "en:waters"], 0.0, None),
+            (&["en:carbonated-drinks", "en:lemonades"], 0.0, None),
+            (&["en:fresh-fruits", "en:strawberries"], 0.3, None),
+            (&["en:fresh-vegetables", "en:tomatoes"], 0.2, None),
+            (&["en:rices", "en:basmati-rices"], 0.9, None),
+            (&["en:snacks", "en:crisps"], 33.0, Some(Flag::Fried)),
+            (&["en:dairies", "en:creams"], 33.0, Some(Flag::Cream)),
+        ];
+        for (tags, fat, flag) in cases {
+            let flags = Some(flag.into_iter().collect());
+            assert_eq!(settled_flags(tags, Some(fat)), flags, "{tags:?}");
+        }
+        let beer = ["en:beverages", "en:alcoholic-beverages", "en:beers"];
+        let alcohol = Some(Flags::from([Flag::Alcohol]));
+        assert_eq!(settled_flags(&beer, Some(0.0)), alcohol);
+    }
+
+    #[test]
+    fn whatever_is_not_known_settles_nothing() {
+        let with_crisps = [YOGURT.as_slice(), &["en:crisps"]].concat();
+        let cases: [(&[&str], Option<f64>); 14] = [
+            (&[], Some(0.0)),
+            // Too general.
+            (&["en:beverages"], Some(0.0)),
+            (&["en:dairies", "en:yogurts"], Some(3.0)),
+            (&["en:rices"], Some(1.0)),
+            (&["en:flours"], Some(2.0)),
+            (&["en:fresh-vegetables"], Some(0.2)),
+            // Two things that cannot be one, or something unknown.
+            (&with_crisps, Some(3.0)),
+            (&with_crisps, Some(30.0)),
+            (&["en:tomatoes", "en:onions"], Some(0.2)),
+            (&["en:beers", "en:non-alcoholic-beers"], Some(0.0)),
+            (&["en:beers", "en:non-alcoholic-beverages"], Some(0.0)),
+            // The fat is of something else, or unknown.
+            (&YOGURT, Some(10.0)),
+            (&["en:crisps"], Some(3.0)),
+            (&YOGURT, None),
+        ];
+        for (tags, fat) in cases {
+            assert_eq!(settled_flags(tags, fat), None, "{tags:?} {fat:?}");
+        }
+        assert!(!are_known(&["en:beverages"]) && !are_known(&[]));
+        assert!(are_known(&YOGURT));
+    }
+}

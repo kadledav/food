@@ -11,7 +11,8 @@ use crate::estimate::{
     Amendment, Confidence, DishEstimate, Estimate, Failure, Label, MAX_ANSWER_CHARS, MAX_DISHES,
     MAX_TITLE_CHARS, MealEstimate, Question, RecipeEstimate, Task,
 };
-use crate::nutrition::{Flags, Item, MAX_ITEMS, MAX_NAME_CHARS, RawValues};
+use crate::nutrition::{Flags, Item, MAX_GRAMS, MAX_ITEMS, MAX_NAME_CHARS, RawValues, Unit};
+use crate::product::{Declared, Nutrients, Product};
 use crate::recipe::Yield;
 use crate::text::{tidy, tidy_within};
 use crate::unknown::Unknown;
@@ -93,6 +94,31 @@ struct RawLabel {
     per_100: RawValues,
 }
 
+#[derive(Deserialize)]
+struct RawTable {
+    label: Option<RawColumn>,
+}
+
+/// One column of a nutrition table.
+#[derive(Deserialize)]
+struct RawColumn {
+    name: Option<String>,
+    /// What the values are of.
+    amount: Option<f64>,
+    unit: Unit,
+    #[serde(default)]
+    prepared: bool,
+    kj: Option<f64>,
+    kcal: Option<f64>,
+    fat: Option<f64>,
+    saturated_fat: Option<f64>,
+    carbs: Option<f64>,
+    sugars: Option<f64>,
+    fiber: Option<f64>,
+    protein: Option<f64>,
+    salt: Option<f64>,
+}
+
 /// Something of another shape counts as missing.
 fn or_nothing<'de, D: Deserializer<'de>, T: DeserializeOwned>(
     source: D,
@@ -132,6 +158,11 @@ pub fn read(task: Task, diet: bool, answer: &str) -> Result<Estimate, Failure> {
             } else {
                 Ok(Estimate::Dishes(dishes))
             }
+        }
+        Task::Label => {
+            let raw: RawTable = serde_json::from_str(answer).map_err(|_| other_shape())?;
+            let product = raw.label.and_then(table);
+            product.map(Estimate::Label).ok_or(Failure::NoLabel)
         }
     }
 }
@@ -392,6 +423,35 @@ fn read_label(raw: &RawLabel) -> Option<Label> {
     })
 }
 
+/// A product as its table describes it, checked as every other product is.
+/// `None` when nothing of the table is left.
+fn table(raw: RawColumn) -> Option<Product> {
+    let amount = raw.amount.filter(|size| (1.0..=MAX_GRAMS).contains(size))?;
+    let in_100 = |value: Option<f64>| value.map(|value| value * 100.0 / amount);
+    let product = Product::new(Declared {
+        name: raw
+            .name
+            .and_then(|name| short(&name, MAX_NAME_CHARS))
+            .unwrap_or_default(),
+        unit: raw.unit,
+        per_100: Nutrients {
+            kcal: in_100(raw.kcal),
+            protein: in_100(raw.protein),
+            carbs: in_100(raw.carbs),
+            fat: in_100(raw.fat),
+            fat_high: None,
+            fiber: in_100(raw.fiber),
+            saturated_fat: in_100(raw.saturated_fat),
+            sugars: in_100(raw.sugars),
+            salt: in_100(raw.salt),
+        },
+        kj: in_100(raw.kj),
+        prepared: raw.prepared,
+        ..Declared::default()
+    });
+    product.has_values().then_some(product)
+}
+
 fn title(title: Option<String>, items: &[Item]) -> String {
     title
         .and_then(|title| short(&title, MAX_TITLE_CHARS))
@@ -410,6 +470,8 @@ fn short(text: &str, limit: usize) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+
+    use crate::product::{Doubt, Needed};
 
     use super::*;
     use crate::nutrition::Flag;
@@ -762,6 +824,89 @@ mod tests {
             let meal = read_meal(&answer).expect("the meal is fine");
             assert_eq!((meal.items.len(), meal.label), (1, None));
         }
+    }
+
+    fn read_table(change: impl FnOnce(&mut Value)) -> Result<Product, Failure> {
+        let mut label = json!({
+            "name": "Sušenky", "amount": 100, "unit": "g", "prepared": false, "kj": 2000, "kcal": 478,
+            "fat": 21, "saturated_fat": 9, "carbs": 65, "sugars": 22, "fiber": 3, "protein": 6,
+            "salt": 0.8,
+        });
+        change(&mut label);
+        let answer = json!({ "label": label }).to_string();
+        match read(Task::Label, true, &answer)? {
+            Estimate::Label(product) => Ok(product),
+            _ => panic!("not a label"),
+        }
+    }
+
+    #[test]
+    fn a_table_is_checked_like_a_product() {
+        let biscuits = read_table(|_| {}).expect("a table");
+        assert_eq!(biscuits.name().as_deref(), Some("Sušenky"));
+        assert_eq!(
+            (biscuits.per_100.fat, &biscuits.doubts),
+            (Some(21.0), &vec![])
+        );
+        assert_eq!(biscuits.per_100.salt, Some(0.8));
+
+        // The column of a portion is of 25 g.
+        let portion = read_table(|label| {
+            for name in [
+                "kj",
+                "kcal",
+                "fat",
+                "saturated_fat",
+                "carbs",
+                "sugars",
+                "fiber",
+                "protein",
+            ] {
+                label[name] = json!(label[name].as_f64().map(|value| value / 4.0));
+            }
+            label["amount"] = json!(25);
+        });
+        let portion = portion.expect("a table");
+        assert_eq!(portion.per_100.kcal, Some(478.0));
+        assert_eq!(
+            (portion.per_100.fat, &portion.doubts),
+            (Some(21.0), &vec![])
+        );
+
+        let kj = read_table(|label| label["kcal"] = json!(2000)).expect("a table");
+        assert_eq!(
+            (kj.per_100.kcal, &kj.doubts),
+            (Some(478.0), &vec![Doubt::KjAsKcal])
+        );
+        let light = read_table(|label| {
+            (label["fat"], label["saturated_fat"]) = (json!(1), json!(null));
+        });
+        let light = light.expect("a table");
+        assert_eq!(light.doubts, [Doubt::MoreEnergy]);
+        assert!(light.per_100.fat_high > Some(15.0));
+        // What cannot be read is unknown, and so is the name.
+        let partly = read_table(|label| (label["fat"], label["name"]) = (json!(null), json!(null)));
+        let partly = partly.expect("a table");
+        assert_eq!((partly.missing(), partly.name()), (vec![Needed::Fat], None));
+    }
+
+    #[test]
+    fn no_table_is_no_label() {
+        type Change = fn(&mut Value);
+        let cases: [Change; 4] = [
+            |label| *label = json!(null),
+            |label| label["amount"] = json!(null),
+            |label| label["amount"] = json!(0),
+            |label| {
+                for name in ["kj", "kcal", "fat", "carbs", "protein"] {
+                    label[name] = json!(null);
+                }
+            },
+        ];
+        for change in cases {
+            assert_eq!(read_table(change), Err(Failure::NoLabel));
+        }
+        assert_eq!(read(Task::Label, true, "[]"), Err(Failure::Unusable));
     }
 
     #[test]

@@ -142,7 +142,7 @@ fn checked_note(task: Task, note: &str, has_photo: bool) -> Result<String, AppEr
     // The lines of a recipe are its ingredients.
     let (note, what, limit) = match task {
         Task::Recipe => (tidy_lines(note), "Recept", MAX_RECIPE_CHARS),
-        Task::Meal | Task::Dishes => (tidy(note), "Poznámka", MAX_NOTE_CHARS),
+        Task::Meal | Task::Dishes | Task::Label => (tidy(note), "Poznámka", MAX_NOTE_CHARS),
     };
     if !fits(&note, limit) {
         return Err(AppError::invalid(format!(
@@ -446,7 +446,8 @@ impl Store {
                     )?;
                     store.fill_entry(user, id.id, meal)?;
                 }
-                Ok(Estimate::Dishes(dishes)) => store.fill_query(id.id, dishes)?,
+                Ok(Estimate::Dishes(dishes)) => store.fill_query(id.id, dishes, None)?,
+                Ok(Estimate::Label(label)) => store.fill_query(id.id, &[], Some(label))?,
                 Ok(Estimate::Recipe(recipe)) => store.fill_draft(id.id, recipe)?,
                 Err(_) => {}
             }

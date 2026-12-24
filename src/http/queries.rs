@@ -8,8 +8,9 @@ use serde::Deserialize;
 use super::entries::{self, Again};
 use super::{Answer, App, Body, Me, Moment, Shared, now};
 use crate::error::AppError;
+use crate::estimate::Task;
 use crate::overview::{self, EntryView, QueryView};
-use crate::store::Store;
+use crate::store::{Question, Store};
 
 /// Queries on one page of the history.
 const PAGE: u32 = 20;
@@ -54,6 +55,26 @@ struct NewQuery {
     key: String,
     /// Seconds since 1970, when it waited in the phone.
     asked: Option<i64>,
+    #[serde(default)]
+    reads: Reads,
+}
+
+/// What the photo is of.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Reads {
+    #[default]
+    Dishes,
+    Label,
+}
+
+impl From<Reads> for Task {
+    fn from(reads: Reads) -> Self {
+        match reads {
+            Reads::Dishes => Self::Dishes,
+            Reads::Label => Self::Label,
+        }
+    }
 }
 
 /// How long a question may have waited in the phone. Whole queries are kept
@@ -65,10 +86,14 @@ pub async fn add(State(app): Shared, Extension(me): Me, request: Request) -> Ans
     let user = me.account.id;
     let (new, input) = app.uploads.receive::<NewQuery>(user, request).await?;
     let budget = app.budget();
+    let now = now();
+    let question = Question {
+        reads: new.reads.into(),
+        input,
+        asked: new.asked.unwrap_or(now).clamp(now - LONGEST_WAIT, now),
+    };
     let answer = changed(&app, user, |store| {
-        let now = now();
-        let asked = new.asked.unwrap_or(now).clamp(now - LONGEST_WAIT, now);
-        store.add_query(user, &new.key, &input, budget, asked, now)
+        store.add_query(user, &new.key, &question, budget, now)
     });
     app.analyst.ring();
     answer

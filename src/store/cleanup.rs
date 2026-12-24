@@ -54,9 +54,9 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::estimate::{DishEstimate, Estimate};
+    use crate::estimate::{DishEstimate, Estimate, Task};
     use crate::photo::{Photo, Size};
-    use crate::store::{Budget, Input, When};
+    use crate::store::{Budget, Input, Question, When};
 
     const NOW: i64 = 1_800_000_000;
 
@@ -78,11 +78,16 @@ mod tests {
         let budget = Budget { day, limit: 10 };
         let noon = "12:00".parse().expect("a time");
         let when = When::new(day, noon, crate::meal::Meal::Lunch, day).expect("a date");
+        let question = Question {
+            reads: Task::Dishes,
+            input: input(),
+            asked: NOW,
+        };
         store
             .add_entry_to_analyse(user, "entry-key", when, &input(), budget, NOW)
             .expect("an entry");
         store
-            .add_query(user, "query-key", &input(), budget, NOW, NOW)
+            .add_query(user, "query-key", &question, budget, NOW)
             .expect("a query");
         store
             .add_draft(user, "draft-key", &input(), budget, NOW)
