@@ -112,6 +112,7 @@ export const unsentWords = ({ meals, questions, scans, weights, others }) => lis
 /** How people say the units of the fields, right behind a number. */
 const SAID = {
   g: /^(.*\d)(?:g|gram(?:y|ů|u)?)$/i,
+  ml: /^(.*\d)(?:ml|mililitr(?:y|ů|u)?)$/i,
   kg: /^(.*\d)(?:kg|kil[oa]?|kilogram(?:y|ů|u)?)$/i,
   cm: /^(.*\d)(?:cm|centimetr(?:y|ů|u)?)$/i,
   kcal: /^(.*\d)kcal$/i,

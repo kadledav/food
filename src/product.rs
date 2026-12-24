@@ -131,6 +131,10 @@ pub struct Product {
     /// `None` unless its kind settles them, see `settled_flags`.
     #[serde(default)]
     flags: Option<Flags>,
+    /// Had its name a say in `flags`, next to the categories, which are not
+    /// kept? Not in what older versions have kept.
+    #[serde(default)]
+    is_name_judged: bool,
     #[serde(default)]
     is_category_known: bool,
     /// The last fat that could be believed, while this one is not.
@@ -596,6 +600,7 @@ impl Product {
             package: package.map(tenths),
             doubts,
             flags: declared.flags,
+            is_name_judged: true,
             is_category_known: declared.is_category_known,
             fat_before: None,
         }
@@ -647,15 +652,24 @@ impl Product {
 
     /// The flags that its kind settles, `None` when nobody knows them. A kind is
     /// told also by the fat, so with values in doubt it may be something else.
-    /// Too little energy makes no plain yogurt fried, though.
-    pub fn settled_flags(&self) -> Option<&Flags> {
-        let is_plain = || {
-            let is_light = |doubt: &Doubt| [Doubt::Energy, Doubt::Prepared].contains(doubt);
-            self.doubts.iter().all(is_light)
-                && evident::is_dairy(&self.name, self.brand.as_deref().unwrap_or_default())
-        };
-        let flags = self.flags.as_ref();
-        flags.filter(|_| self.is_believable() || is_plain())
+    /// Too little energy makes no plain yogurt fried, though, and one that was
+    /// kept before names were judged needs no new answer from outside.
+    pub fn settled_flags(&self) -> Option<Flags> {
+        let is_light = |doubt: &Doubt| [Doubt::Energy, Doubt::Prepared].contains(doubt);
+        let brand = self.brand.as_deref().unwrap_or_default();
+        let is_dairy = self.doubts.iter().all(is_light)
+            && evident::is_dairy(&self.name, brand, self.per_100.fat);
+        match &self.flags {
+            None => (is_dairy && !self.is_name_judged).then(Flags::new),
+            Some(flags) => (is_dairy || self.is_believable()).then(|| flags.clone()),
+        }
+    }
+
+    /// May its name mean food with flags? The name as it was written, not with
+    /// the brand that `name` adds: that one is no word of it.
+    pub fn is_open(&self) -> bool {
+        let brand = self.brand.as_deref().unwrap_or_default();
+        self.name().is_some() && evident::is_open(&self.name, brand)
     }
 
     /// Are the values and amounts of the food as it is eaten, not as sold?
@@ -1223,7 +1237,7 @@ mod tests {
                 product.per_100.kcal = Some(kcal);
                 product.flags = Some(Flags::new());
             });
-            (product.doubts.clone(), product.settled_flags().cloned())
+            (product.doubts.clone(), product.settled_flags())
         };
         let none = Some(Flags::new());
         assert_eq!(
@@ -1232,6 +1246,37 @@ mod tests {
         );
         assert_eq!(settled("Bonbony", 30.0).1, None);
         assert_eq!(settled("Selský jogurt bílý", 160.0).1, None);
+    }
+
+    #[test]
+    fn a_plain_yogurt_kept_by_an_older_version_is_judged_when_it_is_read() {
+        let kept = |name: &str, brand: &str, fat: f64, is_old: bool| {
+            let mut data = serde_json::to_value(with(|product| {
+                product.name = name.to_owned();
+                product.brand = brand.to_owned();
+                product.per_100.fat = Some(fat);
+            }))
+            .expect("JSON");
+            if is_old {
+                let kept = data.as_object_mut().expect("an object");
+                kept.remove("is_name_judged").expect("a word about it");
+            }
+            let product: Product = serde_json::from_value(data).expect("a product");
+            product.settled_flags()
+        };
+        let none = Some(Flags::new());
+        assert_eq!(kept("Selský jogurt bílý", "Luční", 3.0, true), none);
+        // Its categories or its alcohol had something against it.
+        assert_eq!(kept("Selský jogurt bílý", "Luční", 3.0, false), None);
+        for (name, brand, fat) in [
+            ("Selský jogurt krémový", "Luční", 3.0),
+            ("Selský jogurt bílý Luční", "Luční", 3.0),
+            ("Selský jogurt bílý", "Chilli bar", 3.0),
+            ("Selský jogurt bílý", "Luční", 12.0),
+            ("Džem", "Luční", 0.1),
+        ] {
+            assert_eq!(kept(name, brand, fat, true), None, "{name}, {brand}");
+        }
     }
 
     #[test]

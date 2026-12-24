@@ -197,9 +197,7 @@ impl ProductView {
         Self {
             source: Origin::OpenFoodFacts,
             food: None,
-            is_open: (product.name()).is_some_and(|name| {
-                evident::is_open(&name, product.brand.as_deref().unwrap_or_default())
-            }),
+            is_open: product.is_open(),
             name: product.title(code),
             unit: product.unit,
             per_100: product.per_100,

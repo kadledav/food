@@ -79,7 +79,8 @@ const UNIT_CHARS = 10;
 
 /**
  * An input for a decimal number, with the keyboard of numbers. With a `unit`,
- * one of those in `parsed`, the number may be pasted or dictated with it.
+ * one of those in `parsed`, the number may be pasted or dictated with it. It is
+ * a function when it is not known yet.
  */
 export function amount(id, value, { unit = null, maxlength = 7, ...attrs } = {}) {
   const input = h('input', {
@@ -92,7 +93,8 @@ export function amount(id, value, { unit = null, maxlength = 7, ...attrs } = {})
 /** What is written in a field made by `amount`, or a text; NaN when it is no number, or one longer than the field is for. */
 export function numberOf(written) {
   if (typeof written === 'string') return parsed(written);
-  const { unit, longest } = kinds.get(written);
+  const { unit: kind, longest } = kinds.get(written);
+  const unit = typeof kind === 'function' ? kind() : kind;
   if (unit !== null && written.value.replace(/[^\d.,]/g, '').length > longest) return NaN;
   return parsed(written.value, unit);
 }

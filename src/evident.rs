@@ -495,9 +495,11 @@ fn named(name: &str, brand: &str) -> Option<Named> {
     (are_crisps && are_all(&|word| CRISPS.contains(&word))).then_some(Named::Crisps)
 }
 
-/// Is it only plain milk, yogurt or curd by its name?
-pub fn is_dairy(name: &str, brand: &str) -> bool {
+/// Is it only plain milk, yogurt or curd by its name, with so much fat in 100?
+/// Then nothing else has to be known to tell its flags: it has none.
+pub fn is_dairy(name: &str, brand: &str, fat: Option<f64>) -> bool {
     named(name, brand) == Some(Named::Dairy)
+        && fat.is_some_and(|fat| (0.0..FAT_OF_CREAM).contains(&fat))
 }
 
 /// May food with this name have flags that another name of it does not tell?
@@ -548,7 +550,7 @@ pub fn flags_of_own(name: &str, brand: &str, values: &Values, unit: Unit) -> Opt
         flags: flags(name, brand, &[], per_100.fat, None),
         ..Declared::default()
     };
-    Product::new(declared).settled_flags().cloned()
+    Product::new(declared).settled_flags()
 }
 
 #[cfg(test)]

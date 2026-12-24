@@ -216,7 +216,7 @@ export async function product({ key, session, signal }) {
 
   // ── how much ──────────────────────────────────────────────────────────
 
-  const own = amountInput('product-amount', NaN);
+  const own = amountInput('product-amount', NaN, { unit: () => answer().product.unit });
   let typing = 0;
   /** What was asked before is of no use any more. */
   const changed = (changes = {}) => {

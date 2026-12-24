@@ -801,7 +801,7 @@ analyses. All parameters are optional:
 
 ```json
 { "code": "8590000000015", "state": "found", "message": null,
-  "product": { "source": "open_food_facts", "food": null, "name": "Bílý jogurt 3 %, Luční", "brand": "Luční",
+  "product": { "source": "open_food_facts", "food": null, "name": "Bílý jogurt krémový 3 %, Luční", "brand": "Luční",
                "quantity": "150 g", "unit": "g",
                "per_100": { "kcal": 66, "protein": 4.1, "carbs": 5.2, "fat": 3, "fat_high": 3, "fiber": null,
                             "saturated_fat": 1.9, "sugars": 5.2, "salt": 0.1 },
@@ -810,7 +810,7 @@ analyses. All parameters are optional:
                            "licence": "ODbL 1.0", "licence_url": "https://opendatacommons.org/licenses/odbl/1-0/",
                            "fetched": "2026-12-24" } },
   "amount": { "value": 150, "unit": "g", "from": "package" },
-  "item": { "name": "Bílý jogurt 3 %, Luční", "grams": 150, "kcal": 99, "protein": 6.2, "carbs": 7.8, "fat": 4.5,
+  "item": { "name": "Bílý jogurt krémový 3 %, Luční", "grams": 150, "kcal": 99, "protein": 6.2, "carbs": 7.8, "fat": 4.5,
             "fat_high": 4.5, "fiber": 0, "source": "open_food_facts", "code": "8590000000015" },
   "verdict": { "level": "careful", "reason": "Zkontroluj, jestli to není smažené nebo ostré.", "causes": ["unknown_flags"],
                "portion": null, "meal_so_far": null, "too_fat": false, "alone": null },
@@ -871,7 +871,9 @@ without a name: who scans the same can tell from `fetched` or the speed that som
     known to be harmless: a few kinds (jam, honey, sugar, syrup, lemonade, mineral water, juice, rice cakes, plain
     sweets), most fruits, plain flavours, colours and amounts. With at most 0.5 g in 100 such food
     has none, unless a category hints at something else; potato crisps told in the same way with their usual fat
-    (20 to 45 g) are `fried`. Anything else is asked about. An own food without `flags` is told the
+    (20 to 45 g) are `fried`. Plain milk, yogurt, curd, kefir and buttermilk with less than 11 g of fat have none
+    either, even when the energy is lower than the values make; how fat they are, the `verdict` counts as always.
+    A product kept before this was known is judged so when it is read. Anything else is asked about. An own food without `flags` is told the
     same way. Values that do not fit together, as the energy of a spirit, tell nothing. Or its categories in Open Food Facts settle them: plain yogurt, milk, water, lemonade, fruit
     juice, fresh fruit and common fresh vegetables, plain rice and flour have none (`[]`), beer and wine have
     `alcohol`, cream `cream`. Only when every

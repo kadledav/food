@@ -78,7 +78,7 @@ async fn a_label_is_only_read() {
     admin.start_diet().await;
     let table = |fat: f64| {
         Reply::Json(json!({ "label": {
-            "name": "Mléko", "amount": 100, "unit": "ml", "prepared": false, "kj": 197, "kcal": 47,
+            "name": "Mléko krémové", "amount": 100, "unit": "ml", "prepared": false, "kj": 197, "kcal": 47,
             "fat": fat, "saturated_fat": null, "carbs": 4.8, "sugars": 4.8, "fiber": null,
             "protein": 3.4, "salt": 0.1,
         } }))
@@ -113,7 +113,7 @@ async fn a_label_is_only_read() {
                           "fiber": null, "saturated_fat": null, "sugars": 4.8, "salt": 0.1 });
     assert_eq!(
         query["label"],
-        json!({ "name": "Mléko", "unit": "ml", "per_100": per_100, "missing": [], "doubts": [],
+        json!({ "name": "Mléko krémové", "unit": "ml", "per_100": per_100, "missing": [], "doubts": [],
                 "flags": null, "is_open": true })
     );
     let session = admin.get("/api/session").await.ok();
