@@ -17,6 +17,13 @@ pub fn tidy_within(text: &str, limit: usize) -> String {
     }
 }
 
+/// A number for a Czech sentence: a decimal comma, no useless zero.
+pub fn decimal(tenths: f64) -> String {
+    ((tenths * 10.0).round() / 10.0)
+        .to_string()
+        .replace('.', ",")
+}
+
 pub fn fits(text: &str, limit: usize) -> bool {
     text.chars().nth(limit).is_none()
 }
@@ -24,6 +31,14 @@ pub fn fits(text: &str, limit: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn writes_numbers_as_czech_does() {
+        assert_eq!(
+            [15.0, 22.54, 0.04].map(decimal),
+            ["15".to_owned(), "22,5".to_owned(), "0".to_owned()]
+        );
+    }
 
     #[test]
     fn makes_one_line_and_cuts_whole_characters() {

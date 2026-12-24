@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use serde::Deserialize;
 
-use super::entries::Again;
+use super::entries::{self, Again};
 use super::{Answer, App, Body, Me, Moment, Shared, now};
 use crate::error::AppError;
 use crate::overview::{self, EntryView, QueryView};
@@ -105,6 +105,7 @@ pub struct Eating {
     revision: i64,
     #[serde(flatten)]
     moment: Moment,
+    portion: Option<f64>,
 }
 
 pub async fn eat(
@@ -115,9 +116,7 @@ pub async fn eat(
 ) -> Answer<EntryView> {
     let user = me.account.id;
     let when = eating.moment.when(&app.now())?;
-    let view = app.store.lock()?.atomically(|store| {
-        let entry = store.eat_dish(user, id, eating.revision, position, when)?;
-        overview::entry(store, user, entry)
-    })?;
-    Ok(Json(view))
+    entries::changed(&app, user, |store| {
+        store.eat_dish(user, id, eating.revision, position, when, eating.portion)
+    })
 }

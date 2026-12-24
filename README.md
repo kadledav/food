@@ -85,8 +85,8 @@ zapisovat nemůže, skončí a do logu napíše cestu a číslo uživatele, kter
 chybí.
 
 **Aktualizace:** nejdřív zálohujte, pak změňte verzi i otisk v Compose a spusťte
-`docker compose up -d`. Starší verze novější databázi odmítne, takže návrat zpět
-znamená vrátit i zálohu.
+`docker compose up -d`. Databázi si nová verze při startu převede sama, buď celou, nebo
+vůbec. Starší verze ji pak odmítne, takže návrat zpět znamená vrátit i zálohu.
 
 **Záloha:** samotná kopie souboru za běhu nestačí, část dat je ve vedlejším souboru.
 Buď za běhu použijte `sqlite3` na serveru:

@@ -16,10 +16,16 @@ use crate::error::AppError;
 use crate::export::{Export, Format};
 use crate::overview::{self, DayView, Statistics};
 use crate::store::Recent;
+use crate::week::{self, Week};
 
 pub async fn day(State(app): Shared, Extension(me): Me, Path(date): Path<Date>) -> Answer<DayView> {
     let store = app.store.lock()?;
     Ok(Json(overview::day(&store, me.account.id, date)?))
+}
+
+pub async fn week(State(app): Shared, Extension(me): Me, Path(date): Path<Date>) -> Answer<Week> {
+    let store = app.store.lock()?;
+    Ok(Json(week::week(&store, me.account.id, date, app.today())?))
 }
 
 pub async fn statistics(
@@ -27,6 +33,7 @@ pub async fn statistics(
     Extension(me): Me,
     Query(period): Query<Period>,
 ) -> Answer<Statistics> {
+    let period = period.checked()?;
     let store = app.store.lock()?;
     Ok(Json(overview::statistics(
         &store,

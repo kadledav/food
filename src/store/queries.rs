@@ -1,12 +1,11 @@
 //! Questions before eating. They never count as eaten; only a dish that the
 //! user decides for is copied to the diary.
 
-use jiff::civil::Date;
 use rusqlite::{OptionalExtension, Row, params};
 
-use super::columns::{Json, Word};
-use super::entries::When;
-use super::keys::Made;
+use super::columns::Json;
+use super::entries::{Entry, When};
+use super::keys::{Made, key_taken};
 use super::{AnalysisView, Budget, Input, Restart, Store};
 use crate::error::AppError;
 use crate::estimate::{DishEstimate, Task};
@@ -30,24 +29,31 @@ pub struct Dish {
     pub flags: Option<Flags>,
     pub tip: Option<String>,
     pub typical: bool,
-    /// The entry it was eaten as.
-    pub entry_id: Option<i64>,
-    pub eaten_on: Option<Date>,
+    /// What it was eaten as.
+    pub entry: Option<Entry>,
 }
 
-const DISH: &str = "position, title, items, flags, tip, typical, entry_id,
-    (SELECT date FROM entry WHERE id = entry_id)";
+/// What the columns of a dish hold.
+struct DishRow {
+    dish: Dish,
+    entry: Option<i64>,
+}
 
-fn read_dish(row: &Row<'_>) -> rusqlite::Result<Dish> {
-    Ok(Dish {
+const DISH: &str = "position, title, items, flags, tip, typical, entry_id";
+
+fn read_dish(row: &Row<'_>) -> rusqlite::Result<DishRow> {
+    let dish = Dish {
         position: row.get(0)?,
         title: row.get(1)?,
         items: row.get::<_, Json<_>>(2)?.0,
         flags: row.get::<_, Json<_>>(3)?.0,
         tip: row.get(4)?,
         typical: row.get(5)?,
-        entry_id: row.get(6)?,
-        eaten_on: row.get::<_, Option<Word<_>>>(7)?.map(|Word(date)| date),
+        entry: None,
+    };
+    Ok(DishRow {
+        dish,
+        entry: row.get(6)?,
     })
 }
 
@@ -63,13 +69,18 @@ impl Store {
             })
             .optional()?
             .ok_or(AppError::NotFound)?;
-        let dishes = self
+        let rows = self
             .db
             .prepare_cached(&format!(
                 "SELECT {DISH} FROM dish WHERE query_id = ?1 ORDER BY position"
             ))?
             .query_map([id], read_dish)?
-            .collect::<Result<_, _>>()?;
+            .collect::<Result<Vec<_>, _>>()?;
+        let dishes = rows.into_iter().map(|DishRow { mut dish, entry }| {
+            dish.entry = entry.map(|entry| self.entry(user, entry)).transpose()?;
+            Ok(dish)
+        });
+        let dishes = dishes.collect::<Result<_, AppError>>()?;
         Ok(Query {
             id,
             revision,
@@ -109,9 +120,7 @@ impl Store {
         match self.made_by(user, key)? {
             None => {}
             Some(Made::Query(id)) => return Ok(id),
-            Some(Made::Entry(_)) => {
-                return Err(AppError::conflict("Tenhle klíč už patří záznamu."));
-            }
+            Some(_) => return Err(key_taken()),
         }
         let analysis = self.add_analysis(user, Task::Dishes, input, budget, now)?;
         self.db.execute(
@@ -173,7 +182,7 @@ impl Store {
         self.remove_analysis(analysis)
     }
 
-    /// Writes a dish to the diary as eaten and returns the entry. A dish that
+    /// Writes `portion` times a dish to the diary and returns the entry. A dish that
     /// is already there is not written twice.
     pub fn eat_dish(
         &self,
@@ -182,6 +191,7 @@ impl Store {
         revision: i64,
         position: i64,
         when: When,
+        portion: Option<f64>,
     ) -> Result<i64, AppError> {
         let query = self.query(user, id)?;
         // The dishes may be others than the page shows.
@@ -193,15 +203,16 @@ impl Store {
             .into_iter()
             .find(|dish| dish.position == position)
             .ok_or(AppError::NotFound)?;
-        if let Some(entry) = dish.entry_id {
-            return Ok(entry);
+        if let Some(entry) = dish.entry {
+            return Ok(entry.id);
         }
         if query.analysis.is_under_way() {
             return Err(AppError::conflict(
                 "Rozbor zrovna běží znovu. Počkej na nová jídla.",
             ));
         }
-        let entry = self.insert_entry(user, when, &dish.title, dish.flags.as_ref(), &dish.items)?;
+        let flags = dish.flags.as_ref();
+        let entry = self.serve(user, when, &dish.title, flags, &dish.items, portion)?;
         self.db.execute(
             "UPDATE dish SET entry_id = ?3 WHERE query_id = ?1 AND position = ?2",
             [id, position, entry],

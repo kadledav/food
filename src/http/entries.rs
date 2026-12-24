@@ -10,10 +10,10 @@ use super::{Answer, App, Body, Me, Moment, Shared, Shown, now};
 use crate::error::AppError;
 use crate::meal::{Clock, Meal};
 use crate::overview::{self, EntryView};
-use crate::store::{Content, Restart, Store, When};
+use crate::store::{Content, Days, Restart, Store, When};
 
 /// Runs a change of an entry and shows the entry as it is then.
-fn changed(
+pub(super) fn changed(
     app: &App,
     user: i64,
     change: impl FnOnce(&Store) -> Result<i64, AppError>,
@@ -121,6 +121,31 @@ pub async fn copy(
     changed(&app, user, |store| {
         store.copy_entry(user, id, &new.key, when, now())
     })
+}
+
+#[derive(Deserialize)]
+pub struct Copying {
+    key: String,
+    #[serde(flatten)]
+    days: Days,
+}
+
+pub async fn copy_to_days(
+    State(app): Shared,
+    Extension(me): Me,
+    Path(id): Path<i64>,
+    Body(new): Body<Copying>,
+) -> Answer<Vec<EntryView>> {
+    let user = me.account.id;
+    let today = app.today();
+    let copies = app.store.lock()?.atomically(|store| {
+        let copies = store.copy_entry_to_days(user, id, &new.key, &new.days, today, now())?;
+        let copies = copies
+            .into_iter()
+            .map(|id| overview::entry(store, user, id));
+        copies.collect::<Result<_, _>>()
+    })?;
+    Ok(Json(copies))
 }
 
 #[derive(Deserialize)]

@@ -1,0 +1,127 @@
+//! A database of an older release is taken over with everything in it.
+
+use rusqlite::Connection;
+use serde_json::{Value, json};
+
+use crate::world::{PASSWORD, User, World};
+
+const RELEASE_1: &str = include_str!("release-0.1.0.sql");
+
+fn version(world: &World) -> u32 {
+    let database = Connection::open(world.database()).expect("the database");
+    database
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .expect("a version")
+}
+
+async fn log_in(world: &World, name: &str) -> User {
+    let answer = world.log_in(name, PASSWORD).await;
+    assert_eq!(answer.status, 204, "{}", answer.text);
+    world.visitor().logged_in(&answer)
+}
+
+fn titles(day: &Value) -> Vec<&str> {
+    let entries = day["entries"].as_array().expect("entries");
+    entries
+        .iter()
+        .filter_map(|entry| entry["title"].as_str())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_database_of_0_1_0_keeps_all_it_had() {
+    let dump = |path: &std::path::Path| {
+        let database = Connection::open(path).expect("a database");
+        database.execute_batch(RELEASE_1).expect("the dump");
+    };
+    let mut world = World::over(dump, |_| {}).await;
+    assert!(world.setup_code.is_none(), "there are accounts");
+    assert_eq!(version(&world), 2);
+    // The second start has nothing to do.
+    world.restart().await;
+    let eva = log_in(&world, "eva").await;
+
+    let first = eva.get("/api/days/2026-03-01").await.ok();
+    assert_eq!(titles(&first), ["Tvaroh s rohlíkem", "Kuřecí prsa s rýží"]);
+    assert_eq!(first["entries"][0]["portion"], 1.5);
+    let analysis = &first["entries"][1]["analysis"];
+    assert_eq!(analysis["question"]["text"], "Je v omáčce smetana?");
+    let photo = &analysis["photo"];
+    let photo = format!("/api/photos/{}/large/{}", photo["id"], photo["version"]);
+    assert_eq!(eva.get(&photo.replace('"', "")).await.status, 200);
+    let second = eva.get("/api/days/2026-03-02").await.ok();
+    assert_eq!(second["entries"].as_array().map(Vec::len), Some(3));
+
+    let query = &eva.get("/api/queries").await.ok()[0];
+    let eaten = query["dishes"].as_array().expect("dishes");
+    let eaten: Vec<_> = eaten.iter().filter(|d| !d["written"].is_null()).collect();
+    assert_eq!(eaten.len(), 1);
+    assert_eq!(eaten[0]["written"]["portion"], 1.0);
+
+    // What is new has its default, the rest is as it was.
+    let shown = eva.get("/api/profile").await.ok();
+    let profile = &shown["profile"];
+    assert_eq!(
+        (&profile["pace"], &profile["target_weight_kg"]),
+        (&json!(0.25), &Value::Null)
+    );
+    assert_eq!(profile["hand_cm"], 17.5);
+    assert_eq!(shown["target"]["protein"], 100.0);
+    let change = json!({ "revision": shown["revision"], "profile": profile });
+    eva.put("/api/profile", change).await.ok();
+    assert_eq!(eva.get("/api/foods").await.ok()[1]["name"], "Tvaroh");
+    let weights = eva
+        .get("/api/weights?from=2026-01-01&to=2100-12-31")
+        .await
+        .ok();
+    assert_eq!(weights.as_array().map(Vec::len), Some(4));
+    eva.get("/api/weights/trend?from=2026-01-01&to=2026-12-31")
+        .await
+        .ok();
+
+    // A phone may repeat a request it sent to the old version.
+    let entry = json!({ "key": "by-hand-01", "items": [] });
+    let repeated = eva.post("/api/entries", entry).await.ok();
+    assert_eq!(repeated["id"], first["entries"][0]["id"]);
+    let deleted = json!({ "key": "deleted-01", "items": [] });
+    assert_eq!(eva.post("/api/entries", deleted).await.status, 409);
+
+    // And the new tables work.
+    let meal = json!({ "entry_id": first["entries"][0]["id"] });
+    eva.post("/api/meals", meal).await.ok();
+    let copies = json!({ "key": "new-copies", "dates": ["2026-03-05", "2026-03-06"] });
+    let path = format!("/api/entries/{}/copies", first["entries"][0]["id"]);
+    assert_eq!(
+        eva.post(&path, copies).await.ok().as_array().map(Vec::len),
+        Some(2)
+    );
+}
+
+#[tokio::test]
+async fn a_failed_update_changes_nothing() {
+    let path = std::env::temp_dir().join(format!("food-upgrade-{}.sqlite", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let database = Connection::open(&path).expect("a database");
+    database.execute_batch(RELEASE_1).expect("the dump");
+    // The second table of the update is in the way, so the first one is made.
+    database
+        .execute_batch("CREATE TABLE request_copy (x)")
+        .expect("a table");
+    let run = std::process::Command::new(env!("CARGO_BIN_EXE_food"))
+        .args(["reset-password", "eva"])
+        .env("FOOD_DB", &path)
+        .output()
+        .expect("the command");
+    assert!(!run.status.success());
+    let state: (u32, u32) = database
+        .query_row(
+            "SELECT (SELECT user_version FROM pragma_user_version),
+                (SELECT count(*) FROM sqlite_schema WHERE name = 'meal')",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .expect("the state");
+    assert_eq!(state, (1, 0));
+    drop(database);
+    std::fs::remove_file(&path).expect("cleaned");
+}

@@ -11,6 +11,7 @@ use super::{Answer, App, Body, Me, Period, Shared};
 use crate::error::AppError;
 use crate::profile::Profile;
 use crate::store::{Food, NewFood, Weight};
+use crate::trend::{self, Trend};
 
 fn show_profile(app: &App, user: i64) -> Answer<Value> {
     let today = app.today();
@@ -57,6 +58,17 @@ pub async fn weights(
         period.from,
         period.to,
     )?))
+}
+
+pub async fn weight_trend(
+    State(app): Shared,
+    Extension(me): Me,
+    Query(period): Query<Period>,
+) -> Answer<Trend> {
+    let Period { from, to } = period.checked()?;
+    let store = app.store.lock()?;
+    let trend = trend::trend(&store, me.account.id, from, to, app.today())?;
+    Ok(Json(trend))
 }
 
 #[derive(Deserialize)]

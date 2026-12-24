@@ -1,12 +1,14 @@
 //! The diary: what somebody ate and when.
 
+use std::collections::BTreeSet;
+
 use jiff::ToSpan;
 use jiff::civil::Date;
 use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use super::columns::{Json, VALUES, Word, read_item, read_values};
-use super::keys::Made;
+use super::keys::{Made, key_taken};
 use super::{AnalysisView, Budget, Food, Input, Restart, Store};
 use crate::error::AppError;
 use crate::estimate::{Confidence, Label, MAX_TITLE_CHARS, MealEstimate, Task};
@@ -20,6 +22,16 @@ pub struct When {
     date: Date,
     time: Clock,
     meal: Meal,
+}
+
+/// Days to copy an entry to. Without a time or a kind of meal the copies have
+/// those of the entry.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Days {
+    /// Each day only once.
+    dates: BTreeSet<Date>,
+    time: Option<Clock>,
+    meal: Option<Meal>,
 }
 
 /// An item as the user gives it.
@@ -54,11 +66,11 @@ pub struct Content {
 }
 
 /// `Content` after the checks.
-struct Checked {
-    title: String,
-    portion: Option<f64>,
-    flags: Option<Flags>,
-    items: Vec<Item>,
+pub(super) struct Checked {
+    pub title: String,
+    pub portion: Option<f64>,
+    pub flags: Option<Flags>,
+    pub items: Vec<Item>,
 }
 
 #[derive(Debug)]
@@ -87,6 +99,9 @@ pub struct DayValues {
     /// Is there any entry with values?
     #[serde(skip)]
     pub known: bool,
+    /// How many kinds of meal the entries are of.
+    #[serde(skip)]
+    pub kinds: u32,
 }
 
 /// Meals of one title and the fat they brought.
@@ -130,6 +145,8 @@ const FAT_SOURCES: i64 = 5;
 const MAX_PORTION: f64 = 20.0;
 /// An older date is a mistake.
 const FIRST_YEAR: i16 = 2000;
+/// Of one request.
+const MAX_COPIES: usize = 14;
 
 /// What `read_entry` reads, without items.
 const ENTRY: &str =
@@ -161,6 +178,31 @@ fn read_entry(row: &Row<'_>) -> rusqlite::Result<EntryRow> {
         },
         analysis: row.get(10)?,
     })
+}
+
+/// An empty title becomes the name of the first item.
+pub(super) fn checked_title(title: &str, items: &[Item]) -> Result<String, AppError> {
+    let title = tidy(title);
+    if !fits(&title, MAX_TITLE_CHARS) {
+        return Err(AppError::invalid(format!(
+            "Název může mít nejvýš {MAX_TITLE_CHARS} znaků."
+        )));
+    }
+    Ok(match items.first() {
+        Some(first) if title.is_empty() => first.name.clone(),
+        _ => title,
+    })
+}
+
+fn checked_portion(portion: Option<f64>) -> Result<Option<f64>, AppError> {
+    let portion = portion.map(|n| (n * 100.0).round() / 100.0);
+    // NaN is in no range.
+    if portion.is_some_and(|n| !(0.01..=MAX_PORTION).contains(&n)) {
+        return Err(AppError::invalid(format!(
+            "Porce musí být větší než 0 a nejvýš {MAX_PORTION}."
+        )));
+    }
+    Ok(portion)
 }
 
 impl When {
@@ -305,27 +347,84 @@ impl Store {
         if let Some(id) = self.entry_made_by(user, key)? {
             return Ok(id);
         }
-        let entry = self.entry(user, id)?;
-        if entry.items.is_empty() {
-            return Err(AppError::invalid("Tenhle záznam ještě nemá hodnoty."));
-        }
-        let copy =
-            self.insert_entry(user, when, &entry.title, entry.flags.as_ref(), &entry.items)?;
-        self.set_portion(copy, entry.portion)?;
+        let copy = self.insert_copy(user, &self.entry(user, id)?, when)?;
         self.remember_key(user, key, Made::Entry(copy), now)?;
         Ok(copy)
     }
 
-    fn entry_made_by(&self, user: i64, key: &str) -> Result<Option<i64>, AppError> {
+    /// Writes the content of an earlier entry to several days, or to none.
+    /// Asked again, returns the copies that are still there.
+    pub fn copy_entry_to_days(
+        &self,
+        user: i64,
+        id: i64,
+        key: &str,
+        days: &Days,
+        today: Date,
+        now: i64,
+    ) -> Result<Vec<i64>, AppError> {
+        match self.made_by(user, key)? {
+            None => {}
+            Some(Made::Entries(copies)) => return Ok(copies),
+            Some(_) => return Err(key_taken()),
+        }
+        if !(1..=MAX_COPIES).contains(&days.dates.len()) {
+            return Err(AppError::invalid(format!(
+                "Vyber 1 až {MAX_COPIES} dní, na které se má jídlo zapsat."
+            )));
+        }
+        let entry = self.entry(user, id)?;
+        let time = days.time.unwrap_or(entry.when.time);
+        let meal = days.meal.unwrap_or(entry.when.meal);
+        let copies = days.dates.iter().map(|date| {
+            let when = When::new(*date, time, meal, today)?;
+            self.insert_copy(user, &entry, when)
+        });
+        let copies = copies.collect::<Result<Vec<_>, _>>()?;
+        self.remember_key(user, key, Made::Entries(copies.clone()), now)?;
+        Ok(copies)
+    }
+
+    fn insert_copy(&self, user: i64, entry: &Entry, when: When) -> Result<i64, AppError> {
+        if entry.items.is_empty() {
+            return Err(AppError::invalid("Tenhle záznam ještě nemá hodnoty."));
+        }
+        let flags = entry.flags.as_ref();
+        let copy = self.insert_entry(user, when, &entry.title, flags, &entry.items)?;
+        self.set_portion(copy, entry.portion)?;
+        Ok(copy)
+    }
+
+    pub(super) fn entry_made_by(&self, user: i64, key: &str) -> Result<Option<i64>, AppError> {
         match self.made_by(user, key)? {
             None => Ok(None),
             Some(Made::Entry(id)) => Ok(Some(id)),
-            Some(Made::Query(_)) => Err(AppError::conflict("Tenhle klíč už patří dotazu.")),
+            Some(_) => Err(key_taken()),
         }
     }
 
+    /// Writes something known as eaten, `portion` times as much of it.
+    pub(super) fn serve(
+        &self,
+        user: i64,
+        when: When,
+        title: &str,
+        flags: Option<&Flags>,
+        items: &[Item],
+        portion: Option<f64>,
+    ) -> Result<i64, AppError> {
+        let portion = checked_portion(portion)?.unwrap_or(1.0);
+        let items = items.iter().map(|item| item.times(portion));
+        let items = items
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(AppError::Invalid)?;
+        let id = self.insert_entry(user, when, title, flags, &items)?;
+        self.set_portion(id, portion)?;
+        Ok(id)
+    }
+
     /// Writes a new entry, as one whole portion.
-    pub(super) fn insert_entry(
+    fn insert_entry(
         &self,
         user: i64,
         when: When,
@@ -383,7 +482,11 @@ impl Store {
         Ok(())
     }
 
-    fn checked_content(&self, user: i64, content: &Content) -> Result<Checked, AppError> {
+    pub(super) fn checked_content(
+        &self,
+        user: i64,
+        content: &Content,
+    ) -> Result<Checked, AppError> {
         if content.items.len() > MAX_ITEMS {
             return Err(AppError::invalid(format!(
                 "Záznam může mít nejvýš {MAX_ITEMS} položek."
@@ -406,28 +509,10 @@ impl Store {
         });
         let parts = parts.collect::<Result<Vec<_>, AppError>>()?;
         let (items, flags): (Vec<_>, Vec<_>) = parts.into_iter().unzip();
-        let title = tidy(&content.title);
-        if !fits(&title, MAX_TITLE_CHARS) {
-            return Err(AppError::invalid(format!(
-                "Název může mít nejvýš {MAX_TITLE_CHARS} znaků."
-            )));
-        }
-        let title = match items.first() {
-            Some(first) if title.is_empty() => first.name.clone(),
-            _ => title,
-        };
-        let flags = content.flags.clone().or_else(|| flags_of_all(&flags));
-        let portion = content.portion.map(|n| (n * 100.0).round() / 100.0);
-        // NaN is in no range.
-        if portion.is_some_and(|n| !(0.01..=MAX_PORTION).contains(&n)) {
-            return Err(AppError::invalid(format!(
-                "Porce musí být větší než 0 a nejvýš {MAX_PORTION}."
-            )));
-        }
         Ok(Checked {
-            title,
-            portion,
-            flags,
+            title: checked_title(&content.title, &items)?,
+            portion: checked_portion(content.portion)?,
+            flags: content.flags.clone().or_else(|| flags_of_all(&flags)),
             items,
         })
     }
@@ -572,7 +657,8 @@ impl Store {
             .db
             .prepare_cached(
                 "SELECT date, total(kcal), total(protein), total(carbs), total(fat),
-                    total(fat_high), total(fiber), sum(entry_id IS NULL), count(entry_id) > 0
+                    total(fat_high), total(fiber), sum(entry_id IS NULL), count(entry_id) > 0,
+                    count(DISTINCT meal)
                  FROM entry LEFT JOIN item ON entry_id = id
                  WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date ORDER BY date",
             )?
@@ -582,6 +668,7 @@ impl Store {
                     values: read_values(row, 1)?.rounded(),
                     missing: row.get(7)?,
                     known: row.get(8)?,
+                    kinds: row.get(9)?,
                 })
             })?
             .collect::<Result<_, _>>()?;
