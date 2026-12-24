@@ -151,10 +151,11 @@ impl Store {
         let flags = match food {
             // Another name of the same may say what the own one does not.
             Some(food) => {
-                evident::flags_of_own(&food.name, &food.per_100, food.unit).filter(|_| {
-                    let name = known.and_then(|product| product.name());
-                    name.is_none_or(|name| !evident::is_open(&name))
-                })
+                let brand = (known.as_ref()).and_then(|product| product.brand.as_deref());
+                let brand = brand.unwrap_or_default();
+                let name = known.as_ref().and_then(Product::name);
+                evident::flags_of_own(&food.name, brand, &food.per_100, food.unit)
+                    .filter(|_| name.is_none_or(|name| !evident::is_open(&name, brand)))
             }
             None => known.and_then(|product| product.settled_flags().cloned()),
         };

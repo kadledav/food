@@ -9,7 +9,7 @@ import { atOnce } from '../fitting.js';
 import { flagsField, flagWordsOf } from '../flags.js';
 import { amount as amountInput, numberOf } from '../form.js';
 import { isAbout, isOfMoment } from '../looking.js';
-import { holds, noJudgement, watchHolding } from '../holding.js';
+import { holds, isStuck, noJudgement, watchHolding } from '../holding.js';
 import { fullDay, grams, inHundred, kcal, measure, momentOf, now, number, roundedDown, said, tied } from '../format.js';
 import { foodOnWay, isRewritten, itemOf, savePackage } from '../packages.js';
 import { balance, doubtedFat, impact, status } from '../parts.js';
@@ -28,6 +28,8 @@ import { checking, tableOfValues } from './checking.js';
 
 /** So long after the last digit another amount is judged. */
 const PAUSE_MS = 500;
+/** So long the judgement of what is wanted is waited for before it can be written without it. */
+const PATIENCE_MS = 4000;
 /** The server takes no more of one food, in g or ml. */
 const MOST = 5000;
 const NO_ROOM = 'Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se jídlo zapíše.';
@@ -465,6 +467,39 @@ export async function product({ key, session, signal }) {
       flags: shown.flags_from === 'own_food' ? undefined : before?.flags ?? (shown.flags_from === 'asked' ? shown.flags : undefined),
     };
   };
+  /** When the last answer on the screen was asked for, and the last one about this very wish. */
+  let seenAt = null;
+  let judgedAt = null;
+  /**
+   * Whoever looked the code up again did not know what is wanted here, so an
+   * answer about something else is asked about anew at once. Only when it
+   * comes: one that waits for something in the phone would be asked for ever.
+   */
+  const lookAt = (known) => {
+    if (known.own || !known.asked || known.asked.at === seenAt) return;
+    seenAt = known.asked.at;
+    if (seenAt === judgedAt || !isEatable() || fits(known)) return;
+    isNew = false;
+    queueMicrotask(refresh);
+  };
+
+  /** Since when the judgement of what is wanted is on its way, null when none is. */
+  let pendingSince = null;
+  let patience = 0;
+  /** `no`, `soon` while it is worth waiting for, then `late`. */
+  const pending = (known) => {
+    const isOn = isWatched(known) && isEatable() && !known.unchecked && !refusal && !fits(known) && !isOffline(known) && !isStuck(job().moment.date);
+    if (!isOn) {
+      clearTimeout(patience);
+      pendingSince = null;
+      return 'no';
+    }
+    if (pendingSince === null) {
+      pendingSince = Date.now();
+      patience = setTimeout(draw, PATIENCE_MS + 1);
+    }
+    return Date.now() - pendingSince < PATIENCE_MS ? 'soon' : 'late';
+  };
   let drawn = '';
   const draw = () => {
     const shown = job();
@@ -474,12 +509,12 @@ export async function product({ key, session, signal }) {
     if (complete && (!wish || (isGuess && !known.own))) {
       wish = firstWish(known, shown);
       show(wish.amount);
-      // It was chosen before this answer came.
-      if (isEatable() && !fits(known)) queueMicrotask(refresh);
     }
+    if (complete) lookAt(known);
+    const waits = complete ? pending(known) : 'no';
     const food = foodOnWay(shown.barcode);
     const table = isPreparing ? { state: 'reading' } : tableState(shown.barcode);
-    const shape = JSON.stringify([shown, known, table, isPreparing, isSaving, food && [food.state, food.problem], wish, refusal, offline, complete && isFresh(known), complete && noJudgement({ at: known.asked?.at, date: shown.moment.date, offline })]);
+    const shape = JSON.stringify([shown, known, waits, table, isPreparing, isSaving, food && [food.state, food.problem], wish, refusal, offline, complete && isFresh(known), complete && noJudgement({ at: known.asked?.at, date: shown.moment.date, offline })]);
     if (shape === drawn) return;
     drawn = shape;
     drawTop(shown);
@@ -501,8 +536,8 @@ export async function product({ key, session, signal }) {
       const against = isSaid && againstAtOnce(atOnce(item(), shown.moment), item(), fatLimits(), flagsNow(known));
       const before = isSaid ? top : quantity;
       if (before.nextElementSibling !== verdict) before.after(verdict);
-      drawBar(h('button', { type: 'button', class: 'primary', 'data-focus': 'write', 'aria-busy': String(isSaving), onclick: isAsked ? judgeIt : write },
-        isSaving ? 'Ukládám…' : isAsked ? 'Sedí, posoudit' : against ? `${against[0].toUpperCase()}${against.slice(1)}, i\u00a0tak zapsat` : known.unchecked ? 'Sedí, zapsat' : toPhoto() ? 'Zapsat výrobek' : 'Zapsat'));
+      drawBar(h('button', { type: 'button', class: 'primary', 'data-focus': 'write', disabled: waits === 'soon', 'aria-busy': String(isSaving), onclick: isAsked ? judgeIt : write },
+        isSaving ? 'Ukládám…' : waits === 'soon' ? 'Posuzuje se…' : waits === 'late' ? 'Zapsat bez posouzení' : isAsked ? 'Sedí, posoudit' : against ? `${against[0].toUpperCase()}${against.slice(1)}, i\u00a0tak zapsat` : known.unchecked ? 'Sedí, zapsat' : toPhoto() ? 'Zapsat výrobek' : 'Zapsat'));
     } else {
       wish = null;
       flags = null;
@@ -534,6 +569,7 @@ export async function product({ key, session, signal }) {
       if (signal.aborted || cancelled.aborted || !job()) return 'settled';
       offline = false;
       refusal = null;
+      judgedAt = fresh.asked.at;
       if (isComplete(fresh)) await keepAnswer(asked, fresh);
       else await lookAgain(key);
     } catch (problem) {
@@ -558,6 +594,7 @@ export async function product({ key, session, signal }) {
   watchHolding(() => job() !== null && isFresh(job().answer), { draw, ask: refresh }, signal);
   signal.addEventListener('abort', () => {
     clearTimeout(typing);
+    clearTimeout(patience);
     asking?.abort();
     if (!location.hash.startsWith(`#/kod/${key}`)) leaveScan(key);
   });

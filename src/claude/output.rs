@@ -447,6 +447,7 @@ fn table(raw: RawColumn) -> Option<Product> {
     let same_in_serving = mistaken_portion(&raw);
     let flags = evident::flags(
         raw.name.as_deref().unwrap_or_default(),
+        "",
         &[],
         in_100(raw.fat),
         None,

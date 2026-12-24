@@ -290,8 +290,15 @@ fn declared(product: &Value) -> Declared {
         None
     } else {
         let (fat, alcohol) = (value("fat"), value("alcohol"));
-        categories::settled_flags(&tags, fat, alcohol)
-            .or_else(|| evident::flags(name.unwrap_or_default(), &tags, fat, alcohol))
+        categories::settled_flags(&tags, fat, alcohol).or_else(|| {
+            evident::flags(
+                name.unwrap_or_default(),
+                text("brands"),
+                &tags,
+                fat,
+                alcohol,
+            )
+        })
     };
     let has_values = set.get("nutrients").is_some_and(Value::is_object);
     let is_per_100 = is(set.get("per"), "100g") || is(set.get("per"), "100ml");

@@ -171,8 +171,70 @@ await testTable('on another day only the server knows what is left, so it is ask
   await reads(/Posoudí se, až hodnoty potvrdíš/);
   assert.equal(await button('Sedí, zapsat').count(), 0);
   await button('Sedí, posoudit').click();
+  await reads(/Radši ne.*limit na jídlo/);
   await button('Zapsat', { exact: true }).waitFor();
   assert.equal((await foods()).length, 1);
+});
+
+/** Reads the table for a question and takes `amount` of it with nothing special in it; `move` changes the time. */
+const askAbout = async (amount, move) => {
+  await fresh();
+  await choosePhoto(codePhoto(code), 'Můžu tohle?');
+  await button('Vyfotit tabulku').waitFor();
+  await choosePhoto(picture, 'Vyfotit tabulku');
+  await reads(/Sedí to s obalem/);
+  await page.getByLabel('Jiné množství').fill(String(amount));
+  await button('nic z toho').click();
+  await move?.();
+};
+const toBreakfast = async () => {
+  await button('Změnit čas').click();
+  await page.locator('#when-time').fill('08:30');
+  await page.locator('#when-meal').selectOption('breakfast');
+  await page.locator('dialog').getByRole('button', { name: 'Uložit' }).click();
+  await reads(/8:30/);
+};
+/** Notes whether it could ever be written while nothing was said about it. */
+const watchTheButton = () => page.evaluate(() => {
+  window.unsaid = [];
+  const look = () => {
+    const main = document.querySelector('.product-bar .primary');
+    if (/Počítám/.test(document.querySelector('.product .advice')?.textContent ?? '') && main && !main.disabled && /^Zapsat( výrobek)?$/.test(main.textContent)) window.unsaid.push(performance.now());
+  };
+  new MutationObserver(look).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+});
+// Two answers race here, so it is tried several times.
+for (const [name, amount, move] of [['', 90, null], [' at an earlier meal', 50, toBreakfast]]) {
+  for (const round of [1, 2, 3, 4]) {
+    await testTable(`another amount${name} is judged at once, not after half a minute (${round})`, async () => {
+      if (move) await addMeal('Koláč', 14, 'breakfast', { time: '08:00' });
+      await askAbout(amount, move);
+      await watchTheButton();
+      const start = Date.now();
+      await button('Sedí, posoudit').click();
+      await reads(/Radši ne.*limit na jídlo/);
+      const took = Date.now() - start;
+      assert.ok(took < 5000, `${took} ms`);
+      await button(/^Zapsat( výrobek)?$/).waitFor();
+      assert.deepEqual(await page.evaluate(() => window.unsaid), []);
+    });
+  }
+}
+
+await testTable('a judgement that does not come holds nobody up for long, and the button says so', async () => {
+  await askAbout(90);
+  await button('Sedí, posoudit').click();
+  await reads(/Radši ne.*limit na jídlo/);
+  const rule = network.rule('GET', /^\/api\/barcodes/, 'hold', 99);
+  await page.getByLabel('Jiné množství').fill('95');
+  await until(async () => assert.ok(await button('Posuzuje se…').isDisabled()));
+  const start = Date.now();
+  await button('Zapsat bez posouzení').waitFor();
+  assert.ok(Date.now() - start < 5000);
+  rule.times = 0;
+  await button('Zapsat bez posouzení').click();
+  const { items: [item] } = await theEntry();
+  assert.equal(item.grams, 95);
 });
 
 await testTable('a name that was not on the photo is asked for, and not forgotten', async () => {
@@ -200,7 +262,7 @@ await testTable('who asks whether it is all right gets the judgement first', asy
   await choosePhoto(picture, 'Vyfotit tabulku');
   await reads(/Sedí to s obalem/);
   await button('Sedí, posoudit').click();
-  await page.locator('.advice').waitFor();
+  await reads(/Radši ne.*limit na jídlo/);
   await button(/^Zapsat/).waitFor();
   assert.equal((await entries()).length, 0);
   // Its photo is given back before the next test counts its own ones.

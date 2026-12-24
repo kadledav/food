@@ -114,7 +114,7 @@ async fn a_label_is_only_read() {
     assert_eq!(
         query["label"],
         json!({ "name": "Mléko", "unit": "ml", "per_100": per_100, "missing": [], "doubts": [],
-                "flags": null, "is_open": false })
+                "flags": null, "is_open": true })
     );
     let session = admin.get("/api/session").await.ok();
     assert_eq!(session["analyses"]["spent"], 1);

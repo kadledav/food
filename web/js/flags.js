@@ -57,7 +57,7 @@ export function flagsField(chosen, { changed = () => {}, settled = false } = {})
 /**
  * {flags, flags_from} of what was read from a photo: what the person has said
  * comes first. That there are none holds only when no name of it, neither the
- * one on the photo nor the one known before, hints at something.
+ * one on the photo nor the one known before, may say something else.
  */
 export function flagsRead(read, about) {
   const { flags = null, flags_from: from = null, is_open: isOpen = Boolean(about) } = about ?? {};
