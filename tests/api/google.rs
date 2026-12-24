@@ -210,10 +210,31 @@ impl Place {
     async fn only() -> Self {
         let mut place = Self::new().await;
         place.link(&place.admin, "1", "sprava@example.com").await;
-        let settings = place.google.settings(true);
-        place.world.restart_with(settings).await;
-        place.admin = place.world.again(&place.admin);
+        place.without_passwords().await;
         place
+    }
+
+    /// The app starts with `FOOD_LOGIN=google` and the administrator logs in.
+    async fn without_passwords(&mut self) {
+        let settings = self.google.settings(true);
+        self.world.restart_with(settings).await;
+        let entered = self.log_in_as("1", "sprava@example.com", json!({})).await;
+        assert_eq!(entered.status, 204, "{}", entered.text);
+        self.admin = keeps(&self.world.visitor(), &entered);
+    }
+
+    fn command(&self, arguments: &[&str], login: &str) -> (bool, String) {
+        let run = Command::new(env!("CARGO_BIN_EXE_food"))
+            .args(arguments)
+            .env("FOOD_DB", self.world.database())
+            .env("FOOD_LOGIN", login)
+            .output()
+            .expect("the command");
+        let text = [run.stdout, run.stderr].concat();
+        (
+            run.status.success(),
+            String::from_utf8(text).expect("a text"),
+        )
     }
 
     async fn link(&self, user: &User, sub: &str, email: &str) {
@@ -273,8 +294,11 @@ async fn an_address_opens_an_account_once_and_then_only_the_same_google() {
     // The case of letters does not matter, a verified address does.
     let written = place.invite(2, json!(" Eva@Example.com")).await;
     assert_eq!(written.status, 204, "{}", written.text);
-    let invited = json!({ "email": "eva@example.com", "used": false });
-    assert_eq!(place.google_of(2).await, invited);
+    let invited = place.google_of(2).await;
+    assert_eq!(
+        (&invited["email"], &invited["used"]),
+        (&json!("eva@example.com"), &json!(false))
+    );
     let unverified = json!({ "email_verified": false });
     let unsure = place.log_in_as("7", "eva@example.com", unverified).await;
     assert_eq!(unsure.text, refused.text);
@@ -501,11 +525,13 @@ async fn adding_and_taking_away_needs_the_person() {
         .chosen(&departure, "7", "eva@example.com", json!({}));
     let linked = returns(&phone, &departure["state"], &code).await;
     assert_eq!(linked.ok(), json!({ "done": "link" }));
-    let shown = eva.get("/api/google").await.ok();
+    let shown = eva.get("/api/google").await.ok()["link"].clone();
     assert_eq!(
-        shown["link"],
-        json!({ "email": "eva@example.com", "used": true })
+        (&shown["email"], &shown["used"]),
+        (&json!("eva@example.com"), &json!(true))
     );
+    let ago = Timestamp::now().as_second() - shown["since"].as_i64().expect("when");
+    assert!((0..60).contains(&ago), "{ago}");
     // Google opens it, without the code of the app.
     let by_google = place.log_in_as("7", "eva@example.com", json!({})).await;
     assert_eq!(by_google.status, 204, "{}", by_google.text);
@@ -562,14 +588,120 @@ async fn an_administrator_writes_addresses_only_with_a_proof() {
     assert_eq!(place.invite(9, json!("x@example.com")).await.status, 404);
 }
 
+// ── somebody knew the password once ────────────────────────────────────────
+
+#[tokio::test]
+async fn a_new_password_from_outside_takes_google_away() {
+    let place = Place::new().await;
+    for way in ["page", "command"] {
+        let eva = place.world.log_in("eva", PASSWORD).await;
+        let eva = if eva.status == 204 {
+            keeps(&place.world.visitor(), &eva)
+        } else {
+            place.world.user(&place.admin, "eva").await
+        };
+        // Whoever knew the password has added their own Google.
+        place.link(&eva, "666", "cizi@example.com").await;
+        if way == "page" {
+            let form = json!({ "password": PASSWORD, "proof": { "password": PASSWORD } });
+            let reset = place.admin.put("/api/users/2/password", form).await;
+            assert_eq!(reset.status, 204, "{}", reset.text);
+        } else {
+            let (is_good, text) = place.command(&["reset-password", "eva"], "password");
+            assert!(is_good && text.contains("Google"), "{text}");
+        }
+        assert_eq!(place.google_of(2).await, Value::Null, "{way}");
+        let entered = place.log_in_as("666", "cizi@example.com", json!({})).await;
+        assert!(entered.message().starts_with(STRANGER), "{way}");
+    }
+}
+
+#[tokio::test]
+async fn an_own_new_password_takes_google_away_when_asked() {
+    let place = Place::new().await;
+    let eva = place.world.user(&place.admin, "eva").await;
+    place.link(&eva, "666", "cizi@example.com").await;
+    let change = |old: &str, new: &str, unlink: Value| {
+        let mut form = json!({ "old": old, "new": new });
+        if !unlink.is_null() {
+            form["unlink_google"] = unlink;
+        }
+        eva.put("/api/password", form)
+    };
+    let kept = change(PASSWORD, "nove heslo 1", Value::Null).await;
+    assert_eq!(kept.status, 204, "{}", kept.text);
+    assert_eq!(place.google_of(2).await["used"], true);
+    let wrong = change(PASSWORD, "nove heslo 2", json!(true)).await;
+    assert_eq!(wrong.status, 422);
+    assert_eq!(place.google_of(2).await["used"], true);
+    let away = change("nove heslo 1", "nove heslo 2", json!(true)).await;
+    assert_eq!(away.status, 204, "{}", away.text);
+    assert_eq!(place.google_of(2).await, Value::Null);
+    let entered = place.log_in_as("666", "cizi@example.com", json!({})).await;
+    assert!(entered.message().starts_with(STRANGER));
+}
+
+#[tokio::test]
+async fn without_passwords_no_login_by_a_password_goes_on() {
+    let mut place = Place::new().await;
+    place.link(&place.admin, "1", "sprava@example.com").await;
+    let eva = place.world.user(&place.admin, "eva").await;
+    place.link(&eva, "7", "eva@example.com").await;
+    let by_google = place.log_in_as("7", "eva@example.com", json!({})).await;
+    let by_google = keeps(&place.world.visitor(), &by_google);
+    // With passwords allowed a new start ends nothing.
+    let settings = place.google.settings(false);
+    place.world.restart_with(settings).await;
+    let goes_on = async |place: &Place, user: &User| {
+        place.world.again(user).get("/api/profile").await.status == 200
+    };
+    assert!(goes_on(&place, &eva).await && goes_on(&place, &place.admin).await);
+    for _ in 0..2 {
+        let settings = place.google.settings(true);
+        place.world.restart_with(settings).await;
+        assert!(!goes_on(&place, &eva).await);
+        assert!(!goes_on(&place, &place.admin).await);
+        assert!(goes_on(&place, &by_google).await);
+    }
+}
+
+#[tokio::test]
+async fn the_command_logs_the_account_out() {
+    let place = Place::new().await;
+    let eva = place.world.user(&place.admin, "eva").await;
+    // Nothing of Google was there before: whoever is in got there by a password.
+    let (is_good, text) = place.command(&["google", "eva", "eva@example.com"], "password");
+    assert!(is_good && text.contains("odhlášen"), "{text}");
+    assert_eq!(eva.get("/api/profile").await.status, 401);
+    assert_eq!(place.admin.get("/api/profile").await.status, 200);
+}
+
+#[tokio::test]
+async fn others_are_logged_out_and_this_device_stays() {
+    for place in [Place::new().await, Place::only().await] {
+        let is_only = place.admin.get("/api/session").await.ok()["google"] == "only";
+        if !is_only {
+            place.link(&place.admin, "1", "sprava@example.com").await;
+        }
+        let other = place.log_in_as("1", "sprava@example.com", json!({})).await;
+        assert!(place.is_in(&other).await);
+        let done = place.admin.post("/api/logout/others", json!({})).await;
+        assert_eq!(done.status, 204, "{}", done.text);
+        assert!(done.cookies().contains("food_device="));
+        assert!(!place.is_in(&other).await);
+        assert_eq!(place.admin.get("/api/profile").await.status, 200);
+        let visitor = place.world.visitor();
+        let nobody = visitor.post("/api/logout/others", json!({})).await;
+        assert_eq!(nobody.status, 401);
+    }
+}
+
 // ── only Google ────────────────────────────────────────────────────────────
 
 #[tokio::test]
 async fn without_passwords_every_old_way_is_shut() {
     let place = Place::only().await;
     let visitor = place.world.visitor();
-    // Who was logged in still is.
-    assert_eq!(place.admin.get("/api/profile").await.status, 200);
     let inside = place.admin.get("/api/session").await.ok();
     assert_eq!(inside["google"], "only");
     let outside = visitor.get("/api/session").await.ok();
@@ -661,11 +793,7 @@ async fn a_second_step_from_before_is_asked_for_a_proof_not_for_a_login() {
     place.link(&place.admin, "1", "sprava@example.com").await;
     let (secret, _) = turn_on(&place.world, &place.admin).await;
     place.world.user(&place.admin, "eva").await;
-    let settings = place.google.settings(true);
-    place.world.restart_with(settings).await;
-    place.admin = place.world.again(&place.admin);
-    let entered = place.log_in_as("1", "sprava@example.com", json!({})).await;
-    assert_eq!(entered.status, 204, "{}", entered.text);
+    place.without_passwords().await;
     place.proves("1", json!({})).await.ok();
     let write = async |proof: Value| {
         let form = json!({ "email": "eva@example.com", "proof": proof });
@@ -738,24 +866,11 @@ async fn commands_say_who_may_in_and_let_somebody_in_again() {
     place.world.user(&place.admin, "eva").await;
     let settings = place.google.settings(true);
     place.world.restart_with(settings).await;
-    place.admin = place.world.again(&place.admin);
     // Nobody could log in: the page says so.
     let state = place.world.visitor().get("/api/session").await.ok();
     assert_eq!(state["stuck"], true);
 
-    let run = |arguments: &[&str], login: &str| {
-        let run = Command::new(env!("CARGO_BIN_EXE_food"))
-            .args(arguments)
-            .env("FOOD_DB", place.world.database())
-            .env("FOOD_LOGIN", login)
-            .output()
-            .expect("the command");
-        let text = [run.stdout, run.stderr].concat();
-        (
-            run.status.success(),
-            String::from_utf8(text).expect("a text"),
-        )
-    };
+    let run = |arguments: &[&str], login: &str| place.command(arguments, login);
     let (is_good, list) = run(&["google"], "google");
     assert!(is_good && list.contains("sprava") && list.contains("eva"));
     assert!(list.contains("žádný správce"), "{list}");

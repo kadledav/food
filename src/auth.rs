@@ -47,6 +47,16 @@ pub struct AccountChange {
     blocked: bool,
 }
 
+/// Of the own password.
+#[derive(Deserialize)]
+pub struct PasswordChange {
+    old: String,
+    new: String,
+    /// Whoever knew the old one may have added a Google account of theirs.
+    #[serde(default)]
+    unlink_google: bool,
+}
+
 /// What a browser gets after logging in.
 pub struct Login {
     pub session: String,
@@ -192,15 +202,29 @@ impl Auth {
         self.store.lock()?.remove_session(&digest(token))
     }
 
+    /// Logs the account out everywhere else. Returns the token by which this
+    /// device stays known.
+    pub fn log_out_others(&self, session: &Session, now: i64) -> Result<String, AppError> {
+        self.store.lock()?.atomically(|store| {
+            check_session(store, session, now)?;
+            store.log_out(session.account.id, Some(&session.digest))?;
+            know_again(store, session, now)
+        })
+    }
+
     /// Changes the own password; other devices are logged out. Returns the
     /// token by which this device stays known.
     pub async fn change_password(
         &self,
         session: &Session,
-        old: &str,
-        new: &str,
+        change: &PasswordChange,
         now: i64,
     ) -> Result<String, AppError> {
+        let PasswordChange {
+            old,
+            new,
+            unlink_google,
+        } = change;
         self.check_passwords()?;
         password::check_new(new)?;
         let source = Source::User(session.account.id);
@@ -217,7 +241,14 @@ impl Auth {
         let hash = self.new_hash(new).await?;
         self.store.lock()?.atomically(|store| {
             check_session(store, session, now)?;
-            set_own_password(store, session, &hash, now)
+            if *unlink_google && store.remove_google(session.account.id)? {
+                tracing::info!(
+                    user = session.account.id,
+                    "Google was taken away by the person"
+                );
+            }
+            store.set_password(session.account.id, &hash, Some(&session.digest))?;
+            know_again(store, session, now)
         })
     }
 
@@ -272,8 +303,10 @@ impl Auth {
         })
     }
 
-    /// Sets a password of somebody else's account, logs it out and turns its
-    /// second step off, as whoever lost everything has to get in again. The own
+    /// Sets a password of somebody else's account, logs it out, turns its
+    /// second step off, as whoever lost everything has to get in again, and
+    /// takes its Google away, as somebody who knew the old password may have
+    /// added that. The own
     /// one needs the old password, see `change_password`: whoever finds the
     /// page open must not take the account over.
     pub async fn reset_password(
@@ -292,11 +325,8 @@ impl Auth {
         }
         let proof = proof.ok_or(AppError::ProofNeeded)?;
         let hash = self.new_hash(password).await?;
-        self.proved(admin, proof, now, |store| {
-            store.set_password(id, &hash, None)?;
-            store.remove_second_step(id)
-        })
-        .await
+        self.proved(admin, proof, now, |store| reset_login(store, id, &hash))
+            .await
     }
 
     async fn new_hash(&self, password: &str) -> Result<String, AppError> {
@@ -334,19 +364,20 @@ pub fn check_session(store: &Store, session: &Session, now: i64) -> Result<(), A
     }
 }
 
-/// Sets a password from a session that goes on, on a device that gets a new
-/// token to be known by. To be run atomically.
-fn set_own_password(
-    store: &Store,
-    session: &Session,
-    hash: &str,
-    now: i64,
-) -> Result<String, AppError> {
-    let user = session.account.id;
+/// The device of a session that goes on gets a new token to be known by, as all
+/// devices were forgotten. To be run atomically.
+fn know_again(store: &Store, session: &Session, now: i64) -> Result<String, AppError> {
     let device = random_hex::<32>()?;
-    store.set_password(user, hash, Some(&session.digest))?;
-    store.add_device(user, &digest(&device), now + SESSION_SECONDS)?;
+    let expires = now + SESSION_SECONDS;
+    store.add_device(session.account.id, &digest(&device), expires)?;
     Ok(device)
+}
+
+/// Only this password opens the account from now on. To be run atomically.
+pub fn reset_login(store: &Store, user: i64, hash: &str) -> Result<(), AppError> {
+    store.set_password(user, hash, None)?;
+    store.remove_google(user)?;
+    store.remove_second_step(user)
 }
 
 /// Computes one hash at a time, away from the only thread of the server.

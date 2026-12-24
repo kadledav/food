@@ -323,7 +323,7 @@ export async function start({
   };
   const logOut = async (where = page) => {
     await go('/nastaveni', where);
-    await button('Odhlásit', {}, where).click();
+    await button('Odhlásit', { exact: true }, where).click();
     await where.locator('dialog, #username').first().waitFor();
     if (await where.locator('dialog').count()) await dialogButton('Odhlásit', where).click();
     await where.locator('#username').waitFor();

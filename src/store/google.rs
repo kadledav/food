@@ -12,12 +12,15 @@ pub struct GoogleLink {
     pub email: String,
     /// Somebody has logged in with it; else it is an invitation.
     pub used: bool,
+    /// When it was added or written, in seconds.
+    pub since: i64,
 }
 
 fn read_link(row: &Row<'_>) -> rusqlite::Result<GoogleLink> {
     Ok(GoogleLink {
         email: row.get(0)?,
         used: row.get(1)?,
+        since: row.get(2)?,
     })
 }
 
@@ -34,7 +37,9 @@ impl Store {
     pub fn google_of(&self, user: i64) -> Result<Option<GoogleLink>, AppError> {
         Ok(self
             .db
-            .prepare_cached("SELECT email, sub IS NOT NULL FROM google WHERE user_id = ?1")?
+            .prepare_cached(
+                "SELECT email, sub IS NOT NULL, created FROM google WHERE user_id = ?1",
+            )?
             .query_row([user], read_link)
             .optional()?)
     }
@@ -95,6 +100,22 @@ impl Store {
             .db
             .execute("DELETE FROM google WHERE user_id = ?1", [user])?;
         Ok(removed == 1)
+    }
+
+    /// Says of a session that Google has opened it.
+    pub fn mark_by_google(&self, digest: &str) -> Result<(), AppError> {
+        self.db.execute(
+            "UPDATE session SET by_google = 1 WHERE digest = ?1",
+            [digest],
+        )?;
+        Ok(())
+    }
+
+    /// Ends the sessions that a password has opened. Returns how many.
+    pub fn end_password_sessions(&self) -> Result<usize, AppError> {
+        Ok(self
+            .db
+            .execute("DELETE FROM session WHERE by_google = 0", [])?)
     }
 
     /// Can an administrator log in by Google?

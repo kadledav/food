@@ -55,7 +55,7 @@ await test('it is added in the settings with the password', async () => {
   await page.getByLabel('Heslo', { exact: true }).fill(PASSWORD);
   await button('Připojit Google').click();
   await choose(EVA);
-  await reads(/Připojený\. eva@example\.com/);
+  await reads(/Připojený\. eva@example\.com, od \d+\. \d+\. \d{4}/);
   await reads(/Google je připojený/, '#notice');
   assert.equal(new URL(page.url()).hash, '#/google');
   assert.equal(new URL(page.url()).search, '');
@@ -194,6 +194,37 @@ await test('another person on a phone whose login has ended sees nothing of the 
   await isIn();
 });
 
+await test('a new password shows whose Google opens the account', async () => {
+  await go('/nastaveni');
+  await reads(/Připojený: eva@example\.com, od \d/);
+  await reads(/Účet otevře i Google eva@example\.com, od .* Nové heslo na tom nic nezmění/);
+  const change = async (from, to) => {
+    await page.getByLabel('Současné heslo').fill(from);
+    await page.getByLabel('Nové heslo').fill(to);
+    await button('Změnit heslo').click();
+  };
+  await change(PASSWORD, 'jine-heslo-1');
+  await reads(/Heslo je změněné\./, '#notice');
+  assert.equal((await api('GET', '/google')).link.used, true);
+  await page.getByLabel('Odpojit tenhle Google').check();
+  await change('jine-heslo-1', PASSWORD);
+  await reads(/a Google odpojený/, '#notice');
+  await reads(/Místo hesla jen vybereš/);
+  assert.equal(await page.locator('#unlink-google').count(), 0);
+  assert.equal((await api('GET', '/google')).link, null);
+  // Without a signal the settings open as before.
+  network.rule('GET', /\/google$/, 'cut', 9);
+  await go('/');
+  await go('/nastaveni');
+  await reads(/Teď se nedá zjistit/);
+  network.clear();
+  await go('/google');
+  await page.getByLabel('Heslo', { exact: true }).fill(PASSWORD);
+  await button('Připojit Google').click();
+  await choose(EVA);
+  await reads(/Připojený\./);
+});
+
 await test('it is taken away with the password', async () => {
   const phone = await newPhone();
   const other = await phone.newPage();
@@ -211,6 +242,24 @@ await test('it is taken away with the password', async () => {
   await byGoogle(other);
   await choose(EVA, other);
   await until(async () => assert.match(await text('#screen', other), /nemá přístup/));
+  await phone.close();
+});
+
+await test('other devices are logged out from the settings', async () => {
+  const phone = await newPhone();
+  const other = await phone.newPage();
+  await other.goto(network.url);
+  await logIn(NAME, other);
+  await isIn(other);
+  await go('/nastaveni');
+  await button('Odhlásit ostatní zařízení').click();
+  await dialogButton('Odhlásit ostatní').click();
+  await reads(/Ostatní zařízení jsou odhlášená/, '#notice');
+  await other.reload();
+  await other.locator('#username').waitFor();
+  await page.reload();
+  await reads(/Nastavení/);
+  assert.equal((await api('GET', '/session')).state, 'in');
   await phone.close();
 });
 

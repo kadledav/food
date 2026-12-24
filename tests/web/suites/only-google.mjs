@@ -10,7 +10,7 @@ import { until } from '../lib/time.mjs';
 import { NAME, PASSWORD, start } from '../lib/world.mjs';
 
 const google = await startGoogle();
-const { page, network, servers, test, end, api, settled, go, button, link, dialogButton, reads, text, newPhone } = await start({
+const { page, network, servers, test, end, api, settled, go, button, link, dialogButton, reads, text, logIn, newPhone } = await start({
   serviceWorkers: 'allow', google,
 });
 const only = () => servers.restart({ FOOD_LOGIN: 'google' });
@@ -22,7 +22,7 @@ const choose = async ({ email }, where = page) => {
 };
 const leave = async () => {
   await go('/nastaveni');
-  await button('Odhlásit').click();
+  await button('Odhlásit', { exact: true }).click();
   await button('Přihlásit se přes Google').waitFor();
 };
 const isIn = async (where = page) => {
@@ -42,19 +42,28 @@ await test('nobody is left outside without a word', async () => {
   assert.match(servers.log(), /NO ADMINISTRATOR CAN LOG IN.*food google NAME E-MAIL/);
 });
 
-await test('who was logged in stays, and has no password to change', async () => {
+await test('a login by a password ends, and there is no password to change', async () => {
+  // The start without passwords has ended the login by one.
   await servers.restart();
+  await page.reload();
+  await logIn();
+  await isIn();
   await go('/google');
   await page.getByLabel('Heslo', { exact: true }).fill(PASSWORD);
   await button('Připojit Google').click();
   await choose(EVA);
   await reads(/Připojený\./);
   await only();
-  await go('/nastaveni');
   await page.reload();
+  await reads(/Přihlášení vypršelo/);
+  await byGoogle();
+  await choose(EVA);
+  await isIn();
+  await go('/nastaveni');
   await until(async () => assert.doesNotMatch(await text(), /heslo|Druhý krok/i));
-  await link('Který účet je připojený').click();
-  await reads(/eva@example\.com/);
+  await reads(/Připojený: eva@example\.com, od/);
+  await link('O připojeném účtu').click();
+  await reads(/Připojený\. eva@example\.com/);
   assert.equal(await page.locator('form').count(), 0);
 });
 

@@ -227,6 +227,7 @@ pub fn router(
         .route_layer(from_fn(require_admin));
     let private = Router::new()
         .route("/logout", post(accounts::log_out))
+        .route("/logout/others", post(accounts::log_out_others))
         .route("/password", put(accounts::change_password))
         .route(
             "/second-step",

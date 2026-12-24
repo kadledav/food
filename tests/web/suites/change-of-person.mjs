@@ -62,7 +62,7 @@ await test('a mark, a correction and a trouble wait for their owner', async () =
   network.down = false;
   network.rule('POST', /\/(trouble|troubles|analyse)$/, 'hold', 99);
   await go('/nastaveni');
-  await button('Odhlásit').click();
+  await button('Odhlásit', { exact: true }).click();
   await settled();
   const d = page.locator('dialog');
   await d.getByRole('button', { name: 'Odhlásit' }).click();
@@ -83,7 +83,7 @@ await test('the next person sees and sends nothing of it', async () => {
   await go('/potraviny');
   assert.equal(await page.getByText('Zapamatované opravy').isVisible(), false);
   await go('/nastaveni');
-  await button('Odhlásit').click();
+  await button('Odhlásit', { exact: true }).click();
   await page.locator('#username').waitFor();
 });
 
@@ -115,13 +115,13 @@ await test('two tabs: the other one logs in somebody else', async () => {
   await ask('abc');
   const q = await context.newPage();
   await q.goto(network.url + '/#/nastaveni');
-  await button('Odhlásit', {}, q).waitFor();
+  await button('Odhlásit', { exact: true }, q).waitFor();
   network.down = true;
   await eat('celá porce');
   await reads(/až bude signál/);
   network.down = false;
   network.rule('POST', EAT, 'cut', 99);
-  await button('Odhlásit', {}, q).click();
+  await button('Odhlásit', { exact: true }, q).click();
   const d = q.locator('dialog');
   if (await d.count()) await d.getByRole('button', { name: 'Odhlásit' }).click();
   await q.getByLabel('Jméno').fill(u.name);
@@ -187,7 +187,7 @@ await test('questions: another person sees nothing of them', async () => {
     await context.setOffline(false);
     await page.route('**/api/queries?*', (r) => r.abort());
     await page.reload();
-    await button('Odhlásit').click();
+    await button('Odhlásit', { exact: true }).click();
     const box = page.locator('dialog');
     if (await box.count()) {
       await box.getByRole('button', { name: 'Odhlásit' }).click();

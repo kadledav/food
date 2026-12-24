@@ -6,6 +6,7 @@ import { changePerson, loadPerson } from '../person.js';
 import { countUnsent, dropDrafts, leftDraft } from '../queue.js';
 import { dietForm } from './diet.js';
 import { exportForm } from './export.js';
+import { linkWords } from '../google.js';
 import { goalWords } from './goal.js';
 
 /** `guard` takes what to ask before this screen is left. */
@@ -13,6 +14,28 @@ export async function settings({ user, leave, guard, session }) {
   let stored = await loadPerson();
   const { google } = session();
   const box = h('section', { class: 'settings' });
+  const googleSays = h('p', {}, 'Zjišťuju, jestli je připojený…');
+  /** In the form of a new password: whoever knew the old one may have added a Google account of theirs. */
+  const googleAsks = h('div', { class: 'more-fields' });
+  const unlinking = h('input', { type: 'checkbox', id: 'unlink-google', role: 'switch' });
+  /** The settings do not wait for it, they have to open without a signal too. */
+  const loadGoogle = async () => {
+    let link;
+    try {
+      ({ link } = await api.google());
+    } catch (problem) {
+      if (!(problem instanceof api.ApiError) || problem instanceof api.LoginNeeded) throw problem;
+      googleSays.textContent = 'Teď se nedá zjistit, jestli je připojený.';
+      return;
+    }
+    const isLinked = Boolean(link?.used);
+    googleSays.textContent = isLinked ? `Připojený: ${linkWords(link)}.` : 'Místo hesla jen vybereš svůj účet Googlu.';
+    unlinking.checked = false;
+    fill(googleAsks, isLinked && [
+      h('p', {}, `Účet otevře i\u00a0Google ${linkWords(link)}. Nové heslo na tom nic nezmění.`),
+      h('label', { class: 'switch', for: 'unlink-google' }, h('span', {}, 'Odpojit tenhle Google'), unlinking),
+    ]);
+  };
   const draw = () => {
     const diet = dietForm(() => stored, { enabled: stored.profile.diet.enabled, button: 'Uložit dietu', done: saved });
     guard(async () => !diet.changed()
@@ -31,8 +54,8 @@ export async function settings({ user, leave, guard, session }) {
       google !== 'only' && h('section', {}, h('h2', {}, 'Heslo'), passwordForm()),
       google && h('section', {},
         h('h2', {}, 'Přihlášení přes Google'),
-        google === 'also' && h('p', {}, 'Místo hesla jen vybereš svůj účet Googlu.'),
-        h('a', { class: 'button', href: '#/google' }, google === 'also' ? 'Nastavit Google' : 'Který účet je připojený')),
+        googleSays,
+        h('a', { class: 'button', href: '#/google' }, google === 'also' ? 'Nastavit Google' : 'O připojeném účtu')),
       google !== 'only' && h('section', {},
         h('h2', {}, 'Druhý krok přihlášení'),
         h('p', {}, 'Po hesle ještě kód z\u00a0telefonu. Hodí se, když je aplikace dostupná z\u00a0internetu.'),
@@ -41,6 +64,7 @@ export async function settings({ user, leave, guard, session }) {
         h('h2', {}, 'Účet'),
         h('p', {}, `Přihlášený účet: ${user.name}`),
         user.role === 'admin' && h('a', { class: 'button', href: '#/ucty' }, 'Spravovat účty'),
+        h('button', { type: 'button', onclick: logOutOthers }, 'Odhlásit ostatní zařízení'),
         h('button', { type: 'button', onclick: logOut }, 'Odhlásit')),
       h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/' }, 'Zpět na den')));
   };
@@ -67,18 +91,26 @@ export async function settings({ user, leave, guard, session }) {
     const old = secret('old-password', 'current-password');
     const next = secret('new-password', 'new-password', { minlength: 8, maxlength: 200 });
     const save = async () => {
-      await api.changePassword(old.value, next.value);
+      const isUnlinked = unlinking.checked;
+      await api.changePassword(old.value, next.value, isUnlinked);
       old.value = '';
       next.value = '';
-      notice('Heslo je změněné.');
+      notice(isUnlinked ? 'Heslo je změněné a\u00a0Google odpojený.' : 'Heslo je změněné.');
+      if (isUnlinked) await loadGoogle();
     };
     return form({ button: 'Změnit heslo', quiet: true, onsubmit: save },
       // So that a password manager knows whose password it is.
       h('input', { type: 'text', autocomplete: 'username', value: user.name, hidden: true, readonly: true }),
       field('Současné heslo', old),
-      field('Nové heslo', next, 'Aspoň 8 znaků. Ostatní zařízení se odhlásí.'));
+      field('Nové heslo', next, 'Aspoň 8 znaků. Ostatní zařízení se odhlásí.'),
+      googleAsks);
   };
 
+  const logOutOthers = async () => {
+    if (!await confirmed('Odhlásit ostatní zařízení?', 'Odhlásí se všude kromě tohohle zařízení. Co v\u00a0nich ještě čeká na odeslání, tam zůstane do dalšího přihlášení.', 'Odhlásit ostatní', 'Nechat')) return;
+    await api.logOutOthers();
+    notice('Ostatní zařízení jsou odhlášená.');
+  };
   const logOut = async () => {
     const waiting = unsentWords(await countUnsent());
     const draft = await leftDraft('meal', 'question', 'hand', 'recipe');
@@ -93,5 +125,6 @@ export async function settings({ user, leave, guard, session }) {
   };
 
   draw();
+  if (google) loadGoogle();
   return box;
 }

@@ -1,5 +1,5 @@
 -- Version 11: login by Google. It needs nothing from the versions before but
--- the table of users.
+-- the tables of users and of sessions.
 
 CREATE TABLE google (
     user_id INTEGER PRIMARY KEY REFERENCES user (id) ON DELETE CASCADE,
@@ -11,3 +11,6 @@ CREATE TABLE google (
     email TEXT NOT NULL UNIQUE,
     created INTEGER NOT NULL
 ) STRICT;
+
+-- Those that a password has opened end when passwords are not used any more.
+ALTER TABLE session ADD COLUMN by_google INTEGER NOT NULL DEFAULT 0;

@@ -122,7 +122,7 @@ fn print_new_password(name: &str) -> Outcome {
     let password = reset_password(&database_from_env(), name)?;
     writeln!(
         std::io::stdout(),
-        "Nové heslo: {password}\nDruhý krok přihlášení je u tohoto účtu vypnutý."
+        "Nové heslo: {password}\nÚčet je všude odhlášený, druhý krok přihlášení má vypnutý a Google odpojený."
     )?;
     Ok(())
 }
@@ -140,8 +140,8 @@ fn invite(name: &str, email: &str) -> Outcome {
     let email = invite_by_google(&database_from_env(), name, email)?;
     writeln!(
         std::io::stdout(),
-        "Účet {name} teď otevře Google s e-mailem {email}. Kdo se do něj přes Google \
-         přihlásil dřív, je odhlášený, a druhý krok přihlášení je vypnutý."
+        "Účet {name} teď otevře Google s e-mailem {email}. Všude je odhlášený a druhý krok \
+         přihlášení má vypnutý."
     )?;
     Ok(())
 }

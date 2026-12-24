@@ -154,7 +154,7 @@ await test('a logout says what waits', async () => {
   network.clear();
   network.rule('GET', /barcodes/, 'cut', 99);
   await go('/nastaveni');
-  await button('Odhlásit').first().click();
+  await button('Odhlásit', { exact: true }).first().click();
   const x = await text('dialog');
   assert.match(x, /1 načtený kód/);
 });

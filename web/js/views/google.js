@@ -4,7 +4,7 @@
 import * as api from '../api.js';
 import { fill, h, notice } from '../dom.js';
 import { form } from '../form.js';
-import { depart } from '../google.js';
+import { depart, linkWords } from '../google.js';
 import { explained } from '../one-time.js';
 import { proofOf } from '../proof.js';
 
@@ -31,9 +31,10 @@ export async function google({ session }) {
       invited && h('p', {}, `Správce ti připsal ${invited.email}. Připojí se, až se jím poprvé přihlásíš.`),
       h('p', { class: 'hint' }, 'Kdo se dostane do tvého Googlu, dostane se pak i\u00a0sem. Měj ho proto dobře zabezpečený.'),
       proving('google-link', { button: 'Připojit Google', busy: 'Otevírám Google…' }, (proof) => depart(() => api.linkGoogle(proof)))));
-  const drawLinked = ({ email }) => fill(box,
+  const drawLinked = (linked) => fill(box,
     h('section', { class: 'panel' },
-      h('p', {}, h('strong', {}, 'Připojený.'), ` ${email}`),
+      h('p', {}, h('strong', {}, 'Připojený.'), ` ${linkWords(linked)}`),
+      h('p', {}, 'Neznáš ho? Odpoj ho a\u00a0změň si heslo.'),
       h('p', { class: 'hint' }, 'Při přihlášení přes Google se aplikace neptá na heslo ani na svůj druhý krok, to hlídá Google.')),
     !isOnly && h('section', { class: 'panel' },
       h('details', {}, h('summary', {}, 'Odpojit Google'),

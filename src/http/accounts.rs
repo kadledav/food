@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::google;
 use super::{Answer, App, Body, Me, Shared, now, session_of};
-use crate::auth::{AccountChange, Login, Proof, SESSION_SECONDS};
+use crate::auth::{AccountChange, Login, PasswordChange, Proof, SESSION_SECONDS};
 use crate::error::AppError;
 use crate::store::{Account, GoogleLink, Role};
 
@@ -217,21 +217,16 @@ pub async fn log_out(State(app): Shared, headers: HeaderMap) -> Result<Response,
     Ok((AppendHeaders([cookie, forget]), StatusCode::NO_CONTENT).into_response())
 }
 
-#[derive(Deserialize)]
-pub struct PasswordChange {
-    old: String,
-    new: String,
+pub async fn log_out_others(State(app): Shared, Extension(me): Me) -> Result<Response, AppError> {
+    known_device(&app, &app.auth.log_out_others(&me, now())?)
 }
 
 pub async fn change_password(
     State(app): Shared,
     Extension(me): Me,
-    Body(form): Body<PasswordChange>,
+    Body(change): Body<PasswordChange>,
 ) -> Result<Response, AppError> {
-    let device = app
-        .auth
-        .change_password(&me, &form.old, &form.new, now())
-        .await?;
+    let device = app.auth.change_password(&me, &change, now()).await?;
     known_device(&app, &device)
 }
 

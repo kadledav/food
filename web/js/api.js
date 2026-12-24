@@ -95,7 +95,9 @@ export const setUp = (code, name, password) => call('POST', '/setup', { code, na
 /** Refused with the code "code_needed" when the account wants a `code` too, and with "wrong_code". */
 export const logIn = (name, password, code) => call('POST', '/login', { name, password, code }, { anybody: true });
 export const logOut = () => call('POST', '/logout');
-export const changePassword = (old, password) => call('PUT', '/password', { old, new: password });
+/** With `unlinkGoogle` the Google account no longer opens this one. */
+export const changePassword = (old, password, unlinkGoogle = false) => call('PUT', '/password', { old, new: password, unlink_google: unlinkGoogle });
+export const logOutOthers = () => call('POST', '/logout/others');
 
 /** The second step of logging in: {state: "off" | "started" | "on", recovery_left, recovery_set, recovery_seen}. */
 export const secondStep = () => call('GET', '/second-step');
@@ -120,7 +122,7 @@ export const linkGoogle = (proof) => call('POST', '/google/link', proof);
 export const unlinkGoogle = (proof) => call('POST', '/google/unlink', proof);
 /** Going to Google only to prove who one is. */
 export const proveByGoogle = () => call('POST', '/google/prove', {});
-/** The own one: {link: {email, used} | null, proved}, for how many seconds the last proof still holds. */
+/** The own one: {link: {email, used, since} | null, proved}, for how many seconds the last proof still holds. */
 export const google = () => call('GET', '/google');
 
 /** Accounts, for an administrator. */

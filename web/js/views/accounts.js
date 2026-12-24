@@ -96,9 +96,10 @@ export async function accounts({ session }) {
       form({ button: 'Nastavit heslo', onsubmit: proved(async () => {
         await api.resetPassword(one.id, next.value, proof.given());
         close();
-        notice('Heslo je nastavené, účet se všude odhlásil.');
+        notice(`Heslo je nastavené, účet se všude odhlásil${one.google ? ' a\u00a0Google je odpojený' : ''}.`);
+        await reload();
       }) },
-      field('Nové heslo', next, `${PASSWORD_HINT} Druhý krok přihlášení se u\u00a0účtu vypne.`),
+      field('Nové heslo', next, `${PASSWORD_HINT} Druhý krok přihlášení se u\u00a0účtu vypne${one.google ? ` a\u00a0Google ${one.google.email} odpojí` : ''}.`),
       proof.fields),
       cancel(close),
     ]);

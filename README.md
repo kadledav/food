@@ -168,8 +168,8 @@ a e-maily účtů Googlu všech uživatelů. Číst ji smí jen root, nechte to 
 Dokud neexistuje žádný účet, aplikace při startu vypíše do logu jednorázový kód.
 S ním se v prohlížeči založí první správce, ten pak zakládá ostatní.
 
-Když správce zapomene heslo, nové mu vypíše tento příkaz, odhlásí ho všude a vypne mu
-druhý krok přihlášení:
+Když správce zapomene heslo, nové mu vypíše tento příkaz, odhlásí ho všude, vypne mu
+druhý krok přihlášení a odpojí Google:
 
 ```sh
 docker compose exec food /food reset-password JMÉNO
@@ -204,6 +204,8 @@ Uložte je mimo telefon.
   jinak by je server nemohl ověřit, takže kdo z ní prolomí i heslo, spočítá si platné kódy.
   Záložní kódy a přihlášení jsou v ní jen jako otisky. Po krádeži změňte heslo a druhý krok
   vypněte a znovu zapněte, tím vznikne nový klíč.
+
+Ostatní zařízení odhlásíte kdykoli v **Nastavení → Účet → Odhlásit ostatní zařízení**.
 
 ## Přihlášení přes Google
 
@@ -241,14 +243,14 @@ prohlížeč. Server sám se ale musí dostat na `oauth2.googleapis.com`.
 
 Nejdřív připojte Google aspoň jednomu správci a vyzkoušejte, že se jím přihlásí. Pak nastavte
 `FOOD_LOGIN=google` a restartujte. Přihlášení heslem, změnu i nové heslo a druhý krok server od té
-chvíle odmítá. Kdo je přihlášený, zůstane. Hesla v databázi zůstanou uložená (jako otisky) a po
+chvíle odmítá. Kdo se dřív přihlásil heslem, je odhlášený a přihlásí se znovu přes Google; co v telefonu
+čeká na odeslání, tam zůstane. Hesla v databázi zůstanou uložená (jako otisky) a po
 odebrání `FOOD_LOGIN` zase platí.
 
 - **Kdo se může přihlásit**, vypíše `docker compose exec food /food google`.
 - **Nikdo se nemůže přihlásit?** Aplikace to řekne na přihlašovací stránce i v logu
   (`NO ADMINISTRATOR CAN LOG IN`). Účtu připíšete e-mail tímhle příkazem, funguje vždy, i když
-  správce o svůj Google přišel. Vypne účtu druhý krok, a když se do něj už někdo přes Google
-  přihlásil, všude ho odhlásí:
+  správce o svůj Google přišel. Účet všude odhlásí a vypne mu druhý krok:
 
   ```sh
   docker compose exec food /food google JMÉNO E-MAIL
@@ -264,6 +266,9 @@ odebrání `FOOD_LOGIN` zase platí.
   Googlu, ať se e-mail změní jakkoli. Do té doby se dostane dovnitř každý, kdo má u Googlu tenhle
   e-mail ověřený. Překlep tak může pustit cizího člověka, a u adresy mimo Gmail i toho, kdo ji měl
   před vámi. Bezpečnější je připojit si účet v Nastavení.
+- **Kdo někdy znal heslo**, mohl si k účtu připojit svůj Google a nové heslo ho samo neodpojí. Proto je
+  připojený účet i s datem vidět v Nastavení a při změně hesla jde rovnou odpojit. Nové heslo od
+  správce nebo z příkazu `reset-password` Google odpojí vždy. Každé připojení i odpojení je v logu.
 - **Druhý krok aplikace** se po přihlášení přes Google neptá, i když ho máte zapnutý. Zapněte si
   dvoufázové ověření u Googlu. Kdo se dostane do vašeho Googlu, dostane se i do jídelníčku.
 - **Odemčený telefon.** Nového správce, e-mail k účtu a podobné věci musí správce potvrdit znovu:

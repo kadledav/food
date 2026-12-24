@@ -47,6 +47,7 @@ impl Service {
         let store = SharedStore::new(store);
         let only_google = config.google.as_ref().is_some_and(|google| google.only);
         let auth = Auth::new(store.clone(), only_google)?;
+        auth.end_password_sessions()?;
         if config.google.is_some() {
             tell_about_google(&config.public_hosts, &auth)?;
         }
@@ -115,16 +116,13 @@ impl Background {
 }
 
 /// Gives the account of this name a new random password and logs it out
-/// everywhere; the second step of logging in is off then. For an administrator
-/// who forgot theirs.
+/// everywhere; its Google and the second step of logging in are off then. For an
+/// administrator who forgot theirs.
 pub fn reset_password(database: &Path, name: &str) -> Result<String, AppError> {
     let (store, account) = known(database, name)?;
     let password = auth::random_hex::<8>()?;
     let hash = password::hash(&password)?;
-    store.atomically(|store| {
-        store.set_password(account.id, &hash, None)?;
-        store.remove_second_step(account.id)
-    })?;
+    store.atomically(|store| auth::reset_login(store, account.id, &hash))?;
     Ok(password)
 }
 
@@ -146,13 +144,14 @@ fn existing(database: &Path) -> Result<Store, AppError> {
 }
 
 /// Lets the Google account with this address open the account of this name,
-/// instead of whatever it had. The second step is off then, as whoever does
-/// this may have lost everything. Returns the address as it was understood.
+/// instead of whatever it had, and logs the account out everywhere. The second
+/// step is off then, as whoever does this may have lost everything. Returns the address as it was understood.
 pub fn invite_by_google(database: &Path, name: &str, email: &str) -> Result<String, AppError> {
     let email = auth::checked_email(email)?;
     let (store, account) = known(database, name)?;
     let now = Timestamp::now().as_second();
     store.atomically(|store| {
+        store.log_out(account.id, None)?;
         auth::replace_google(store, account.id, Some(&email), now)?;
         store.remove_second_step(account.id)
     })?;

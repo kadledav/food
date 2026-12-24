@@ -39,11 +39,12 @@ user (messages, reasons) are Czech, everything else is English.
 | `POST /setup` | `{code, name, password}` | `204`, logged in as the first administrator; the code is in the log of the app |
 | `POST /login` | `{name, password, code?}` | `204`; see [the second step](#the-second-step-of-logging-in) |
 | `POST /logout` | | `204` |
-| `PUT /password` | `{old, new}` | `204`, other devices are logged out |
-| `GET /users` ᴬ | | `[Account]`, each also with `google`: `{email, used}` or `null`, see [below](#logging-in-by-google) |
+| `POST /logout/others` | | `204`, all other devices of the account are logged out |
+| `PUT /password` | `{old, new, unlink_google?}` | `204`, other devices are logged out. Google stays unless `unlink_google` is true, so show whose it is |
+| `GET /users` ᴬ | | `[Account]`, each also with `google`: `{email, used, since}` or `null`, see [below](#logging-in-by-google) |
 | `POST /users` ᴬ | `{name, password, role, proof?}` | `Account`; an administrator needs `proof` |
 | `PUT /users/{id}` ᴬ | `{revision, role, blocked, proof?}` | `Account`; `422` for the last active administrator; `proof` is needed when somebody becomes an active administrator by it |
-| `PUT /users/{id}/password` ᴬ | `{password, proof}` | `204`, the account is logged out and its second step turned off; `422` for the own one, which needs the old password (`PUT /password`) |
+| `PUT /users/{id}/password` ᴬ | `{password, proof}` | `204`, the account is logged out, its second step turned off and its Google taken away; `422` for the own one, which needs the old password (`PUT /password`) |
 
 ᴬ administrators only. Passwords have 8 to 200 characters, names 1 to 40.
 `proof` = `{password, code?}` of who does it, so that a phone left open is not enough: the own password and,
@@ -80,19 +81,19 @@ with `error`, in the query. That page is the app: it takes them out of the addre
 | `POST /google/link` | `{password, code?}` | `{address}`: Google will open the own account too |
 | `POST /google/prove` | | `{address}`: only to prove who it is |
 | `POST /login/google/finish` | `{state, code}` | `204`, logged in; `{done: "link"}` or `{done: "proof"}` |
-| `GET /google` | | `{link: {email, used} or null, proved}`: the own one, and for how many seconds the last proof holds |
+| `GET /google` | | `{link: {email, used, since} or null, proved}`: the own one, and for how many seconds the last proof holds |
 | `POST /google/unlink` | `{password, code?}` | `204`, other devices are logged out |
 | `PUT /users/{id}/google` ᴬ | `{email, proof}` | `204`: this address opens the account, `null` none does. Whoever logged in by the one before is logged out. Not for the own account |
 
 - `409` with `"code": "lost_attempt"`: it was used already, has ended or began in another browser. Begin again.
   `503`: Google does not answer or does not know the app. `422`: Google did not confirm it, or its account opens
   nothing here; the sentence is always the same, so it does not tell who has an account.
-- `used: false`: an administrator wrote the address and nobody has logged in with it yet. The first login with
+- `since` is when it was added, in seconds since 1970. `used: false`: an administrator wrote the address and nobody has logged in with it yet. The first login with
   this verified address ties the account to that Google account; `email` is only a label then.
 - With `"google": "only"` everything with a password and `/second-step` (except `GET`) answers `409`. `POST /users`
   takes `email` instead of `password` and always needs `proof`. `proof` has no password (`{}`, or `{code}` with
   the second step on): the person must have come back from `POST /google/prove` in this session in the last 5
-  minutes, else `422` with `proof_needed`. `422` also when the last administrator with Google would be lost.
+  minutes, else `422` with `proof_needed`. Sessions that a password has opened end when the app starts so. `422` also when the last administrator with Google would be lost.
 
 ### The second step of logging in
 

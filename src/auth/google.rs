@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
-use super::{Auth, Login, Proof, check_session, checked_name, lock, open_session};
+use super::{Auth, Login, Proof, check_session, checked_name, digest, lock, open_session};
 use crate::error::AppError;
 use crate::google::Identity;
 use crate::password;
@@ -71,6 +71,18 @@ impl Auth {
         Ok(())
     }
 
+    /// Where passwords are not used any more, whoever got in by one is logged
+    /// out: they may have known it from somebody. To be done at the start.
+    pub fn end_password_sessions(&self) -> Result<(), AppError> {
+        if self.only_google {
+            let ended = self.store.lock()?.end_password_sessions()?;
+            if ended > 0 {
+                tracing::info!(ended, "logins by a password have ended");
+            }
+        }
+        Ok(())
+    }
+
     /// Nobody who administers the app could log in.
     pub fn is_stuck(&self) -> Result<bool, AppError> {
         Ok(self.only_google
@@ -81,7 +93,7 @@ impl Auth {
     /// Has anybody logged in on this device before?
     pub fn is_known_device(&self, device: Option<&str>, now: i64) -> Result<bool, AppError> {
         match device {
-            Some(device) => self.store.lock()?.is_device(&super::digest(device), now),
+            Some(device) => self.store.lock()?.is_device(&digest(device), now),
             None => Ok(false),
         }
     }
@@ -297,7 +309,9 @@ impl Auth {
 fn open_account(store: &Store, user: i64, now: i64) -> Result<Login, AppError> {
     let name = store.account(user)?.name;
     let credentials = store.credentials(&name)?.ok_or(AppError::NotFound)?;
-    open_session(store, &credentials, now)
+    let login = open_session(store, &credentials, now)?;
+    store.mark_by_google(&digest(&login.session))?;
+    Ok(login)
 }
 
 /// To be run atomically.
