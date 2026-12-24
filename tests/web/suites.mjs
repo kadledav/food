@@ -113,7 +113,7 @@ const CHANGES = [
   // The server.
   [/^src\/(barcode|product|scan|lookup|open_food_facts)\.rs$|^src\/(http\/barcodes|store\/products)\.rs$|^tools\/fake-products\.py$/, ['barcodes']],
   [/^src\/suggestions\.rs$/, ['suggestions']],
-  [/^src\/(patterns|chance|report|week|overview|summary|habits|http\/large)\.rs$/, ['overview', 'troubles', 'suggestions']],
+  [/^src\/(patterns|room|chance|report|week|overview|summary|habits|http\/large)\.rs$/, ['overview', 'troubles', 'suggestions']],
   [/^src\/(trend|need|target)\.rs$/, ['goal', 'weight', 'overview']],
   [/^src\/(trouble|http\/troubles|store\/troubles)\.rs$/, ['troubles', 'overview']],
   [/^src\/(password|refusals|throttle|auth|export|http\/accounts|store\/users)\.rs$/, ['people']],

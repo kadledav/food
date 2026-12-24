@@ -20,6 +20,11 @@ const PERIODS = [[7, 'Týden'], [30, 'Měsíc']];
 const WEIGHT_DAYS = 90;
 /** Troubles do not come often, so it takes months to see something. */
 const PATTERN_DAYS = 90;
+/** With too many foods to look for patterns the rest of the page stands without them. */
+const nothingWhenRefused = (problem) => {
+  if (problem.status !== 422) throw problem;
+  return null;
+};
 /** So many meals with the most fat are shown at first. */
 const FIRST_SOURCES = 3;
 
@@ -369,7 +374,7 @@ export async function overview({ session, signal }) {
         api.weights(addDays(today, 1 - WEIGHT_DAYS), today),
         api.summary(),
         api.energy(),
-        api.patterns(addDays(today, 1 - PATTERN_DAYS), today),
+        api.patterns(addDays(today, 1 - PATTERN_DAYS), today).catch(nothingWhenRefused),
         // The words follow the diet and the goal, which may have changed in another phone.
         loadPerson(),
       ]);

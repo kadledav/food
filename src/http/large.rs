@@ -102,18 +102,22 @@ fn is_large(answer: &Response) -> bool {
     answer.extensions().get::<InParts>().is_none() && most.is_none_or(|most| most > LARGE_BYTES)
 }
 
-/// Every answer about somebody's data goes through here.
+/// Every question about somebody's data goes through here.
 pub async fn few_at_once(
     State(app): Shared,
     Extension(me): Me,
     request: Request,
     next: Next,
 ) -> Result<Response, AppError> {
+    // A change is done by the time its answer is here, so nobody may be told
+    // that it was refused. Its answer is about one entry or a few.
+    if !matches!(*request.method(), Method::GET | Method::HEAD) {
+        return Ok(next.run(request).await);
+    }
     let user = me.account.id;
     let pace = request.extensions().get::<Pace>().cloned();
     let (parts, body) = request.into_parts();
-    // A question may be asked twice, a change may not.
-    let again = matches!(parts.method, Method::GET | Method::HEAD).then(|| parts.clone());
+    let again = parts.clone();
     let answer = next.clone().run(Request::from_parts(parts, body)).await;
     if !is_large(&answer) {
         return Ok(answer);
@@ -122,16 +126,15 @@ pub async fn few_at_once(
         return Ok(held(answer, place, pace));
     }
     drop(answer);
-    let busy =
-        || AppError::TooMany("Server teď posílá jiná velká data. Zkus to za chvíli.".to_owned());
-    let again = again.ok_or_else(busy)?;
     let place = timeout(WAIT, app.large.wait(user));
     let place = match &pace {
         Some(pace) => pace.wait_for(&app.large.0.queue, place).await,
         // Without the server around it, in tests.
         None => place.await,
     };
-    let place = place.map_err(|_| busy())?;
+    let place = place.map_err(|_| {
+        AppError::TooMany("Server teď posílá jiná velká data. Zkus to za chvíli.".to_owned())
+    })?;
     let answer = next.run(Request::from_parts(again, Body::empty())).await;
     Ok(if is_large(&answer) {
         held(answer, place, pace)

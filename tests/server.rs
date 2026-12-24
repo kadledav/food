@@ -2,11 +2,11 @@
 
 use std::time::Duration;
 
-use axum::Router;
-use axum::body::Bytes;
+use axum::body::{Body, Bytes, to_bytes};
 use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
-use food::server::{Limits, serve};
+use axum::{Extension, Router};
+use food::server::{Limits, Pace, Queue, serve};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
@@ -34,6 +34,16 @@ fn patient() -> Limits {
     }
 }
 
+/// Receives as long as something comes.
+async fn upload(Extension(pace): Extension<Pace>, body: Body) -> &'static str {
+    pace.wait_for(&Queue::default(), std::future::ready(()))
+        .await;
+    match to_bytes(body, 1024).await {
+        Ok(_) => "ok",
+        Err(_) => "broken",
+    }
+}
+
 struct Server {
     address: std::net::SocketAddr,
     stop: oneshot::Sender<()>,
@@ -47,6 +57,7 @@ impl Server {
             .route("/parts", get(|| async { in_parts() }))
             .route("/large", get(|| async { vec![b'x'; LARGE] }))
             .route("/echo", post(|body: Bytes| async { body }))
+            .route("/upload", post(upload))
             .layer(DefaultBodyLimit::max(1024));
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
         let address = listener.local_addr().expect("an address");
@@ -255,4 +266,43 @@ async fn a_reader_that_stops_is_let_go() {
     let end = timeout(Duration::from_secs(5), stream.read_to_end(&mut rest)).await;
     assert!(end.is_ok(), "the connection stayed open");
     assert!(rest.len() < LARGE, "all was sent");
+}
+
+/// Tasks that were woken before a long computation run after it without a new
+/// look at the sockets: what came meanwhile must not look like nothing.
+#[tokio::test]
+async fn a_busy_server_does_not_blame_those_who_send() {
+    use std::io::{Read, Write};
+    let limits = Limits {
+        pause: SHORT * 5,
+        // How often the timer looks.
+        stall: SHORT,
+        ..patient()
+    };
+    let server = Server::start(limits).await;
+    let address = server.address;
+    // The only thread is taken for longer than `pause` again and again.
+    for _ in 0..16 {
+        tokio::spawn(async {
+            loop {
+                sleep(Duration::from_millis(1)).await;
+                std::thread::sleep(Duration::from_millis(75));
+            }
+        });
+    }
+    // Elsewhere, so nothing holds it up.
+    let sending = tokio::task::spawn_blocking(move || {
+        let mut stream = std::net::TcpStream::connect(address).expect("connected");
+        let head = b"POST /upload HTTP/1.1\r\nHost: test\r\nConnection: close\r\nContent-Length: 50\r\n\r\n";
+        stream.write_all(head).expect("sent");
+        for _ in 0..50 {
+            std::thread::sleep(SHORT / 2);
+            stream.write_all(b"x")?;
+        }
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).map(|_| answer)
+    });
+    let answer = sending.await.expect("the end");
+    let answer = answer.expect("no cut");
+    assert!(answer.ends_with("ok"), "{answer:?}");
 }

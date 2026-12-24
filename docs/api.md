@@ -391,7 +391,9 @@ say so before. A copy of an entry has none.
 
 ### What repeats before troubles
 
-`GET /troubles/patterns?from=&to=` (at most 366 days):
+`GET /troubles/patterns?from=&to=` (at most 366 days). With tens of thousands of different foods in the
+period, which no ordinary diary has, it is a `422` with a message to choose a shorter one, and so is
+`GET /report`: they would not fit in the memory of the server.
 
 ```json
 { "from": "2026-01-01", "to": "2026-03-01", "troubles": 5, "window_hours": 6, "minimum": 3,
