@@ -8,7 +8,8 @@ import { field, form } from '../form.js';
 import { clock, now } from '../format.js';
 import { status } from '../parts.js';
 import { tryAgain } from '../queue.js';
-import { markMeal, removeTrouble, strengthName, STRENGTHS, TROUBLE, troubleOf, troubleOnWay, unmarkMeal } from '../troubles.js';
+import { Changed } from '../saved.js';
+import { markMeal, removeTrouble, rewriteTrouble, strengthName, STRENGTHS, TROUBLE, troubleOf, troubleOnWay, unmarkMeal } from '../troubles.js';
 import { writeTrouble } from '../written.js';
 
 const NOTE_CHARS = 200;
@@ -103,10 +104,10 @@ export async function askTrouble(date, stored = null) {
       const about = { strength, note: note.value.trim() };
       if (stored) {
         try {
-          await diary.change(() => api.changeTrouble(stored.id, { revision: stored.revision, ...moment, ...about, hours: null }));
+          await diary.change(() => rewriteTrouble(stored, { ...moment, ...about, hours: null }));
         } catch (problem) {
-          if (problem.status !== 409 && problem.status !== 404) throw problem;
-          throw new api.ApiError('Mezitím se to změnilo jinde. Zavři to a otevři znovu.', 422);
+          if (problem instanceof Changed) stored = problem.stored;
+          throw problem;
         }
       } else if (!await writeTrouble(about, moment)) notice(NOT_SAFE);
       changed = true;

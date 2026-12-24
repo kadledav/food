@@ -6,7 +6,7 @@ import * as diary from '../diary.js';
 import { energyLine, watched } from '../energy.js';
 import { announce, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
-import { brief, addDays, clock, dayName, dayOfMonth, grams, gramsOf, kcal, longDay, mealName, momentOf, now, plural, shortDay, shortWeekday } from '../format.js';
+import { brief, addDays, clock, dayName, dayOfMonth, grams, gramsOf, kcal, kilograms, longDay, mealName, momentOf, now, plural, shortDay, shortWeekday } from '../format.js';
 import { askPortion, balance, butter, fatRange, questionTitle, status, thumbnail, title } from '../parts.js';
 import { isLosing, meetPerson } from '../person.js';
 import { portionName } from '../portion.js';
@@ -19,6 +19,7 @@ import { TROUBLE, troubleOf, troublesOf } from '../troubles.js';
 import { unsentThumbnail } from '../unsent.js';
 import { isWaiting as isNewVersion, loadNew } from '../version.js';
 import { saidAdvice, shortAdvice, shortVerdict } from '../verdict.js';
+import { doubtfulWeights } from '../weight.js';
 import { changeWhen } from '../when.js';
 import { forgetWritten, lastWritten, setPortion, takeBack } from '../written.js';
 import { capturing, continueDraft } from './capturing.js';
@@ -41,7 +42,8 @@ export function day({ date, session, signal }) {
   /** Over the bar, so that it does not move the meals. */
   const justWritten = h('div', { class: 'just-written', role: 'status' });
   const version = h('div', {});
-  const element = h('div', { class: 'day' }, top, strip, version, list, justWritten, capturing(date, analyses.available));
+  const weights = h('div', { role: 'status' });
+  const element = h('div', { class: 'day' }, top, strip, version, weights, list, justWritten, capturing(date, analyses.available));
 
   /** Questions without an answer and with one that was not looked at yet. */
   const asked = () => (date === today ? [...unsent('question'), ...questions.unseen()] : []);
@@ -73,8 +75,8 @@ export function day({ date, session, signal }) {
       problem && h('p', { class: 'stale', role: 'status' }, icon('missing'), h('span', {}, shown ? `${problem} Tohle je poslední známý stav.` : problem)),
       present && summary(present, { today: date === today, past: date < today }));
     drawStrip();
-    const rows = queuedRows(waiting.map(({ key, kind, state, slow, tried, what, note = what?.note, dish = what?.dish, title: again = what?.title, problem: why, moment = what?.moment }) => ({
-      key, kind, state, slow, tried, name: dish?.title ?? again ?? note, moment,
+    const rows = queuedRows(waiting.map(({ key, kind, state, slow, tried, code, what, note = what?.note, dish = what?.dish, title: again = what?.title, problem: why, moment = what?.moment }) => ({
+      key, kind, state, slow, tried, code, name: dish?.title ?? again ?? note, moment,
       problem: why ?? (state === 'waiting' && waiting.some((one) => one.kind === kind && one.state === 'sending') ? 'Čeká, až se odešle předchozí.' : null),
     })).reverse());
     const open = asked().map(askedRow);
@@ -151,7 +153,7 @@ export function day({ date, session, signal }) {
   };
   const refresh = refreshing(load, signal);
 
-  queue.addEventListener('change', () => { draw(); drawWritten(); }, { signal });
+  queue.addEventListener('change', () => { draw(); drawWritten(); drawWeights(); }, { signal });
   signal.addEventListener('abort', () => { if (lastWritten()?.date === date) forgetWritten(); });
   const changed = () => {
     shown = diary.knownDay(date);
@@ -162,12 +164,22 @@ export function day({ date, session, signal }) {
   queue.addEventListener('sent', changed, { signal });
   queue.addEventListener('gone', changed, { signal });
 
-  const drawVersion = () => fill(version, isNewVersion() && h('p', { class: 'new-version', role: 'status' }, 'Je tu nová verze',
+  const drawVersion = () => fill(version, isNewVersion() && h('p', { class: 'day-line new-version', role: 'status' }, 'Je tu nová verze',
     h('button', { type: 'button', class: 'link', onclick: () => { if (!loadNew()) notice('Teď to nejde, něco je ještě rozdělané. Zkus to za chvilku.'); } }, 'Načíst')));
   document.addEventListener('newversion', drawVersion, { signal });
+  /** A weight that waited in the phone and needs a word of the person. */
+  const drawWeights = () => {
+    const asks = date === today ? doubtfulWeights() : [];
+    const text = JSON.stringify(asks);
+    if (text === weights.dataset.shape) return;
+    weights.dataset.shape = text;
+    fill(weights, asks.length > 0 && h('p', { class: 'day-line' }, asks.length === 1 && asks[0].kg !== null ? `Váha ${kilograms(asks[0].kg)} čeká na tvoje rozhodnutí` : 'Váha čeká na tvoje rozhodnutí',
+      h('a', { class: 'button link', href: '#/prehled', 'data-focus': 'doubtful' }, 'Rozhodnout')));
+  };
 
   draw();
   drawVersion();
+  drawWeights();
   drawWritten();
   refresh();
   // For "Jinak" and for the energy; without a signal the last known ones stay.
@@ -299,7 +311,7 @@ function entryRow({ entry, limits, upset, correction }) {
 }
 
 /** A meal that the server does not have yet. */
-function queuedRow({ key, kind, state, slow, tried, name, problem, moment }, today) {
+function queuedRow({ key, kind, state, slow, tried, name, problem, code, moment }, today) {
   const remove = async () => {
     if (await confirmed(kind === 'trouble' ? 'Smazat potíže?' : 'Smazat jídlo?', tried ? 'Možná už na server dorazilo, pak se smaže i tam.' : 'Ještě není na serveru, takže se nedá vrátit.', 'Smazat', 'Nechat')) await discard(key);
   };
@@ -311,7 +323,7 @@ function queuedRow({ key, kind, state, slow, tried, name, problem, moment }, tod
       h('strong', { class: 'meal-title' }, brief(name) || 'Jídlo z fotky'),
       state === 'refused' ? status('avoid', problem) : status('sending', back ? 'Smaže se, až bude signál' : present),
       (state !== 'sending' || slow) && h('span', { class: 'actions' },
-        (state === 'refused' || problem || slow) && h('button', { type: 'button', onclick: () => tryAgain(key) }, back ? 'Zkusit teď' : state === 'waiting' ? 'Odeslat teď' : 'Zkusit znovu'),
+        (state === 'refused' || problem || slow) && code !== 'gone' && h('button', { type: 'button', onclick: () => tryAgain(key) }, back ? 'Zkusit teď' : state === 'waiting' ? 'Odeslat teď' : 'Zkusit znovu'),
         // The day may be what the server does not like.
         state === 'refused' && kind === 'meal' && h('button', { type: 'button', class: 'link', onclick: () => changeWhen(moment, (next) => tryAgain(key, { moment: next })) }, 'Změnit čas'),
         !back && h('button', { type: 'button', class: 'link', onclick: remove }, 'Smazat'))),

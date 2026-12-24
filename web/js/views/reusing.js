@@ -43,8 +43,8 @@ export function reusing(shown, title, signal) {
       lines.map(([words, some]) => h('p', {}, h('span', {}, h('strong', {}, `${words} ${where(some)}`), some[0].problem && ` ${some[0].problem}`))),
       h('span', { class: 'written-actions' },
         copies.length === 1 && h('a', { class: 'button link', href: dayAddress(copies[0].date) }, 'Ukázat'),
-        copies.some(({ state }) => state === 'refused') && h('button', { type: 'button', class: 'link', onclick: () => tryCopiesAgain(shown().id) }, 'Zkusit znovu'),
-        h('button', { type: 'button', class: 'link', onclick: undo }, copies.length === 1 ? 'Vrátit' : 'Vrátit vše'))));
+        copies.some(({ state, hopeless }) => state === 'refused' && !hopeless) && h('button', { type: 'button', class: 'link', onclick: () => tryCopiesAgain(shown().id) }, 'Zkusit znovu'),
+        h('button', { type: 'button', class: 'link', onclick: undo }, copies.every(({ hopeless }) => hopeless) ? 'Smazat' : copies.length === 1 ? 'Vrátit' : 'Vrátit vše'))));
   };
   queue.addEventListener('change', draw, { signal });
   /** Hands the copies over; what happens with them is said under the buttons. */

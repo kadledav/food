@@ -28,7 +28,11 @@ function know(state) {
 /** {revision, profile, target, weight_kg}, null before the first answer. */
 export const person = () => known;
 
-export const loadPerson = async () => know(await api.profile());
+export async function loadPerson() {
+  const state = await api.profile();
+  // Asked before the last change was saved.
+  return known && state.revision < known.revision ? known : know(state);
+}
 /** Asks only once, for screens that are drawn again and again. */
 export const meetPerson = async () => (asked ? known : loadPerson());
 /**

@@ -8,20 +8,23 @@
 // large}, `dish` {question, dish, factor, moment}, `again` {source, title,
 // totals, factor, food, moment}, `trouble` {title, about, moment}, `mark`
 // {entry, changes, marking, undone}, `correct` {entry, sentence}, `weight`
-// {date, kg, sure}, `takeback` {what, entry}: the job that is taken back, and
-// its entry when it is known. `state` is `draft` (not confirmed by the person
-// yet, so something may still be missing), `waiting`, `sending` or `refused`
-// (the server will not take it as it is). `problem` says why it waits, `code`
-// names a refusal, `tried` that the server may already have it, `slow` that it
-// is being sent for too long, `kept` that the phone has stored it. The pictures
-// are ArrayBuffers, which every Safari can store. A draft of the kind `hand`
-// {content} is never sent: its screen makes the entry with its key.
+// {date, kg, sure, known, own}, `takeback` {what, entry}: the job that is taken
+// back, and its entry when it is known. `state` is `draft` (not confirmed by the
+// person yet, so something may still be missing), `waiting`, `sending` or
+// `refused` (the server will not take it as it is). `problem` says why it waits,
+// `code` names a refusal (`gone`: what it needs was deleted, so another try is
+// of no use), `instead` what the server has then, `tried` that the server may
+// already have it, `slow` that it is being sent for too long, `kept` that the
+// phone has stored it. The pictures are ArrayBuffers, which every Safari can
+// store. A draft of the kind `hand` {content} is never sent: its screen makes
+// the entry with its key.
 
 import { correct, mark } from './amending.js';
-import { addTrouble, ApiError, Conflict, LoginNeeded, OtherUser, removeEntry, removeMade, removeTrouble, saveWeight, sendMeal, sendQuestion, session } from './api.js';
+import { addTrouble, ApiError, Conflict, LoginNeeded, OtherUser, removeEntry, removeMade, removeTrouble, sendMeal, sendQuestion, session } from './api.js';
 import { forgetJob, storeJob, storedJob, storedJobs } from './device.js';
 import { eat, eatAgain } from './eating.js';
 import { newKey } from './key.js';
+import { weigh } from './weighing.js';
 
 const FIRST_PAUSE_MS = 3000;
 const LONGEST_PAUSE_MS = 30_000;
@@ -43,7 +46,7 @@ const DELIVERIES = {
   trouble: ({ key, about, moment }, cancel) => addTrouble({ key, ...moment, ...about }, cancel),
   mark,
   correct,
-  weight: ({ date, kg, sure }, cancel) => saveWeight(date, kg, sure, cancel),
+  weight: weigh,
   takeback: ({ key, what, entry }, cancel) => (entry ? removeEntry(entry.id, cancel) : what.trouble ? removeTrouble(what.trouble, cancel) : removeMade(key, cancel))
     .catch((problem) => { if (problem.status !== 404) throw problem; }),
 };
@@ -214,7 +217,7 @@ export async function takeBack(entry, what) {
 export async function tryAgain(key, changes = {}) {
   const job = jobs.get(key);
   if (job?.state === 'refused') {
-    Object.assign(job, changes, { state: 'waiting', problem: null });
+    Object.assign(job, changes, { state: 'waiting', problem: null, code: null });
     await keep(job);
     tell('change');
   }
@@ -330,8 +333,8 @@ async function deliver(job) {
     job.slow = true;
     tell('change');
   }, SLOW_MS);
-  const settle = (state, problem, code = null) => {
-    Object.assign(job, { state, problem, code });
+  const settle = (state, problem, code = null, instead = null) => {
+    Object.assign(job, { state, problem, code, instead });
     tell('change');
   };
   try {
@@ -369,7 +372,7 @@ async function deliver(job) {
       return 'held';
     }
     if (cause && !cause.passing) {
-      settle('refused', cause.message, cause.code);
+      settle('refused', cause.message, cause.code ?? (cause.status === 404 ? 'gone' : null), cause.stored);
       await storeJob(stored(job)).catch(() => {});
       return 'done';
     }

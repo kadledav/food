@@ -11,6 +11,7 @@ const BOUNDS = {
   floor: 'Níž návrh nejde, bylo by to málo.',
   resting: 'Níž návrh nejde, tolik potřebuje tělo i v\u00a0klidu.',
   underweight: 'Váha je na spodní hranici zdravého rozmezí, proto se neubírá.',
+  under_healthy: 'Váha je pod zdravým rozmezím, proto se nic neubírá. Nejlíp ti s tím poradí lékař.',
 };
 
 const weightWent = (change) => (Math.abs(change) < 0.05 ? 'váha se skoro neměnila'

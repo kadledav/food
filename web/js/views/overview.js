@@ -11,7 +11,7 @@ import { isLosing, loadPerson, onDiet } from '../person.js';
 import { status } from '../parts.js';
 import { refreshing } from '../refresh.js';
 import { queue } from '../queue.js';
-import { askWeight, dropWeight, resendWeight, unsentWeights } from '../weight.js';
+import { againWords, askWeight, doubtfulWeights, dropWeight, resendWeight, unsentWeights } from '../weight.js';
 import { needProposal, needWords } from './need.js';
 import { patternWords } from './patterns.js';
 import { weekSummary } from './week.js';
@@ -124,6 +124,8 @@ export async function overview({ session, signal }) {
   const switcher = h('div', { class: 'choices periods', role: 'group', 'aria-label': 'Období' });
   const body = h('div', { class: 'plain-page-part' });
   /** What the last week was like, over the numbers of the chosen days. */
+  /** Weights that wait for a word of the person come before all else. */
+  const doubts = h('div', { class: 'plain-page-part' });
   const top = h('div', { class: 'plain-page-part' });
   const weightBox = h('section', {});
   const end = h('div', { class: 'plain-page-part' });
@@ -234,12 +236,15 @@ export async function overview({ session, signal }) {
     await load();
   };
   /** One that the server does not have yet. An unusual one waits for a word of the person. */
-  const unsentWeight = ({ key, date, kg, state, problem, code }) => h('div', { class: 'unsent-weight' },
-    h('p', {}, h('strong', {}, `${dayName(date, today)} ${kilograms(kg)}`)),
-    state === 'refused' ? status('missing', problem) : status('sending', problem ?? 'Odesílá se'),
-    h('div', { class: 'actions' },
-      state === 'refused' && h('button', { type: 'button', onclick: () => resendWeight(key, code === 'unusual_weight') }, code === 'unusual_weight' ? 'Ano, uložit' : 'Zkusit znovu'),
-      h('button', { type: 'button', class: 'link', onclick: () => dropWeight(key) }, 'Zahodit')));
+  const unsentWeight = (job) => {
+    const { key, date, kg, state, problem } = job;
+    return h('div', { class: 'unsent-weight' },
+      h('p', {}, h('strong', {}, kg === null ? `Smazat váhu, ${dayName(date, today).toLocaleLowerCase('cs')}` : `${dayName(date, today)} ${kilograms(kg)}`)),
+      state === 'refused' ? status('missing', problem) : status('sending', problem ?? 'Odesílá se'),
+      h('div', { class: 'actions' },
+        state === 'refused' && h('button', { type: 'button', onclick: () => resendWeight(job) }, againWords(job)),
+        h('button', { type: 'button', class: 'link', onclick: () => dropWeight(key) }, 'Zahodit')));
+  };
   const drawWeight = () => {
     const trend = known.weight;
     const points = trend?.points ?? [];
@@ -256,7 +261,7 @@ export async function overview({ session, signal }) {
     drawChosen();
     fill(weightBox,
       h('div', { class: 'heading' }, h('h2', {}, 'Váha'), h('button', { type: 'button', 'data-focus': 'weigh', onclick: () => write(null) }, 'Zapsat váhu')),
-      unsentWeights().map(unsentWeight),
+      unsentWeights().filter(({ state }) => state !== 'refused').map(unsentWeight),
       trend && weightWords(trend),
       points.length > 1 && [
         course({
@@ -299,9 +304,10 @@ export async function overview({ session, signal }) {
       drawnRest = rest;
       drawRest();
     }
-    const weight = JSON.stringify([known.weight ?? null, unsentWeights().map(({ key, state, problem }) => [key, state, problem])]);
+    const weight = JSON.stringify([known.weight ?? null, unsentWeights().map(({ key, kg, state, problem }) => [key, kg, state, problem])]);
     if (weight !== weightBox.dataset.shape) {
       weightBox.dataset.shape = weight;
+      fill(doubts, doubtfulWeights().length > 0 && h('section', {}, h('h2', {}, 'Váha čeká na tvoje rozhodnutí'), doubtfulWeights().map(unsentWeight)));
       drawWeight();
     }
   };
@@ -342,6 +348,6 @@ export async function overview({ session, signal }) {
 
   return h('section', { class: 'plain-page overview' },
     h('h1', {}, 'Přehled'),
-    top, switcher, body, weightBox, end,
+    doubts, top, switcher, body, weightBox, end,
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/' }, 'Zpět na dnešek')));
 }

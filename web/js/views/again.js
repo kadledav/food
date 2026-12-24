@@ -24,8 +24,8 @@ async function write({ source, title, totals, kind = null }, date) {
   else scrollTo({ top: 0, behavior: 'instant' });
 }
 
-/** The portion when it is not the usual one, then the fat, as everywhere, and the energy. */
-const about = ({ portion, totals: { fat_high: fat, kcal: energy } }) => [!isSame(portion, 1) && portionName(portion), fat !== undefined && `${grams(fat)} tuku`, kcal(energy)].filter(Boolean).join(', ');
+/** The portion when it is known not to be the usual one, then the fat, as everywhere, and the energy. */
+const about = ({ portion = 1, totals: { fat_high: fat, kcal: energy } }) => [!isSame(portion, 1) && portionName(portion), fat !== undefined && `${grams(fat)} tuku`, kcal(energy)].filter(Boolean).join(', ');
 
 /** One tap writes the meal. `done` closes what the row stands in, `more` is said about the meal too. */
 export const againRow = (meal, date, done = () => {}, more = null) => h('button', { type: 'button', class: 'again', onclick: () => { done(); return write(meal, date); } },

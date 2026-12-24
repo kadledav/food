@@ -2,16 +2,12 @@
 // of an earlier try is recognised, never made twice.
 
 import * as api from './api.js';
-
-const orGone = (problem) => {
-  if (problem.status !== 404) throw problem;
-  return null;
-};
+import { orGone } from './saved.js';
 
 /**
  * Corrects a meal by a sentence. `entry` is {id, revision, correction} as it
  * was shown, with the sentence of the correction before. Resolves to the entry,
- * null when it is not there any more.
+ * undefined when it is not there any more.
  */
 export async function correct({ entry: { id, revision, correction }, sentence }, cancel) {
   try {
@@ -30,7 +26,7 @@ export async function correct({ entry: { id, revision, correction }, sentence },
  * Makes the trouble of a meal such as the person wants it. `changes` are only
  * what was said in this phone, null takes the trouble back. `marking` is the
  * key of the request that makes it, `undone` are those that were taken back
- * and may still be on their way. Resolves to the trouble, null without one.
+ * and may still be on their way. Resolves to the trouble, if there is one.
  */
 export async function mark({ entry: { id }, changes, marking, undone }, cancel) {
   const settle = async () => {

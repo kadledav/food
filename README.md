@@ -29,24 +29,38 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
   klepnutí je zapíše bez modelu, porci jde změnit a zápis vrátit. Z jídla
   v deníku jde udělat vlastní jídlo, zkopírovat ho na jiné dny nebo si nechat
   zbytek na zítra. Jídlo jde složit i ručně, také z vlastních potravin.
+- **Co si dát:** pod Jinak. Která z častých jídel se celá vejdou do zbytku dneška,
+  s tukem a energií, zapsat jde klepnutím. Řekne i to, když se nevejde nic, kolik
+  jídel vynechala a proč, a když některé dnešní jídlo ještě nemá hodnoty.
 - **Můžu tohle?:** fotka jídla nebo jídelního lístku, případně text. Odpověď
   začíná slovem V pohodě, Opatrně nebo Radši ne, pak kolik tuku to je, kolik ho
   dnes zbude a jaká část porce se vejde. U lístku jsou jídla od nejvhodnějšího.
   Do jídelníčku se píše až po Dám si tohle a jde to vzít zpátky. Dotazy zůstanou
   30 dní (Jinak, Minulé dotazy).
-- **Bez signálu:** aplikace se otevře a jídlo i dotaz se uloží. Zůstane v telefonu,
-  dokud ho server nepotvrdí, a odešle se samo, jakmile to jde a aplikace je
-  otevřená. Dvakrát se nezapíše.
+- **Bez signálu:** aplikace se otevře a jídlo, dotaz, váha, oprava větou i potíže se
+  uloží. Zůstanou v telefonu, dokud je server nepotvrdí, a odešlou se samy, jakmile
+  to jde a aplikace je otevřená. Dvakrát se nic nezapíše.
 - **Jídlo:** z čeho se skládá, co udělalo s dneškem, porce ½, 1, 1½ nebo 2,
   doplňující otázka, důkladnější rozbor, úprava položek, změna času a smazání.
+  Když odhad nesedí, stačí ho opravit větou („bylo to na másle“), oprava se dá
+  vrátit. Ručně opravené hodnoty si aplikace pamatuje a příště je u stejné věci
+  nabídne, sama je nepoužije. Přehled a mazání je ve Vlastních potravinách.
+- **Nesedlo mi to:** jedno klepnutí u jídla, když po něm bylo špatně. Jak moc, za jak
+  dlouho a poznámka jsou nepovinné. Potíže bez jídla se zapisují pod Jinak.
 - **Přehled:** týden a měsíc tuku a energie po dnech, bilance celých dní, odkud
   byl tuk, váha s vyhlazenou čarou. Odhad, kdy bude cílová váha, je schválně
   široký a ukáže se až po šesti týdnech vážení. Váha se zapisuje tady nebo pod
-  Jinak.
+  Jinak. Nahoře je souhrn minulého týdne: co se povedlo a jedna věc na zkoušku.
+  Když zápisy a váha dlouho ukazují něco jiného než cíl energie, objeví se návrh
+  nového, platí až po potvrzení. Dole je, co se opakuje před potížemi. Je to jen
+  počet, může to být náhoda, a není to diagnóza.
+- **Zpráva pro lékaře:** z Přehledu nebo z Nastavení, nejvýš 92 dní na bílém
+  papíře k vytištění nebo uložení do PDF. Neúplné dny jsou označené.
 - **Nastavení:** dieta s limity, cíl (zhubnout, držet, přibrat) s tempem 0,25 nebo
-  0,5 kg týdně a ručními hodnotami, délka ruky, export do CSV a JSON, heslo,
-  odhlášení. Správce tu přidává účty, nastavuje nové heslo a blokuje. Účet se
-  nedá smazat, jen zablokovat.
+  0,5 kg týdně a ručními hodnotami, délka ruky, export do CSV a JSON (není
+  to záloha, chybí v něm třeba fotky a profil), heslo, odhlášení. Správce tu
+  přidává účty, nastavuje nové heslo a blokuje. Účet se nedá smazat, jen
+  zablokovat.
 - **Nová verze:** načte se sama při otevření, dokud člověk na nic nesáhne. Jinak
   o ní řekne řádek na obrazovce dne.
 

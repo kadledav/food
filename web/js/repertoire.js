@@ -19,24 +19,8 @@ export function forget() {
 
 export async function loadRepertoire() {
   const [meals, { meals: recent, items }, foods] = await Promise.all([api.meals(), api.recent(), api.foods()]);
-  known = { meals, recent: await withPortions(recent), items, foods };
+  known = { meals, recent, items, foods };
   remember('repertoire', known);
-}
-
-/** The list does not say which portion it was the last time, the entry does. It is asked only once. */
-async function withPortions(recent) {
-  const before = new Map((known?.recent ?? []).map((meal) => [meal.entry_id, meal]));
-  return Promise.all(recent.map(async (meal) => {
-    if (meal.portion !== undefined) return meal;
-    const same = before.get(meal.entry_id);
-    if (same?.portion !== undefined && same.kcal === meal.kcal) return { ...meal, portion: same.portion };
-    try {
-      return { ...meal, portion: (await api.entry(meal.entry_id)).portion };
-    } catch (problem) {
-      if (!(problem instanceof api.ApiError) || (!problem.passing && problem.status !== 404)) throw problem;
-      return meal;
-    }
-  }));
 }
 
 const plain = (text) => text.toLocaleLowerCase('cs').normalize('NFD').replace(/\p{M}/gu, '');
@@ -49,8 +33,8 @@ export function matches(name, text) {
 /**
  * [{source, title, totals, portion, own, photo, times, kinds}]: `source` and `totals`
  * are for a job of the queue, `totals` has the energy and the upper estimate of
- * the fat when it is known, `portion` is what they stand for, `own` is the number of the own meal, `kinds` says
- * how many times it was which kind of meal.
+ * the fat when it is known, `portion` is what they stand for, `own` is the
+ * number of the own meal, `kinds` says how many times it was which kind of meal.
  */
 function all() {
   if (!known) return [];

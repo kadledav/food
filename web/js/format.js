@@ -61,13 +61,16 @@ export function plural(count, one, few, many) {
   return `${count}${NBSP}${count >= 2 && count <= 4 ? few : many}`;
 }
 
+/** "jedno, druhé a třetí" */
+export const listed = (words) => words.join(', ').replace(/, ([^,]*)$/, ' a $1');
+
 /** "2 jídla a 1 dotaz", empty when there is nothing. */
-export const unsentWords = ({ meals, questions, weights, others }) => [
+export const unsentWords = ({ meals, questions, weights, others }) => listed([
   meals > 0 && plural(meals, 'jídlo', 'jídla', 'jídel'),
   questions > 0 && plural(questions, 'dotaz', 'dotazy', 'dotazů'),
   weights > 0 && plural(weights, 'vážení', 'vážení', 'vážení'),
   others > 0 && (meals + questions + weights > 0 ? plural(others, 'jiný zápis', 'jiné zápisy', 'jiných zápisů') : plural(others, 'zápis', 'zápisy', 'zápisů')),
-].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' a $1');
+].filter(Boolean));
 
 /** What a person typed: "27,5" as well as "27.5". NaN when it is no number. */
 export const parsed = (text) => (text.trim() === '' ? NaN : Number(text.replace(/\s/g, '').replace(',', '.')));

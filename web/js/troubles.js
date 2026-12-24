@@ -1,8 +1,10 @@
 // "Nesedlo mi to": the trouble of a meal, or one that only has a time. What
 // waits in this phone counts at once.
 
+import * as api from './api.js';
 import { newKey } from './key.js';
 import * as queued from './queue.js';
+import { pick, saveOver } from './saved.js';
 
 /** [number for the server, name for people] */
 export const STRENGTHS = [[1, 'trochu'], [2, 'dost'], [3, 'hodně']];
@@ -51,3 +53,15 @@ export function troublesOf(day) {
 
 /** Takes back one without a meal that the server has. */
 export const removeTrouble = ({ id, date, time }) => queued.send({ kind: 'takeback', what: { trouble: id, title: TROUBLE, moment: { date, time } }, entry: null });
+
+/**
+ * Saves one without a meal over the one that was shown, `content` is all of it.
+ * Throws `Changed` when somebody else changed it meanwhile.
+ */
+export const rewriteTrouble = ({ id, revision, date }, content) => saveOver({
+  revision,
+  sent: content,
+  save: () => api.changeTrouble(id, { revision, ...content }),
+  // It is on the day where it was, or where an earlier try has moved it.
+  load: async () => pick((await Promise.all([...new Set([date, content.date])].map((day) => api.troubles(day, day)))).flat(), id, 'Tenhle záznam tu už není, někdo ho mezitím smazal nebo přesunul.'),
+});

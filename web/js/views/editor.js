@@ -21,11 +21,11 @@ const PAUSE_MS = 250;
 
 /**
  * `food` is {title, flags, items}, `save` gets the new one and resolves to the
- * address where to go. `more` are fields between the name and the items,
- * `unsaved` says that `food` was left half-written. Returns {element, choose,
+ * address where to go. `intro` stands over the fields, `more` between the name
+ * and the items, `unsaved` says that `food` was left half-written. Returns {element, choose,
  * content}, `content` gives `food` as it is now, for later.
  */
-function editor({ heading, food, unsaved = false, more = null, end = null, back, save, guard }) {
+function editor({ heading, food, unsaved = false, intro = null, more = null, end = null, back, save, guard }) {
   const title = h('input', { id: 'meal-title', maxlength: 100, autocomplete: 'off', value: food.title, placeholder: 'podle první položky' });
   const flags = onDiet() || food.flags?.length ? flagsField(food.flags) : null;
   const items = itemsField(food.items, { offers, added: (item) => flags?.add(item.flags) });
@@ -47,7 +47,7 @@ function editor({ heading, food, unsaved = false, more = null, end = null, back,
   return {
     choose: items.choose,
     content: () => ({ title: title.value, flags: flags ? flags.read() : food.flags, items: items.state() }),
-    element: h('section', { class: 'plain-page' }, h('h1', {}, heading), element, end),
+    element: h('section', { class: 'plain-page' }, h('h1', {}, heading), intro, element, end),
   };
 }
 
@@ -81,7 +81,7 @@ export async function editEntry({ date, id, session, guard }) {
 }
 
 /** A meal written by hand, without the model. What is filled in is kept in the phone all the time. */
-export async function newEntry({ date, guard, signal }) {
+export async function newEntry({ date, guard, signal, restart }) {
   await prepare();
   let draft = await leftDraft('hand');
   const left = draft?.content;
@@ -111,8 +111,16 @@ export async function newEntry({ date, guard, signal }) {
     draft = null;
   };
 
+  const startOver = async () => {
+    if (!await confirmed('Začít znovu?', 'Rozepsané jídlo se smaže.', 'Začít znovu', 'Nechat')) return;
+    await drop();
+    await restart();
+  };
+
   const screen = editor({
     heading: 'Zapsat ručně',
+    intro: (left?.title.trim() || left?.items.length > 0) && h('p', { class: 'resumed' }, 'Pokračuješ v rozepsaném jídle.',
+      h('button', { type: 'button', class: 'link', onclick: startOver }, 'Začít znovu')),
     food: left ?? { title: '', flags: null, items: [] },
     unsaved: left !== undefined,
     more: when.element,

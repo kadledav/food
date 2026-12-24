@@ -13,7 +13,7 @@ import { Changed, holds, orGone, pick, saveOver } from '../saved.js';
 function rememberedValues(all) {
   const section = h('section', {});
   const forget = async (id) => {
-    await api.removeCorrection(id);
+    await api.removeCorrection(id).catch(orGone);
     all = all.filter((one) => one.id !== id);
     draw();
     notice('Už se nenabídne.');

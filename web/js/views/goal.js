@@ -3,7 +3,7 @@
 import { ApiError } from '../api.js';
 import { confirmed, fill, h, icon, notice } from '../dom.js';
 import { amount, field, form, numberOf } from '../form.js';
-import { grams, kcal, kilograms, now, typed } from '../format.js';
+import { grams, kcal, kilograms, listed, now, typed } from '../format.js';
 import { changePerson, loadPerson } from '../person.js';
 import { storeWeight } from '../weight.js';
 
@@ -14,7 +14,11 @@ const ACTIVITIES = [
   ['sedentary', 'Většinu dne sedím'], ['light', 'Trochu se projdu'], ['moderate', 'Hýbu se každý den'],
   ['high', 'Hodně sportuju nebo chodím'], ['very_high', 'Těžká práce nebo trénink'],
 ];
-const VALUES = [['kcal', 'Energie (kcal)', kcal], ['protein', 'Bílkoviny (g)', grams], ['carbs', 'Sacharidy (g)', grams], ['fat', 'Tuky (g)', grams], ['fiber', 'Vláknina (g)', grams]];
+/** [name, label, how to write it, as the server says it: "Tak málo tuku …"] */
+const VALUES = [
+  ['kcal', 'Energie (kcal)', kcal, 'energie'], ['protein', 'Bílkoviny (g)', grams, 'bílkovin'], ['carbs', 'Sacharidy (g)', grams, 'sacharidů'],
+  ['fat', 'Tuky (g)', grams, 'tuku'], ['fiber', 'Vláknina (g)', grams, 'vlákniny'],
+];
 
 /** Why a value is not simply what the goal would give. */
 const ENERGY_WHY = {
@@ -22,11 +26,16 @@ const ENERGY_WHY = {
   resting: 'Tolik potřebuje tělo i v klidu, míň aplikace nenavrhne. Hubnutí proto půjde pomaleji než zvolené tempo.',
   target_weight: 'Cílová váha už je blízko nebo na ní jsi, proto se počítá skoro tolik, aby váha zůstala.',
   underweight: 'Váha je na spodní hranici zdravého rozmezí, proto se dál neubírá.',
+  under_healthy: 'Váha je pod zdravým rozmezím, proto se nic neubírá. Nejlíp ti s tím poradí lékař.',
   minor: 'Do osmnácti let aplikace neubírá nic.',
-  under_minimum: 'To je míň, než aplikace považuje za bezpečné. Domluv se na tom s lékařem, nebo pole vymaž a nech to spočítat.',
 };
 const PROTEIN_WHY = { reference_weight: 'Bílkoviny se počítají ze zdravé váhy pro tvou výšku, ne z celé.' };
 const FAT_WHY = { diet: 'Tuk určuje denní limit tvé diety.', minimum: 'Míň tuku aplikace nenavrhne, trochu ho tělo potřebuje.' };
+/** What is said about values set by hand, `what` is "tuku a vlákniny". */
+const BY_HAND_WHY = {
+  under_minimum: (what) => `Tak málo ${what} aplikace nepovažuje za bezpečné. Domluv se na tom s lékařem, nebo pole vymaž a nech to spočítat.`,
+  over_maximum: (what) => `Tolik ${what} aplikace nepovažuje za rozumné. Domluv se na tom s lékařem, nebo pole vymaž a nech to spočítat.`,
+};
 
 /** The goal in a few words, for Settings. */
 export function goalWords({ profile, target }) {
@@ -54,14 +63,19 @@ const select = (id, options, value) => {
 /** What the server counted, and why it is so. */
 function targets({ target, profile }) {
   if (!target) return profile.goal && h('p', { class: 'hint' }, 'Denní cíl se spočítá, až bude vyplněná výška, váha, rok narození, pohlaví a pohyb.');
-  const { kcal: energy, protein, fat } = target.bounds ?? {};
-  const why = [[ENERGY_WHY[energy], energy === 'under_minimum'], [PROTEIN_WHY[protein]], [FAT_WHY[fat]]].filter(([words]) => words);
+  const bounds = target.bounds ?? {};
+  const why = [ENERGY_WHY[bounds.kcal], PROTEIN_WHY[bounds.protein], FAT_WHY[bounds.fat]].filter(Boolean);
+  const warnings = Object.entries(BY_HAND_WHY).map(([bound, words]) => {
+    const names = VALUES.filter(([name]) => bounds[name] === bound).map(([, , , said]) => said);
+    return names.length > 0 && words(listed(names));
+  }).filter(Boolean);
   return [
     h('h2', {}, 'Na den z toho vychází'),
     h('dl', { class: 'targets' }, VALUES.map(([name, label, write]) => h('div', {},
       h('dt', {}, label.replace(/ \(.*/, '')),
       h('dd', {}, write(target[name]), profile.manual[name] !== null && h('small', {}, ' zadáno ručně'))))),
-    why.map(([words, warning]) => h('p', { class: warning ? 'incomplete' : 'hint' }, warning && icon('careful'), h('span', {}, words))),
+    warnings.map((words) => h('p', { class: 'incomplete' }, icon('careful'), h('span', {}, words))),
+    why.map((words) => h('p', { class: 'hint' }, words)),
   ];
 }
 
@@ -134,9 +148,16 @@ export async function goal({ guard }) {
   guard(async () => state() === saved || confirmed('Odejít bez uložení?', 'Změny cíle ještě nejsou uložené.', 'Odejít', 'Zůstat'));
 
   /** The sentence of the server says which field it is about. */
-  const culprit = ({ message, input }) => input ?? [
-    [/narození/i, born], [/výšk/i, height], [/cílov|nízká váha/i, wished], [/energi/i, manual.kcal], [/^cíle v gramech/i, manual.protein], [/^váh/i, weight],
-  ].find(([words, one]) => one?.isConnected && !one.closest('[hidden]') && words.test(message))?.[1] ?? null;
+  const culprit = ({ message, input }) => {
+    const ofHand = VALUES.find(([, , , said]) => new RegExp(`^(tak málo|tolik) ${said}`, 'i').test(message))?.[0]
+      ?? (/^energie/i.test(message) ? 'kcal' : /^cíle v gramech/i.test(message) ? 'protein' : null);
+    const about = input ?? manual[ofHand] ?? [
+      [/narození/i, born], [/výšk/i, height], [/cílov|nízká váha/i, wished], [/^váh/i, weight],
+    ].find(([words, one]) => one?.isConnected && !one.closest('[hidden]') && words.test(message))?.[1] ?? null;
+    // What is wrong has to be seen, also without a goal.
+    if (byHand.contains(about)) Object.assign(byHand, { hidden: false, open: true });
+    return about;
+  };
 
   const byHand = h('details', { class: 'part', open: Object.values(profile.manual).some((value) => value !== null) },
     h('summary', {}, 'Zadat hodnoty ručně'),
@@ -150,12 +171,7 @@ export async function goal({ guard }) {
     const changes = read();
     const kg = weight?.isConnected ? asNumber(weight, 'Váhu zadej v kilogramech, třeba 65,4.') : null;
     if (kg !== null && await storeWeight(now().date, kg) === 'refused') return;
-    try {
-      stored = await changePerson(changes);
-    } catch (problem) {
-      if (problem.message && changes.manual.kcal !== null && /energi/i.test(problem.message)) byHand.open = true;
-      throw problem;
-    }
+    stored = await changePerson(changes);
     saved = state();
     drawResult();
     notice('Uloženo.');

@@ -187,7 +187,8 @@ form > button { justify-self: stretch; }
 .left-amount > strong > span { font-size: 1.6rem; font-weight: 700; letter-spacing: 0; }
 .left .butter { margin-top: .6rem; }
 .left-eaten { color: var(--muted); font-size: .95rem; }
-.new-version { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--side); color: var(--muted); }
+.day-line, .resumed { display: flex; align-items: center; justify-content: space-between; gap: 0 .8rem; color: var(--muted); }
+.day-line { padding: 0 var(--side); }
 .left-energy { font-size: 1.05rem; }
 .day-top > .left-energy { margin-top: -.6rem; }
 .left-energy strong { font-family: var(--round); font-size: 1.2rem; }

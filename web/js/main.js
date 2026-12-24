@@ -115,7 +115,7 @@ function route() {
   // Only lists are long; an entry and an answer always start at the top.
   if (/^(zaznam|dotaz|novy|moje|potraviny)\//.test(where)) scrolled.delete(where);
   const [pattern, view] = ROUTES.find(([one]) => one.test(where));
-  return show((signal) => view(where.match(pattern).slice(1), { session: () => session, signal, guard: (ask) => { mayLeave = ask; } }), where);
+  return show((signal) => view(where.match(pattern).slice(1), { session: () => session, signal, guard: (ask) => { mayLeave = ask; }, restart: route }), where);
 }
 
 /** The address has changed: by a link, or by the way back of the browser. */

@@ -3,11 +3,13 @@
 
 export class ApiError extends Error {
   /** `status` is 0 when no answer came at all. */
-  constructor(message, status = 0, code = null) {
+  constructor(message, status = 0, code = null, stored = null) {
     super(message);
     this.status = status;
     /** Names a refusal that the page can do something about. */
     this.code = code;
+    /** What the server has instead, if it says so. */
+    this.stored = stored;
   }
 
   get unreachable() {
@@ -82,7 +84,7 @@ async function call(method, path, body, { patience = PATIENCE_MS, cancel = null,
   if (response.ok) return data;
   if (data?.code === 'other_user') throw new OtherUser(data.message, response.status);
   const message = data?.message ?? `Server požadavek odmítl (${response.status}).`;
-  throw new (ERRORS[response.status] ?? ApiError)(message, response.status, data?.code ?? null);
+  throw new (ERRORS[response.status] ?? ApiError)(message, response.status, data?.code ?? null, data?.stored ?? null);
 }
 
 export const session = () => call('GET', '/session', undefined, { anybody: true });
@@ -107,8 +109,9 @@ export const week = (date) => call('GET', `/weeks/${date}`);
 
 export const weights = (from, to) => call('GET', `/weights/trend?from=${from}&to=${to}`);
 /** Refused with the code "unusual_weight" until it is `sure`. */
-export const saveWeight = (date, kg, sure, cancel) => call('PUT', `/weights/${date}`, { kg, sure }, { cancel });
-export const removeWeight = (date) => call('DELETE', `/weights/${date}`);
+/** `content` is {kg, sure, known}; refused when another one than `known` is stored. */
+export const saveWeight = (date, content, cancel) => call('PUT', `/weights/${date}`, content, { cancel });
+export const removeWeight = (date, known, cancel) => call('DELETE', `/weights/${date}`, { known }, { cancel });
 
 /** The last finished week, from Monday to Sunday. */
 export const summary = () => call('GET', '/summary');
@@ -142,7 +145,6 @@ export const undoCorrection = (id, revision) => call('POST', `/entries/${id}/und
 export const settleProposal = (id, request) => call('POST', `/entries/${id}/proposal`, request);
 /** The same food at another time; a `key` makes a repetition safe. */
 export const copyEntry = (id, request, cancel) => call('POST', `/entries/${id}/copy`, request, { cancel });
-export const copyToDays = (id, request) => call('POST', `/entries/${id}/copies`, request);
 /** What was read from a package: `save` keeps it as an own food. */
 export const settleLabel = (id, request) => call('POST', `/entries/${id}/label`, request);
 export const skipQuestion = (id, revision) => call('POST', `/entries/${id}/skip-question`, { revision });
@@ -155,6 +157,8 @@ export const removeCorrection = (id) => call('DELETE', `/corrections/${id}`);
 export const markEntry = (id, about, cancel) => call('POST', `/entries/${id}/trouble`, about, { cancel });
 /** A trouble without a meal; a `key` makes a repetition safe. */
 export const addTrouble = (content, cancel) => call('POST', '/troubles', content, { cancel });
+/** Those of both kinds, at most 366 days. */
+export const troubles = (from, to) => call('GET', `/troubles?from=${from}&to=${to}`);
 export const changeTrouble = (id, content, cancel) => call('PUT', `/troubles/${id}`, content, { cancel });
 export const removeTrouble = (id, cancel) => call('DELETE', `/troubles/${id}`, undefined, { cancel });
 
