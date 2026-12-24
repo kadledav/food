@@ -2,10 +2,13 @@
 // one list. The last known one is kept in the phone.
 
 import * as api from './api.js';
+import { basicFood, basicOffers } from './basic-foods.js';
 import { remember, remembered } from './device.js';
-import { inHundred, kcal } from './format.js';
+import { inHundred, kcal, measure } from './format.js';
+import { mostFat } from './parts.js';
 import { ofPortion, scaled } from './portion.js';
 import { kindAt } from './when.js';
+import { matches, plain } from './words.js';
 
 /** {meals, recent, items, foods} as the server gives them. */
 let known = null;
@@ -24,13 +27,6 @@ export async function loadRepertoire() {
   const [meals, { meals: recent, items }, foods] = await Promise.all([api.meals(), api.recent(), api.foods()]);
   known = { meals, recent, items, foods };
   remember('repertoire', known);
-}
-
-const plain = (text) => text.toLocaleLowerCase('cs').normalize('NFD').replace(/\p{M}/gu, '');
-/** Does each word of `text` begin some word of `name`? Accents do not matter. */
-export function matches(name, text) {
-  const words = plain(name).split(/[^\p{L}\p{N}]+/u);
-  return plain(text).split(/\s+/).filter(Boolean).every((part) => words.some((word) => word.startsWith(part)));
 }
 
 /**
@@ -109,10 +105,30 @@ export function learnFood(food) {
 /** How much of the product with this barcode it was the last time, in its `unit`; null when nobody knows. */
 export const lastAmount = (barcode, unit) => known?.items.find(({ code, unit: its = 'g' }) => code === barcode && its === unit)?.grams ?? null;
 
-/** Single foods to be put into a meal, own ones first, in the shape for `itemsField`. */
-export const offers = () => [
+/** The person's single foods, own ones first, then those that were eaten. */
+const ownOffers = () => [
   ...ownFoods().map(({ id, name, per_100: values, flags, unit }) => ({
-    name, grams: 100, ...values, flags: flags ?? undefined, food_id: id, unit, about: `vlastní potravina, ${kcal(values.kcal)} ${inHundred(unit)}`,
+    from: 'own', name, grams: 100, ...values, flags: flags ?? undefined, food_id: id, unit, about: `vlastní potravina, ${kcal(values.kcal)} ${inHundred(unit)}`,
   })),
-  ...(known?.items ?? []).filter(({ name }) => !ownFoods().some((food) => plain(food.name) === plain(name))),
+  ...(known?.items ?? []).filter(({ name }) => !ownFoods().some((food) => plain(food.name) === plain(name)))
+    .map((item) => ({ ...item, from: 'eaten', about: `${measure(item)}, ${kcal(item.kcal)}, ${mostFat(item)} tuku` })),
 ];
+
+/** So many own ones at most, so that the others are not too far. */
+const MOST_OWN = 30;
+
+/**
+ * Single foods to be put into a meal for the typed text, in the shape for
+ * `itemsField`: first those of the person, then the basic ones; `from` says which
+ * ones, 'own', 'eaten' or 'basic'. Of two with the same name the person's own food stays; a basic one that was only eaten is no other food.
+ */
+export function offers(text) {
+  const basic = basicOffers(text);
+  const sameAs = ({ name }) => (one) => plain(one.name) === plain(name);
+  const own = ownOffers().filter((food) => matches(food.name, text) || basic.some(sameAs(food))).slice(0, MOST_OWN);
+  const instead = own.filter((food) => food.from === 'own' || basicFood(food));
+  return [...own, ...basic.filter((food) => !instead.some(sameAs(food)))];
+}
+
+/** The one of them that was chosen on another screen, undefined when it is not here any more. */
+export const offered = (from, name) => [...ownOffers(), ...basicOffers(name)].find((food) => food.from === from && food.name === name);

@@ -95,9 +95,9 @@ await test('losing weight: the energy of something incomplete is only a bound', 
 });
 
 await test('a filled in ingredient was in the pot when it was weighed', async () => {
-  const { id } = await api('POST', '/meals', { key: newKey(), title: 'Omáčka', items: [item('rajčata', 1000, 200, 10, 40, 2)], flags: [], unknown: ['koření'], portions: 4, cooked_grams: 1400 });
+  const { id } = await api('POST', '/meals', { key: newKey(), title: 'Omáčka', items: [item('rajčata', 1000, 200, 10, 40, 2)], flags: [], unknown: ['tajná směs'], portions: 4, cooked_grams: 1400 });
   await go(`/moje/${id}`);
-  await button(/Doplnit „koření“/).click();
+  await button(/Doplnit „tajná směs“/).click();
   const grams = page.getByLabel('Hotové jídlo váží (g)');
   assert.equal(await grams.inputValue(), '1400');
   for (const [label, value] of [['Energie (kcal)', '10'], ['Tuky (g)', '1'], ['Bílkoviny (g)', '0'], ['Sacharidy (g)', '1']]) await page.getByLabel(label).last().fill(value);

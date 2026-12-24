@@ -455,6 +455,7 @@ An item in an answer may have four more fields. They are missing when there is n
   Never add the two up; energy and nutrients are in kcal and grams with both.
 - `source`: where the values come from, `open_food_facts` or `own_food`. Missing: an estimate or
   written by hand. With `open_food_facts` show "Open Food Facts" at the item.
+  A basic food of the pages has none: the server does not know their list.
 - `code`: the barcode it was written by.
 - `added`: `true` for the [added fat](#added-fat).
 

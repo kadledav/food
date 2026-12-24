@@ -8,9 +8,10 @@ import { grams, kcal, now } from '../format.js';
 import { status } from '../parts.js';
 import { isSame, portionName } from '../portion.js';
 import { fatLimits, meetPerson } from '../person.js';
-import { likely, loadRepertoire, matches, photoOf } from '../repertoire.js';
+import { likely, loadRepertoire, offers, photoOf } from '../repertoire.js';
 import { refreshing } from '../refresh.js';
 import { changeWhen } from '../when.js';
+import { matches } from '../words.js';
 import { writeAgain } from '../written.js';
 
 /**
@@ -61,6 +62,11 @@ export function againRow(meal, date, done = () => {}, { more = null, address = i
     h('span', {}, h('strong', {}, meal.title), h('small', {}, about(meal)), more));
 }
 
+/** Single foods for the typed text, which nobody has to have eaten before. */
+const singleFoods = (foods, date) => h('section', {}, h('h2', {}, 'Jednotlivé potraviny'),
+  h('ul', { class: 'again-list' }, foods.map(({ from, name, about: words }) => h('li', {},
+    h('a', { class: 'again', href: `#/novy/${date}/${from}/${encodeURIComponent(name)}` }, h('span', {}, h('strong', {}, name), h('small', {}, words)))))));
+
 export async function again({ date, signal }) {
   let offline = false;
   const search = h('input', { type: 'search', id: 'again-search', 'aria-label': 'Hledat jídlo', placeholder: 'Hledat jídlo', autocomplete: 'off', enterkeyhint: 'search' });
@@ -70,7 +76,8 @@ export async function again({ date, signal }) {
     const text = search.value.trim();
     const all = likely(now().time);
     const found = all.filter(({ title }) => matches(title, text));
-    const shape = JSON.stringify([found, offline, fatLimits()]);
+    const foods = text ? offers(text) : [];
+    const shape = JSON.stringify([found, foods, offline, fatLimits()]);
     if (shape === drawn) return;
     drawn = shape;
     fill(list,
@@ -79,7 +86,8 @@ export async function again({ date, signal }) {
         againRow(meal, date),
         meal.helping ? h('a', { class: 'icon-only button', href: helpingAddress(meal.own, date === now().date ? null : date), 'aria-label': `Jiné množství: ${meal.title}` }, icon('more'))
           : meal.own !== null && h('a', { class: 'icon-only button', href: `#/moje/${meal.own}`, 'aria-label': `Upravit moje jídlo ${meal.title}` }, icon('write'))))),
-      found.length === 0 && h('p', { class: 'empty' }, all.length > 0 ? 'Nic takového tu není.' : 'Až něco zapíšeš, najdeš to tady a příště to zapíšeš jedním klepnutím.'));
+      foods.length > 0 && singleFoods(foods, date),
+      found.length + foods.length === 0 && h('p', { class: 'empty' }, all.length > 0 ? 'Nic takového tu není.' : 'Až něco zapíšeš, najdeš to tady a příště to zapíšeš jedním klepnutím.'));
   };
   search.addEventListener('input', draw);
   const load = refreshing(async () => {
