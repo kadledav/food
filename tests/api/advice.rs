@@ -85,7 +85,7 @@ async fn suggestions_are_usual_meals_that_fit() {
     );
     assert_eq!(
         answer["left_out"],
-        json!({ "fat": 0, "meal_fat": 1, "energy": 1, "today": 0, "troubles": 1, "examples": [
+        json!({ "fat": 0, "meal_fat": 1, "energy": 1, "today": 0, "troubles": 1, "unknown": 0, "examples": [
             { "title": "Pečené koleno", "fat_high": 12.0, "why": "energy" },
             { "title": "Smažený sýr", "fat_high": 35.0, "why": "meal_fat" },
         ] })
@@ -109,8 +109,9 @@ async fn suggestions_are_usual_meals_that_fit() {
     let later = admin.get(path).await.ok();
     assert_eq!(titles(&later), ["Gulášovka", "Ryba"]);
     let left_out = &later["left_out"];
-    let counts = ["fat", "meal_fat", "energy", "today", "troubles"].map(|why| &left_out[why]);
-    assert_eq!(json!(counts), json!([0, 1, 2, 1, 1]));
+    let counts =
+        ["fat", "meal_fat", "energy", "today", "troubles", "unknown"].map(|why| &left_out[why]);
+    assert_eq!(json!(counts), json!([0, 1, 2, 1, 1, 0]));
     // The one that is eaten more often is the first.
     assert_eq!(left_out["examples"].as_array().map(Vec::len), Some(3));
     assert_eq!(left_out["examples"][0]["title"], "Kuře s rýží");

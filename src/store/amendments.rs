@@ -9,6 +9,7 @@ use super::corrections::{Proposal, still_valid};
 use crate::error::AppError;
 use crate::estimate::{Amendment, Confidence, MealEstimate, Question};
 use crate::nutrition::{Flags, Item};
+use crate::unknown::Unknown;
 
 /// What a correction replaced.
 #[derive(Debug, Serialize, Deserialize)]
@@ -18,6 +19,8 @@ pub struct BeforeCorrection {
     flags: Option<Flags>,
     #[serde(default)]
     flags_said: bool,
+    #[serde(default)]
+    unknown: Unknown,
     confidence: Option<Confidence>,
     portion: f64,
     proposals: Vec<Proposal>,
@@ -60,11 +63,13 @@ impl Store {
         self.set_estimate(old.id, &meal, flags, old.label.as_ref())?;
         let proposals = still_valid(old.proposals.clone(), &old.items, &meal.items);
         self.set_proposals(old.id, &proposals)?;
+        self.set_unknown(old.id, &old.unknown.after(&old.items, &meal.items))?;
         let before = BeforeCorrection {
             title: old.title,
             items: old.items,
             flags: old.flags,
             flags_said: old.flags_said,
+            unknown: old.unknown,
             confidence: old.confidence,
             portion: old.portion,
             proposals: old.proposals,
@@ -109,6 +114,7 @@ impl Store {
         )?;
         self.set_flags_said(id, before.flags_said)?;
         self.set_items(id, &before.items)?;
+        self.set_unknown(id, &before.unknown)?;
         self.set_portion(id, before.portion)?;
         self.set_proposals(id, &before.proposals)?;
         self.forget_correction(analysis, before.question.as_ref())

@@ -8,7 +8,9 @@ use crate::barcode::Barcode;
 use crate::error::AppError;
 use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flags, Item, Origin, Unit, Values, total};
-use crate::store::{About, Entry, SharedStore, Trouble};
+use crate::recipe::Yield;
+use crate::store::{About, Entry, OwnMeal, SharedStore, Trouble};
+use crate::unknown::Unknown;
 
 /// How many entries or troubles are in memory at once.
 const PART: u32 = 50;
@@ -56,6 +58,8 @@ struct JsonEntry<'a> {
     title: &'a str,
     note: Option<&'a str>,
     items: &'a [Item],
+    /// In it besides the items, with values that nobody knows.
+    unknown: &'a Unknown,
     totals: Values,
     /// `null` when nobody knows.
     flags: Option<&'a Flags>,
@@ -68,6 +72,34 @@ struct JsonTrouble<'a> {
     time: Clock,
     strength: Option<u8>,
     note: &'a str,
+}
+
+#[derive(Serialize)]
+struct JsonMeal<'a> {
+    title: &'a str,
+    flags: Option<&'a Flags>,
+    items: &'a [Item],
+    unknown: &'a Unknown,
+    totals: Values,
+    #[serde(flatten)]
+    food: Yield,
+    per_portion: Values,
+    per_100: Option<Values>,
+}
+
+impl<'a> From<&'a OwnMeal> for JsonMeal<'a> {
+    fn from(meal: &'a OwnMeal) -> Self {
+        Self {
+            title: &meal.title,
+            flags: meal.flags.as_ref(),
+            items: &meal.items,
+            unknown: &meal.unknown,
+            totals: meal.totals,
+            food: meal.food,
+            per_portion: meal.per_portion,
+            per_100: meal.per_100,
+        }
+    }
 }
 
 impl Export {
@@ -159,12 +191,24 @@ impl Export {
             Some(last) if full => Progress::Troubles(Some(last)),
             _ => {
                 if self.format == Format::Json {
-                    part.push_str("\n]}\n");
+                    part.push_str("\n],\"own_meals\":[");
+                    part.push_str(&self.own_meals()?);
+                    part.push_str("]}\n");
                 }
                 Progress::End
             }
         };
         Ok(part)
+    }
+
+    /// Of no period. There are only so many of them.
+    fn own_meals(&self) -> Result<String, AppError> {
+        let meals = self.store.lock()?.meals(self.user)?;
+        let meals = meals
+            .iter()
+            .map(|meal| serde_json::to_string(&JsonMeal::from(meal)));
+        let meals = meals.collect::<Result<Vec<_>, _>>();
+        Ok(meals.map_err(AppError::internal)?.join(","))
     }
 
     /// One a day at most, so all of them fit in memory.
@@ -201,6 +245,7 @@ fn to_json(entry: &Entry) -> Result<String, AppError> {
         title: &entry.title,
         note: note.filter(|note| !note.is_empty()),
         items: &entry.items,
+        unknown: &entry.unknown,
         totals: total(&entry.items),
         flags: entry.flags.as_ref(),
         trouble: entry.trouble.as_ref().map(|trouble| &trouble.about),
@@ -209,7 +254,7 @@ fn to_json(entry: &Entry) -> Result<String, AppError> {
 }
 
 /// One row for each item; an entry without items has one with empty cells,
-/// so that it is not missed.
+/// so that it is not missed, and so has whatever is unknown in it.
 fn write_rows(out: &mut String, entry: &Entry) {
     let when = &entry.when;
     let start = [
@@ -245,6 +290,14 @@ fn write_rows(out: &mut String, entry: &Entry) {
         }
         out.push_str(&trouble);
         out.push_str(&source_cells(Some(item)));
+    }
+    for name in entry.unknown.names() {
+        out.push_str(&start);
+        out.push(';');
+        out.push_str(&cell(name));
+        out.push_str(";;;;;;;");
+        out.push_str(&trouble);
+        out.push_str(&source_cells(None));
     }
 }
 

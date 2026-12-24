@@ -64,6 +64,8 @@ struct Known {
     when: When,
     /// `None` when nobody knows them.
     values: Option<Values>,
+    /// Is there more in it than the values say?
+    incomplete: bool,
 }
 
 impl Today {
@@ -75,6 +77,7 @@ impl Today {
             id: entry.id,
             when: entry.when,
             values: (!entry.items.is_empty()).then(|| total(&entry.items)),
+            incomplete: !entry.unknown.is_empty(),
         });
         Ok(Self {
             now,
@@ -86,9 +89,10 @@ impl Today {
         self.entries.iter().filter_map(|entry| entry.values).sum()
     }
 
-    /// Entries without values.
+    /// Entries without values or without a part of them.
     pub fn missing(&self) -> usize {
-        let unknown = self.entries.iter().filter(|entry| entry.values.is_none());
+        let entries = self.entries.iter();
+        let unknown = entries.filter(|entry| entry.values.is_none() || entry.incomplete);
         unknown.count()
     }
 
@@ -110,19 +114,22 @@ impl Today {
     fn meal(&self, entries: &[&Known]) -> MealSoFar {
         let (kind, now) = (self.now.meal(), self.now.at());
         let of_kind = entries.iter().filter(|entry| entry.when.meal() == kind);
-        let of_kind: Vec<_> = of_kind.map(|e| (e.when.at(), e.values)).collect();
+        let of_kind: Vec<_> = of_kind.map(|entry| (entry.when.at(), *entry)).collect();
         let (earlier, later) = of_kind.split_at(of_kind.partition_point(|(at, _)| *at <= now));
         let is_begun = earlier.last().is_some_and(|(last, _)| goes_on(*last, now));
         let planned = later.first().filter(|_| !is_begun);
 
         let mut sittings = Sittings::default();
-        let mut number = |(at, _): &(DateTime, _)| sittings.place(*at, kind);
-        let mut numbers: Vec<_> = earlier.iter().map(&mut number).collect();
-        let own = number(&(planned.map_or(now, |(at, _)| *at), None::<Values>));
-        numbers.extend(later.iter().map(number));
+        let mut number = |at: DateTime| sittings.place(at, kind);
+        let mut numbers: Vec<_> = earlier.iter().map(|(at, _)| number(*at)).collect();
+        let own = number(planned.map_or(now, |(at, _)| *at));
+        numbers.extend(later.iter().map(|(at, _)| number(*at)));
         let mut so_far = MealSoFar::nothing(kind);
-        for (_, (_, values)) in numbers.iter().zip(&of_kind).filter(|(n, _)| **n == own) {
-            so_far.add(values.as_ref());
+        for (_, (_, entry)) in numbers.iter().zip(&of_kind).filter(|(n, _)| **n == own) {
+            so_far.add(entry.values.as_ref());
+            if entry.incomplete {
+                so_far.miss_a_part();
+            }
         }
         so_far
     }
@@ -164,6 +171,7 @@ mod tests {
                 fat_high,
                 ..Values::default()
             }),
+            incomplete: false,
         });
         let today = Today {
             now: at(1, time, meal),

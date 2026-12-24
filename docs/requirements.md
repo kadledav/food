@@ -90,6 +90,18 @@ Druhý cíl vedle tuku, zapíná se záměrem „zhubnout“. Tuk zůstává na 
 - M7 Čárový kód ve stejném foťáku, hodnoty z Open Food Facts nebo z vlastních potravin.
 - M8 Volitelně nasycené tuky, cukry a sůl.
 
+## Recepty (R)
+
+Hrnec se uvaří jednou a jí se několikrát. Každý talíř z něj nemá být nový odhad.
+
+- R1 Recept je „moje jídlo“ (M1) na víc porcí, ne nová věc vedle něj: stejný seznam, stejné zapsání jedním klepnutím, stejné návrhy. Má navíc počet porcí a nepovinnou hmotnost hotového jídla. Suroviny jsou položky jako v záznamu: ručně, z vlastní potraviny, podle čárového kódu nebo odhadnuté.
+- R2 Hodnoty na porci a na 100 g hotového jídla, včetně horního odhadu tuku. Vyvařená nebo nasáklá voda mění hmotnost, nikdy hodnoty. Bez zvážení hotového jídla se jí jen po porcích, aplikace gramy neodhaduje ani nesčítá ze surovin.
+- R3 Neznámé zůstává neznámé: surovina, u které hodnoty nejde zjistit, zůstane u receptu i u snědeného záznamu pod svým jménem, aby šla doplnit později. Recept ani záznam s ní nikdy nevypadají jako úplné: součty, vhodnost (nejlépe „opatrně“) i lehčí verze říkají, že část chybí, a aplikace netvrdí, že se vejdou. Sůl, koření, bylinky a voda neznámé nejsou, mají nuly.
+- R4 Založení s nejmenší námahou: z věty nebo vloženého textu („300 g kuřecích prsou, 2 lžíce oleje, 200 g rýže, pro 4“), z fotky receptu, nebo ze záznamu v deníku. Rozbor jde stejnou cestou jako jídlo (Z4, Z8, N4). Vznikne návrh, uloží se, až ho člověk potvrdí nebo opraví.
+- R5 Jídlo z receptu: porce, jejich část i násobek, nebo gramy. Před zapsáním je vidět vhodnost a dopad na den jako u dotazu (Q2, O2). Zápis je obyčejný záznam s vlastní kopií hodnot (Z12), opakovaný požadavek ho nezapíše dvakrát.
+- R6 Lehčí verze: která surovina přináší nejvíc tuku a kolik by měla porce bez ní nebo s polovinou. Počítá aplikace, ne model.
+- R7 Vlastní jídla a recepty jsou v exportu JSON.
+
 Nechceme: odznaky a série, skóre člověka, půst, fotky a odhady postavy, chat s modelem nad historií, reklamy.
 
 ## Provoz (N)
@@ -105,5 +117,6 @@ Nechceme: odznaky a série, skóre člověka, půst, fotky a odhady postavy, cha
 
 ## Další verze
 
-- 0.2: štíhlá linie L6 až L9, méně práce M1 až M5, recepty ze surovin, hledání v Open Food Facts (data držet odděleně kvůli ODbL), čárové kódy.
+- 0.2: štíhlá linie L6 až L9, méně práce M1 až M5, hledání v Open Food Facts (data držet odděleně kvůli ODbL), čárové kódy.
 - 0.3: připomínka a nasycené tuky, cukry a sůl (M6, M8), podrobnější statistiky. Pitný režim a aktivity jen když se ukáže, že chybí; s hlídáním tuku nesouvisí.
+- 0.6: recepty (R).

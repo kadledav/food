@@ -4,21 +4,31 @@
     python3 tools/fake-claude.py [--port 8189] [--delay 2] [--fail STATUS]
 
 Answers POST /v1/messages on 127.0.0.1 with invented food in the shape that
-the request asks for: one meal, or the dishes of a menu. Words in the note
+the request asks for: one meal, the dishes of a menu, a recipe, or the table on a package. Words in the note
 choose special answers: `otazka` asks a question, `obal` returns a product from
 a package, `odmitni` declines, `nesmysl` returns impossible values. A question
 "Můžu tohle?" gets one dish, `listek` a menu of eight, `dlouhy listek` one of
 twenty with some long names. A correction by a sentence halves the meal when it
-has `pul` or `půl` in it, else it adds butter. A question that only reads a
-label gets biscuits: `necitelne` finds no table, `kj` has the energy in kJ as
-if it were kcal, `chybi` has no fat, `porce` only the values of a portion,
-`pochybne` no fat and too much energy, `mleko` a drink. It logs only sizes. Standard library only.
+has `pul` or `půl` in it, else it adds butter.
+
+A recipe has the ingredients that the text says with an amount ("300 g kuřecích
+prsou, 2 lžíce oleje") and that it knows a little; others are unknown. "pro 4" or
+"4 porce" are its portions, "hotové 1200 g" what the finished food weighs. Without
+any ingredient in the text, for example for a photo, it is a chicken risotto;
+`nezname` adds an unknown ingredient to it.
+
+A question that only reads a label gets biscuits: `necitelne` finds no table, `kj`
+has the energy in kJ as if it were kcal, `chybi` has no fat, `porce` only the values
+of a portion, `pochybne` no fat and too much energy, `mleko` a drink.
+
+It logs only sizes. Standard library only.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -130,6 +140,51 @@ def menu(note: str, diet: bool, photo: bool) -> dict:
     return {"dishes": dishes}
 
 
+# Stems of names with energy, protein, carbohydrates, fat and its upper estimate in 100 g.
+FOODS = {
+    "kuřecí": (110, 23, 0, 2, 3.5), "rýž": (350, 7, 78, 0.6, 0.8), "olej": (900, 0, 0, 100, 100),
+    "másl": (740, 1, 1, 82, 83), "cibul": (40, 1, 9, 0.1, 0.2), "česnek": (140, 6, 30, 0.5, 0.6),
+    "mrkev": (40, 1, 9, 0.2, 0.3), "brambor": (77, 2, 17, 0.1, 0.2), "mouk": (350, 10, 72, 1, 1.5),
+    "smetan": (200, 3, 4, 20, 33), "sýr": (350, 25, 1, 28, 32), "hověz": (180, 21, 0, 10, 16),
+    "vepřov": (220, 19, 0, 16, 25), "čočk": (330, 24, 55, 1.5, 2), "fazol": (330, 22, 55, 1.5, 2),
+    "těstovin": (350, 12, 71, 1.5, 2), "rajč": (20, 1, 4, 0.2, 0.3), "vejc": (150, 13, 1, 11, 12),
+    "mlék": (47, 3.4, 4.8, 1.5, 1.6), "vod": (0, 0, 0, 0, 0), "sůl": (0, 0, 0, 0, 0), "sol": (0, 0, 0, 0, 0),
+    "pepř": (0, 0, 0, 0, 0), "koření": (0, 0, 0, 0, 0), "bylin": (0, 0, 0, 0, 0),
+}
+MEASURES = {"kg": 1000, "g": 1, "dkg": 10, "l": 1000, "ml": 1, "dl": 100, "lžíce": 14, "lžic": 14, "lžička": 5,
+            "lžičky": 5, "hrnek": 250, "hrnky": 250, "ks": 60}
+INGREDIENT = re.compile(r"(\d+(?:[.,]\d+)?)\s*(" + "|".join(sorted(MEASURES, key=len, reverse=True)) + r")\s+([^\d,;\n]+)")
+
+
+def recipe(note: str, diet: bool) -> dict:
+    items, unknown = [], []
+    for amount, measure, name in INGREDIENT.findall(note.lower()):
+        grams = float(amount.replace(",", ".")) * MEASURES[measure]
+        values = next((values for stem, values in FOODS.items() if stem in name), None)
+        if values is None:
+            unknown.append(name.strip())
+        else:
+            kcal, protein, carbs, fat, fat_high = (round(value * grams / 100, 1) for value in values)
+            items.append(item(name.strip(), grams, kcal, protein, carbs, fat, fat_high) | {"fiber": 0})
+    if not items:
+        items = [item("kuřecí prsa", 400, 440, 92, 0, 8, 14), item("rýže", 250, 875, 18, 195, 1.5, 2),
+                 item("olej", 30, 270, 0, 0, 30, 30) | {"fiber": 0}, item("cibule", 100, 40, 1, 9, 0.1, 0.2)]
+        unknown.append("houby") if "nezname" in note else None
+    if "nesmysl" in note:
+        items = [item("zlato", 100, 99999, -5, 1, 1, 1)]
+    portions = re.search(r"pro (\d+)|(\d+) porc", note.lower())
+    cooked = re.search(r"hotov\S*\s+(\d+)\s*g", note.lower())
+    answer = {
+        "title": "Kuřecí rizoto" if any("kuřecí" in part["name"] for part in items) else "Jídlo z hrnce",
+        "items": items, "unknown": unknown, "confidence": "medium",
+        "portions": int(portions[1] or portions[2]) if portions else None,
+        "cooked_grams": int(cooked[1]) if cooked else None,
+    }
+    if diet:
+        answer["flags"] = ["cream"] if "smetan" in note.lower() else []
+    return answer
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     options: argparse.Namespace
@@ -145,17 +200,22 @@ class Handler(BaseHTTPRequestHandler):
         data = json.loads(content[-1]["text"])
         note = data.get("note", "")
         schema = request["output_config"]["format"]["schema"]
-        wants_menu = "dishes" in schema["properties"]
-        if list(schema["properties"]) == ["label"]:
+        kind = "meal"
+        if "label" in schema["properties"] and "items" not in schema["properties"]:
+            kind = "label"
             answer = table(note)
-        elif wants_menu:
+        elif "dishes" in schema["properties"]:
+            kind = "menu"
             answer = menu(note, "flags" in json.dumps(schema), len(content) > 1)
+        elif "portions" in schema["properties"]:
+            kind = "recipe"
+            answer = recipe(note, "flags" in schema["properties"])
         elif "correction" in data:
             note = data["correction"]
             answer = corrected(data["present"], note, "flags" in schema["properties"])
         else:
             answer = meal(note, "flags" in schema["properties"])
-        print(f"{request['model']}: {length} bytes, {'menu' if wants_menu else 'meal'}", flush=True)
+        print(f"{request['model']}: {length} bytes, {kind}", flush=True)
         self.reply(200, {
             "id": "msg_fake", "type": "message", "role": "assistant", "model": request["model"],
             "content": [{"type": "text", "text": json.dumps(answer, ensure_ascii=False)}],

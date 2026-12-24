@@ -43,6 +43,7 @@ pub(super) fn eaten(id: i64, day: i32, hour: i8, title: &str, items: &[&str], fa
         portion: 1.0,
         from_package: false,
         doubted: false,
+        incomplete: false,
     }
 }
 
