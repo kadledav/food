@@ -421,6 +421,13 @@ button.meal { width: 100%; padding: .75rem 0; border: 0; border-radius: .4rem; b
 .again.pictured { grid-template-columns: auto minmax(0, 1fr); column-gap: .8rem; align-items: center; }
 .again .thumbnail { width: 3rem; height: 3rem; border-radius: .7rem; }
 .again .too-fat { color: var(--avoid); font-weight: 600; }
+.pot { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+.pot-about strong { display: block; font-family: var(--round); font-size: 1.6rem; font-weight: 750; line-height: 1.15; }
+.pot-about p { font-weight: 500; }
+.unknowns li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 .8rem; overflow-wrap: anywhere; }
+.or { color: var(--muted); }
+textarea.long { max-height: 45dvh; min-height: 9.5rem; }
+.lighter { display: grid; gap: .3rem; }
 .two-lines { display: grid; gap: .1rem; }
 .two-lines small { font-weight: 400; color: var(--muted); }
 .not-fitting { display: grid; gap: .5rem; padding: 0; list-style: none; }

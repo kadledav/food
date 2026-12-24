@@ -13,7 +13,7 @@ export function unsentThumbnail({ key, small, barcode }) {
 }
 
 queue.addEventListener('change', () => {
-  const kept = new Set([...unsent('meal', 'question', 'scan', 'again'), ...answered('scan')].map(({ key }) => key));
+  const kept = new Set([...unsent('meal', 'question', 'scan', 'again', 'recipe'), ...answered('scan')].map(({ key }) => key));
   for (const [key, address] of addresses) {
     if (kept.has(key)) continue;
     URL.revokeObjectURL(address);

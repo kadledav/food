@@ -19,11 +19,13 @@ import { editEntry, editMeal, mendEntry, newEntry } from './views/editor.js';
 import { entry } from './views/entry.js';
 import { food, foods } from './views/foods.js';
 import { goal } from './views/goal.js';
+import { helping } from './views/helping.js';
 import { history as pastQuestions } from './views/history.js';
 import { overview } from './views/overview.js';
 import { packageForm } from './views/package.js';
 import { product } from './views/product.js';
 import { question } from './views/question.js';
+import { newRecipe, readingRecipe } from './views/recipe.js';
 import { doctorReport } from './views/report.js';
 import { settings } from './views/settings.js';
 import { suggesting } from './views/suggesting.js';
@@ -39,6 +41,9 @@ const ROUTES = [
   [/^oprava\/([\w-]+)$/, ([key], context) => mendEntry({ key, ...context })],
   [/^znovu(?:\/(\d{4}-\d\d-\d\d))?$/, ([date], context) => again({ date: date ?? session.today, ...context })],
   [/^co-si-dat(?:\/(\w+))?$/, ([meal], context) => suggesting({ meal, ...context })],
+  [/^moje\/(\d+)\/kolik(?:\/(novy|co-si-dat|\d{4}-\d\d-\d\d))?$/, ([id, from], context) => helping({ id: Number(id), from: from ?? null, ...context })],
+  [/^recept\/novy$/, (_, context) => newRecipe(context)],
+  [/^recept\/([\w-]+)$/, ([key], context) => readingRecipe({ key, ...context })],
   [/^moje\/(\d+)$/, ([id], context) => editMeal({ id: Number(id), ...context })],
   [/^potraviny$/, () => foods()],
   [/^potraviny\/(nova|\d+)$/, ([id], context) => food({ id: id === 'nova' ? null : Number(id), ...context })],
@@ -155,7 +160,7 @@ function route() {
   const where = address();
   // Only lists are long; an entry and an answer always start at the top, and so
   // does the overview when it is opened for a weight to decide about.
-  if (/^(zaznam|dotaz|kod|novy|oprava|moje|potraviny|obal|prehled)\//.test(where)) scrolled.delete(where);
+  if (/^(zaznam|dotaz|kod|novy|oprava|moje|recept|potraviny|obal|prehled)\//.test(where)) scrolled.delete(where);
   const [pattern, view] = ROUTES.find(([one]) => one.test(where));
   return show((signal) => view(where.match(pattern).slice(1), { session: () => session, signal, guard: (ask) => { mayLeave = ask; }, restart: route }), where);
 }

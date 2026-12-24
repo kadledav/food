@@ -1,9 +1,10 @@
 // Pieces that more screens show: the butter, a state, a picture, the contents.
 
-import { photoAddress } from './api.js';
+import { ApiError, photoAddress } from './api.js';
 import { h, icon, sheet } from './dom.js';
+import { amount as amountInput, field, form, numberOf } from './form.js';
 import { brief, grams, gramsLeft, kcal, measure, number, plural, range, tied } from './format.js';
-import { portionChoices } from './portion.js';
+import { MOST_PORTIONS, portionChoices } from './portion.js';
 
 /** A round step that cuts the limit into three to six parts. */
 const step = (limit) => [1, 2, 5, 10, 20, 25, 50, 100].find((size) => limit / size <= 6) ?? 100;
@@ -86,16 +87,27 @@ export const mostFat = ({ fat, fat_high: high }, limit) => {
 /** What a meal does to the day: a sentence, or its parts, over the butter. */
 export const impact = (diet, fat, ...said) => h('div', { class: 'impact' }, h('p', {}, said), butter(diet, fat));
 
+function byWeight(weighs, take) {
+  const own = amountInput('portion-grams', NaN);
+  return form({ button: 'Použít', quiet: true, onsubmit: () => {
+    const portion = numberOf(own.value) / weighs;
+    if (!(portion > 0 && portion <= MOST_PORTIONS)) throw new ApiError(`Napiš 1 až ${number(MOST_PORTIONS * weighs)}\u00a0g.`, 422);
+    take(portion);
+  } }, field('Nebo podle váhy (g)', own));
+}
+
 /**
  * Asks how much; resolves to the part of the portion, or null. `about` are
- * sentences over the choice, `fits` the part that would fit, offered too.
+ * sentences over the choice, `fits` the part that would fit, offered too,
+ * `weighs` how many grams a portion has, when it can be told by weight too.
  */
-export async function askPortion(question, { about = [], fits = null } = {}) {
+export async function askPortion(question, { about = [], fits = null, weighs = null } = {}) {
   let chosen = null;
   await sheet(question, (close) => [
     ...about.filter(Boolean).map((text) => h('p', {}, text)),
     h('div', { class: 'choices portions', role: 'group', 'aria-label': 'Porce' },
       portionChoices(fits).map(({ size, label, name }) => h('button', { type: 'button', 'aria-label': name, onclick: () => { chosen = size; close(); } }, label))),
+    weighs !== null && byWeight(weighs, (portion) => { chosen = portion; close(); }),
     h('button', { type: 'button', class: 'link', onclick: close }, 'Zrušit'),
   ]);
   return chosen;
@@ -110,17 +122,20 @@ export const isMeasured = ({ items }) => items.length > 0 && items.every(({ sour
  * What a meal consists of and its values; `change` leads to where they are
  * changed, `under(position)` may add something to an item.
  */
-export function contents({ items, totals }, limits, hint, change = null, under = () => null) {
+export function contents({ items, totals, unknown = [] }, limits, hint, change = null, under = () => null) {
+  // Nothing may look as if it were all.
+  const least = unknown.length > 0 ? 'nejméně ' : '';
   const value = (label, text) => h('div', {}, h('dt', {}, label), h('dd', {}, text));
   return h('section', {},
     h('div', { class: 'heading' }, h('h2', {}, 'Z čeho se to skládá'), change && h('a', { class: 'button link', href: change }, 'Upravit')),
     h('ul', { class: 'items' }, items.map((item, position) => h('li', {},
       h('span', {}, h('strong', {}, item.name), h('small', {}, [measure(item), kcal(item.kcal), SOURCES[item.source]].filter(Boolean).join(', '))),
       h('span', { class: 'items-fat' }, fatRange(item, limits), h('small', {}, 'tuku')),
-      under(position)))),
+      under(position))),
+    unknown.map((name) => h('li', {}, h('span', {}, h('strong', {}, name), h('small', {}, 'neví se, kolik má tuku a energie')), h('span', { class: 'items-fat' }, '?')))),
     h('dl', { class: 'values' },
-      value('Energie', kcal(totals.kcal)),
-      value('Tuky', fatRange(totals, limits)),
+      value('Energie', `${least}${kcal(totals.kcal)}`),
+      value('Tuky', `${least}${fatRange(totals, limits)}`),
       value('Bílkoviny', grams(totals.protein)),
       value('Sacharidy', grams(totals.carbs)),
       value('Vláknina', grams(totals.fiber))),

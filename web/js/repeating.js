@@ -8,9 +8,9 @@ import { field, form } from './form.js';
  * `send` gets {precise, note}, without the note when it did not change.
  * Returns {element, update}: `update` takes the present analysis, or null
  * when it cannot be repeated now. `title` and `hint` are for one that has an
- * answer already.
+ * answer already, `label` and `longest` for the note.
  */
-export function repeating(send, { title = 'Nesedí to?', hint = 'Důkladnější rozbor nahradí současné hodnoty.' } = {}) {
+export function repeating(send, { title = 'Nesedí to?', hint = 'Důkladnější rozbor nahradí současné hodnoty.', label = 'Poznámka pro rozbor', longest = 500 } = {}) {
   const element = h('div', {});
   let drawn = null;
 
@@ -24,7 +24,7 @@ export function repeating(send, { title = 'Nesedí to?', hint = 'Důkladnější
       return;
     }
     const failed = analysis.state === 'failed';
-    const note = h('textarea', { id: 'again-note', rows: 2, maxlength: 500, enterkeyhint: 'done' });
+    const note = h('textarea', { id: 'again-note', rows: 2, maxlength: longest, enterkeyhint: 'done' });
     note.value = analysis.note ?? '';
     const submit = () => {
       const text = note.value.trim();
@@ -33,7 +33,7 @@ export function repeating(send, { title = 'Nesedí to?', hint = 'Důkladnější
     fill(element, h('section', {},
       h('h2', {}, failed ? 'Zkusit to znovu' : title),
       form({ button: failed ? 'Zkusit znovu' : 'Zkusit přesněji', onsubmit: submit, quiet: !failed },
-        field('Poznámka pro rozbor', note, failed ? null : hint))));
+        field(label, note, failed ? null : hint))));
   };
   return { element, update };
 }

@@ -191,11 +191,17 @@ export const recent = () => call('GET', '/recent');
 /** What fits into the rest of today, for this kind of meal or for that of the present time. */
 export const suggestions = (meal) => call('GET', `/suggestions${meal ? `?meal=${meal}` : ''}`);
 export const meals = () => call('GET', '/meals');
-/** `content` is {key, entry_id, title}. */
+/** `content` is {key, entry_id} or {key, items, draft_id}, and what else is known about it. */
 export const saveMeal = (content) => call('POST', '/meals', content);
 export const changeMeal = (id, content) => call('PUT', `/meals/${id}`, content);
 export const removeMeal = (id) => call('DELETE', `/meals/${id}`);
+/** What `portion` of it, eaten at {date, time}, would have and mean for the day. Nothing is written. */
+export const mealPart = (id, { portion, date, time }, sending) => call('GET', `/meals/${id}?portion=${portion}&date=${date}&time=${time}`, undefined, sending);
 export const eatMeal = (id, request, sending) => call('POST', `/meals/${id}/eat`, request, sending);
+/** A recipe to be read from a text, a photo or both. It is not among the meals until the person saves it. */
+export const sendRecipe = (meta, { small, large }, sending) => upload('/drafts', meta, small, large, sending);
+export const recipe = (id) => call('GET', `/drafts/${id}`);
+export const readRecipeAgain = (id, request) => call('POST', `/drafts/${id}/analyse`, request);
 export const foods = (sending) => call('GET', '/foods', undefined, sending);
 export const addFood = (content, sending) => call('POST', '/foods', content, sending);
 export const changeFood = (id, content, sending) => call('PUT', `/foods/${id}`, content, sending);

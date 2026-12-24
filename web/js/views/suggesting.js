@@ -9,8 +9,9 @@ import { holds, isStuck, watchHolding } from '../holding.js';
 import { status } from '../parts.js';
 import { fatLimits, meetPerson } from '../person.js';
 import { refreshing } from '../refresh.js';
+import { isRecipe, loadRepertoire, ownMeal } from '../repertoire.js';
 import { fittingAdvice, forMeal } from '../verdict.js';
-import { againRow } from './again.js';
+import { againRow, helpingAddress } from './again.js';
 
 /** What is left; `sure` when all of today is known. */
 function leftWords({ fat, kcal: energy }, sure) {
@@ -46,17 +47,21 @@ const notFitting = ({ left, left_out: { examples = [] }, meal }) => examples.len
     h('strong', {}, title), h('span', {}, `${why === 'energy' ? 'Moc energie' : `${grams(fat, why === 'meal_fat' ? fatLimits()?.meal : left.fat)} tuku`}, ${limitWords(why, left, meal)}.`)))));
 
 /** Why the others of the usual meals are not here, empty when all are. */
-function leftOutWords({ fat, meal_fat: mealFat, energy, today, troubles, examples = [] }) {
+function leftOutWords({ fat, meal_fat: mealFat, energy, today, troubles, unknown, examples = [] }) {
   const rest = (count, why) => count - examples.filter((one) => one.why === why).length;
   const many = (what) => [`má víc ${what}`, `mají víc ${what}`, `má víc ${what}`];
   return [
     often(rest(fat, 'fat'), ...many('tuku, než na dnešek zbývá')),
     often(rest(mealFat, 'meal_fat'), ...many('tuku, než se vejde do jednoho jídla')),
     often(rest(energy, 'energy'), ...many('energie, než na dnešek zbývá')),
+    often(unknown, 'chybí, protože se neví, kolik má tuku', 'chybí, protože se neví, kolik mají tuku', 'chybí, protože se neví, kolik mají tuku'),
     often(today, 'už dnes bylo', 'už dnes byla', 'už dnes bylo'),
     often(troubles, 'chybí, protože po něm byly často potíže', 'chybí, protože po nich byly často potíže', 'chybí, protože po nich byly často potíže'),
   ].filter(Boolean).join(' ');
 }
+
+/** Is this own meal cooked for more portions? */
+const isPot = (id) => id !== null && ownMeal(id) !== null && isRecipe(ownMeal(id));
 
 /** Is there a limit or a target for the food to fit into? */
 const isBound = ({ fat, kcal: energy }) => fat !== null || energy !== null;
@@ -69,7 +74,7 @@ function emptyWords({ left, left_out: out }) {
   if (left.fat === 0) return 'Dnešní tuk je vyčerpaný, takže se celé nevejde žádné z častých jídel.';
   if (isOverMeal(out)) return 'Žádné z\u00a0častých jídel se celé nevejde do limitu tuku na jedno jídlo.';
   if (out.fat > 0 || out.meal_fat > 0 || out.energy > 0) return 'Celé se teď nevejde žádné z častých jídel.';
-  if (out.today > 0 || out.troubles > 0) return 'Z\u00a0častých jídel teď žádné další nezbývá.';
+  if (out.today > 0 || out.troubles > 0 || out.unknown > 0) return 'Z\u00a0častých jídel teď žádné další nezbývá.';
   return 'Zatím není z čeho vybírat. Až nějaké jídlo zapíšeš víckrát, najdeš ho tady.';
 }
 
@@ -88,10 +93,14 @@ export function suggesting({ meal, session, signal }) {
 
   const row = ({ meal_id: own, entry_id: past, title, totals, flags, verdict, why }) => h('li', {}, againRow(
     { source: own === null ? { entry: past } : { meal: own }, title, totals, kind: chosen }, null, () => {},
-    [
-      verdict && verdict.level !== 'ok' && fittingAdvice({ verdict, flags }),
-      why.troubles > 0 && h('small', {}, `${why.troubles}krát po něm byly potíže`),
-    ],
+    {
+      more: [
+        verdict && verdict.level !== 'ok' && fittingAdvice({ verdict, flags }),
+        why.troubles > 0 && h('small', {}, `${why.troubles}krát po něm byly potíže`),
+      ],
+      // Of a pot one takes how much one wants.
+      address: isPot(own) ? helpingAddress(own, 'co-si-dat') : null,
+    },
   ));
 
   const draw = () => {
@@ -105,7 +114,7 @@ export function suggesting({ meal, session, signal }) {
       !held && !problem && (isStuck(session().today) ? status('sending', 'Co se ještě vejde, se zjistí, až se odešle, co čeká v\u00a0telefonu.') : h('p', { class: 'hint loading' }, 'Načítá se…')),
       held && [
         leftWords(shown.left, unknown === 0),
-        unknown > 0 && status('missing', `${plural(unknown, 'dnešní jídlo tu není započítané', 'dnešní jídla tu nejsou započítaná', 'dnešních jídel tu není započítaných')}${isAnyLeft(shown.left) ? ', takže ve skutečnosti zbývá míň' : ''}.`),
+        unknown > 0 && status('missing', `${plural(unknown, 'dnešní jídlo tu není započítané celé', 'dnešní jídla tu nejsou započítaná celá', 'dnešních jídel tu není započítaných celých')}${isAnyLeft(shown.left) ? ', takže ve skutečnosti zbývá míň' : ''}.`),
         shown.suggestions.length > 0
           ? [h('ul', { class: 'again-list' }, shown.suggestions.map(row)),
             h('p', { class: 'hint' }, isBound(shown.left) ? 'Každé z nich se vejde celé, klepnutím ho zapíšeš.' : 'Tohle jíš často. Klepnutím jídlo zapíšeš.')]
@@ -120,6 +129,7 @@ export function suggesting({ meal, session, signal }) {
     const from = Date.now();
     try {
       const [fresh] = await Promise.all([suggestions(asked), meetPerson()]);
+      if (fresh.suggestions.some(({ meal_id: own }) => own !== null && !ownMeal(own))) await loadRepertoire();
       if (asked !== chosen || signal.aborted) return 'settled';
       shown = fresh;
       at = from;

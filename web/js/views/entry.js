@@ -15,6 +15,7 @@ import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
 import { orGone } from '../saved.js';
 import { troubleOf } from '../troubles.js';
+import { withoutWords } from '../unknowns.js';
 import { fitting, fullVerdict, mealSoFar } from '../verdict.js';
 import { changeWhen } from '../when.js';
 import { cameLate, corrected, correcting, correctionState, forgetCorrection, LATE, mayCome } from './correcting.js';
@@ -142,7 +143,8 @@ export async function entry({ date, id, session, signal }) {
       corrected(shown, day.diet?.limits, () => change(() => takeCorrectionBack(shown))),
       analysis?.state === 'failed' && !known && h('a', { class: 'button', href: `${here}/upravit` }, 'Zapsat hodnoty ručně'),
       shown.verdict && fullVerdict(shown),
-      shown.verdict && mealSoFar(shown.verdict, true) && h('p', { class: 'hint' }, mealSoFar(shown.verdict, true)));
+      shown.verdict && mealSoFar(shown.verdict, true) && h('p', { class: 'hint' }, mealSoFar(shown.verdict, true)),
+      withoutWords(shown.unknown) && h('p', { class: 'fitting' }, withoutWords(shown.unknown)));
     fill(effect, known && day.diet && effectOnDay(), known && energyOnDay());
   };
 
@@ -151,7 +153,7 @@ export async function entry({ date, id, session, signal }) {
     const rest = over
       ? `${isToday() ? 'dnes jsi' : 'ten den je to'} ${bound}${text} přes limit`
       : `${isToday() ? 'pak dnes zbývá' : date > session().today ? 'pak ten den zbývá' : 'pak ten den zbývalo'} ${bound}${text}`;
-    return impact(day.diet, shown.totals.fat_high, `Tímhle ${fatRange(shown.totals, day.diet.limits)} tuku, ${rest}.`);
+    return impact(day.diet, shown.totals.fat_high, `Tímhle ${shown.unknown?.length > 0 ? 'nejméně ' : ''}${fatRange(shown.totals, day.diet.limits)} tuku, ${rest}.`);
   };
   const energyOnDay = () => {
     const energy = watched(day);

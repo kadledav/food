@@ -30,7 +30,12 @@ function unknown(day, count) {
   return { ...more(day), diet: more(day.diet), energy: more(day.energy) };
 }
 
-const reckon = (day, entry, sign) => (entry.items.length > 0 ? counted(day, entry, sign) : unknown(day, sign));
+/** Something in it that nobody knows is in no sum. */
+const isPartly = (food) => food?.unknown?.length > 0;
+function reckon(day, entry, sign) {
+  const known = entry.items.length > 0 ? counted(day, entry, sign) : day;
+  return entry.items.length === 0 || isPartly(entry) ? unknown(known, sign) : known;
+}
 
 export function withEntry(day, entry) {
   const entries = [...day.entries, entry].sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
@@ -92,7 +97,8 @@ export function withJobs(day, jobs) {
     else {
       left.push(job);
       const totals = valuesOf(job);
-      result = totals ? withFood(result, { totals }) : unknown(result, 1);
+      if (totals) result = withFood(result, { totals });
+      if (!totals || isPartly(job.food)) result = unknown(result, 1);
     }
   }
   return { day: result, left };
