@@ -5,12 +5,13 @@ use std::collections::BTreeMap;
 use jiff::civil::Date;
 use serde::Serialize;
 
-use crate::diet::{Limits, Verdict, verdict, verdict_on_fat};
+use crate::allowance::{Allowance, EnergyView, FatView, Left};
+use crate::diet::{Before, Limits, MealSoFar, Verdict, verdict, verdict_on_fat};
 use crate::error::AppError;
 use crate::estimate::{Confidence, Label};
 use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flags, Item, Values, tenths, total};
-use crate::store::{AnalysisView, DayValues, Dish, Entry, FatSource, Query, Store};
+use crate::store::{AnalysisView, DayValues, Dish, Entry, FatSource, Query, Store, When};
 use crate::target::Target;
 
 /// More entries than anybody eats in a day.
@@ -62,48 +63,25 @@ pub struct MealView {
     verdict: Option<Verdict>,
 }
 
-/// Fat of a day against its limits, by the upper estimates.
-#[derive(Debug, Serialize)]
-pub struct FatView {
-    limits: Limits,
-    eaten: f64,
-    /// Never below zero.
-    left: f64,
-    /// Entries of the day whose fat nobody knows.
-    missing: usize,
-}
-
-/// Energy of a day against its target.
-#[derive(Debug, Serialize)]
-pub struct EnergyView {
-    target: f64,
-    eaten: f64,
-    /// Never below zero.
-    left: f64,
-    /// Entries of the day whose energy nobody knows.
-    missing: usize,
-}
-
-/// What is left of a day after something was eaten, never below zero.
-#[derive(Debug, Clone, Copy, Serialize)]
-pub struct Left {
-    /// Only with the diet.
-    fat: Option<f64>,
-    /// Only with a target.
-    kcal: Option<f64>,
-}
-
 #[derive(Debug, Serialize)]
 pub struct QueryView {
     id: i64,
     revision: i64,
     /// Seconds since 1970.
     created: i64,
-    diet: Option<FatView>,
+    diet: Option<PresentFat>,
     energy: Option<EnergyView>,
     /// From the most suitable one with the diet, else as they came.
     dishes: Vec<DishView>,
     analysis: AnalysisView,
+}
+
+/// Fat of today and of the meal that is usual now.
+#[derive(Debug, Serialize)]
+struct PresentFat {
+    #[serde(flatten)]
+    day: FatView,
+    meal_so_far: MealSoFar,
 }
 
 #[derive(Debug, Serialize)]
@@ -116,9 +94,9 @@ pub struct DishView {
     flags: Option<Flags>,
     tip: Option<String>,
     typical: bool,
-    /// This and `after` are about what was written, once it was.
+    /// This and `after` are those of the entry, once there is one.
     verdict: Option<Verdict>,
-    after: Left,
+    after: Option<Left>,
     entry_id: Option<i64>,
     written: Option<Written>,
 }
@@ -142,59 +120,23 @@ pub struct Statistics {
     fat_limit: Option<f64>,
 }
 
-/// What a user may eat in a day.
-struct Allowance {
-    /// Of the diet.
-    limits: Option<Limits>,
-    target: Option<Target>,
-}
-
-impl Allowance {
-    fn new(store: &Store, user: i64, day: Date) -> Result<Self, AppError> {
-        let (_, profile) = store.profile(user)?;
-        Ok(Self {
-            limits: profile.limits(),
-            target: profile.target(store.weight_on(user, day)?, day),
-        })
-    }
-
-    fn left(&self, eaten: &Values) -> Left {
-        let kcal = |target: Target| (target.kcal - eaten.kcal).max(0.0).round();
-        Left {
-            fat: self.limits.map(|limits| limits.left(eaten.fat_high)),
-            kcal: self.target.map(kcal),
-        }
-    }
-
-    fn fat(&self, eaten: &Values, missing: usize) -> Option<FatView> {
-        self.limits.map(|limits| FatView {
-            limits,
-            eaten: tenths(eaten.fat_high),
-            left: limits.left(eaten.fat_high),
-            missing,
-        })
-    }
-
-    fn energy(&self, eaten: &Values, missing: usize) -> Option<EnergyView> {
-        let left = self.left(eaten).kcal?;
-        Some(EnergyView {
-            target: self.target?.kcal,
-            eaten: eaten.kcal.round(),
-            left,
-            missing,
-        })
-    }
-}
-
 pub fn day(store: &Store, user: i64, date: Date) -> Result<DayView, AppError> {
     let allowance = Allowance::new(store, user, date)?;
     let limits = allowance.limits;
     let mut eaten = Values::default();
+    let mut so_far = BTreeMap::new();
     let mut entries: Vec<_> = store
         .entries(user, date, date, None, MAX_ENTRIES)?
         .into_iter()
         .map(|entry| {
-            let view = view(entry, limits, eaten.fat_high);
+            let kind = entry.when.meal();
+            let meal = so_far.entry(kind).or_insert(MealSoFar::nothing(kind));
+            let before = Before {
+                day: eaten.fat_high,
+                meal: *meal,
+            };
+            let view = view(entry, limits, &before);
+            meal.add(known(&view.items, &view.totals));
             eaten = eaten + view.totals;
             view
         })
@@ -245,12 +187,17 @@ pub fn entry(store: &Store, user: i64, id: i64) -> Result<EntryView, AppError> {
         .ok_or(AppError::NotFound)
 }
 
+/// Without items nobody knows what it was.
+fn known<'a>(items: &[Item], totals: &'a Values) -> Option<&'a Values> {
+    (!items.is_empty()).then_some(totals)
+}
+
 /// Without `after`, which only the whole day tells.
-fn view(entry: Entry, limits: Option<Limits>, eaten: f64) -> EntryView {
+fn view(entry: Entry, limits: Option<Limits>, before: &Before) -> EntryView {
     let totals = total(&entry.items);
     let verdict = limits
         .filter(|_| !entry.items.is_empty())
-        .map(|limits| verdict(&limits, &totals, entry.flags.as_ref(), eaten));
+        .map(|limits| verdict(&limits, &totals, entry.flags.as_ref(), before));
     EntryView {
         id: entry.id,
         revision: entry.revision,
@@ -270,11 +217,11 @@ fn view(entry: Entry, limits: Option<Limits>, eaten: f64) -> EntryView {
     }
 }
 
-/// The dishes are judged as if eaten today, with today's limits.
-pub fn query(store: &Store, user: i64, id: i64, today: Date) -> Result<QueryView, AppError> {
+/// The dishes are judged as if eaten `now`, with today's limits; those that
+/// are in the diary as their entries are.
+pub fn query(store: &Store, user: i64, id: i64, now: When) -> Result<QueryView, AppError> {
     let query = store.query(user, id)?;
-    let judge = Judge::new(store, user, today)?;
-    Ok(judge.query(query))
+    Judge::new(store, user, now)?.query(query)
 }
 
 pub fn queries(
@@ -282,84 +229,116 @@ pub fn queries(
     user: i64,
     before: Option<i64>,
     limit: u32,
-    today: Date,
+    now: When,
 ) -> Result<Vec<QueryView>, AppError> {
-    let judge = Judge::new(store, user, today)?;
+    let judge = Judge::new(store, user, now)?;
     let queries = store.queries(user, before, limit)?;
-    Ok(queries
+    queries
         .into_iter()
         .map(|query| judge.query(query))
-        .collect())
+        .collect()
 }
 
 /// What the dishes of queries are judged by.
-struct Judge {
-    today: Date,
+struct Judge<'a> {
+    store: &'a Store,
+    user: i64,
+    now: When,
     allowance: Allowance,
+    /// Today's entries: their ids, kinds of meal and values.
+    today: Vec<(i64, Meal, Option<Values>)>,
     eaten: Values,
-    missing: usize,
 }
 
-impl Judge {
-    fn new(store: &Store, user: i64, today: Date) -> Result<Self, AppError> {
-        let day = store.days(user, today, today)?.pop();
+impl<'a> Judge<'a> {
+    fn new(store: &'a Store, user: i64, now: When) -> Result<Self, AppError> {
+        let day = now.date();
+        let today: Vec<_> = store
+            .entries(user, day, day, None, MAX_ENTRIES)?
+            .into_iter()
+            .map(|entry| {
+                let values = known(&entry.items, &total(&entry.items)).copied();
+                (entry.id, entry.when.meal(), values)
+            })
+            .collect();
         Ok(Self {
+            store,
+            user,
+            now,
+            allowance: Allowance::new(store, user, day)?,
+            eaten: today.iter().filter_map(|(_, _, values)| *values).sum(),
             today,
-            allowance: Allowance::new(store, user, today)?,
-            eaten: day.as_ref().map(|day| day.values).unwrap_or_default(),
-            missing: day.map_or(0, |day| day.missing as usize),
         })
     }
 
-    fn query(&self, query: Query) -> QueryView {
+    /// What was eaten today without some of the entries.
+    fn before(&self, without: &[i64]) -> Before {
+        let mut before = Before {
+            day: 0.0,
+            meal: MealSoFar::nothing(self.now.meal()),
+        };
+        let entries = self.today.iter().filter(|(id, ..)| !without.contains(id));
+        for (_, meal, values) in entries {
+            before.day += values.map_or(0.0, |values| values.fat_high);
+            if *meal == self.now.meal() {
+                before.meal.add(values.as_ref());
+            }
+        }
+        before
+    }
+
+    fn query(&self, query: Query) -> Result<QueryView, AppError> {
         let mut dishes = query.dishes;
         if let Some(limits) = self.allowance.limits {
-            // By the whole dishes, so that eating a part of one moves nothing.
+            // By whole dishes and as if none of them was eaten, so that eating
+            // one moves nothing.
+            let entries = dishes.iter().filter_map(|dish| dish.entry.as_ref());
+            let besides = self.before(&entries.map(|entry| entry.id).collect::<Vec<_>>());
             dishes.sort_by_cached_key(|dish| {
                 let totals = total(&dish.items);
-                let eaten = self.eaten_besides(dish).fat_high;
-                let whole = verdict(&limits, &totals, dish.flags.as_ref(), eaten);
+                let whole = verdict(&limits, &totals, dish.flags.as_ref(), &besides);
                 // Tenths of a gram.
                 (whole.level, (totals.fat_high * 10.0).round() as i64)
             });
         }
-        let dishes = dishes.into_iter().map(|dish| self.dish(dish)).collect();
-        QueryView {
+        let before = self.before(&[]);
+        let missing = self.today.iter().filter(|(_, _, values)| values.is_none());
+        let missing = missing.count();
+        let dishes = dishes.into_iter().map(|dish| self.dish(dish, &before));
+        Ok(QueryView {
             id: query.id,
             revision: query.revision,
             created: query.created,
-            diet: self.allowance.fat(&self.eaten, self.missing),
-            energy: self.allowance.energy(&self.eaten, self.missing),
-            dishes,
+            diet: self
+                .allowance
+                .fat(&self.eaten, missing)
+                .map(|day| PresentFat {
+                    day,
+                    meal_so_far: before.meal,
+                }),
+            energy: self.allowance.energy(&self.eaten, missing),
+            dishes: dishes.collect::<Result<_, _>>()?,
             analysis: query.analysis,
-        }
+        })
     }
 
-    /// What was eaten today; a dish that is in the diary today is in the sum
-    /// already.
-    fn eaten_besides(&self, dish: &Dish) -> Values {
-        match &dish.entry {
-            Some(entry) if entry.when.date() == self.today => {
-                self.eaten.without(&total(&entry.items))
-            }
-            _ => self.eaten,
-        }
-    }
-
-    fn dish(&self, dish: Dish) -> DishView {
+    fn dish(&self, dish: Dish, before: &Before) -> Result<DishView, AppError> {
         let totals = total(&dish.items);
-        let written = dish.entry.as_ref().map(|entry| Written {
-            portion: entry.portion,
-            totals: total(&entry.items),
-        });
-        let (amount, flags) = match (&written, &dish.entry) {
-            (Some(written), Some(entry)) => (written.totals, entry.flags.as_ref()),
-            _ => (totals, dish.flags.as_ref()),
+        let entry = dish
+            .entry
+            .as_ref()
+            .map(|eaten| entry(self.store, self.user, eaten.id));
+        let entry = entry.transpose()?;
+        let (verdict, after) = match &entry {
+            Some(entry) => (entry.verdict.clone(), entry.after),
+            None => {
+                let flags = dish.flags.as_ref();
+                let judge = |limits| verdict(&limits, &totals, flags, before);
+                let after = self.allowance.left(&(self.eaten + totals));
+                (self.allowance.limits.map(judge), Some(after))
+            }
         };
-        let eaten = self.eaten_besides(&dish);
-        let limits = self.allowance.limits;
-        let verdict = limits.map(|limits| verdict(&limits, &amount, flags, eaten.fat_high));
-        DishView {
+        Ok(DishView {
             position: dish.position,
             title: dish.title,
             items: dish.items,
@@ -368,10 +347,13 @@ impl Judge {
             tip: dish.tip,
             typical: dish.typical,
             verdict,
-            after: self.allowance.left(&(eaten + amount)),
-            entry_id: dish.entry.map(|entry| entry.id),
-            written,
-        }
+            after,
+            entry_id: entry.as_ref().map(|entry| entry.id),
+            written: entry.map(|entry| Written {
+                portion: entry.portion,
+                totals: entry.totals,
+            }),
+        })
     }
 }
 

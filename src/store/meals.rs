@@ -6,9 +6,10 @@ use serde::Serialize;
 use super::Store;
 use super::columns::Json;
 use super::entries::{Content, When, checked_title};
-use super::keys::Made;
+use super::keys::{Made, key_taken};
 use crate::error::AppError;
 use crate::nutrition::{Flags, Item, Values, total};
+use crate::text::tidy;
 
 /// The list is sent as a whole.
 const MAX_MEALS: i64 = 200;
@@ -73,14 +74,21 @@ impl Store {
     pub fn save_meal(
         &self,
         user: i64,
+        key: &str,
         entry: i64,
         title: Option<&str>,
+        now: i64,
     ) -> Result<OwnMeal, AppError> {
+        match self.made_by(user, key)? {
+            None => {}
+            Some(Made::Meal(id)) => return self.meal(user, id),
+            Some(_) => return Err(key_taken()),
+        }
         let entry = self.entry(user, entry)?;
         if entry.items.is_empty() {
             return Err(AppError::invalid("Tenhle záznam ještě nemá hodnoty."));
         }
-        let title = match title {
+        let title = match title.filter(|title| !tidy(title).is_empty()) {
             Some(title) => checked_title(title, &entry.items)?,
             None => entry.title,
         };
@@ -107,7 +115,9 @@ impl Store {
                 ],
             )
             .map_err(title_taken)?;
-        self.meal(user, self.db.last_insert_rowid())
+        let id = self.db.last_insert_rowid();
+        self.remember_key(user, key, Made::Meal(id), now)?;
+        self.meal(user, id)
     }
 
     /// Entries made from it stay as they are.

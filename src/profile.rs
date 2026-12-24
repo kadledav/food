@@ -5,10 +5,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::diet::Limits;
 use crate::error::AppError;
-use crate::target::{self, Activity, Body, Goal, Manual, Pace, Sex, Target, lowest_healthy_weight};
+use crate::target::{
+    self, Activity, Body, Goal, Manual, Pace, Sex, Target, lowest_energy, lowest_healthy_weight,
+};
 use crate::text::decimal;
 
 const MAX_WEIGHT_KG: f64 = 400.0;
+const MAX_AGE: i16 = 120;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -79,6 +82,33 @@ impl Profile {
         self.check_target_weight()
     }
 
+    /// What depends on the present and on the profile `old` that this one
+    /// replaces: values from an older version of the app may stay.
+    pub fn check_change(
+        &self,
+        old: &Self,
+        weight_kg: Option<f64>,
+        today: Date,
+    ) -> Result<(), AppError> {
+        let ages = today.year() - MAX_AGE..=today.year();
+        let born = self
+            .birth_year
+            .filter(|_| self.birth_year != old.birth_year);
+        if born.is_some_and(|year| !ages.contains(&year)) {
+            return Err(AppError::invalid("Rok narození není v pořádku."));
+        }
+        let least = self.least_by_hand(weight_kg, today);
+        let kept = (old.goal, old.manual.kcal) == (self.goal, self.manual.kcal);
+        let low = self.manual.kcal.is_some_and(|kcal| kcal < least);
+        if low && !kept && self.goal == Some(Goal::Lose) {
+            return Err(AppError::invalid(format!(
+                "Tak málo energie by ti nedělalo dobře. Při hubnutí nastav aspoň {} kcal na den.",
+                decimal(least)
+            )));
+        }
+        Ok(())
+    }
+
     fn check_target_weight(&self) -> Result<(), AppError> {
         let Some(kg) = self.target_weight_kg else {
             return Ok(());
@@ -112,8 +142,20 @@ impl Profile {
         target::target(
             body.as_ref(),
             &self.manual,
+            self.least_by_hand(weight_kg, day),
             self.limits().map(|limits| limits.day),
         )
+    }
+
+    /// Energy that keeps the weight.
+    pub fn need(&self, weight_kg: Option<f64>, day: Date) -> Option<f64> {
+        self.body(weight_kg, day).map(|body| body.need())
+    }
+
+    /// Without the whole profile only what holds for everybody.
+    fn least_by_hand(&self, weight_kg: Option<f64>, day: Date) -> f64 {
+        let body = self.body(weight_kg, day);
+        body.map_or_else(|| lowest_energy(self.sex), |body| body.least_by_hand())
     }
 
     fn body(&self, weight_kg: Option<f64>, day: Date) -> Option<Body> {
@@ -125,6 +167,45 @@ impl Profile {
             activity: self.activity?,
             goal: self.goal?,
             pace: self.pace,
+            target_weight_kg: self.target_weight_kg,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TODAY: Date = Date::constant(2026, 3, 8);
+
+    fn profile(goal: Goal, kcal: f64, birth_year: i16) -> Profile {
+        Profile {
+            goal: Some(goal),
+            birth_year: Some(birth_year),
+            manual: Manual {
+                kcal: Some(kcal),
+                ..Manual::default()
+            },
+            ..Profile::default()
+        }
+    }
+
+    #[test]
+    fn what_an_older_version_stored_stays() {
+        let old = profile(Goal::Lose, 900.0, 2030);
+        let change = |new: &Profile| new.check_change(&old, None, TODAY);
+        let kept = Profile {
+            height_cm: Some(170.0),
+            ..old.clone()
+        };
+        assert!(change(&kept).is_ok());
+        let warned = kept.target(None, TODAY).expect("a target");
+        assert_eq!(warned.bounds.kcal, Some(target::Bound::UnderMinimum));
+        assert!(change(&profile(Goal::Lose, 1000.0, 2030)).is_err());
+        assert!(change(&profile(Goal::Lose, 1200.0, 2030)).is_ok());
+        assert!(change(&profile(Goal::Keep, 900.0, 2030)).is_ok());
+        assert!(change(&profile(Goal::Lose, 900.0, 2027)).is_err());
+        assert!(change(&profile(Goal::Lose, 900.0, 1905)).is_err());
+        assert!(change(&profile(Goal::Lose, 900.0, 1906)).is_ok());
     }
 }

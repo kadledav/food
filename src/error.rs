@@ -9,6 +9,9 @@ use serde_json::json;
 pub enum AppError {
     #[error("nepřihlášeno")]
     LoggedOut,
+    /// The page belongs to somebody else than who is logged in.
+    #[error("přihlášený je někdo jiný")]
+    OtherUser,
     #[error("jen pro správce")]
     Forbidden,
     #[error("nenalezeno")]
@@ -19,6 +22,10 @@ pub enum AppError {
     /// The page is out of date: the browser reloads it and shows the message.
     #[error("{0}")]
     Conflict(String),
+    /// It may be a mistake: the browser asks the user and repeats the request
+    /// with `sure`.
+    #[error("{message}")]
+    Doubt { code: &'static str, message: String },
     /// Too many attempts; seconds until the next one.
     #[error("další pokus za {0} s")]
     Wait(i64),
@@ -54,12 +61,17 @@ impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, message) = match &self {
             Self::LoggedOut => (StatusCode::UNAUTHORIZED, "Nejdřív se přihlas.".to_owned()),
+            Self::OtherUser => (
+                StatusCode::UNAUTHORIZED,
+                "Mezitím se přihlásil někdo jiný. Načti aplikaci znovu.".to_owned(),
+            ),
             Self::Forbidden => (StatusCode::FORBIDDEN, "Tohle může jen správce.".to_owned()),
             Self::NotFound => (
                 StatusCode::NOT_FOUND,
                 "Tohle už v aplikaci není.".to_owned(),
             ),
             Self::Invalid(message) => (StatusCode::UNPROCESSABLE_ENTITY, message.clone()),
+            Self::Doubt { message, .. } => (StatusCode::CONFLICT, message.clone()),
             Self::Conflict(message) => (StatusCode::CONFLICT, message.clone()),
             Self::TooMany(message) => (StatusCode::TOO_MANY_REQUESTS, message.clone()),
             Self::Wait(seconds) => (
@@ -74,6 +86,11 @@ impl IntoResponse for AppError {
                 )
             }
         };
-        (status, Json(json!({ "message": message }))).into_response()
+        let body = match &self {
+            Self::OtherUser => json!({ "message": message, "code": "other_user" }),
+            Self::Doubt { code, .. } => json!({ "message": message, "code": code }),
+            _ => json!({ "message": message }),
+        };
+        (status, Json(body)).into_response()
     }
 }

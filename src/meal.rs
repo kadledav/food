@@ -91,6 +91,18 @@ impl Meal {
             Self::LateSnack => "Pozdní svačina",
         }
     }
+
+    /// As in "to have something for lunch".
+    pub fn czech_for(self) -> &'static str {
+        match self {
+            Self::Breakfast => "k snídani",
+            Self::MorningSnack => "k dopolední svačině",
+            Self::Lunch => "k obědu",
+            Self::AfternoonSnack => "k odpolední svačině",
+            Self::Dinner => "k večeři",
+            Self::LateSnack => "k pozdní svačině",
+        }
+    }
 }
 
 #[cfg(test)]

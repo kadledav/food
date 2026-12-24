@@ -115,6 +115,7 @@ impl Store {
         key: &str,
         input: &Input,
         budget: Budget,
+        asked: i64,
         now: i64,
     ) -> Result<i64, AppError> {
         match self.made_by(user, key)? {
@@ -125,7 +126,7 @@ impl Store {
         let analysis = self.add_analysis(user, Task::Dishes, input, budget, now)?;
         self.db.execute(
             "INSERT INTO query (user_id, created, analysis_id) VALUES (?1, ?2, ?3)",
-            [user, now, analysis],
+            [user, asked, analysis],
         )?;
         let id = self.db.last_insert_rowid();
         self.remember_key(user, key, Made::Query(id), now)?;

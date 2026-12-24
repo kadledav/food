@@ -23,6 +23,12 @@ const MIN_FIBER: f64 = 25.0;
 /// Bounds of the healthy body mass index.
 const BMI_LOW: f64 = 18.5;
 const BMI_HIGH: f64 = 25.0;
+/// So close to the weight where losing or gaining ends less is taken off or
+/// added, bit by bit: a tenth of a kilogram must not change the target much.
+pub const FADE_KG: f64 = 1.0;
+/// Only the year of birth is known, so the whole year of the 18th birthday
+/// counts as before it.
+const ADULT_YEARS: f64 = 19.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -88,6 +94,8 @@ pub struct Body {
     pub goal: Goal,
     /// Only for losing.
     pub pace: Pace,
+    /// Where losing or gaining ends.
+    pub target_weight_kg: Option<f64>,
 }
 
 /// Values set by hand; each one that is set replaces the computed one.
@@ -126,8 +134,14 @@ pub enum Bound {
     Floor,
     /// What the body needs at rest.
     Resting,
-    /// There is nothing to lose.
+    /// The lowest healthy weight is near, or the weight is under it.
     Underweight,
+    /// The weight that the user wants is near or reached.
+    TargetWeight,
+    /// Nothing is taken off before adulthood.
+    Minor,
+    /// A value by hand that is too low to be safe.
+    UnderMinimum,
     /// Protein follows from a healthy weight, not from all of it.
     ReferenceWeight,
     /// The least fat.
@@ -142,6 +156,14 @@ pub fn lowest_healthy_weight(height_cm: f64) -> f64 {
     (weight_at(BMI_LOW, height_cm) * 10.0 - 1e-6).ceil() / 10.0
 }
 
+/// Less is not safe for anybody of that sex.
+pub fn lowest_energy(sex: Option<Sex>) -> f64 {
+    match sex {
+        Some(Sex::Male) => 1500.0,
+        Some(Sex::Female) | None => 1200.0,
+    }
+}
+
 fn weight_at(bmi: f64, height_cm: f64) -> f64 {
     bmi * (height_cm / 100.0).powi(2)
 }
@@ -151,13 +173,16 @@ impl Body {
         self.goal == Goal::Lose
     }
 
-    /// Energy for a day and what bounded it.
-    fn kcal(&self) -> (f64, Option<Bound>) {
-        let (sex, floor) = match self.sex {
-            Sex::Female => (-161.0, 1200.0),
-            Sex::Male => (5.0, 1500.0),
+    fn rest(&self) -> f64 {
+        let sex = match self.sex {
+            Sex::Female => -161.0,
+            Sex::Male => 5.0,
         };
-        let rest = 10.0 * self.weight_kg + 6.25 * self.height_cm - 5.0 * self.age + sex;
+        10.0 * self.weight_kg + 6.25 * self.height_cm - 5.0 * self.age + sex
+    }
+
+    /// Energy that keeps the weight.
+    pub fn need(&self) -> f64 {
         let factor = match self.activity {
             Activity::Sedentary => 1.2,
             Activity::Light => 1.375,
@@ -165,22 +190,67 @@ impl Body {
             Activity::High => 1.725,
             Activity::VeryHigh => 1.9,
         };
-        let underweight = self.weight_kg < weight_at(BMI_LOW, self.height_cm);
-        let (change, bound) = match self.goal {
-            Goal::Lose if underweight => (0.0, Some(Bound::Underweight)),
-            Goal::Lose => (-f64::from(self.pace) * KCAL_PER_KG / 7.0, None),
-            Goal::Keep => (0.0, None),
-            Goal::Gain => (300.0, None),
-        };
-        let kcal = rest * factor + change;
+        self.rest() * factor
+    }
+
+    fn is_minor(&self) -> bool {
+        self.age < ADULT_YEARS
+    }
+
+    /// The least energy that is safe, in whole tens, and why it is so much.
+    fn least(&self) -> (f64, Bound) {
+        let (rest, floor) = (self.rest(), lowest_energy(Some(self.sex)));
         let (least, by) = if rest > floor {
             (rest, Bound::Resting)
         } else {
             (floor, Bound::Floor)
         };
-        let least = (least / 10.0).ceil() * 10.0;
+        ((least / 10.0).ceil() * 10.0, by)
+    }
+
+    /// The least that may be set by hand. Losing is not for the young.
+    pub fn least_by_hand(&self) -> f64 {
+        let (least, _) = self.least();
+        if self.is_losing() && self.is_minor() {
+            least.max((self.need() / 10.0).floor() * 10.0)
+        } else {
+            least
+        }
+    }
+
+    /// Energy for a day and what bounded it.
+    fn kcal(&self) -> (f64, Option<Bound>) {
+        let (change, bound) = self.change();
+        let kcal = self.need() + change;
+        let (least, by) = self.least();
         let bound = if kcal < least { Some(by) } else { bound };
         ((kcal / 10.0).round().max(least / 10.0) * 10.0, bound)
+    }
+
+    /// What the goal adds to the need, and what made it less.
+    fn change(&self) -> (f64, Option<Bound>) {
+        // The part that is left when the end is so many kilograms away.
+        let part = |kg: f64| (kg / FADE_KG).clamp(0.0, 1.0);
+        let target = self.target_weight_kg;
+        match self.goal {
+            Goal::Keep => (0.0, None),
+            Goal::Gain => {
+                let part = target.map_or(1.0, |target| part(target - self.weight_kg));
+                (300.0 * part, (part < 1.0).then_some(Bound::TargetWeight))
+            }
+            Goal::Lose if self.is_minor() => (0.0, Some(Bound::Minor)),
+            Goal::Lose => {
+                let healthy = part(self.weight_kg - weight_at(BMI_LOW, self.height_cm));
+                let wanted = target.map_or(1.0, |target| part(self.weight_kg - target));
+                let (part, by) = if healthy < wanted {
+                    (healthy, Bound::Underweight)
+                } else {
+                    (wanted, Bound::TargetWeight)
+                };
+                let full = f64::from(self.pace) * KCAL_PER_KG / 7.0;
+                (-full * part, (part < 1.0).then_some(by))
+            }
+        }
     }
 
     /// Protein by weight, for losing.
@@ -194,10 +264,17 @@ impl Body {
 
 /// The target for a day, `None` when there is nothing to base the energy on.
 /// Computed fat stays within `fat_limit` (of the diet) and carbohydrates take
-/// what is left of the energy.
-pub fn target(body: Option<&Body>, manual: &Manual, fat_limit: Option<f64>) -> Option<Target> {
+/// what is left of the energy. By hand less than `least` energy can be set,
+/// but not without a warning.
+pub fn target(
+    body: Option<&Body>,
+    manual: &Manual,
+    least: f64,
+    fat_limit: Option<f64>,
+) -> Option<Target> {
     let set = |value: f64| (value, None);
-    let (kcal, kcal_bound) = manual.kcal.map(set).or_else(|| body.map(Body::kcal))?;
+    let by_hand = |kcal: f64| (kcal, (kcal < least).then_some(Bound::UnderMinimum));
+    let (kcal, kcal_bound) = manual.kcal.map(by_hand).or_else(|| body.map(Body::kcal))?;
     let losing = body.filter(|body| body.is_losing());
     let (protein, protein_bound) = manual.protein.map_or_else(
         || {
@@ -259,6 +336,7 @@ mod tests {
         activity: Activity::Moderate,
         goal: Goal::Keep,
         pace: Pace::Quarter,
+        target_weight_kg: None,
     };
 
     const NOTHING: Manual = Manual {
@@ -270,7 +348,81 @@ mod tests {
     };
 
     fn of(body: Body) -> Target {
-        target(Some(&body), &NOTHING, None).expect("a target")
+        super::target(Some(&body), &NOTHING, body.least_by_hand(), None).expect("a target")
+    }
+
+    /// The energy and what bounded it.
+    fn kcal(body: Body) -> (f64, Option<Bound>) {
+        let target = of(body);
+        (target.kcal, target.bounds.kcal)
+    }
+
+    /// Without the warning about a low energy by hand.
+    fn target(body: Option<&Body>, manual: &Manual, limit: Option<f64>) -> Option<Target> {
+        super::target(body, manual, 0.0, limit)
+    }
+
+    #[test]
+    fn losing_fades_out_at_the_target_weight() {
+        // Needs 2681.5 kcal at 80 kg, 15.5 kcal less for each kilogram.
+        let at = |weight_kg, pace| {
+            kcal(Body {
+                goal: Goal::Lose,
+                pace,
+                weight_kg,
+                target_weight_kg: Some(80.0),
+                ..BODY
+            })
+        };
+        let end = Some(Bound::TargetWeight);
+        assert_eq!(at(81.0, Pace::Half), (2150.0, None));
+        assert_eq!(at(80.5, Pace::Half), (2410.0, end));
+        assert_eq!(at(80.0, Pace::Half), (2680.0, end));
+        assert_eq!(at(70.0, Pace::Half), (2530.0, end));
+        for tenths in 780..830 {
+            let weight = f64::from(tenths) / 10.0;
+            let step = at(weight + 0.1, Pace::Half).0 - at(weight, Pace::Half).0;
+            assert!(step.abs() <= 60.0, "{weight} {step}");
+        }
+        let gain = |weight_kg| {
+            kcal(Body {
+                goal: Goal::Gain,
+                weight_kg,
+                target_weight_kg: Some(80.0),
+                ..BODY
+            })
+        };
+        assert_eq!(gain(80.0), (2680.0, end));
+        assert_eq!(gain(79.0), (2970.0, None));
+    }
+
+    #[test]
+    fn nothing_is_taken_off_before_adulthood() {
+        let young = |age| Body {
+            age,
+            goal: Goal::Lose,
+            ..BODY
+        };
+        // Needs 2852 kcal.
+        assert_eq!(kcal(young(18.0)), (2850.0, Some(Bound::Minor)));
+        assert_eq!(young(18.0).least_by_hand(), 2850.0);
+        assert_eq!(kcal(young(19.0)), (2570.0, None));
+        assert_eq!(young(19.0).least_by_hand(), 1840.0);
+    }
+
+    #[test]
+    fn too_little_by_hand_is_told() {
+        let by_hand = |kcal| {
+            let manual = Manual {
+                kcal: Some(kcal),
+                ..NOTHING
+            };
+            let target = super::target(Some(&BODY), &manual, BODY.least_by_hand(), None);
+            target.expect("a target").bounds.kcal
+        };
+        // Rest 1730 kcal.
+        assert_eq!(by_hand(1730.0), None);
+        assert_eq!(by_hand(1720.0), Some(Bound::UnderMinimum));
     }
 
     #[test]
@@ -296,6 +448,7 @@ mod tests {
             activity: Activity::Sedentary,
             goal: Goal::Lose,
             pace: Pace::Quarter,
+            target_weight_kg: None,
         };
         // Rest 876.5 kcal.
         let target = of(small);
@@ -397,7 +550,7 @@ mod tests {
             fiber: Some(20.0),
             ..NOTHING
         };
-        let target = super::target(Some(&heavy), &manual, None).expect("a target");
+        let target = super::target(Some(&heavy), &manual, 0.0, None).expect("a target");
         assert_eq!((target.protein, target.bounds.protein), (70.0, None));
         assert_eq!(target.fiber, 20.0);
     }

@@ -16,6 +16,7 @@ pub async fn list(State(app): Shared, Extension(me): Me) -> Answer<Vec<OwnMeal>>
 
 #[derive(Deserialize)]
 pub struct Saving {
+    key: String,
     entry_id: i64,
     title: Option<String>,
 }
@@ -25,10 +26,15 @@ pub async fn save(
     Extension(me): Me,
     Body(new): Body<Saving>,
 ) -> Answer<OwnMeal> {
-    let meal = app
-        .store
-        .lock()?
-        .atomically(|store| store.save_meal(me.account.id, new.entry_id, new.title.as_deref()))?;
+    let meal = app.store.lock()?.atomically(|store| {
+        store.save_meal(
+            me.account.id,
+            &new.key,
+            new.entry_id,
+            new.title.as_deref(),
+            now(),
+        )
+    })?;
     Ok(Json(meal))
 }
 

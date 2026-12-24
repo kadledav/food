@@ -20,10 +20,10 @@ fn changed(
     user: i64,
     change: impl FnOnce(&Store) -> Result<i64, AppError>,
 ) -> Answer<QueryView> {
-    let today = app.today();
+    let present = Moment::present(&app.now())?;
     let view = app.store.lock()?.atomically(|store| {
         let id = change(store)?;
-        overview::query(store, user, id, today)
+        overview::query(store, user, id, present)
     })?;
     Ok(Json(view))
 }
@@ -38,21 +38,27 @@ pub async fn list(
     Extension(me): Me,
     Query(older): Query<Older>,
 ) -> Answer<Vec<QueryView>> {
-    let today = app.today();
+    let present = Moment::present(&app.now())?;
     let store = app.store.lock()?;
     Ok(Json(overview::queries(
         &store,
         me.account.id,
         older.before,
         PAGE,
-        today,
+        present,
     )?))
 }
 
 #[derive(Deserialize)]
 struct NewQuery {
     key: String,
+    /// Seconds since 1970, when it waited in the phone.
+    asked: Option<i64>,
 }
+
+/// How long a question may have waited in the phone. Whole queries are kept
+/// for 30 days, and a clock may be wrong.
+const LONGEST_WAIT: i64 = 7 * 24 * 3600;
 
 pub async fn add(State(app): Shared, Extension(me): Me, request: Request) -> Answer<QueryView> {
     app.check_analyses()?;
@@ -60,16 +66,18 @@ pub async fn add(State(app): Shared, Extension(me): Me, request: Request) -> Ans
     let (new, input) = app.uploads.receive::<NewQuery>(user, request).await?;
     let budget = app.budget();
     let answer = changed(&app, user, |store| {
-        store.add_query(user, &new.key, &input, budget, now())
+        let now = now();
+        let asked = new.asked.unwrap_or(now).clamp(now - LONGEST_WAIT, now);
+        store.add_query(user, &new.key, &input, budget, asked, now)
     });
     app.analyst.ring();
     answer
 }
 
 pub async fn show(State(app): Shared, Extension(me): Me, Path(id): Path<i64>) -> Answer<QueryView> {
-    let today = app.today();
+    let present = Moment::present(&app.now())?;
     let store = app.store.lock()?;
-    Ok(Json(overview::query(&store, me.account.id, id, today)?))
+    Ok(Json(overview::query(&store, me.account.id, id, present)?))
 }
 
 pub async fn remove(
@@ -102,6 +110,8 @@ pub async fn analyse_again(
 
 #[derive(Deserialize)]
 pub struct Eating {
+    /// Missing in the pages of 0.1.0.
+    key: Option<String>,
     revision: i64,
     #[serde(flatten)]
     moment: Moment,
@@ -117,6 +127,10 @@ pub async fn eat(
     let user = me.account.id;
     let when = eating.moment.when(&app.now())?;
     entries::changed(&app, user, |store| {
-        store.eat_dish(user, id, eating.revision, position, when, eating.portion)
+        let eat = || store.eat_dish(user, id, eating.revision, position, when, eating.portion);
+        match &eating.key {
+            Some(key) => store.make_entry_once(user, key, now(), eat),
+            None => eat(),
+        }
     })
 }

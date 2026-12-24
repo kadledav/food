@@ -7,21 +7,56 @@ use serde::Serialize;
 
 use crate::error::AppError;
 use crate::store::{Store, Weight};
-use crate::target::Goal;
+use crate::target::{FADE_KG, Goal};
+use crate::text::decimal;
 
-/// The line goes through the weights of so many days.
-const WINDOW: i32 = 28;
-/// The least for telling the change per week. Weighing once a week is enough.
-const MIN_WEIGHTS: usize = 4;
-const MIN_SPAN_DAYS: f64 = 14.0;
+/// Which weights a line goes through and when they are enough to tell where
+/// it goes. Weighing once a week is enough for both.
+struct Reach {
+    window_days: i32,
+    min_weights: usize,
+    min_span_days: f64,
+}
+
+/// For the trend and its change per week.
+const LATELY: Reach = Reach {
+    window_days: 28,
+    min_weights: 4,
+    min_span_days: 14.0,
+};
+/// For telling when a weight is reached: a small error of the slope makes
+/// months there, so it takes longer to know.
+const AHEAD: Reach = Reach {
+    window_days: 56,
+    min_weights: 6,
+    min_span_days: 42.0,
+};
 /// In days squared: how much the line resists following a few days. Two
 /// weights a day apart hardly tilt it, four weeks of them do almost fully.
 const STIFFNESS: f64 = 30.0;
 /// Usual jumps of a weight in kg: a few weights that happen to lie on a line
 /// are not more certain than that.
 const JUMPS: f64 = 0.4;
+/// Water stays for days, so weights of the same ten days are no more certain
+/// than one of them.
+const WATER_DAYS: i32 = 10;
+/// Errors of the slope to each side of the range. With this and the ten days
+/// the range held in 70 to 97 % of simulated cases: weights every day, every
+/// third day or once a week, losing 0.25 or 0.5 kg a week, jumps of 0.5 to
+/// 0.8 kg that stay for days (correlation 0.7 to 0.85 from day to day). With
+/// one error and independent days it was 24 to 43 % for daily weights.
+const ERRORS: f64 = 1.8;
+/// So near the target weight is reached: less and less is taken off there.
+const NEAR_GOAL: f64 = 0.2;
 /// Without a goal to lose or gain, so near is there.
 const NEAR: f64 = 0.5;
+
+/// A new weight this far from the trend, as a part of it and in kg, is
+/// probably a slip of the finger. Each week without a weight adds some.
+const UNUSUAL_SHARE: f64 = 0.04;
+const UNUSUAL_KG: f64 = 3.0;
+const UNUSUAL_A_WEEK: f64 = 1.0;
+const UNUSUAL_AT_MOST: f64 = 0.2;
 /// Nobody knows what will be later.
 const MAX_DAYS: f64 = 730.0;
 
@@ -82,8 +117,8 @@ impl Code {
         match self {
             Self::Reached => "Na cílové váze už jsi.",
             Self::FewData => {
-                "Na odhad je potřeba aspoň 4 vážení za posledních 28 dní a mezi prvním \
-                 a posledním aspoň 14 dní."
+                "Na odhad je potřeba aspoň 6 vážení za posledních 8 týdnů a mezi prvním \
+                 a posledním aspoň 6 týdnů."
             }
             Self::OtherWay => "Váha teď k cíli nesměřuje, proto odhad chybí.",
             Self::Unclear => {
@@ -108,10 +143,11 @@ struct Line {
 }
 
 /// `date` is one of the `weights`, which are in the order of days.
-fn line(weights: &[Weight], date: Date) -> Line {
+fn line(weights: &[Weight], date: Date, reach: &Reach) -> Line {
     let days_to = |other: Date| f64::from((other - date).get_days());
     let end = weights.partition_point(|weight| weight.date <= date);
-    let start = weights[..end].partition_point(|weight| days_to(weight.date) <= -f64::from(WINDOW));
+    let start = weights[..end]
+        .partition_point(|weight| days_to(weight.date) <= -f64::from(reach.window_days));
     let window = &weights[start..end];
     let count = window.len() as f64;
     let mean = |value: &dyn Fn(&Weight) -> f64| window.iter().map(value).sum::<f64>() / count;
@@ -127,21 +163,32 @@ fn line(weights: &[Weight], date: Date) -> Line {
     let off = sum(&|x, y| (y - per_day * x).powi(2));
     let jumps = (off / (count - 2.0).max(1.0)).sqrt().max(JUMPS);
     let span = window.first().map_or(0.0, |first| -days_to(first.date));
+    let mut tens: Vec<_> = window
+        .iter()
+        .map(|w| (date - w.date).get_days() / WATER_DAYS)
+        .collect();
+    tens.dedup();
     Line {
         kg: kg - per_day * day,
         per_day,
-        error: jumps / spread.sqrt(),
-        enough: window.len() >= MIN_WEIGHTS && span >= MIN_SPAN_DAYS,
+        error: ERRORS * jumps * (count / tens.len() as f64).sqrt() / spread.sqrt(),
+        enough: window.len() >= reach.min_weights && span >= reach.min_span_days,
     }
 }
 
 impl Line {
-    /// When it comes to `target`, `day` being the day of the line.
-    fn reaches(&self, target: f64, goal: Option<Goal>, day: Date) -> Result<Estimate, Code> {
-        let way = target - self.kg;
+    /// When it comes from `kg` to `target`, `day` being the day of the line.
+    fn reaches(
+        &self,
+        kg: f64,
+        target: f64,
+        goal: Option<Goal>,
+        day: Date,
+    ) -> Result<Estimate, Code> {
+        let way = target - kg;
         let reached = match goal {
-            Some(Goal::Lose) => way >= 0.0,
-            Some(Goal::Gain) => way <= 0.0,
+            Some(Goal::Lose) => way >= -NEAR_GOAL,
+            Some(Goal::Gain) => way <= NEAR_GOAL,
             Some(Goal::Keep) | None => way.abs() < NEAR,
         };
         if reached {
@@ -158,7 +205,8 @@ impl Line {
         if slowest <= 0.0 {
             return Err(Code::Unclear);
         }
-        let latest = (way.abs() / slowest).ceil();
+        // The last kilogram takes longer, see `FADE_KG`.
+        let latest = ((way.abs() + FADE_KG) / slowest).ceil();
         if latest > MAX_DAYS {
             return Err(Code::TooFar);
         }
@@ -172,6 +220,57 @@ impl Line {
     }
 }
 
+fn since(day: Date, reach: &Reach) -> Date {
+    day.saturating_sub(reach.window_days.days())
+}
+
+/// The weights that count for the trend on `day`: none when the last one is
+/// too old.
+fn lately(store: &Store, user: i64, day: Date) -> Result<Vec<Weight>, AppError> {
+    let oldest = since(day, &LATELY);
+    // The window of the last weight begins before that of the day.
+    let mut weights = store.weights(user, since(oldest, &AHEAD), day)?;
+    if weights.last().is_none_or(|last| last.date <= oldest) {
+        weights.clear();
+    }
+    Ok(weights)
+}
+
+/// The weight to count with on that day: the trend, or without one the
+/// weight known then.
+pub fn weight_on(store: &Store, user: i64, day: Date) -> Result<Option<f64>, AppError> {
+    let weights = lately(store, user, day)?;
+    match weights.last() {
+        Some(last) => Ok(Some(hundredths(line(&weights, last.date, &LATELY).kg))),
+        None => store.weight_on(user, day),
+    }
+}
+
+/// A question to ask before `kg` is stored, when it is far from the weights
+/// around that day.
+pub fn doubt(store: &Store, user: i64, date: Date, kg: f64) -> Result<Option<String>, AppError> {
+    let mut weights = store.weights(user, Date::MIN, Date::MAX)?;
+    // The one that is being replaced says nothing.
+    weights.retain(|weight| weight.date != date);
+    let days = |weight: &Weight| (weight.date - date).get_days().abs();
+    let Some(nearest) = weights.iter().min_by_key(|weight| days(weight)) else {
+        return Ok(None);
+    };
+    let usual = line(&weights, nearest.date, &LATELY).kg;
+    let weeks = f64::from(days(nearest)) / 7.0;
+    let usually = (usual * UNUSUAL_SHARE).max(UNUSUAL_KG) + weeks * UNUSUAL_A_WEEK;
+    let off = kg - usual;
+    if off.abs() <= usually.min(usual * UNUSUAL_AT_MOST) {
+        return Ok(None);
+    }
+    let than = if off > 0.0 { "víc" } else { "míň" };
+    Ok(Some(format!(
+        "{} kg je o {} kg {than} než obvykle. Je to správně?",
+        decimal(kg),
+        decimal(off.abs())
+    )))
+}
+
 pub fn trend(
     store: &Store,
     user: i64,
@@ -179,24 +278,24 @@ pub fn trend(
     to: Date,
     today: Date,
 ) -> Result<Trend, AppError> {
-    let since = |day: Date| day.saturating_sub(WINDOW.days());
-    let shown = store.weights(user, since(from), to)?;
+    let shown = store.weights(user, since(from, &LATELY), to)?;
     let points = shown.iter().filter(|weight| weight.date >= from);
     let points = points.map(|weight| Point {
         date: weight.date,
         kg: weight.kg,
-        trend: hundredths(line(&shown, weight.date).kg),
+        trend: hundredths(line(&shown, weight.date, &LATELY).kg),
     });
     let points = points.collect();
 
-    // The window of the last weight begins before that of today.
-    let lately = store.weights(user, since(since(today)), today)?;
-    let last = lately.last().filter(|last| last.date > since(today));
-    let last = last.map(|last| (last.date, line(&lately, last.date)));
+    let lately = lately(store, user, today)?;
+    let last = lately.last().map(|last| {
+        let of = |reach| line(&lately, last.date, reach);
+        (last.date, of(&LATELY), of(&AHEAD))
+    });
     let (_, profile) = store.profile(user)?;
     let goal = profile.target_weight_kg.map(|kg| {
         let estimate = match last {
-            Some((day, line)) => line.reaches(kg, profile.goal, day),
+            Some((day, now, ahead)) => ahead.reaches(now.kg, kg, profile.goal, day),
             None => Err(Code::FewData),
         };
         Way {
@@ -214,7 +313,7 @@ pub fn trend(
     });
     Ok(Trend {
         points,
-        now: last.map(|(_, line)| Now {
+        now: last.map(|(_, line, _)| Now {
             trend: hundredths(line.kg),
             per_week: line.enough.then(|| hundredths(line.per_day * 7.0)),
         }),
@@ -243,7 +342,11 @@ mod tests {
     }
 
     fn last(weights: &[Weight]) -> Line {
-        line(weights, weights.last().expect("a weight").date)
+        line(weights, weights.last().expect("a weight").date, &LATELY)
+    }
+
+    fn ahead(weights: &[Weight]) -> Line {
+        line(weights, weights.last().expect("a weight").date, &AHEAD)
     }
 
     /// A jump of a kilogram there and back.
@@ -255,7 +358,7 @@ mod tests {
     fn water_hardly_moves_the_trend() {
         let steady = weights(|day| 80.0 + water(day), 0..28);
         for weight in &steady[1..] {
-            let trend = line(&steady, weight.date).kg;
+            let trend = line(&steady, weight.date, &LATELY).kg;
             assert!((trend - 80.0).abs() < 0.35, "{} {trend}", weight.date);
         }
         // One day with a large dinner.
@@ -295,9 +398,9 @@ mod tests {
     #[test]
     fn says_when_the_target_is_reached_or_why_not() {
         let loss = |a_week: f64| move |day: f64| 80.0 - day * a_week / 7.0;
-        let month = weights(loss(0.5), 0..28);
-        let line = last(&month);
-        let reach = |line: &Line, kg| line.reaches(kg, Some(Goal::Lose), START);
+        let long = weights(loss(0.5), 0..56);
+        let line = ahead(&long);
+        let reach = |line: &Line, kg| line.reaches(line.kg, kg, Some(Goal::Lose), START);
         // Three kilograms more, half of one a week.
         let Ok(Estimate { from, to }) = reach(&line, line.kg - 3.0) else {
             panic!("no estimate");
@@ -305,22 +408,83 @@ mod tests {
         let exactly = START + 42.days();
         assert!(from < exactly && exactly < to, "{from} {to}");
         assert!(
-            from > START + 25.days() && to < START + 70.days(),
+            from > START + 28.days() && to < START + 90.days(),
             "{from} {to}"
         );
 
-        assert_eq!(reach(&line, 78.5), Err(Code::Reached));
+        assert_eq!(reach(&line, line.kg - 0.1), Err(Code::Reached));
         assert_eq!(reach(&line, 30.0), Err(Code::TooFar));
-        let gain = line.reaches(85.0, Some(Goal::Gain), START);
-        assert_eq!(gain, Err(Code::OtherWay));
-        assert_eq!(line.reaches(78.3, None, START), Err(Code::Reached));
+        let to = |kg, goal| line.reaches(line.kg, kg, goal, START);
+        assert_eq!(to(85.0, Some(Goal::Gain)), Err(Code::OtherWay));
+        assert_eq!(to(line.kg - 0.4, None), Err(Code::Reached));
 
-        let still = last(&weights(|_| 80.0, 0..28));
+        let still = ahead(&weights(|_| 80.0, 0..56));
         assert_eq!(reach(&still, 75.0), Err(Code::OtherWay));
-        let slow = last(&weights(|day| loss(0.05)(day) + water(day), 0..28));
+        let slow = ahead(&weights(|day| loss(0.05)(day) + water(day), 0..56));
         assert_eq!(reach(&slow, 75.0), Err(Code::Unclear));
-        for few in [&month[..14], &month[..3], &month[20..]] {
-            assert_eq!(reach(&last(few), 75.0), Err(Code::FewData));
+        for few in [&long[..42], &long[..3], &long[20..]] {
+            assert_eq!(reach(&ahead(few), 70.0), Err(Code::FewData));
+        }
+    }
+
+    /// The same numbers in every run, evenly between 0 and 1.
+    struct Dice(u64);
+
+    impl Dice {
+        fn roll(&mut self) -> f64 {
+            // Steele and Vigna's splitmix64.
+            self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut n = self.0;
+            n = (n ^ (n >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            n = (n ^ (n >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            ((n ^ (n >> 31)) >> 11) as f64 / (1_u64 << 53) as f64
+        }
+
+        /// About a normal deviation of one.
+        fn jump(&mut self) -> f64 {
+            (0..12).map(|_| self.roll()).sum::<f64>() - 6.0
+        }
+    }
+
+    #[test]
+    fn the_range_holds_though_water_stays_for_days() {
+        let mut dice = Dice(1);
+        for (every, a_week, sd, stays) in [
+            (1, 0.5, 0.5, 0.7),
+            (1, 0.25, 0.5, 0.7),
+            (7, 0.5, 0.5, 0.7),
+            (1, 0.5, 0.8, 0.85),
+            (3, 0.5, 0.8, 0.85),
+        ] {
+            let (mut given, mut held) = (0, 0);
+            for _ in 0..1000 {
+                let mut water = dice.jump() * sd;
+                let days: Vec<f64> = (0..56)
+                    .map(|_| {
+                        let new = dice.jump() * sd * f64::sqrt(1.0 - stays * stays);
+                        water = water * stays + new;
+                        water
+                    })
+                    .collect();
+                let kg = |day: f64| 80.0 - day * a_week / 7.0 + days[day as usize];
+                let weights = weights(kg, (0..56).step_by(every));
+                let last = weights.last().expect("a weight").date;
+                let real = 80.0 - f64::from((last - START).get_days()) * a_week / 7.0;
+                let now = line(&weights, last, &LATELY).kg;
+                let goal = Some(Goal::Lose);
+                let range = ahead(&weights).reaches(now, real - 4.0, goal, last);
+                if let Ok(Estimate { from, to }) = range {
+                    let exactly = last + ((4.0 / a_week * 7.0) as i32).days();
+                    given += 1;
+                    held += i32::from(from <= exactly && exactly <= to);
+                }
+            }
+            let share = f64::from(held) / f64::from(given);
+            println!("{every} {a_week} {sd}: given {given}, held {share:.2}");
+            assert!(
+                given > 200 && share > 0.67,
+                "{every} {a_week} {sd}: {given} {share}"
+            );
         }
     }
 }

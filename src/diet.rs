@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::meal::Meal;
 use crate::nutrition::{Flag, Flags, Values, tenths};
 use crate::text::decimal;
 
@@ -38,6 +39,8 @@ pub enum Level {
 pub enum Cause {
     /// The limit of a meal.
     Meal,
+    /// The same, but only together with what was eaten at that meal before.
+    MealSoFar,
     /// What is left of the day.
     Day,
     Flags,
@@ -54,6 +57,61 @@ pub struct Verdict {
     /// How much of the portion fits the limits: `None` for all of it, zero
     /// when not even a quarter does. Thirds are rounded.
     pub portion: Option<f64>,
+    /// `None` when it was the first at its meal.
+    pub meal_so_far: Option<MealSoFar>,
+}
+
+/// Fat of what was already eaten at the same meal of the day: soup before the
+/// main course.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct MealSoFar {
+    meal: Meal,
+    fat: f64,
+    fat_high: f64,
+    /// Entries whose fat nobody knows.
+    missing: usize,
+    #[serde(skip)]
+    entries: usize,
+}
+
+impl MealSoFar {
+    pub fn nothing(meal: Meal) -> Self {
+        Self {
+            meal,
+            fat: 0.0,
+            fat_high: 0.0,
+            missing: 0,
+            entries: 0,
+        }
+    }
+
+    /// Adds something eaten, `None` when nobody knows its values.
+    pub fn add(&mut self, eaten: Option<&Values>) {
+        self.entries += 1;
+        match eaten {
+            Some(values) => {
+                self.fat = tenths(self.fat + values.fat);
+                self.fat_high = tenths(self.fat_high + values.fat_high);
+            }
+            None => self.missing += 1,
+        }
+    }
+
+    fn with(&self, meal: &Values) -> Values {
+        Values {
+            fat: self.fat + meal.fat,
+            fat_high: self.fat_high + meal.fat_high,
+            ..Values::default()
+        }
+    }
+}
+
+/// What was eaten before the food that is judged, or besides it.
+#[derive(Debug, Clone, Copy)]
+pub struct Before {
+    /// Fat of the whole day by the upper estimates.
+    pub day: f64,
+    pub meal: MealSoFar,
 }
 
 /// Parts of a portion that people can put on a plate: numerator, denominator
@@ -78,6 +136,55 @@ fn hundredths(grams: f64) -> i64 {
     (grams * 100.0).round() as i64
 }
 
+/// The fat of a meal against its limit, from the best to the worst.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Fat {
+    Fine,
+    /// The upper estimate is over two thirds of the limit.
+    Near,
+    /// The upper estimate is over the limit.
+    MaybeOver,
+    /// What is likely is over the limit.
+    Over,
+}
+
+impl Fat {
+    fn of(limits: &Limits, meal: &Values) -> Self {
+        let most = hundredths(limits.meal);
+        let high = hundredths(meal.fat_high);
+        if hundredths(meal.fat) > most {
+            Self::Over
+        } else if high > most {
+            Self::MaybeOver
+        } else if high * 3 > most * 2 {
+            Self::Near
+        } else {
+            Self::Fine
+        }
+    }
+
+    /// What it says about `meal`, if anything is wrong.
+    fn finding(self, limits: &Limits, meal: &Values) -> Option<(Level, String)> {
+        let limit = decimal(limits.meal);
+        let (likely, high) = (decimal(meal.fat), decimal(meal.fat_high));
+        match self {
+            Self::Fine => None,
+            Self::Near => Some((
+                Level::Careful,
+                format!("až {high} g tuku z {limit} g na jídlo"),
+            )),
+            Self::MaybeOver => Some((
+                Level::Careful,
+                format!("až {high} g tuku, limit na jídlo je {limit} g"),
+            )),
+            Self::Over => Some((
+                Level::Avoid,
+                format!("asi {likely} g tuku, limit na jídlo je {limit} g"),
+            )),
+        }
+    }
+}
+
 /// What speaks against a meal, piece by piece.
 struct Findings {
     level: Level,
@@ -87,30 +194,27 @@ struct Findings {
 
 impl Findings {
     /// Too much fat for a meal is what is likely, the upper estimate warns.
-    fn of_fat(limits: &Limits, meal: &Values) -> Self {
+    /// What was eaten at that meal before counts too, once there is some fat.
+    fn of_fat(limits: &Limits, meal: &Values, so_far: Option<&MealSoFar>) -> Self {
         let mut findings = Self {
             level: Level::Ok,
             causes: Vec::new(),
             reasons: Vec::new(),
         };
-        let limit = decimal(limits.meal);
-        let (likely, high) = (decimal(meal.fat), decimal(meal.fat_high));
-        let most = hundredths(limits.meal);
-        let (level, reason) = if hundredths(meal.fat) > most {
-            let reason = format!("asi {likely} g tuku, limit na jídlo je {limit} g");
-            (Level::Avoid, reason)
-        } else if hundredths(meal.fat_high) > most {
-            let reason = format!("až {high} g tuku, limit na jídlo je {limit} g");
-            (Level::Careful, reason)
-        } else if hundredths(meal.fat_high) * 3 > most * 2 {
-            (
-                Level::Careful,
-                format!("až {high} g tuku z {limit} g na jídlo"),
-            )
-        } else {
-            return findings;
-        };
-        findings.add(level, Cause::Meal, reason);
+        let alone = Fat::of(limits, meal);
+        let so_far = so_far.filter(|_| hundredths(meal.fat_high) > 0);
+        let together = so_far.map(|so_far| {
+            let all = so_far.with(meal);
+            (Fat::of(limits, &all), all, so_far.meal)
+        });
+        if let Some((fat, all, meal)) = together.filter(|(fat, ..)| *fat > alone) {
+            if let Some((level, reason)) = fat.finding(limits, &all) {
+                let reason = format!("s tím, co už bylo {}, {reason}", meal.czech_for());
+                findings.add(level, Cause::MealSoFar, reason);
+            }
+        } else if let Some((level, reason)) = alone.finding(limits, meal) {
+            findings.add(level, Cause::Meal, reason);
+        }
         findings
     }
 
@@ -131,15 +235,16 @@ impl Findings {
             reason: sentence(&self.reasons.join("; ")),
             causes: self.causes,
             portion: portion(hundredths(meal.fat_high), room),
+            meal_so_far: None,
         }
     }
 }
 
-/// Judges a meal: by its fat, by what is left of the day and by flags, `None`
-/// when nobody looked for them. `eaten` is the fat of the same day without
-/// this meal, its upper estimate.
-pub fn verdict(limits: &Limits, meal: &Values, flags: Option<&Flags>, eaten: f64) -> Verdict {
-    let mut findings = Findings::of_fat(limits, meal);
+/// Judges food: by the fat of the meal it is a part of, by what is left of the
+/// day and by flags, `None` when nobody looked for them.
+pub fn verdict(limits: &Limits, meal: &Values, flags: Option<&Flags>, before: &Before) -> Verdict {
+    let so_far = Some(before.meal).filter(|so_far| so_far.entries > 0);
+    let mut findings = Findings::of_fat(limits, meal, so_far.as_ref());
     match flags {
         None => findings.add(
             Level::Careful,
@@ -152,18 +257,22 @@ pub fn verdict(limits: &Limits, meal: &Values, flags: Option<&Flags>, eaten: f64
         }
         Some(_) => {}
     }
-    let left = hundredths(limits.day - eaten).max(0);
+    let left = hundredths(limits.day - before.day).max(0);
     if hundredths(meal.fat_high) > left {
         let day = decimal(limits.day);
         let reason = format!("překročí denní limit {day} g tuku");
         findings.add(Level::Careful, Cause::Day, reason);
     }
-    findings.verdict(meal, hundredths(limits.meal).min(left))
+    let rest = hundredths(limits.meal - before.meal.fat_high).max(0);
+    Verdict {
+        meal_so_far: so_far,
+        ..findings.verdict(meal, rest.min(left))
+    }
 }
 
 /// Judges all that was eaten at one meal only by the limit of a meal.
 pub fn verdict_on_fat(limits: &Limits, meal: &Values) -> Verdict {
-    Findings::of_fat(limits, meal).verdict(meal, hundredths(limits.meal))
+    Findings::of_fat(limits, meal, None).verdict(meal, hundredths(limits.meal))
 }
 
 fn portion(fat: i64, room: i64) -> Option<f64> {
@@ -210,7 +319,87 @@ mod tests {
             ..Values::default()
         };
         let flags = flags.map(|flags| flags.iter().copied().collect::<Flags>());
-        verdict(&LIMITS, &values, flags.as_ref(), eaten)
+        let before = Before {
+            day: eaten,
+            meal: MealSoFar::nothing(Meal::Lunch),
+        };
+        verdict(&LIMITS, &values, flags.as_ref(), &before)
+    }
+
+    /// Fat, likely and at most, after other courses of the lunch.
+    fn course(fat: (f64, f64), before: &[Option<(f64, f64)>]) -> Verdict {
+        let values = |(fat, fat_high)| Values {
+            fat,
+            fat_high,
+            ..Values::default()
+        };
+        let mut meal = MealSoFar::nothing(Meal::Lunch);
+        for eaten in before {
+            meal.add(eaten.map(values).as_ref());
+        }
+        let day = meal.fat_high;
+        let flags = Some(&Flags::default());
+        verdict(&LIMITS, &values(fat), flags, &Before { day, meal })
+    }
+
+    #[test]
+    fn a_course_counts_with_those_before_it() {
+        let main = course((4.0, 5.0), &[Some((12.0, 14.0))]);
+        assert_eq!((main.level, main.portion), (Level::Avoid, Some(0.0)));
+        assert_eq!(main.causes, [Cause::MealSoFar]);
+        assert_eq!(
+            main.reason,
+            "S tím, co už bylo k obědu, asi 16 g tuku, limit na jídlo je 15 g."
+        );
+        let main = course((2.0, 3.0), &[Some((5.0, 6.0)), Some((2.0, 3.0))]);
+        assert_eq!(main.causes, [Cause::MealSoFar]);
+        assert_eq!(
+            main.reason,
+            "S tím, co už bylo k obědu, až 12 g tuku z 15 g na jídlo."
+        );
+        assert_eq!(main.portion, None);
+        // Half of it fits into the 5 g that are left.
+        let main = course((6.0, 10.0), &[Some((8.0, 10.0))]);
+        assert_eq!((main.level, main.portion), (Level::Careful, Some(0.5)));
+        // Too much by itself.
+        let main = course((16.0, 20.0), &[Some((8.0, 10.0))]);
+        assert_eq!(main.causes, [Cause::Meal]);
+        // Fruit after too much.
+        let fruit = course((0.0, 0.0), &[Some((20.0, 20.0))]);
+        assert_eq!((fruit.level, fruit.portion), (Level::Ok, None));
+        let after_unknown = course((1.0, 2.0), &[None]).meal_so_far;
+        assert_eq!(after_unknown.map(|so_far| so_far.missing), Some(1));
+        assert_eq!(course((1.0, 2.0), &[]).meal_so_far, None);
+    }
+
+    /// The meal is as bad as the worst of its courses, whatever they are.
+    #[test]
+    fn a_meal_and_its_courses_agree() {
+        let fats = [0.0, 0.1, 2.0, 4.9, 5.1, 7.5, 10.0, 15.0, 15.1];
+        let courses = fats.map(|fat: f64| (tenths(fat * 0.8), fat));
+        for one in courses {
+            for two in courses {
+                for three in courses {
+                    let levels = [
+                        course(one, &[]),
+                        course(two, &[Some(one)]),
+                        course(three, &[Some(one), Some(two)]),
+                    ]
+                    .map(|verdict| verdict.level);
+                    let sum = Values {
+                        fat: one.0 + two.0 + three.0,
+                        fat_high: one.1 + two.1 + three.1,
+                        ..Values::default()
+                    };
+                    let whole = verdict_on_fat(&LIMITS, &sum.rounded()).level;
+                    assert_eq!(
+                        levels.into_iter().max(),
+                        Some(whole),
+                        "{one:?} {two:?} {three:?}"
+                    );
+                }
+            }
+        }
     }
 
     fn level(fat: f64, fat_high: f64, flags: &[Flag], eaten: f64) -> Level {

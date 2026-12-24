@@ -59,9 +59,11 @@ async fn a_menu_is_sorted_by_how_well_it_suits() {
 
     // The verdict follows what was eaten since, with the fat left today.
     let today = admin.get("/api/session").await.ok()["today"].clone();
-    let lunch =
-        json!({ "key": "lunch-0001", "date": today, "items": [item("sýr", 150.0, 500.0, 43.0)] });
-    admin.post("/api/entries", lunch).await.ok();
+    let earlier = json!({
+        "key": "lunch-0001", "date": today, "time": "00:00", "meal": another_meal(&query),
+        "items": [item("sýr", 150.0, 500.0, 43.0)],
+    });
+    admin.post("/api/entries", earlier).await.ok();
     let query = admin.get("/api/queries/1").await.ok();
     assert_eq!(query["diet"]["left"], 7.0);
     assert_eq!(query["dishes"][1]["title"], "Kuře s rýží");
@@ -276,4 +278,209 @@ async fn the_same_restart_rules_apply() {
             .status,
         409
     );
+}
+
+#[tokio::test]
+async fn eating_a_dish_moves_nothing_and_agrees_with_the_diary() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let today = admin.get("/api/session").await.ok()["today"].clone();
+    let day = today.as_str().expect("a date");
+    // 16 g of fat are left.
+    let lunch =
+        json!({ "key": "lunch-0001", "date": day, "items": [item("sýr", 150.0, 500.0, 34.0)] });
+    admin.post("/api/entries", lunch).await.ok();
+    let dishes = [("A", 12.0), ("B", 14.0), ("C", 15.0), ("D", 20.0)];
+    let dishes = dishes.map(|(title, fat)| dish(title, fat, &[]));
+    world.fake.set(Reply::Json(json!({ "dishes": dishes })));
+    let query = admin.ask("order-0001", "menu").await;
+    let query = admin.finished("queries", &query["id"]).await;
+    let order = titles(&query).join("");
+    for dish in query["dishes"].as_array().expect("dishes") {
+        let path = format!("/api/queries/1/dishes/{}/eat", dish["position"]);
+        let form = json!({ "revision": query["revision"], "date": day, "portion": 0.7 });
+        admin.post(&path, form).await.ok();
+        let shown = admin.get("/api/queries/1").await.ok();
+        assert_eq!(titles(&shown).join(""), order);
+        let entries = admin.get(&format!("/api/days/{day}")).await.ok();
+        for dish in shown["dishes"].as_array().expect("dishes") {
+            let entries = entries["entries"].as_array().expect("entries");
+            let Some(entry) = entries.iter().find(|entry| entry["id"] == dish["entry_id"]) else {
+                continue;
+            };
+            assert_eq!(
+                (&dish["verdict"], &dish["after"]),
+                (&entry["verdict"], &entry["after"])
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_dish_of_another_day_is_judged_by_that_day() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let menu = json!({ "dishes": [dish("Kuře", 9.0, &[]), dish("Ryba", 8.0, &[])] });
+    world.fake.set(Reply::Json(menu));
+    admin.ask("other-day", "menu").await;
+    let query = admin.finished("queries", &json!(1)).await;
+    let cheese = json!({ "key": "cheese-01", "date": "2026-03-01", "time": "08:00",
+                "items": [item("sýr", 150.0, 500.0, 45.0)] });
+    admin.post("/api/entries", cheese).await.ok();
+    let chicken = &query["dishes"][1];
+    let path = format!("/api/queries/1/dishes/{}/eat", chicken["position"]);
+    let form = json!({ "revision": query["revision"], "date": "2026-03-01", "time": "12:00" });
+    let entry = admin.post(&path, form).await.ok();
+    assert_eq!(entry["verdict"]["level"], "careful");
+    let shown = admin.get("/api/queries/1").await.ok();
+    assert_eq!(shown["diet"], query["diet"], "nothing of it is from today");
+    let eaten = &shown["dishes"][1];
+    assert_eq!(
+        (&eaten["verdict"], &eaten["after"]),
+        (&entry["verdict"], &entry["after"])
+    );
+    assert_eq!(shown["dishes"][0], query["dishes"][0]);
+}
+
+#[tokio::test]
+async fn a_question_keeps_the_time_it_was_asked() {
+    let (world, admin) = World::new().await;
+    world.fake.set(Reply::Json(menu()));
+    let now = jiff::Timestamp::now().as_second();
+    let hour = 3600;
+    for (n, asked, expected) in [
+        (1, now - 5 * hour, now - 5 * hour),
+        (2, now + 5 * hour, now),
+        (3, 0, now - 7 * 24 * hour),
+    ] {
+        let meta = json!({ "key": format!("asked-000{n}"), "note": "menu", "asked": asked });
+        let query = admin.upload("/api/queries", &meta, None).await.ok();
+        let created = query["created"].as_i64().expect("a time");
+        assert!(
+            (expected..expected + 60).contains(&created),
+            "{n} {created}"
+        );
+    }
+}
+
+/// The meal that is usual at the time of the test.
+fn meal_now(query: &Value) -> Value {
+    query["diet"]["meal_so_far"]["meal"].clone()
+}
+
+/// One that is neither now nor next.
+fn another_meal(query: &Value) -> &'static str {
+    match meal_now(query).as_str() {
+        Some("breakfast" | "morning_snack" | "late_snack") => "dinner",
+        _ => "breakfast",
+    }
+}
+
+#[tokio::test]
+async fn soup_counts_before_the_main_course() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let today = admin.get("/api/session").await.ok()["today"].clone();
+    let day = today.as_str().expect("a date");
+    let menu = json!({ "dishes": [dish("Hlavní", 5.0, &[]), dish("Ovoce", 0.0, &[])] });
+    world.fake.set(Reply::Json(menu));
+    admin.ask("course-001", "menu").await;
+    let query = admin.finished("queries", &json!(1)).await;
+    let meal = meal_now(&query);
+    assert_eq!(
+        query["diet"]["meal_so_far"],
+        json!({ "meal": meal, "fat": 0.0, "fat_high": 0.0, "missing": 0 })
+    );
+    let main = |query: &Value| {
+        let dishes = query["dishes"].as_array().expect("dishes");
+        let main = dishes.iter().find(|dish| dish["title"] == "Hlavní");
+        main.expect("the main course").clone()
+    };
+    assert_eq!(main(&query)["verdict"]["level"], "ok");
+    assert_eq!(main(&query)["verdict"]["meal_so_far"], Value::Null);
+
+    // Soup at this meal, something else at another one, and a mystery.
+    let write = async |key: &str, meal: &Value, fat: f64| {
+        let items = json!([item("jídlo", 300.0, 300.0, fat)]);
+        let entry =
+            json!({ "key": key, "date": day, "time": "00:00", "meal": meal, "items": items });
+        admin.post("/api/entries", entry).await.ok()
+    };
+    write("course-002", &meal, 14.0).await;
+    write("course-003", &json!(another_meal(&query)), 9.0).await;
+    world.fake.set(Reply::Status(500));
+    let mystery = json!({ "key": "course-004", "note": "něco", "date": day, "time": "00:00",
+                          "meal": meal });
+    admin
+        .upload("/api/entries/analyse", &mystery, None)
+        .await
+        .ok();
+    let query = admin.get("/api/queries/1").await.ok();
+    if meal_now(&query) != meal {
+        // The next meal of the day has just begun.
+        return;
+    }
+    let so_far = json!({ "meal": meal, "fat": 14.0, "fat_high": 14.0, "missing": 1 });
+    assert_eq!(query["diet"]["meal_so_far"], so_far);
+    let verdict = &main(&query)["verdict"];
+    assert_eq!(verdict["causes"], json!(["meal_so_far"]), "{verdict}");
+    assert_eq!(verdict["meal_so_far"], so_far);
+
+    let path = format!("/api/queries/1/dishes/{}/eat", main(&query)["position"]);
+    let form = json!({ "key": "course-005", "revision": query["revision"], "meal": meal });
+    let entry = admin.post(&path, form).await.ok();
+    let shown = admin.get("/api/queries/1").await.ok();
+    assert_eq!(main(&shown)["verdict"], entry["verdict"]);
+    let whole = admin.get(&format!("/api/days/{day}")).await.ok();
+    let meals = whole["meals"].as_array().expect("meals");
+    let sum = meals
+        .iter()
+        .find(|sum| sum["meal"] == meal)
+        .expect("a meal");
+    assert_eq!(sum["verdict"]["level"], entry["verdict"]["level"], "{sum}");
+}
+
+#[tokio::test]
+async fn a_dish_is_eaten_once_with_any_key() {
+    let (world, admin) = World::new().await;
+    world.fake.set(Reply::Json(menu()));
+    admin.ask("eat-key-01", "menu").await;
+    let query = admin.finished("queries", &json!(1)).await;
+    let path = "/api/queries/1/dishes/1/eat";
+    let form = |key: &str, portion: f64| {
+        json!({ "key": key, "revision": query["revision"], "portion": portion,
+                "date": "2026-03-01" })
+    };
+    let entry = admin.post(path, form("tap-00001", 1.0)).await.ok();
+    // The answer got lost; the user wants a half now, and in another window.
+    for key in ["tap-00001", "tap-00002"] {
+        let again = admin.post(path, form(key, 0.5)).await.ok();
+        assert_eq!(again, entry, "{key}");
+    }
+    // The key goes before the revision and the query.
+    let mut stale = form("tap-00001", 1.0);
+    stale["revision"] = json!(0);
+    assert_eq!(admin.post(path, stale).await.ok(), entry);
+    assert_eq!(admin.delete("/api/queries/1").await.status, 204);
+    assert_eq!(admin.post(path, form("tap-00002", 1.0)).await.ok(), entry);
+    assert_eq!(admin.post(path, form("tap-00003", 1.0)).await.status, 404);
+    let by_hand = |key: &str| {
+        json!({ "key": key, "date": "2026-03-01", "title": "Kuře s rýží",
+                "items": [item("kuře", 100.0, 200.0, 9.0)] })
+    };
+    let same = admin.post("/api/entries", by_hand("tap-00002")).await.ok();
+    assert_eq!(same["id"], entry["id"]);
+    let day = admin.get("/api/days/2026-03-01").await.ok();
+    assert_eq!(day["entries"].as_array().map(Vec::len), Some(1));
+
+    // Undo with one key uses up both.
+    assert_eq!(admin.delete("/api/keys/tap-00002").await.status, 204);
+    let day = admin.get("/api/days/2026-03-01").await.ok();
+    assert_eq!(day["entries"], json!([]));
+    for key in ["tap-00001", "tap-00002"] {
+        assert_eq!(admin.post(path, form(key, 1.0)).await.status, 409, "{key}");
+        let late = admin.post("/api/entries", by_hand(key)).await;
+        assert_eq!(late.status, 409, "{key}");
+        assert!(late.message().contains("smazané"));
+    }
 }

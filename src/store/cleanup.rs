@@ -77,7 +77,7 @@ mod tests {
             .add_entry_to_analyse(user, "entry-key", when, &input(), budget, NOW)
             .expect("an entry");
         store
-            .add_query(user, "query-key", &input(), budget, NOW)
+            .add_query(user, "query-key", &input(), budget, NOW, NOW)
             .expect("a query");
         let first = store.next_job().expect("a job").expect("the entry");
         let second = store.next_job().expect("a job").expect("the query");

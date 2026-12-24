@@ -87,7 +87,7 @@ async fn a_database_of_0_1_0_keeps_all_it_had() {
     assert_eq!(eva.post("/api/entries", deleted).await.status, 409);
 
     // And the new tables work.
-    let meal = json!({ "entry_id": first["entries"][0]["id"] });
+    let meal = json!({ "key": "new-meal-1", "entry_id": first["entries"][0]["id"] });
     eva.post("/api/meals", meal).await.ok();
     let copies = json!({ "key": "new-copies", "dates": ["2026-03-05", "2026-03-06"] });
     let path = format!("/api/entries/{}/copies", first["entries"][0]["id"]);

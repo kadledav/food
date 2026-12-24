@@ -390,7 +390,7 @@ async fn a_day_sums_up_each_kind_of_meal() {
         meals[1]["verdict"],
         json!({
             "level": "avoid", "reason": "Asi 15,3 g tuku, limit na jídlo je 15 g.",
-            "causes": ["meal"], "portion": 0.75,
+            "causes": ["meal"], "portion": 0.75, "meal_so_far": null,
         })
     );
     assert_eq!(meals[2]["verdict"]["causes"], json!([]));
@@ -544,6 +544,13 @@ async fn wrong_entries_are_refused() {
         admin.put("/api/entries/1", change),
     );
     assert_eq!((one.status, two.status), (200, 409));
+    // Without a meal it follows from the time.
+    let later = json!({
+        "revision": one.ok()["revision"], "date": "2026-03-01", "time": "12:30",
+        "title": "Snídaně", "items": entry["items"],
+    });
+    let moved = admin.put("/api/entries/1", later).await.ok();
+    assert_eq!(moved["meal"], "lunch");
 }
 
 #[tokio::test]

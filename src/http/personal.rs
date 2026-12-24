@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Answer, App, Body, Me, Period, Shared};
+use crate::allowance::Allowance;
 use crate::error::AppError;
 use crate::profile::Profile;
 use crate::store::{Food, NewFood, Weight};
@@ -22,7 +23,7 @@ fn show_profile(app: &App, user: i64) -> Answer<Value> {
         "revision": revision,
         "profile": profile,
         "weight_kg": weight,
-        "target": profile.target(weight, today),
+        "target": Allowance::new(&store, user, today)?.target,
     })))
 }
 
@@ -41,10 +42,14 @@ pub async fn set_profile(
     Extension(me): Me,
     Body(change): Body<ProfileChange>,
 ) -> Answer<Value> {
-    app.store
-        .lock()?
-        .set_profile(me.account.id, change.revision, &change.profile)?;
-    show_profile(&app, me.account.id)
+    let (user, today) = (me.account.id, app.today());
+    app.store.lock()?.atomically(|store| {
+        let (_, old) = store.profile(user)?;
+        let weight = trend::weight_on(store, user, today)?;
+        change.profile.check_change(&old, weight, today)?;
+        store.set_profile(user, change.revision, &change.profile)
+    })?;
+    show_profile(&app, user)
 }
 
 pub async fn weights(
@@ -74,6 +79,9 @@ pub async fn weight_trend(
 #[derive(Deserialize)]
 pub struct Kilograms {
     kg: f64,
+    /// Also when it looks like a mistake.
+    #[serde(default)]
+    sure: bool,
 }
 
 pub async fn set_weight(
@@ -82,9 +90,19 @@ pub async fn set_weight(
     Path(date): Path<Date>,
     Body(weight): Body<Kilograms>,
 ) -> Result<StatusCode, AppError> {
-    app.store
-        .lock()?
-        .set_weight(me.account.id, date, weight.kg)?;
+    let user = me.account.id;
+    app.store.lock()?.atomically(|store| {
+        let doubt = trend::doubt(store, user, date, weight.kg)?;
+        store.set_weight(user, date, weight.kg)?;
+        match doubt.filter(|_| !weight.sure) {
+            // An error takes the weight back.
+            Some(message) => Err(AppError::Doubt {
+                code: "unusual_weight",
+                message,
+            }),
+            None => Ok(()),
+        }
+    })?;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -8,6 +8,10 @@ use crate::error::AppError;
 /// Longest key, in bytes. A UUID has 36.
 const MAX_KEY_BYTES: usize = 64;
 
+/// Keys of one user that were taken back before their request came. A phone
+/// needs a few in a week without a signal.
+const MAX_RESERVED: u32 = 200;
+
 /// What a request made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Made {
@@ -15,6 +19,17 @@ pub enum Made {
     /// Several by one request, those that are still there.
     Entries(Vec<i64>),
     Query(i64),
+    /// An own meal.
+    Meal(i64),
+}
+
+/// What became of the request with a key.
+enum Fate {
+    /// Nobody has seen the key.
+    Unknown,
+    Done(Made),
+    /// What it made was deleted, or it was taken back before it came.
+    Gone,
 }
 
 /// The key was used for a thing of another kind.
@@ -23,9 +38,7 @@ pub fn key_taken() -> AppError {
 }
 
 impl Store {
-    /// Finds what an earlier request with this key made. Fails when that was
-    /// deleted since.
-    pub fn made_by(&self, user: i64, key: &str) -> Result<Option<Made>, AppError> {
+    fn fate(&self, user: i64, key: &str) -> Result<Fate, AppError> {
         let valid = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
         if !(8..=MAX_KEY_BYTES).contains(&key.len()) || !key.bytes().all(valid) {
             return Err(AppError::invalid("Požadavek nemá platný klíč."));
@@ -33,21 +46,84 @@ impl Store {
         let made = self
             .db
             .prepare_cached(
-                "SELECT entry_id, query_id FROM request_key WHERE user_id = ?1 AND key = ?2",
+                "SELECT entry_id, query_id, meal_id FROM request_key
+                 WHERE user_id = ?1 AND key = ?2",
             )?
             .query_row(params![user, key], |row| {
-                Ok((row.get::<_, Option<i64>>(0)?, row.get::<_, Option<i64>>(1)?))
+                let entry = row.get::<_, Option<i64>>(0)?.map(Made::Entry);
+                let query = row.get::<_, Option<i64>>(1)?.map(Made::Query);
+                let meal = row.get::<_, Option<i64>>(2)?.map(Made::Meal);
+                Ok(entry.or(query).or(meal))
             })
             .optional()?;
         match made {
-            None => Ok(None),
-            Some((Some(entry), _)) => Ok(Some(Made::Entry(entry))),
-            Some((_, Some(query))) => Ok(Some(Made::Query(query))),
-            Some((None, None)) => match self.copies_made_by(user, key)? {
-                copies if copies.is_empty() => Err(AppError::conflict("Tohle už bylo smazané.")),
-                copies => Ok(Some(Made::Entries(copies))),
+            None => Ok(Fate::Unknown),
+            Some(Some(made)) => Ok(Fate::Done(made)),
+            Some(None) => match self.copies_made_by(user, key)? {
+                copies if copies.is_empty() => Ok(Fate::Gone),
+                copies => Ok(Fate::Done(Made::Entries(copies))),
             },
         }
+    }
+
+    /// Finds what an earlier request with this key made. Fails when that was
+    /// deleted since, or the request taken back.
+    pub fn made_by(&self, user: i64, key: &str) -> Result<Option<Made>, AppError> {
+        match self.fate(user, key)? {
+            Fate::Unknown => Ok(None),
+            Fate::Done(made) => Ok(Some(made)),
+            Fate::Gone => Err(AppError::conflict("Tohle už bylo smazané.")),
+        }
+    }
+
+    /// Runs `make`, which gives an entry, unless a request with this key did
+    /// before. To be run atomically, like all that follow.
+    pub fn make_entry_once(
+        &self,
+        user: i64,
+        key: &str,
+        now: i64,
+        make: impl FnOnce() -> Result<i64, AppError>,
+    ) -> Result<i64, AppError> {
+        if let Some(id) = self.entry_made_by(user, key)? {
+            return Ok(id);
+        }
+        let id = make()?;
+        self.remember_key(user, key, Made::Entry(id), now)?;
+        Ok(id)
+    }
+
+    /// Deletes what the request with this key made. Afterwards it can make
+    /// nothing, also when it did not come yet.
+    pub fn take_back(&self, user: i64, key: &str, now: i64) -> Result<(), AppError> {
+        match self.fate(user, key)? {
+            Fate::Gone => Ok(()),
+            Fate::Unknown => self.reserve_key(user, key, now),
+            Fate::Done(Made::Entry(id)) => self.remove_entry(user, id),
+            Fate::Done(Made::Entries(ids)) => ids
+                .into_iter()
+                .try_for_each(|id| self.remove_entry(user, id)),
+            Fate::Done(Made::Query(id)) => self.remove_query(user, id),
+            Fate::Done(Made::Meal(id)) => self.remove_meal(user, id),
+        }
+    }
+
+    fn reserve_key(&self, user: i64, key: &str, now: i64) -> Result<(), AppError> {
+        let reserved: u32 = self.db.query_row(
+            "SELECT count(*) FROM request_key WHERE user_id = ?1 AND reserved",
+            [user],
+            |row| row.get(0),
+        )?;
+        if reserved >= MAX_RESERVED {
+            return Err(AppError::TooMany(
+                "Zrušených požadavků je moc. Smaž jídlo přímo v deníku.".to_owned(),
+            ));
+        }
+        self.db.execute(
+            "INSERT INTO request_key (user_id, key, created, reserved) VALUES (?1, ?2, ?3, 1)",
+            params![user, key, now],
+        )?;
+        Ok(())
     }
 
     fn copies_made_by(&self, user: i64, key: &str) -> Result<Vec<i64>, AppError> {
@@ -68,15 +144,16 @@ impl Store {
         made: Made,
         now: i64,
     ) -> Result<(), AppError> {
-        let (entry, query, copies) = match made {
-            Made::Entry(id) => (Some(id), None, Vec::new()),
-            Made::Query(id) => (None, Some(id), Vec::new()),
-            Made::Entries(ids) => (None, None, ids),
+        let (entry, query, meal, copies) = match made {
+            Made::Entry(id) => (Some(id), None, None, Vec::new()),
+            Made::Query(id) => (None, Some(id), None, Vec::new()),
+            Made::Meal(id) => (None, None, Some(id), Vec::new()),
+            Made::Entries(ids) => (None, None, None, ids),
         };
         self.db.execute(
-            "INSERT INTO request_key (user_id, key, created, entry_id, query_id)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![user, key, now, entry, query],
+            "INSERT INTO request_key (user_id, key, created, entry_id, query_id, meal_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![user, key, now, entry, query, meal],
         )?;
         for copy in copies {
             self.db.execute(

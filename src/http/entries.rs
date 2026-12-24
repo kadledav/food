@@ -80,7 +80,7 @@ pub struct EntryChange {
     revision: i64,
     date: jiff::civil::Date,
     time: Clock,
-    meal: Meal,
+    meal: Option<Meal>,
     #[serde(flatten)]
     content: Content,
 }
@@ -92,7 +92,8 @@ pub async fn change(
     Body(new): Body<EntryChange>,
 ) -> Answer<EntryView> {
     let user = me.account.id;
-    let when = When::new(new.date, new.time, new.meal, app.today())?;
+    let meal = new.meal.unwrap_or_else(|| Meal::usual_at(new.time));
+    let when = When::new(new.date, new.time, meal, app.today())?;
     changed(&app, user, |store| {
         store.change_entry(user, id, new.revision, when, &new.content)?;
         Ok(id)
@@ -204,4 +205,16 @@ pub async fn decide_label(
         Ok((food, overview::entry(store, user, id)?))
     })?;
     Ok(Json(json!({ "food": food, "entry": entry })))
+}
+
+/// Undoes a request whose answer did not arrive.
+pub async fn take_back(
+    State(app): Shared,
+    Extension(me): Me,
+    Path(key): Path<String>,
+) -> Result<StatusCode, AppError> {
+    app.store
+        .lock()?
+        .atomically(|store| store.take_back(me.account.id, &key, now()))?;
+    Ok(StatusCode::NO_CONTENT)
 }

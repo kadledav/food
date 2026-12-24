@@ -13,6 +13,13 @@ CREATE TABLE meal (
     UNIQUE (user_id, title_key)
 ) STRICT;
 
+ALTER TABLE request_key ADD COLUMN meal_id INTEGER REFERENCES meal (id) ON DELETE SET NULL;
+CREATE INDEX request_key_meal ON request_key (meal_id) WHERE meal_id IS NOT NULL;
+
+-- 1 for a request that was taken back before it came.
+ALTER TABLE request_key ADD COLUMN reserved INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX request_key_reserved ON request_key (user_id) WHERE reserved;
+
 -- Entries of a request that made several; its other columns are empty.
 CREATE TABLE request_copy (
     user_id INTEGER NOT NULL,

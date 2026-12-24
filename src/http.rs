@@ -91,6 +91,10 @@ struct Moment {
 }
 
 impl Moment {
+    fn present(now: &Zoned) -> Result<When, AppError> {
+        Self::default().when(now)
+    }
+
     fn when(self, now: &Zoned) -> Result<When, AppError> {
         let today = now.date();
         let time = self.time.unwrap_or_else(|| now.time().into());
@@ -208,6 +212,7 @@ pub fn router(config: Config, store: SharedStore, auth: Auth, analyst: Bell) -> 
         .route("/queries/{id}", delete(queries::remove))
         .route("/queries/{id}/analyse", post(queries::analyse_again))
         .route("/queries/{id}/dishes/{position}/eat", post(queries::eat))
+        .route("/keys/{key}", delete(entries::take_back))
         .route("/photos/{id}/{size}/{version}", get(photos::show))
         .merge(admin)
         .route_layer(from_fn_with_state(app.clone(), require_login));
@@ -264,12 +269,21 @@ async fn check_request(State(app): Shared, request: Request, next: Next) -> Resp
     response
 }
 
+/// The user whose page sends the request. Somebody else may have logged in
+/// since in the same browser.
+const FOOD_USER: &str = "food-user";
+
 async fn require_login(
     State(app): Shared,
     mut request: Request<HttpBody>,
     next: Next,
 ) -> Result<Response, AppError> {
     let session = session_of(&app, request.headers())?.ok_or(AppError::LoggedOut)?;
+    if let Some(expected) = request.headers().get(FOOD_USER)
+        && expected.as_bytes() != session.account.id.to_string().as_bytes()
+    {
+        return Err(AppError::OtherUser);
+    }
     request.extensions_mut().insert(session);
     Ok(next.run(request).await)
 }

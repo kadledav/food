@@ -4,6 +4,7 @@ use jiff::ToSpan;
 use jiff::civil::Date;
 use serde::Serialize;
 
+use crate::allowance::Allowance;
 use crate::error::AppError;
 use crate::nutrition::{Values, tenths};
 use crate::store::{DayValues, Store};
@@ -11,11 +12,6 @@ use crate::store::{DayValues, Store};
 const DAYS: i32 = 7;
 /// One kind of meal in a day usually means that the rest was not written.
 const KINDS_OF_WHOLE_DAY: u32 = 2;
-/// Less than this part of the target is far too little.
-const LOW_SHARE: f64 = 2.0 / 3.0;
-/// Under this it is far too little whatever the target is: diets with less
-/// energy are only for people whom a doctor watches.
-const LOW_KCAL: f64 = 800.0;
 /// Fewer low days in a row may be a busy weekend.
 const LOW_DAYS: usize = 3;
 
@@ -27,8 +23,11 @@ pub struct Week {
     days: usize,
     energy: Option<Balance>,
     fat: Option<Balance>,
-    /// How many of the last days in a row had far too little energy.
+    /// How many of the last days in a row had far too little energy, whether
+    /// they are complete or not.
     low_days: usize,
+    /// Less energy than this is far too little for a day.
+    low_under: f64,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -55,29 +54,27 @@ impl Balance {
 pub fn week(store: &Store, user: i64, date: Date, today: Date) -> Result<Week, AppError> {
     let to = date.min(today.saturating_sub(1.day()));
     let from = to.saturating_sub((DAYS - 1).days());
-    let (_, profile) = store.profile(user)?;
-    let target = profile.target(store.weight_on(user, to)?, to);
+    let allowance = Allowance::new(store, user, to)?;
     let days = store.days(user, from, to)?;
     let complete: Vec<_> = days.iter().filter(|day| is_complete(day)).collect();
     let count = complete.len();
     let of_all = |a_day: f64| a_day * count as f64;
     let sum: Values = complete.iter().map(|day| day.values).sum();
-    let kcal = target.map(|target| target.kcal);
-    let fat = match profile.limits() {
-        Some(limits) => Some((sum.fat_high, limits.day)),
-        None => target.map(|target| (sum.fat, target.fat)),
-    };
+    let low_under = allowance.low_energy();
     Ok(Week {
         from,
         to,
         days: count,
-        energy: kcal
+        energy: allowance
+            .target
             .filter(|_| count > 0)
-            .map(|kcal| Balance::new(sum.kcal, of_all(kcal))),
-        fat: fat
+            .map(|target| Balance::new(sum.kcal, of_all(target.kcal))),
+        fat: allowance
+            .fat_goal()
             .filter(|_| count > 0)
-            .map(|(eaten, a_day)| Balance::new(eaten, of_all(a_day))),
-        low_days: low_days(&complete, to, kcal),
+            .map(|a_day| Balance::new(allowance.fat_of(&sum), of_all(a_day))),
+        low_days: low_days(&days, low_under),
+        low_under,
     })
 }
 
@@ -85,17 +82,20 @@ fn is_complete(day: &DayValues) -> bool {
     day.known && day.missing == 0 && day.kinds >= KINDS_OF_WHOLE_DAY
 }
 
-/// `days` are the complete ones, in their order.
-fn low_days(days: &[&DayValues], to: Date, target: Option<f64>) -> usize {
-    let little = target.map_or(LOW_KCAL, |kcal| (kcal * LOW_SHARE).max(LOW_KCAL));
-    let expected = std::iter::successors(Some(to), |day| day.yesterday().ok());
-    let count = days
-        .iter()
-        .rev()
-        .zip(expected)
-        .take_while(|(day, expected)| day.date == *expected && day.values.kcal < little)
-        .count();
-    if count >= LOW_DAYS { count } else { 0 }
+/// Goes back from the last day. A day with nothing written is not among
+/// `days` and says nothing.
+fn low_days(days: &[DayValues], little: f64) -> usize {
+    let mut low = 0;
+    for day in days.iter().rev() {
+        if day.values.kcal >= little {
+            break;
+        }
+        // With something unknown it may have been enough.
+        if day.missing == 0 {
+            low += 1;
+        }
+    }
+    if low >= LOW_DAYS { low } else { 0 }
 }
 
 #[cfg(test)]
@@ -115,32 +115,41 @@ mod tests {
         }
     }
 
-    fn low(days: &[DayValues], target: Option<f64>) -> usize {
-        let days: Vec<_> = days.iter().collect();
-        low_days(&days, Date::constant(2026, 3, 7), target)
-    }
-
     #[test]
-    fn only_a_row_of_low_days_up_to_the_last_one_is_told() {
+    fn a_row_of_low_days_up_to_the_last_one_is_told() {
         let row = [
             day(4, 1900.0),
             day(5, 1000.0),
             day(6, 900.0),
             day(7, 1199.0),
         ];
-        assert_eq!(low(&row, Some(1800.0)), 3);
-        assert_eq!(low(&row, Some(1500.0)), 0, "1199 is not under 1000");
-        assert_eq!(low(&row[..3], Some(1800.0)), 0, "the last day is missing");
-        assert_eq!(low(&row[2..], Some(1800.0)), 0, "only two");
-        let gap = [day(3, 900.0), day(4, 900.0), day(6, 900.0), day(7, 900.0)];
-        assert_eq!(low(&gap, Some(1800.0)), 0);
+        assert_eq!(low_days(&row, 1200.0), 3);
+        assert_eq!(low_days(&row, 1199.0), 0, "the last day is enough");
+        assert_eq!(low_days(&row[2..], 1200.0), 0, "only two");
+        let enough = [day(3, 900.0), day(4, 900.0), day(5, 1300.0), day(6, 900.0)];
+        assert_eq!(low_days(&enough, 1200.0), 0);
     }
 
     #[test]
-    fn under_800_kcal_is_low_with_any_target() {
-        let row = [day(5, 790.0), day(6, 700.0), day(7, 799.0)];
-        assert_eq!(low(&row, None), 3);
-        assert_eq!(low(&row, Some(900.0)), 3);
-        assert_eq!(low(&[day(5, 801.0), day(6, 700.0), day(7, 700.0)], None), 0);
+    fn neither_empty_nor_unknown_nor_short_days_hide_a_row() {
+        let unknown = |date, kcal| DayValues {
+            missing: 1,
+            ..day(date, kcal)
+        };
+        // Nothing on the 5th, one meal on the 4th.
+        let one_meal = DayValues {
+            kinds: 1,
+            ..day(4, 400.0)
+        };
+        let row = [day(2, 900.0), one_meal, unknown(6, 300.0), day(7, 900.0)];
+        assert_eq!(low_days(&row, 1200.0), 3);
+        // What is known of it is enough already.
+        let row = [
+            day(4, 900.0),
+            day(5, 900.0),
+            unknown(6, 1300.0),
+            day(7, 900.0),
+        ];
+        assert_eq!(low_days(&row, 1200.0), 0);
     }
 }

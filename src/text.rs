@@ -8,13 +8,14 @@ pub fn tidy(text: &str) -> String {
     words.collect::<Vec<_>>().join(" ")
 }
 
-/// The tidied text, cut to at most `limit` characters.
+/// The tidied text of at most `limit` characters: a cut one ends with "…".
 pub fn tidy_within(text: &str, limit: usize) -> String {
     let tidy = tidy(text);
-    match tidy.char_indices().nth(limit) {
-        Some((end, _)) => tidy[..end].trim_end().to_owned(),
-        None => tidy,
+    if fits(&tidy, limit) {
+        return tidy;
     }
+    let kept: String = tidy.chars().take(limit.saturating_sub(1)).collect();
+    format!("{}…", kept.trim_end())
 }
 
 /// A number for a Czech sentence: a decimal comma, no useless zero.
@@ -46,8 +47,9 @@ mod tests {
             tidy("  dva\n\trohlíky\u{0}\r\n s máslem "),
             "dva rohlíky s máslem"
         );
-        assert_eq!(tidy_within("řízek", 3), "říz");
-        assert_eq!(tidy_within("a b", 2), "a");
+        assert_eq!(tidy_within("řízek", 3), "ří…");
+        assert_eq!(tidy_within("řízek", 5), "řízek");
+        assert_eq!(tidy_within("a bcd", 3), "a…");
         assert!(fits("řízek", 5) && !fits("řízek", 4));
     }
 }

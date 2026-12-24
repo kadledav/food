@@ -18,8 +18,13 @@ async fn write(user: &User, key: &str) -> Value {
 async fn a_meal_is_kept_changed_and_eaten_again() {
     let (world, admin) = World::new().await;
     let entry = write(&admin, "entry-0001").await;
-    let save = json!({ "entry_id": entry["id"] });
-    let meal = admin.post("/api/meals", save.clone()).await.ok();
+    // A blank title is that of the entry.
+    let save = |key: &str| json!({ "key": key, "entry_id": entry["id"], "title": " ", });
+    let meal = admin.post("/api/meals", save("meal-0001")).await.ok();
+    let repeated = admin.post("/api/meals", save("meal-0001")).await.ok();
+    assert_eq!(repeated, meal, "the answer got lost on the way");
+    let taken = admin.post("/api/meals", save("entry-0001")).await;
+    assert_eq!(taken.status, 409);
     assert_eq!(
         (
             &meal["title"],
@@ -34,10 +39,10 @@ async fn a_meal_is_kept_changed_and_eaten_again() {
             &entry["totals"]
         )
     );
-    let again = admin.post("/api/meals", save).await;
+    let again = admin.post("/api/meals", save("meal-0002")).await;
     assert_eq!(again.status, 409);
     assert!(again.message().contains("název"), "{}", again.text);
-    let other = json!({ "entry_id": entry["id"], "title": " Ovesná  kaše " });
+    let other = json!({ "key": "meal-0003", "entry_id": entry["id"], "title": " Ovesná  kaše " });
     let other = admin.post("/api/meals", other).await.ok();
     assert_eq!(other["title"], "Ovesná kaše");
 
@@ -88,10 +93,15 @@ async fn a_meal_is_kept_changed_and_eaten_again() {
     assert_eq!(eva.post(&eat, body).await.status, 404);
     assert_eq!(eva.put(&path, change(&json!(2), "Kaše")).await.status, 404);
     assert_eq!(eva.delete(&path).await.status, 404);
-    let foreign = json!({ "entry_id": eaten["id"] });
+    let foreign = json!({ "key": "foreign-1", "entry_id": eaten["id"] });
     assert_eq!(eva.post("/api/meals", foreign).await.status, 404);
 
     assert_eq!(admin.delete(&path).await.status, 204);
+    // Repeated after that, it does not come back.
+    assert_eq!(
+        admin.post("/api/meals", save("meal-0001")).await.status,
+        409
+    );
     assert_eq!(admin.delete(&path).await.status, 404);
     let left = admin.get("/api/meals").await.ok();
     assert_eq!(left.as_array().map(Vec::len), Some(1));
@@ -104,7 +114,7 @@ async fn an_entry_without_values_is_no_meal() {
     world.fake.set(Reply::Status(500));
     let entry = admin.eat("failed-001", "něco").await;
     let entry = admin.finished("entries", &entry["id"]).await;
-    let meal = json!({ "entry_id": entry["id"] });
+    let meal = json!({ "key": "no-values-1", "entry_id": entry["id"] });
     assert_eq!(admin.post("/api/meals", meal).await.status, 422);
     let copies = json!({ "key": "copies-001", "dates": ["2026-03-01"] });
     let path = format!("/api/entries/{}/copies", entry["id"]);
@@ -116,10 +126,10 @@ async fn there_is_a_limit_on_meals() {
     let (_world, admin) = World::new().await;
     let entry = write(&admin, "entry-0001").await;
     for n in 0..200 {
-        let meal = json!({ "entry_id": entry["id"], "title": format!("Kaše {n}") });
+        let meal = json!({ "key": format!("many-{n:04}"), "entry_id": entry["id"], "title": format!("Kaše {n}") });
         admin.post("/api/meals", meal).await.ok();
     }
-    let more = json!({ "entry_id": entry["id"], "title": "Další" });
+    let more = json!({ "key": "one-more-1", "entry_id": entry["id"], "title": "Další" });
     assert_eq!(admin.post("/api/meals", more).await.status, 422);
 }
 

@@ -138,7 +138,7 @@ async fn a_week_counts_only_complete_days() {
     assert_eq!(
         empty,
         json!({ "from": "2026-03-02", "to": "2026-03-08", "days": 0, "energy": null, "fat": null,
-                "low_days": 0 })
+                "low_days": 0, "low_under": 800.0 })
     );
     whole(1, 5000.0).await;
     whole(2, 1700.0).await;
@@ -172,7 +172,11 @@ async fn a_week_counts_only_complete_days() {
     }
     let low = week("2026-03-08").await;
     assert_eq!((&low["days"], &low["low_days"]), (&json!(5), &json!(3)));
+    assert_eq!(low["low_under"], 1200.0);
     assert_eq!(week("2026-03-07").await["low_days"], 0);
+    // A breakfast alone counts, a day with nothing says nothing.
+    eat(&admin, Date::constant(2026, 3, 9), "08:00", 400.0, 1.0).await;
+    assert_eq!(week("2026-03-10").await["low_days"], 4);
 
     // Today is not over.
     let today = today(&admin).await;
@@ -222,7 +226,7 @@ async fn the_trend_of_the_weight_leads_to_an_estimate() {
     assert!(
         reason["message"]
             .as_str()
-            .is_some_and(|m| m.contains("4 vážení")),
+            .is_some_and(|m| m.contains("6 vážení")),
         "{reason}"
     );
 
@@ -246,7 +250,7 @@ async fn the_trend_of_the_weight_leads_to_an_estimate() {
     };
     // Exactly in 42 days.
     assert!(day("from") > today + 20_i32.days() && day("from") < today + 42_i32.days());
-    assert!(day("to") > today + 42_i32.days() && day("to") < today + 90_i32.days());
+    assert!(day("to") > today + 42_i32.days() && day("to") < today + 100_i32.days());
 
     // BMI 18.5 is 59.94 kg.
     let refused = put(goal(59.9)).await;
@@ -268,4 +272,124 @@ async fn the_trend_of_the_weight_leads_to_an_estimate() {
     assert_eq!(admin.get(&long).await.status, 422);
     let eva = world.user(&admin, "eva").await;
     assert_eq!(eva.get(&path).await.ok(), nothing);
+}
+
+/// 180 cm, born in 1990, light activity, losing half a kilogram a week.
+fn losing(change: Value) -> Value {
+    let mut profile = json!({
+        "height_cm": 180, "birth_year": 1990, "sex": "male", "activity": "light", "goal": "lose",
+        "pace": 0.5,
+    });
+    let all = profile.as_object_mut().expect("an object");
+    all.extend(change.as_object().expect("an object").clone());
+    profile
+}
+
+async fn put_profile(user: &User, profile: Value) -> crate::world::Answer {
+    let revision = user.get("/api/profile").await.ok()["revision"].clone();
+    let change = json!({ "revision": revision, "profile": profile });
+    user.put("/api/profile", change).await
+}
+
+async fn weigh(user: &User, day: Date, body: Value) -> crate::world::Answer {
+    user.put(&format!("/api/weights/{day}"), body).await
+}
+
+#[tokio::test]
+async fn nothing_is_taken_off_at_the_target_weight() {
+    let (_world, admin) = World::new().await;
+    let today = today(&admin).await;
+    for ago in 0..20 {
+        weigh(&admin, today - ago.days(), json!({ "kg": 80 })).await;
+    }
+    let energy = async |target_weight: Value| {
+        let profile = losing(json!({ "target_weight_kg": target_weight }));
+        let shown = put_profile(&admin, profile).await.ok();
+        let target = &shown["target"];
+        (
+            target["kcal"].as_f64().expect("energy"),
+            target["bounds"]["kcal"].clone(),
+        )
+    };
+    let (full, bound) = energy(json!(70)).await;
+    assert_eq!(bound, Value::Null);
+    let (none, bound) = energy(json!(80)).await;
+    assert_eq!((none, bound), (full + 550.0, json!("target_weight")));
+    assert_eq!(energy(json!(85)).await.0, none);
+    // The weight of one day hardly moves it.
+    weigh(&admin, today, json!({ "kg": 80.4 })).await;
+    let (after, _) = energy(json!(80)).await;
+    assert!((none - after).abs() <= 80.0, "{none} {after}");
+}
+
+#[tokio::test]
+async fn too_little_energy_is_refused_or_told() {
+    let (_world, admin) = World::new().await;
+    let today = today(&admin).await;
+    weigh(&admin, today, json!({ "kg": 80 })).await;
+    let by_hand =
+        |goal: &str, kcal: i32| losing(json!({ "goal": goal, "manual": { "kcal": kcal } }));
+    let refused = put_profile(&admin, by_hand("lose", 900)).await;
+    assert_eq!(refused.status, 422);
+    assert!(refused.message().contains("aspoň 1"), "{}", refused.text);
+    let kept = put_profile(&admin, by_hand("keep", 900)).await.ok();
+    assert_eq!(kept["target"]["kcal"], 900.0);
+    assert_eq!(kept["target"]["bounds"]["kcal"], "under_minimum");
+    assert_eq!(put_profile(&admin, by_hand("lose", 900)).await.status, 422);
+
+    // The week goes by what the person needs, not by those 900 kcal.
+    let yesterday = today - 1_i32.day();
+    for ago in 0..3 {
+        eat(&admin, yesterday - ago.days(), "12:00", 950.0, 10.0).await;
+    }
+    let path = format!("/api/weeks/{yesterday}");
+    let week = admin.get(&path).await.ok();
+    assert_eq!(week["low_days"], 3);
+    let under = week["low_under"].as_f64().expect("energy");
+    assert!((1500.0..1800.0).contains(&under), "{under}");
+
+    let year = today.year();
+    for wrong in [year + 1, year - 121] {
+        let answer = put_profile(&admin, losing(json!({ "birth_year": wrong }))).await;
+        assert_eq!(answer.status, 422, "{wrong}");
+    }
+    let young = put_profile(&admin, losing(json!({ "birth_year": year - 17 })));
+    let young = young.await.ok();
+    assert_eq!(young["target"]["bounds"]["kcal"], "minor");
+}
+
+#[tokio::test]
+async fn an_unusual_weight_waits_for_a_confirmation() {
+    let (_world, admin) = World::new().await;
+    let today = today(&admin).await;
+    let path = format!("/api/weights?from={}&to={today}", today - 60_i32.days());
+    // The first one has nothing to be compared with.
+    for ago in [9, 6, 3] {
+        let answer = weigh(&admin, today - ago.days(), json!({ "kg": 80 })).await;
+        assert_eq!(answer.status, 204);
+    }
+    let before = admin.get(&path).await.ok();
+    for kg in [180.0, 76.0, 84.5] {
+        let answer = weigh(&admin, today, json!({ "kg": kg })).await;
+        assert_eq!(answer.status, 409, "{kg}");
+        assert_eq!(answer.json()["code"], "unusual_weight");
+    }
+    let asked = weigh(&admin, today, json!({ "kg": 180 })).await;
+    assert_eq!(
+        asked.message(),
+        "180 kg je o 100 kg víc než obvykle. Je to správně?"
+    );
+    assert_eq!(admin.get(&path).await.ok(), before, "nothing is stored");
+    assert_eq!(
+        weigh(&admin, today, json!({ "kg": 82.5 })).await.status,
+        204
+    );
+    let sure = json!({ "kg": 76, "sure": true });
+    assert_eq!(weigh(&admin, today, sure).await.status, 204);
+    // After weeks without a weight more is usual.
+    let earlier = weigh(&admin, today - 50_i32.days(), json!({ "kg": 86 })).await;
+    assert_eq!(earlier.status, 204);
+    // Nonsense stays refused.
+    let nonsense = json!({ "kg": 5, "sure": true });
+    assert_eq!(weigh(&admin, today, nonsense).await.status, 422);
 }

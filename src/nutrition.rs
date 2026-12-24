@@ -119,18 +119,6 @@ impl Values {
         }
     }
 
-    /// What remains without `part` of it, never below zero.
-    pub fn without(&self, part: &Self) -> Self {
-        Self {
-            kcal: (self.kcal - part.kcal).max(0.0),
-            protein: (self.protein - part.protein).max(0.0),
-            carbs: (self.carbs - part.carbs).max(0.0),
-            fat: (self.fat - part.fat).max(0.0),
-            fat_high: (self.fat_high - part.fat_high).max(0.0),
-            fiber: (self.fiber - part.fiber).max(0.0),
-        }
-    }
-
     /// For showing: sums of tenths are not exact tenths.
     pub fn rounded(&self) -> Self {
         Self {
