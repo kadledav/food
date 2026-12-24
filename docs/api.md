@@ -24,6 +24,8 @@ user (messages, reasons) are Czech, everything else is English.
   takes nothing for 40 s, or for 5 s while somebody waits, loses the connection. Photos do not count.
 - **Writes** with an `Origin` that is not this very host get an empty `403`. With `FOOD_PUBLIC_HOST` it
   must be `https`, without it plain `http` is fine too.
+- **Content Security Policy**: a page connects only to this host. `blob:` is allowed besides, for what the
+  page itself has made: WebKit was once seen to refuse such an address while photos were sent.
 - **Caches**: everything has `Cache-Control: private, no-store`, only photos may be kept
   (`private, max-age=2592000, immutable`, their address changes with them).
 - **JSON bodies** need `Content-Type: application/json`, otherwise `422`.

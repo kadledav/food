@@ -388,9 +388,11 @@ async fn check_request(State(app): Shared, request: Request, next: Next) -> Resp
     for (name, value) in [
         (
             header::CONTENT_SECURITY_POLICY,
-            // `blob:` shows a photo before it is sent.
+            // `blob:` shows a photo before it is sent. Among the connections it
+            // is for WebKit, which was once seen to refuse one of its own while
+            // photos were sent; it is only what the page itself has made.
             "default-src 'none'; script-src 'self'; style-src 'self'; \
-             img-src 'self' blob:; connect-src 'self'; manifest-src 'self'; \
+             img-src 'self' blob:; connect-src 'self' blob:; manifest-src 'self'; \
              form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
         ),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
