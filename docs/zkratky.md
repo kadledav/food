@@ -218,6 +218,7 @@ Zkratka se k serveru nedostala nebo má špatný klíč.
 | „Fotka je příliš velká…“ | Sniž v kroku 12 „Kvalitu“, u náhledu v kroku 16. Zkontroluj 1280 a 320. |
 | „Datu ze zkratky nerozumím…“ | Krok 10: „ISO 8601“ a zapnutý čas. |
 | „Fotka je starší než týden…“, „Váha je starší než týden…“ | Zapiš ji v aplikaci. U váhy zkontroluj i krok 5, jestli bere tu nejnovější. |
+| „Dnes už přišlo moc neobvyklých vah…“ | Po třech neobvyklých váhách zkratka do zítřka žádnou nezapíše. Zapiš ji v aplikaci. |
 | „Váze ze zkratky nerozumím…“ | Pole `kg` je prázdné nebo v librách. V aplikaci Zdraví přepni jednotku na kg a povol Zkratkám čtení váhy. |
 | „Rozbor není zapnutý…“ | To musí spravit správce serveru. |
 | Hláška telefonu, že se nejde připojit | Není signál, nebo je deník jen v domácí síti či přes VPN. Fotka je ve Fotkách, pošli ji později ze Sdílet. U domácí sítě povol Zkratkám v Nastavení, Soukromí a zabezpečení, Místní síť\*. |

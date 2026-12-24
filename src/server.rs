@@ -256,6 +256,13 @@ impl Pace {
         turn
     }
 
+    /// The rest of a body begins that nobody else waits for: it has the time of
+    /// an upload.
+    pub fn receiving(&self) {
+        self.0
+            .enter(Stage::Receiving(Instant::now(), Queue::default()));
+    }
+
     /// The body is here: nobody in the queue waits for this client any more,
     /// and the answer has the time of a usual request.
     pub fn received(&self) {

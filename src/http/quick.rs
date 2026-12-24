@@ -7,7 +7,7 @@
 
 use std::io::{self, Read};
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll, ready};
 
 use axum::body::{Body as HttpBody, Bytes};
@@ -38,6 +38,7 @@ use crate::meal::Meal;
 use crate::notice::{self, SoFar, Today};
 use crate::overview::{self, DayView};
 use crate::photo::Photo;
+use crate::server::Pace;
 use crate::store::{AnalysisView, Input, KeyHolder, KnownWeight, Restart, Store};
 use crate::text::tidy;
 
@@ -153,12 +154,17 @@ fn secret(headers: &HeaderMap) -> Option<&str> {
 
 /// A phone that is still sending when the answer comes and the connection
 /// closes reports a broken connection instead of the sentence. So also a
-/// refused body is read to its end, without keeping any of it.
+/// refused body is read to its end, without keeping any of it, and a slow
+/// phone has the time of an upload for that.
 async fn hear_out(request: Request, next: Next) -> Response {
     let (parts, body) = request.into_parts();
+    let pace = parts.extensions.get::<Pace>().cloned();
     let mut body = Heard(Arc::new(Mutex::new(Some(body))));
     let heard = HttpBody::new(Heard(body.0.clone()));
     let response = next.run(Request::from_parts(parts, heard)).await;
+    if let Some(pace) = pace.filter(|_| !body.is_over()) {
+        pace.receiving();
+    }
     let mut most = MAX_HEARD_BYTES;
     while let Some(Ok(frame)) = std::future::poll_fn(|cx| Pin::new(&mut body).poll_frame(cx)).await
     {
@@ -174,6 +180,16 @@ async fn hear_out(request: Request, next: Next) -> Response {
 /// A body that can be read on by somebody else; `None` after its end.
 struct Heard(Arc<Mutex<Option<HttpBody>>>);
 
+impl Heard {
+    fn lock(&self) -> MutexGuard<'_, Option<HttpBody>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn is_over(&self) -> bool {
+        self.lock().is_none()
+    }
+}
+
 impl hyper::body::Body for Heard {
     type Data = Bytes;
     type Error = axum::Error;
@@ -182,7 +198,7 @@ impl hyper::body::Body for Heard {
         self: Pin<&mut Self>,
         cx: &mut Context<'_>,
     ) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
-        let mut shared = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut shared = self.lock();
         let Some(body) = shared.as_mut() else {
             return Poll::Ready(None);
         };
@@ -498,7 +514,9 @@ fn start_question(app: &App, user: i64, input: &Input) -> Result<i64, AppError> 
 
 /// Looks until there is something to say, but not long: `None` when the time
 /// is over or too many wait already. Between two looks it holds neither the
-/// database nor a place of an upload, and it ends with the connection.
+/// database nor a place of an upload, and it ends with the connection. The last
+/// look is after the wait: nothing wakes it when the key or the thing is
+/// deleted.
 async fn result<T>(
     app: &App,
     holder: &KeyHolder,
@@ -521,9 +539,10 @@ async fn result<T>(
             news.some().await;
         }
     };
-    timeout(app.shortcut_wait, waiting)
-        .await
-        .unwrap_or(Ok(None))
+    match timeout(app.shortcut_wait, waiting).await {
+        Ok(said) => said,
+        Err(_) => see(),
+    }
 }
 
 // ── times of a shortcut ────────────────────────────────────────────────────
@@ -631,7 +650,8 @@ async fn weight(
         sure: false,
         known: KnownWeight::Nothing,
     };
-    let (refusal, message) = match weigh(&app, holder.user, date, &kilograms) {
+    let weigh = || weigh(&app, holder.user, date, &kilograms);
+    let (refusal, message) = match app.doubts.limited(holder, now.date(), weigh) {
         Ok(true) => (None, notice::weighed(kg, day)),
         // The same for every weight that is sent, also for an unusual one and
         // for the stored one: by a difference a key could find that one out.

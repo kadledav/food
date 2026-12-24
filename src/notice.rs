@@ -26,6 +26,7 @@ pub const QUESTION_DELETED: &str = "Tenhle dotaz už je smazaný. Polož nový v
 pub const THINKING: &str = "Ještě se to počítá. Odpověď najdeš za chvíli v aplikaci.";
 pub const UNUSUAL_WEIGHT: &str =
     "Tahle váha je o dost jiná než obvykle. Jestli sedí, zapiš ji v aplikaci.";
+pub const TOO_MANY_UNUSUAL: &str = "Dnes už přišlo moc neobvyklých vah. Tuhle zapiš v aplikaci.";
 
 // ── a meal ─────────────────────────────────────────────────────────────────
 

@@ -200,7 +200,7 @@ answer of any other. A shortcut shows `message` and needs nothing else.
 | `wrong_key` | the key is missing, wrong or deleted |
 | `too_many_tries` | a pause after wrong keys; a right key gets through |
 | `refused` | input that is refused, or the server has no key to the model |
-| `too_many` | more uploads or requests than one person may have |
+| `too_many` | more uploads or requests than one person may have, or a weight after 3 unusual ones |
 | `conflict` | the meal or the question of this photo or text was deleted since |
 | `not_found` | the entry or the question was deleted while the request waited |
 | `daily_limit`, `no_food`, `no_estimate` | a question without an answer; with `query_id` and `done: true` |
@@ -242,7 +242,8 @@ analysis and verdict, and the entry looks like any other.
 refused. `date` is a day or a time as in `taken`, today when missing. The weight is stored only when the
 day has none and it is not unusual. Otherwise nothing changes, `ok` and `saved` are
 `false` and `message` says why. For a day that has a weight the answer is the same whatever `kg` is.
-A day more than 7 days ago is `refused` before anything is looked up.
+A day more than 7 days ago is `refused` before anything is looked up. After 3 `unusual_weight` in a
+day the key can send no weight until the next day (`too_many`), so nobody finds the usual one by trying.
 
 **What a key can read** is today and what it sent itself. No answer has a weight from the diary, and
 the sentence about a meal of another day has only its own values: the level and the rest would depend

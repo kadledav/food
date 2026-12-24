@@ -833,6 +833,31 @@ async fn a_refused_photo_still_gets_its_sentence() {
 }
 
 #[tokio::test]
+async fn a_refused_photo_of_a_slow_phone_gets_its_sentence_too() {
+    let (world, admin) = World::new().await;
+    let mut phone = phone(&world, &admin).await;
+    let limits = Limits {
+        request: SHORT,
+        ..Limits::default()
+    };
+    let address = world.listen(limits).await;
+    phone.secret = "wrong".to_owned();
+    let mut stream = TcpStream::connect(address).await.expect("connected");
+    let body = photo("a").to_string();
+    let (first, second) = body.split_at(body.len() / 2);
+    let head = format!(
+        "POST /api/quick/meal HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\
+         Authorization: Bearer wrong\r\nContent-Length: {}\r\n\r\n{first}",
+        body.len()
+    );
+    stream.write_all(head.as_bytes()).await.expect("sent");
+    sleep(SHORT * 3).await;
+    stream.write_all(second.as_bytes()).await.expect("sent");
+    let answer = answer_of(stream).await;
+    assert!(answer.contains(INVALID), "{answer}");
+}
+
+#[tokio::test]
 async fn a_key_cancelled_on_the_way_does_nothing_more() {
     let (world, admin) = World::new().await;
     let phone = phone(&world, &admin).await;
@@ -858,6 +883,52 @@ async fn a_key_cancelled_on_the_way_does_nothing_more() {
     world.fake.open();
     assert_refused(&waits.await.expect("an answer"), "wrong_key", INVALID);
     assert_eq!(eaten_today(&admin).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_weight_of_a_key_cancelled_on_the_way_is_not_stored() {
+    let (world, admin) = World::new().await;
+    let phone = phone(&world, &admin).await;
+    let keys = admin.get("/api/shortcut-keys").await.ok();
+    let (send, body) = oneshot::channel();
+    let request = phone.request("PUT", "/api/quick/weight", Body::new(Later::new(body)));
+    let late = tokio::spawn(async move { phone.visitor.send(request).await });
+    sleep(Duration::from_millis(50)).await;
+    let path = format!("/api/shortcut-keys/{}", keys[0]["id"]);
+    assert_eq!(admin.delete(&path).await.status, 204);
+    send.send(r#"{"kg": 80}"#.into()).expect("waiting");
+    assert_refused(&late.await.expect("an answer"), "wrong_key", INVALID);
+    let weights = admin.get("/api/weights?from=2000-01-01&to=2100-01-01");
+    assert_eq!(weights.await.ok(), json!([]));
+}
+
+/// Nothing wakes the one who waits when a key or an entry is deleted.
+#[tokio::test]
+async fn what_ended_while_a_phone_waited_is_said_at_the_end() {
+    let (world, admin) = World::with(|config| config.shortcut_wait = SHORT * 3).await;
+    world.fake.close();
+    for (n, is_key) in [(1, true), (2, false)] {
+        let phone = phone(&world, &admin).await;
+        let waits = tokio::spawn(async move { phone.eat(photo(&n.to_string())).await });
+        world.fake.received(n).await;
+        if is_key {
+            let keys = admin.get("/api/shortcut-keys").await.ok();
+            let path = format!("/api/shortcut-keys/{}", keys[0]["id"]);
+            assert_eq!(admin.delete(&path).await.status, 204);
+        } else {
+            for entry in eaten_today(&admin).await {
+                let path = format!("/api/entries/{}", entry["id"]);
+                assert_eq!(admin.delete(&path).await.status, 204);
+            }
+        }
+        let answer = waits.await.expect("an answer").json();
+        let code = if is_key { "wrong_key" } else { "not_found" };
+        assert_eq!(
+            (&answer["ok"], &answer["code"]),
+            (&json!(false), &json!(code))
+        );
+    }
+    world.fake.open();
 }
 
 // ── a question, a weight, today ────────────────────────────────────────────
@@ -984,6 +1055,32 @@ async fn a_key_reads_no_weight() {
     assert_eq!(said(83.0, 8).await, said(83.0, 9).await);
     assert_eq!(said(83.0, 80).await, said(399.0, 81).await);
     assert_eq!(admin.get(&path).await.ok(), weights);
+}
+
+/// Falling weights would end at the usual one.
+#[tokio::test]
+async fn a_key_may_send_three_unusual_weights_a_day() {
+    let (world, admin) = World::new().await;
+    let (one, other) = (phone(&world, &admin).await, phone(&world, &admin).await);
+    let today = Zoned::now().with_time_zone(jiff::tz::TimeZone::UTC).date();
+    let yesterday = today.yesterday().expect("a day").to_string();
+    assert!(one.weigh(80, "").await.0);
+    for kg in [140, 130, 120] {
+        let (saved, message) = one.weigh(kg, &yesterday).await;
+        assert!(!saved && message.starts_with("Tahle váha je o dost jiná"));
+    }
+    // From now on nothing is said about any weight, also not of a taken day.
+    let enough = "Dnes už přišlo moc neobvyklých vah. Tuhle zapiš v aplikaci.";
+    for (kg, date) in [(110, &*yesterday), (80, &*yesterday), (80, "")] {
+        let body = json!({ "kg": kg, "date": date });
+        let answer = one.send("PUT", "/api/quick/weight", body).await;
+        assert_refused(&answer, "too_many", enough);
+    }
+    // The other key and the page go on.
+    assert!(other.weigh(80.5, &yesterday).await.0);
+    let path = format!("/api/weights/{today}");
+    let body = json!({ "kg": 79, "known": 80 });
+    assert_eq!(admin.put(&path, body).await.status, 204);
 }
 
 /// How a meal of an older day is judged depends on what else was eaten then.
