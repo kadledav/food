@@ -365,7 +365,8 @@ impl Auth {
     }
 
     /// Changes the role and blocking. Whoever makes somebody an administrator,
-    /// or lets a blocked one in again, has to prove who they are.
+    /// or lets a blocked one in again, has to prove who they are; and whoever
+    /// blocks themselves, as nobody does that by a phone of somebody else then.
     pub async fn change_account(
         &self,
         admin: &Session,
@@ -380,7 +381,8 @@ impl Auth {
             let after = self.keeping_an_admin(store, |store| {
                 store.change_account(id, change.revision, change.role, change.blocked)
             })?;
-            Ok((!rules(&before) && rules(&after), after))
+            let shuts_out_self = id == admin.account.id && after.blocked && !before.blocked;
+            Ok((shuts_out_self || !rules(&before) && rules(&after), after))
         };
         if let Some(proof) = proof {
             let (_, account) = self.proved(admin, proof, now, work).await?;

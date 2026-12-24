@@ -106,7 +106,7 @@ pub fn logged_in(app: &App, login: &Login) -> Result<Response, AppError> {
     Ok((cookies, old, StatusCode::NO_CONTENT).into_response())
 }
 
-fn known_device(app: &App, device: &str) -> Result<Response, AppError> {
+pub fn known_device(app: &App, device: &str) -> Result<Response, AppError> {
     let cookie = set_cookie(
         app,
         DEVICE,

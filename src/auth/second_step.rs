@@ -1,6 +1,7 @@
 //! The second step of logging in: a code of an authenticator app or, when that
 //! is lost, one of the recovery codes. The rule is `pass`; whoever logs in goes
-//! through it in the same transaction that makes the session.
+//! through it in the same transaction that makes the session. A login by Google
+//! does not, but whatever needs a proof does.
 
 use super::{Auth, Proof, check_session, digest, lock};
 use crate::error::AppError;
@@ -59,7 +60,6 @@ impl Auth {
         proof: &Proof,
         now: i64,
     ) -> Result<String, AppError> {
-        self.check_passwords()?;
         // Before the proof, which would want a code.
         check_is_on(&*self.store.lock()?, session, false)?;
         let secret = Secret::random()?;
@@ -78,7 +78,6 @@ impl Auth {
         code: &str,
         now: i64,
     ) -> Result<RecoveryCodes, AppError> {
-        self.check_passwords()?;
         let user = session.account.id;
         self.attempt(&Source::Proof(user), now)?;
         let codes = self.store.lock()?.atomically(|store| {
@@ -104,7 +103,6 @@ impl Auth {
         proof: &Proof,
         now: i64,
     ) -> Result<RecoveryCodes, AppError> {
-        self.check_passwords()?;
         self.proved(session, proof, now, |store| {
             check_is_on(store, session, true)?;
             new_recovery_codes(store, session.account.id)
@@ -131,7 +129,6 @@ impl Auth {
         proof: &Proof,
         now: i64,
     ) -> Result<(), AppError> {
-        self.check_passwords()?;
         self.proved(session, proof, now, |store| {
             check_is_on(store, session, true)?;
             store.remove_second_step(session.account.id)
@@ -140,8 +137,8 @@ impl Auth {
     }
 }
 
-/// Lets through who proved the password of the account: with the second step on
-/// only with a good code, which is used up by that. To be run atomically with
+/// Lets through who proved the password of the account, or Google where that is
+/// the only way: with the second step on only with a good code, which is used up by that. To be run atomically with
 /// what it opens.
 pub fn pass(store: &Store, user: i64, code: Option<&str>, now: i64) -> Result<(), AppError> {
     if !is_on(store, user)? {

@@ -176,9 +176,9 @@ pub async fn unlink(
     State(app): Shared,
     Extension(me): Me,
     Body(proof): Body<Proof>,
-) -> Result<StatusCode, AppError> {
-    app.auth.unlink(&me, &proof, now()).await?;
-    Ok(StatusCode::NO_CONTENT)
+) -> Result<Response, AppError> {
+    let device = app.auth.unlink(&me, &proof, now()).await?;
+    accounts::known_device(&app, &device)
 }
 
 pub async fn prove(

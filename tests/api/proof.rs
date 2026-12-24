@@ -132,3 +132,19 @@ async fn the_own_password_changes_only_with_the_old_one() {
     assert_eq!(admin.put("/api/users/9/password", own).await.status, 404);
     assert_eq!(world.log_in("sprava", PASSWORD).await.status, 204);
 }
+
+#[tokio::test]
+async fn a_phone_left_open_does_not_shut_its_administrator_out() {
+    let (world, admin) = World::new().await;
+    let own = json!({ "password": PASSWORD });
+    let second = json!({ "name": "druha", "password": PASSWORD, "role": "admin" });
+    let second = with(&second, own.clone());
+    admin.post("/api/users", second).await.ok();
+    let block = json!({ "revision": 1, "role": "admin", "blocked": true });
+    let bare = admin.put("/api/users/1", block.clone()).await;
+    assert_eq!(bare.json()["code"], "proof_needed", "{}", bare.text);
+    assert_eq!(admin.get("/api/profile").await.status, 200);
+    let done = admin.put("/api/users/1", with(&block, own)).await;
+    assert_eq!(done.ok()["blocked"], true);
+    assert_eq!(world.log_in("sprava", PASSWORD).await.status, 422);
+}
