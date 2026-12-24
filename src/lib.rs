@@ -8,6 +8,7 @@ mod auth;
 mod barcode;
 mod chance;
 mod claude;
+mod cleaning;
 pub mod config;
 mod days;
 #[cfg(test)]
