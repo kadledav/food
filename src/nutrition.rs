@@ -85,6 +85,14 @@ pub struct Item {
     /// Which it was written by.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<Barcode>,
+    /// Is it the fat used to prepare the meal? See `AddedFat`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub added: bool,
+}
+
+// Serde passes a reference.
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 /// What matters to a sensitive gallbladder besides the amount of fat.
@@ -231,6 +239,7 @@ impl Item {
             unit: Unit::G,
             source: None,
             code: None,
+            added: false,
         })
     }
 
@@ -319,6 +328,7 @@ impl Item {
             unit: self.unit,
             source: self.source,
             code: self.code.clone(),
+            added: self.added,
             ..more
         })
     }

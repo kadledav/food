@@ -8,6 +8,7 @@ use super::Store;
 use super::columns::Json;
 use super::entries::{Checked, Content, Portion, Served, When, checked_title};
 use super::keys::{Made, key_taken};
+use crate::added_fat::as_ingredients;
 use crate::error::AppError;
 use crate::nutrition::{Flags, Item, Values, total};
 use crate::recipe::{Amount, Yield};
@@ -217,7 +218,7 @@ impl Store {
             portion: None,
             flags: entry.flags,
             unknown: entry.unknown,
-            items: entry.items,
+            items: as_ingredients(entry.items),
         })
     }
 

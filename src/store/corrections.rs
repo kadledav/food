@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::Store;
 use super::columns::Json;
 use super::name_key;
+use crate::added_fat::is_called_so;
 use crate::error::AppError;
 use crate::nutrition::{Item, Origin, Unit, Values};
 use crate::text::food_key;
@@ -129,6 +130,7 @@ impl Store {
             // other one may be new and this one as it was.
             // Remembered values are for 100 g.
             if key.is_empty()
+                || is_called_so(&item.name)
                 || item.unit != Unit::G
                 || new.iter().filter(same).count() > 1
                 || before.peek().is_none()

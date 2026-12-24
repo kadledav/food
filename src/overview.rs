@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use jiff::civil::Date;
 use serde::Serialize;
 
+use crate::added_fat::AddedFatView;
 use crate::allowance::{Allowance, EnergyView, FatView, Left};
 use crate::days::is_finished;
 use crate::diet::{self, Before, Limits, MealSoFar, Verdict, verdict};
@@ -44,6 +45,7 @@ pub struct EntryView {
     trouble: Option<Trouble>,
     proposals: Vec<ProposalView>,
     before_correction: Option<OldMeal>,
+    added_fat: Option<AddedFatView>,
 }
 
 /// What the last correction by a sentence can be taken back to.
@@ -265,6 +267,8 @@ fn view(entry: Entry, limits: Option<Limits>, before: &Before) -> EntryView {
         true => verdict,
         false => verdict.map(Verdict::incomplete),
     };
+    let fat = entry.items.iter().position(|item| item.added);
+    let fat = fat.zip(entry.added_fat);
     let proposals = entry.proposals.iter();
     let proposals = proposals.filter_map(|proposal| proposal.view(&entry.items));
     EntryView {
@@ -273,6 +277,7 @@ fn view(entry: Entry, limits: Option<Limits>, before: &Before) -> EntryView {
             totals: total(&before.items),
             title: before.title,
         }),
+        added_fat: fat.map(|(position, fat)| fat.view(position, entry.portion)),
         id: entry.id,
         revision: entry.revision,
         date: entry.when.date(),

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::Store;
 use super::columns::{Json, Word};
 use super::corrections::{Proposal, still_valid};
+use crate::added_fat::{self, AddedFat};
 use crate::error::AppError;
 use crate::estimate::{Amendment, Confidence, MealEstimate, Question};
 use crate::nutrition::{Flags, Item};
@@ -21,6 +22,8 @@ pub struct BeforeCorrection {
     flags_said: bool,
     #[serde(default)]
     unknown: Unknown,
+    #[serde(default)]
+    added_fat: Option<AddedFat>,
     confidence: Option<Confidence>,
     portion: f64,
     proposals: Vec<Proposal>,
@@ -42,7 +45,8 @@ impl Store {
         Ok(Amendment {
             sentence,
             title: entry.title,
-            items: entry.items,
+            items: added_fat::others(&entry.items),
+            added_fat: entry.added_fat.map(|fat| fat.amount(entry.portion)),
             flags: entry.flags,
         })
     }
@@ -55,21 +59,25 @@ impl Store {
         // The model does not know where the values came from.
         let mut meal = meal.clone();
         let new: Vec<_> = meal.items.iter().map(|item| (item, None)).collect();
-        let units = Item::units_among(&old.items, &new);
+        let old_items = added_fat::others(&old.items);
+        let units = Item::units_among(&old_items, &new);
         for (item, unit) in meal.items.iter_mut().zip(units) {
             item.unit = unit.unwrap_or_default();
-            item.inherit_source(&old.items);
+            item.inherit_source(&old_items);
         }
-        self.set_estimate(old.id, &meal, flags, old.label.as_ref())?;
-        let proposals = still_valid(old.proposals.clone(), &old.items, &meal.items);
+        let fat = old.added_fat;
+        let fat = fat.map(|fat| fat.corrected(old.portion, meal.added_fat));
+        self.set_estimate(old.id, &meal, flags, old.label.as_ref(), fat.as_ref())?;
+        let proposals = still_valid(old.proposals.clone(), &old_items, &meal.items);
         self.set_proposals(old.id, &proposals)?;
-        self.set_unknown(old.id, &old.unknown.after(&old.items, &meal.items))?;
+        self.set_unknown(old.id, &old.unknown.after(&old_items, &meal.items))?;
         let before = BeforeCorrection {
             title: old.title,
             items: old.items,
             flags: old.flags,
             flags_said: old.flags_said,
             unknown: old.unknown,
+            added_fat: old.added_fat,
             confidence: old.confidence,
             portion: old.portion,
             proposals: old.proposals,
@@ -115,6 +123,7 @@ impl Store {
         self.set_flags_said(id, before.flags_said)?;
         self.set_items(id, &before.items)?;
         self.set_unknown(id, &before.unknown)?;
+        self.set_added_fat(id, before.added_fat.as_ref())?;
         self.set_portion(id, before.portion)?;
         self.set_proposals(id, &before.proposals)?;
         self.forget_correction(analysis, before.question.as_ref())

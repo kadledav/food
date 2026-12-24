@@ -55,6 +55,12 @@ impl Photo {
     }
 }
 
+/// A photo as it is sent to the model, when it was not uploaded.
+#[cfg(test)]
+pub fn without_metadata(photo: &[u8]) -> Result<Vec<u8>, AppError> {
+    LARGE.checked(photo)
+}
+
 impl Bounds {
     /// The JPEG without its metadata.
     fn checked(&self, bytes: &[u8]) -> Result<Vec<u8>, AppError> {

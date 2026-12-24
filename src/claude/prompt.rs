@@ -31,10 +31,40 @@ const SERVED: &str = "\
 and `fiber` are in grams for that weight, not per 100 g.
 ";
 
+/// Where the model puts fat that cannot be seen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HiddenFat {
+    InItems,
+    /// In a field of its own, and in no item.
+    Apart,
+}
+
+impl HiddenFat {
+    pub fn of(request: &Request) -> Self {
+        match (&request.amendment, request.task) {
+            // What has it in its items already stays so.
+            (Some(amendment), _) if amendment.added_fat.is_none() => Self::InItems,
+            (Some(_), _) | (None, Task::Meal) => Self::Apart,
+            // A cook knows what goes into the pot, and of a menu nobody asks.
+            (None, Task::Dishes | Task::Recipe | Task::Label) => Self::InItems,
+        }
+    }
+}
+
 const FAT: &str = "\
 - `fat` is the most likely amount. `fat_high` is a cautious upper estimate: count the oil used for \
 frying, butter, dressings and sauces that may be hidden. The less you can see, the higher it is. \
 It is never lower than `fat`.
+";
+
+/// Instead of `FAT`.
+const FAT_APART: &str = "\
+- `fat` is the most likely amount. `fat_high` is a cautious upper estimate. The less you can see, \
+the higher it is. It is never lower than `fat`.
+- `added_fat` is the fat used to prepare the meal that cannot be seen: oil or butter for frying, a \
+dressing. It has the same two numbers, and no item has this fat in it. Fat that you can see or that \
+belongs to a food (mayonnaise, a cream sauce, the crust of a schnitzel) stays in its item. Both \
+numbers are 0 when none was used.
 ";
 
 /// Not for a recipe either: all of it counts.
@@ -154,6 +184,13 @@ items it is about.
 - If `correction` says nothing about the food, return the meal as it is.
 - `confidence` says how well the values of the corrected meal can be known.";
 
+/// Only when the meal has it apart.
+const AMENDED_FAT: &str = "
+- `added_fat` of `present` is the fat it was prepared with. Return null for it, unless the \
+correction says something about this fat or about how much of the whole meal was eaten. Then return \
+what it should be, with two same numbers when the amount is known. Butter or oil that the meal was \
+fried in or dressed with goes there and not to an item.";
+
 const FLAGS: &str = "
 
 `flags` lists what clearly applies to a main part of the food, not to a garnish: `fried` is \
@@ -161,7 +198,7 @@ breaded or fried in a lot of fat, not baked or grilled; `fatty_meat` is fatty me
 sausages; `cream` is cream, fatty cheese or a lot of butter; `alcohol`; `spicy` is hot spices; \
 `bloating` is a real portion of legumes, cabbage or onions.";
 
-pub fn system(request: &Request) -> String {
+pub fn system(request: &Request, hidden: HiddenFat) -> String {
     let task = match request.task {
         _ if request.amendment.is_some() => AMENDMENT,
         Task::Meal => MEAL,
@@ -170,12 +207,17 @@ pub fn system(request: &Request) -> String {
         Task::Label => return [LABEL, INPUT_IS_DATA, LABEL_RULES].concat(),
     };
     let flags = if request.diet { FLAGS } else { "" };
+    let (fat, amended_fat) = match hidden {
+        HiddenFat::InItems => (FAT, ""),
+        HiddenFat::Apart if request.amendment.is_some() => (FAT_APART, AMENDED_FAT),
+        HiddenFat::Apart => (FAT_APART, ""),
+    };
     let rules: &[&str] = match request.task {
-        Task::Recipe => &[FAT, LEAN, SOURCES],
-        _ => &[SERVED, FAT, SIZES, LEAN, HAND, SOURCES],
+        Task::Recipe => &[fat, LEAN, SOURCES],
+        _ => &[SERVED, fat, SIZES, LEAN, HAND, SOURCES],
     };
     let rules = rules.concat();
-    [FOOD, INPUT_IS_DATA, RULES, &rules, task, flags].concat()
+    [FOOD, INPUT_IS_DATA, RULES, &rules, task, amended_fat, flags].concat()
 }
 
 /// The user's words travel as JSON strings: nothing in them can end the data.
@@ -193,6 +235,9 @@ pub fn data(request: &Request) -> String {
         if let Some(flags) = amendment.flags.as_ref().filter(|_| request.diet) {
             present["flags"] = json!(flags);
         }
+        if let Some(fat) = &amendment.added_fat {
+            present["added_fat"] = json!(fat);
+        }
         return json!({ "present": present, "correction": amendment.sentence }).to_string();
     }
     let mut data = json!({ "note": request.note });
@@ -207,7 +252,7 @@ pub fn data(request: &Request) -> String {
     data.to_string()
 }
 
-pub fn schema(request: &Request) -> Value {
+pub fn schema(request: &Request, hidden: HiddenFat) -> Value {
     let text = json!({ "type": "string" });
     let number = json!({ "type": "number" });
     let values = json!({
@@ -216,7 +261,7 @@ pub fn schema(request: &Request) -> Value {
     let mut item = values.clone();
     item["name"] = text.clone();
     item["grams"] = number.clone();
-    item["fat_high"] = number;
+    item["fat_high"] = number.clone();
     let items = json!({
         "type": "array",
         "description": format!("At most {MAX_ITEMS}"),
@@ -235,6 +280,13 @@ pub fn schema(request: &Request) -> Value {
     match request.task {
         Task::Meal => {
             fields["confidence"] = json!({ "type": "string", "enum": ["low", "medium", "high"] });
+            if hidden == HiddenFat::Apart {
+                let fat = object(json!({ "fat": number, "fat_high": number }));
+                fields["added_fat"] = match request.amendment {
+                    Some(_) => nullable(fat),
+                    None => fat,
+                };
+            }
             if request.amendment.is_none() {
                 fields["question"] = nullable(object(json!({
                     "text": text,
@@ -301,8 +353,17 @@ fn nullable(schema: Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::added_fat::Range;
     use crate::estimate::{Amendment, Answered};
     use crate::nutrition::{Item, Origin, Unit, Values};
+
+    fn system(request: &Request) -> String {
+        super::system(request, HiddenFat::of(request))
+    }
+
+    fn schema(request: &Request) -> Value {
+        super::schema(request, HiddenFat::of(request))
+    }
 
     fn request(note: &str) -> Request {
         Request {
@@ -349,6 +410,7 @@ mod tests {
             sentence: "bez másla".to_owned(),
             title: "Chléb".to_owned(),
             items: Vec::new(),
+            added_fat: None,
             flags: None,
         };
         for (task, amendment) in [
@@ -449,7 +511,9 @@ mod tests {
                     unit: Unit::Ml,
                     source: Some(Origin::OpenFoodFacts),
                     code: "4006381333931".parse().ok(),
+                    added: false,
                 }],
+                added_fat: None,
                 flags: Some([].into()),
             }),
             ..request("tajná poznámka")
@@ -465,5 +529,42 @@ mod tests {
         let schema = schema(&correction).to_string();
         assert!(!schema.contains("question") && !schema.contains("label"));
         assert!(system(&correction).contains("`correction`"));
+    }
+
+    #[test]
+    fn hidden_fat_is_asked_for_apart_only_in_a_meal() {
+        let is_apart = |request: &Request| {
+            let (told, wanted) = (system(request), schema(request).to_string());
+            let is_apart = told.contains("`added_fat`");
+            // Both at once would count it twice.
+            assert_ne!(is_apart, told.contains("count the oil used for frying"));
+            assert_eq!(is_apart, wanted.contains("added_fat"));
+            is_apart
+        };
+        assert!(is_apart(&request("rýže")));
+        for task in [Task::Dishes, Task::Recipe] {
+            assert!(!is_apart(&Request {
+                task,
+                ..request("rýže")
+            }));
+        }
+        let correction = |added_fat| Request {
+            amendment: Some(Amendment {
+                sentence: "bylo to nasucho".to_owned(),
+                title: "Rýže".to_owned(),
+                items: Vec::new(),
+                added_fat,
+                flags: None,
+            }),
+            ..request("")
+        };
+        assert!(!is_apart(&correction(None)));
+        let correction = correction(Range::new(4.5, 4.5));
+        assert!(is_apart(&correction));
+        let read: Value = serde_json::from_str(&data(&correction)).expect("JSON");
+        let fat = json!({ "fat": 4.5, "fat_high": 4.5 });
+        assert_eq!(read["present"]["added_fat"], fat);
+        let wanted = &schema(&correction)["properties"]["added_fat"];
+        assert!(wanted["anyOf"].is_array(), "it may be null: {wanted}");
     }
 }

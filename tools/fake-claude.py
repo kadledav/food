@@ -9,7 +9,9 @@ choose special answers: `otazka` asks a question, `obal` returns a product from
 a package, `odmitni` declines, `nesmysl` returns impossible values. A question
 "Můžu tohle?" gets one dish, `listek` a menu of eight, `dlouhy listek` one of
 twenty with some long names. A correction by a sentence halves the meal when it
-has `pul` or `půl` in it, else it adds butter.
+has `pul` or `půl` in it, else it adds butter. A meal is prepared with 6 to 14 g of
+fat that the photo does not show; `nasucho` in the note or in a correction has none,
+`na oleji` in a correction makes it a tablespoon.
 
 A recipe has the ingredients that the text says with an amount ("300 g kuřecích
 prsou, 2 lžíce oleje") and that it knows a little; others are unknown. "pro 4" or
@@ -87,11 +89,20 @@ def table(note: str) -> dict:
 
 def corrected(present: dict, sentence: str, diet: bool) -> dict:
     items = present["items"]
-    if "půl" in sentence or "pul" in sentence:
+    fat = present.get("added_fat")
+    added_fat = None
+    if fat and "nasucho" in sentence:
+        added_fat = {"fat": 0, "fat_high": 0}
+    elif fat and "na oleji" in sentence:
+        added_fat = {"fat": 13.5, "fat_high": 13.5}
+    elif "půl" in sentence or "pul" in sentence:
+        added_fat = fat and {key: value / 2 for key, value in fat.items()}
         items = [{key: value if key == "name" else value / 2 for key, value in part.items()} for part in items]
     else:
         items = [*items, item("máslo", 10, 75, 0, 0, 8, 8.5) | {"fiber": 0}]
     answer = {"title": present["title"], "items": items, "confidence": "medium"}
+    if fat:
+        answer["added_fat"] = added_fat
     if diet:
         answer["flags"] = present.get("flags", [])
     return answer
@@ -215,6 +226,9 @@ class Handler(BaseHTTPRequestHandler):
             answer = corrected(data["present"], note, "flags" in schema["properties"])
         else:
             answer = meal(note, "flags" in schema["properties"])
+            if "added_fat" in schema["properties"]:
+                has_none = "nasucho" in note or answer["label"]
+                answer["added_fat"] = {"fat": 0, "fat_high": 0} if has_none else {"fat": 6, "fat_high": 14}
         print(f"{request['model']}: {length} bytes, {kind}", flush=True)
         self.reply(200, {
             "id": "msg_fake", "type": "message", "role": "assistant", "model": request["model"],

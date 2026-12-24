@@ -13,6 +13,7 @@ use super::columns::{
 use super::corrections::{Proposal, still_valid};
 use super::keys::{Made, key_taken};
 use super::{AnalysisView, Budget, Food, Input, PhotoView, Restart, Store, Trouble};
+use crate::added_fat::{self, AddedFat};
 use crate::barcode::Barcode;
 use crate::error::AppError;
 use crate::estimate::{Confidence, Label, MAX_TITLE_CHARS, MealEstimate, Task};
@@ -66,8 +67,22 @@ pub enum Portion {
         source: Option<Origin>,
         #[serde(default)]
         code: Option<Barcode>,
+        /// It is the added fat of the entry, which the user did not change.
+        #[serde(default)]
+        added: bool,
     },
     Product(ByCode),
+}
+
+impl Portion {
+    fn is_added(&self) -> bool {
+        matches!(self, Self::Item { added: true, .. })
+    }
+
+    /// Fat that somebody said there was none of.
+    fn is_no_fat(&self) -> bool {
+        matches!(self, Self::Item { added: true, grams, .. } if *grams == 0.0)
+    }
 }
 
 /// Of what a barcode stands for. No values may be with it: a whole item with a
@@ -97,6 +112,21 @@ pub struct Content {
     /// Names of what else is in it. Without them a changed entry keeps its
     /// own that are not among the items now.
     pub unknown: Option<Vec<String>>,
+}
+
+impl Content {
+    /// Without the added fat, and whether it was there.
+    fn without_added_fat(&self) -> Result<(Self, bool), AppError> {
+        let mut others = self.clone();
+        others.items.retain(|item| !item.is_added());
+        match self.items.len() - others.items.len() {
+            0 => Ok((others, false)),
+            1 => Ok((others, true)),
+            _ => Err(AppError::invalid(
+                "Tuk z přípravy může být v záznamu jen jednou.",
+            )),
+        }
+    }
 }
 
 /// `Content` after the checks.
@@ -170,6 +200,8 @@ pub struct Entry {
     pub proposals: Vec<Proposal>,
     /// Until it is changed in another way.
     pub before_correction: Option<BeforeCorrection>,
+    /// It has an item of its own, the last one.
+    pub added_fat: Option<AddedFat>,
 }
 
 /// An entry with values, as short as sums and comparisons need it.
@@ -184,7 +216,8 @@ pub struct Eaten {
     pub incomplete: bool,
     /// Which the values belong to.
     pub portion: f64,
-    /// Names of the items, from the one with the most energy.
+    /// Names of the items, from the one with the most energy, without the
+    /// added fat, which is no food of its own.
     pub names: Vec<String>,
     /// The trouble it was marked with.
     pub trouble: Option<i64>,
@@ -246,7 +279,7 @@ const MAX_COPIES: usize = 14;
 /// What `read_entry` reads, without items.
 const ENTRY: &str =
     "id, revision, date, time, meal, title, flags, confidence, label, portion, analysis_id,
-        proposals, before_correction, flags_said, unknown";
+        proposals, before_correction, flags_said, unknown, added_fat";
 
 /// What the columns of an entry hold; the rest is in other tables.
 struct EntryRow {
@@ -279,9 +312,23 @@ fn read_entry(row: &Row<'_>) -> rusqlite::Result<EntryRow> {
                 .map(|Json(proposals)| proposals)
                 .unwrap_or_default(),
             before_correction: row.get::<_, Option<Json<_>>>(12)?.map(|Json(old)| old),
+            added_fat: row.get::<_, Option<Json<_>>>(15)?.map(|Json(fat)| fat),
         },
         analysis: row.get(10)?,
     })
+}
+
+fn check_count(items: usize) -> Result<(), AppError> {
+    if items > MAX_ITEMS {
+        return Err(AppError::invalid(format!(
+            "Záznam může mít nejvýš {MAX_ITEMS} položek."
+        )));
+    }
+    Ok(())
+}
+
+fn no_added_fat() -> AppError {
+    AppError::invalid("Tenhle záznam nemá odhad tuku z přípravy.")
 }
 
 /// An empty title becomes the name of the first item.
@@ -494,6 +541,7 @@ impl Store {
         let copy = self.insert_entry(user, when, &entry.title, flags, &entry.items)?;
         self.set_portion(copy, entry.portion)?;
         self.set_unknown(copy, &entry.unknown)?;
+        self.set_added_fat(copy, entry.added_fat.as_ref())?;
         Ok(copy)
     }
 
@@ -570,12 +618,21 @@ impl Store {
         Ok(())
     }
 
+    /// Its item has to be written by `set_items`.
+    pub(super) fn set_added_fat(&self, entry: i64, fat: Option<&AddedFat>) -> Result<(), AppError> {
+        self.db.execute(
+            "UPDATE entry SET added_fat = ?2 WHERE id = ?1",
+            params![entry, fat.map(Json)],
+        )?;
+        Ok(())
+    }
+
     pub(super) fn set_items(&self, entry: i64, items: &[Item]) -> Result<(), AppError> {
         self.db
             .execute("DELETE FROM item WHERE entry_id = ?1", [entry])?;
         let mut insert = self.db.prepare_cached(&format!(
             "INSERT INTO item (entry_id, position, {ITEM_START}, {VALUES}, {ITEM_END})
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)"
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"
         ))?;
         for (position, item) in (0_i64..).zip(items) {
             let values = &item.values;
@@ -592,7 +649,8 @@ impl Store {
                 values.fiber,
                 Word(item.unit),
                 item.source.map(Word),
-                item.code.as_ref().map(Word)
+                item.code.as_ref().map(Word),
+                item.added
             ])?;
         }
         Ok(())
@@ -607,12 +665,9 @@ impl Store {
         old: &[Item],
         unknown: &Unknown,
     ) -> Result<Checked, AppError> {
-        if content.items.len() > MAX_ITEMS {
-            return Err(AppError::invalid(format!(
-                "Záznam může mít nejvýš {MAX_ITEMS} položek."
-            )));
-        }
-        let parts = content.items.iter().map(|portion| match portion {
+        check_count(content.items.len())?;
+        let parts = content.items.iter().filter(|portion| !portion.is_no_fat());
+        let parts = parts.map(|portion| match portion {
             Portion::Food { food_id, grams } => {
                 let food = self.food(user, *food_id)?;
                 let item = food.portion(*grams)?;
@@ -626,6 +681,7 @@ impl Store {
                 unit,
                 source,
                 code,
+                added: _,
             } => {
                 let item = Item::checked(name, *grams, values).map_err(AppError::Invalid)?;
                 let item = Item {
@@ -729,8 +785,21 @@ impl Store {
             params![id, Word(when.date), Word(when.time), Word(when.meal)],
         )?;
         let stored = self.entry(user, id)?;
-        let new = self.checked_content(user, content, &stored.items, &stored.unknown)?;
+        let old_items = added_fat::others(&stored.items);
+        let (others, keeps_fat) = content.without_added_fat()?;
+        let mut new = self.checked_content(user, &others, &old_items, &stored.unknown)?;
         let portion = new.portion.unwrap_or(stored.portion);
+        let new_items = new.items.clone();
+        let fat = match (keeps_fat, stored.added_fat) {
+            (true, None) => return Err(no_added_fat()),
+            (true, fat) => fat,
+            (false, _) => None,
+        };
+        if let Some(fat) = &fat {
+            new.items.push(fat.item(portion));
+            check_count(new.items.len())?;
+            new.title = checked_title(&new.title, &new.items)?;
+        }
         // These say nothing while there is nothing they could be about.
         let same = (&new.flags, portion) == (&stored.flags, stored.portion);
         let same = same || new.items.is_empty();
@@ -752,10 +821,11 @@ impl Store {
         self.set_items(id, &new.items)?;
         self.set_portion(id, portion)?;
         self.set_unknown(id, &new.unknown)?;
-        let proposals = still_valid(stored.proposals, &stored.items, &new.items);
+        self.set_added_fat(id, fat.as_ref())?;
+        let proposals = still_valid(stored.proposals, &old_items, &new_items);
         self.set_proposals(id, &proposals)?;
         if let Some(analysis) = analysis {
-            self.remember_corrections(user, &stored.items, &new.items)?;
+            self.remember_corrections(user, &old_items, &new_items)?;
             self.settle_analysis(analysis)?;
         }
         Ok(())
@@ -873,6 +943,33 @@ impl Store {
         self.set_proposals(id, &proposals)
     }
 
+    /// The user knows how much fat one whole portion was prepared with, or with
+    /// `None` leaves it to the estimate again. To be run atomically.
+    pub fn say_added_fat(
+        &self,
+        user: i64,
+        id: i64,
+        revision: i64,
+        grams: Option<f64>,
+    ) -> Result<(), AppError> {
+        self.touch_entry(user, id, revision)?;
+        let entry = self.entry(user, id)?;
+        // Its answer would overwrite it.
+        if entry
+            .analysis
+            .is_some_and(|analysis| analysis.is_under_way())
+        {
+            return Err(AppError::conflict("Rozbor ještě běží. Počkej, až skončí."));
+        }
+        let fat = entry.added_fat.ok_or_else(no_added_fat)?;
+        let fat = fat.say(grams).map_err(AppError::Invalid)?;
+        let mut items = added_fat::others(&entry.items);
+        items.push(fat.item(entry.portion));
+        self.set_items(id, &items)?;
+        self.set_added_fat(id, Some(&fat))?;
+        self.set_before_correction(id, None)
+    }
+
     pub(super) fn entry_of_analysis(&self, analysis: i64) -> Result<Entry, AppError> {
         let (user, id) = self.db.query_row(
             "SELECT user_id, id FROM entry WHERE analysis_id = ?1",
@@ -890,7 +987,9 @@ impl Store {
         meal: &MealEstimate,
     ) -> Result<(), AppError> {
         let id = self.entry_of_analysis(analysis)?.id;
-        self.set_estimate(id, meal, meal.flags.as_ref(), meal.label.as_ref())?;
+        let fat = meal.added_fat.and_then(AddedFat::estimated);
+        let flags = meal.flags.as_ref();
+        self.set_estimate(id, meal, flags, meal.label.as_ref(), fat.as_ref())?;
         self.set_proposals(id, &self.proposals_for(user, &meal.items)?)
     }
 
@@ -901,6 +1000,7 @@ impl Store {
         meal: &MealEstimate,
         flags: Option<&Flags>,
         label: Option<&Label>,
+        fat: Option<&AddedFat>,
     ) -> Result<(), AppError> {
         self.db.execute(
             "UPDATE entry SET revision = revision + 1, title = ?2,
@@ -915,7 +1015,10 @@ impl Store {
                 label.map(Json)
             ],
         )?;
-        self.set_items(id, &meal.items)
+        let mut items = meal.items.clone();
+        items.extend(fat.map(|fat| fat.item(1.0)));
+        self.set_items(id, &items)?;
+        self.set_added_fat(id, fat)
     }
 
     /// Goes through the entries with values in the order they were eaten,
@@ -930,7 +1033,8 @@ impl Store {
         let mut entries = self.db.prepare_cached(
             "SELECT entry.id, entry.date, entry.time, meal, title, flags, total(kcal),
                 total(protein), total(carbs), total(fat), total(fat_high), total(fiber),
-                json_group_array(name ORDER BY kcal DESC, position), trouble.id, portion,
+                json_group_array(name ORDER BY kcal DESC, position) FILTER (WHERE NOT added),
+                trouble.id, portion,
                 max(code IS NOT NULL), max(code IS NOT NULL AND fat_high > fat),
                 unknown <> '[]'
              FROM entry JOIN item ON item.entry_id = entry.id
@@ -1070,7 +1174,7 @@ impl Store {
                     SELECT item.*, flags, max(entry_id) AS last, position AS place,
                         count(DISTINCT entry_id) AS count
                     FROM item JOIN entry ON id = entry_id
-                    WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY name
+                    WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND NOT added GROUP BY name
                     ORDER BY count DESC, last DESC, place LIMIT ?4
                  ) ORDER BY count DESC, last DESC, place"
             ))?

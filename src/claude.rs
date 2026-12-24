@@ -1,6 +1,8 @@
 //! The client of the Claude API. Every request stands alone: no history and
 //! nothing about the user besides what `Request` says.
 
+#[cfg(test)]
+mod comparison;
 mod output;
 mod prompt;
 
@@ -13,6 +15,7 @@ use anthropic::types::beta::messages::{
 };
 use anthropic::{ApiErrorKind, CallError, Client};
 
+use self::prompt::HiddenFat;
 use crate::config::Analysis;
 use crate::estimate::{Estimate, Failure, Request, Task};
 
@@ -49,13 +52,8 @@ impl Claude {
     pub async fn estimate(&self, request: Request) -> Result<Estimate, Failure> {
         let (task, diet) = (request.task, request.diet);
         let amendment = request.amendment.clone();
-        let message = self
-            .client
-            .beta()
-            .messages()
-            .create(self.params(request))
-            .await
-            .map_err(|error| failure(&error))?;
+        let hidden = HiddenFat::of(&request);
+        let message = self.ask(request, hidden).await?;
         let answer = answer(&message)?;
         match amendment {
             Some(amendment) => output::read_corrected(&amendment, diet, &answer),
@@ -63,7 +61,13 @@ impl Claude {
         }
     }
 
-    fn params(&self, request: Request) -> MessageCreateParams {
+    async fn ask(&self, request: Request, hidden: HiddenFat) -> Result<BetaMessage, Failure> {
+        let params = self.params(request, hidden);
+        let answer = self.client.beta().messages().create(params).await;
+        answer.map_err(|error| failure(&error))
+    }
+
+    fn params(&self, request: Request, hidden: HiddenFat) -> MessageCreateParams {
         let model = if request.precise {
             &self.precise_model
         } else {
@@ -81,8 +85,8 @@ impl Claude {
             Task::Meal | Task::Label => 8_000,
             Task::Dishes | Task::Recipe => 16_000,
         };
-        let system = prompt::system(&request);
-        let schema = prompt::schema(&request);
+        let system = prompt::system(&request, hidden);
+        let schema = prompt::schema(&request, hidden);
         let data = prompt::data(&request);
         let mut content: Vec<BetaContentBlockParam> = Vec::with_capacity(2);
         if let Some(photo) = request.photo {

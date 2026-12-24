@@ -69,9 +69,9 @@ pub fn read_values(row: &Row<'_>, first: usize) -> rusqlite::Result<Values> {
 /// The columns of an item before and after its `VALUES`, as `read_item` reads
 /// them.
 pub const ITEM_START: &str = "name, grams";
-pub const ITEM_END: &str = "unit, source, code";
+pub const ITEM_END: &str = "unit, source, code, added";
 /// How many columns `read_item` reads.
-pub const ITEM_COLUMNS: usize = 11;
+pub const ITEM_COLUMNS: usize = 12;
 
 pub fn read_item(row: &Row<'_>) -> rusqlite::Result<Item> {
     Ok(Item {
@@ -81,5 +81,6 @@ pub fn read_item(row: &Row<'_>) -> rusqlite::Result<Item> {
         unit: row.get::<_, Word<_>>(8)?.0,
         source: row.get::<_, Option<Word<_>>>(9)?.map(|Word(source)| source),
         code: row.get::<_, Option<Word<_>>>(10)?.map(|Word(code)| code),
+        added: row.get(11)?,
     })
 }

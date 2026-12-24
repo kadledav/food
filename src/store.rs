@@ -47,13 +47,14 @@ pub use users::{Account, Credentials, Role, Session, name_key};
 /// first one from nothing. A released step never changes: whatever the schema
 /// needs later is a new step, which must take every database of the version
 /// before.
-const STEPS: [&str; 6] = [
+const STEPS: [&str; 7] = [
     include_str!("store/schema.sql"),
     include_str!("store/schema-2.sql"),
     include_str!("store/schema-3.sql"),
     include_str!("store/schema-4.sql"),
     include_str!("store/schema-5.sql"),
     include_str!("store/schema-6.sql"),
+    include_str!("store/schema-8.sql"),
 ];
 /// How long to wait for another process that has the database locked. Short,
 /// because the only thread waits with it.
@@ -222,7 +223,7 @@ mod tests {
         store.make_schema().expect("nothing to do");
         store
             .db
-            .execute_batch("PRAGMA user_version = 7")
+            .execute_batch("PRAGMA user_version = 8")
             .expect("another version");
         assert!(store.make_schema().is_err());
     }

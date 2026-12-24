@@ -234,6 +234,27 @@ pub async fn decide_proposal(
     })
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Said {
+    revision: i64,
+    /// Of one whole portion, `None` for the estimate again.
+    grams: Option<f64>,
+}
+
+pub async fn say_added_fat(
+    State(app): Shared,
+    Extension(me): Me,
+    Path(id): Path<i64>,
+    Body(Said { revision, grams }): Body<Said>,
+) -> Answer<EntryView> {
+    let user = me.account.id;
+    changed(&app, user, |store| {
+        store.say_added_fat(user, id, revision, grams)?;
+        Ok(id)
+    })
+}
+
 pub async fn undo_correction(
     State(app): Shared,
     Extension(me): Me,

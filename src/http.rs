@@ -274,6 +274,7 @@ pub fn router(
             post(entries::undo_correction),
         )
         .route("/entries/{id}/proposal", post(entries::decide_proposal))
+        .route("/entries/{id}/added-fat", post(entries::say_added_fat))
         .route("/troubles", get(troubles::list).post(troubles::add))
         .route("/troubles/patterns", get(troubles::patterns))
         .route(

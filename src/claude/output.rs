@@ -7,6 +7,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
+use crate::added_fat::Range;
 use crate::estimate::{
     Amendment, Confidence, DishEstimate, Estimate, Failure, Label, MAX_ANSWER_CHARS, MAX_DISHES,
     MAX_TITLE_CHARS, MealEstimate, Question, RecipeEstimate, Task,
@@ -37,6 +38,14 @@ struct RawMeal {
     question: Option<RawQuestion>,
     #[serde(default, deserialize_with = "or_nothing")]
     label: Option<RawLabel>,
+    #[serde(default)]
+    added_fat: Value,
+}
+
+#[derive(Deserialize)]
+struct RawFat {
+    fat: f64,
+    fat_high: f64,
 }
 
 #[derive(Deserialize)]
@@ -175,7 +184,14 @@ pub fn read_corrected(
     answer: &str,
 ) -> Result<Estimate, Failure> {
     let raw: RawMeal = serde_json::from_str(answer).map_err(|_| other_shape())?;
-    let items = items(raw.items, &amendment.items).filter(Items::is_whole);
+    let added_fat = match raw.added_fat {
+        // It was not asked for, or the correction is not about it.
+        _ if amendment.added_fat.is_none() => None,
+        Value::Null => None,
+        raw => Some(added_fat(raw).ok_or_else(|| nothing(true))?),
+    };
+    let most = most_items(amendment.added_fat.as_ref());
+    let items = items(raw.items, most, &amendment.items).filter(Items::is_whole);
     let Items { items, weighed, .. } = items.ok_or_else(|| nothing(true))?;
     if grows_absurdly(amendment, &items) {
         tracing::warn!("a correction made a meal absurdly big");
@@ -192,6 +208,7 @@ pub fn read_corrected(
         question: None,
         label: None,
         items,
+        added_fat,
     }))
 }
 
@@ -228,8 +245,16 @@ fn nothing(given: bool) -> Failure {
 }
 
 fn meal(raw: RawMeal, diet: bool) -> Option<MealEstimate> {
-    let read = items(raw.items, &[])?;
-    let whole = read.is_whole();
+    let is_fat_lost = !raw.added_fat.is_null();
+    let fat = added_fat(raw.added_fat);
+    let is_fat_lost = is_fat_lost && fat.is_none();
+    let fat = fat.filter(Range::is_worth_an_item);
+    let (read, added_fat) = match fat {
+        // Only a spoon of oil: that is no preparation, it is the food.
+        Some(fat) if raw.items.is_empty() => (Items::only(fat.item()), None),
+        _ => (items(raw.items, most_items(fat.as_ref()), &[])?, fat),
+    };
+    let whole = read.is_whole() && !is_fat_lost;
     let Items { items, weighed, .. } = read;
     let certain = whole && weighed;
     Some(MealEstimate {
@@ -242,7 +267,19 @@ fn meal(raw: RawMeal, diet: bool) -> Option<MealEstimate> {
         question: raw.question.and_then(question),
         label: raw.label.and_then(|label| read_label(&label)),
         items,
+        added_fat,
     })
+}
+
+/// `None` when it makes no sense.
+fn added_fat(raw: Value) -> Option<Range> {
+    let raw: RawFat = serde_json::from_value(raw).ok()?;
+    Range::new(raw.fat, raw.fat_high)
+}
+
+/// The added fat becomes one item more.
+fn most_items(fat: Option<&Range>) -> usize {
+    MAX_ITEMS - usize::from(fat.is_some())
 }
 
 /// What cannot be used is not lost: its name says that something is missing.
@@ -251,7 +288,7 @@ fn recipe(raw: RawRecipe, diet: bool) -> Option<RecipeEstimate> {
         items,
         lost,
         weighed,
-    } = items(raw.items, &[])?;
+    } = items(raw.items, MAX_ITEMS, &[])?;
     let named = raw.unknown.into_iter().map(|name| name_of(&name));
     let unknown = Unknown::read(named.chain(lost));
     let whole = unknown.is_empty();
@@ -282,7 +319,9 @@ fn name_of(raw: &Value) -> String {
 fn dish(raw: Value, diet: bool) -> Option<DishEstimate> {
     let raw: RawDish = serde_json::from_value(raw).ok()?;
     // Without a part of it the dish would look better than it is.
-    let items = items(raw.items, &[]).filter(Items::is_whole)?.items;
+    let items = items(raw.items, MAX_ITEMS, &[])
+        .filter(Items::is_whole)?
+        .items;
     Some(DishEstimate {
         title: title(raw.title, &items),
         flags: flags(raw.flags, true).filter(|_| diet),
@@ -302,17 +341,26 @@ struct Items {
 }
 
 impl Items {
+    fn only(item: Item) -> Self {
+        Self {
+            items: vec![item],
+            lost: Vec::new(),
+            weighed: true,
+        }
+    }
+
     fn is_whole(&self) -> bool {
         self.lost.is_empty()
     }
 }
 
-/// `present` are items that were accepted once, see `kept`.
-fn items(raw: Vec<Value>, present: &[Item]) -> Option<Items> {
-    let mut lost: Vec<_> = raw.iter().skip(MAX_ITEMS).map(name_of).collect();
+/// At most `most` of them. `present` are items that were accepted once, see
+/// `kept`.
+fn items(raw: Vec<Value>, most: usize, present: &[Item]) -> Option<Items> {
+    let mut lost: Vec<_> = raw.iter().skip(most).map(name_of).collect();
     let mut weighed = true;
     let mut items = Vec::new();
-    for raw in raw.into_iter().take(MAX_ITEMS) {
+    for raw in raw.into_iter().take(most) {
         let name = name_of(&raw);
         let mut raw = serde_json::from_value::<RawItem>(raw).ok();
         if let Some(raw) = raw.as_mut().filter(|raw| raw.grams == 0.0) {
@@ -719,6 +767,7 @@ mod tests {
                 item("čokoláda", 50.0, 270.0, 0.0),
                 item("máslo", 20.0, 0.0, 16.0),
             ],
+            added_fat: None,
             flags: None,
         };
         let answer = json!({ "title": null, "items": items, "confidence": "high" });
@@ -726,6 +775,76 @@ mod tests {
             Estimate::Meal(meal) => Ok(meal),
             other => panic!("{other:?} instead of a meal"),
         }
+    }
+
+    #[test]
+    fn added_fat_is_read_apart() {
+        let read = |fat: Value, items: Value| {
+            let mut answer = meal_of(items);
+            answer["added_fat"] = fat;
+            read_meal(&answer)
+        };
+        let fat = |fat: f64, high: f64| json!({ "fat": fat, "fat_high": high });
+        let meal = read(fat(6.0, 14.0), json!([soup()])).expect("a meal");
+        assert_eq!(meal.added_fat, Range::new(6.0, 14.0));
+        assert_eq!(meal.items.len(), 1);
+        let certain = meal.confidence;
+        for nothing in [fat(0.0, 0.0), fat(0.2, 0.9), Value::Null] {
+            let meal = read(nothing, json!([soup()])).expect("a meal");
+            assert_eq!((meal.added_fat, meal.confidence), (None, certain));
+        }
+        // It makes no sense, so something is missing in the meal.
+        for wrong in [fat(-3.0, 5.0), json!(7), json!({ "fat": 7 })] {
+            let meal = read(wrong, json!([soup()])).expect("a meal");
+            assert_eq!((meal.added_fat, meal.confidence), (None, Confidence::Low));
+        }
+        // Together with it there are as many items as there may be.
+        let meal = read(fat(6.0, 14.0), json!(vec![soup(); 30])).expect("a meal");
+        assert_eq!(meal.items.len(), MAX_ITEMS - 1);
+        // A spoon of oil with nothing else.
+        let oil = read(fat(13.0, 14.0), json!([])).expect("a meal");
+        assert_eq!((oil.items.len(), oil.added_fat), (1, None));
+        assert_eq!(read(fat(0.0, 0.0), json!([])), Err(Failure::NoFood));
+    }
+
+    #[test]
+    fn a_correction_leaves_the_added_fat_or_changes_it() {
+        let item = Item::checked(
+            "rýže",
+            180.0,
+            &RawValues {
+                kcal: 235.0,
+                protein: 5.0,
+                carbs: 50.0,
+                fat: 1.0,
+                fat_high: None,
+                fiber: 0.0,
+            },
+        );
+        let item = item.expect("rice");
+        let correct = |had: Option<Range>, fat: Value| {
+            let amendment = Amendment {
+                sentence: "nasucho".to_owned(),
+                title: "Rýže".to_owned(),
+                items: vec![item.clone()],
+                added_fat: had,
+                flags: None,
+            };
+            let items = json!([item]);
+            let answer = json!({ "title": "Rýže", "items": items, "confidence": "high",
+                                 "added_fat": fat });
+            read_corrected(&amendment, false, &answer.to_string()).map(|read| match read {
+                Estimate::Meal(meal) => meal.added_fat,
+                other => panic!("{other:?} instead of a meal"),
+            })
+        };
+        let had = Range::new(6.0, 14.0);
+        let none = json!({ "fat": 0, "fat_high": 0 });
+        assert_eq!(correct(had, Value::Null), Ok(None));
+        assert_eq!(correct(had, none.clone()), Ok(Range::new(0.0, 0.0)));
+        assert_eq!(correct(None, none), Ok(None), "nobody asked for it");
+        let wrong = json!({ "fat": -1, "fat_high": 0 });
+        assert_eq!(correct(had, wrong), Err(Failure::Unusable));
     }
 
     fn part(name: &str, grams: f64, kcal: f64, fat: f64) -> Value {
