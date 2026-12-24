@@ -30,16 +30,17 @@ export function isTooFat({ fat, fat_high: high }, date) {
   return fat > limits.meal || (left != null && high > TRIFLE && fat > left);
 }
 
-/** What surely changes no fat of any day; the values of a food change nothing that is written already. */
-const HARMLESS = ['weight', 'waist', 'trouble', 'mark', 'question', 'table', 'recipe', 'food'];
+/** What surely changes no fat of any day: the values of a food change nothing that is written already, and what was only scanned nobody has eaten yet. */
+const HARMLESS = ['weight', 'waist', 'trouble', 'mark', 'question', 'table', 'recipe', 'food', 'scan'];
 /**
  * Does the queue hold anything that may change the fat of the known day? What
  * was refused too: it was eaten, and nobody counts it. What nobody knows the
- * day of is taken as of this one. `own` is the key of the scan that is just judged.
+ * day of is taken as of this one.
  */
-function isWaitingFor(day, own) {
-  return unsentBut(...HARMLESS).some(({ key, kind, moment, entry, what }) => {
-    if (key === own || (kind === 'takeback' && HARMLESS.includes(what.kind))) return false;
+function isWaitingFor(day) {
+  return unsentBut(...HARMLESS).some(({ kind, moment, entry, what }) => {
+    // Only these make entries, so only of them something can be taken back.
+    if (kind === 'takeback' && !MEAL_JOBS.includes(what.kind)) return false;
     const at = moment ?? what?.moment;
     return (!at && !entry) || at?.date === day.date || day.entries.some(({ id }) => id === entry?.id);
   });
@@ -57,18 +58,18 @@ const tenths = (value) => Math.round(value * 10) / 10;
  * What the phone can say at once about food that is eaten at `moment`, null
  * when only the server can judge it: at another meal than the present one,
  * with anything of the day that waits in this phone or whose values are not
- * known, or when the day was not loaded just now. `own` is the key of its scan. Never milder than the server:
+ * known, or when the day was not loaded just now. Never milder than the server:
  * all that the day has at this meal counts, however long ago it was.
  * {level, isOver, left, all}: `isOver` when it has more than `left`, which is
  * how much fat still fits, `all` {fat, fat_high} of the meal together with this,
  * null when it is the first or a trifle.
  */
-export function atOnce({ fat, fat_high: high }, { date, time, meal }, own) {
+export function atOnce({ fat, fat_high: high }, { date, time, meal }) {
   const limits = fatLimits();
   const day = date === now().date ? knownDay(date) : null;
   if (!limits || day?.now?.left == null || !isCurrent(date) || day.entries.some(isUnknown)) return null;
   const present = day.now.meal;
-  if ((meal || (time && kindAt(time))) !== present || kindAt(now().time) !== present || isWaitingFor(day, own)) return null;
+  if ((meal || (time && kindAt(time))) !== present || kindAt(now().time) !== present || isWaitingFor(day)) return null;
   const isTrifle = tenths(high) <= TRIFLE;
   const before = isTrifle ? [] : day.entries.filter((entry) => entry.meal === present);
   const sum = (name, own) => tenths(before.reduce((all, { totals }) => all + totals[name], tenths(own)));
