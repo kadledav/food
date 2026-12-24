@@ -126,6 +126,66 @@ async fn takes_back_whatever_the_request_made() {
 }
 
 #[tokio::test]
+async fn a_mark_can_be_taken_back() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    let meal = admin.post("/api/entries", entry("meal-0001")).await.ok();
+    let other = admin.post("/api/entries", entry("meal-0002")).await.ok();
+    let path = |meal: &Value| format!("/api/entries/{}/trouble", meal["id"]);
+    let trouble = async |meal: &Value| {
+        let path = format!("/api/entries/{}", meal["id"]);
+        admin.get(&path).await.ok()["trouble"].clone()
+    };
+    let mark = |key: &str, strength: u8| json!({ "key": key, "strength": strength });
+
+    // Before it comes.
+    assert_eq!(take_back(&admin, "mark-late").await, 204);
+    let late = admin.post(&path(&meal), mark("mark-late", 1)).await;
+    assert_eq!(late.status, 409, "{}", late.text);
+    assert_eq!(trouble(&meal).await, Value::Null);
+
+    // Repeated it is one, and only for the same meal and kind.
+    let made = admin.post(&path(&meal), mark("mark-0001", 1)).await.ok();
+    assert_eq!(made["strength"], 1);
+    let again = admin.post(&path(&meal), mark("mark-0001", 1)).await.ok();
+    assert_eq!(again, made);
+    for wrong in [
+        admin.post(&path(&other), mark("mark-0001", 1)).await,
+        admin.post("/api/troubles", mark("mark-0001", 1)).await,
+        admin.post(&path(&other), mark("meal-0001", 1)).await,
+    ] {
+        assert_eq!(wrong.status, 409, "{}", wrong.text);
+    }
+    assert_eq!(admin.post(&path(&other), mark("x", 1)).await.status, 422);
+    assert_eq!(trouble(&other).await, Value::Null);
+
+    // One that found the meal marked changes nothing, nor does its undo.
+    let found = admin.post(&path(&meal), mark("mark-0002", 3)).await.ok();
+    assert_eq!(found, made);
+    assert_eq!(take_back(&admin, "mark-0002").await, 204);
+    assert_eq!(take_back(&eva, "mark-0001").await, 204);
+    assert_eq!(trouble(&meal).await, made);
+
+    // The one that made it takes it away, also when it was changed.
+    let change = json!({ "revision": 1, "strength": 2, "note": "tlak" });
+    let changed = format!("/api/troubles/{}", made["id"]);
+    admin.put(&changed, change).await.ok();
+    assert_eq!(take_back(&admin, "mark-0001").await, 204);
+    assert_eq!(trouble(&meal).await, Value::Null);
+    let late = admin.post(&path(&meal), mark("mark-0001", 1)).await;
+    assert_eq!(late.status, 409);
+    assert_eq!(eaten(&admin).await, 2, "the meals stay");
+
+    // With the meal goes what the key made.
+    admin.post(&path(&other), mark("mark-0003", 1)).await.ok();
+    admin.delete(&format!("/api/entries/{}", other["id"])).await;
+    let late = admin.post(&path(&other), mark("mark-0003", 1)).await;
+    assert_eq!(late.status, 409);
+    let theirs = eva.post(&path(&meal), mark("mark-0004", 1)).await;
+    assert_eq!(theirs.status, 404);
+}
+
+#[tokio::test]
 async fn an_upload_on_the_way_can_be_taken_back() {
     let (_world, admin) = World::new().await;
     let meta = json!({ "key": "on-the-way", "note": "polévka", "date": DAY }).to_string();

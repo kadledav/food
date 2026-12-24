@@ -12,16 +12,24 @@ use crate::meal::Clock;
 use crate::patterns::{self, Patterns};
 use crate::store::{About, Trouble};
 
+#[derive(Deserialize)]
+pub struct Mark {
+    key: Option<String>,
+    #[serde(flatten)]
+    about: About,
+}
+
 pub async fn mark(
     State(app): Shared,
     Extension(me): Me,
     Path(entry): Path<i64>,
-    Body(about): Body<About>,
+    Body(Mark { key, about }): Body<Mark>,
 ) -> Answer<Trouble> {
-    let present = app.now().datetime();
+    let present = app.now();
     let store = app.store.lock()?;
-    let trouble =
-        store.atomically(|store| store.mark_entry(me.account.id, entry, &about, present))?;
+    let trouble = store.atomically(|store| {
+        store.mark_entry(me.account.id, entry, key.as_deref(), &about, &present)
+    })?;
     Ok(Json(trouble))
 }
 

@@ -21,7 +21,7 @@ pub enum Made {
     Query(i64),
     /// An own meal.
     Meal(i64),
-    /// A trouble without a meal.
+    /// A trouble, with a meal or without.
     Trouble(i64),
 }
 

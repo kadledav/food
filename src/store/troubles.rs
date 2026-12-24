@@ -1,7 +1,7 @@
 //! Troubles after a meal, or without one.
 
-use jiff::ToSpan;
 use jiff::civil::{Date, DateTime};
+use jiff::{ToSpan, Zoned};
 use rusqlite::{OptionalExtension, Row, ToSql, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 
@@ -193,24 +193,58 @@ impl Store {
 
     /// Marks an entry, once: one that is marked already stays as it is. To be
     /// run atomically, like all that follow.
+    ///
+    /// The key belongs only to a request that made the trouble: taking back
+    /// another one must not delete what was there before.
     pub fn mark_entry(
         &self,
         user: i64,
         entry: i64,
+        key: Option<&str>,
         about: &About,
-        now: DateTime,
+        now: &Zoned,
     ) -> Result<Trouble, AppError> {
+        if let Some(key) = key
+            && let Some(trouble) = self.trouble_made_by(user, key, Some(entry))?
+        {
+            return Ok(trouble);
+        }
         let entry = self.entry(user, entry)?;
         if let Some(trouble) = entry.trouble {
             return Ok(trouble);
         }
-        let about = about.checked(true)?.not_after(entry.when.at(), now)?;
+        let about = about
+            .checked(true)?
+            .not_after(entry.when.at(), now.datetime())?;
         self.db.execute(
             "INSERT INTO trouble (user_id, entry_id, strength, hours, note)
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![user, entry.id, about.strength, about.hours, about.note],
         )?;
-        self.trouble(user, self.db.last_insert_rowid())
+        let id = self.db.last_insert_rowid();
+        if let Some(key) = key {
+            self.remember_key(user, key, Made::Trouble(id), now.timestamp().as_second())?;
+        }
+        self.trouble(user, id)
+    }
+
+    /// Finds what an earlier request with this key made for the same `entry`.
+    fn trouble_made_by(
+        &self,
+        user: i64,
+        key: &str,
+        entry: Option<i64>,
+    ) -> Result<Option<Trouble>, AppError> {
+        let made = match self.made_by(user, key)? {
+            None => return Ok(None),
+            Some(Made::Trouble(id)) => self.trouble(user, id)?,
+            Some(_) => return Err(key_taken()),
+        };
+        if made.entry_id == entry {
+            Ok(Some(made))
+        } else {
+            Err(key_taken())
+        }
     }
 
     /// Writes a trouble that nobody knows the meal of.
@@ -222,10 +256,8 @@ impl Store {
         about: &About,
         now: i64,
     ) -> Result<Trouble, AppError> {
-        match self.made_by(user, key)? {
-            None => {}
-            Some(Made::Trouble(id)) => return self.trouble(user, id),
-            Some(_) => return Err(key_taken()),
+        if let Some(trouble) = self.trouble_made_by(user, key, None)? {
+            return Ok(trouble);
         }
         let about = about.checked(false)?;
         self.check_room(user, when.date())?;

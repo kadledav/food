@@ -227,7 +227,7 @@ arrive and no id is known.
 | `POST /entries/{id}/copy` | `{key, date?, time?, meal?}` | the new `Entry` |
 | `POST /entries/{id}/copies` | `{key, dates, time?, meal?}` | the new `[Entry]` in the order of dates |
 | `POST /entries/{id}/skip-question` | `{revision}` | `Entry` |
-| `POST /entries/{id}/trouble` | `{strength?, hours?, note?}` | `Trouble`; marked already: the one there is, unchanged |
+| `POST /entries/{id}/trouble` | `{key?, strength?, hours?, note?}` | `Trouble`; marked already: the one there is, unchanged |
 | `POST /entries/{id}/proposal` | `{revision, position, apply}` | `Entry`, the item replaced or left, the proposal gone |
 | `POST /entries/{id}/undo-correction` | `{revision}` | `Entry` as before its last correction |
 | `POST /entries/{id}/label` | `{revision, save}` | `{food: Food or null, entry}`; saving replaces a food of the same name |
@@ -299,11 +299,21 @@ name, "Jogurt 0 %" is not "Jogurt 10 %", but an amount does not: "2 rohlíky", "
 
 | Request | Body | Answer |
 |---|---|---|
-| `POST /entries/{id}/trouble` | `{strength?, hours?, note?}`, `{}` for one tap | `Trouble` |
+| `POST /entries/{id}/trouble` | `{key?, strength?, hours?, note?}`, `{}` for one tap | `Trouble` |
 | `POST /troubles` | `{key, date?, time?, strength?, note?}` | `Trouble`; at most 20 a day |
 | `GET /troubles?from=&to=` | | `[Trouble]` of both kinds from the latest, at most 366 days |
 | `PUT /troubles/{id}` | `{revision, date?, time?, strength, hours, note}` | `Trouble`; `date` and `time` only without a meal, missing ones stay |
 | `DELETE /troubles/{id}` | | `204`, also to undo the tap |
+
+With a `key` marking can be repeated and [taken back](#undo-by-key) like the other requests:
+
+- `DELETE /keys/{key}` deletes the trouble that this request made, also when it was changed since.
+  Before the request arrives it uses the key up: the late request gets the `409` and marks nothing.
+- An entry that was marked already keeps its trouble with its values: marking again changes
+  nothing, so there is nothing to restore, and taking that request back changes nothing either.
+  Only the request that made the trouble, or `DELETE /troubles/{id}`, takes it away. So repeat a
+  request without an answer with the **same** key, not with a new one.
+- A key of another entry or of another kind of request is refused with `409`.
 
 Marking does not change the `revision` of the entry. Deleting the entry deletes its trouble too:
 say so before. A copy of an entry has none.
