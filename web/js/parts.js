@@ -1,7 +1,7 @@
 // Pieces that more screens show: the butter, a state, a picture, the contents.
 
 import { ApiError, photoAddress } from './api.js';
-import { h, icon, sheet } from './dom.js';
+import { cancel, h, icon, sheet } from './dom.js';
 import { amount as amountInput, field, form, numberOf } from './form.js';
 import { brief, grams, gramsLeft, kcal, measure, number, plural, range, tied } from './format.js';
 import { MOST_PORTIONS, portionChoices } from './portion.js';
@@ -119,7 +119,7 @@ export async function askPortion(question, { about = [], fits = null, weighs = n
     h('div', { class: 'choices portions', role: 'group', 'aria-label': 'Porce' },
       portionChoices(fits).map(({ size, label, name }) => h('button', { type: 'button', 'aria-label': name, onclick: () => { chosen = size; close(); } }, label))),
     weighs !== null && byWeight(weighs, (portion) => { chosen = portion; close(); }),
-    h('button', { type: 'button', class: 'link', onclick: close }, 'Zrušit'),
+    cancel(close),
   ]);
   return chosen;
 }

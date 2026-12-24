@@ -1,7 +1,7 @@
 // A note for a meal that was given to the model already, and the way back: the
 // same in the phone, on the way, before its analysis, during it and after it.
 
-import { confirmed, h, notice, sheet } from '../dom.js';
+import { cancel, confirmed, h, notice, sheet } from '../dom.js';
 import { form } from '../form.js';
 import { bringBack, discard, MEAL_JOBS, noteMeal, queue, send, takeBack, unsent } from '../queue.js';
 import { forgetCaptured, noteThrown } from '../written.js';
@@ -38,7 +38,7 @@ export async function askNote({ key = null, id = null, note: known = '' }) {
       if (words !== known && !await save(about, words)) notice('Tohle jídlo už tu není.');
       close();
     } }, text),
-    h('button', { type: 'button', class: 'link', onclick: leave }, 'Zrušit'),
+    cancel(leave),
   ], { mayLeave: () => text.value.trim() === known || confirmed('Zahodit poznámku?', 'Jídlo zůstane zapsané bez ní.', 'Zahodit', 'Nechat') });
   watch.abort();
 }

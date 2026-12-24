@@ -5,7 +5,7 @@
 import { ApiError } from './api.js';
 import { isOfShop } from './barcode.js';
 import { chooseCode } from './choosing.js';
-import { confirmed, fill, h, notice, onLeaving, sheet } from './dom.js';
+import { cancel, confirmed, fill, h, notice, onLeaving, sheet } from './dom.js';
 import { momentOf, now, onDay } from './format.js';
 import { reduced } from './picture.js';
 import { dropDraft, keepDraft, leftDraft, send } from './queue.js';
@@ -323,9 +323,8 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
       offer,
       product,
       error,
-      h('div', { class: 'actions' },
-        h('button', { type: 'button', onclick: leave }, way === 'photo' ? 'Zahodit' : 'Zrušit'),
-        submit));
+      h('div', { class: 'actions' }, submit),
+      cancel(leave));
   }, {
     mayLeave: async () => {
       const withPhoto = pictures || picture.hasAttribute('aria-busy');

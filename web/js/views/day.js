@@ -8,12 +8,12 @@ import { holds, watchHolding } from '../holding.js';
 import { answerOf, scanName, scans } from '../scans.js';
 import { followRecipes } from '../recipes.js';
 import { followTables, tableState } from '../tables.js';
-import { announce, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
+import { announce, cancel, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
 import { backToForm, mendAddress } from '../mending.js';
-import { brief, addDays, clock, dayName, dayOfMonth, grams, gramsLeft, gramsOf, kcal, kilograms, longDay, mealName, momentOf, named, now, outOf, plural, shortDay, shortWeekday } from '../format.js';
+import { brief, addDays, clock, dayName, dayTitle, dayOfMonth, grams, gramsLeft, gramsOf, kcal, kilograms, longDay, mealName, momentOf, named, now, outOf, plural, shortDay, shortWeekday } from '../format.js';
 import { askPortion, balance, butter, failureWords, mostFat, questionTitle, status, thumbnail, title } from '../parts.js';
-import { isLosing, meetPerson } from '../person.js';
+import { isLosing, meetPerson, person } from '../person.js';
 import { portionName } from '../portion.js';
 import { nextOffer } from '../offering.js';
 import * as questions from '../questions.js';
@@ -85,15 +85,17 @@ export function day({ date, session, signal }) {
     const entries = [...present?.entries ?? []].reverse().map((entry) => ({
       entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), note: wordsOnWay(entry), isJust: isJustCaptured(entry.id),
     }));
+    /** Nothing was ever eaten here, nor said what to watch. */
+    const isFirst = () => date === today && person()?.profile.goal === null && present?.entries.length === 0 && diary.lastDays(today).every(({ eaten, missing }) => eaten === null && missing === 0);
     const isPlaced = (job) => Boolean(present) && job.kind === 'meal' && job.state !== 'refused' && job.moment.date === date;
     const placed = waiting.filter(isPlaced).map(({ key, note, moment, problem: why, slow }) => ({ key, note, moment, problem: why, slow }));
     const deleted = left.filter((job) => job.kind === 'takeback' && isHeld(job) && job.what.moment?.date === date).map(({ key, what: { title: name, moment } }) => ({ key, name, moment }));
-    const shape = JSON.stringify([shown, isRoomKnown(), placed, deleted, entries.map(({ upset, unmarked, correction, note, isJust }) => [upset, unmarked, correction, note, isJust]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null]), date === today && recipesShape()]);
+    const shape = JSON.stringify([shown, isRoomKnown(), placed, deleted, entries.map(({ upset, unmarked, correction, note, isJust }) => [upset, unmarked, correction, note, isJust]), troubles.map(({ key, state, problem: why, slow }) => [key, state, why, slow]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null]), date === today && recipesShape(), isFirst()]);
     if (shape === drawn) return;
     drawn = shape;
     fill(top,
       h('div', { class: 'day-title' },
-        h('h1', {}, dayName(date, today), date >= addDays(today, -1) && h('small', {}, longDay(date))),
+        h('h1', {}, dayTitle(date, today), date >= addDays(today, -1) && h('small', {}, longDay(date))),
         date !== today && h('a', { class: 'button', href: '#/' }, 'Dnes'),
         h('a', { class: 'icon-button', href: '#/prehled', 'aria-label': 'Přehled' }, icon('chart')),
         h('a', { class: 'icon-button', href: '#/nastaveni', 'aria-label': 'Nastavení' }, icon('settings'))),
@@ -117,7 +119,8 @@ export function day({ date, session, signal }) {
       going.length > 0 && h('section', {}, h('h2', {}, 'Čeká na odeslání'), h('ul', {}, going)),
       present && groups(present, entryRows(entries), countedRows(placed).map((row, index) => ({ ...placed[index].moment, row })), deletedRows(deleted).map((row, index) => ({ ...deleted[index].moment, row }))),
       present && troublesOf(present).length > 0 && h('section', {}, h('h2', {}, TROUBLE), h('ul', {}, troublesOf(present).map((trouble) => troubleRow(trouble, changed)))),
-      present && present.entries.length === 0 && rows.length + placed.length + deleted.length === 0 && h('p', { class: 'empty' }, date === today ? 'Dnes ještě nic zapsaného.' : 'Ten den není nic zapsané.'));
+      present && present.entries.length === 0 && rows.length + placed.length + deleted.length === 0 && h('p', { class: 'empty' }, date === today ? 'Dnes ještě nic zapsaného.' : 'Ten den není nic zapsané.'),
+      isFirst() && h('a', { class: 'button', href: '#/cil' }, 'Nastavit cíl'));
   };
 
   /** What the server did not take goes back to where it came from. */
@@ -566,6 +569,6 @@ const older = (date) => sheet('Který den?', (close) => {
   const day = h('input', { type: 'date', id: 'older-day', value: date, required: true, min: '2000-01-01', max: addDays(now().date, 1) });
   return [
     form({ button: 'Ukázat', onsubmit: () => { close(); location.hash = dayAddress(day.value); } }, field('Den', day)),
-    h('button', { type: 'button', class: 'link', onclick: close }, 'Zavřít'),
+    cancel(close),
   ];
 });

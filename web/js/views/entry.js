@@ -4,7 +4,7 @@ import { dayAddress } from '../address.js';
 import { takeCorrectionBack } from '../amending.js';
 import * as api from '../api.js';
 import * as diary from '../diary.js';
-import { announce, confirmed, fill, h, notice, sheet } from '../dom.js';
+import { announce, cancel, confirmed, fill, h, notice, sheet } from '../dom.js';
 import { resize, rewrite } from '../eating.js';
 import { grams, inHundred, kcal, mealName, named, said } from '../format.js';
 import { energyEffect, watched } from '../energy.js';
@@ -243,7 +243,7 @@ export async function entry({ date, id, session, signal }) {
         sentence?.element,
         h('a', { class: 'button', href: `${here}/upravit` }, 'Upravit složení'),
         opener,
-        h('button', { type: 'button', class: 'link', onclick: leave }, 'Zrušit'),
+        cancel(leave),
       ].filter(Boolean);
     }, { mayLeave: () => !sentence?.isWritten() || confirmed('Zahodit opravu?', 'Jídlo zůstane, jak je.', 'Zahodit', 'Nechat') });
   };

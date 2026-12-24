@@ -1,7 +1,7 @@
 // Choosing the day, the time and the kind of a meal.
 
 import { ApiError } from './api.js';
-import { confirmed, fill, h, sheet } from './dom.js';
+import { cancel, confirmed, fill, h, sheet } from './dom.js';
 import { field, form } from './form.js';
 import { addDays, clock, MEALS, now, said, shortDay } from './format.js';
 
@@ -114,7 +114,7 @@ export function changeWhen(moment, save) {
   const before = JSON.stringify(when.state());
   return sheet('Kdy to bylo', (close, leave) => [
     form({ button: 'Uložit', onsubmit: async () => { await save(when.read()); close(); } }, when.element),
-    h('button', { type: 'button', class: 'link', onclick: leave }, 'Zrušit'),
+    cancel(leave),
   ], {
     mayLeave: () => JSON.stringify(when.state()) === before
       || confirmed('Zahodit změnu?', 'Den a čas zůstanou, jak byly.', 'Zahodit', 'Zůstat'),

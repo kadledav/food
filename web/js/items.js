@@ -2,7 +2,7 @@
 // rewritten by hand.
 
 import { ApiError } from './api.js';
-import { fill, h, icon, sheet } from './dom.js';
+import { cancel, fill, h, icon, sheet } from './dom.js';
 import { amount, field, numberOf } from './form.js';
 import { kcal, measure, typed } from './format.js';
 import { eatenFat, mostFat } from './parts.js';
@@ -66,7 +66,11 @@ export function valueFields(values, changed = () => {}, doubted = {}) {
  */
 function itemRow(item, { changed, remove, open }) {
   const name = h('input', { id: `item-name-${fieldNumber()}`, value: item.name, maxlength: 100, autocomplete: 'off', 'aria-label': 'Název' });
-  const weight = amount(`item-grams-${fieldNumber()}`, item.grams);
+  // From ten grams up in whole ones: a tenth of a gram there is only from counting.
+  const written = item.grams >= 10 ? String(Math.round(item.grams)) : null;
+  const weight = amount(`item-grams-${fieldNumber()}`, written === null ? item.grams : Number(written));
+  /** The exact weight, until another one is written. */
+  const size = () => (weight.value === written ? item.grams : numberOf(weight.value));
   /** For how many grams the values were said, null for the whole food. */
   let base = { grams: item.grams, values: valuesOf(item) };
   /** Of an own food: the server counts its values itself until they are rewritten. */
@@ -76,14 +80,14 @@ function itemRow(item, { changed, remove, open }) {
   const inMillilitres = item.unit === 'ml';
 
   const totals = () => {
-    const share = base.grams === null ? 1 : numberOf(weight.value) / base.grams;
+    const share = base.grams === null ? 1 : size() / base.grams;
     return Object.fromEntries(Object.entries(base.values).map(([key, value]) => [key, value * share]));
   };
   const values = valueFields(item, (which) => {
     const fresh = { ...totals(), [which]: values.get(which) };
     // Who writes the fat, knows it.
     if (which === 'fat') fresh.fat_high = fresh.fat;
-    const now = numberOf(weight.value);
+    const now = size();
     base = { grams: base.grams !== null && now > 0 ? now : base.grams, values: fresh };
     food = null;
     draw();
@@ -131,18 +135,18 @@ function itemRow(item, { changed, remove, open }) {
         name.focus();
         throw new ApiError('Každá položka potřebuje název.', 422);
       }
-      const size = numberOf(weight.value);
-      if (!(size > 0)) {
+      const grams = size();
+      if (!(grams > 0)) {
         weight.focus();
         throw new ApiError(`${title}: ${inMillilitres ? 'mililitry' : 'gramy'} zadej jako číslo větší než nula.`, 422);
       }
-      if (food !== null && title === item.name) return { food_id: food, grams: size };
+      if (food !== null && title === item.name) return { food_id: food, grams };
       const exact = totals();
-      if (Object.values(exact).every((value) => value >= 0)) return { name: title, grams: size, ...exact, ...origin };
+      if (Object.values(exact).every((value) => value >= 0)) return { name: title, grams, ...exact, ...origin };
       // Something is not filled in, or makes no sense.
       if (detail.hidden) toggle.click();
-      const written = values.read(title);
-      return { name: title, grams: size, ...written, fat_high: Math.max(exact.fat_high || 0, written.fat), ...origin };
+      const filled = values.read(title);
+      return { name: title, grams, ...filled, fat_high: Math.max(exact.fat_high || 0, filled.fat), ...origin };
     },
   };
 }
@@ -228,9 +232,8 @@ export function itemsField(items, { offers, added, redrawn = () => {}, unknown =
       return [
         field('Hledat', search),
         found,
-        h('div', { class: 'actions' },
-          h('button', { type: 'button', onclick: close }, 'Zrušit'),
-          h('button', { type: 'button', class: 'primary', onclick: () => pick({ name: search.value.trim(), grams: 100, blank: true }) }, 'Nová položka')),
+        h('button', { type: 'button', class: 'primary', onclick: () => pick({ name: search.value.trim(), grams: 100, blank: true }) }, 'Nová položka'),
+        cancel(close),
       ];
     }).then(() => {
       if (chosen) put(chosen);

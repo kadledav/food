@@ -128,6 +128,7 @@ export const weekdayNumber = (iso) => parse(iso).getUTCDay() || 7;
 export const dayOfMonth = (iso) => String(parse(iso).getUTCDate());
 /** "květen 2026" */
 export const monthName = part({ month: 'long', year: 'numeric' });
+const weekdayOf = part({ weekday: 'long' });
 const thisYear = part({ weekday: 'long', day: 'numeric', month: 'long' });
 const anyYear = part({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 /** "středa 23. prosince", with the year when it is another one. */
@@ -145,6 +146,13 @@ export function dayName(iso, today) {
   if (iso === addDays(today, 1)) return 'Zítra';
   const text = longDay(iso);
   return text[0].toUpperCase() + text.slice(1);
+}
+
+/** The same as a heading, short enough for one line: "Neděle 20. 12.". */
+export function dayTitle(iso, today) {
+  if (Math.abs(parse(iso) - parse(today)) <= 86_400_000) return dayName(iso, today);
+  const text = weekdayOf(iso);
+  return `${text[0].toUpperCase()}${text.slice(1)} ${(iso.slice(0, 4) === today.slice(0, 4) ? shortDay : fullDay)(iso).replaceAll(' ', NBSP)}`;
 }
 
 /** Where something was written: "na dnešek", "na středu 23. prosince". */
