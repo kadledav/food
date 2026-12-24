@@ -15,7 +15,7 @@ export async function settings({ user, leave, guard, part, signal }) {
   let stored = await loadPerson();
   const box = h('section', { class: 'settings' });
   const passwordPart = h('section', {}, h('h2', {}, 'Heslo'));
-  // 11: how it stands, without holding up the rest.
+  // How it stands is asked without holding up the rest.
   const step = h('p', {}, STEP);
   const stepLink = h('a', { class: 'button', href: '#/druhy-krok' }, 'Nastavit druhý krok');
   const draw = () => {

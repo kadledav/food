@@ -298,7 +298,7 @@ export async function entry({ date, id, session, signal }) {
     felt.update(shown);
     drawContents();
     drawCorrection();
-    fill(reuse, shown.items.length > 0 && (reuseSection ??= reusing(() => shown, () => title(shown), signal)));
+    fill(reuse, shown.items.length > 0 && (reuseSection ??= reusing(() => asLeft(shown), () => title(shown), signal)));
     drawAgain();
     drawBar();
   };

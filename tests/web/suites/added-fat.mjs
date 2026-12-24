@@ -96,6 +96,45 @@ await test('without a signal it counts at once and gets there later, also after 
   await verdict().waitFor();
 });
 
+await test('a half for tomorrow is a half of what is on the screen, also while the fat waits', async () => {
+  const forTomorrow = async () => {
+    await button('Zbylo na zítra').click();
+    await dialogButton('půlka porce').click();
+    await page.locator('.copied').waitFor();
+  };
+  const copied = async (offset) => (await api('GET', `/days/${day(offset)}`)).entries;
+  const pie = await addEntry(0, '00:03', 'lunch', 'Slaný koláč', [item('koláč', 200, 500, 10, 60, 8, 8)]);
+  await fresh();
+  await open(pie);
+  network.down = true;
+  await row().click();
+  await button('Lžíce 10 g').click();
+  await forTomorrow();
+  network.down = false;
+  await online();
+  await until(async () => assert.equal((await copied(1)).length, 1), 40_000);
+  const [half] = await copied(1);
+  assert.equal(half.totals.fat, 9, 'a half of 8 and 10 g');
+  await becomes(pie.id, 10, 40_000);
+  await api('DELETE', `/entries/${half.id}`);
+
+  // The other way round: taken back here, the server still has it.
+  await fresh();
+  await open(pie);
+  network.down = true;
+  await back().click();
+  await forTomorrow();
+  network.down = false;
+  await online();
+  await until(async () => assert.equal((await copied(1)).length, 1), 40_000);
+  const [without] = await copied(1);
+  assert.equal(without.totals.fat, 4);
+  await becomes(pie.id, null, 40_000);
+  for (const id of [without.id, pie.id]) await api('DELETE', `/entries/${id}`);
+  await fresh();
+  await open(salad);
+});
+
 await test('taken back before it could leave, nothing is sent', async () => {
   await back().click();
   await becomes(salad.id, null);

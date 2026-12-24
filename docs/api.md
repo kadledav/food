@@ -503,7 +503,8 @@ other items stay as they are. Nobody asks for it.
 offers a teaspoon as 5 and a tablespoon as 10), instead of what was added before. `null` or 0 takes it back: the item is
 gone and all is as it was. Its energy is 9 kcal in a gram, and the verdict, the sums and what is left follow. No model is asked and nothing
 of the daily limit is spent. Flags stay. Every entry with items can have it, also one written by hand. `409` for another
-`revision` and while an analysis runs, `422` for an entry without items and for another amount. `before_correction` is
+`revision` and while an analysis runs, `422` for an entry without items, for another amount,
+and for taking it back when nothing else is in the meal: delete the entry then. `before_correction` is
 `null` then.
 
 - In a `PUT` send the item back **with `added: true` as long as the user did not change it**. The server ignores its values

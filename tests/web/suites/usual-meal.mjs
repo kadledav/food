@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 
-import { sleep, until } from '../lib/time.mjs';
+import { day, sleep, until } from '../lib/time.mjs';
 import { item, newKey, start } from '../lib/world.mjs';
 
 const {
@@ -107,6 +107,22 @@ await test('over what is left today: careful, shown first', async () => {
   await addEntry(0, '07:00', 'breakfast', 'Koláč', [item('koláč', 300, 900, 10, 90, 42, 42)]);
   await fresh();
   await reads(/Těstoviny \| 11 g tuku.* \| Opatrně.* \| Ukázat/, '.usual');
+});
+
+await test('fat added without a signal counts too: shown first, not written by one tap', async () => {
+  await usual('Těstoviny', { fat: 10 });
+  const { id } = await addEntry(0, '07:00', 'breakfast', 'Koláč', [item('koláč', 200, 600, 10, 60, 32, 32)]);
+  await fresh();
+  await button('Zapsat Těstoviny').waitFor();
+  await page.evaluate((hash) => { location.hash = hash; }, `#/zaznam/${day()}/${id}`);
+  await button(/^Tuk navíc/).waitFor();
+  network.down = true;
+  await button(/^Tuk navíc/).click();
+  await button('Lžíce 10 g').click();
+  await page.evaluate(() => { location.hash = '#/'; });
+  await button('Ukázat Těstoviny').waitFor();
+  network.down = false;
+  await online();
 });
 
 await test('something unknown in it: never fine, shown first', async () => {

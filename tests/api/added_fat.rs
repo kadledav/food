@@ -204,6 +204,29 @@ async fn changed_by_hand_it_is_an_item_as_any_other() {
 }
 
 #[tokio::test]
+async fn alone_in_a_meal_it_changes_but_does_not_leave_it_empty() {
+    let (world, admin) = World::new().await;
+    let entry = estimate(&world, &admin, "chicken-01", chicken()).await;
+    let spoon = say(&admin, &entry, json!(5)).await;
+    let mut body = as_shown(&spoon);
+    body["items"] = json!([spoon["items"][1]]);
+    let alone = put(&admin, &spoon, body).await;
+    assert_eq!(alone["items"].as_array().map(Vec::len), Some(1));
+
+    let more = say(&admin, &alone, json!(10)).await;
+    assert_eq!(fat_of(&more), [10.0, 10.0]);
+    let path = format!("/api/entries/{}/added-fat", more["id"]);
+    let nothing = json!({ "revision": more["revision"], "grams": null });
+    let refused = admin.post(&path, nothing).await;
+    assert_eq!(refused.status, 422);
+    assert!(
+        refused.text.contains("Smaž celý záznam."),
+        "{}",
+        refused.text
+    );
+}
+
+#[tokio::test]
 async fn it_is_nothing_to_remember() {
     let (world, admin) = World::new().await;
     let first = estimate(&world, &admin, "chicken-01", chicken()).await;
