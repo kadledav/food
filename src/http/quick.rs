@@ -46,8 +46,9 @@ const MAX_BODY_BYTES: usize = 900 * 1024;
 /// How much of a refused body is read, and thrown away: a photo that nobody
 /// made smaller fits.
 const MAX_HEARD_BYTES: usize = 8 * 1024 * 1024;
-/// An older photo is written in the app, where the day is seen.
-const LONGEST_AGO: i64 = 7 * 24 * 3600;
+/// Older things are written in the app, where the day is seen.
+const LONGEST_AGO_DAYS: i64 = 7;
+const LONGEST_AGO: i64 = LONGEST_AGO_DAYS * 24 * 3600;
 /// The same text is one request for so many seconds.
 const SAME_TEXT: i64 = 2 * 60;
 
@@ -604,6 +605,11 @@ fn day_of_weight(date: Option<&str>, now: &Zoned) -> Result<Date, AppError> {
     if now.date().tomorrow().is_ok_and(|tomorrow| day > tomorrow) {
         return Err(AppError::invalid(notice::FUTURE_WEIGHT));
     }
+    // Before anything is looked up: a key must not find out on which days
+    // there is a weight.
+    if now.date().duration_since(day).as_hours() > LONGEST_AGO_DAYS * 24 {
+        return Err(AppError::invalid(notice::TOO_OLD_WEIGHT));
+    }
     Ok(day)
 }
 
@@ -625,11 +631,13 @@ async fn weight(
         sure: false,
         known: KnownWeight::Nothing,
     };
-    let there = Some("already_weighed");
     let (refusal, message) = match weigh(&app, holder.user, date, &kilograms) {
         Ok(true) => (None, notice::weighed(kg, day)),
-        Ok(false) => (there, notice::already_weighed(kg, day)),
-        Err(AppError::WeightChanged(Some(stored))) => (there, notice::already_weighed(stored, day)),
+        // The same for every weight that is sent, also for an unusual one and
+        // for the stored one: by a difference a key could find that one out.
+        Ok(false) | Err(AppError::WeightChanged(_)) => {
+            (Some("already_weighed"), notice::already_weighed(day))
+        }
         Err(AppError::Doubt { .. }) => (Some("unusual_weight"), notice::UNUSUAL_WEIGHT.to_owned()),
         Err(error) => return Err(error.into()),
     };

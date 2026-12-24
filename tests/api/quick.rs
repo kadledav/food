@@ -909,7 +909,7 @@ async fn a_weight_replaces_nothing_and_an_unusual_one_is_not_stored() {
         true,
         "Váha 81,5 kg je zapsaná.",
     );
-    let there = "Pro dnešek už je zapsaná váha 81,5 kg.";
+    let there = "Pro dnešek už je váha zapsaná.";
     is(phone.weigh(82, &today.to_string()).await, false, there);
     is(phone.weigh(81.5, "").await, false, there);
     // Unusual, but the day is taken: that is the reason.
@@ -941,6 +941,77 @@ async fn a_weight_replaces_nothing_and_an_unusual_one_is_not_stored() {
         assert_refused(&answer, "refused", message);
     }
     assert_eq!(admin.get(&list).await.ok(), weights);
+}
+
+/// Whatever weight a key tries, it learns nothing about those in the diary.
+#[tokio::test]
+async fn a_key_reads_no_weight() {
+    let (world, admin) = World::new().await;
+    let phone = phone(&world, &admin).await;
+    let today = Zoned::now().with_time_zone(jiff::tz::TimeZone::UTC).date();
+    let day = |ago: i64| today.checked_sub(ago.days()).expect("a day");
+    for (ago, kg) in [(0, 83.4), (3, 83.7), (7, 84.1), (8, 84.6), (80, 91.2)] {
+        let path = format!("/api/weights/{}", day(ago));
+        let body = json!({ "kg": kg, "known": null });
+        assert_eq!(admin.put(&path, body).await.status, 204);
+    }
+    let path = format!("/api/weights?from={}&to={today}", day(90));
+    let weights = admin.get(&path).await.ok();
+    let said = async |kg: f64, ago: i64| {
+        let body = json!({ "kg": kg, "date": day(ago).to_string() });
+        phone
+            .send("PUT", "/api/quick/weight", body)
+            .await
+            .ok()
+            .to_string()
+    };
+    for ago in [0, 3, 7, 8, 80] {
+        // The same for a usual one, for the stored one and for an absurd one:
+        // a difference would lead to the stored one in a few steps.
+        let first = said(399.0, ago).await;
+        for kg in [20.0, 80.0, 83.4, 83.7, 84.1, 84.6, 91.2, 95.0] {
+            assert_eq!(said(kg, ago).await, first, "{kg} {ago} days ago");
+        }
+        let date = day(ago);
+        let first = first.replace(&format!("{}. {}.", date.day(), date.month()), "");
+        assert!(!first.contains(|c: char| c.is_ascii_digit()), "{first}");
+    }
+    // What no weight can be is refused the same way with and without one.
+    for ago in [3, 4] {
+        assert_eq!(said(19.0, ago).await, said(19.0, 0).await);
+    }
+    // Neither does an older day say whether it has one.
+    assert_eq!(said(83.0, 8).await, said(83.0, 9).await);
+    assert_eq!(said(83.0, 80).await, said(399.0, 81).await);
+    assert_eq!(admin.get(&path).await.ok(), weights);
+}
+
+/// How a meal of an older day is judged depends on what else was eaten then.
+#[tokio::test]
+async fn a_meal_of_another_day_says_only_what_it_is() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let phone = phone(&world, &admin).await;
+    let today = Zoned::now().with_time_zone(jiff::tz::TimeZone::UTC).date();
+    let day = |ago: i64| today.checked_sub(ago.days()).expect("a day");
+    let much = json!({
+        "key": "much-that-day", "date": day(2).to_string(), "time": "12:00", "meal": "lunch",
+        "items": [item("řízek", 300.0, 900.0, 60.0)],
+    });
+    admin.post("/api/entries", much).await.ok();
+    let said = async |name: &str, ago: i64| {
+        let mut body = photo(name);
+        body["taken"] = json!(format!("{}T12:10:00Z", day(ago)));
+        let answer = phone.eat(body).await.ok();
+        let said = answer["message"].as_str().expect("a message").to_owned();
+        said.split_once(": ").expect("a day").1.to_owned()
+    };
+    let (after_much, after_nothing) = (said("a", 2).await, said("b", 3).await);
+    assert_eq!(after_much, after_nothing);
+    assert_eq!(
+        after_nothing,
+        "Bramborová polévka, 7 až 11 g tuku a 160 kcal."
+    );
 }
 
 #[tokio::test]

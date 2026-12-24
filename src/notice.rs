@@ -13,6 +13,7 @@ use crate::text::{decimal, energy};
 use crate::whole_grams;
 
 pub const TOO_OLD: &str = "Fotka je starší než týden, zapiš ji v aplikaci.";
+pub const TOO_OLD_WEIGHT: &str = "Váha je starší než týden, zapiš ji v aplikaci.";
 pub const BAD_TIME: &str = "Datu ze zkratky nerozumím. Nastav v ní formát ISO 8601 i s časem.";
 pub const FUTURE_WEIGHT: &str = "Datum váhy je v budoucnosti.";
 pub const BAD_PHOTO: &str = "Fotka ze zkratky nedorazila celá. Zkus to znovu.";
@@ -41,10 +42,15 @@ pub struct Today {
     pub meal_limit: Option<f64>,
 }
 
-/// Of something eaten today, or on `day`.
+/// Of something eaten today, or on `day`. The verdict and the rest would say
+/// what else was eaten on that day, and that is not for a shortcut.
 pub fn eaten(meal: Meal, day: Option<Date>, food: &Brief<'_>, today: Today) -> String {
     let day_said = day.map_or_else(String::new, |day| format!(" {}", short(day)));
-    let left = food.after.filter(|_| day.is_none());
+    let food = &Brief {
+        verdict: food.verdict.filter(|_| day.is_none()),
+        after: food.after.filter(|_| day.is_none()),
+        ..*food
+    };
     sentences([
         Some(format!(
             "{}{day_said}: {}.",
@@ -53,7 +59,7 @@ pub fn eaten(meal: Meal, day: Option<Date>, food: &Brief<'_>, today: Today) -> S
         )),
         food.verdict
             .map(|verdict| format!("{}.", word_after(verdict))),
-        left.and_then(|left| rest(&NOW, left, today.missing)),
+        food.after.and_then(|left| rest(&NOW, left, today.missing)),
     ])
 }
 
@@ -201,9 +207,10 @@ pub fn weighed(kg: f64, day: Option<Date>) -> String {
     format!("Váha {} kg je zapsaná{on}{end}", decimal(kg))
 }
 
-pub fn already_weighed(kg: f64, day: Option<Date>) -> String {
+/// Not which one: a key must not read the diary.
+pub fn already_weighed(day: Option<Date>) -> String {
     let on = day.map_or_else(|| "dnešek".to_owned(), short);
-    format!("Pro {on} už je zapsaná váha {} kg.", decimal(kg))
+    format!("Pro {on} už je váha zapsaná.")
 }
 
 // ── words ──────────────────────────────────────────────────────────────────
@@ -461,7 +468,7 @@ mod tests {
         }
         assert_eq!(
             said(6.0, 8.0, Some(&[]), Some(Date::constant(2026, 3, 1))),
-            "Oběd 1. 3.: Kuře s rýží, 6 až 8 g tuku. V pohodě."
+            "Oběd 1. 3.: Kuře s rýží, 6 až 8 g tuku a 435 kcal."
         );
     }
 
@@ -646,13 +653,7 @@ mod tests {
         let day = Some(Date::constant(2026, 12, 23));
         assert_eq!(weighed(81.5, None), "Váha 81,5 kg je zapsaná.");
         assert_eq!(weighed(82.0, day), "Váha 82 kg je zapsaná na 23. 12.");
-        assert_eq!(
-            already_weighed(81.5, None),
-            "Pro dnešek už je zapsaná váha 81,5 kg."
-        );
-        assert_eq!(
-            already_weighed(81.5, day),
-            "Pro 23. 12. už je zapsaná váha 81,5 kg."
-        );
+        assert_eq!(already_weighed(None), "Pro dnešek už je váha zapsaná.");
+        assert_eq!(already_weighed(day), "Pro 23. 12. už je váha zapsaná.");
     }
 }

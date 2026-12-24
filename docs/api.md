@@ -241,7 +241,12 @@ analysis and verdict, and the entry looks like any other.
 **A weight**: `kg` is a number or a text such as `"81,5 kg"`, with a comma or a dot; another unit is
 refused. `date` is a day or a time as in `taken`, today when missing. The weight is stored only when the
 day has none and it is not unusual. Otherwise nothing changes, `ok` and `saved` are
-`false` and `message` says why.
+`false` and `message` says why. For a day that has a weight the answer is the same whatever `kg` is.
+A day more than 7 days ago is `refused` before anything is looked up.
+
+**What a key can read** is today and what it sent itself. No answer has a weight from the diary, and
+the sentence about a meal of another day has only its own values: the level and the rest would depend
+on what else was eaten then.
 
 **Today**: `fat_left` in grams and `kcal_left` as in a day, `null` without the diet or a target.
 `missing_meal`: `"dinner"` from 20:00 or else `"lunch"` from 15:00, when something was written
