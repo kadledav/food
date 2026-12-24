@@ -9,7 +9,10 @@ choose special answers: `otazka` asks a question, `obal` returns a product from
 a package, `odmitni` declines, `nesmysl` returns impossible values. A question
 "Můžu tohle?" gets one dish, `listek` a menu of eight, `dlouhy listek` one of
 twenty with some long names. A correction by a sentence halves the meal when it
-has `pul` or `půl` in it, else it adds butter. It logs only sizes. Standard library only.
+has `pul` or `půl` in it, else it adds butter. A question that only reads a
+label gets biscuits: `necitelne` finds no table, `kj` has the energy in kJ as
+if it were kcal, `chybi` has no fat, `porce` only the values of a portion,
+`pochybne` no fat and too much energy, `mleko` a drink. It logs only sizes. Standard library only.
 """
 
 from __future__ import annotations
@@ -49,6 +52,27 @@ def meal(note: str, diet: bool) -> dict:
     if "nesmysl" in note:
         answer["items"] = [item("zlato", 100, 99999, -5, 1, 1, 1)]
     return answer
+
+
+def table(note: str) -> dict:
+    if "necitelne" in note:
+        return {"label": None}
+    label = {"name": "Ovesné sušenky, Mlýnek", "amount": 100, "unit": "g", "prepared": False,
+             "kj": 1891, "kcal": 452, "fat": 18, "saturated_fat": 8, "carbs": 62, "sugars": 24,
+             "fiber": 6, "protein": 7.5, "salt": 0.6}
+    if "mleko" in note:
+        label |= {"name": "Polotučné mléko", "unit": "ml", "kj": 197, "kcal": 47, "fat": 1.5, "saturated_fat": 1,
+                  "carbs": 4.8, "sugars": 4.8, "fiber": None, "protein": 3.4, "salt": 0.1}
+    if "kj" in note:
+        label["kcal"] = label["kj"]
+    if "chybi" in note:
+        label["fat"] = None
+    if "pochybne" in note:
+        label |= {"fat": 0, "saturated_fat": None}
+    if "porce" in note:
+        label = {key: value if isinstance(value, (str, bool, type(None))) else value / 4
+                 for key, value in label.items()}
+    return {"label": label}
 
 
 def corrected(present: dict, sentence: str, diet: bool) -> dict:
@@ -122,7 +146,9 @@ class Handler(BaseHTTPRequestHandler):
         note = data.get("note", "")
         schema = request["output_config"]["format"]["schema"]
         wants_menu = "dishes" in schema["properties"]
-        if wants_menu:
+        if list(schema["properties"]) == ["label"]:
+            answer = table(note)
+        elif wants_menu:
             answer = menu(note, "flags" in json.dumps(schema), len(content) > 1)
         elif "correction" in data:
             note = data["correction"]

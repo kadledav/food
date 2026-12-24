@@ -11,7 +11,7 @@ use crate::error::AppError;
 use crate::lookup::{Found, Miss};
 use crate::nutrition::{Flags, Item, MAX_GRAMS, Origin, Unit, tenths};
 use crate::overview::{Judge, PresentFat};
-use crate::product::{Doubt, Needed, Product, is_called_prepared};
+use crate::product::{DoubtSaid, Needed, Nutrients, Product, is_called_prepared};
 use crate::store::{FlagsFrom, Food, Store, When};
 
 /// What people eat at once when the package has no more.
@@ -58,35 +58,15 @@ struct ProductView {
     brand: Option<String>,
     quantity: Option<String>,
     unit: Unit,
-    per_100: Known,
+    per_100: Nutrients,
     missing: Vec<Needed>,
     serving: Option<f64>,
     package: Option<f64>,
     flags: Option<Flags>,
     /// `None` when they are unknown.
     flags_from: Option<WhoseFlags>,
-    doubts: Vec<DoubtView>,
+    doubts: Vec<DoubtSaid>,
     credit: Option<Credit>,
-}
-
-/// In 100 of the unit; `None` when nobody knows.
-#[derive(Debug, Serialize)]
-struct Known {
-    kcal: Option<f64>,
-    protein: Option<f64>,
-    carbs: Option<f64>,
-    fat: Option<f64>,
-    fat_high: Option<f64>,
-    fiber: Option<f64>,
-    saturated_fat: Option<f64>,
-    sugars: Option<f64>,
-    salt: Option<f64>,
-}
-
-#[derive(Debug, Serialize)]
-struct DoubtView {
-    code: Doubt,
-    message: &'static str,
 }
 
 /// What the licence of the data wants to be shown with them.
@@ -186,7 +166,7 @@ impl ProductView {
             brand: None,
             quantity: None,
             unit: food.unit,
-            per_100: Known {
+            per_100: Nutrients {
                 kcal: Some(values.kcal),
                 protein: Some(values.protein),
                 carbs: Some(values.carbs),
@@ -210,33 +190,18 @@ impl ProductView {
 
     fn open_food_facts(code: &Barcode, product: Product, fetched: Date, flags: KnownFlags) -> Self {
         let (flags, flags_from) = flags.unzip();
-        let values = product.per_100;
-        let doubts = product.doubts.iter().map(|doubt| DoubtView {
-            code: *doubt,
-            message: doubt.message(),
-        });
         Self {
             source: Origin::OpenFoodFacts,
             food: None,
             name: product.title(code),
             unit: product.unit,
-            per_100: Known {
-                kcal: values.kcal,
-                protein: values.protein,
-                carbs: values.carbs,
-                fat: values.fat,
-                fat_high: values.fat_high,
-                fiber: values.fiber,
-                saturated_fat: values.saturated_fat,
-                sugars: values.sugars,
-                salt: values.salt,
-            },
+            per_100: product.per_100,
             missing: product.missing(),
             serving: product.serving,
             package: product.package,
             flags,
             flags_from,
-            doubts: doubts.collect(),
+            doubts: product.doubts_said(),
             credit: Some(Credit {
                 name: "Open Food Facts",
                 url: format!("https://world.openfoodfacts.org/product/{code}"),

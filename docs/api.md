@@ -63,7 +63,7 @@ user (messages, reasons) are Czech, everything else is English.
 `POST /entries/analyse?meta=M&thumb=T` (something eaten) and
 `POST /queries?meta=M&thumb=T` ("Můžu tohle?"). The body is binary:
 
-1. `M` bytes of JSON: `{key, note?, date?, time?, meal?}`, for a query `{key, note?, asked?}`,
+1. `M` bytes of JSON: `{key, note?, date?, time?, meal?}`, for a query `{key, note?, asked?, reads?}`,
 2. `T` bytes of the thumbnail, JPEG, at most 40 kB and 480 px,
 3. the photo, JPEG, at most 600 kB and 1600 px (send 1280 px).
 
@@ -111,7 +111,8 @@ follow the state.
 Codes: `disabled`, `daily_limit`, `interrupted` (restart of the server during the
 call), `bad_key` and `misconfigured` (for the administrator, another photo does not
 help), `busy`, `unavailable`, `timeout`, `bad_request` (the photo was not accepted),
-`refused`, `too_long`, `unusable`, `no_food`. Nothing is ever sent again on its own.
+`refused`, `too_long`, `unusable`, `no_food`, `no_label` (only of a query that `reads` a label: no table
+of values that can be read; ask for another photo or for the values by hand). Nothing is ever sent again on its own.
 
 `photo` is `null` without one. Pictures: `GET /photos/{id}/small/{version}` and
 `/large/`. When `large` is `false`, the photo was deleted after 30 days, only the
@@ -402,7 +403,7 @@ its photo is deleted after 30 days.
                "tip": "Bez omáčky.", "typical": true, "verdict": { "level": "ok", "reason": "Nejvýš 8 g tuku.", "causes": [], "portion": null, "meal_so_far": null },
                "after": { "fat": 10.5, "kcal": 480 }, "entry_id": null, "written": null }],
   "energy": { "target": 1800, "eaten": 885, "left": 915, "missing": 0 },
-  "analysis": {} }
+  "reads": "dishes", "label": null, "analysis": {} }
 ```
 
 - 1 to 20 `dishes`, with the diet on from the most suitable one, else in the order
@@ -442,6 +443,28 @@ eaten under another key gives its entry as it is now, and the key points to it t
 `portion` in the answer may be another one than was sent: change it with `PUT`. When the query
 is gone (`404`), write the dish by `POST /entries` with the same `key`: if the first request did
 arrive, it returns that entry and nothing counts twice.
+
+### Reading a table of values
+
+`POST /queries` with `"reads": "label"` in the JSON only reads the nutrition table on the photo, to fill in the
+form of a food: `422` without a photo. The same queue, `key`, polling, daily limit, new run and deletion as any
+other query, but it is not in the list `GET /queries`, and nothing gets to the diary or to the own foods. Another
+word in `reads` is `422`; without it, it is `dishes`. `dishes` is always `[]`, and when it is `done`:
+
+```json
+{ "reads": "label", "dishes": [],
+  "label": { "name": "Ovesné sušenky, Mlýnek", "unit": "g",
+             "per_100": { "kcal": 452, "protein": 7.5, "carbs": 62, "fat": 18, "fat_high": 18, "fiber": 6,
+                          "saturated_fat": 8, "sugars": 24, "salt": 0.6 },
+             "missing": [], "doubts": [] } }
+```
+
+- `per_100` (in 100 of `unit`, `g` or `ml`), `missing` and `doubts` are as in the `product` of a barcode, made by
+  the same checks: energy in kJ is converted, values of a portion are computed for 100, and what cannot be is
+  `null` with a doubt. **`null` is unknown, not zero**: fill in the form with what is known and let the user add
+  the rest. Show the sentences of `doubts` by the form. `name` is `null` when it is not on the photo.
+- Save it by `POST /foods` (or `PUT /foods/{id}`) with the `codes`, after the user looked at it.
+- `label` is `null` until then, and of a query about dishes. `failed` with `no_label`: no table that can be read.
 
 ## Barcodes
 
@@ -527,8 +550,12 @@ without a name: who scans the same can tell from `fetched` or the speed that som
   - `last`: the user, the last time: the flags of the latest entry with nothing but this code in it, where
     the user said them (sent as `flags`; what followed from something else or was guessed by the model
     does not count). Show them as chosen ("jako minule") and let them be changed. An empty list is an answer too.
-  - `null`, and `flags` are `null` as well: nobody. Open Food Facts does not know them, so the best verdict
-    is `careful`. Ask "Je v tom něco z tohohle?" and send the answer as `flags` of the entry, `[]` for
+  - `product`: nobody, but its categories in Open Food Facts settle them: plain yogurt, milk, water, lemonade,
+    fruit juice, fresh fruit and common fresh vegetables, plain rice and flour have none (`[]`), beer and wine
+    have `alcohol`, crisps `fried`, cream `cream`. Only when every category is one that is known to belong to such
+    food and the fat is what it usually has; anything else stays `null`. Do not ask then, but let them be changed.
+  - `null`, and `flags` are `null` as well: nobody, so the best verdict is `careful` with the cause
+    `unknown_flags`. Ask "Je v tom něco z tohohle?" and send the answer as `flags` of the entry, `[]` for
     "Nic z toho": the next scan has them.
   - `asked`: the parameter. So after a tap on "Nic z toho" ask again with `flags=` to show the right verdict.
 - `doubts`: `[{code, message}]`, why the values may be wrong. Show the sentences and say "Zkontroluj to
@@ -540,7 +567,7 @@ without a name: who scans the same can tell from `fetched` or the speed that som
 | `impossible` | a value that cannot be was thrown away, it is `null` now |
 | `kj_as_kcal` | the energy was given in kJ as if it were kcal, it is converted: the kJ of the label prove it, or it cannot be otherwise |
 | `unclear_energy` | the energy is in kJ, or some fat is missing, and nobody can tell which: `kcal` is `null` now, and `fat` too when it was given as 0 |
-| `more_energy` | more energy than the nutrients have; `fat_high` is the fat that would explain it. Not for alcoholic drinks, by their category in Open Food Facts, unless no such drink has so much alcohol |
+| `more_energy` | more energy than the nutrients have; `fat_high` is the fat that would explain it. Not for alcoholic drinks, by their category in Open Food Facts, unless no such drink has so much alcohol. The sentence mentions alcohol only for something in `ml` whose category is not known |
 | `energy` | less energy than the nutrients have (also right with sweeteners) |
 | `saturated_fat` | more saturated fat than fat: the fat is wrong, it is `null` now |
 | `parts` | more sugars than carbohydrates |
@@ -714,13 +741,14 @@ averages as incomplete.
 `GET /suggestions`, with `?meal=dinner` for another kind of meal than the present time says:
 
 ```json
-{ "meal": "dinner", "left": { "fat": 18.5, "kcal": 620 }, "missing": 0,
+{ "meal": "dinner", "left": { "fat": 18.5, "kcal": 620, "meal_fat": 12 }, "missing": 0,
   "suggestions": [
     { "meal_id": 5, "entry_id": 12, "title": "Kuře s rýží", "totals": {}, "flags": [],
       "verdict": { "level": "ok", "reason": "Nejvýš 8 g tuku.", "causes": [], "portion": null },
       "after": { "fat": 10.5, "kcal": 185 },
       "why": { "count": 4, "at_this_meal": 3, "last": "2026-02-26", "troubles": 0 } }],
-  "left_out": { "fat": 1, "meal_fat": 2, "energy": 1, "today": 2, "troubles": 1 } }
+  "left_out": { "fat": 1, "meal_fat": 2, "energy": 1, "today": 2, "troubles": 1,
+                "examples": [{ "title": "Smažený sýr", "fat_high": 38, "why": "fat" }] } }
 ```
 
 - At most 5, the best first, from own meals and from what was eaten at least twice in the last
@@ -740,7 +768,9 @@ averages as incomplete.
   and nothing here can be relied on: say "Dnes ještě u N jídel neznám hodnoty, zbývá míň."
 - `left_out`: how many were left out and why, for an empty list. `fat` have more of it than is left
   of the day, `meal_fat` only more than the limit of a meal allows: say that one, the fat that is
-  left of the day does not explain it.
+  left of the day does not explain it. `examples`: at most 3 of those left out for `fat`, `meal_fat` or
+  `energy` (`why`), the most often eaten first; `fat_high` is of the whole portion.
+- `left.meal_fat`: what is left of the limit of this meal, whatever is left of the day; `null` with the diet off.
 
 ### The last finished week
 

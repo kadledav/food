@@ -73,6 +73,81 @@ async fn a_menu_is_sorted_by_how_well_it_suits() {
 }
 
 #[tokio::test]
+async fn a_label_is_only_read() {
+    let (world, admin) = World::new().await;
+    admin.start_diet().await;
+    let table = |fat: f64| {
+        Reply::Json(json!({ "label": {
+            "name": "Mléko", "amount": 100, "unit": "ml", "prepared": false, "kj": 197, "kcal": 47,
+            "fat": fat, "saturated_fat": null, "carbs": 4.8, "sugars": 4.8, "fiber": null,
+            "protein": 3.4, "salt": 0.1,
+        } }))
+    };
+    let photo = jpeg("", 1000);
+    let photo = Some((&photo[..], &photo[..]));
+    let send = async |key: &str, reads: &str, photo| {
+        let meta = json!({ "key": key, "reads": reads });
+        admin.upload("/api/queries", &meta, photo).await
+    };
+    assert_eq!(send("label-0001", "label", None).await.status, 422);
+    assert_eq!(send("label-0001", "meal", photo).await.status, 422);
+    let noted = json!({ "key": "label-0001", "reads": "label", "note": "mléko" });
+    let noted = admin.upload("/api/queries", &noted, None).await;
+    assert_eq!(noted.status, 422, "a note has no table");
+
+    world.fake.set(table(1.5));
+    let query = send("label-0001", "label", photo).await.ok();
+    assert_eq!(
+        (
+            &query["reads"],
+            &query["label"],
+            &query["analysis"]["state"]
+        ),
+        (&json!("label"), &Value::Null, &json!("pending"))
+    );
+    let repeated = send("label-0001", "label", photo).await.ok();
+    assert_eq!(repeated["id"], query["id"]);
+    let query = admin.finished("queries", &query["id"]).await;
+    assert_eq!(query["dishes"], json!([]));
+    let per_100 = json!({ "kcal": 47.0, "protein": 3.4, "carbs": 4.8, "fat": 1.5, "fat_high": 1.5,
+                          "fiber": null, "saturated_fat": null, "sugars": 4.8, "salt": 0.1 });
+    assert_eq!(
+        query["label"],
+        json!({ "name": "Mléko", "unit": "ml", "per_100": per_100, "missing": [], "doubts": [] })
+    );
+    let session = admin.get("/api/session").await.ok();
+    assert_eq!(session["analyses"]["spent"], 1);
+    let request = &world.fake.requests()[0].1;
+    assert_eq!(request["messages"][0]["content"][0]["type"], "image");
+
+    // It is nowhere else.
+    assert_eq!(admin.get("/api/queries").await.ok(), json!([]));
+    let day = session["today"].as_str().expect("a date");
+    let day = admin.get(&format!("/api/days/{day}")).await.ok();
+    assert_eq!(day["entries"], json!([]));
+    assert_eq!(admin.get("/api/foods").await.ok(), json!([]));
+
+    // Another go, which says its doubts; then one that finds no table.
+    let path = format!("/api/queries/{}/analyse", query["id"]);
+    let again = async |query: &Value| {
+        let change = json!({ "revision": query["revision"], "precise": true });
+        admin.post(&path, change).await.ok();
+        admin.finished("queries", &query["id"]).await
+    };
+    world.fake.set(table(0.0));
+    let query = again(&query).await;
+    let label = &query["label"];
+    assert_eq!(label["doubts"][0]["code"], "more_energy");
+    let message = label["doubts"][0]["message"].as_str().expect("a text");
+    assert!(message.contains("alkohol"), "{message}");
+    assert!(label["per_100"]["fat_high"].as_f64() > Some(1.0), "{label}");
+    world.fake.set(Reply::Json(json!({ "label": null })));
+    let query = again(&query).await;
+    assert_eq!(query["analysis"]["failure"]["code"], "no_label");
+    assert_eq!(admin.delete("/api/queries/1").await.status, 204);
+}
+
+#[tokio::test]
 async fn a_query_is_not_eaten() {
     let (world, admin) = World::new().await;
     world.fake.set(Reply::Json(menu()));
