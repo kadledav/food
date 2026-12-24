@@ -29,6 +29,20 @@ function noteChange() {
   changed.note();
 }
 
+/** An older day says nothing sure: another phone may have written something since. */
+const CURRENT_MS = 35_000;
+/** When each day was asked for the last time, of those that came. */
+const loaded = new Map();
+let doubted = 0;
+/** What is known of the days is not sure any more until they are loaded again. */
+export const doubt = () => { doubted = Date.now(); };
+/** Is the known day `date` surely as the server has it? */
+export function isCurrent(date) {
+  const at = loaded.get(date);
+  const age = Date.now() - at;
+  return at !== undefined && age >= 0 && age <= CURRENT_MS && at >= doubted && at >= changedAt();
+}
+
 /** What the phone remembers from the last time. */
 export function recall() {
   const last = remembered('day');
@@ -39,6 +53,7 @@ export function recall() {
 
 export function forget() {
   days.clear();
+  loaded.clear();
   strip = null;
   kept = null;
 }
@@ -61,11 +76,16 @@ export const knownDay = (date) => days.get(date) ?? null;
 
 export async function loadDay(date, today) {
   const before = changes;
-  const day = await api.day(date);
+  const at = Date.now();
+  const day = await api.day(date).catch((problem) => {
+    loaded.delete(date);
+    throw problem;
+  });
   // Read before a change that ended meanwhile, so it may miss it.
   if (before !== changes) return loadDay(date, today);
   if (date === today) kept = today;
   know(day);
+  loaded.set(date, at);
   if (strip && day.diet) {
     const fresh = { date, fat_high: day.diet.eaten, missing: day.missing };
     strip.days = [...strip.days.filter((one) => one.date !== date), ...(day.entries.length ? [fresh] : [])];

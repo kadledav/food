@@ -5,11 +5,12 @@ import assert from 'node:assert/strict';
 
 import { codePhoto } from '../lib/barcode-pictures.mjs';
 import { unknownCode } from '../lib/codes.mjs';
-import { day, until, untilTrue } from '../lib/time.mjs';
+import { day, sleep, until, untilTrue } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
 const {
   page, network, test, end, api, entries, photo, startOver, fresh, button, link, reads, text, settled, online, typeCode, choosePhoto, addMeal,
+  addPhotoEntry, analysed, setHidden,
 } = await start({ analysisDelay: 1 });
 
 const foods = () => api('GET', '/foods');
@@ -123,6 +124,63 @@ await testTable('the phone is never milder than the server: two thirds, and what
   await button('Celkem 13 g tuku, i tak zapsat').waitFor();
   await page.getByLabel('Jiné množství').fill('60');
   await reads(/Radši ne \| Je v tom 11 g tuku, vejde se nejvýš 9 g/);
+});
+
+/** Until nothing calms: the server is to be asked, or something is said against it. */
+const neverCalm = async () => {
+  await reads(/Posoudí se, až hodnoty potvrdíš/);
+  assert.doesNotMatch(await text(), /Tuk se vejde/);
+  assert.deepEqual([await button('Sedí, posoudit').count(), await button('Sedí, zapsat').count()], [1, 0]);
+};
+const readsWithFat = (fat) => readsAs((label) => { Object.assign(label.per_100, { kcal: 290 + 9 * fat, fat, fat_high: fat, saturated_fat: 0 }); });
+await testTable('a lunch that is still being analysed: nothing calms until its fat is known', async () => {
+  readsWithFat(6);
+  const { rewrite } = network;
+  let isDone = false;
+  network.rewrite = (path, body) => {
+    if (isDone || !/^\/api\/days\//.test(path)) return rewrite(path, body);
+    // As it is before the model has answered.
+    const today = JSON.parse(body);
+    const entries = today.entries.map((entry) => ({ ...entry, items: [], analysis: { ...entry.analysis, state: 'running' } }));
+    return JSON.stringify({ ...today, entries, now: today.now && { ...today.now, left: 15 } });
+  };
+  const lunch = await addPhotoEntry({ note: 'kuře s rýží', time: '12:30', meal: 'lunch' });
+  await analysed(lunch.id);
+  await fresh();
+  await photographTable();
+  await reads(/Sedí to s obalem/);
+  await neverCalm();
+  await sleep(2500);
+  await neverCalm();
+  // Then it is known, and the page finds out by itself.
+  isDone = true;
+  await until(async () => assert.equal(await button('Sedí, posoudit').count(), 0));
+});
+
+await testTable('a meal from elsewhere counts as soon as the table is read, and while it is looked at', async () => {
+  readsWithFat(9);
+  await fresh();
+  // Written by a shortcut or another phone: this one has not heard of it.
+  await addMeal('Polévka', 4, 'lunch', { time: '12:30' });
+  await photographTable();
+  await reads(/S tím, co už bylo, je to 13 g tuku z 15 g na jídlo/);
+  await addMeal('Řízek', 30, 'lunch', { time: '12:31' });
+  await reads(/Radši ne \| Je v tom 9 g tuku, už se nevejde nic/);
+  await button('9 g tuku, i tak zapsat').waitFor();
+});
+
+await testTable('back from the background, or without a signal, nothing calms before today is loaded', async () => {
+  readsWithFat(6);
+  await photographTable();
+  await button('Sedí, zapsat').waitFor();
+  await setHidden(true);
+  await addMeal('Řízek', 30, 'lunch', { time: '12:31' });
+  const rule = network.rule('GET', /^\/api\/days\//, 'cut', 99);
+  await setHidden(false);
+  await neverCalm();
+  rule.times = 0;
+  await online();
+  await reads(/Radši ne \| Je v tom 6 g tuku, už se nevejde nic/);
 });
 
 await testTable('at another meal, or with one on its way, only the server can judge it', async () => {
