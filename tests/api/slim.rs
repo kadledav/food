@@ -1,7 +1,8 @@
 //! Losing weight: energy, the balance of a week, the trend of the weight.
 
-use jiff::ToSpan;
 use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ToSpan};
 use serde_json::{Value, json};
 
 use crate::world::{Reply, User, World, dish, item};
@@ -34,7 +35,10 @@ async fn a_dish_is_judged_by_the_portion_that_was_eaten() {
     set_target(&admin, true).await;
     let today = today(&admin).await;
     // 25 g of fat are left, which is less than the limit of a day.
-    eat(&admin, today, "07:00", 500.0, 25.0).await;
+    // Eaten at another meal than the one that is asked about, which is now.
+    let morning = Timestamp::now().to_zoned(TimeZone::UTC).hour() < 10;
+    let other = if morning { "12:00" } else { "07:00" };
+    eat(&admin, today, other, 500.0, 25.0).await;
     let menu = json!({ "dishes": [dish("Svíčková", 24.0, &[]), dish("Salát", 6.0, &[])] });
     world.fake.set(Reply::Json(menu));
     let query = admin.ask("query-0001", "co z toho?").await;
@@ -315,11 +319,113 @@ async fn nothing_is_taken_off_at_the_target_weight() {
     assert_eq!(bound, Value::Null);
     let (none, bound) = energy(json!(80)).await;
     assert_eq!((none, bound), (full + 550.0, json!("target_weight")));
-    assert_eq!(energy(json!(85)).await.0, none);
+    // The weight may cross the target later, and the rest can be changed then.
+    let beyond = json!({ "kg": 76, "sure": true });
+    weigh(&admin, today, beyond).await;
+    let crossed = losing(json!({ "target_weight_kg": 80, "hand_cm": 18 }));
+    let crossed = put_profile(&admin, crossed).await.ok();
+    assert_eq!(crossed["target"]["bounds"]["kcal"], "target_weight");
     // The weight of one day hardly moves it.
     weigh(&admin, today, json!({ "kg": 80.4 })).await;
     let (after, _) = energy(json!(80)).await;
     assert!((none - after).abs() <= 80.0, "{none} {after}");
+}
+
+#[tokio::test]
+async fn the_target_weight_is_where_the_goal_leads() {
+    let (_world, admin) = World::new().await;
+    let today = today(&admin).await;
+    let wish = async |goal: &str, kg: f64, height: i32| {
+        let profile = json!({ "goal": goal, "target_weight_kg": kg, "height_cm": height });
+        put_profile(&admin, losing(profile)).await
+    };
+    // Nobody knows the weight yet.
+    wish("lose", 90.0, 180).await.ok();
+    weigh(&admin, today, json!({ "kg": 78.4 })).await;
+    wish("lose", 90.0, 181).await.ok();
+    for (goal, kg, height, message) in [
+        (
+            "lose",
+            78.5,
+            180,
+            "Cílová váha je vyšší než současná, ta je 78,4 kg. Na hubnutí zvol nižší, nebo si \
+             nastav, že chceš přibrat.",
+        ),
+        (
+            "gain",
+            78.3,
+            180,
+            "Cílová váha je nižší než současná, ta je 78,4 kg. Na přibírání zvol vyšší, nebo si \
+             nastav, že chceš zhubnout.",
+        ),
+        // Lower ones are refused too, so none is asked for.
+        (
+            "lose",
+            80.0,
+            207,
+            "Cílová váha je vyšší než současná, ta je 78,4 kg. Hubnout by ti teď nedělalo dobře, \
+             zvol raději držet váhu nebo přibrat.",
+        ),
+    ] {
+        let refused = wish(goal, kg, height).await;
+        assert_eq!((refused.status, refused.message()), (422, message.into()));
+    }
+    for (goal, kg) in [
+        ("lose", 78.4),
+        ("gain", 90.0),
+        ("gain", 78.4),
+        ("keep", 90.0),
+    ] {
+        wish(goal, kg, 180).await.ok();
+    }
+    assert_eq!(wish("lose", 90.0, 180).await.status, 422, "another goal");
+}
+
+#[tokio::test]
+async fn odd_targets_by_hand_are_refused_or_told() {
+    let (_world, admin) = World::new().await;
+    let today = today(&admin).await;
+    weigh(&admin, today, json!({ "kg": 80 })).await;
+    let by_hand = async |goal: &str, manual: Value, diet: bool| {
+        let limits = json!({ "meal": 10, "day": 30 });
+        let diet = json!({ "enabled": diet, "limits": limits });
+        let profile = json!({ "goal": goal, "manual": manual, "diet": diet });
+        put_profile(&admin, losing(profile)).await
+    };
+    for (manual, least) in [
+        (json!({ "protein": 5 }), "aspoň 64 g"),
+        (json!({ "carbs": 0 }), "aspoň 50 g"),
+        (json!({ "fat": 0 }), "aspoň 40 g"),
+        (json!({ "fiber": 3 }), "aspoň 15 g"),
+    ] {
+        let refused = by_hand("lose", manual, false).await;
+        assert_eq!(refused.status, 422);
+        assert!(refused.message().contains(least), "{}", refused.text);
+    }
+    for goal in ["lose", "keep"] {
+        let refused = by_hand(goal, json!({ "fiber": 500 }), false).await;
+        assert_eq!(refused.status, 422);
+        assert!(
+            refused.message().contains("nejvýš 70 g"),
+            "{}",
+            refused.text
+        );
+    }
+    // Only the limit of the diet lowers the fat.
+    let refused = by_hand("lose", json!({ "fat": 29 }), true).await;
+    assert!(refused.message().contains("aspoň 30 g"), "{}", refused.text);
+    let fits = by_hand("lose", json!({ "fat": 30 }), true).await.ok();
+    assert_eq!(fits["target"]["bounds"]["fat"], Value::Null);
+    // Without the diet it is too little, but it was there before.
+    let kept = by_hand("lose", json!({ "fat": 30 }), false).await.ok();
+    assert_eq!(kept["target"]["bounds"]["fat"], "under_minimum");
+
+    let little = json!({ "protein": 5, "carbs": 0 });
+    let told = by_hand("keep", little.clone(), false).await.ok();
+    let bounds = &told["target"]["bounds"];
+    assert_eq!(bounds["protein"], "under_minimum");
+    assert_eq!(bounds["carbs"], "under_minimum");
+    assert_eq!(by_hand("lose", little, false).await.status, 422);
 }
 
 #[tokio::test]

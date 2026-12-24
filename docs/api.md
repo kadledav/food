@@ -630,7 +630,7 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
 ```json
 { "revision": 1, "weight_kg": 65,
   "target": { "kcal": 1610, "protein": 91, "carbs": 190, "fat": 54, "fiber": 25,
-              "bounds": { "kcal": null, "protein": null, "fat": null } },
+              "bounds": { "kcal": null, "protein": null, "carbs": null, "fat": null, "fiber": null } },
   "profile": { "height_cm": 170, "birth_year": 1990, "sex": "female", "activity": "light", "goal": "lose",
                "pace": 0.25, "target_weight_kg": 60, "adjustment_kcal": 0,
                "manual": { "kcal": null, "protein": null, "carbs": null, "fat": null, "fiber": null },
@@ -642,7 +642,9 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
 - `pace`: kg a week for the goal `lose`, `0.25` (also when missing) or `0.5`, nothing else.
   A kilogram stands for 7700 kcal, so these are 275 and 550 kcal a day less.
 - `target_weight_kg` may be `null`. It needs a height and a BMI of at least 18.5, else `422`
-  with a kind message that says the lowest weight.
+  with a kind message that says the lowest weight. With `lose` it may not be over the present
+  weight and with `gain` not under it: `422` "Cílová váha je vyšší než současná, …", judged when
+  the goal or this value is changed. A weight that crosses it later is fine, `reached` says so.
 - `birth_year`: not in the future and an age of at most 120, else `422`.
 - `adjustment_kcal`: how much the real need differs from the computed one, -1000 to 1000. Set by
   accepting a proposal (below); offer only to put it back to `0`. The server puts it there when
@@ -654,18 +656,34 @@ written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
   a kind `422` that says the lowest number. With another goal it is allowed and marked by
   `under_minimum`, as is one that was stored by an older version: that one also stays when the
   rest of the profile is changed.
+- The other values of `manual` have bounds too, in g a day:
+
+  | Value | Least | Most |
+  |---|---|---|
+  | `protein` | 0.8 g per kg of weight (of that at BMI 25 when it is higher), 40 without a filled in profile | 250 |
+  | `carbs` | 50 | 1000 |
+  | `fat` | 40, or the diet's limit of a day when that is lower | 300 |
+  | `fiber` | 15 | 70 |
+
+  Under the least is as with the energy: refused with `lose`, else allowed and marked by
+  `under_minimum`. Over the most is refused with every goal. What was stored before stays with
+  `under_minimum` or `over_maximum` as long as neither it nor the goal is changed. The `422` starts
+  with what it is about: "Tak málo tuku …", "Tolik vlákniny …" (`energie`, `bílkovin`,
+  `sacharidů`, `tuku`, `vlákniny`).
 - When losing, less is taken off in the last kilogram above the target weight, and nothing at it
   or under it. The same holds for the weight of BMI 18.5, and for what `gain` adds.
 - `target.bounds`: what kept a computed value from being what the goal alone would give, so
   that the page can explain it; `null` when nothing did or the value is manual (except for
-  `under_minimum`).
+  `under_minimum` and `over_maximum`, which every value can have: warn).
   - `kcal`: `floor` (never under 1200 kcal for women, 1500 for men), `resting` (never under
     what the body needs at rest): losing is then slower than the pace. `target_weight` (less or
     nothing is taken off or added, because the trend is less than a kilogram from the target
-    weight, at it, or past it), `underweight` (the same at BMI 18.5), `minor` (nothing is taken
-    off up to the year of the 18th birthday). `under_minimum`: the manual value is under the
-    higher of `floor` and `resting` (losing as a `minor`: under the need): warn, a doctor should
-    know about it.
+    weight, at it, or past it), `underweight` (the same less than a kilogram above BMI 18.5),
+    `under_healthy` (losing with a BMI under 18.5: nothing is taken off; it comes before all others
+    but `minor`. Say "Váha je pod zdravým rozmezím, proto se nic neubírá. Nejlíp ti s tím poradí
+    lékař."), `minor` (nothing is taken off up to the year of the 18th birthday).
+    `under_minimum`: the manual value is under the higher of `floor` and `resting` (losing as a
+    `minor`: under the need): warn, a doctor should know about it.
   - `protein`: `reference_weight` when losing with a BMI over 25: it follows from the weight
     that BMI 25 gives, not from all of it.
   - `fat`: `diet` (the limit of a day), `minimum` (never under 40 g, except for the diet).
@@ -739,7 +757,7 @@ After some weeks the diary and the weight tell how much the user really needs. `
   of the trend, `need`: what would keep the weight, in the way this user writes things down.
   `kcal` is the proposed target for the goal and pace, exactly what accepting gives: at most
   150 kcal from the present one at once and never under the floors of the profile (`bound`:
-  `floor`, `resting`, `underweight`).
+  `floor`, `resting`, `underweight`, `under_healthy`).
 - It comes only on a clear signal, so for most people never or a few times a year.
 - Less than now is never proposed to minors, under or near the lowest healthy weight, when the
   written energy is far too little (`low_under`), or when the weight already goes down as wanted

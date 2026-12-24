@@ -20,6 +20,21 @@ const PROTEIN_PER_KG: f64 = 1.4;
 const MIN_FAT: f64 = 40.0;
 /// When losing, though the energy goes down: the adequate intake by EFSA.
 const MIN_FIBER: f64 = 25.0;
+/// What is healthy for nearly everybody (EFSA 2012: 0.83 g). By hand less than
+/// what is computed is fine, less than this is not.
+const LEAST_PROTEIN_PER_KG: f64 = 0.8;
+/// The same for a weight that nobody knows: of 50 kg.
+const LEAST_PROTEIN: f64 = 40.0;
+/// With less the body goes over to burning fat only (EFSA 2010: 50 to 100 g).
+const LEAST_CARBS: f64 = 50.0;
+/// Most people eat more.
+const LEAST_FIBER: f64 = 15.0;
+/// The most by hand: above what even hard training asks for, and fiber above
+/// what a bowel takes well.
+const MOST_PROTEIN: f64 = 250.0;
+const MOST_CARBS: f64 = 1000.0;
+const MOST_FAT: f64 = 300.0;
+const MOST_FIBER: f64 = 70.0;
 /// Bounds of the healthy body mass index.
 const BMI_LOW: f64 = 18.5;
 const BMI_HIGH: f64 = 25.0;
@@ -138,7 +153,9 @@ pub struct Target {
 pub struct Bounds {
     pub kcal: Option<Bound>,
     pub protein: Option<Bound>,
+    pub carbs: Option<Bound>,
     pub fat: Option<Bound>,
+    pub fiber: Option<Bound>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -148,20 +165,75 @@ pub enum Bound {
     Floor,
     /// What the body needs at rest.
     Resting,
-    /// The lowest healthy weight is near, or the weight is under it.
+    /// The lowest healthy weight is near.
     Underweight,
+    /// The weight is under the lowest healthy one.
+    UnderHealthy,
     /// The weight that the user wants is near or reached.
     TargetWeight,
     /// Nothing is taken off before adulthood.
     Minor,
     /// A value by hand that is too low to be safe.
     UnderMinimum,
+    /// A value by hand that is too high to be good.
+    OverMaximum,
     /// Protein follows from a healthy weight, not from all of it.
     ReferenceWeight,
     /// The least fat.
     Minimum,
     /// The limit of the diet for a day.
     Diet,
+}
+
+/// What is sensible to set by hand.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Range {
+    pub least: f64,
+    pub most: f64,
+}
+
+impl Range {
+    pub fn bound(&self, value: f64) -> Option<Bound> {
+        if value < self.least {
+            Some(Bound::UnderMinimum)
+        } else {
+            (value > self.most).then_some(Bound::OverMaximum)
+        }
+    }
+}
+
+/// The same for each value of a day.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ByHand {
+    pub kcal: Range,
+    pub protein: Range,
+    pub carbs: Range,
+    pub fat: Range,
+    pub fiber: Range,
+}
+
+impl ByHand {
+    /// Without a `body` only what holds for everybody of that sex.
+    pub fn new(body: Option<&Body>, sex: Option<Sex>, fat_limit: Option<f64>) -> Self {
+        let range = |least, most| Range { least, most };
+        let protein = body.map_or(LEAST_PROTEIN, |body| {
+            (body.protein_weight() * LEAST_PROTEIN_PER_KG).round()
+        });
+        Self {
+            // Its highest value has nothing to do with the person.
+            kcal: range(
+                body.map_or_else(|| lowest_energy(sex), Body::least_by_hand),
+                f64::INFINITY,
+            ),
+            protein: range(protein, MOST_PROTEIN),
+            carbs: range(LEAST_CARBS, MOST_CARBS),
+            fat: range(
+                fat_limit.map_or(MIN_FAT, |limit| limit.min(MIN_FAT)),
+                MOST_FAT,
+            ),
+            fiber: range(LEAST_FIBER, MOST_FIBER),
+        }
+    }
 }
 
 /// Of a healthy person, in kg, rounded up to tenths.
@@ -171,7 +243,7 @@ pub fn lowest_healthy_weight(height_cm: f64) -> f64 {
 }
 
 /// Less is not safe for anybody of that sex.
-pub fn lowest_energy(sex: Option<Sex>) -> f64 {
+fn lowest_energy(sex: Option<Sex>) -> f64 {
     match sex {
         Some(Sex::Male) => 1500.0,
         Some(Sex::Female) | None => 1200.0,
@@ -212,6 +284,10 @@ impl Body {
         self.rest() * factor
     }
 
+    fn is_under_healthy(&self) -> bool {
+        self.weight_kg < weight_at(BMI_LOW, self.height_cm)
+    }
+
     fn is_minor(&self) -> bool {
         self.age < ADULT_YEARS
     }
@@ -228,7 +304,7 @@ impl Body {
     }
 
     /// The least that may be set by hand. Losing is not for the young.
-    pub fn least_by_hand(&self) -> f64 {
+    fn least_by_hand(&self) -> f64 {
         let (least, _) = self.least();
         if self.is_losing() && self.is_minor() {
             least.max((self.usual_need().max(self.need()) / 10.0).floor() * 10.0)
@@ -250,7 +326,12 @@ impl Body {
         Energy {
             kcal: (kcal / 10.0).round().max(least / 10.0) * 10.0,
             least,
-            bound: if kcal < least { Some(by) } else { bound },
+            // Being too thin matters more than what the number came from.
+            bound: if kcal < least && bound != Some(Bound::UnderHealthy) {
+                Some(by)
+            } else {
+                bound
+            },
         }
     }
 
@@ -283,6 +364,7 @@ impl Body {
                 (300.0 * part, (part < 1.0).then_some(Bound::TargetWeight))
             }
             Goal::Lose if self.is_minor() => (0.0, Some(Bound::Minor)),
+            Goal::Lose if self.is_under_healthy() => (0.0, Some(Bound::UnderHealthy)),
             Goal::Lose => {
                 let healthy = part(self.weight_kg - weight_at(BMI_LOW, self.height_cm));
                 let wanted = target.map_or(1.0, |target| part(self.weight_kg - target));
@@ -299,51 +381,47 @@ impl Body {
 
     /// Protein by weight, for losing.
     fn protein(&self) -> (f64, Option<Bound>) {
-        let reference = weight_at(BMI_HIGH, self.height_cm);
-        let bound = (self.weight_kg > reference).then_some(Bound::ReferenceWeight);
-        let grams = self.weight_kg.min(reference) * PROTEIN_PER_KG;
-        (grams.round(), bound)
+        let weight = self.protein_weight();
+        let bound = (self.weight_kg > weight).then_some(Bound::ReferenceWeight);
+        ((weight * PROTEIN_PER_KG).round(), bound)
+    }
+
+    /// The weight that protein follows from.
+    fn protein_weight(&self) -> f64 {
+        self.weight_kg.min(weight_at(BMI_HIGH, self.height_cm))
     }
 }
 
 /// The target for a day, `None` when there is nothing to base the energy on.
 /// Computed fat stays within `fat_limit` (of the diet) and carbohydrates take
-/// what is left of the energy. By hand less than `least` energy can be set,
-/// but not without a warning.
+/// what is left of the energy. A value set by hand out of its range `by_hand`
+/// holds, but not without a warning.
 pub fn target(
     body: Option<&Body>,
     manual: &Manual,
-    least: f64,
+    by_hand: &ByHand,
     fat_limit: Option<f64>,
 ) -> Option<Target> {
-    let set = |value: f64| (value, None);
-    let by_hand = |kcal: f64| (kcal, (kcal < least).then_some(Bound::UnderMinimum));
-    let (kcal, kcal_bound) = manual.kcal.map(by_hand).or_else(|| body.map(Body::kcal))?;
+    let set = |value: Option<f64>, range: Range| value.map(|value| (value, range.bound(value)));
+    let (kcal, kcal_bound) = set(manual.kcal, by_hand.kcal).or_else(|| body.map(Body::kcal))?;
     let losing = body.filter(|body| body.is_losing());
-    let (protein, protein_bound) = manual.protein.map_or_else(
-        || {
-            let share = (kcal * PROTEIN_SHARE / KCAL_PER_GRAM_PROTEIN).round();
-            losing
-                .map(Body::protein)
-                .filter(|(grams, _)| *grams > share)
-                .unwrap_or((share, None))
-        },
-        set,
-    );
-    let (fat, fat_bound) = manual
-        .fat
-        .map_or_else(|| computed_fat(kcal, fat_limit), set);
-    let carbs = manual.carbs.unwrap_or_else(|| {
-        let left = kcal - protein * KCAL_PER_GRAM_PROTEIN - fat * KCAL_PER_GRAM_FAT;
-        (left / KCAL_PER_GRAM_CARBS).round().max(0.0)
+    let (protein, protein_bound) = set(manual.protein, by_hand.protein).unwrap_or_else(|| {
+        let share = (kcal * PROTEIN_SHARE / KCAL_PER_GRAM_PROTEIN).round();
+        losing
+            .map(Body::protein)
+            .filter(|(grams, _)| *grams > share)
+            .unwrap_or((share, None))
     });
-    let fiber = manual.fiber.unwrap_or_else(|| {
+    let (fat, fat_bound) =
+        set(manual.fat, by_hand.fat).unwrap_or_else(|| computed_fat(kcal, fat_limit));
+    let (carbs, carbs_bound) = set(manual.carbs, by_hand.carbs).unwrap_or_else(|| {
+        let left = kcal - protein * KCAL_PER_GRAM_PROTEIN - fat * KCAL_PER_GRAM_FAT;
+        ((left / KCAL_PER_GRAM_CARBS).round().max(0.0), None)
+    });
+    let (fiber, fiber_bound) = set(manual.fiber, by_hand.fiber).unwrap_or_else(|| {
         let share = (kcal * FIBER_PER_1000_KCAL / 1000.0).round();
-        if losing.is_some() {
-            share.max(MIN_FIBER)
-        } else {
-            share
-        }
+        let least = losing.map_or(0.0, |_| MIN_FIBER);
+        (share.max(least), None)
     });
     Some(Target {
         kcal,
@@ -354,7 +432,9 @@ pub fn target(
         bounds: Bounds {
             kcal: kcal_bound,
             protein: protein_bound,
+            carbs: carbs_bound,
             fat: fat_bound,
+            fiber: fiber_bound,
         },
     })
 }
@@ -393,7 +473,7 @@ mod tests {
     };
 
     fn of(body: Body) -> Target {
-        super::target(Some(&body), &NOTHING, body.least_by_hand(), None).expect("a target")
+        target(Some(&body), &NOTHING, None).expect("a target")
     }
 
     /// The energy and what bounded it.
@@ -402,9 +482,8 @@ mod tests {
         (target.kcal, target.bounds.kcal)
     }
 
-    /// Without the warning about a low energy by hand.
     fn target(body: Option<&Body>, manual: &Manual, limit: Option<f64>) -> Option<Target> {
-        super::target(body, manual, 0.0, limit)
+        super::target(body, manual, &ByHand::new(body, None, limit), limit)
     }
 
     #[test]
@@ -462,12 +541,73 @@ mod tests {
                 kcal: Some(kcal),
                 ..NOTHING
             };
-            let target = super::target(Some(&BODY), &manual, BODY.least_by_hand(), None);
+            let target = target(Some(&BODY), &manual, None);
             target.expect("a target").bounds.kcal
         };
         // Rest 1730 kcal.
         assert_eq!(by_hand(1730.0), None);
         assert_eq!(by_hand(1720.0), Some(Bound::UnderMinimum));
+    }
+
+    #[test]
+    fn odd_values_by_hand_are_told() {
+        let bounds = |body: Option<&Body>, limit, [protein, carbs, fat, fiber]: [f64; 4]| {
+            let manual = Manual {
+                kcal: Some(2000.0),
+                protein: Some(protein),
+                carbs: Some(carbs),
+                fat: Some(fat),
+                fiber: Some(fiber),
+            };
+            let bounds = target(body, &manual, limit).expect("a target").bounds;
+            [bounds.protein, bounds.carbs, bounds.fat, bounds.fiber]
+        };
+        let (under, over) = (Some(Bound::UnderMinimum), Some(Bound::OverMaximum));
+        // 0.8 g for each of 80 kg.
+        let body = Some(&BODY);
+        assert_eq!(bounds(body, None, [64.0, 50.0, 40.0, 15.0]), [None; 4]);
+        assert_eq!(bounds(body, None, [250.0, 1000.0, 300.0, 70.0]), [None; 4]);
+        assert_eq!(bounds(body, None, [63.0, 49.0, 39.0, 14.0]), [under; 4]);
+        assert_eq!(bounds(body, None, [251.0, 1001.0, 301.0, 71.0]), [over; 4]);
+        // The diet lowers the least fat, never raises it.
+        let fat = |limit, fat| bounds(None, Some(limit), [40.0, 50.0, fat, 15.0]);
+        assert_eq!(fat(30.0, 30.0), [None; 4]);
+        assert_eq!(fat(30.0, 29.0), [None, None, under, None]);
+        assert_eq!(fat(50.0, 40.0), [None; 4]);
+    }
+
+    #[test]
+    fn being_too_thin_is_told_before_anything_else() {
+        let thin = |weight_kg| Body {
+            sex: Sex::Female,
+            height_cm: 170.0,
+            weight_kg,
+            activity: Activity::Sedentary,
+            goal: Goal::Lose,
+            target_weight_kg: Some(53.5),
+            ..BODY
+        };
+        // BMI 16.9.
+        let (_, bound) = kcal(thin(48.9));
+        assert_eq!(bound, Some(Bound::UnderHealthy));
+        let tiny = Body {
+            age: 80.0,
+            height_cm: 150.0,
+            weight_kg: 38.0,
+            ..thin(38.0)
+        };
+        assert_eq!(kcal(tiny), (1200.0, Some(Bound::UnderHealthy)));
+        assert_eq!(kcal(thin(53.6)).1, Some(Bound::TargetWeight));
+        let without = Body {
+            target_weight_kg: None,
+            ..thin(53.6)
+        };
+        assert_eq!(kcal(without).1, Some(Bound::Underweight));
+        let young = Body {
+            age: 17.0,
+            ..thin(48.9)
+        };
+        assert_eq!(kcal(young).1, Some(Bound::Minor));
     }
 
     #[test]
@@ -568,7 +708,7 @@ mod tests {
             ..BODY
         };
         let target = of(thin);
-        assert_eq!(target.bounds.kcal, Some(Bound::Underweight));
+        assert_eq!(target.bounds.kcal, Some(Bound::UnderHealthy));
         assert_eq!(
             target.kcal,
             of(Body {
@@ -607,14 +747,14 @@ mod tests {
             activity: Activity::VeryHigh,
             ..losing
         };
-        let target = of(active);
-        assert!(target.protein > 60.0 * 1.4, "{target:?}");
+        assert!(of(active).protein > 60.0 * 1.4);
         let manual = Manual {
             protein: Some(70.0),
             fiber: Some(20.0),
             ..NOTHING
         };
-        let target = super::target(Some(&heavy), &manual, 0.0, None).expect("a target");
+        let target = super::target(Some(&heavy), &manual, &ByHand::new(None, None, None), None)
+            .expect("a target");
         assert_eq!((target.protein, target.bounds.protein), (70.0, None));
         assert_eq!(target.fiber, 20.0);
     }
