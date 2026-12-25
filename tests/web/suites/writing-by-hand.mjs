@@ -189,18 +189,28 @@ await test('on a weak signal the form does not wait for the day, and its late an
   await addByHand('Klobása', 16);
   // Sure whatever the day has.
   await says('16 g tuku, limit na jídlo je 15 g.');
-  await grams().fill('90');
-  await says('');
   await grams().blur();
-  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   const places = () => page.locator('.editor').evaluate((form) => [...form.querySelectorAll('input, button, .chip, label')].map((one) => {
     const { x, y } = one.getBoundingClientRect();
     return `${one.textContent.trim() || one.id} ${Math.round(x)} ${Math.round(y)}`;
   }));
+  // The bar tells its height to the page only in the next frame.
+  const drawn = () => page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 50))); }));
+  await drawn();
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   const before = await places();
+  // Not by `fill`, which would scroll to the field.
+  await grams().evaluate((input) => {
+    input.value = '90';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await says('');
+  await drawn();
+  assert.deepEqual(await places(), before, 'at the end of the page nothing moves when the warning goes');
   assert.equal(await said(), '', 'the day is not known yet');
   await says('S tím, co už bylo k obědu, až 24 g tuku, limit na jídlo je 15 g.');
   assert.ok(asked.hits > 0);
+  await drawn();
   assert.deepEqual(await places(), before);
   network.clear();
   await leaveBy(button('Uložit'));
