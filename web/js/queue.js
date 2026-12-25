@@ -455,14 +455,20 @@ export async function amend(key, changes) {
   return true;
 }
 
+/** The entries of the meals sent from this page, by the keys of their jobs. */
+const made = new Map();
+/** The number of the entry that the job `key` has made, null while the server has not confirmed it. */
+export const entryOf = (key) => made.get(key) ?? null;
+
 /**
- * Gives a meal another note before the server has confirmed it. What is just
- * being sent is not stopped: the note goes after it. Resolves to false when it
- * is too late, then the note belongs to the entry.
+ * Gives a meal another note before the server has confirmed it, also one that it
+ * refused. What is just being sent is not stopped: the note goes after it.
+ * Resolves to false when it is not here any more: then it has its entry, see
+ * `entryOf`, or it was taken back.
  */
 export async function noteMeal(key, note) {
   const job = jobs.get(key);
-  if (job?.kind !== 'meal' || job.state === 'refused') return false;
+  if (job?.kind !== 'meal') return false;
   Object.assign(job, { note, isNoted: true });
   await keep(job);
   tell('change');
@@ -580,6 +586,8 @@ async function deliver(job) {
     const result = await DELIVERIES[job.kind](job, { cancel: canceller.signal, user: job.user });
     // It was taken back meanwhile, so what was made is going to be deleted.
     if (isReplaced()) return 'done';
+    // At once: all below takes a while, and the person may be writing a note for it.
+    if (MEAL_JOBS.includes(job.kind)) made.set(job.key, result.id);
     if (ANSWERED.includes(job.kind)) {
       Object.assign(job, { state: 'answered', answer: result, waited: job.waited === true || job.problem !== null, problem: null });
       await keep(job);
