@@ -7,7 +7,8 @@ import { now } from './format.js';
 import { fatLimits } from './person.js';
 import { MEAL_JOBS, unsent, unsentBut, unsettled } from './queue.js';
 import { withJobs, withoutEntry } from './reckoning.js';
-import { kindAt } from './when.js';
+import { sittingAt } from './sitting.js';
+import { kindAt, timeOf } from './when.js';
 
 /** Less fat than this changes no verdict. */
 const TRIFLE = 1;
@@ -34,50 +35,62 @@ export function isTooFat({ fat, fat_high: high }, date) {
 
 /** How far the fat is over the limit of a meal, as the server has it (Fat in diet.rs): 0 not at all, 1 by the upper estimate, 2 likely. */
 const overMeal = ({ fat, fat_high: high }, limits) => (tenths(fat) > limits.meal ? 2 : tenths(high) > limits.meal ? 1 : 0);
-const together = (all) => all.reduce((sum, one) => ({ fat: tenths(sum.fat + (one.fat ?? 0)), fat_high: tenths(sum.fat_high + one.fat_high) }), { fat: 0, fat_high: 0 });
+/** Each is rounded before it is added, as the server does it. */
+const together = (all) => all.reduce((sum, one) => ({ fat: tenths(sum.fat + tenths(one.fat ?? 0)), fat_high: tenths(sum.fat_high + tenths(one.fat_high ?? 0)) }), { fat: 0, fat_high: 0 });
 
 /** Null when nobody has said when it was. */
 const kindOf = ({ time, meal }) => meal || (time ? kindAt(time) : null);
+const clockOf = (moment) => moment.time || timeOf(kindOf(moment));
 
-/**
- * What the day `date` and its meal of this `kind` have already besides the entry `without`:
- * {day, meal}, null when the phone does not know that day. What waits in this phone is counted in.
- */
-function besides(date, kind, without) {
-  const known = dayAsLeft(knownDay(date));
-  if (!known?.diet) return null;
-  const own = known.entries.find(({ id }) => id === without);
-  const others = own ? withoutEntry(known, own) : known;
-  const { day } = withJobs(others, unsent(...MEAL_JOBS, 'takeback'));
-  const atMeal = unsent(...MEAL_JOBS).filter(({ moment }) => kindOf(moment) === kind);
-  return {
-    day: day.diet.eaten,
-    meal: together([...day.entries.filter(({ meal }) => meal === kind).map(({ totals }) => totals), ...withJobs(others, atMeal).totals]),
-  };
+/** The fat of what the day already has at the meal that is eaten at `moment`: of its `entries` and of `jobs`, `day` is for `withJobs`. */
+function atMeal(moment, day, jobs) {
+  const kind = kindOf(moment);
+  if (kind === null) return together([]);
+  const entries = day.entries.filter(({ meal }) => meal === kind);
+  const waiting = jobs.filter((job) => job.moment.date === day.date && kindOf(job.moment) === kind);
+  const isOfIt = sittingAt(clockOf(moment), [...entries.map(({ time }) => time), ...waiting.map((job) => clockOf(job.moment))]);
+  return together([
+    ...entries.filter(({ time }) => isOfIt(time)).map(({ totals }) => totals),
+    ...withJobs(day, waiting.filter((job) => isOfIt(clockOf(job.moment)))).totals,
+  ]);
 }
 
 /**
- * Which limits food goes over that is written to `moment` {date, time, meal}, whatever day that is; null
- * when none, or when nobody knows. So null never means that it fits. {level, meal, day}: `meal` is
- * {fat, fat_high, kind} of what is over the limit of a meal, with a `kind` when that is only together with what was
- * at that meal, `day` {fat_high, isFirst} of the whole day; each is null when its limit is kept. `without` is the
- * number of the entry that the food replaces. Without `isDayKnown` the food is taken by itself.
- * All that the day has at this meal counts, as in `atOnce`.
+ * What the day of `moment` and its meal have already besides the entry that `isOwn`:
+ * {day, meal}, null when the phone does not know that day. What waits in this phone is counted in.
  */
-export function overLimits(food, moment, { without = null, isDayKnown = true } = {}) {
+function besides(moment, isOwn) {
+  const known = dayAsLeft(knownDay(moment.date));
+  if (!known?.diet) return null;
+  const own = known.entries.find(isOwn);
+  const others = own ? withoutEntry(known, own) : known;
+  // What is being taken back is not there any more.
+  const { day } = withJobs(others, unsent(...MEAL_JOBS, 'takeback'));
+  return { day: day.diet.eaten, meal: atMeal(moment, { ...others, entries: day.entries }, unsent(...MEAL_JOBS)) };
+}
+
+/**
+ * Which limits food made of `parts` [{fat, fat_high}] goes over that is written to `moment` {date, time, meal},
+ * whatever day that is; null when none, or when nobody knows. So null never means that it fits.
+ * {level, food, meal, day}: `food` is the fat of the parts, `meal` {fat, fat_high, kind} of what is over the limit of a
+ * meal, with a `kind` when that is only together with what was at that meal, `day` {fat_high, isFirst} of the whole
+ * day; each of these two is null when its limit is kept. `isOwn(entry)` tells the entry that this food already is in
+ * the diary. A day that the phone does not know says nothing, then the food is taken by itself.
+ * All that the day has at this meal counts, also what was eaten later.
+ */
+export function overLimits(parts, moment, isOwn) {
   const limits = fatLimits();
   if (!limits) return null;
-  const kind = kindOf(moment);
-  const isTrifle = tenths(food.fat_high) <= TRIFLE;
-  const before = isDayKnown && !isTrifle ? besides(moment.date, kind, without) : null;
+  const food = together(parts);
+  const before = food.fat_high > TRIFLE ? besides(moment, isOwn) : null;
   const alone = overMeal(food, limits);
   const all = before && together([before.meal, food]);
   const isWorse = all !== null && overMeal(all, limits) > alone;
-  const atMeal = isWorse ? { ...all, kind } : alone > 0 ? { ...together([food]), kind: null } : null;
+  const meal = isWorse ? { ...all, kind: kindOf(moment) } : alone > 0 ? { ...food, kind: null } : null;
   const ofDay = before && tenths(before.day + food.fat_high);
   const day = before && ofDay > limits.day ? { fat_high: ofDay, isFirst: before.day === 0 } : null;
-  if (!atMeal && !day) return null;
-  return { level: atMeal && overMeal(atMeal, limits) === 2 ? 'avoid' : 'careful', meal: atMeal, day };
+  if (!meal && !day) return null;
+  return { level: meal && overMeal(meal, limits) === 2 ? 'avoid' : 'careful', food, meal, day };
 }
 
 /** What surely changes no fat of any day: the values of a food change nothing that is written already, and what was only scanned nobody has eaten yet. */

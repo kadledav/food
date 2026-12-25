@@ -64,9 +64,12 @@ const MOST_COVERED = 0.36;
  * page can be scrolled above it whatever its content and the size of the text.
  */
 function tellBar(bar) {
-  // Measured with everything in it, so that it does not flicker between the two.
+  // Measured with everything in it, also with what only comes and goes: nothing under the finger changes its size with that.
+  const away = [...bar?.querySelectorAll('[data-comes][hidden]') ?? []];
+  for (const one of away) one.hidden = false;
   bar?.classList.remove('tight');
   bar?.classList.toggle('tight', bar.offsetHeight > innerHeight * MOST_COVERED);
+  for (const one of away) one.hidden = true;
   document.documentElement.style.setProperty('--bar', `${bar?.offsetHeight ?? 0}px`);
 }
 /** In the next frame: a bar that changes while it is being measured is an error of the page. */

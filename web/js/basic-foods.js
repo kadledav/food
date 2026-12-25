@@ -18,7 +18,7 @@ const FLAGS = { f: 'fried', m: 'fatty_meat', c: 'cream', a: 'alcohol', s: 'spicy
 const PIECES = new Set([
   // 43 g, as they are sold in Czech shops.
   'Rohlík', 'Rohlík tukový',
-  // USDA, the portions of the same row: a roll 57 g, a medium croissant 57, a medium bagel 105, a large pita 60 and 64, a medium doughnut 60.
+  // USDA, the portions of the same row: a roll 57 g, a medium croissant 57, a medium bagel 105 (here only 95), a large pita 60 and 64, a medium doughnut 60.
   'Kaiserka', 'Croissant máslový', 'Bagel', 'Pita chléb', 'Pita celozrnná', 'Donut s polevou',
   // USDA, a large egg without its shell 50 g, fried 46, the white 33, the yolk 17, of a quail 9, of a duck 70.
   'Vejce vařené', 'Vejce syrové', 'Vejce sázené', 'Vejce ztracené', 'Vaječný bílek', 'Vaječný žloutek', 'Křepelčí vejce', 'Kachní vejce',

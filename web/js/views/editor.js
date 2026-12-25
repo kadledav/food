@@ -25,7 +25,7 @@ import { unknownField, withoutWords } from '../unknowns.js';
 import { whenChoice } from '../when.js';
 import { forgetWritten } from '../written.js';
 import { settledOld } from './old-values.js';
-import { meetDay, overLimit } from './over-limit.js';
+import { overLimit } from './over-limit.js';
 import { productSearch } from './products.js';
 import { remembered } from './remembered.js';
 
@@ -114,9 +114,11 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
   more,
   cooked?.element,
   unknown.element,
-  h('section', {}, h('h2', {}, 'Z čeho se skládá'), items.element, over?.element),
+  h('section', {}, h('h2', {}, 'Z čeho se skládá'), items.element),
   cooked?.weighing,
-  flags && h('section', {}, h('h2', {}, 'Je v tom něco z tohohle?'), flags.element));
+  flags && h('section', {}, h('h2', {}, 'Je v tom něco z tohohle?'), flags.element),
+  // The last thing: the day may come later than the form is filled in, and nothing may move then.
+  over?.element);
   element.classList.add('editor');
   return {
     choose: items.choose,
@@ -164,13 +166,13 @@ export const prepare = () => Promise.all([meetPerson(), loadRepertoire()]).catch
   if (!(problem instanceof api.ApiError) || !problem.passing) throw problem;
 });
 
-export async function editEntry({ date, id, session, guard }) {
+export async function editEntry({ date, id, session, guard, signal }) {
   const find = (day) => day?.entries.find((one) => one.id === id);
   // Added a moment ago, it would come between what is shown and what is saved.
   await fatAtRest({ id });
   let shown = find(diary.knownDay(date)) ?? find(await diary.loadDay(date, session().today));
   if (!shown) throw new api.ApiError('Tenhle záznam už neexistuje.', 404);
-  await Promise.all([prepare(), meetDay(date)]);
+  await prepare();
   // What the person sees here, whatever another window makes of it until it is saved.
   const seen = shown.added_fat && { added_fat: { grams: shown.added_fat.grams } };
   const address = `#/zaznam/${date}/${id}`;
@@ -178,7 +180,7 @@ export async function editEntry({ date, id, session, guard }) {
     heading: shown.items.length > 0 ? 'Upravit jídlo' : 'Zapsat hodnoty ručně',
     food: { ...shown, title: shown.title || shown.analysis?.note?.slice(0, 100) || '' },
     back: address,
-    eaten: { moment: () => ({ date, time: shown.time, meal: shown.meal }), without: id },
+    eaten: { moment: () => ({ date, time: shown.time, meal: shown.meal }), isOwn: (entry) => entry.id === id, signal },
     guard,
     save: async (food) => {
       const { time, meal } = shown;
@@ -201,14 +203,18 @@ export async function newEntry({ date, first, guard, signal, restart }) {
   const prepared = prepare();
   const [begun] = await Promise.all([first && offered(first.from, first.name, prepared), prepared]);
   let draft = await leftDraft('hand');
-  await meetDay(draft?.content.when?.date ?? date);
   // Who has gone on meanwhile must not get the sheet of this screen, nor its address, over another one.
   if (signal.aborted) return null;
   const left = draft?.content;
   const when = whenChoice(left?.when ?? (date === now().date ? now() : { date }));
 
-  /** Numbers of the entries that were on the day when this was sent without an answer, null when it was not. */
-  let sentOver = left?.sentOver ?? null;
+  /** Each time that this was sent without an answer: {date, time, title, others}, `others` were in the diary before it. */
+  let sent = left?.sent ?? [];
+  /** May this entry be what was sent? Then it must not count twice. */
+  const isOwn = ({ id, date: on, time, title }) => sent.some((one) => one.date === on && one.time === time && one.title === title && !one.others.includes(id));
+  const sending = ({ date: on, time, title }) => ({
+    date: on, time, title: title.replace(/\s+/g, ' '), others: (diary.knownDay(on)?.entries ?? []).filter((entry) => !isOwn(entry)).map(({ id }) => id),
+  });
 
   const drop = async () => {
     await written.stop();
@@ -229,8 +235,7 @@ export async function newEntry({ date, first, guard, signal, restart }) {
     food: left ?? { title: '', flags: null, items: [] },
     unsaved: left !== undefined,
     more: when.element,
-    // A new one there may be this one, which would count twice.
-    eaten: { moment: when.state, isDayKnown: () => sentOver === null || diary.knownEntries(when.state().date).every((id) => sentOver.includes(id)) },
+    eaten: { moment: when.state, isOwn, signal },
     back: dayAddress(date),
     guard: (ask) => guard(ask && (async () => {
       const leaves = await ask();
@@ -240,10 +245,11 @@ export async function newEntry({ date, first, guard, signal, restart }) {
     save: async (food) => {
       const wanted = { ...when.read(), ...food };
       // The key of the draft goes along, so it is written once also after a reload.
-      sentOver ??= diary.knownEntries(wanted.date);
+      const before = sent;
+      sent = [...before, sending(wanted)];
       await written.now();
       let entry = await api.addEntry({ key: draft.key, ...wanted }).catch((problem) => {
-        if (problem instanceof api.ApiError && !problem.passing) sentOver = null;
+        if (problem instanceof api.ApiError && !problem.passing) sent = before;
         throw problem;
       });
       // An earlier try got there, with what was filled in at that time.
@@ -255,7 +261,7 @@ export async function newEntry({ date, first, guard, signal, restart }) {
       return dayAddress(entry.date);
     },
   });
-  const written = keepWritten(screen, () => ({ ...screen.content(), when: when.state(), sentOver }), async (content) => {
+  const written = keepWritten(screen, () => ({ ...screen.content(), when: when.state(), sent }), async (content) => {
     draft = await keepDraft({ kind: 'hand', content }, draft);
   }, signal);
   // Loading the page again must not put it in once more.
@@ -272,18 +278,17 @@ const totalsOf = (items) => (items.every((item) => item.fat_high !== undefined)
   ? sumOf(items) : null);
 
 /** A meal that the server did not take as it was. Until it is saved it stays as it is. */
-export async function mendEntry({ key, guard }) {
+export async function mendEntry({ key, guard, signal }) {
   await Promise.all([prepare(), ready()]);
   const meal = await mealToMend(key);
   if (!meal) throw new api.ApiError('Tohle jídlo už na opravu nečeká.', 404);
   const when = whenChoice(meal.moment);
-  await meetDay(meal.moment.date);
   return editor({
     heading: 'Upravit jídlo',
     intro: meal.guessed && h('p', { class: 'hint' }, 'Hodnoty jsou za celé jídlo. Kolik gramů to bylo, se už neví, doplň to aspoň odhadem.'),
     food: meal,
     more: when.element,
-    eaten: { moment: when.state },
+    eaten: { moment: when.state, isOwn: () => false, signal },
     back: dayAddress(meal.moment.date),
     guard,
     save: async (food) => {

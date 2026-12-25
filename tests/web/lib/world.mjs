@@ -171,6 +171,8 @@ export async function start({
    * went on sooner would be taken from where it went.
    */
   const leaveBy = async (locator) => {
+    // "Odejít" stands there once the form has its address back: read sooner, it is the one that it is left for.
+    await locator.waitFor();
     const before = page.url();
     await locator.click();
     await page.waitForURL((url) => url.href !== before);

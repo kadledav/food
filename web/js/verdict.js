@@ -145,7 +145,7 @@ export const askingAdvice = (isPartial = false) => (isPartial ? inLarge({ level:
   : h('div', { class: 'advice asking' }, h('p', { class: 'advice-word' }, h('strong', {}, FITS))));
 
 const TO_MEAL = {
-  breakfast: 'ke\u00a0snídani', morning_snack: 'k\u00a0dopolední svačině', lunch: 'k\u00a0obědu',
+  breakfast: 'k\u00a0snídani', morning_snack: 'k\u00a0dopolední svačině', lunch: 'k\u00a0obědu',
   afternoon_snack: 'k\u00a0odpolední svačině', dinner: 'k\u00a0večeři', late_snack: 'k\u00a0pozdní svačině',
 };
 /** "k večeři" */
@@ -156,10 +156,10 @@ const ON_MEAL = {
 /** "na svačinu" */
 export const onMeal = (meal) => `na\u00a0${ON_MEAL[meal]}`;
 /**
- * Which limits `food` goes over, by `overLimits` of fitting.js, in the words that the server will have for it in the
+ * Which limits food goes over, by `overLimits` of fitting.js, in the words that the server will have for it in the
  * diary (Findings in diet.rs). With `isPartly` something in it is in no sum.
  */
-export function overWords({ meal, day }, food, limits, isPartly = false) {
+export function overWords({ food, meal, day }, limits, isPartly = false) {
   const most = ({ fat, fat_high: high }) => (high > fat ? 'až ' : '');
   const reason = [
     meal && `${meal.kind ? `s tím, co už bylo ${forMeal(meal.kind)}, ` : ''}${most(meal)}${number(meal.fat_high)} g tuku, limit na jídlo je ${number(limits.meal)} g`,

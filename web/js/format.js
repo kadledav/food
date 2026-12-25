@@ -146,6 +146,7 @@ const SAID = {
   cm: /^(.*\d)(?:cm|centimetr(?:y|ů|u)?)$/i,
   kcal: /^(.*\d)kcal$/i,
   portions: /^(.*\d)porc(?:e|i|í)$/i,
+  pieces: /^(.*\d)(?:ks|kus(?:y|ů|u)?)$/i,
 };
 /** What a person typed: "27,5" as well as "27.5", with a `unit` also "27,5 kg". NaN when it is no number. */
 export function parsed(text, unit = null) {

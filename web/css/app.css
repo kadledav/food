@@ -471,7 +471,9 @@ button.meal { width: 100%; padding: .75rem 0; border: 0; border-radius: .4rem; b
 .form-bar > .error { flex: 1 0 100%; max-width: 48.5rem; }
 .form-bar > .over-short { flex: 1 0 100%; }
 .over-short .verdict { justify-content: center; font-size: 1rem; }
-.form-bar.tight > .over-short { display: none; }
+/* The last thing to go: with large text it stays, on one line. */
+.form-bar.tight > .over-short .verdict { align-items: center; font-size: min(1rem, 7vw); line-height: 1.15; }
+.form-bar.tight > .over-short .icon { width: 1.15em; height: 1.15em; margin: 0; }
 .form-bar > .button { flex: 0 1 auto; }
 .form-bar > .primary { flex: 1 1 7rem; max-width: 24rem; min-height: 3.2rem; font-family: var(--round); font-size: 1.1rem; }
 

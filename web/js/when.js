@@ -20,7 +20,8 @@ const USUAL = [
   ['00:00', 'late_snack', '21:30'],
 ];
 export const kindAt = (time) => USUAL.find(([from]) => time >= from)[1];
-const timeOf = (meal) => USUAL.find(([, kind]) => kind === meal)[2];
+/** The common time of a kind of meal. */
+export const timeOf = (meal) => USUAL.find(([, kind]) => kind === meal)[2];
 
 /**
  * The fields. `time` and `meal` are empty when they are not known. The kind

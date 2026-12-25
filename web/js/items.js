@@ -93,10 +93,10 @@ const HALF = 0.5;
 /**
  * How many pieces of so many grams, `each` of one: another way to write the grams, which stay what counts. `weigh` gets
  * the grams of what is typed here, `settle` is called when it is done. `show(size)` says how many pieces the grams are,
- * nothing when they are no whole pieces nor halves.
+ * nothing when they are no whole pieces nor halves. `check(title)` throws an ApiError when what stands here is no amount.
  */
 function piecesField(each, { weigh, settle }) {
-  const count = amount(`item-pieces-${fieldNumber()}`, NaN, { 'aria-label': `Kusy, jeden má ${each}\u00a0g` });
+  const count = amount(`item-pieces-${fieldNumber()}`, NaN, { unit: 'pieces', 'aria-label': `Kusy, jeden má ${each}\u00a0g` });
   let grams = NaN;
   const show = (size) => {
     grams = size;
@@ -111,9 +111,19 @@ function piecesField(each, { weigh, settle }) {
     weigh(size);
   });
   count.addEventListener('change', settle);
-  // What is no number has changed nothing, so it must not stay next to the grams.
-  count.addEventListener('blur', () => show(grams));
-  return { element: h('span', { class: 'item-pieces' }, count, h('span', { 'aria-hidden': 'true' }, `ks po ${each}\u00a0g`)), show };
+  const isEmpty = () => count.value.trim() === '';
+  // An empty one only says nothing. What is no amount stays to be put right: the grams do not say it.
+  count.addEventListener('blur', () => { if (isEmpty() || numberOf(count) > 0) show(grams); });
+  const element = h('span', { class: 'item-pieces' }, count, h('span', { 'aria-hidden': 'true' }, `ks po ${each}\u00a0g`));
+  return {
+    element,
+    show,
+    check: (title) => {
+      if (element.hidden || isEmpty() || numberOf(count) > 0) return;
+      count.focus();
+      throw new ApiError(`${title}: kusy zadej jako číslo větší než nula.`, 422);
+    },
+  };
 }
 
 /**
@@ -262,6 +272,7 @@ function itemRow(item, { changed, renamed, remove, open }) {
         name.focus();
         throw new ApiError('Každá položka potřebuje název.', 422);
       }
+      pieces?.check(title);
       const grams = size();
       if (!(grams > 0)) {
         weight.focus();
