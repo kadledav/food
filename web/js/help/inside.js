@@ -45,8 +45,9 @@ export const SOURCES = [
       (at) => at.google && 'kdo se přihlašuje, když použiješ účet Googlu. Kvůli tomu telefon otevře stránku Googlu',
     ],
     sent: [
-      (at) => at.products && 'do Open Food Facts jen číslice kódu a název a verze aplikace. Nikdy ne, kdo se ptá',
+      (at) => at.products && 'po načtení nebo opsání kódu jdou do Open Food Facts jeho číslice',
       (at) => at.products && SEARCHED_WORDS,
+      (at) => at.products && 'pokaždé se přidá název a verze aplikace, nikdy ne to, kdo se ptá',
       (at) => at.google && 'Google se dozví, že a kdy se přihlašuješ do téhle aplikace. O jídle nic. Aplikace si od něj nechá číslo účtu a e-mail',
     ],
     never: (at) => at.products && 'Výrobek podle kódu si server zapamatuje pro všechny a znovu se zeptá obvykle až za 30 dní, u neznámých a nejistých dřív.',
@@ -65,8 +66,8 @@ export const SOURCES = [
   },
   {
     id: 'telefon', title: 'Telefon sám', also: 'fotka zmenseni gps misto carovy kod offline zakladni potraviny seznam usda',
-    about: 'Tohle zvládne aplikace v telefonu, aniž se někoho ptá.',
-    lead: 'Sám',
+    about: 'Tohle udělá aplikace přímo v telefonu, nikoho se na to neptá.',
+    lead: 'Co zvládne',
     does: [
       'zmenší fotku a odstraní z ní údaje o místě a telefonu',
       'přečte čárový kód',
@@ -83,7 +84,7 @@ export const SOURCES = [
     does: [
       (at) => (at.diet ? 'součty jídla a dne a kolik tuku zbývá' : 'součty jídla a dne'),
       (at) => at.diet && 'slova *V pohodě*, *Opatrně* a *Radši ne* a jaká část jídla se vejde',
-      'co se vejde pod *Co si dát*',
+      'co ti nabídne *Co si dát*',
       'vyhlazená čára váhy a cíl energie',
     ],
     money: 'Zdarma.', limit: 'Neubírá.', offline: (at) => (at.diet ? 'Součty ano, slova u jídla většinou až se signálem.' : 'Součty ano.'),
@@ -135,6 +136,18 @@ export const ANSWERS = [
       (at) => `Správce vidí jména účtů${at.google ? ' a e-maily připojené přes Google' : ''}. ${seenByAdmin(at)}`,
       (at) => `Správce ale může účtu nastavit ${[at.google !== 'only' && 'nové heslo', at.google && 'přihlášení přes Google'].filter(Boolean).join(' nebo ')} a pak se do něj dostat. Zapisuj sem jen to, co mu můžeš svěřit.`,
       'Kdo se stará o samotný server, dostane se i k souboru s databází.'],
+  },
+  {
+    title: 'Zapomenuté heslo', also: 'zapomnel jsem nevim neznam ztracene nejde se prihlasit obnovit',
+    say: [(at) => (at.google === 'only' ? 'Aplikace tu žádné heslo nemá, přihlašuje se účtem Googlu. S heslem k němu pomůže Google, jiný účet Googlu ti může nastavit správce.'
+      : 'Nové ti nastaví správce. Všechna zařízení se tím odhlásí, klíče pro Zkratky v iPhonu se zruší a druhý krok přihlášení se vypne.'),
+      (at) => at.google === 'also' && 'Když máš připojený účet Googlu, přihlásíš se i bez hesla. Nové heslo od správce ho ale odpojí.',
+      (at) => at.admin && at.google !== 'only' && 'Heslo správce nastaví jiný správce, nebo příkazem ten, kdo se stará o server.'],
+  },
+  {
+    title: 'Jak smazat účet', also: 'smazani zrusit ucet odstranit skoncit konec',
+    say: ['V aplikaci to nejde, ani správci. Ten může účet jen zablokovat: hned se odhlásí, znovu se nepřihlásí a zápisy na serveru zůstanou.',
+      'Smazat jde každý zápis zvlášť. Svoje zápisy si můžeš předtím stáhnout, tlačítka jsou v Nastavení u *Moje data*.'],
   },
   {
     title: 'Je to rada lékaře?', also: 'zdravi doktor lekar diagnoza',

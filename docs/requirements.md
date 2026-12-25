@@ -177,7 +177,7 @@ Návrh:
 ## Nápověda (H)
 
 - H1 Stránka Nápověda se otevírá z Nastavení a z hlavičky nabídky Jinak, nikdy sama. Je celá v aplikaci, takže funguje bez signálu.
-- H2 Tři části: jak začít ve čtyřech krocích, co dělá které tlačítko podle toho, co člověk chce, a jak to funguje uvnitř. Vysvětlení se rozbalují a hledání nepotřebuje diakritiku.
+- H2 Tři části: jak začít ve čtyřech krocích, co dělá které tlačítko podle toho, co člověk chce, a jak to funguje uvnitř. Vysvětlení se rozbalují, hledá se ve všech třech a bez ohledu na diakritiku.
 - H3 U každého zdroje (AI, internet, databáze serveru, telefon, obyčejné počítání) je, co se odtud bere, co přesně se posílá, jestli to stojí peníze, jestli to ubírá z denního počtu a co bez signálu.
 - H4 Nemluví o tom, co je vypnuté nebo patří jinému: AI, Open Food Facts, Google, dieta, správa účtů.
 - H5 Názvy tlačítek jsou přesně ty z obrazovek, hlídá to test. Každá věta o tom, co kam odchází, se mění zároveň s kódem, který to posílá.

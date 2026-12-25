@@ -68,7 +68,8 @@ await test('the search does not need diacritics and gives the named item first',
 
 await test('the words that people look for lead to the answer', async () => {
   await goAnew('/napoveda');
-  for (const [typed, found] of [['plocha', 'Dát aplikaci na plochu'], ['instalace', 'Dát aplikaci na plochu'], ['zapomenuté heslo', 'Změnit heslo'], ['základní potraviny', 'Telefon sám']]) {
+  for (const [typed, found] of [['plocha', 'Dát aplikaci na plochu'], ['instalace', 'Dát aplikaci na plochu'], ['zapomenuté heslo', 'Zapomenuté heslo'], ['zapomněl jsem heslo', 'Zapomenuté heslo'], ['změnit heslo', 'Změnit heslo'],
+    ['smazat účet', 'Jak smazat účet'], ['jak začít', 'Začni tady'], ['základní potraviny', 'Telefon sám'], ['jiné množství', 'Znovu']]) {
     await search.fill(typed);
     await until(async () => assert.equal(await page.locator('.help-page summary:visible').first().innerText(), found, typed));
   }
