@@ -38,7 +38,7 @@ use rusqlite::{Connection, ErrorCode, Transaction, TransactionBehavior};
 
 use crate::error::AppError;
 
-pub use analyses::{AnalysisView, Budget, Input, Job, JobId, Restart};
+pub use analyses::{AnalysisView, Budget, Input, Job, JobId, Next, Restart};
 pub use claim::Claim;
 pub use corrections::{Correction, ProposalView};
 pub use drafts::Draft;
@@ -52,7 +52,7 @@ pub use google::GoogleLink;
 pub use keepings::Kept;
 pub use known::Known;
 pub use meals::{Helping, NewMeal, OwnMeal, YieldChange};
-pub use model_calls::{Asked, CallResult, Calls, ModelCall, kept_from};
+pub use model_calls::{CallResult, Calls, EndedCall, kept_from};
 pub use photos::PhotoView;
 pub use products::{FlagsFrom, StoredProduct};
 pub use profiles::Weight;
@@ -216,6 +216,19 @@ impl Store {
         let result = work(self)?;
         transaction.commit()?;
         Ok(result)
+    }
+
+    /// How a query would be answered, for tests of indexes.
+    #[cfg(test)]
+    fn plan(&self, query: &str) -> String {
+        let mut plan = self
+            .db
+            .prepare(&format!("EXPLAIN QUERY PLAN {query}"))
+            .expect("a query");
+        // What the parameters are does not change it.
+        let steps = plan.raw_query().mapped(|row| row.get::<_, String>(3));
+        let steps: Vec<_> = steps.collect::<Result<_, _>>().expect("a plan");
+        steps.join("; ")
     }
 }
 

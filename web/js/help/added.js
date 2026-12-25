@@ -51,7 +51,7 @@ const LIMIT_OF_ACCOUNT = {
 
 const MODELS = {
   name: 'Rozbory přes AI', only: (at) => at.admin && (at.analyses || at.isOff), also: 'model nejlevnejsi levny vlastni usili haiku sonnet spravce',
-  say: ['Jen pro správce, na stejném místě jako denní počet. *Levný* je výchozí: běžný rozbor dělá levný model a *Zkusit přesněji* silnější. *Nejlevnější* nechá všechno na levném. *Vlastní* dovolí vybrat model a úsilí pro každý druh rozboru.',
+  say: ['Jen pro správce, na stejném místě jako denní počet. *Levný* je výchozí: běžný rozbor dělá levný model a *Zkusit přesněji* silnější. *Nejlevnější* nechá všechno na levném. *Vlastní* dovolí vybrat ze tří modelů a určit úsilí pro každý druh rozboru.',
     'Silnější model stojí mnohem víc a lepší odhad nezaručuje. Změna platí od dalšího rozboru.'],
 };
 

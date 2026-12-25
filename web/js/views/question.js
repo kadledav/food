@@ -1,5 +1,6 @@
 // "Můžu tohle?": one question and its answer, a dish or a whole menu.
 
+import { tellRefused } from '../allowed.js';
 import * as api from '../api.js';
 import * as diary from '../diary.js';
 import { announce, confirmed as asks, fill, h, icon, notice } from '../dom.js';
@@ -57,7 +58,7 @@ export async function question({ name, session, signal }) {
     });
     changed();
     scrollTo({ top: 0, behavior: 'instant' });
-  }, { title: 'Nesedí to, nebo chceš něco dodat?' });
+  }, { title: 'Nesedí to, nebo chceš něco dodat?', isSame: () => Boolean(session().analyses.sameAgain?.includes('dishes')) });
   const end = h('p', { class: 'entry-remove' });
   const bar = h('nav', { class: 'bar answer-bar', 'aria-label': 'Co dál' });
   const element = h('article', { class: 'answer' }, top, answer, again.element, end, bar);
@@ -392,6 +393,7 @@ export async function question({ name, session, signal }) {
 
   let drawn = '';
   const draw = () => {
+    if (shown) tellRefused('question', shown);
     const waiting = job();
     if (!waiting && !shown) return;
     if (shown) lookWhatIsLeft();

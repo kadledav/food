@@ -55,7 +55,7 @@ user (messages, reasons) are Czech, everything else is English.
 | `GET /users` ᴬ | | `[Account]`, each also with `google`: `{email, used, since, ends}` or `null`, see [below](#logging-in-by-google), and an administrator with `second_step`: is it on |
 | `POST /users` ᴬ | `{name, password, role, proof?}` | `Account`; an administrator needs `proof` |
 | `PUT /users/{id}` ᴬ | `{revision, role, blocked, proof?}` | `Account`; `422` for the last active administrator; `proof` is needed for every change of a role, and for blocking and unblocking an administrator, the own account included |
-| `PUT /users/{id}/daily-analyses` ᴬ | `{revision, limit}` | `Account`; `limit` is 0 to 200 or `null` for the default, it must be there. Valid at once, also for today. No `proof` |
+| `PUT /users/{id}/daily-analyses` ᴬ | `{revision, limit}` | `Account`; `limit` is 0 to 200 or `null` for the default, it must be there. Valid at once, also for today: with 0 also what still waits is not sent and fails with `not_allowed`; a lower limit above 0 lets run what was accepted. No `proof` |
 | `GET /users/{id}/models` ᴬ | | `{setting, lost, usual, precise, models, efforts}`, see "Which model answers" |
 | `PUT /users/{id}/models` ᴬ | `{revision, setting}` | `Account`. Valid from the next request that is sent. `422` for a model or an effort that is not offered. No `proof` |
 | `PUT /users/{id}/password` ᴬ | `{password, proof}` | `204`, the account is logged out, its second step turned off and its Google taken away; `422` for the own one, which needs the old password (`PUT /password`) |
@@ -76,12 +76,14 @@ daily limit of the account, `null` when the default holds.
 { "state": "setup" }
 { "state": "login" }
 { "state": "in", "user": { "id": 1, "revision": 1, "name": "eva", "role": "admin", "blocked": false,
-  "daily_analyses": null }, "today": "2026-03-01", "analyses": { "available": true, "limit": 30, "spent": 4 },
-  "product_search": true, "help_video": null }
+  "daily_analyses": null }, "today": "2026-03-01", "analyses": { "available": true, "limit": 30, "spent": 4,
+  "same_again": [] }, "product_search": true, "help_video": null }
 ```
 
 `available: false`: the server has no key, hide everything that asks the model. `limit` is the one of this
 account. `0`: an administrator lets it ask nothing; keep the ways that need no model and say so at the others.
+`same_again`: of `meal`, `label`, `dishes` and `recipe` those that `precise: true` does with the same model and effort
+as without it. Do not promise anything more thorough there. Which model it is, is not told.
 `product_search: false`: Open Food Facts is switched off, say nothing about it and do not offer to look for
 [products by name](#products-by-name). `help_video`: `{bytes, photos: {name, url, licence,
 licence_url}}`, how large the video of the help is and whose photos are in it, `null` when this version has
@@ -111,7 +113,8 @@ A week goes from Monday to Sunday, in the time zone of the app; each week and mo
 - `days` and `meals`: with an entry, and all entries, up to today. They are counted from the diary, so they go back
   before `since` and change with it.
 - `requests`: calls of the model that are over. Of them `unusable` had an answer that was of no use and was paid,
-  `failed` had none and nobody knows of any price. They stay whatever happens with the meal.
+  `failed` had none and nobody knows of any price. They stay whatever happens with the meal. Each is written down
+  when it is sent, so one that a restart cut off counts as failed, also when its meal is gone.
 - `cost` is in millionths of a dollar, a whole number, by the prices of that day in `src/price.rs`. It is an
   estimate, the Claude Console has the exact amount. `unpriced`: so many answers came from a model without a known
   price, then `cost` is "at least".

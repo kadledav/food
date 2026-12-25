@@ -141,7 +141,15 @@ pub async fn session(State(app): Shared, headers: HeaderMap) -> Result<Response,
         return Ok(Json(answer).into_response());
     };
     let today = app.today();
-    let spent = app.store.lock()?.analyses_spent(me.account.id, today)?;
+    let (spent, models) = {
+        let store = app.store.lock()?;
+        let models = store.models(me.account.id)?;
+        (store.analyses_spent(me.account.id, today)?, models)
+    };
+    let same_again = app
+        .presets
+        .as_ref()
+        .map(|presets| presets.same_again(&models.setting));
     let mut answer = json!({
         "state": "in",
         "user": me.account,
@@ -150,6 +158,7 @@ pub async fn session(State(app): Shared, headers: HeaderMap) -> Result<Response,
             "available": app.presets.is_some(),
             "limit": app.daily_limit(&me.account),
             "spent": spent,
+            "same_again": same_again.unwrap_or_default(),
         },
         "product_search": app.search.is_on(),
         "help_video": assets::help_video(),
@@ -344,7 +353,13 @@ pub async fn limit_analyses(
     Path(id): Path<i64>,
     Body(Limit { revision, limit }): Body<Limit>,
 ) -> Answer<Account> {
-    Ok(Json(app.auth.limit_analyses(&me, id, revision, limit)?))
+    Ok(Json(app.auth.limit_analyses(
+        &me,
+        id,
+        revision,
+        limit,
+        now(),
+    )?))
 }
 
 #[derive(Deserialize)]

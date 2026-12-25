@@ -35,7 +35,8 @@ function textsOfPages() {
 /** Everything that the help can say, whatever is on or off. */
 function sayings() {
   const kinds = [true, false].flatMap((analyses) => [true, false].flatMap((diet) => [true, false].flatMap((products) =>
-    [undefined, 'also', 'only'].map((google) => ({ analyses, diet, products, google, isOff: !analyses, admin: true, limit: 30, today: '2026-03-01' })))));
+    [undefined, 'also', 'only'].flatMap((google) => [true, false].map((isSameAgain) => (
+      { analyses, diet, products, google, isOff: !analyses, isSameAgain, admin: true, limit: 30, today: '2026-03-01' }))))));
   const names = new Set();
   const texts = new Set();
   const add = (what, at) => {

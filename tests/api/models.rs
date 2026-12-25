@@ -3,7 +3,7 @@
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use crate::world::{User, World};
+use crate::world::{User, World, jpeg};
 
 const HAIKU: (&str, &str) = ("claude-haiku-5-5", "medium");
 const SONNET: (&str, &str) = ("claude-sonnet-5-6", "low");
@@ -18,9 +18,9 @@ fn own() -> Value {
         "preset": "own",
         "meal": worker("claude-haiku-5-5", "high"),
         "label": worker("claude-haiku-5-5", "low"),
-        "dishes": worker("claude-sonnet-5-5", "medium"),
+        "dishes": worker("claude-sonnet-5-6", "medium"),
         "recipe": worker("claude-opus-5-6", "low"),
-        "precise": worker("claude-fable-5-2", "high"),
+        "precise": worker("claude-opus-5-6", "high"),
     })
 }
 
@@ -43,6 +43,11 @@ async fn sent(world: &World, user: &User, key: &str) -> Vec<Value> {
     let entry = user.finished("entries", &entry["id"]).await;
     let query = user.ask(&format!("{key}-menu"), "menu").await;
     user.finished("queries", &query["id"]).await;
+    let photo = jpeg("", 100);
+    let label = json!({ "key": format!("{key}-label"), "reads": "label" });
+    let label = user.upload("/api/queries", &label, Some((&photo, &photo)));
+    let label = label.await.ok();
+    user.finished("queries", &label["id"]).await;
     let recipe = json!({ "key": format!("{key}-recipe"), "note": "300 g rýže" });
     let draft = user.upload("/api/drafts", &recipe, None).await.ok();
     user.finished("drafts", &draft["id"]).await;
@@ -74,13 +79,13 @@ async fn each_preset_sends_its_models() {
         .await
         .ok();
     let requests = sent(&world, &eva, "preset-default").await;
-    assert_eq!(workers(&requests), [HAIKU, HAIKU, HAIKU, SONNET]);
+    assert_eq!(workers(&requests), [HAIKU, HAIKU, HAIKU, HAIKU, SONNET]);
 
     choose(&admin, 2, json!({ "preset": "cheapest" }))
         .await
         .ok();
     let requests = sent(&world, &eva, "preset-cheapest").await;
-    assert_eq!(workers(&requests), [HAIKU; 4]);
+    assert_eq!(workers(&requests), [HAIKU; 5]);
 
     choose(&admin, 2, own()).await.ok();
     let requests = sent(&world, &eva, "preset-own").await;
@@ -88,23 +93,24 @@ async fn each_preset_sends_its_models() {
         workers(&requests),
         [
             ("claude-haiku-5-5", "high"),
-            ("claude-sonnet-5-5", "medium"),
+            ("claude-sonnet-5-6", "medium"),
+            ("claude-haiku-5-5", "low"),
             ("claude-opus-5-6", "low"),
-            ("claude-fable-5-2", "high"),
+            ("claude-opus-5-6", "high"),
         ]
     );
     // There is room for the thinking, and only a Haiku goes without a fallback.
     let limits: Vec<_> = requests.iter().map(|one| &one["max_tokens"]).collect();
-    assert_eq!(limits, [16_000, 16_000, 16_000, 16_000]);
+    assert_eq!(limits, [16_000, 16_000, 8_000, 16_000, 16_000]);
     let falls: Vec<_> = requests
         .iter()
         .map(|one| one.get("fallbacks").is_some())
         .collect();
-    assert_eq!(falls, [false, true, true, true]);
+    assert_eq!(falls, [false, true, false, true, true]);
 
     choose(&admin, 2, json!({ "preset": "cheap" })).await.ok();
     let requests = sent(&world, &eva, "preset-again").await;
-    assert_eq!(workers(&requests), [HAIKU, HAIKU, HAIKU, SONNET]);
+    assert_eq!(workers(&requests), [HAIKU, HAIKU, HAIKU, HAIKU, SONNET]);
     assert_eq!(requests[0]["max_tokens"], 8_000);
 }
 
@@ -118,14 +124,14 @@ async fn a_change_holds_for_the_next_request() {
     }
     world.fake.received(2).await;
     let mut setting = own();
-    setting["meal"] = worker("claude-opus-5-5", "low");
+    setting["meal"] = worker("claude-opus-5-6", "low");
     choose(&admin, 1, setting).await.ok();
     world.fake.open();
     world.fake.received(3).await;
     let requests: Vec<_> = world.fake.requests().into_iter().map(|one| one.1).collect();
     assert_eq!(
         workers(&requests),
-        [HAIKU, HAIKU, ("claude-opus-5-5", "low")]
+        [HAIKU, HAIKU, ("claude-opus-5-6", "low")]
     );
 }
 
@@ -142,6 +148,8 @@ async fn only_what_is_offered_can_be_chosen() {
     for wrong in [
         with("meal", worker("claude-new-9", "low")),
         with("precise", worker("claude-haiku-4-5", "low")),
+        // It has a price, but is not meant for this.
+        with("precise", worker("claude-fable-5-2", "low")),
         with("label", worker("", "low")),
         with("dishes", worker("claude-haiku-5-5", "max")),
         half,
@@ -189,6 +197,23 @@ async fn an_ordinary_user_sees_only_the_name_of_it() {
     }
 }
 
+/// The page may promise a more thorough analysis only where there is one.
+#[tokio::test]
+async fn it_is_told_where_another_try_is_the_same() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    let same = async || eva.get("/api/session").await.ok()["analyses"]["same_again"].clone();
+    assert_eq!(same().await, json!([]));
+    choose(&admin, 2, json!({ "preset": "cheapest" }))
+        .await
+        .ok();
+    assert_eq!(same().await, json!(["meal", "label", "dishes", "recipe"]));
+    let mut setting = own();
+    setting["precise"] = setting["dishes"].clone();
+    choose(&admin, 2, setting).await.ok();
+    assert_eq!(same().await, json!(["dishes"]));
+}
+
 #[tokio::test]
 async fn a_model_that_is_gone_leaves_the_default() {
     let (world, admin) = World::new().await;
@@ -203,7 +228,7 @@ async fn a_model_that_is_gone_leaves_the_default() {
     database.execute(change, []).expect("an old setting");
 
     let requests = sent(&world, &eva, "gone-model").await;
-    assert_eq!(workers(&requests), [HAIKU, HAIKU, HAIKU, SONNET]);
+    assert_eq!(workers(&requests), [HAIKU, HAIKU, HAIKU, HAIKU, SONNET]);
     let choice = admin.get("/api/users/2/models").await.ok();
     assert_eq!(
         (&choice["setting"], &choice["lost"]),

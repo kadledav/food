@@ -231,9 +231,10 @@ function use(next) {
 
 /**
  * What the model may be asked: `available` for this account now, `isOff` when
- * the server could but an administrator lets this account ask nothing.
+ * the server could but an administrator lets this account ask nothing. `sameAgain`
+ * has the kinds of work that "Zkusit přesněji" does just the same.
  */
-const analysesOf = ({ available, limit, spent }) => ({ available: available && limit > 0, isOff: available && limit === 0, limit, spent });
+const analysesOf = ({ available, limit, spent, same_again: sameAgain }) => ({ available: available && limit > 0, isOff: available && limit === 0, limit, spent, sameAgain });
 
 /** Follows what the server says about the login. */
 async function follow(state) {
@@ -375,6 +376,8 @@ setInterval(checkDay, DAY_CHECK_MS);
 addEventListener('scroll', () => { if (shownAddress !== null) scrolled.set(shownAddress, scrollY); }, { passive: true });
 history.scrollRestoration = 'manual';
 queue.addEventListener('logout', () => check());
+// Then the buttons for photos have to go.
+document.addEventListener('notallowed', () => { if (session?.analyses.available) check(); });
 queue.addEventListener('spared', ({ detail: { job } }) => notice(`Jídlo ${named(job.what.title)} se mezitím změnilo, proto zůstalo.`));
 // Another tab has logged somebody in or out: they share the login.
 addEventListener('storage', () => { if (session && remembered('session')?.user.id !== session.user.id) check(); });

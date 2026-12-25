@@ -17,9 +17,11 @@ export function requestWords({ requests, unusable, failed }) {
   return `${requestsOf(requests)}${lost > 0 ? ` (${lost}\u00a0se\u00a0${lost === 1 ? 'nepovedl' : lost < 5 ? 'nepovedly' : 'nepovedlo'})` : ''}`;
 }
 
-/** "0,02 $", "aspoň 0,02 $" when the price of some model is not known. */
+/** What `dollars` can say exactly. */
+const CENT = 10_000;
+/** "0,02 $", "aspoň 0,02 $" when the price of some model is not known; less than a cent of it says nothing about all. */
 export function costWords({ cost, unpriced }) {
-  if (unpriced > 0) return cost > 0 ? `aspoň ${dollars(cost)}` : 'cena neznámá';
+  if (unpriced > 0) return cost >= CENT ? `aspoň ${dollars(cost)}` : 'cena neznámá';
   return dollars(cost);
 }
 

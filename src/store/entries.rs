@@ -292,6 +292,10 @@ const FIRST_YEAR: i16 = 2000;
 const MAX_COPIES: usize = 14;
 
 /// What `read_entry` reads, without items.
+/// How many entries single days have.
+const COUNTS: &str = "SELECT date, count(*) FROM entry
+     WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date";
+
 const ENTRY: &str =
     "id, revision, date, time, meal, title, flags, confidence, label, portion, analysis_id,
         proposals, before_correction, flags_said, unknown, added_fat";
@@ -1169,10 +1173,7 @@ impl Store {
     ) -> Result<Vec<(Date, u32)>, AppError> {
         Ok(self
             .db
-            .prepare_cached(
-                "SELECT date, count(*) FROM entry
-                 WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date",
-            )?
+            .prepare_cached(COUNTS)?
             .query_map(params![user, Word(from), Word(to)], |row| {
                 Ok((row.get::<_, Word<_>>(0)?.0, row.get(1)?))
             })?
@@ -1309,6 +1310,15 @@ mod tests {
     use crate::details::Details;
     use crate::estimate::Estimate;
 
+    #[test]
+    fn counting_reads_only_an_index() {
+        let counts = Store::in_memory().expect("a store").plan(COUNTS);
+        assert!(
+            counts.contains("USING COVERING INDEX entry_day"),
+            "{counts}"
+        );
+    }
+
     /// What repeats before troubles, and what an entry is mostly of, is told
     /// by these names.
     #[test]
@@ -1326,7 +1336,11 @@ mod tests {
         store
             .add_entry_to_analyse(user, "entry-key", when, &input, budget, 0)
             .expect("an entry");
-        let job = store.next_job().expect("a job").expect("the entry");
+        let job = store
+            .next_job(budget, None)
+            .expect("a job")
+            .job
+            .expect("the entry");
         let values = RawValues {
             kcal: 20.0,
             protein: 1.0,

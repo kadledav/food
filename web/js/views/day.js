@@ -2,6 +2,7 @@
 
 import { dayAsLeft, fatWords } from '../added-fat.js';
 import { dayAddress } from '../address.js';
+import { tellRefused } from '../allowed.js';
 import { ApiError } from '../api.js';
 import * as diary from '../diary.js';
 import { energyLine, watched } from '../energy.js';
@@ -119,6 +120,7 @@ export function day({ date, session, signal }) {
     const entries = [...present?.entries ?? []].reverse().map((entry) => ({
       entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), fat: fatWords(entry), note: wordsOnWay(entry), isJust: isJustCaptured(entry.id), isNoted: isNotedSince(entry.id), product: productIn(entry), isPartial: uncounted !== null,
     }));
+    for (const { entry } of entries) tellRefused('entry', entry);
     calling = callOnDay(date, present, today);
     noteShown(calling);
     /** Nothing was ever eaten here, nor said what to watch. */

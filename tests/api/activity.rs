@@ -130,14 +130,63 @@ async fn an_interrupted_request_is_a_failed_one() {
     let (mut world, admin) = World::new().await;
     world.fake.close();
     admin.eat("interrupted", "polévka").await;
-    world.fake.received(1).await;
+    // This one is deleted while the model thinks about it.
+    let gone = admin.eat("interrupted-too", "polévka").await;
+    world.fake.received(2).await;
+    let gone = admin.delete(&format!("/api/entries/{}", gone["id"])).await;
+    assert!(gone.status < 300, "{}", gone.text);
+    let usage = admin.get("/api/usage").await.ok();
+    assert_eq!(usage["weeks"][0]["requests"], 0, "they are not over");
     world.restart().await;
     let admin = world.again(&admin);
     let week = &admin.get("/api/usage").await.ok()["weeks"][0];
     assert_eq!(
         (&week["requests"], &week["failed"], &week["cost"]),
-        (&json!(1), &json!(1), &json!(0))
+        (&json!(2), &json!(2), &json!(0))
     );
+}
+
+#[tokio::test]
+async fn what_waits_is_not_sent_once_an_account_may_ask_nothing() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    world.fake.close();
+    let mut waiting = Vec::new();
+    for n in 0..5 {
+        waiting.push(eva.eat(&format!("waiting-{n}"), "polévka").await);
+    }
+    let other = admin.eat("waiting-other", "polévka").await;
+    world.fake.received(2).await;
+    // Only a lower limit changes nothing for what was accepted.
+    limit(&admin, 2, json!(1)).await;
+    limit(&admin, 2, json!(0)).await;
+    world.fake.open();
+    for (at, entry) in waiting.iter().enumerate() {
+        let entry = eva.finished("entries", &entry["id"]).await;
+        let code = &entry["analysis"]["failure"]["code"];
+        assert_eq!(code == "not_allowed", at >= 2, "{at}: {code}");
+    }
+    admin.finished("entries", &other["id"]).await;
+    // Two that were with the model already, and the one of somebody else.
+    assert_eq!(world.fake.requests().len(), 3);
+    assert_eq!(eva.get("/api/usage").await.ok()["weeks"][0]["requests"], 2);
+}
+
+#[tokio::test]
+async fn a_lower_limit_lets_what_was_accepted_run() {
+    let (world, admin) = World::new().await;
+    world.fake.close();
+    let mut waiting = Vec::new();
+    for n in 0..4 {
+        waiting.push(admin.eat(&format!("accepted-{n}"), "polévka").await);
+    }
+    world.fake.received(2).await;
+    limit(&admin, 1, json!(1)).await;
+    world.fake.open();
+    for entry in waiting {
+        let entry = admin.finished("entries", &entry["id"]).await;
+        assert_eq!(entry["analysis"]["state"], "done");
+    }
 }
 
 /// All names of members, at any depth.
@@ -299,7 +348,7 @@ async fn a_limit_of_an_account_is_valid_at_once_and_only_for_it() {
     let session = eva.get("/api/session").await.ok();
     assert_eq!(
         session["analyses"],
-        json!({ "available": true, "limit": 4, "spent": 1 })
+        json!({ "available": true, "limit": 4, "spent": 1, "same_again": [] })
     );
     let eats = (0..8).map(|n| {
         let eva = eva.clone();

@@ -133,6 +133,12 @@ await test('nothing about what is off or belongs to somebody else', async () => 
   for (const there of [/Open Food Facts/, /Umělá inteligence/, /Radši ne/, /Zkusit přesněji/]) assert.match(session, there);
   for (const other of [/Googl/, /Spravovat účty/, /Jen pro správce/]) assert.doesNotMatch(session, other);
 
+  // Nothing more thorough is promised where the same model does it again.
+  assert.match(session, /ještě jednou, obvykle silnějším modelem/);
+  const sameAgain = await helpWith((state) => ({ ...person(state), analyses: { ...state.analyses, same_again: ['meal', 'label', 'dishes', 'recipe'] } }));
+  assert.match(sameAgain, /ještě jednou, stejným modelem/);
+  assert.doesNotMatch(sameAgain, /silnějším modelem/);
+
   // The table ends at the limit of the person.
   await helpWith((state) => ({ ...person(state), analyses: { ...state.analyses, limit: 7 } }));
   assert.deepEqual(await page.locator('.monthly tbody th').evaluateAll((all) => all.map((one) => one.firstChild.data)), ['3', '5', '7']);

@@ -15,7 +15,7 @@ use tokio::time::{sleep, timeout};
 use crate::claude::Claude;
 use crate::error::AppError;
 use crate::estimate::{Estimate, Failure};
-use crate::store::{Asked, CallResult, Job, JobId, ModelCall, SharedStore, Store};
+use crate::store::{Budget, CallResult, EndedCall, Job, JobId, Next, SharedStore, Store};
 
 const CALLS_AT_ONCE: usize = 2;
 /// How long calls may go on after the server is asked to stop. An answer
@@ -61,16 +61,24 @@ pub struct Analyst {
     claude: Option<Arc<Claude>>,
     bell: Bell,
     time_zone: TimeZone,
+    /// How many requests a day an account without its own limit may make.
+    usual_limit: u32,
 }
 
 impl Analyst {
-    pub fn new(store: SharedStore, claude: Option<Claude>, time_zone: TimeZone) -> Self {
+    pub fn new(
+        store: SharedStore,
+        claude: Option<Claude>,
+        time_zone: TimeZone,
+        usual_limit: u32,
+    ) -> Self {
         Self {
             store,
             claude: claude.map(Arc::new),
             bell: Bell::default(),
             news: watch::Sender::new(()),
             time_zone,
+            usual_limit,
         }
     }
 
@@ -133,10 +141,13 @@ impl Analyst {
     fn start_calls(&self, calls: &mut JoinSet<Answer>) -> bool {
         while calls.len() < CALLS_AT_ONCE {
             match self.next_job() {
-                Ok(Some(job)) => {
+                Ok(Next { job, refused }) => {
+                    if refused {
+                        self.news.send_replace(());
+                    }
+                    let Some(job) = job else { break };
                     calls.spawn(answer(self.claude.clone(), job, self.time_zone.clone()));
                 }
-                Ok(None) => break,
                 Err(error) => {
                     tracing::error!(%error, "cannot read waiting requests");
                     return false;
@@ -146,16 +157,22 @@ impl Analyst {
         true
     }
 
-    fn next_job(&self) -> Result<Option<Job>, AppError> {
-        self.store.lock()?.next_job()
+    fn next_job(&self) -> Result<Next, AppError> {
+        let now = Timestamp::now();
+        let budget = Budget {
+            day: now.to_zoned(self.time_zone.clone()).date(),
+            limit: self.usual_limit,
+        };
+        let sent = self.claude.is_some().then_some(now.as_second());
+        self.store.lock()?.next_job(budget, sent)
     }
 }
 
 struct Answer {
     id: JobId,
     outcome: Result<Estimate, Failure>,
-    /// What it cost, until that is stored. `None` too when nobody was asked.
-    call: Option<ModelCall>,
+    /// What it cost. `None` when nobody was asked.
+    call: Option<EndedCall>,
 }
 
 async fn answer(claude: Option<Arc<Claude>>, job: Job, time_zone: TimeZone) -> Answer {
@@ -166,25 +183,19 @@ async fn answer(claude: Option<Arc<Claude>>, job: Job, time_zone: TimeZone) -> A
             call: None,
         };
     };
-    let asked = Asked {
-        user: job.user,
-        task: job.request.task,
-        precise: job.request.precise,
-    };
     let reply = claude.estimate(job.request).await;
     let now = Timestamp::now();
-    let result = match (&reply.outcome, &reply.paid) {
+    let result = match (&reply.outcome, reply.paid) {
         (_, None) => CallResult::Failed,
-        (Ok(_), Some(_)) => CallResult::Used,
-        (Err(_), Some(_)) => CallResult::Unusable,
+        (Ok(_), Some(paid)) => CallResult::Used(paid),
+        (Err(_), Some(paid)) => CallResult::Unusable(paid),
     };
     Answer {
         id: job.id,
         outcome: reply.outcome,
-        call: Some(ModelCall {
-            asked,
+        call: job.call.map(|id| EndedCall {
+            id,
             result,
-            paid: reply.paid,
             ended: now.as_second(),
             day: now.to_zoned(time_zone).date(),
         }),
@@ -193,11 +204,11 @@ async fn answer(claude: Option<Arc<Claude>>, job: Job, time_zone: TimeZone) -> A
 
 impl Answer {
     /// What it cost first and by itself: that holds whatever happens with the
-    /// estimate, and only once. Returns whether somebody still wanted it.
-    fn store(&mut self, store: &Store) -> Result<bool, AppError> {
+    /// estimate, and once more it changes nothing. Returns whether somebody
+    /// still wanted it.
+    fn store(&self, store: &Store) -> Result<bool, AppError> {
         if let Some(call) = &self.call {
-            store.add_model_call(call)?;
-            self.call = None;
+            store.end_model_call(call)?;
         }
         store.finish_job(self.id, &self.outcome)
     }
@@ -220,7 +231,7 @@ impl Answers {
     /// Returns whether nothing is left. The first error ends it: each attempt
     /// may block everybody for a second.
     fn store(&mut self, store: &SharedStore) -> bool {
-        while let Some(mut answer) = self.0.pop_front() {
+        while let Some(answer) = self.0.pop_front() {
             let stored = store.lock().and_then(|store| answer.store(&store));
             match stored {
                 Ok(true) => {}

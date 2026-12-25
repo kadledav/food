@@ -36,6 +36,7 @@ const FEW_LEFT = 20;
 
 /** Said before anything is sent: how many of the meals the model will still look at today. */
 function allowanceWords(allowance, count, daily) {
+  if ((allowance?.limit ?? daily) === 0) return status('missing', `Rozbory přes AI má tvůj účet vypnuté, zapnout je může správce. ${count === 1 ? 'Jídlo se zapíše' : 'Jídla se zapíšou'} bez hodnot, doplníš je ručně.`);
   if (!allowance) return h('p', { class: 'hint' }, `Bez signálu se neví, kolik rozborů dnes zbývá. Na den jich je ${daily}. Fotky se odešlou samy.`);
   const { left, limit } = allowance;
   if (count <= left && left > FEW_LEFT) return null;

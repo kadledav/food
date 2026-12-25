@@ -12,6 +12,11 @@ use crate::photo::{Photo, Size};
 const FIRST: &str = "photo";
 const FURTHER: &str = "further_photo";
 
+/// How large all photos of a table are.
+fn bytes_of(table: &str) -> String {
+    format!("SELECT coalesce(sum(length(small) + coalesce(length(large), 0)), 0) FROM {table}")
+}
+
 /// What is known about a photo without reading it.
 #[derive(Debug, Serialize)]
 pub struct PhotoView {
@@ -131,14 +136,7 @@ impl Store {
     /// themselves would take long.
     pub fn photo_bytes(&self) -> Result<i64, AppError> {
         [FIRST, FURTHER].into_iter().try_fold(0, |sum, table| {
-            let bytes: i64 = self.db.query_row(
-                &format!(
-                    "SELECT coalesce(sum(length(small) + coalesce(length(large), 0)), 0)
-                     FROM {table}"
-                ),
-                [],
-                |row| row.get(0),
-            )?;
+            let bytes: i64 = self.db.query_row(&bytes_of(table), [], |row| row.get(0))?;
             Ok(sum + bytes)
         })
     }
@@ -200,6 +198,15 @@ mod tests {
     use super::*;
     use crate::estimate::Task;
     use crate::store::{Budget, Input};
+
+    #[test]
+    fn the_size_of_all_photos_reads_only_indexes() {
+        let store = Store::in_memory().expect("a store");
+        for table in [FIRST, FURTHER] {
+            let bytes = store.plan(&bytes_of(table));
+            assert!(bytes.contains("USING COVERING INDEX"), "{bytes}");
+        }
+    }
 
     #[test]
     fn what_is_shown_about_a_photo_does_not_read_it() {

@@ -16,13 +16,14 @@ CREATE TABLE model_call (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES user (id) ON DELETE CASCADE,
     -- When it was over, in seconds, and the day that was then in the time zone
-    -- of the app.
+    -- of the app. Until then when it was sent.
     ended INTEGER NOT NULL,
     day TEXT NOT NULL,
     task TEXT NOT NULL,
     precise INTEGER NOT NULL CHECK (precise IN (0, 1)),
-    -- 'failed' without an answer: then nobody knows of any price.
-    result TEXT NOT NULL CHECK (result IN ('used', 'unusable', 'failed')),
+    -- 'sent' until it is over; 'failed' without an answer: then nobody knows of
+    -- any price.
+    result TEXT NOT NULL CHECK (result IN ('sent', 'used', 'unusable', 'failed')),
     -- The one that answered.
     model TEXT,
     input INTEGER NOT NULL DEFAULT 0,
@@ -31,7 +32,7 @@ CREATE TABLE model_call (
     output INTEGER NOT NULL DEFAULT 0,
     -- In millionths of a dollar by the prices of that day. NULL is unknown.
     cost INTEGER,
-    CHECK ((result = 'failed') = (model IS NULL))
+    CHECK ((result IN ('sent', 'failed')) = (model IS NULL))
 ) STRICT;
 -- With all that is counted, so that the sums read nothing else.
 CREATE INDEX model_call_day ON model_call (user_id, day, result, cost);
