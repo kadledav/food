@@ -150,6 +150,8 @@ function itemRow(item, { changed, renamed, remove, open }) {
   }, Object.fromEntries((item.unknown ?? []).map((name) => [name, 'Neví se. Zadej aspoň odhad.'])));
   if (item.weight !== undefined) {
     weight.value = item.weight;
+    // Nobody is in the field any more.
+    settle();
     values.show(totals());
   }
   const said = h('span', {});
@@ -269,7 +271,8 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
     if (place) {
       rows = rows.map((one) => (one === place ? row : one));
       place.element.replaceWith(row.element);
-      if (first.has(place)) first.add(row);
+      // Under another name it is other food, whatever its values are.
+      if (first.has(place) && !place.isRenamed()) first.add(row);
     } else {
       rows.push(row);
       list.append(row.element);
