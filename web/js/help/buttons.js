@@ -122,7 +122,8 @@ const AGAIN = [
   {
     name: 'Vlastní potraviny', also: 'vyrobky zapamatovane opravy zapomenout hodnoty na 100 g',
     say: ['Výrobky a potraviny s hodnotami, které jsou od tebe nebo z obalu. Nabídnou se, když jídlo skládáš ručně, a podle čárového kódu mají přednost.',
-      'Jsou tu i *Zapamatované opravy*. Když jednou opravíš hodnoty nějaké potraviny, aplikace je u stejné věci příště nabídne.'],
+      'Jsou tu i *Zapamatované opravy*. Když jednou opravíš hodnoty nějaké potraviny, aplikace je u stejné věci příště nabídne.',
+      'Když je toho víc, než se vejde na obrazovku, je nahoře hledání. Hledá v potravinách i v opravách.'],
     to: ['#/potraviny', 'Otevřít vlastní potraviny'],
   },
 ];

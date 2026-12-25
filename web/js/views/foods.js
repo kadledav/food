@@ -9,40 +9,65 @@ import { valueFields } from '../items.js';
 import { meetPerson, onDiet } from '../person.js';
 import { goesOver, keepFood } from '../keeping.js';
 import { Changed, orGone, pick } from '../saved.js';
+import { matches } from '../words.js';
 
-/** Values that the person corrected once, offered at the same thing next time; empty when there are none. */
-function rememberedValues(all) {
+/** So many rows are on the screen of a phone with the rest of the page: who sees all of them does not have to look for one. */
+const AT_A_GLANCE = 8;
+
+/**
+ * Values that the person corrected once, offered at the same thing next time; empty when there are none.
+ * `follow(text)` shows those with such a name and returns how many there are; after `changed` it is to be called again.
+ */
+function rememberedValues(all, changed) {
   const section = h('section', {});
   const forget = async (id) => {
     await api.removeCorrection(id).catch(orGone);
     all = all.filter((one) => one.id !== id);
-    draw();
+    changed();
     notice('Už se nenabídne.');
   };
-  const draw = () => {
-    section.hidden = all.length === 0;
+  const follow = (text) => {
+    const shown = all.filter(({ name }) => matches(name, text));
+    section.hidden = shown.length === 0;
     fill(section,
       h('h2', {}, 'Zapamatované opravy'),
       h('p', { class: 'hint' }, 'Hodnoty na 100 g, jak byly naposledy opravené. U stejné věci se příště nabídnou.'),
-      h('ul', { class: 'again-list' }, all.map(({ id, name, per_100: values }) => h('li', {},
+      h('ul', { class: 'again-list' }, shown.map(({ id, name, per_100: values }) => h('li', {},
         h('div', { class: 'again' }, h('strong', {}, name), h('small', {}, `${grams(values.fat_high)} tuku, ${kcal(values.kcal)}`)),
         h('button', { type: 'button', class: 'link', 'aria-label': `Zapomenout: ${name}`, onclick: () => forget(id) }, 'Zapomenout')))));
+    return shown.length;
   };
-  draw();
-  return section;
+  return { element: section, follow };
 }
 
 export async function foods() {
   const [all, corrections] = await Promise.all([api.foods(), api.corrections()]);
+  const remembered = rememberedValues(corrections, () => draw());
+  const list = h('ul', { class: 'again-list' });
+  const none = h('p', { class: 'empty' }, 'Zatím žádná. Když vyfotíš obal s tabulkou hodnot, aplikace výrobek nabídne k uložení.');
+  const search = h('input', { type: 'search', id: 'food-search', 'aria-label': 'Hledat potravinu', placeholder: 'Hledat potravinu', autocomplete: 'off', enterkeyhint: 'search' });
+  /** Always there, else a screen reader would not tell what comes into it. */
+  const count = h('p', { class: 'hint', role: 'status' });
+  const draw = () => {
+    const text = search.value.trim();
+    const shown = all.filter(({ name }) => matches(name, text));
+    list.hidden = shown.length === 0;
+    none.hidden = all.length > 0 || text !== '';
+    fill(list, shown.map(({ id, name, per_100: values, unit }) => h('li', {},
+      h('a', { class: 'again', href: `#/potraviny/${id}` }, h('strong', {}, name), h('small', {}, `${grams(values.fat_high)} tuku, ${kcal(values.kcal)}${unit === 'ml' ? ` ${inHundred(unit)}` : ''}`)))));
+    const found = shown.length + remembered.follow(text);
+    count.textContent = text === '' ? '' : found > 0 ? `Nalezeno: ${found}` : 'Nic takového tu není.';
+  };
+  search.addEventListener('input', draw);
+  draw();
   return h('section', { class: 'plain-page' },
     h('h1', {}, 'Vlastní potraviny'),
     h('p', { class: 'hint' }, 'Hodnoty na 100 g nebo 100 ml. Nabídnou se, když jídlo skládáš ručně.'),
-    all.length > 0
-      ? h('ul', { class: 'again-list' }, all.map(({ id, name, per_100: values, unit }) => h('li', {},
-        h('a', { class: 'again', href: `#/potraviny/${id}` }, h('strong', {}, name), h('small', {}, `${grams(values.fat_high)} tuku, ${kcal(values.kcal)}${unit === 'ml' ? ` ${inHundred(unit)}` : ''}`)))))
-      : h('p', { class: 'empty' }, 'Zatím žádná. Když vyfotíš obal s tabulkou hodnot, aplikace výrobek nabídne k uložení.'),
+    all.length + corrections.length > AT_A_GLANCE && [search, count],
+    list,
+    none,
     h('a', { class: 'button', href: '#/potraviny/nova' }, 'Přidat potravinu'),
-    rememberedValues(corrections),
+    remembered.element,
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/znovu' }, 'Zpět')));
 }
 
