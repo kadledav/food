@@ -217,3 +217,4 @@ Návrh:
 - 0.9.1: hledání v celém posledním roce (M12), hledání ve vlastních potravinách, připomínka přes Zkratky (K9).
 - 0.10.0: čtvrt roku po týdnech a průměry jen z celých dnů.
 - 0.11.0: varování na tuk před uložením ručně složeného jídla (D10), kusy u základních potravin (Z14).
+- 0.11.1: poznámka se neztratí při odesílání jídla, opravená nebo smazaná vlastní potravina platí hned, řádky se při výpadku signálu neposunou, rada jíst víc mluví po tučných dnech o netučném jídle.
