@@ -6,7 +6,7 @@ import { fill, h, notice } from '../dom.js';
 import { energyEffect, watched } from '../energy.js';
 import { amount as amountInput, numberOf } from '../form.js';
 import { grams, gramsOf, kcal, named, now, number, plural, roundedDown, tied, typed } from '../format.js';
-import { holds, noJudgement, uncountedWords, watchHolding } from '../holding.js';
+import { holds, noJudgement, uncountedWords, watchHolding, withUncounted } from '../holding.js';
 import { balance, eatenFat, impact, status } from '../parts.js';
 import { fatLimits, meetPerson, onDiet } from '../person.js';
 import { isSame, MOST_PORTIONS, ofPortion, portionChoices, portionName } from '../portion.js';
@@ -130,7 +130,7 @@ export async function helping({ id, from, session, signal }) {
     // What is in no sum makes both what it has and what is left only a bound.
     const isPartly = meal.unknown.length > 0;
     const known = (part) => part && { ...part, missing: part.missing + meal.unknown.length };
-    const after = answer && withFood({ totals: {}, meals: [], diet: known(answer.diet), energy: known(answer.energy) }, { totals });
+    const after = answer && withUncounted(withFood({ totals: {}, meals: [], diet: known(answer.diet), energy: known(answer.energy) }, { totals }), today());
     const spent = after && watched(after);
     const fat = h('strong', {}, `${eatenFat(totals, isPartly, fatLimits()?.meal)} tuku`);
     const energy = spent && energyEffect(totals, spent, { isPartly });
@@ -165,12 +165,13 @@ export async function helping({ id, from, session, signal }) {
     const height = verdict.offsetHeight;
     verdict.style.minHeight = answer || offline ? '' : `${height}px`;
     const partial = onDiet() && isToday() && uncounted(today());
+    const left = answer?.verdict && leftNow(answer.diet, uncountedWords(today())?.isMeal);
     fill(verdict,
       answer?.verdict && (isOnlyAsking(answer.verdict) ? askingAdvice(Boolean(partial)) : advice(answer, Boolean(partial))),
       onDiet() && !answer && isToday() && h('div', { class: 'advice' }, status('waiting', noJudgement({ at: answers.get(portion)?.at, date: today(), offline }))),
       partial,
       withoutWords(meal.unknown) && h('p', { class: 'fitting' }, withoutWords(meal.unknown)),
-      answer?.verdict && leftNow(answer.diet) && h('p', { class: 'fitting' }, leftNow(answer.diet)));
+      left && h('p', { class: 'fitting' }, left));
     drawEffect(answer?.totals ?? ofPortion(meal.per_portion, portion), answer);
     drawLighter(answer);
   };

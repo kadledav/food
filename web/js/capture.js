@@ -189,7 +189,8 @@ async function fillIn({ kind, way, moment, file = null, camera = false, draft = 
     if (sealed) return keeping;
     keeping = keeping.then(async () => {
       if (sealed) return;
-      if (pictures || written()) draft = await keepDraft({ kind, note: note.value, moment: when?.state() ?? {}, small: null, large: null, taken: at, ...pictures }, draft);
+      // A refused meal was eaten although nothing is written about it just now: it goes only with the form.
+      if (pictures || written() || draft?.wasRefused) draft = await keepDraft({ kind, note: note.value, moment: when?.state() ?? {}, small: null, large: null, taken: at, ...pictures }, draft);
       else if (draft) await drop();
     });
     return keeping;

@@ -162,16 +162,17 @@ export const toMeal = (meal) => TO_MEAL[meal][0].toUpperCase() + TO_MEAL[meal].s
 const withoutValues = (count) => (count === 1 ? 'je zapsané i\u00a0jídlo' : `${count < 5 ? 'jsou zapsaná' : 'je zapsáno'} i\u00a0${plural(count, '', 'jídla', 'jídel')}`);
 /**
  * "Na svačinu zbývá 12 g." of `diet` as in a query; null when it would say
- * nothing, because the meal has only begun and the day leaves it all.
+ * nothing, because the meal has only begun and the day leaves it all. With
+ * `isBound` a meal of the day is not counted at all.
  */
-export function leftNow({ limits, meal_so_far: { missing }, now }) {
+export function leftNow({ limits, meal_so_far: { missing }, now }, isBound = false) {
   // An answer kept by an older version does not have it.
   if (!now) return null;
   const { meal, left } = now;
   const on = onMeal(meal);
   const start = on[0].toUpperCase() + on.slice(1);
   return [
-    left < limits.meal && (left > 0 ? `${start} zbývá ${missing > 0 && left >= 1 ? 'nejvýš ' : ''}${gramsLeft(left)}.` : `${start} už nezbývá nic.`),
+    left < limits.meal && (left > 0 ? `${start} zbývá ${(missing > 0 || isBound) && left >= 1 ? 'nejvýš ' : ''}${gramsLeft(left)}.` : `${start} už nezbývá nic.`),
     missing > 0 && `${toMeal(meal)} ${withoutValues(missing)} bez úplných hodnot.`,
   ].filter(Boolean).join(' ') || null;
 }

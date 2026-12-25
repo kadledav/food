@@ -5,7 +5,7 @@ import * as diary from '../diary.js';
 import { announce, confirmed as asks, fill, h, icon, notice } from '../dom.js';
 import { brief, gramsLeft, kcal, momentOf, named, now, said as saidMoment, tied } from '../format.js';
 import { energyEffect, watched } from '../energy.js';
-import { holds, isStuck, noJudgement, uncountedWords, watchHolding } from '../holding.js';
+import { holds, isStuck, noJudgement, uncountedWords, watchHolding, withUncounted } from '../holding.js';
 import { askPortion, balance, contents, impact, mostFat, questionTitle, status, thumbnail } from '../parts.js';
 import { isSame, portionName, scaled } from '../portion.js';
 import * as questions from '../questions.js';
@@ -92,10 +92,10 @@ export async function question({ name, session, signal }) {
     if (offline || Date.now() - brokenAt > KEPT_MS) spent = null;
   };
 
-  /** Today with all that waits in this phone, null when it is not known for sure. */
+  /** Today with all that waits in this phone, also for the person, null when it is not known for sure. */
   const present = (dish) => {
     const day = diary.knownDay(session().today);
-    return isConfirmed(dish) && day ? withJobs(day, unsent(...MEAL_JOBS, 'takeback')).day : null;
+    return isConfirmed(dish) && day ? withUncounted(withJobs(day, unsent(...MEAL_JOBS, 'takeback')).day, day.date, dish && eating(dish)?.key) : null;
   };
   const entryOf = ({ entry_id: entry }) => diary.knownDay(session().today)?.entries.find((one) => one.id === entry) ?? elsewhere.get(entry);
 
@@ -215,7 +215,8 @@ export async function question({ name, session, signal }) {
     }
     if (done?.date && done.date !== day.date) {
       const left = dish.after?.fat;
-      return h('div', { class: 'impact' }, h('p', {}, fat, left != null && (left > 0 ? `ten den pak zbývalo ${gramsLeft(left)}.` : 'ten den pak už nezbývalo nic.')));
+      const bound = left >= 1 && uncountedWords(done.date, eating(dish)?.key)?.isMeal ? 'nejvýš ' : '';
+      return h('div', { class: 'impact' }, h('p', {}, fat, left != null && (left > 0 ? `ten den pak zbývalo ${bound}${gramsLeft(left)}.` : 'ten den pak už nezbývalo nic.')));
     }
     const { diet } = done ? day : withFood(day, dish);
     const { over, text, bound } = balance(diet);
@@ -233,7 +234,7 @@ export async function question({ name, session, signal }) {
   const consists = (dish) => contents(written(dish) ?? dish, shown.diet?.limits, 'Hodnoty jsou odhad.');
   const energy = ({ totals }) => h('p', { class: 'answer-energy' }, h('strong', {}, kcal(totals.kcal)), ` ${mostFat(totals)} tuku`);
   const before = (dish = null) => {
-    const text = shown.diet && isConfirmed() && (dish && written(dish) ? mealSoFar(dish.verdict) : leftNow(shown.diet));
+    const text = shown.diet && isConfirmed() && (dish && written(dish) ? mealSoFar(dish.verdict) : leftNow(shown.diet, uncountedWords(session().today)?.isMeal));
     return text && h('p', { class: 'fitting' }, text);
   };
 

@@ -35,20 +35,21 @@ const COUNTS = ['', 'Jedno časté jídlo', 'Dvě častá jídla', 'Tři častá
 /** "Dvě častá jídla už dnes byla.": `one`, `few` and `many` are the end of the sentence. */
 const often = (count, one, few, many) => count > 0 && `${COUNTS[count] ?? `${count} častých jídel`} ${count === 1 ? one : count < 5 ? few : many}.`;
 
-/** What a meal does not fit into, in the numbers that are left. */
-function limitWords(why, { fat, meal_fat: ofMeal, kcal: energy }, meal) {
+/** What a meal does not fit into, in the numbers that are left; `sure` as above. */
+function limitWords(why, { fat, meal_fat: ofMeal, kcal: energy }, meal, sure) {
   const limit = fatLimits()?.meal;
-  if (why === 'fat') return fat > 0 ? `na dnešek zbývá jen ${gramsLeft(fat)}` : 'na dnešek už tuk nezbývá';
-  if (why === 'energy') return energy > 0 ? `na dnešek zbývá jen ${kcal(energy)}` : 'na dnešek už žádná nezbývá';
-  if (ofMeal != null && limit && ofMeal < limit) return ofMeal > 0 ? `${forMeal(meal)} už zbývá jen ${gramsLeft(ofMeal)}` : `${forMeal(meal)} už tuk nezbývá`;
+  const only = sure ? 'jen' : 'nejvýš';
+  if (why === 'fat') return fat > 0 ? `na dnešek zbývá ${fat < 1 ? 'jen' : only} ${gramsLeft(fat)}` : 'na dnešek už tuk nezbývá';
+  if (why === 'energy') return energy > 0 ? `na dnešek zbývá ${only} ${kcal(energy)}` : 'na dnešek už žádná nezbývá';
+  if (ofMeal != null && limit && ofMeal < limit) return ofMeal > 0 ? `${forMeal(meal)} už zbývá ${ofMeal < 1 ? 'jen' : only} ${gramsLeft(ofMeal)}` : `${forMeal(meal)} už tuk nezbývá`;
   return limit ? `limit na jedno jídlo je ${grams(limit)}` : 'to je přes limit na jedno jídlo';
 }
 
 /** The meals that somebody may look for in vain, each with its reason. */
-const notFitting = ({ left, left_out: { examples = [] }, meal }) => examples.length > 0 && h('section', {},
+const notFitting = ({ left, left_out: { examples = [] }, meal }, sure) => examples.length > 0 && h('section', {},
   h('h2', {}, 'Teď se nevejde'),
   h('ul', { class: 'not-fitting' }, examples.map(({ title, fat_high: fat, why }) => h('li', {},
-    h('strong', {}, title), h('span', {}, `${why === 'energy' ? 'Moc energie' : `${grams(fat, why === 'meal_fat' ? fatLimits()?.meal : left.fat)} tuku`}, ${limitWords(why, left, meal)}.`)))));
+    h('strong', {}, title), h('span', {}, `${why === 'energy' ? 'Moc energie' : `${grams(fat, why === 'meal_fat' ? fatLimits()?.meal : left.fat)} tuku`}, ${limitWords(why, left, meal, sure)}.`)))));
 
 /** Why the others of the usual meals are not here, empty when all are. */
 function leftOutWords({ fat, meal_fat: mealFat, energy, today, troubles, unknown, examples = [] }) {
@@ -113,6 +114,7 @@ export function suggesting({ meal, session, signal }) {
     const unknown = shown?.missing ?? 0;
     const held = isHolding();
     const partial = uncounted(session().today);
+    const sure = unknown === 0 && !uncountedWords(session().today)?.isMeal;
     // With nothing to offer it is said in the place of the list.
     const isSaid = shown?.suggestions.length === 0 && isOverMeal(shown.left_out) && !shown.left_out.examples?.length;
     if (shown) kind.value = shown.meal;
@@ -121,13 +123,13 @@ export function suggesting({ meal, session, signal }) {
       !held && !problem && (isStuck(session().today) ? status('sending', 'Co se ještě vejde, se zjistí, až se odešle, co čeká v\u00a0telefonu.') : h('p', { class: 'hint loading' }, 'Načítá se…')),
       held && [
         partial,
-        leftWords(shown.left, unknown === 0),
+        leftWords(shown.left, sure),
         unknown > 0 && status('missing', `${plural(unknown, 'dnešní jídlo tu není započítané celé', 'dnešní jídla tu nejsou započítaná celá', 'dnešních jídel tu není započítaných celých')}${isAnyLeft(shown.left) ? ', takže ve skutečnosti zbývá míň' : ''}.`),
         shown.suggestions.length > 0
           ? [h('ul', { class: 'again-list' }, shown.suggestions.map(row)),
             h('p', { class: 'hint' }, isBound(shown.left) && !partial ? 'Každé z nich se vejde celé, klepnutím ho zapíšeš.' : partial ? 'Klepnutím jídlo zapíšeš.' : 'Tohle jíš často. Klepnutím jídlo zapíšeš.')]
           : h('p', { class: 'empty' }, emptyWords(shown)),
-        notFitting(shown),
+        notFitting(shown, sure),
         h('p', { class: 'hint' }, leftOutWords(isSaid ? { ...shown.left_out, meal_fat: 0 } : shown.left_out)),
       ]);
   };

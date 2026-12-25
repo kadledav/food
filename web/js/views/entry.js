@@ -9,7 +9,7 @@ import { announce, cancel, confirmed, fill, h, notice, sheet } from '../dom.js';
 import { resize, rewrite } from '../eating.js';
 import { grams, inHundred, kcal, mealName, named, said } from '../format.js';
 import { energyEffect, watched } from '../energy.js';
-import { noJudgement, uncountedWords } from '../holding.js';
+import { noJudgement, uncountedWords, withUncounted } from '../holding.js';
 import { balance, contents, eatenFat, failureWords, impact, isMeasured, mostFat, status, title } from '../parts.js';
 import { isSame, portionChoices, portionOf, rememberPortion } from '../portion.js';
 import { deleteEntry, queue } from '../queue.js';
@@ -154,7 +154,7 @@ export async function entry({ date, id, session, signal }) {
       entry.verdict && day.diet && [fullVerdict(entry, day.diet.limits, uncountedWords(date) !== null), uncounted(date)],
       entry.verdict && mealSoFar(entry.verdict) && h('p', { class: 'hint' }, mealSoFar(entry.verdict)),
       withoutWords(shown.unknown) && h('p', { class: 'fitting' }, withoutWords(shown.unknown)));
-    const whole = dayAsLeft(day);
+    const whole = withUncounted(dayAsLeft(day), date);
     fill(effect, known && whole.diet && effectOnDay(entry, whole.diet), known && energyOnDay(entry, whole));
   };
 

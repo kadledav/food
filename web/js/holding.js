@@ -6,6 +6,7 @@ import * as diary from './diary.js';
 import { momentOf, now, said } from './format.js';
 import * as person from './person.js';
 import { MEAL_JOBS, onItsWay, queue, unsent, unsettled } from './queue.js';
+import { bounded } from './reckoning.js';
 
 /** Another phone may have written something since. */
 const HOLDS_MS = 60_000;
@@ -47,6 +48,9 @@ export function uncountedWords(date, own = null) {
   if (meals === 1) return { what: 'Nepočítá se jídlo, které server odmítl.', way: 'Vyřeš ho v\u00a0deníku.', isMeal: true };
   return unsent('correct', 'fat', 'note').some((job) => job.state === 'refused' && changedDay(job) === date) ? { what: 'Nepočítá se změna jídla, kterou server odmítl.', way: 'Vyřeš ji v\u00a0deníku.' } : null;
 }
+
+/** `part`, a day or an answer about the day `date`, with the refused meals of that day: more is not left than its `diet` and `energy` say. */
+export const withUncounted = (part, date, own = null) => bounded(part, unsettled(date, own).length);
 
 /** What to say instead of a judgement; `at` is when the last one was asked for, undefined without any. */
 export function noJudgement({ at, date, offline }) {

@@ -28,11 +28,12 @@ function counted(day, { totals, meal }, sign) {
   };
 }
 
+const lacking = (part, count) => part && { ...part, missing: part.missing + count };
+/** A day or an answer whose `count` more meals are in no sum: what its `diet` and `energy` say is left is only a bound. */
+export const bounded = (day, count) => ({ ...day, diet: lacking(day.diet, count), energy: lacking(day.energy, count) });
+
 /** The day with `count` more meals of which nobody knows the values. */
-function unknown(day, count) {
-  const more = (part) => part && { ...part, missing: part.missing + count };
-  return { ...more(day), now: null, diet: more(day.diet), energy: more(day.energy) };
-}
+const unknown = (day, count) => ({ ...bounded(lacking(day, count), count), now: null });
 
 /** Something in it that nobody knows is in no sum. */
 const isPartly = (food) => food?.unknown?.length > 0;

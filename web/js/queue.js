@@ -248,8 +248,8 @@ export async function keepDraft(content, draft = null) {
   await loaded;
   const next = { ...(draft ?? fresh()), ...content, state: 'draft' };
   await keep(next);
-  // Until now it was on the day.
-  if (draft && draft.state !== 'draft') tell('change');
+  // Until now it was on the day, or not counted on another one.
+  if (draft && (draft.state !== 'draft' || (next.wasRefused && next.moment?.date !== draft.moment?.date))) tell('change');
   return next;
 }
 
