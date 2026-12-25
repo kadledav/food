@@ -4,3 +4,5 @@
 web/img/icon-180.png | drawn for this project, from web/img/icon.svg | MIT
 web/img/icon-512.png | drawn for this project, from web/img/icon.svg | MIT
 tests/fixtures/tiny.mp4 | made by ffmpeg from its own test picture, for the tests of the server | MIT
+web/video/napoveda.mp4 | screen recording of this app with invented data; two photos of meals: Nutrition5k, Google Research, https://github.com/google-research-datasets/Nutrition5k, cropped and brightened | MIT, photos CC BY 4.0
+web/video/napoveda.jpg | a frame of web/video/napoveda.mp4, with one photo of a meal from Nutrition5k, cropped and brightened | MIT, photo CC BY 4.0

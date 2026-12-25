@@ -5,9 +5,9 @@
 import assert from 'node:assert/strict';
 
 import { until } from '../lib/time.mjs';
-import { start } from '../lib/world.mjs';
+import { engine, start } from '../lib/world.mjs';
 
-const { page, context, network, test, end, changeProfile, go, goAnew, fresh, button, link, text, reads, settled, onAnotherPhone, newPhone } = await start({
+const { page, context, network, test, end, api, changeProfile, go, goAnew, fresh, button, link, text, reads, settled, onAnotherPhone, newPhone } = await start({
   serviceWorkers: 'allow',
   beforeEach: async () => {
     network.rewrite = null;
@@ -43,7 +43,7 @@ await test('it is in the settings and in "Jinak", and nowhere opens by itself', 
 
 await test('its parts are headings, and the buttons at the top go to them', async () => {
   await goAnew('/napoveda');
-  assert.deepEqual(await page.locator('.help-page h1, .help-page h2').allInnerTexts(), ['Nápověda', 'Začni tady', 'Co dělá které tlačítko', 'Jak to funguje uvnitř']);
+  assert.deepEqual(await page.locator('.help-page h1, .help-page h2').allInnerTexts(), ['Nápověda', 'Začni tady', 'Krátká ukázka', 'Co dělá které tlačítko', 'Jak to funguje uvnitř']);
   assert.ok(await page.locator('.help-page h3').count() > 10);
   for (const name of ['Co dělá které tlačítko', 'Jak to funguje uvnitř']) {
     await button(name).click();
@@ -129,7 +129,8 @@ const noEmptyGroup = async () => {
 };
 
 await test('nothing about what is off or belongs to somebody else', async () => {
-  const person = (state) => ({ ...state, user: { ...state.user, role: 'user' } });
+  // Without the film: its photos come from Google Research, and Google is looked for here.
+  const person = (state) => ({ ...state, help_video: null, user: { ...state.user, role: 'user' } });
   const session = await helpWith(person);
   for (const there of [/Open Food Facts/, /Umělá inteligence/, /Radši ne/, /Zkusit přesněji/]) assert.match(session, there);
   for (const other of [/Googl/, /Spravovat účty/, /Jen pro správce/]) assert.doesNotMatch(session, other);
@@ -190,7 +191,7 @@ await test('nothing about what is off or belongs to somebody else', async () => 
 const FILM = { bytes: 8_400_000, photos: { name: 'Nutrition5k, Google Research', url: 'https://example.com/fotky', licence: 'CC BY 4.0', licence_url: 'https://example.com/licence' } };
 
 await test('the film: only where there is one, and nothing of it before it is played', async () => {
-  await helpWith((state) => state);
+  await helpWith((state) => ({ ...state, help_video: null }));
   assert.equal(await page.locator('video').count(), 0);
   assert.doesNotMatch(await everything(), /Co je ve videu|Fotky jídel ve videu/);
   await helpWith((state) => ({ ...state, help_video: FILM }));
@@ -236,6 +237,44 @@ await test('the film says whose its photos are, and in words what is in it', asy
     await words.locator('summary').click();
     assert.equal(asked.length, 2);
   });
+});
+
+await test('the film of this version plays by pieces, moves where one wants and does not stay in the phone', async () => {
+  const { bytes } = (await api('GET', '/session')).help_video;
+  network.rewrite = null;
+  await fresh();
+  await go('/napoveda');
+  const player = page.locator('video');
+  const words = page.locator('details', { hasText: 'Co je ve videu, slovy' }).last();
+  await words.locator('summary').click();
+  await until(async () => assert.ok(await words.locator('li').count() > 10));
+  assert.match(await words.locator('li').first().innerText(), /vymyšlené/);
+
+  const pieces = [];
+  page.on('response', (answer) => {
+    if (answer.url().endsWith('.mp4')) pieces.push([answer.status(), answer.headers()['content-range']]);
+  });
+  await player.evaluate((one) => { one.play().catch(() => {}); });
+  const refused = page.getByText('Video se nepodařilo přehrát');
+  const isPlaying = () => player.evaluate((one) => one.currentTime > 0.2 && !one.paused);
+  await until(async () => assert.ok(await isPlaying() || await refused.isVisible()));
+  const plays = !await refused.isVisible();
+  // What an iPhone has. Other systems may have no H.264, and then the page has said so.
+  if (engine === 'webkit' && process.platform === 'darwin') assert.ok(plays);
+  assert.ok(pieces.length > 0 && pieces.every(([status, range]) => status === 206 && range.endsWith(`/${bytes}`)), JSON.stringify(pieces));
+  if (plays) {
+    const length = await player.evaluate((one) => one.duration);
+    assert.ok(length > 90 && length < 125, String(length));
+    await player.evaluate((one) => { one.currentTime = 100; });
+    await until(async () => assert.ok(await player.evaluate((one) => !one.seeking && one.readyState > 2 && one.currentTime > 100.2)));
+    await player.evaluate((one) => one.pause());
+  }
+  const kept = await page.evaluate(async () => {
+    const all = await Promise.all((await caches.keys()).map(async (name) => (await caches.open(name)).keys()));
+    return all.flat().map(({ url }) => new URL(url).pathname);
+  });
+  assert.ok(kept.includes('/video/napoveda.jpg') && kept.includes('/video/napoveda.vtt'), 'its picture and words are there without a signal');
+  assert.ok(!kept.some((path) => path.endsWith('.mp4')));
 });
 
 await test('the login says who gives a new password, where there are passwords', async () => {
