@@ -6,7 +6,7 @@ import { basicFood } from './basic-foods.js';
 import { cancel, fill, h, icon, sheet } from './dom.js';
 import { amount, field, numberOf } from './form.js';
 import { kcal, measure, typed } from './format.js';
-import { eatenFat, mostFat } from './parts.js';
+import { doubtsNote, eatenFat, mostFat } from './parts.js';
 
 const VALUES = [
   ['kcal', 'Energie (kcal)', 'energii'],
@@ -60,7 +60,8 @@ export function valueFields(values, changed = () => {}, doubted = {}) {
 /**
  * One food: {element, read, totals, flags, state}; `flags` null when nobody knows them; `item.weight` is what was typed as
  * its grams in a kept one, `item.unknown` the names of values that nobody knows:
- * these must not become a zero only because nothing was filled in. Without
+ * these must not become a zero only because nothing was filled in. `item.doubts` {message}
+ * say why its values may be wrong, until the energy and the fat are written by hand. Without
  * `item.grams` the values are of the whole food, whatever it weighs: no
  * weight that is filled in here changes them.
  */
@@ -89,7 +90,15 @@ function itemRow(item, { changed, remove, open }) {
     const share = base.grams === null ? 1 : size() / base.grams;
     return Object.fromEntries(Object.entries(base.values).map(([key, value]) => [key, value * share]));
   };
+  let doubts = item.doubts ?? [];
+  const warning = doubtsNote(doubts);
+  const rewritten = new Set();
   const values = valueFields(item, (which) => {
+    rewritten.add(which);
+    if (NEEDED.every((name) => rewritten.has(name))) {
+      doubts = [];
+      warning?.remove();
+    }
     const fresh = { ...totals(), [which]: values.get(which) };
     // Who writes the fat, knows it.
     if (which === 'fat') fresh.fat_high = fresh.fat;
@@ -112,7 +121,7 @@ function itemRow(item, { changed, remove, open }) {
   } }, 'Hodnoty', icon('open'));
   const draw = () => {
     const { kcal: energy, fat, fat_high: high } = totals();
-    said.textContent = Number.isFinite(energy) && Number.isFinite(fat) ? `${kcal(energy)}, ${mostFat({ fat, fat_high: high })} tuku` : 'Doplň hodnoty';
+    said.textContent = Number.isFinite(energy) && Number.isFinite(fat) ? `${kcal(energy)}, ${mostFat({ fat, fat_high: high })} tuku` : size() > 0 ? 'Doplň hodnoty' : 'Zadej množství';
     changed();
   };
   weight.addEventListener('input', () => {
@@ -125,6 +134,7 @@ function itemRow(item, { changed, remove, open }) {
     h('div', { class: 'item-line' },
       h('span', { class: 'item-grams' }, weight, h('span', { 'aria-hidden': 'true' }, inMillilitres ? 'ml' : 'g')),
       h('span', { class: 'item-said' }, said, toggle)),
+    warning,
     detail);
   weight.setAttribute('aria-label', inMillilitres ? 'Mililitry' : 'Gramy');
   // Not before the row is in the list, which `changed` sums up.
@@ -135,7 +145,11 @@ function itemRow(item, { changed, remove, open }) {
     flags,
     name: () => name.value.trim(),
     /** As it is written, to go on with later. */
-    state: () => ({ name: name.value, ...base.values, grams: base.grams, weight: weight.value, food_id: food, flags: flags(), ...origin, ...added(), ...(item.better && { better: item.better }) }),
+    state: () => ({
+      name: name.value, ...base.values, grams: base.grams, weight: weight.value, food_id: food, flags: flags(), ...origin, ...added(),
+      ...(item.better && { better: item.better }), ...(doubts.length > 0 && { doubts }),
+      ...(item.unknown && { unknown: item.unknown.filter((name) => !Number.isFinite(base.values[name])) }),
+    }),
     focus: () => (item.name ? weight : name).focus(),
     /** As the server takes it; throws an ApiError when something is missing. */
     read: () => {

@@ -41,6 +41,11 @@ const NAMES = 100;
 /** By what the person can tell it from others, null when this phone has not seen it yet. */
 export const nameOf = (barcode) => known(barcode)?.name ?? remembered('products')?.find(([code]) => code === barcode)?.[1] ?? null;
 
+/** The values are of the food as it is eaten, not of what is in the package. */
+export const isPrepared = ({ doubts }) => doubts.some(({ code }) => code === 'prepared');
+/** Prepared food of an unknown portion: any number would be made up. */
+export const isUnmeasured = (product, { from }) => from === 'usual' && isPrepared(product);
+
 /** So much of a product with its values, from those in 100: the ones of another amount are rounded already. */
 export function itemOf({ name, unit, source, code, per_100: values }, amount) {
   const share = (value) => ((value ?? 0) * amount) / 100;

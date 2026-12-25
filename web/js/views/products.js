@@ -2,6 +2,7 @@
 // button, then what was found. The same wherever a food is looked for.
 
 import { ApiError, LoginNeeded } from '../api.js';
+import { withAccents } from '../basic-foods.js';
 import { fill, h } from '../dom.js';
 import { inHundred, kcal, number, plural, tied } from '../format.js';
 import { creditLine } from '../parts.js';
@@ -19,6 +20,12 @@ function valuesOf({ unit, per_100: { fat, fat_high: high, kcal: energy } }) {
   if (fat === null) return [marked(energy === null ? 'hodnoty nejsou uvedené' : 'tuk není uvedený'), energy !== null && `, ${kcal(energy)} ${inHundred(unit)}`];
   const said = `${inGrams(fat)} tuku${high > fat ? ` (možná až ${inGrams(high)})` : ''}`;
   return energy === null ? `${said} ${inHundred(unit)}, energie není uvedená` : `${said}, ${kcal(energy)} ${inHundred(unit)}`;
+}
+
+/** Why there is nothing, with the word that was probably meant. */
+function nothing({ message }, text) {
+  const meant = withAccents(text);
+  return meant ? `${message} Možná hledáš „${meant}“.` : message;
 }
 
 /**
@@ -78,7 +85,7 @@ export function productSearch({ choose, signal }) {
     const isBusy = asked !== null && isSame(asked, text);
     const count = answer?.products.length ?? 0;
     // Only what is new is read out by a screen reader.
-    const words = failure ?? (isBusy ? 'Hledám výrobky…' : count > 0 ? `${plural(count, 'nalezený výrobek', 'nalezené výrobky', 'nalezených výrobků')}${count >= MOST ? '. Když tu ten tvůj není, napiš ho přesněji.' : ''}` : answer?.message ?? '');
+    const words = failure ?? (isBusy ? 'Hledám výrobky…' : count > 0 ? `${plural(count, 'nalezený výrobek', 'nalezené výrobky', 'nalezených výrobků')}${count >= MOST ? '. Když tu ten tvůj není, napiš ho přesněji.' : ''}` : answer ? nothing(answer, text) : '');
     if (said.textContent !== words) said.textContent = words;
     said.classList.toggle('hint', failure === null);
     const isOffline = !navigator.onLine;

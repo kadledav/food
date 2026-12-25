@@ -1,7 +1,10 @@
 // Looking for food by what people type: without accents, with any ending.
 
 export const plain = (text) => text.toLocaleLowerCase('cs').normalize('NFD').replace(/\p{M}/gu, '');
-export const wordsOf = (text) => plain(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const split = (text) => text.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+export const wordsOf = (text) => split(plain(text));
+/** The same words with the accents that were typed, in small letters: for who tells them apart. */
+export const typedWords = (text) => split(text.normalize('NFC').toLocaleLowerCase('cs'));
 
 /** What is before an ending has at least three letters: shorter ones begin too many words. */
 const ENDINGS = /^(.{4,})(?:ami|emi|ach|ech|ich|ych)$|^(.{3,})(?:eho|emu|iho|imu|em|im|um|ym)$/;

@@ -45,6 +45,7 @@ export const SUITES = {
   'products-in-doubt': { subjects: ['barcodes'], seconds: 13 },
   'products-incomplete': { subjects: ['barcodes'], seconds: 12 },
   'products-by-name': { subjects: ['barcodes', 'repeating', 'meals'], seconds: 25 },
+  'products-into-a-meal': { subjects: ['barcodes', 'meals'], seconds: 12 },
   'products-switched-off': { subjects: ['barcodes'], seconds: 3 },
   'products-without-a-signal': { subjects: ['barcodes'], seconds: 30 },
   'questions': { subjects: ['questions'], seconds: 40 },

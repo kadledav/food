@@ -969,10 +969,12 @@ one address and block those who ask more. It is a `POST` so that the words are i
   "selský" for "selsky", but short words lose: "cocka" may not find "čočka". The message of `not_found` says so.
 - `products`: at most 20, those sold in the Czech Republic first. Every word is in the name or in the brand. `name` has the
   brand in it, which their search often knows only without accents. In `per_100` **`null` is unknown, not zero**: mark
-  those without `fat`. `fat_high` is more than `fat` when the fat is doubted, as with a barcode.
+  those without `fat`. `fat_high` is more than `fat` when the fat is doubted, as with a barcode. A `fat` of 0 comes
+  only with the energy, protein and carbohydrates that it was compared with, else it is `null`.
 - `credit` must be on the page with them.
 - They are only for choosing: then ask for [`GET /barcodes/{code}`](#barcodes) and go on as after a scan. Its name and values may
-  differ a little, those are the right ones.
+  differ a little, those are the right ones. That holds for a meal put together by hand too: show the `doubts` of the
+  product at its item, and leave out the amount of prepared food that nobody knows.
 
 All users have 8 searches a minute together and each at most 5 of them, apart from those for barcodes. An answer is
 remembered for a day, "nothing" for 10 minutes, only in memory and for everybody; two people who look for the same at

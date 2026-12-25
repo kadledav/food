@@ -43,6 +43,9 @@ export function butter({ limits, eaten, left }, slice = 0) {
 /** The state of an entry without a verdict, in the same shape. */
 export const status = (name, text) => h('p', { class: `verdict ${name}` }, icon(name), h('span', {}, text));
 
+/** Why the values of a product may be wrong, as the server says it, and what can be done; null when nothing is. */
+export const doubtsNote = (doubts, wayOut = null) => (doubts.length > 0 ? h('div', { class: 'doubts' }, doubts.map(({ message }) => h('p', {}, tied(message))), wayOut) : null);
+
 /** A small picture of an entry, or a mark that it was written. */
 export function thumbnail(entry) {
   const photo = entry.analysis?.photo;
