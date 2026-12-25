@@ -262,7 +262,7 @@ async fn the_last_week_is_summed_up() {
     );
     assert_eq!(
         shown["energy"],
-        json!({ "target": 1800.0, "days": 2, "average": 1825.0 }),
+        json!({ "target": 1800.0, "days": 2, "average": 1825.0, "partly_over": 0 }),
         "1900 and 2000 are over by more than 5 %"
     );
     assert_eq!(
@@ -547,6 +547,123 @@ async fn less_energy_is_never_proposed_next_to_a_summary_that_says_to_eat_more()
             assert_eq!(energy["reason"]["code"], "not_less");
         }
     }
+}
+
+/// 900 kcal is far too little of the 1800, and more than 50 g of fat too much.
+#[tokio::test]
+async fn more_food_is_advised_only_when_it_is_known_to_be_little_and_lean() {
+    let (world, admin) = World::new().await;
+    let monday = Date::constant(2026, 3, 2);
+    let whole = |n: i32, kcal: f64, fat: f64| (n, true, kcal, fat);
+    let dinner = |n: i32, fat: f64| (n, false, 900.0, fat);
+    let usual = |n| whole(n, 1800.0, 30.0);
+    let low = |n| whole(n, 900.0, 10.0);
+    // The row up to Sunday, its advice, then the same of the whole week.
+    for (name, days, row, now, too_little, then) in [
+        ("eva", vec![low(4), low(5), low(6)], 3, true, true, true),
+        (
+            "ota",
+            vec![
+                usual(0),
+                usual(1),
+                usual(2),
+                dinner(4, 90.0),
+                dinner(5, 90.0),
+                dinner(6, 90.0),
+            ],
+            3,
+            false,
+            true,
+            false,
+        ),
+        (
+            "iva",
+            vec![
+                usual(0),
+                usual(1),
+                low(3),
+                low(4),
+                dinner(5, 10.0),
+                dinner(6, 10.0),
+            ],
+            4,
+            false,
+            true,
+            false,
+        ),
+        // One other day of the week was over.
+        (
+            "jan",
+            vec![whole(0, 1800.0, 60.0), low(4), low(5), low(6)],
+            3,
+            false,
+            true,
+            false,
+        ),
+        // The row began before the week.
+        (
+            "jin",
+            vec![low(-2), low(-1), low(0), usual(1), usual(2)],
+            0,
+            false,
+            true,
+            true,
+        ),
+        (
+            "ela",
+            vec![low(-2), whole(-1, 900.0, 60.0), low(0), usual(1), usual(2)],
+            0,
+            false,
+            true,
+            false,
+        ),
+        (
+            "una",
+            vec![usual(0), usual(1), usual(2), low(3)],
+            0,
+            false,
+            false,
+            false,
+        ),
+    ] {
+        let user = world.user(&admin, name).await;
+        set_target(&user).await;
+        for (n, is_whole, kcal, fat) in days {
+            let day = monday.checked_add(n.days()).expect("a date");
+            let rest = if is_whole { 400.0 } else { 0.0 };
+            if is_whole {
+                eat(&user, day, "12:00", "Oběd", rest, 0.0).await;
+            }
+            eat(&user, day, "18:00", "Večeře", kcal - rest, fat).await;
+        }
+        let week = user.get("/api/weeks/2026-03-08").await.ok();
+        assert_eq!(
+            (&week["low_days"], &week["eat_more"]),
+            (&json!(row), &json!(now)),
+            "{name}: {week}"
+        );
+        let summary = user.get("/api/summary?date=2026-03-11").await.ok();
+        assert_eq!(
+            (&summary["too_little"], &summary["eat_more"]),
+            (&json!(too_little), &json!(then)),
+            "{name}: {summary}"
+        );
+    }
+
+    // Today is no part of the row, but the fat in it is eaten.
+    let today = today(&admin).await;
+    set_target(&admin).await;
+    for ago in 1..=3 {
+        eat(&admin, before(today, ago), "12:00", "Oběd", 400.0, 5.0).await;
+        eat(&admin, before(today, ago), "18:00", "Večeře", 500.0, 5.0).await;
+    }
+    let now = async || {
+        let week = admin.get(&format!("/api/weeks/{today}")).await.ok();
+        (week["low_days"].clone(), week["eat_more"].clone())
+    };
+    assert_eq!(now().await, (json!(3), json!(true)));
+    eat(&admin, today, "00:01", "Smažený sýr", 900.0, 90.0).await;
+    assert_eq!(now().await, (json!(3), json!(false)));
 }
 
 #[tokio::test]

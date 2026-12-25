@@ -5,7 +5,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::Allowance;
-use crate::days::{ENOUGH, complete, last_finished};
+use crate::days::{ENOUGH, complete, is_complete, is_over_limit, last_finished};
 use crate::error::AppError;
 use crate::nutrition::{Values, tenths};
 use crate::store::{DayValues, Store};
@@ -28,6 +28,8 @@ pub struct Week {
     low_days: usize,
     /// Less energy than this is far too little for a day.
     low_under: f64,
+    /// With `low_days`: is it right to advise more food?
+    eat_more: bool,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -55,12 +57,14 @@ pub fn week(store: &Store, user: i64, date: Date, today: Date) -> Result<Week, A
     let to = date.min(last_finished(today));
     let from = first_day(to);
     let allowance = Allowance::new(store, user, to)?;
-    let days = store.days(user, from, to)?;
-    let complete = complete(&days, today);
+    let written = store.days(user, from, date.min(today))?;
+    let days = &written[..written.partition_point(|day| day.date <= to)];
+    let complete = complete(days, today);
     let count = complete.len();
     let of_all = |a_day: f64| a_day * count as f64;
     let sum: Values = complete.iter().map(|day| day.values).sum();
     let low_under = allowance.low_energy();
+    let low_days = low_days(days, low_under);
     Ok(Week {
         from,
         to,
@@ -73,14 +77,43 @@ pub fn week(store: &Store, user: i64, date: Date, today: Date) -> Result<Week, A
             .fat_goal()
             .filter(|_| count >= ENOUGH)
             .map(|a_day| Balance::new(allowance.fat_of(&sum), of_all(a_day))),
-        low_days: low_days(&days, low_under),
+        low_days,
         low_under,
+        // The fat of today is eaten already, though the day is not over.
+        eat_more: low_days > 0 && is_more_right(&written, from, today, &allowance),
     })
 }
 
 /// Does the notice about too little food hold in the last days?
 pub fn is_low_now(store: &Store, user: i64, today: Date) -> Result<bool, AppError> {
     Ok(week(store, user, today, today)?.low_days > 0)
+}
+
+/// Was too much fat eaten in the last days, today with them? Then nobody is
+/// told to eat more, whatever else speaks for it.
+pub fn is_fat_over_now(store: &Store, user: i64, today: Date) -> Result<bool, AppError> {
+    let from = first_day(last_finished(today));
+    let allowance = Allowance::new(store, user, today)?;
+    let days = store.days(user, from, today)?;
+    Ok(is_any_over_limit(&days, &allowance))
+}
+
+fn is_any_over_limit(days: &[DayValues], allowance: &Allowance) -> bool {
+    days.iter().any(|day| is_over_limit(day, allowance))
+}
+
+/// The one rule for advising more food after a notice about too little of it:
+/// no day from `since` on is over the limit of fat, and the notice would hold
+/// also by the days alone that are complete and within it. Of the others
+/// nobody knows whether it was little. `days` are in their order, some maybe
+/// before `since`: a row may have begun there.
+pub fn is_more_right(days: &[DayValues], since: Date, today: Date, allowance: &Allowance) -> bool {
+    let little = allowance.low_energy();
+    let is_sure = |day: &DayValues| is_complete(day, today) && !is_over_limit(day, allowance);
+    let asked = &days[days.partition_point(|day| day.date < since)..];
+    let is_low = |day: &&DayValues| is_sure(day) && day.values.kcal < little;
+    !is_any_over_limit(asked, allowance)
+        && (are_many(asked.iter().filter(is_low).count()) || has_row(days, since, little, is_sure))
 }
 
 fn first_day(to: Date) -> Date {
@@ -95,22 +128,40 @@ pub fn are_many(low_days: usize) -> bool {
 /// Did the notice about too little food, `low_days`, hold on any of `days`
 /// from `since` on? `days` are in their order.
 pub fn was_low(days: &[DayValues], since: Date, little: f64) -> bool {
+    has_row(days, since, little, is_all_known)
+}
+
+/// Did a row of low days that `counts` hold on any of `days` from `since` on?
+fn has_row(
+    days: &[DayValues],
+    since: Date,
+    little: f64,
+    counts: impl Fn(&DayValues) -> bool,
+) -> bool {
     days.iter().enumerate().any(|(last, day)| {
         let first = days.partition_point(|other| other.date < first_day(day.date));
-        day.date >= since && low_days(&days[first..=last], little) > 0
+        day.date >= since && low_row(&days[first..=last], little, &counts) > 0
     })
 }
 
-/// Goes back from the last day. A day with nothing written is not among
-/// `days` and says nothing.
+/// With something unknown it may have been enough.
+fn is_all_known(day: &DayValues) -> bool {
+    day.missing == 0
+}
+
 fn low_days(days: &[DayValues], little: f64) -> usize {
+    low_row(days, little, is_all_known)
+}
+
+/// Goes back from the last day. A day with nothing written is not among
+/// `days` and says nothing, and neither does one that does not count.
+fn low_row(days: &[DayValues], little: f64, counts: impl Fn(&DayValues) -> bool) -> usize {
     let mut low = 0;
     for day in days.iter().rev() {
         if day.values.kcal >= little {
             break;
         }
-        // With something unknown it may have been enough.
-        if day.missing == 0 {
+        if counts(day) {
             low += 1;
         }
     }

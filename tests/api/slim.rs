@@ -142,7 +142,7 @@ async fn a_week_counts_only_complete_days() {
     assert_eq!(
         empty,
         json!({ "from": "2026-03-02", "to": "2026-03-08", "days": 0, "energy": null, "fat": null,
-                "low_days": 0, "low_under": 800.0 })
+                "low_days": 0, "low_under": 800.0, "eat_more": false })
     );
     whole(1, 5000.0).await;
     whole(2, 1700.0).await;
@@ -904,7 +904,7 @@ async fn unfinished_diaries_do_not_look_better() {
     }
     eat(&admin, day(5), "08:00", 200.0, 2.0).await;
     // Only a dinner, over the limit already.
-    eat(&admin, day(6), "18:00", 900.0, 80.0).await;
+    eat(&admin, day(6), "18:00", 1900.0, 80.0).await;
 
     let period = "from=2026-03-02&to=2026-03-08";
     let shown = admin.get(&format!("/api/statistics?{period}")).await.ok();
@@ -928,5 +928,9 @@ async fn unfinished_diaries_do_not_look_better() {
     assert_eq!(
         summary["fat"],
         json!({ "limit": 50.0, "days": 3, "average": 48.0, "partly_over": 1 })
+    );
+    assert_eq!(
+        summary["energy"],
+        json!({ "target": 1800.0, "days": 3, "average": 1800.0, "partly_over": 1 })
     );
 }

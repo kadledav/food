@@ -5,7 +5,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::Allowance;
-use crate::days::{ENOUGH, average, complete, partly_over};
+use crate::days::{ENOUGH, average, complete, partly, partly_over};
 use crate::diet::{Before, Level, Limits, MealSoFar, verdict};
 use crate::error::AppError;
 use crate::habits::{Habit, habits, key};
@@ -15,7 +15,7 @@ use crate::store::{DayValues, Eaten, FatSource, Store};
 use crate::stretch::{Change, Stretch};
 use crate::target::is_over_target;
 use crate::trend::{self, Now};
-use crate::week::{are_many, was_low};
+use crate::week::{are_many, is_more_right, was_low};
 
 /// What a swap has to be like, compared with the meal it is for.
 const SWAP_FAT: f64 = 0.6;
@@ -31,8 +31,10 @@ pub struct Summary {
     enough: bool,
     /// Complete days with far too little energy; it takes no target to tell.
     low: usize,
-    /// Enough of them to say that the user should eat more.
+    /// Is it worth a word? Then nothing is praised and nothing lighter advised.
     too_little: bool,
+    /// With it: is it right to advise more food?
+    eat_more: bool,
     fat: Option<FatDays>,
     energy: Option<EnergyDays>,
     weight: Option<Now>,
@@ -58,6 +60,8 @@ struct EnergyDays {
     /// Neither over it nor far too little.
     days: usize,
     average: f64,
+    /// Days that are not complete, but over it already by what is written.
+    partly_over: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -118,15 +122,19 @@ impl LastWeek {
         low.count()
     }
 
-    /// Is the user to eat more? With many low days, or when the notice about
+    /// Was too little eaten, or written? With many low days, or when the notice about
     /// too little food held on a day of the week.
     fn is_too_little(&self, today: Date) -> bool {
         are_many(self.low_days(today))
             || was_low(&self.both, self.from, self.allowance.low_energy())
     }
+
+    fn is_more_right(&self, today: Date) -> bool {
+        self.is_too_little(today) && is_more_right(&self.both, self.from, today, &self.allowance)
+    }
 }
 
-/// Does the summary that is shown `today` say to eat more?
+/// Does the summary that is shown `today` say that it was too little?
 pub fn says_too_little(store: &Store, user: i64, today: Date) -> Result<bool, AppError> {
     Ok(LastWeek::new(store, user, today)?.is_too_little(today))
 }
@@ -161,6 +169,9 @@ pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summ
             target,
             days: count(&|values| !is_over_target(values.kcal, target) && values.kcal >= little),
             average: average.kcal,
+            partly_over: partly(days, today)
+                .filter(|day| day.values.kcal > target)
+                .count(),
         }
     });
     let swap = if enough {
@@ -176,6 +187,7 @@ pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summ
         enough,
         low: week.low_days(today),
         too_little: week.is_too_little(today),
+        eat_more: week.is_more_right(today),
         fat,
         energy,
         weight: trend::now(store, user, to)?

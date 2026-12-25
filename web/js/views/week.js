@@ -20,23 +20,31 @@ const writtenDays = (count) => (count >= 2 && count <= 4 ? `Zapsané jsou ${coun
 const isMost = (days, complete) => days * 2 > complete;
 
 /**
- * At most two sentences. The fat went well only when it is known that no day
- * with a hole was over already; a summary kept by an older version does not say it.
+ * At most two sentences. The fat and the energy went well only when it is
+ * known that no day with a hole was over already; a summary kept by an older
+ * version does not say it.
  */
 function wentWell({ written, complete, fat, energy, change }, onDiet) {
   const isFatKnown = fat?.partly_over === 0;
   return [
     isFatKnown && isMost(fat.days, complete) && `Tuk se vešel do ${onDiet ? 'limitu' : 'cíle'} ${ofDays(fat.days, complete)}.`,
     isFatKnown && onDiet && change?.fat <= -NOTABLE_FAT && `Na den bylo v\u00a0průměru o\u00a0${grams(-change.fat)} tuku míň než týden předtím.`,
-    isLosing() && isMost(energy?.days ?? 0, complete) && `Energie byla v\u00a0cíli ${ofDays(energy.days, complete)}.`,
+    isLosing() && energy?.partly_over === 0 && isMost(energy.days, complete) && `Energie byla v\u00a0cíli ${ofDays(energy.days, complete)}.`,
     `${written === 7 ? 'Zapsané jsou všechny dny' : writtenDays(written)}, je z\u00a0čeho vycházet.`,
   ].filter(Boolean).slice(0, 2);
 }
 
-/** Eating more is advised only when the server says so: a day or two are more likely holes in the diary. */
-function littleWords({ low, too_little: isTooLittle }, isAdvised) {
+/**
+ * What may be said next to too little food. More of it is advised only when
+ * the server says that it is right: not after a day over the limit of fat, nor
+ * when nobody knows whether it was little.
+ */
+export const missingWords = (isMoreRight) => `Možná se jen něco nezapsalo.${isMoreRight === true ? ' Jestli ne, klidně si dopřej víc, jídla má být dost.' : ''}`;
+
+/** A day or two are more likely holes in the diary. `isSaid` says that `missingWords` are on the screen already. */
+function littleWords({ low, too_little: isTooLittle, eat_more: isMoreRight }, isSaid) {
   // It also counts days that are not in `low`, so a small number would mislead.
-  if (isTooLittle) return `${low < 3 ? 'V\u00a0týdnu je' : plural(low, 'den má', 'dny mají', 'dní má')} zapsaného hodně málo jídla.${isAdvised ? '' : ' Možná se jen něco nezapsalo. Jestli ne, klidně si dopřej víc, jídla má být dost.'}`;
+  if (isTooLittle) return `${low < 3 ? 'V\u00a0týdnu je' : plural(low, 'den má', 'dny mají', 'dní má')} zapsaného hodně málo jídla.${isSaid ? '' : ` ${missingWords(isMoreRight)}`}`;
   return `${plural(low, 'den má', 'dny mají', 'dní má')} zapsáno málo jídla, možná v\u00a0${low === 1 ? 'něm' : 'nich'} něco chybí.`;
 }
 
@@ -64,16 +72,16 @@ function weightLine({ weight }) {
 /**
  * Null when nothing was written that week. `isLittle` says that the last days
  * have too little food: then no day is praised, neither for its fat nor for
- * being written, and nothing lighter is advised; with `isAdvised` the screen
- * says to eat more already. `isLowest` says that the target
+ * being written, and nothing lighter is advised; with `isSaid` the screen
+ * says so already. `isLowest` says that the target
  * of energy cannot go lower and the weight does not either.
  */
-export function weekSummary(summary, { onDiet, isLittle, isAdvised, isLowest }) {
+export function weekSummary(summary, { onDiet, isLittle, isSaid, isLowest }) {
   if (!summary || summary.written === 0) return null;
   const { from, to, enough, complete, written } = summary;
   const isUnsure = isLittle || isThin(summary);
   // Nothing lighter is advised after too little food.
-  const advice = isThin(summary) ? littleWords(summary, isAdvised) : !isLittle && toTry(summary, isLowest);
+  const advice = isThin(summary) ? littleWords(summary, isSaid) : !isLittle && toTry(summary, isLowest);
   const weight = weightLine(summary);
   return h('section', { class: 'week' },
     h('div', { class: 'heading' }, h('h2', {}, 'Ohlédnutí za minulým týdnem'), h('span', { class: 'hint' }, periodOfWeek(from, to))),

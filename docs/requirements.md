@@ -48,9 +48,10 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - P2 Cíl z výšky, váhy, roku narození, pohlaví, aktivity a záměru, ručně přepsatelný.
 - P3 Zápis váhy a graf.
 - P4 Týden a měsíc: průměry a průběh energie a tuku. Čtvrt roku po týdnech: 13 sloupců po sedmi dnech, průměr tuku na den proti limitu a energie proti cíli, váha za stejné dny.
-  - Pro týden, měsíc i čtvrt roku platí totéž: průměr je jen z celých dnů a vždycky je u něj, na kolika dnech stojí. Den bez zápisu nebo neúplný ho nesmí vylepšit. Pod tři celé dny se průměr neříká. Ve čtvrt roce má pak sloupec týdne otazník, a bez celého dne chybí.
+  - Pro týden, měsíc i čtvrt roku platí totéž: průměr je jen z celých dnů a vždycky je u něj, na kolika dnech stojí. Den bez zápisu nebo neúplný ho nesmí vylepšit. Pod tři celé dny se průměr neříká. Ve čtvrt roce má pak sloupec týdne otazník a slovy se řekne jen to, co ty jeden nebo dva dny měly. Bez celého dne sloupec chybí. Celý je den, kde jsou aspoň dvě hlavní jídla a všechno má hodnoty.
   - Dny přes limit se počítají i z neúplných dnů, a dokud nějaké neúplné jsou, píše se u nich „nejméně“. Že se do limitu vešel každý zapsaný den, se řekne, jen když jsou všechny zapsané dny celé.
   - Neúplný den, který je přes limit už podle zapsaného, je vidět i ve zprávě pro lékaře a ohlédnutí za týdnem pak o tuku neřekne nic pochvalného.
+  - Že energie byla v cíli, se neřekne, když je některý neúplný den nad cílem už podle zapsaného.
   - Že bylo tuku míň než týden předtím, se řekne, jen když mají oba týdny aspoň tři celé dny a žádný zapsaný den není neúplný. Jinak se o tom mlčí.
 - P5 Export vlastních dat za období: CSV pro Excel (den, čas, jídlo, položky, hodnoty) a JSON. Nové sloupce přibývají jen na konci.
 - P6 „Posledních 7 dní“ a „Ohlédnutí za minulým týdnem“ mají u sebe data se dny v týdnu, aby se nepletly: první končí včerejškem, druhé je vždycky od pondělí do neděle.
@@ -88,7 +89,7 @@ Druhý cíl vedle tuku, zapíná se záměrem „zhubnout“. Tuk zůstává na 
 - L1 Tempo si člověk vybere: 0,25 nebo 0,5 kg týdně (výchozí 0,25), rychlejší aplikace nenabízí. Energie nikdy neklesne pod bezpečné minimum a tuk se kvůli hubnutí nesnižuje pod nejnižší rozumné množství.
 - L2 Váha jako trend: vyhlazená křivka a změna za týden, ne skok ze dne na den. Cílová váha a odhad, kdy na ni člověk dojde, jako rozmezí.
 - L3 Na obrazovce dne je hned pod tukem „zbývá X kcal“. „Můžu tohle?“ řekne i dopad na energii.
-- L4 Týdenní bilance: vydatnější den se posuzuje v rámci týdne, aplikace nekárá a nevyzývá k hladovění. Příliš málo jídla několik dní po sobě připomene.
+- L4 Týdenní bilance: vydatnější den se posuzuje v rámci týdne, aplikace nekárá a nevyzývá k hladovění. Příliš málo jídla několik dní po sobě připomene. K tomu, aby si člověk dopřál víc, vybídne jen tehdy, když je z celých dnů jisté, že jídla málo bylo, a žádný zapsaný den toho týdne není nad limitem tuku. Jinak řekne jen to, že se možná něco nezapsalo. Po dni nad limitem nevybízí k jídlu ani zpráva o tom, že držená váha klesla.
 - L5 Dost bílkovin a vlákniny: při hubnutí vyšší cíl bílkovin podle váhy.
 - L6 „Co si dát“: z vlastních častých jídel ta, která se dnes vejdou do tuku i energie. U těch, která se nevejdou, řekne proč: limit na jídlo, tuk zbývající na den, nebo energie. Bez volání modelu.
 - L7 Skutečná potřeba energie: po třech týdnech zápisů a vážení aplikace navrhne upravený cíl podle toho, co se s váhou opravdu děje. Změnu potvrzuje člověk.
