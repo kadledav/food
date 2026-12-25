@@ -223,7 +223,7 @@ help), `busy`, `unavailable`, `timeout`, `bad_request` (the photo was not accept
 of values that can be read; ask for another photo or for the values by hand). Nothing is ever sent again on its own.
 
 `photo` is `null` without one. Pictures: `GET /photos/{id}/small/{version}` and
-`/large/`. When `large` is `false`, the photo was deleted after 30 days, only the
+`/large/`. When `large` is `false`, the photo was deleted after 90 days, only the
 thumbnail is left and the analysis cannot be repeated. `more_photos` has the others of the same meal in the same
 shape, in their order; their `id` is the same and only the `version` tells them apart. A new analysis looks at all of them.
 

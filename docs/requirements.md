@@ -177,7 +177,7 @@ Návrh:
 - N3 Klíč k API jen v proměnné prostředí, nikdy v prohlížeči, logu ani databázi. Bez klíče funguje vše kromě rozboru.
 - N4 Denní limit rozborů na uživatele. Výchozí model Haiku 5.5, přesnější Sonnet 5.6, oba jdou změnit proměnnou.
 - N5 Obraz bez roota, souborový systém jen pro čtení, data ve volume `/data`.
-- N6 Velká fotka se po 30 dnech smaže, náhled zůstává.
+- N6 Velká fotka jídla v deníku se po 90 dnech smaže, náhled zůstává. Strop na velikost není, místo je vidět v Účtech (U7). Fotky dotazů a návrhů receptů zmizí s nimi po 30 dnech.
 - N7 Obrazovky se navrhují a zkoušejí pro iPhone 16 Pro a iPhone 18 Pro (402 × 874 bodů, Safari i ikona na ploše): výřez nahoře a lišta dole nic nezakrývají, ovládá se palcem, klávesnice nezakryje pole ani tlačítko, psaní do pole stránku nepřiblíží. Žádná funkce přitom nesmí selhat na jiném telefonu ani na počítači.
 - N8 Je to webová stránka. Na iPhonu jde ze Safari přidat na plochu a pak se chová jako aplikace: vlastní ikona a název, celá obrazovka bez lišty prohlížeče, přihlášení vydrží, focení otevře fotoaparát. Nic z toho nesmí být podmínkou, v běžném Safari funguje vše také.
 - N9 Provoz z internetu: ani přihlášený člověk nesmí vyčerpat paměť kontejneru. Nejvýš 60 nových jídel na den, omezená délka názvů v jednom záznamu a nejvýš dvě velké odpovědi najednou, jedna na člověka. Hledání toho, co se opakuje před potížemi, a zpráva pro lékaře se odmítnou, když je v období tolik různých jídel, že by se do paměti nevešla. Neúspěšné přihlášení je v logu, bez jména a hesla.
