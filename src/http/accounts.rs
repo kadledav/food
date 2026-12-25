@@ -341,7 +341,13 @@ pub async fn limit_analyses(
     Path(id): Path<i64>,
     Body(Limit { revision, limit }): Body<Limit>,
 ) -> Answer<Account> {
-    Ok(Json(app.auth.limit_analyses(&me, id, revision, limit)?))
+    Ok(Json(app.auth.limit_analyses(
+        &me,
+        id,
+        revision,
+        limit,
+        now(),
+    )?))
 }
 
 #[derive(Deserialize)]

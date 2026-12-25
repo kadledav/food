@@ -388,6 +388,7 @@ impl Auth {
         let (before, after) = match proof {
             Some(proof) => self.proved(admin, proof, now, work).await?,
             None => self.store.lock()?.atomically(|store| {
+                check_admin(store, admin, now)?;
                 let (before, after) = work(store)?;
                 let is_blocking = before.blocked != after.blocked;
                 if before.role != after.role || after.role == Role::Admin && is_blocking {
@@ -409,11 +410,12 @@ impl Auth {
         id: i64,
         revision: i64,
         limit: Option<u32>,
+        now: i64,
     ) -> Result<Account, AppError> {
-        let after = self
-            .store
-            .lock()?
-            .atomically(|store| store.set_daily_analyses(id, revision, limit))?;
+        let after = self.store.lock()?.atomically(|store| {
+            check_admin(store, admin, now)?;
+            store.set_daily_analyses(id, revision, limit)
+        })?;
         let (account, by) = (&after.name, &admin.account.name);
         tracing::info!(account, by, limit, "the daily limit of estimates was set");
         Ok(after)
@@ -427,11 +429,12 @@ impl Auth {
         id: i64,
         revision: i64,
         setting: &Setting,
+        now: i64,
     ) -> Result<Account, AppError> {
-        let after = self
-            .store
-            .lock()?
-            .atomically(|store| store.set_models(id, revision, setting))?;
+        let after = self.store.lock()?.atomically(|store| {
+            check_admin(store, admin, now)?;
+            store.set_models(id, revision, setting)
+        })?;
         let (account, by) = (&after.name, &admin.account.name);
         tracing::info!(account, by, preset = ?setting.preset(), "the models were chosen");
         Ok(after)
@@ -548,6 +551,17 @@ pub fn check_session(store: &Store, session: &Session, now: i64) -> Result<(), A
     }
 }
 
+/// Fails when who asked is no administrator any more, for example because
+/// another one took that away while the request was on its way. To be run
+/// atomically with what they asked for.
+fn check_admin(store: &Store, session: &Session, now: i64) -> Result<(), AppError> {
+    match store.session(&session.digest, now)? {
+        Some(Session { account, .. }) if account.role == Role::Admin => Ok(()),
+        Some(_) => Err(AppError::Forbidden),
+        None => Err(AppError::LoggedOut),
+    }
+}
+
 /// The device of a session that goes on gets a new token to be known by, as all
 /// devices were forgotten. To be run atomically.
 fn know_again(store: &Store, session: &Session, now: i64) -> Result<String, AppError> {
@@ -641,6 +655,53 @@ mod tests {
     use tokio::time::timeout;
 
     use super::*;
+
+    /// Who asked was an administrator when the request came, and is none when
+    /// it is to be done.
+    #[tokio::test]
+    async fn who_is_no_administrator_any_more_changes_no_account() {
+        let file = format!("food-administrator-{}.sqlite", std::process::id());
+        let path = std::env::temp_dir().join(file);
+        let store = Store::open(&path).expect("a store");
+        let first = store.add_first_admin("eva", "-", 0).expect("a user");
+        let admin = store.add_account("jan", Role::Admin, "-", 0);
+        let admin = admin.expect("a user").id;
+        let credentials = store.credentials("jan").expect("read").expect("jan");
+        store.add_session(&credentials, "jan", 100).expect("in");
+        let session = store.session("jan", 0).expect("read").expect("a session");
+        store
+            .change_account(admin, session.account.revision, Role::User, false)
+            .expect("no administrator");
+        let revision = store.account(first).expect("eva").revision;
+        let auth = Auth::new(SharedStore::new(store), false).expect("logins");
+
+        let refused = async |now| {
+            let change = AccountChange {
+                revision,
+                role: Role::Admin,
+                blocked: false,
+            };
+            [
+                auth.limit_analyses(&session, first, revision, Some(1), now),
+                auth.choose_models(&session, first, revision, &Setting::Cheapest, now),
+                auth.change_account(&session, first, change, None, now)
+                    .await,
+            ]
+        };
+        for refused in refused(0).await {
+            assert!(matches!(refused, Err(AppError::Forbidden)), "{refused:?}");
+        }
+        // The session is over.
+        for refused in refused(100).await {
+            assert!(matches!(refused, Err(AppError::LoggedOut)), "{refused:?}");
+        }
+        let after = auth.store.lock().and_then(|store| store.account(first));
+        assert_eq!(after.expect("eva").revision, revision);
+        drop(auth);
+        for end in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{end}", path.display()));
+        }
+    }
 
     #[tokio::test]
     async fn work_of_a_client_that_left_still_blocks_the_next() {

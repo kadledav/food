@@ -4,7 +4,7 @@ use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 
-use super::{Answer, Body, Me, Shared};
+use super::{Answer, Body, Me, Shared, now};
 use crate::models::{EFFORTS, Effort, Setting, Worker, offered, usual_price};
 use crate::price::MicroDollars;
 use crate::store::Account;
@@ -72,5 +72,11 @@ pub async fn choose(
     Path(id): Path<i64>,
     Body(Change { revision, setting }): Body<Change>,
 ) -> Answer<Account> {
-    Ok(Json(app.auth.choose_models(&me, id, revision, &setting)?))
+    Ok(Json(app.auth.choose_models(
+        &me,
+        id,
+        revision,
+        &setting,
+        now(),
+    )?))
 }
