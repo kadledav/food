@@ -6,7 +6,7 @@
 export const LARGE_PHOTO_DAYS = 90;
 
 /** What else goes to Open Food Facts, for the part about the internet. */
-export const SEARCHED_WORDS = 'Když klepneš na *Hledat výrobky*, pošle slova, která jsou v poli hledání.';
+export const SEARCHED_WORDS = 'po klepnutí na *Hledat výrobky* nebo klávesu Hledat tam jdou slova, která jsou v poli hledání';
 
 /** What else the model finds out, for the part about it. */
 export const MORE_VALUES = 'k tomu nasycené tuky, cukry a sůl, když se to dá poznat';

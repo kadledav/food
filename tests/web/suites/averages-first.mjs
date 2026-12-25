@@ -6,7 +6,7 @@ import { start } from '../lib/world.mjs';
 import { addLongDiary } from '../lib/diary.mjs';
 
 const w = await start({ analysisDelay: 0 });
-const { page, network, test, end, go, fresh, button, reads, text } = w;
+const { page, network, test, end, go, fresh, button, reads, text, settled, onAnotherPhone } = w;
 /** Those of the fat; the ones of the fiber are among its details. */
 const sources = page.locator('section:not(.nourishment) > .sources');
 await addLongDiary(w);
@@ -48,6 +48,30 @@ await test('what holds on fewer than a half of the days did not go well', async 
     assert.equal(/Energie byla v cíli/.test(await text('.week')), days === 4, `${days} of 7`);
   }
   network.rewrite = null;
+});
+
+await test('opened for the weight it shows the weight, first from the server and then remembered', async () => {
+  await onAnotherPhone({ viewport: { width: 402, height: 874 } }, async (other) => {
+    const placeOfWeight = () => other.evaluate(() => {
+      const part = [...document.querySelectorAll('.overview h2')].find((one) => one.textContent === 'Váha').closest('section');
+      return Math.round(part.getBoundingClientRect().top);
+    });
+    for (const visit of ['first', 'remembered']) {
+      await other.goto('about:blank');
+      await other.goto(`${network.url}/#/napoveda`);
+      await other.locator('details[data-item="Zapsat váhu"] summary').click();
+      await other.getByRole('link', { name: 'Otevřít váhu' }).click();
+      await other.getByText('Tečky jsou jednotlivá vážení').waitFor();
+      await settled(other);
+      await until(async () => {
+        const top = await placeOfWeight();
+        assert.ok(top >= 0 && top < 100, `${visit}: ${top}`);
+      });
+    }
+    await other.goto(`${network.url}/#/prehled`);
+    await settled(other);
+    assert.ok(await placeOfWeight() > 700, 'without scrolling it would not be in sight');
+  });
 });
 
 await end();

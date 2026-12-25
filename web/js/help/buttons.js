@@ -101,7 +101,8 @@ const AGAIN = [
   {
     name: 'Znovu', also: 'opakovat vsechna jidla co jim casto stejne jidlo',
     say: ['Tvoje uložená jídla a k nim až 30 různých jídel, která byla v deníku za poslední tři měsíce nejčastěji. Starší otevři v\u00a0jeho dni a\u00a0zvol *Zapsat znovu teď*.',
-      'Klepnutím se jídlo zapíše stejně jako minule, bez focení a bez nového odhadu. Tři tečky u jídla nabídnou jiné množství, tužka ho upraví.'],
+      'Klepnutím se jídlo zapíše stejně jako minule, bez focení a bez nového odhadu.',
+      'U receptu jsou navíc tři tečky na jiné množství, u vlastního jídla tužka na úpravu. Jídla, která jsou jen v deníku, nic z toho nemají. U nich po zapsání změníš *Kolik z toho bylo*.'],
     to: ['#/znovu', 'Otevřít Znovu'],
   },
   {
@@ -302,7 +303,7 @@ const SETTINGS = [
   },
   {
     name: 'Rychlý zápis z iPhonu', also: 'zkratky zkratka klic sdilet siri akcni tlacitko navod',
-    say: ['Jídlo zapíšeš z fotoaparátu nebo ze Sdílet, aniž aplikaci otevřeš. Nastavuje se jednou v aplikaci Zkratky v iPhonu, *Klíč a návod* tě provede.',
+    say: ['Jídlo zapíšeš z fotoaparátu nebo ze Sdílet, aniž aplikaci otevřeš. Nastavuje se jednou v aplikaci Zkratky v iPhonu, postup je pod *Klíč a návod*.',
       'Klíč umí zapsat jídlo nebo váhu, zeptat se a říct dnešní součet. Jednotlivá jídla s ním nikdo nepřečte.'],
     to: ['#/zkratky', 'Otevřít klíč a návod'],
   },
@@ -311,8 +312,8 @@ const SETTINGS = [
     say: ['Stáhneš si svoje zápisy jako tabulku. Není to záloha, fotky v ní nejsou.'],
   },
   {
-    name: 'Změnit heslo', only: (at) => at.google !== 'only', also: 'nove heslo zapomenute',
-    say: ['Změna odhlásí ostatní zařízení a zruší klíče pro Zkratky v iPhonu. Zapomenuté heslo ti nastaví znovu správce.'],
+    name: 'Změnit heslo', only: (at) => at.google !== 'only', also: 'nove heslo',
+    say: ['Je k tomu potřeba současné heslo. Změna odhlásí ostatní zařízení a zruší klíče pro Zkratky v iPhonu.'],
     to: ['#/nastaveni/heslo', 'Otevřít změnu hesla'],
   },
   {
