@@ -314,7 +314,8 @@ impl Said {
     /// What another amount of a food has when this was said with it: `item` as
     /// it was counted from what was said, `exact` as its food says it now, and
     /// `before` what it was only another amount of. The food is more exact,
-    /// but it tells nothing that was unknown or that somebody said otherwise.
+    /// but it tells nothing that was unknown or that somebody said otherwise,
+    /// and what it does not say any more was still eaten.
     pub fn of_another_amount(
         self,
         item: Details,
@@ -325,8 +326,9 @@ impl Said {
             let was_known = before.is_none_or(|before| before.whole);
             match said {
                 Some(said) if !said.whole => Part::UNKNOWN,
-                Some(_) if !was_known || !exact.whole => item,
+                Some(_) if !was_known => item,
                 None if !was_known => Part::UNKNOWN,
+                _ if !exact.whole => item,
                 _ => exact,
             }
         };

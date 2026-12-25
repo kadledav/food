@@ -237,6 +237,37 @@ async fn what_is_said_holds_for_another_amount_too() {
     assert_eq!(of(&now["items"][0])[0], json!([null, 5.9, 1.5]));
 }
 
+/// What a food does not say any more was still eaten with it.
+#[tokio::test]
+async fn another_amount_keeps_what_its_food_has_lost() {
+    let (_world, admin) = World::new().await;
+    let food = admin.post("/api/foods", curd()).await.ok();
+    let items = json!([{ "food_id": food["id"], "grams": 100 }]);
+    let written = admin
+        .post("/api/entries", entry("lost-salt-1", items))
+        .await;
+    let written = written.ok();
+    let mut without = curd();
+    without["revision"] = food["revision"].clone();
+    without["per_100"]["salt"] = Value::Null;
+    let path = format!("/api/foods/{}", food["id"]);
+    assert_eq!(
+        of(&admin.put(&path, without).await.ok()["per_100"])[0],
+        json!([2.5, 3.9, null])
+    );
+
+    let mut twice = silent(written["items"][0].clone());
+    for name in ["grams", "kcal", "protein", "carbs", "fat", "fat_high"] {
+        twice[name] = json!(twice[name].as_f64().expect("a number") * 2.0);
+    }
+    let mut changed = entry("", json!([twice]));
+    changed["revision"] = written["revision"].clone();
+    let path = format!("/api/entries/{}", written["id"]);
+    let now = admin.put(&path, changed).await.ok();
+    assert_eq!(of(&now["items"][0])[0], json!([5.0, 7.8, 0.16]));
+    assert_eq!(now["items"][0]["source"], "own_food");
+}
+
 #[tokio::test]
 async fn two_of_the_same_name_keep_their_own() {
     let (_world, admin) = World::new().await;
