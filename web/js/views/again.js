@@ -10,7 +10,7 @@ import { helpingName, isSame } from '../portion.js';
 import { fatLimits, meetPerson } from '../person.js';
 import { likely, loadRepertoire, offers, photoOf } from '../repertoire.js';
 import { refreshing } from '../refresh.js';
-import { startScan } from '../scans.js';
+import { openedFrom, startScan } from '../scans.js';
 import { changeWhen } from '../when.js';
 import { matches } from '../words.js';
 import { writeAgain } from '../written.js';
@@ -73,11 +73,12 @@ const singleFoods = (foods, date) => h('section', {}, h('h2', {}, 'Jednotlivé p
 export async function again({ date, wanted = null, rename, signal }) {
   let offline = false;
   const search = h('input', { type: 'search', id: 'again-search', 'aria-label': 'Hledat jídlo', placeholder: 'Hledat jídlo', autocomplete: 'off', enterkeyhint: 'search', value: wanted ?? '' });
-  const products = productSearch({ signal, choose: async ({ code }) => {
+  const products = productSearch({ signal, choose: async ({ code, name }) => {
     // The way back leads to what was found.
     const back = `#/znovu/${date}/hledat/${encodeURIComponent(search.value.trim())}`;
     rename(back);
-    const { key } = await startScan({ barcode: code, moment: date === now().date ? now() : { date }, back });
+    const { key } = await startScan({ barcode: code, moment: date === now().date ? now() : { date }, called: name });
+    openedFrom(key, back);
     location.hash = `#/kod/${key}`;
   } });
   const list = h('div', {});

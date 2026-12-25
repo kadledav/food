@@ -26,18 +26,18 @@ const aboutOf = (scan) => scan?.answer?.product ?? scan?.about ?? null;
  */
 export const answerOf = (scan) => (scan.state === 'answered' && !isRewritten(scan.barcode) ? scan.answer : ownAnswer(scan.barcode, aboutOf(scan)) ?? scan.answer);
 
-/** What to call it: the product, or its digits until it is known. */
-export const scanName = (scan) => answerOf(scan)?.product?.name ?? `Kód ${printed(scan.barcode)}`;
+/** What to call it: the product; until it is known, what the person has tapped, or its digits. */
+export const scanName = (scan) => answerOf(scan)?.product?.name ?? scan.called ?? `Kód ${printed(scan.barcode)}`;
 
 /**
  * `moment` is when it is eaten, `from` the kind of the capture it came from
  * (`meal` or `question`), `draft` that capture with its photo, `wish` {amount,
  * flags} what the person has chosen already, `replaces` {key, id, title, moment}
- * the meal that goes once the product is written, `wasRefused` as in the queue, `back` the address where the
- * person has found it, null for the day. Resolves as `send`.
+ * the meal that goes once the product is written, `wasRefused` as in the queue, `called` the name under which the person
+ * has found it. Resolves as `send`.
  */
-export const startScan = ({ barcode, moment, from = 'meal', note = '', wish = null, waited = false, replaces = null, wasRefused = false, back = null }, draft = null) => send({
-  kind: 'scan', back, barcode, moment, from, note, wish, replaces, typed: null, answer: null, offered: null, waited, tried: false, wasRefused: wasRefused || Boolean(draft?.wasRefused),
+export const startScan = ({ barcode, moment, from = 'meal', note = '', wish = null, waited = false, replaces = null, wasRefused = false, called = null }, draft = null) => send({
+  kind: 'scan', called, barcode, moment, from, note, wish, replaces, typed: null, answer: null, offered: null, waited, tried: false, wasRefused: wasRefused || Boolean(draft?.wasRefused),
 }, draft);
 
 /** A product that the server did not write, for example because its code stands for something else by now: it is to be decided again. */
@@ -94,8 +94,16 @@ export async function throwScan(job) {
 
 /** Does it stay when the person leaves it? Only what costs nothing to do again does not. */
 export const isKept = ({ barcode, state, small, waited, typed, answer }) => state !== 'answered' || tableState(barcode) !== null || Boolean(small) || waited || Boolean(typed) || PASSING.includes(answer.state);
+/** The scan that was opened from another screen than the day and its address, until the person leaves it. */
+let opened = null;
+/** `back` is where the way back leads from it now; from the day it leads to the day again. */
+export const openedFrom = (key, back) => { opened = { key, back }; };
+/** null when it leads to the day. */
+export const wayBack = (key) => (opened?.key === key ? opened.back : null);
+
 /** The person has left without writing. */
 export async function leaveScan(key) {
+  if (opened?.key === key) opened = null;
   const job = scanOf(key);
   if (job && !isKept(job)) await discard(key);
 }
