@@ -282,7 +282,7 @@ Hrách vařený|hrách, půlený hrách vařený|200|118|8.3|12.8|0.4||8.3|0.1|2
 Hrách suchý|hrách syrový, půlený hrách|70|364|23.1|39.4|3.9||22.2|0.4|3.1|0.01|b|
 Mungo fazole vařené|mungo|180|105|7|11.5|0.4||7.6|0.1|2||b|
 Sójové boby vařené|sója, sójové boby|120|172|18.2|2.4|9||6|1.3|||b|
-Edamame|zelené sójové boby|120|121|11.9|3.7|5.2||5.2|0.6|2.2|0.01|b|
+Edamame|zelené sójové boby|120|121|11.9|3.7|5.2||5.2|0.6|2.2||b|
 Tofu|tofu bílé, tofu natural, sójový sýr|100|144|17.3|0.5|8.7||2.3|1.3||0.04|-|
 Tofu měkké|hedvábné tofu|100|61|7.2|1|3.7||0.2|0.5|0.7|0.02|-|
 Tofu smažené|smažené tofu|80|270|18.8|5|20.2||3.9|2.9|2.7|0.04|f|
