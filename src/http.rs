@@ -314,6 +314,7 @@ pub fn router(
         .route("/products/search", post(products::search))
         .route("/days/{date}", get(diary::day))
         .route("/weeks/{date}", get(diary::week))
+        .route("/quarters/{date}", get(diary::quarter))
         .route("/statistics", get(diary::statistics))
         .route("/nourishment", get(diary::nourishment))
         .route("/recent", get(diary::recent))

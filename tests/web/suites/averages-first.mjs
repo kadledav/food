@@ -14,7 +14,7 @@ await fresh();
 
 await test('averages first', async () => {
   await go('/prehled');
-  await reads(/Posledních 7 dní \| Tuk průměr/);
+  await reads(/Posledních 7 dní \| [^|]+ až [^|]+ \| Tuk průměr/);
   const all = await text();
   assert.match(all, /Smažený sýr: \d+krát z \d+ potom potíže/);
   assert.match(all, /Tuk průměr [\d,]+ g na den, limit 50 g \| Energie průměr \d \d{3}, cíl \d \d{3} kcal \| Váha 8\d(,\d)? kg, za týden/);
@@ -29,7 +29,7 @@ await test('averages first', async () => {
   await until(async () => assert.match(await page.evaluate(() => document.activeElement.textContent), /Co se opakuje/));
   assert.match(await text(), /Může to být náhoda/);
   await button('Měsíc').click();
-  await reads(/Průměr všech zapsaných dní/);
+  await reads(/Průměr stojí na \d+ celých dnech/);
   await page.locator('.icon-only[aria-label="Dřívější období"]').click();
   await reads(/Tuk/);
 });
@@ -47,6 +47,20 @@ await test('what holds on fewer than a half of the days did not go well', async 
     await reads(/Povedlo se \| Tuk se vešel do limitu/, '.week');
     assert.equal(/Energie byla v cíli/.test(await text('.week')), days === 4, `${days} of 7`);
   }
+  network.rewrite = null;
+});
+
+await test('the fat is not praised while a day with a hole is over the limit already', async () => {
+  network.rewrite = (path, body) => {
+    if (!path.startsWith('/api/summary')) return null;
+    const summary = JSON.parse(body);
+    return JSON.stringify({ ...summary, swap: null, complete: 6, low: 0, fat: { ...summary.fat, days: 6, partly_over: 1 } });
+  };
+  await fresh();
+  await go('/prehled');
+  await reads(/Povedlo se/, '.week');
+  assert.doesNotMatch(await text('.week'), /Tuk se vešel/);
+  assert.match(await text('.week'), /Zkus příště \| Nejvíc tuku přineslo jídlo/);
   network.rewrite = null;
 });
 

@@ -221,7 +221,7 @@ await test('overview: numbers of the server, trend and an estimate in months', a
   // The average of a day is what the limit is for, not the sum of the week.
   assert.match(x, /Tuk průměr \d+ g na den, limit 50 g/);
   assert.match(x, /Energie průměr [\d ]+, cíl [\d ]+ kcal/);
-  assert.ok(x.includes(`Přes limit byl 1 den z ${await finishedDays(-6)}. Dnešek se počítá, až skončí.`));
+  assert.ok(x.includes(`Přes limit byl 1 den z ${await finishedDays(-6)} zapsaných. Dnešek se počítá, až skončí.`));
   assert.ok(w.goal.estimate);
   assert.match(x, /Na 63,5 kg to při stejném tempu vychází asi na/);
   assert.ok(!/estimate|undefined|NaN|null/.test(x));
@@ -260,9 +260,9 @@ await test('overview: month, earlier and later', async () => {
   await settled();
   const mo = await api('GET', `/statistics?from=${day(-29)}&to=${day(-1)}`);
   const mx = await text('.overview');
-  assert.ok(mx.includes(`Přes limit byl 1 den z ${await finishedDays(-29)}.`));
+  assert.ok(mx.includes(`Přes limit byl 1 den z ${await finishedDays(-29)} zapsaných.`));
   assert.ok(
-    mx.includes(`Průměr všech zapsaných dní bez dneška je ${Math.round(mo.average.fat_high)} g, limit 50 g.`),
+    mx.includes(`Průměr celých dní je ${Math.round(mo.all.average.fat_high)} g na den, limit 50 g.`),
     mx.slice(0, 300),
   );
   assert.equal(await page.getByText('Posledních 7 dní').count(), 0);
@@ -305,7 +305,7 @@ await test('overview: too little for some days is asked about kindly', async () 
   const x = await text('.balance');
   assert.match(x, /4 dny po sobě/);
   assert.ok(!/Energie|cíl/.test(x));
-  assert.match(await text('.overview'), /Průměr všech zapsaných dní bez dneška je/);
+  assert.match(await text('.overview'), /průměr by nic neřekl\. Dnešek se počítá, až skončí\./);
 });
 
 await test('overview without a signal: the last known state', async () => {

@@ -4,6 +4,7 @@
 use jiff::ToSpan;
 use jiff::civil::Date;
 
+use crate::nutrition::{Values, tenths};
 use crate::store::DayValues;
 
 /// Of breakfast, lunch and dinner: with only one of them the rest was most
@@ -34,10 +35,31 @@ pub fn complete(days: &[DayValues], today: Date) -> Vec<&DayValues> {
     days.iter().filter(|day| is_complete(day, today)).collect()
 }
 
+/// Of one day, `None` without any.
+pub fn average(days: &[&DayValues]) -> Option<Values> {
+    let count = days.len() as f64;
+    let sum: Values = days.iter().map(|day| day.values).sum();
+    (!days.is_empty()).then(|| Values {
+        kcal: (sum.kcal / count).round(),
+        protein: tenths(sum.protein / count),
+        carbs: tenths(sum.carbs / count),
+        fat: tenths(sum.fat / count),
+        fat_high: tenths(sum.fat_high / count),
+        fiber: tenths(sum.fiber / count),
+        details: sum.details.times(1.0 / count).rounded(),
+    })
+}
+
+/// Those that are over, but were not written down as a whole: there was more in
+/// them than their values say.
+pub fn partly(days: &[DayValues], today: Date) -> impl Iterator<Item = &DayValues> {
+    days.iter()
+        .filter(move |day| is_finished(day, today) && !is_complete(day, today))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::nutrition::Values;
 
     #[test]
     fn only_whole_days_that_are_over_are_complete() {

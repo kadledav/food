@@ -2,7 +2,7 @@
 // little is never a success here, only asked about.
 
 import { h } from '../dom.js';
-import { grams, kcal, kilograms, named, outOf, plural, shortDay } from '../format.js';
+import { grams, kcal, kilograms, named, outOf, periodOfWeek, plural } from '../format.js';
 import { eatenFat } from '../parts.js';
 import { isLosing } from '../person.js';
 import { toMeal } from '../verdict.js';
@@ -22,7 +22,8 @@ const isMost = (days, complete) => days * 2 > complete;
 /** At most two sentences. */
 function wentWell({ written, complete, fat, energy, change }, onDiet) {
   return [
-    isMost(fat?.days ?? 0, complete) && `Tuk se vešel do ${onDiet ? 'limitu' : 'cíle'} ${ofDays(fat.days, complete)}.`,
+    // A day with a hole may be over the limit already.
+    isMost(fat?.days ?? 0, complete) && !(fat.partly_over > 0) && `Tuk se vešel do ${onDiet ? 'limitu' : 'cíle'} ${ofDays(fat.days, complete)}.`,
     onDiet && change?.fat <= -NOTABLE_FAT && `Na den bylo v\u00a0průměru o\u00a0${grams(-change.fat)} tuku míň než týden předtím.`,
     isLosing() && isMost(energy?.days ?? 0, complete) && `Energie byla v\u00a0cíli ${ofDays(energy.days, complete)}.`,
     `${written === 7 ? 'Zapsané jsou všechny dny' : writtenDays(written)}, je z\u00a0čeho vycházet.`,
@@ -41,7 +42,7 @@ const isThin = ({ low, too_little: isTooLittle }) => low > 0 || isTooLittle === 
 
 function toTry({ complete, fat, energy, swap, fat_sources: [source] }, isLowest) {
   if (swap) return `${toMeal(swap.meal)} třeba ${named(swap.to.title)} (${grams(swap.to.fat)} tuku) místo jídla ${named(swap.from.title)} (${grams(swap.from.fat)}). Obojí už v\u00a0jídelníčku máš.`;
-  if (fat && fat.days < complete && source) {
+  if (fat && (fat.days < complete || fat.partly_over > 0) && source) {
     // Written as without fat, but its other values do not agree with that.
     if (source.fat === 0 && !source.incomplete) return `Nejvíc tuku mohlo být v\u00a0jídle ${named(source.title)}, možná až ${grams(source.fat_high)}. Zkontroluj jeho hodnoty podle obalu.`;
     return `Nejvíc tuku přineslo jídlo ${named(source.title)}, ${eatenFat(source, source.incomplete)}. Zkus menší porci nebo lehčí úpravu.`;
@@ -72,7 +73,7 @@ export function weekSummary(summary, { onDiet, isLittle, isAdvised, isLowest }) 
   const advice = isThin(summary) ? littleWords(summary, isAdvised) : !isLittle && toTry(summary, isLowest);
   const weight = weightLine(summary);
   return h('section', { class: 'week' },
-    h('div', { class: 'heading' }, h('h2', {}, 'Ohlédnutí za minulým týdnem'), h('span', { class: 'hint' }, [from, to].map((day) => shortDay(day).replaceAll(' ', '\u00a0')).join(' až '))),
+    h('div', { class: 'heading' }, h('h2', {}, 'Ohlédnutí za minulým týdnem'), h('span', { class: 'hint' }, periodOfWeek(from, to))),
     enough ? [
       isUnsure ? h('p', {}, `${writtenDays(written)}, z\u00a0toho celých ${complete}.`)
         : h('div', {}, h('h3', {}, 'Povedlo se'), wentWell(summary, onDiet).map((text) => h('p', {}, text))),

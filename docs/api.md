@@ -1202,6 +1202,7 @@ draft is open again. A draft is deleted with its photo after 30 days, saved or n
 |---|---|
 | `GET /days/{date}` | `{date, target, totals, missing, diet, now, energy, meals, entries, troubles, strong}`, entries in the order of time |
 | `GET /weeks/{date}` | the balance of the last 7 days, see below |
+| `GET /quarters/{date}` | 13 weeks up to that day, see below |
 | `GET /statistics?from=&to=` | see below, at most 366 days |
 | `GET /summary?date=` | the last finished week, see below |
 | `GET /nourishment?from=&to=` | fiber, protein and regular meals, at most 366 days, see below |
@@ -1268,22 +1269,27 @@ Their fat is not zero but unknown: with `missing` above 0 show the totals, `left
 averages as incomplete.
 
 ```json
-{ "days": [{ "date": "2026-03-01", "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20, "missing": 1, "finished": true }],
-  "average": { "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20 },
+{ "days": [{ "date": "2026-03-01", "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20, "missing": 1, "finished": true, "complete": false }],
+  "all": { "from": "2026-03-01", "to": "2026-03-07", "days": 7, "written": 1, "complete": 0, "enough": false, "over": 1, "average": null },
   "missing": 1, "target": null, "fat_limit": 50,
   "fat_sources": [{ "title": "Smažený sýr", "fat": 62, "fat_high": 75, "count": 2, "incomplete": false,
                     "entry": { "id": 31, "date": "2026-03-01" } }] }
 ```
 
-- **Today is not over**, so nothing that is averaged over days or counts them (`average` here,
+- **Today is not over**, so nothing that is averaged over days or counts them (`all` here,
   the last 7 days, the last finished week, the report, the proposal of energy) ever counts it, nor
   a later day with something written ahead. They are the same whether the period ends today or
   yesterday. Today is still among `days`, with `finished` = `false`: say "dnešek ještě
   neskončil", and leave it out when you count days over the limit.
-- `days` has only days with an entry. `average` is of the finished ones with any values, also with
-  only one meal, `null` without one (so also when only today is written). A day whose entries are
-  all without values has zeros and is not counted. `missing` and `fat_sources` are of the whole
-  period with today.
+- `days` has only days with an entry. `complete` as in the last 7 days. `missing` and
+  `fat_sources` are of the whole period with today.
+- `all` says what the diary knows of the days that are over: `days` is how many they are, `written` have
+  an entry, `complete` are whole.
+  - `average` is of the **complete** days only, `null` without one: a day with something missing would
+    make it look better than it was. Always say on how many days it stands. `enough`: at least 3 of them.
+  - `over`: written days over `fat_limit` by the upper estimate, `null` with the diet off. Days that are not
+    complete are there too, as more food would only add to them. The others of them may have been over as
+    well: with `written` above `complete` say "nejméně", and never that all days were within the limit.
 - `fat_sources`: up to five titles that brought the most fat in the period, with the `entry` that had
   the most of it, `count` is how many times. They are in the order of `fat`, or of a third of `fat_high`
   when that is more: so doubtful food is there too, and its `fat` may be 0. Show the range then. `incomplete` as in `/recent`: some of
@@ -1317,6 +1323,22 @@ averages as incomplete.
 - `low_under`: under how many kcal a day is far too little: two thirds of what the user needs to
   keep the weight, never under 800. A target set by hand does not lower it; it is only used when
   the profile does not tell the need. `800` without both.
+
+### A quarter by weeks
+
+```json
+{ "from": "2025-12-29", "to": "2026-03-29",
+  "all": { "from": "2025-12-29", "to": "2026-03-29", "days": 91, "written": 74, "complete": 62, "enough": true, "over": 9,
+           "average": { "kcal": 1790, "protein": 78, "carbs": 215, "fat": 36, "fat_high": 44, "fiber": 19 } },
+  "weeks": [{ "from": "2025-12-29", "to": "2026-01-04", "days": 7, "written": 2, "complete": 0, "enough": false, "over": 1, "average": null }],
+  "fat_sources": [], "target": null, "fat_limit": 50 }
+```
+
+- `to` is the asked day, at the latest today. `weeks` are always 13, from the earliest one, 7 days each
+  and up to the day of the week of `to`: not weeks of the calendar. Those with nothing written are there too.
+- `all` and each of `weeks` say the same as `all` of `/statistics`; the last week has a day less in `days`
+  when it ends today. `all.average` is of days, not of the averages of weeks.
+- `fat_sources`, `target` and `fat_limit` as in `/statistics`.
 
 ### What to eat now
 
@@ -1362,7 +1384,7 @@ averages as incomplete.
 
 ```json
 { "from": "2026-02-23", "to": "2026-03-01", "written": 7, "complete": 6, "enough": true, "low": 0, "too_little": false,
-  "fat": { "limit": 50, "days": 4, "average": 47.5 },
+  "fat": { "limit": 50, "days": 4, "average": 47.5, "partly_over": 0 },
   "energy": { "target": 1800, "days": 5, "average": 1790 },
   "weight": { "trend": 64.9, "per_week": -0.3 },
   "fat_sources": [{ "title": "Smažený sýr", "fat": 31, "fat_high": 38, "count": 1, "incomplete": false,
@@ -1376,7 +1398,8 @@ averages as incomplete.
   complete days within: fat at most `limit`, energy at most 5 % over `target` and not far too
   little (those are `low`). Say "4 z 6 zapsaných dní".
 - `fat` is the upper estimate against the limit of a day with the diet, else the likely fat
-  against the target. `average` is of the complete days. Both parts are `null` without a complete
+  against the target. `average` is of the complete days. `partly_over`: days that are not complete, but over
+  it already; with any the fat did not go well. Both parts are `null` without a complete
   day or without anything to compare with.
 - `low`: complete days under `low_under`, `too_little`: whether to tell the user to eat more. Both
   come also without a target, when `energy` is `null`. While either says something, praise nothing,
@@ -1459,7 +1482,7 @@ thousands of different foods in the period it is a `422`, as
 { "from": "2026-01-01", "to": "2026-03-01",
   "diary": { "days": 60, "written": 52, "complete": 47, "missing": 2, "from_packages": true },
   "limits": { "meal": 15, "day": 50 }, "target": {},
-  "fat": { "limit": 50, "over": 9, "average": 44.5,
+  "fat": { "limit": 50, "over": 9, "partly_over": 1, "average": 44.5,
            "days": [{ "date": "2026-01-01", "fat": 38, "fat_high": 47, "kcal": 1750, "finished": true, "complete": true, "low": false }] },
   "nourishment": {},
   "weight": { "points": [{ "date": "2026-01-01", "kg": 65.4, "trend": 64.91 }], "change": -1.8 },
@@ -1475,7 +1498,8 @@ thousands of different foods in the period it is a `422`, as
   are of products found by a barcode, so say that not all are estimates.
 - `limits` are `null` with the diet off; `fat.limit`, `over` and `average` are then about the fat
   of the target and the likely fat. `over` and `average` count complete days only (as in
-  the last 7 days, so never today). Today is among `fat.days` and in `diary.written`, with
+  the last 7 days, so never today). `partly_over` are the days that are not complete, but over
+  it already by what is written: say them too. Today is among `fat.days` and in `diary.written`, with
   `finished` and `complete` = `false`. `low`: a complete day under `low_under` of the profile at the
   end of the period. It is in the averages, but something is likely missing, so mark it as well:
   "Velmi málo energie, možná není zapsané všechno." `average` is

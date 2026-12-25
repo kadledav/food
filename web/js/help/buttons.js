@@ -264,8 +264,9 @@ const BODY = [
 
 const OVERVIEW = [
   {
-    name: 'Přehled', also: 'graf tyden mesic statistika prumer',
-    say: ['Ikona sloupců nahoře na dnešku. Týden nebo měsíc na jednom místě: tuk, energie, váha a odkud tuk byl. Klepnutím do grafu se ukáže jeden den.'],
+    name: 'Přehled', also: 'graf tyden mesic ctvrtleti ctvrt roku tri mesice statistika prumer',
+    say: ['Ikona sloupců nahoře na dnešku. Týden, měsíc nebo čtvrt roku na jednom místě: tuk, energie, váha a odkud tuk byl. Klepnutím do grafu se ukáže jeden den.',
+      'Průměr je jen z dnů zapsaných celých a je u něj, kolik jich je. Dny s dírou by ho dělaly lepší, než byl. Ve *Čtvrt roku* je každý sloupec jeden týden.'],
     to: ['#/prehled', 'Otevřít přehled'],
   },
   {

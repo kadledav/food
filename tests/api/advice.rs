@@ -256,7 +256,7 @@ async fn the_last_week_is_summed_up() {
     );
     assert_eq!(
         shown["fat"],
-        json!({ "limit": 50.0, "days": 2, "average": 40.0 })
+        json!({ "limit": 50.0, "days": 2, "average": 40.0, "partly_over": 0 })
     );
     assert_eq!(
         shown["energy"],

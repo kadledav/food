@@ -164,6 +164,8 @@ export const saveProfile = (revision, profile) => call('PUT', '/profile', { revi
 
 export const day = (date) => call('GET', `/days/${date}`);
 export const statistics = (from, to) => call('GET', `/statistics?from=${from}&to=${to}`);
+/** 13 weeks up to this day. */
+export const quarter = (date) => call('GET', `/quarters/${date}`);
 /** The balance of seven days up to this one. */
 export const week = (date) => call('GET', `/weeks/${date}`);
 
