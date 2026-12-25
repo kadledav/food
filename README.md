@@ -74,6 +74,9 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
   to záloha, chybí v něm třeba fotky a profil), heslo, přihlášení přes Google,
   druhý krok přihlášení, odhlášení. Správce tu přidává účty, nastavuje nové heslo a blokuje. Účet se nedá smazat, jen
   zablokovat.
+- **Nápověda:** z Nastavení a z Jinak. Jak začít, co dělá které tlačítko (s hledáním),
+  co odhaduje AI, co se zjišťuje na internetu, co je v databázi serveru a co kolik stojí.
+  Funguje i bez signálu.
 - **Nová verze:** načte se sama při otevření, dokud člověk na nic nesáhne. Jinak
   o ní řekne řádek na obrazovce dne.
 
@@ -515,6 +518,12 @@ node tests/web/run.mjs --changed main   # testy v prohlížečích, viz tests/we
 python3 tools/dep-age.py            # nic mladšího než 5 dní
 python3 tools/licenses.py --check   # bez --check soubor přegeneruje
 ```
+
+Texty nápovědy jsou ve `web/js/help/`. Název tlačítka se v nich píše mezi hvězdičky
+a test `help-names` hlídá, že na některé obrazovce opravdu je. Cena rozboru pro tabulku
+útraty je jedna konstanta ve `web/js/help/spending.js`. Krátké video se v nápovědě ukáže,
+když je při sestavení ve složce `web/video/` jako `napoveda.mp4` s obrázkem `napoveda.jpg`.
+Je součástí binárky a vidí ho i nepřihlášený, takže v něm nesmí být nic soukromého. Oba soubory patří i do `tools/allowed-images.txt`.
 
 Pokyn pro rozbor jídla hlídá test: každá jeho změna mění odhady, takže se musí nejdřív
 porovnat s vydaným pokynem (`src/claude/released`) na stejných fotkách (`*.jpg` tak, jak

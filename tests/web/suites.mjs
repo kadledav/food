@@ -81,6 +81,9 @@ export const SUITES = {
   'weight-after-a-long-delay': { subjects: ['weight'], seconds: 29 },
   'weight-without-a-signal': { subjects: ['weight'], seconds: 10 },
   'weight-questions': { subjects: ['weight'], seconds: 19 },
+  'help': { subjects: ['help', 'layout'], seconds: 25 },
+  // No browser is needed for it, so once is enough.
+  'help-names': { subjects: ['help'], seconds: 1, browsers: ['chromium'] },
   'judged-by-itself': { subjects: ['days', 'meals'], seconds: 6 },
   'when-nothing-is-left': { subjects: ['questions'], seconds: 20 },
   'photos-written-at-once': { subjects: ['meals', 'corrections'], seconds: 40 },
@@ -133,6 +136,7 @@ const CHANGES = [
   [/^web\/js\/clipboard\.js$|^web\/js\/views\/(shortcuts|shortcut-guide)\.js$/, ['shortcuts', 'people']],
   [/^web\/js\/version\.js$|^web\/sw\.js$/, ['version', 'repeating', 'questions']],
   [/^web\/js\/viewport\.js$/, ['layout']],
+  [/^web\/js\/help\/|^web\/js\/views\/help\.js$|^web\/video\//, ['help']],
   // The server.
   [/^src\/(barcode|product|scan|lookup|open_food_facts)\.rs$|^src\/(http\/barcodes|store\/products)\.rs$|^tools\/fake-products\.py$/, ['barcodes']],
   [/^src\/suggestions\.rs$/, ['suggestions']],

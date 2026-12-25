@@ -304,6 +304,9 @@ li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }
 .ways-tall { flex-wrap: wrap; }
 .ways-tall > button { flex: 1 1 5rem; min-width: 0; flex-direction: column; gap: .15rem; padding: .5rem .3rem; border-radius: 1.4rem; font-size: min(1rem, 4.4vw); }
 .sheet-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 1rem; }
+/* What stands next to the heading goes under it when they do not fit. */
+.sheet-name { display: flex; flex: 1; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; min-width: 0; }
+.sheet-name > .link { justify-content: start; margin: -.6rem 0; padding-inline: 0; }
 .sheet-head > .icon-only { margin: -.6rem -.6rem -.6rem 0; color: var(--ink); }
 
 /* ── an entry ─────────────────────────────────────────────────────────── */
@@ -722,6 +725,43 @@ code { font-family: ui-monospace, monospace; font-size: .95em; overflow-wrap: an
   .shortcuts .new-key { padding: 0; border: 0; }
   .secret { padding: .4rem; font-size: .55em; }
   .guide :is(ol, .points) { padding-inline-start: 0; list-style-position: inside; }
+}
+
+/* ── the help ─────────────────────────────────────────────────────────── */
+
+.help-whole { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.6rem; }
+.help-whole h2:focus { outline: none; }
+.help-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr)); gap: .6rem; }
+.help-parts > button { border-radius: 1.4rem; text-wrap: balance; }
+.help-page .panel { container-type: inline-size; padding: min(1.1rem, 5vw); border-radius: 1.25rem; background: var(--panel); }
+/* The rows of a list stand close, however far the paragraphs of a card are. */
+.help-page section.panel:has(> details[data-item]) { gap: 0; }
+.help-page section.panel > h3 { font-size: 1.1rem; }
+.help-page section.panel > h3 + details { margin-top: .4rem; }
+.help-page details[data-item] { border-top: 1px solid var(--line); }
+div.panel > details[data-item]:first-child { border-top: 0; }
+.fold { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; padding: .1rem 0 1rem; }
+.source p + .points { margin-top: -.3rem; }
+.source > details > :not(summary) { margin-bottom: .6rem; }
+.steps { display: grid; gap: .8rem; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.steps > li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 .8rem; counter-increment: step; }
+.steps > li::before { content: counter(step); grid-row: span 2; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--action); color: var(--on-action); font-family: var(--round); font-weight: 700; }
+.steps > li > strong { font-family: var(--round); font-size: 1.1rem; }
+.help-page .points { display: grid; gap: .35rem; padding-inline-start: 1.1rem; list-style: disc; }
+.help-page .points > li::marker { color: var(--muted); }
+.spending table { width: 100%; border-collapse: collapse; }
+.spending th, .spending td { padding: .45rem 0; border-bottom: 1px solid var(--line); text-align: start; vertical-align: baseline; }
+.spending thead th { color: var(--muted); font-size: .9rem; font-weight: 400; }
+.spending th small { display: block; color: var(--muted); font-weight: 400; }
+.spending :is(th, td) + :is(th, td) { padding-inline-start: .8rem; text-align: end; }
+.spending td { font-weight: 600; }
+.facts { padding-top: .2rem; }
+.facts > div { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); align-items: baseline; gap: 0 .8rem; padding: .45rem 0; border-top: 1px solid var(--line); }
+.facts dt { color: var(--muted); font-size: .9rem; }
+.facts dd { font-weight: 600; }
+.help-page video { display: block; width: 100%; max-height: 70dvh; border-radius: .8rem; background: var(--page); }
+@container (max-width: 15rem) {
+  .steps > li, .facts > div { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ── the second step of logging in ────────────────────────────────────── */

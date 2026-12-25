@@ -22,7 +22,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - Z5 Nejvýš jedna doplňující otázka, jen když odpověď výrazně změní výsledek. Dá se přeskočit a záznam platí i bez odpovědi.
 - Z6 „Zkusit přesněji“ pošle stejný vstup silnějšímu modelu.
 - Z7 Fotka obalu s tabulkou hodnot: hodnoty se přečtou a výrobek se nabídne k uložení mezi vlastní potraviny. U načteného čárového kódu se po vyfocení tabulky přečtené hodnoty jen jednou zkontrolují a jedním klepnutím se výrobek uloží i zapíše. Tuk je v tabulce největší a telefon hned řekne, co proti jídlu mluví; na smažené, smetanové a podobné se neptá jen u pár druhů, kde je to jasné (džem, med, limonáda, solené brambůrky). Hodnoty z obalu jde uložit i bez signálu, odešlou se samy před jídlem, které na nich závisí.
-- Z8 Každý rozbor je samostatný dotaz s čistým kontextem. Neposílá se jméno, profil ani historie, jen fotka, poznámka, případná délka ruky a to, zda se hodnotí dieta.
+- Z8 Každý rozbor je samostatný dotaz s čistým kontextem. Neposílá se jméno, profil ani historie, jen fotka, poznámka, případná délka ruky a to, zda se hodnotí dieta. S odpovědí na doplňující otázku jde i ta otázka, s opravou větou místo fotky a poznámky název a složení jídla.
 - Z9 Ruka jako měřítko: v profilu nepovinná délka ruky v cm. Je-li zadaná a ruka na fotce, slouží k odhadu velikosti porce.
 - Z10 Ručně: vlastní potraviny (hodnoty na 100 g), naposledy použité, kopie dřívějšího jídla.
 - Z11 Záznam má den, čas a druh jídla. Ten se předvyplní podle hodiny, čas u fotky podle okamžiku odeslání.
@@ -169,6 +169,16 @@ Návrh:
 3. Google vrací prohlížeč na `https://JMÉNO/google`, kde jméno je z `FOOD_PUBLIC_HOST`. Je to stránka aplikace: kód hned odstraní z adresy a pošle ho serveru vlastním požadavkem `POST`. Díky tomu dorazí i cookie přihlášení se `SameSite=Strict`, platí kontrola `Origin`, návrat sám nic nemění a cizí odkaz s cizím kódem narazí na chybějící cookie. Service worker tu adresu nezná.
 4. ID token server převezme přímo z adresy Googlu přes TLS, po předložení `client_secret`. Google pro ten případ kontrolu podpisu nevyžaduje, protože token neprošel nikým dalším, a každá kontrola navíc by znamenala stahovat další klíče a další knihovnu. Kontroluje se `iss`, `aud` (i `azp`), `exp`, `nonce` a pro pozvánku `email_verified`. Tokeny se neukládají a nic jiného se s nimi nedělá.
 5. Důkaz totožnosti přes Google má mez: [Google vynucení nového přihlášení nepodporuje](https://developers.google.com/identity/siwg/security-bundle) a čas posledního přihlášení (`auth_time`) posílá jen ověřeným a zveřejněným aplikacím, které si ho zapnou. Aplikace proto o nové přihlášení žádá (`max_age=0`, v dokumentaci Googlu není, zbývá vyzkoušet), `auth_time` si vyžádá a starší než pár minut odmítne; když nepřijde, dokazuje kolečko jen to, že je v zařízení přihlášený správný účet Googlu. Kdo má zapnutý druhý krok, zadá navíc kód.
+
+## Nápověda (H)
+
+- H1 Stránka Nápověda se otevírá z Nastavení a z hlavičky nabídky Jinak, nikdy sama. Je celá v aplikaci, takže funguje bez signálu.
+- H2 Tři části: jak začít ve čtyřech krocích, co dělá které tlačítko podle toho, co člověk chce, a jak to funguje uvnitř. Vysvětlení se rozbalují a hledání nepotřebuje diakritiku.
+- H3 U každého zdroje (AI, internet, databáze serveru, telefon, obyčejné počítání) je, co se odtud bere, co přesně se posílá, jestli to stojí peníze, jestli to ubírá z denního počtu a co bez signálu.
+- H4 Nemluví o tom, co je vypnuté nebo patří jinému: AI, Open Food Facts, Google, dieta, správa účtů.
+- H5 Názvy tlačítek jsou přesně ty z obrazovek, hlídá to test. Každá věta o tom, co kam odchází, se mění zároveň s kódem, který to posílá.
+- H6 Očekávaná útrata za měsíc podle počtu fotek denně se počítá z jedné změřené ceny rozboru.
+- H7 Krátké video jen tehdy, když ho sestavení obsahuje. Nic se z něj nenačte, dokud ho člověk nepustí, a telefon si ho neukládá.
 
 ## Provoz (N)
 

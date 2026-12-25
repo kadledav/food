@@ -21,6 +21,7 @@ import { entry } from './views/entry.js';
 import { food, foods } from './views/foods.js';
 import { goal } from './views/goal.js';
 import { google } from './views/google.js';
+import { help } from './views/help.js';
 import { helping } from './views/helping.js';
 import { history as pastQuestions } from './views/history.js';
 import { overview } from './views/overview.js';
@@ -62,6 +63,7 @@ const ROUTES = [
   [/^pro-lekare$/, (_, context) => doctorReport(context)],
   [/^cil$/, (_, context) => goal(context)],
   [/^ucty$/, (_, context) => accounts(context)],
+  [/^napoveda$/, (_, context) => help(context)],
   [/^zkratky$/, (_, context) => shortcuts(context)],
   [/^druhy-krok$/, (_, context) => secondStep(context)],
   [/^google$/, (_, context) => google(context)],
