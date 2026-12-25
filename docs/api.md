@@ -1314,7 +1314,8 @@ averages as incomplete.
   7 days give 7 times the target. Say "za 5 zapsaných dní".
 - `fat` with the diet on is the upper estimate against the limit of a day, without it the
   likely fat against the target.
-- `energy` and `fat` are `null` when no day counts or there is nothing to compare with.
+- `energy` and `fat` are `null` when fewer than 3 days count or there is nothing to compare with. One or
+  two say nothing about a week: then say only that they are too few.
 - `low_days`: how many days in a row up to `to` had far too little energy, `0` when fewer than
   3. Here every day with something written counts, also one with a single meal. Days with nothing
   written, and those that have too little only because an entry has no values yet, are skipped:
@@ -1383,7 +1384,7 @@ averages as incomplete.
 `GET /summary`, with `?date=` as of an earlier day. Always from Monday to Sunday:
 
 ```json
-{ "from": "2026-02-23", "to": "2026-03-01", "written": 7, "complete": 6, "enough": true, "low": 0, "too_little": false,
+{ "from": "2026-02-23", "to": "2026-03-01", "written": 7, "complete": 7, "enough": true, "low": 0, "too_little": false,
   "fat": { "limit": 50, "days": 4, "average": 47.5, "partly_over": 0 },
   "energy": { "target": 1800, "days": 5, "average": 1790 },
   "weight": { "trend": 64.9, "per_week": -0.3 },
@@ -1396,10 +1397,10 @@ averages as incomplete.
 
 - `written`: days with an entry, `complete`: days that count (as in the last 7 days). `days` are
   complete days within: fat at most `limit`, energy at most 5 % over `target` and not far too
-  little (those are `low`). Say "4 z 6 zapsaných dní".
+  little (those are `low`). Say "4 ze 7 zapsaných dní".
 - `fat` is the upper estimate against the limit of a day with the diet, else the likely fat
   against the target. `average` is of the complete days. `partly_over`: days that are not complete, but over
-  it already; with any the fat did not go well. Both parts are `null` without a complete
+  it already; with any the fat did not go well, so praise nothing about it, `change` neither. Both parts are `null` without a complete
   day or without anything to compare with.
 - `low`: complete days under `low_under`, `too_little`: whether to tell the user to eat more. Both
   come also without a target, when `energy` is `null`. While either says something, praise nothing,
@@ -1416,8 +1417,9 @@ averages as incomplete.
   and `swap` are `null` then.
 - `weight`: the trend on the last weighing of the week, `null` without one; `per_week` as in the
   trend.
-- `change`: the averages less those of the week before, `null` when that one has fewer than 3
-  complete days.
+- `change`: the averages less those of the week before. `null` unless both weeks have at least 3
+  complete days and all their written days are complete: the rest of an unfinished day could turn it
+  round. Say nothing about a change then.
 - `swap`: the meal that brought the most fat and one of the same kind that the user ate in the
   last 90 days, with at most 60 % of the fat, at least 5 g less, a similar amount of energy (half
   to 120 %), no troubles and, with the diet on, within the limit of a meal and its flags. When

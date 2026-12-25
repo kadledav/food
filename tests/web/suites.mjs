@@ -78,6 +78,7 @@ export const SUITES = {
   'troubles': { subjects: ['troubles'], seconds: 31 },
   'troubles-patterns': { subjects: ['troubles', 'overview'], seconds: 2 },
   'typing-over-numbers': { subjects: ['meals', 'goal', 'weight', 'barcodes'], seconds: 32 },
+  'unfinished-days': { subjects: ['overview'], seconds: 10 },
   'usual-meal': { subjects: ['suggestions', 'repeating'], seconds: 30 },
   'verdicts-of-answers': { subjects: ['questions', 'suggestions'], seconds: 29 },
   'verdicts-of-products': { subjects: ['barcodes'], seconds: 62 },

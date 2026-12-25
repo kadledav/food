@@ -85,7 +85,7 @@ await test('13 weeks; the last one is chosen and told in words', async () => {
   assert.equal(await bars.count(), 4);
   assert.equal(await card('Tuk').locator('.chart text', { hasText: '?' }).count(), 1);
   const words = await cardText('Tuk');
-  assert.ok(words.includes(`${short(6)} až ${short(0)} průměr 50 g tuku na den a 1 800 kcal, 4 celé dny ze 6, přes limit 2 dny`), words);
+  assert.ok(words.includes(`${short(6)} až ${short(0)} průměr 50 g tuku na den a 1 800 kcal, 4 celé dny ze 6, přes limit nejméně 2 dny ze 6 zapsaných`), words);
 });
 
 await test('for a screen reader: a picture with its words, and all weeks in a list', async () => {
