@@ -17,7 +17,7 @@ export async function spending({ session }) {
     h('section', {},
       h('dl', { class: 'targets' },
         line('Rozbory přes AI', presetName(use.preset)),
-        line('Dnes', use.limit === 0 ? 'vypnuto' : `${use.spent} ${outOf(use.limit)} rozborů`),
+        line('Dnes', use.limit === 0 ? 'vypnuto' : `${use.spent} ${outOf(use.limit)} ${use.limit === 1 ? 'rozboru' : 'rozborů'}`),
         line('Tento týden', costWords(week), requestWords(week)),
         line('Tento měsíc', costWords(month), requestWords(month))),
       use.limit === 0 && h('p', {}, 'Rozbory přes AI má tvůj účet vypnuté, zapnout je může správce.'),

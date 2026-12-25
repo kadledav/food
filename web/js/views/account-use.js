@@ -4,6 +4,7 @@
 import * as api from '../api.js';
 import { h, notice } from '../dom.js';
 import { amount, field, form, numberOf } from '../form.js';
+import { plural } from '../format.js';
 import { modelsPart } from '../models.js';
 import { Changed, pick, saveOver } from '../saved.js';
 import { pastPart, priceHint } from '../spending.js';
@@ -41,7 +42,7 @@ export async function accountUse({ id, session, check }) {
       const value = limit.value.trim() === '' ? null : numberOf(limit);
       if (value !== null && !(Number.isInteger(value) && value >= 0 && value <= most)) throw new api.ApiError(`Zadej celé číslo 0 až ${most}, nebo pole nech prázdné.`, 422);
       await change({ daily_analyses: value }, (revision) => api.limitAnalyses(id, revision, value),
-        value === 0 ? 'Rozbory jsou vypnuté.' : `Limit je ${value ?? usual} rozborů na den.`);
+        value === 0 ? 'Rozbory jsou vypnuté.' : `Limit je ${plural(value ?? usual, 'rozbor', 'rozbory', 'rozborů')} na den.`);
     } }, field('Rozborů za den', limit, `Prázdné znamená výchozích ${usual}. S\u00a0nulou účet AI nepoužívá a\u00a0zapisuje ručně, kódem nebo z\u00a0vlastních jídel. Platí hned.`));
   };
 
