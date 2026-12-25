@@ -5,18 +5,16 @@
 import * as api from './api.js';
 import { basicFood, basicOffers } from './basic-foods.js';
 import { remember, remembered } from './device.js';
-import { inHundred, kcal, measure } from './format.js';
+import { inHundred, kcal, measure, now } from './format.js';
 import { mostFat } from './parts.js';
 import { ofPortion, scaled } from './portion.js';
 import { kindAt } from './when.js';
 import { matches, plain } from './words.js';
 
-/** {meals, recent, items, foods} as the server gives them. */
+/** {meals, recent, items, foods} as the server gives them, `asOf` which day. */
 let known = null;
-/** {meals, items} of the whole year, null when they were never needed. */
+/** {revision, whole, meals, items} of the whole year, `asOf` which day the server confirmed it, null when it was never needed. */
 let year = null;
-/** What was in the short lists when the year was read: when they change, so has the year. */
-let yearWith = null;
 
 export function recall() {
   year = remembered('eaten');
@@ -28,26 +26,29 @@ export function recall() {
 export function forget() {
   known = null;
   year = null;
-  yearWith = null;
 }
 
 export async function loadRepertoire() {
   const [meals, { meals: recent, items }, foods] = await Promise.all([api.meals(), api.recent(), api.foods()]);
-  known = { meals, recent, items, foods };
+  known = { meals, recent, items, foods, asOf: now().date };
   remember('repertoire', known);
 }
 
-/** After `loadRepertoire`. Reads nothing when nothing has changed since the last time, unless `isAnew`. */
-export async function loadYear({ isAnew }) {
-  const now = JSON.stringify([known.recent, known.items]);
-  if (!isAnew && now === yearWith) return;
-  year = await api.eaten();
-  yearWith = now;
+/** Makes sure that the year is as the server has it now; only another one is sent. */
+export async function loadYear() {
+  const fresh = await api.eaten(year?.revision);
+  const asOf = now().date;
+  if (!fresh && year.asOf === asOf) return;
+  year = { ...(fresh ?? year), asOf };
   remember('eaten', year);
 }
 
-/** A meal of the diary in the shape of `all`. */
-const ofDiary = (meal) => ({
+/** Is there everything of the last year, not only what was eaten most often? */
+export const isWholeYear = () => year?.whole !== false;
+
+/** A meal of the diary in the shape of `all`, `copy` is what it is known from. */
+const ofDiary = (meal, copy) => ({
+  asOf: copy.asOf, ofYear: copy === year,
   source: { entry: meal.entry_id }, title: meal.title, totals: { kcal: meal.kcal, fat: meal.fat, fat_high: meal.fat_high }, portion: meal.portion ?? 1, own: null, left: 0, helping: null, unknown: meal.incomplete,
   photo: meal.photo ?? null, times: meal.count, kinds: meal.kinds ?? {}, usual: meal.usual_at ?? [],
 });
@@ -59,7 +60,7 @@ const ofDiary = (meal) => ({
  * number of the own meal, `left` how many portions of its pot are most likely left (0 without a begun one), `helping` what `writeAgain` needs for a part of a
  * recipe, null for others, `kinds` says how many times it was which kind of meal,
  * `usual` at which kinds it is offered by itself. With `unknown`
- * something in it is in no sum.
+ * something in it is in no sum. `asOf` is the day when the phone got it, `ofYear` says that it is only in the year.
  */
 function all() {
   if (!known) return [];
@@ -71,22 +72,20 @@ function all() {
     // Of a pot as much as the last time, of a meal all of it.
     const portion = isRecipe(meal) ? lastPortion(meal) : 1;
     return {
+      asOf: known.asOf, ofYear: false,
       source: { meal: id }, title, totals: ofPortion(whole, portion), portion, own: id, unknown: unknown.length > 0,
       helping: isRecipe(meal) ? helpingOf(meal, portion) : null,
       left: meal.pot_left ?? 0,
       photo: same?.photo ?? null, times: same?.count ?? 0, kinds: kinds ?? same?.kinds ?? {}, usual: meal.usual_at ?? [],
     };
   });
-  return [...own, ...[...past.values()].map(ofDiary)];
+  return [...own, ...[...past.values()].map((meal) => ofDiary(meal, known))];
 }
 
-/** The first one of each name; `name` says what it is called. */
-function once(list, name) {
+/** The first one of each `key`. */
+function once(list, key) {
   const seen = new Set();
-  return list.filter((one) => {
-    const key = plain(name(one));
-    return !seen.has(key) && seen.add(key);
-  });
+  return list.filter((one) => !seen.has(key(one)) && seen.add(key(one)));
 }
 
 /** Is it a pot for more portions, not one plate? */
@@ -113,8 +112,8 @@ export function likely(time) {
 
 /** Those with such a name, from the most likely one: also what is not in the list any more, from the whole year. */
 export function named(text, time) {
-  const list = [...likely(time), ...(year?.meals ?? []).map(ofDiary)].filter(({ title }) => matches(title, text));
-  return once(list, ({ title }) => title);
+  const list = [...likely(time), ...(year?.meals ?? []).map((meal) => ofDiary(meal, year))].filter(({ title }) => matches(title, text));
+  return once(list, ({ title }) => plain(title));
 }
 
 /** What a cooked pot is for, also when it was not eaten then yet. */
@@ -157,17 +156,22 @@ export function learnFood(food) {
 /** How much of the product with this barcode it was the last time, in its `unit`; null when nobody knows. */
 export const lastAmount = (barcode, unit) => known?.items.find(({ code, unit: its = 'g' }) => code === barcode && its === unit)?.grams ?? null;
 
-/** The person's single foods, own ones first, then those that were eaten, these `items`. */
-const ownOffers = (items) => [
+/** An item of the diary as it is offered, `copy` is what it is known from. */
+const eatenOffer = (item, copy) => ({ ...item, from: 'eaten', asOf: copy.asOf, ofYear: copy === year, about: `${measure(item)}, ${kcal(item.kcal)}, ${mostFat(item)} tuku` });
+
+/**
+ * The person's single foods, own ones first, then these `eaten` ones. Two whose names differ only in
+ * case or accents are both there: nobody knows which one is meant.
+ */
+const ownOffers = (eaten) => [
   ...ownFoods().map(({ id, name, per_100: values, flags, unit }) => ({
     from: 'own', name, grams: 100, ...values, flags: flags ?? undefined, food_id: id, unit, about: `vlastní potravina, ${kcal(values.kcal)} ${inHundred(unit)}`,
   })),
-  ...once(items, ({ name }) => name).filter(({ name }) => !ownFoods().some((food) => plain(food.name) === plain(name)))
-    .map((item) => ({ ...item, from: 'eaten', about: `${measure(item)}, ${kcal(item.kcal)}, ${mostFat(item)} tuku` })),
+  ...once(eaten, ({ name }) => name).filter(({ name }) => !ownFoods().some((food) => plain(food.name) === plain(name))),
 ];
 
-const eatenLately = () => known?.items ?? [];
-const eatenInYear = () => [...eatenLately(), ...(year?.items ?? [])];
+const eatenLately = () => (known?.items ?? []).map((item) => eatenOffer(item, known));
+const eatenInYear = () => [...eatenLately(), ...(year?.items ?? []).map((item) => eatenOffer(item, year))];
 
 /** So many own ones at most, so that the others are not too far. */
 const MOST_OWN = 30;
@@ -186,5 +190,34 @@ export function offers(text, { ofYear = false } = {}) {
   return [...own, ...basic.filter((food) => !instead.some(sameAs(food)))];
 }
 
-/** The one of them that was chosen on another screen, undefined when it is not here any more. */
-export const offered = (from, name) => [...ownOffers(eatenInYear()), ...basicOffers(name)].find((food) => food.from === from && food.name === name);
+const isPassing = (problem) => problem instanceof api.ApiError && problem.passing;
+
+/**
+ * The one of them that was chosen on another screen, undefined when it is not here any more. `prepared`
+ * is a promise of the short lists. What was eaten is asked for by itself, because the phone may
+ * have it from before a correction; only without an answer it is that copy, with `isOld`, to be checked with `checkOld`.
+ */
+export async function offered(from, name, prepared) {
+  if (from !== 'eaten') {
+    await prepared;
+    return [...ownOffers([]), ...basicOffers(name)].find((food) => food.from === from && food.name === name);
+  }
+  const old = eatenInYear().find((food) => food.name === name);
+  try {
+    const { item } = await api.eatenItem(name);
+    return item ? eatenOffer(item, { asOf: now().date }) : undefined;
+  } catch (problem) {
+    if (!isPassing(problem)) throw problem;
+    return old && { ...old, isOld: true };
+  }
+}
+
+const WORTH = ['grams', 'unit', 'kcal', 'protein', 'carbs', 'fat', 'fat_high', 'fiber', 'flags'];
+/** What the diary has now under the name of this `old` one: {changed, now}, `now` null when it is not there any more. */
+export async function checkOld(old) {
+  const { item } = await api.eatenItem(old.name);
+  return {
+    changed: item === null || WORTH.some((key) => JSON.stringify(item[key]) !== JSON.stringify(old[key])),
+    now: item && eatenOffer(item, { asOf: now().date }),
+  };
+}

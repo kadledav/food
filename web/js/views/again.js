@@ -4,11 +4,11 @@ import { dayAddress } from '../address.js';
 import { ApiError, photoAddress } from '../api.js';
 import { fill, h, icon, notice } from '../dom.js';
 import { isTooFat } from '../fitting.js';
-import { grams, kcal, now } from '../format.js';
+import { grams, kcal, now, shortDay } from '../format.js';
 import { status } from '../parts.js';
 import { helpingName, isSame } from '../portion.js';
 import { fatLimits, meetPerson } from '../person.js';
-import { likely, loadRepertoire, loadYear, named, offers, photoOf } from '../repertoire.js';
+import { isWholeYear, likely, loadRepertoire, loadYear, named, offers, photoOf } from '../repertoire.js';
 import { refreshing } from '../refresh.js';
 import { openedFrom, startScan } from '../scans.js';
 import { changeWhen } from '../when.js';
@@ -63,16 +63,21 @@ export function againRow(meal, date, done = () => {}, { more = null, address = i
     h('span', {}, h('strong', {}, meal.title), h('small', {}, about(meal)), more));
 }
 
-/** Single foods for the typed text, which nobody has to have eaten before. */
-const singleFoods = (foods, date) => h('section', {}, h('h2', {}, 'Jednotlivé potraviny'),
-  h('ul', { class: 'again-list' }, foods.map(({ from, name, about: words }) => h('li', {},
-    h('a', { class: 'again', href: `#/novy/${date}/${from}/${encodeURIComponent(name)}` }, h('span', {}, h('strong', {}, name), h('small', {}, words)))))));
+/** From when it is what the phone shows, null when nobody knows. */
+const asOfWords = ({ asOf }) => asOf && h('small', {}, `hodnoty k\u00a0${shortDay(asOf)}`);
+
+/** Single foods for the typed text, which nobody has to have eaten before; `isOld` of one that may have other values now. */
+const singleFoods = (foods, date, isOld) => h('section', {}, h('h2', {}, 'Jednotlivé potraviny'),
+  h('ul', { class: 'again-list' }, foods.map((food) => h('li', {},
+    h('a', { class: 'again', href: `#/novy/${date}/${food.from}/${encodeURIComponent(food.name)}` }, h('span', {}, h('strong', {}, food.name), h('small', {}, food.about), isOld(food) && asOfWords(food)))))));
 
 /** `wanted` is what to look for, empty for a field that is only ready, null to look at the list. */
 export async function again({ date, wanted = null, rename, signal }) {
   let offline = false;
-  /** Is all of the last year known as the server has it now? */
-  let isWhole = false;
+  /** Of the last year: `waiting` before the first answer, `known` as the server has it, or `failed`. */
+  let year = 'waiting';
+  /** May the phone have it from before a change? */
+  const isOld = ({ ofYear }) => offline || (ofYear && year !== 'known');
   const search = h('input', { type: 'search', id: 'again-search', 'aria-label': 'Hledat jídlo', placeholder: 'Hledat jídlo', autocomplete: 'off', enterkeyhint: 'search', value: wanted ?? '' });
   const isSearching = () => wanted !== null || search.value.trim() !== '';
   const products = productSearch({ signal, changed: () => draw(), choose: async ({ code, name }) => {
@@ -86,10 +91,16 @@ export async function again({ date, wanted = null, rename, signal }) {
   const list = h('div', {});
   /** `others` is what became of the products. */
   const nothingFound = (others) => {
-    if (!isWhole && !offline) return 'Hledám i\u00a0ve starších jídlech…';
-    // Without a signal the line above says where it looks.
-    const where = !offline && 'Z\u00a0deníku se hledá ve všem za poslední rok. Starší otevři v\u00a0jeho dni a\u00a0zvol Zapsat znovu teď, nebo ho zapiš ručně.';
+    if (year === 'waiting' && !offline) return '';
+    // Otherwise the line above says where it looks.
+    const where = year === 'known' && !offline && `${isWholeYear() ? 'Z\u00a0deníku se hledá ve všem za poslední rok.' : 'Z\u00a0deníku se hledá v\u00a0tom, co bylo za poslední rok nejčastěji.'} Starší otevři v\u00a0jeho dni a\u00a0zvol Zapsat znovu teď, nebo ho zapiš ručně.`;
     return [others !== 'found' && 'Nic takového tu není.', where].filter(Boolean).join(' ');
+  };
+  const trouble = (text) => {
+    if (offline) return status('missing', `Bez signálu. ${text ? 'Hledá se jen v\u00a0tom, co telefon zná. ' : ''}Vybrané jídlo se zapíše, jakmile to půjde.`);
+    if (!text || year === 'known') return null;
+    return year === 'waiting' ? h('p', { class: 'hint', role: 'status' }, 'Hledám i\u00a0ve starších jídlech…')
+      : status('missing', 'Starší jídla se teď nepodařilo načíst, zkouší se to dál. Zatím se hledá v\u00a0tom, co telefon zná.');
   };
   let drawn = '';
   const draw = () => {
@@ -99,36 +110,41 @@ export async function again({ date, wanted = null, rename, signal }) {
     const foods = text ? offers(text, { ofYear: true }) : [];
     const others = products.state();
     const nothing = text ? nothingFound(others) : 'Až něco zapíšeš, najdeš to tady a příště to zapíšeš jedním klepnutím.';
-    const shape = JSON.stringify([found, foods, offline, nothing, fatLimits(), others]);
+    const shape = JSON.stringify([found, foods, offline, year, nothing, fatLimits(), others]);
     if (shape === drawn) return;
     drawn = shape;
     fill(list,
-      offline && status('missing', `Bez signálu. ${text ? 'Hledá se jen v\u00a0tom, co telefon zná. ' : ''}Vybrané jídlo se zapíše, jakmile to půjde.`),
+      trouble(text),
       found.length > 0 && h('ul', { class: 'again-list' }, found.map((meal) => h('li', {},
-        againRow(meal, date),
+        againRow(meal, date, undefined, { more: isOld(meal) && asOfWords(meal) }),
         meal.helping ? h('a', { class: 'icon-only button', href: helpingAddress(meal.own, date === now().date ? null : date), 'aria-label': `Jiné množství: ${meal.title}` }, icon('more'))
           : meal.own !== null && h('a', { class: 'icon-only button', href: `#/moje/${meal.own}`, 'aria-label': `Upravit moje jídlo ${meal.title}` }, icon('write'))))),
-      foods.length > 0 && singleFoods(foods, date),
+      foods.length > 0 && singleFoods(foods, date, isOld),
       found.length + foods.length === 0 && others !== 'searching' && nothing !== '' && h('p', { class: 'empty' }, nothing));
   };
   // The key of the keyboard does what the button does.
   search.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.isComposing) products.ask(); });
-  const load = refreshing(async () => {
+  /** Resolves to whether the server answered. */
+  const answered = async (request) => {
     try {
-      await Promise.all([loadRepertoire(), meetPerson()]);
-      // Who only looks at the list does not need it.
-      if (isSearching()) {
-        await loadYear({ isAnew: !isWhole });
-        isWhole = true;
-      }
-      offline = false;
+      await request();
+      return true;
     } catch (problem) {
       if (!(problem instanceof ApiError) || !problem.passing) throw problem;
-      offline = true;
+      return false;
     }
+  };
+  const load = refreshing(async () => {
+    offline = !await answered(() => Promise.all([loadRepertoire(), meetPerson()]));
     if (signal.aborted) return 'settled';
     draw();
-    return offline ? 'offline' : 'settled';
+    // Who only looks at the list does not need it. It is large, so without it the signal may still be there.
+    if (!offline && isSearching()) {
+      year = await answered(loadYear) ? 'known' : 'failed';
+      if (signal.aborted) return 'settled';
+      draw();
+    }
+    return offline || year === 'failed' ? 'offline' : 'settled';
   }, signal);
   let wasSearching = isSearching();
   search.addEventListener('input', () => {

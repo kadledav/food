@@ -100,7 +100,7 @@ const ASKING = [
 const AGAIN = [
   {
     name: 'Znovu', also: 'opakovat vsechna jidla co jim casto stejne jidlo',
-    say: ['Tvoje uložená jídla a k nim až 30 různých jídel, která byla v deníku za poslední tři měsíce nejčastěji. Když začneš psát, hledá se ve všem za poslední rok. Ještě starší otevři v\u00a0jeho dni a\u00a0zvol *Zapsat znovu teď*.',
+    say: ['Tvoje uložená jídla a k nim až 30 různých jídel, která byla v deníku za poslední tři měsíce nejčastěji. Když začneš psát, hledá se ve všem za poslední rok (nejvýš 2000 různých jídel a 2000 potravin). Ještě starší otevři v\u00a0jeho dni a\u00a0zvol *Zapsat znovu teď*.',
       'Klepnutím se jídlo zapíše stejně jako minule, bez focení a bez nového odhadu.',
       'U receptu jsou navíc tři tečky na jiné množství, u vlastního jídla tužka na úpravu. Jídla, která jsou jen v deníku, nic z toho nemají. U nich po zapsání změníš *Kolik z toho bylo*.'],
     to: ['#/znovu', 'Otevřít Znovu'],

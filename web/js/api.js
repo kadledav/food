@@ -31,6 +31,8 @@ const ERRORS = { 401: LoginNeeded, 409: Conflict };
 /** For refusals of a proxy in front of the server, which knows no Czech. */
 const WITHOUT_WORDS = { 429: 'Moc požadavků najednou. Počkej minutu a zkus to znovu.' };
 const PATIENCE_MS = 20_000;
+/** For an answer of hundreds of kB over a weak signal. */
+const LARGE_PATIENCE_MS = 60_000;
 /** The server lets a slow upload take three minutes. */
 const UPLOAD_PATIENCE_MS = 200_000;
 
@@ -271,8 +273,13 @@ export const findProducts = (text) => call('POST', '/products/search', { text })
 
 /** What is eaten again and again. */
 export const recent = () => call('GET', '/recent');
-/** The same of a whole year, to be found by name: large, so only for who looks for something. */
-export const eaten = () => call('GET', '/eaten');
+/**
+ * The same of a whole year, to be found by name: large, so only for who looks for something, and with more
+ * time to come. Null when it is still the one of the `known` revision.
+ */
+export const eaten = (known = null) => call('GET', `/eaten${known === null ? '' : `?known=${known}`}`, undefined, { patience: LARGE_PATIENCE_MS });
+/** {item}: the food of exactly this name as it was eaten the last time in that year, null when it was not. */
+export const eatenItem = (name) => call('GET', `/eaten/item?name=${encodeURIComponent(name)}`);
 /** What fits into the rest of today, for this kind of meal or for that of the present time. */
 export const suggestions = (meal) => call('GET', `/suggestions${meal ? `?meal=${meal}` : ''}`);
 export const meals = () => call('GET', '/meals');

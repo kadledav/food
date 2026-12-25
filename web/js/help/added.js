@@ -25,7 +25,7 @@ const NUTRITION = {
 const SEARCH = {
   name: 'Hledat', also: 'najit hledani nazev jmeno jidlo potravina',
   say: ['Najde jídlo podle názvu, i bez diakritiky. Už při psaní ukazuje tvoje jídla a běžné potraviny, jako rohlík nebo jablko. To funguje i bez signálu.',
-    'Z tvých jídel najde všechno za poslední rok. Bez signálu jen to, co telefon zná.',
+    'Z tvých jídel najde všechno za poslední rok (nejvýš 2000 různých jídel a 2000 potravin). Bez signálu jen to, co telefon zná, a\u00a0napíše, ze kterého dne to je.',
     (at) => at.products && 'Věci z obchodu přidá až *Hledat výrobky*.'],
   to: [(at) => `#/znovu/${at.today}/hledat`, 'Otevřít hledání'],
 };
