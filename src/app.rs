@@ -42,6 +42,7 @@ impl Service {
         let store = Store::open(&config.database)?;
         let now = Timestamp::now();
         let today = now.to_zoned(config.time_zone.clone()).date();
+        store.start_counting(today)?;
         let interrupted = store.fail_interrupted(now.as_second(), today)?;
         if interrupted > 0 {
             tracing::warn!(interrupted, "estimates were interrupted by the last stop");

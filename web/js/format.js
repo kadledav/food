@@ -12,6 +12,18 @@ export const kcal = (value) => `${whole.format(value)}${NBSP}kcal`;
 // The server says the same numbers in the sentences for shortcuts, by the same
 // rules in src/whole_grams.rs: change both or none.
 
+const cents = new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** From millionths of a dollar: "1,20 $", and never a zero for something that did cost. */
+export function dollars(millionths) {
+  if (millionths === 0) return `0${NBSP}$`;
+  return millionths < 10_000 ? `méně než${NBSP}0,01${NBSP}$` : `${cents.format(millionths / 1_000_000)}${NBSP}$`;
+}
+/** "84 MB", "1,2 GB" */
+export function megabytes(bytes) {
+  if (bytes < 1_000_000) return `méně než${NBSP}1${NBSP}MB`;
+  return bytes < 1_000_000_000 ? `${whole.format(bytes / 1_000_000)}${NBSP}MB` : `${decimal.format(bytes / 1_000_000_000)}${NBSP}GB`;
+}
+
 export const kilograms = (value) => `${decimal.format(value)}${NBSP}kg`;
 export const centimetres = (value) => `${decimal.format(value)}${NBSP}cm`;
 /** Whole grams that stay on the side of the limit where the value is. */
@@ -144,6 +156,11 @@ export const weekdayNumber = (iso) => parse(iso).getUTCDay() || 7;
 export const dayOfMonth = (iso) => String(parse(iso).getUTCDate());
 /** "květen 2026" */
 export const monthName = part({ month: 'long', year: 'numeric' });
+/** "Květen", with the year when it is another one. */
+export function longMonth(iso) {
+  const text = iso.slice(0, 4) === now().date.slice(0, 4) ? part({ month: 'long' })(iso) : monthName(iso);
+  return text[0].toUpperCase() + text.slice(1);
+}
 const weekdayOf = part({ weekday: 'long' });
 const thisYear = part({ weekday: 'long', day: 'numeric', month: 'long' });
 const anyYear = part({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });

@@ -88,7 +88,8 @@ export async function newRecipe({ session, signal }) {
     });
   };
   if (!analyses.available) return h('section', { class: 'plain-page' }, h('h1', {}, 'Nový recept'),
-    h('p', {}, 'Čtení receptů není na serveru zapnuté. Recept vznikne i\u00a0z\u00a0jídla zapsaného ručně: otevři ho a\u00a0zvol Mezi moje jídla.'),
+    h('p', {}, analyses.isOff ? 'Rozbory přes AI má tvůj účet vypnuté, zapnout je může správce.' : 'Čtení receptů není na serveru zapnuté.'),
+    h('p', {}, 'Recept vznikne i\u00a0z\u00a0jídla zapsaného ručně: otevři ho a\u00a0zvol Mezi moje jídla.'),
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/znovu' }, 'Zpět')));
   const write = form({ button: 'Přečíst', busy: 'Ukládám…', back: h('a', { class: 'button', href: '#/znovu' }, 'Zpět'), onsubmit: () => read() },
     field('Napiš nebo vlož recept', note, 'Suroviny s\u00a0množstvím stačí, postup vadit nebude.'),

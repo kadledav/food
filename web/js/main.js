@@ -12,6 +12,7 @@ import * as questions from './questions.js';
 import { queue, startSending, stopSending } from './queue.js';
 import * as repertoire from './repertoire.js';
 import { firstAccount, login } from './views/account.js';
+import { accountUse } from './views/account-use.js';
 import { accounts } from './views/accounts.js';
 import { again } from './views/again.js';
 import { day } from './views/day.js';
@@ -33,6 +34,7 @@ import { doctorReport } from './views/report.js';
 import { secondStep } from './views/second-step.js';
 import { settings } from './views/settings.js';
 import { shortcuts } from './views/shortcuts.js';
+import { spending } from './views/spending.js';
 import { suggesting } from './views/suggesting.js';
 import { watchVersions } from './version.js';
 import { watchBar } from './viewport.js';
@@ -62,6 +64,8 @@ const ROUTES = [
   [/^pro-lekare$/, (_, context) => doctorReport(context)],
   [/^cil$/, (_, context) => goal(context)],
   [/^ucty$/, (_, context) => accounts(context)],
+  [/^ucty\/(\d+)$/, ([id], context) => accountUse({ id: Number(id), ...context })],
+  [/^spotreba$/, (_, context) => spending(context)],
   [/^zkratky$/, (_, context) => shortcuts(context)],
   [/^druhy-krok$/, (_, context) => secondStep(context)],
   [/^google$/, (_, context) => google(context)],
@@ -173,7 +177,7 @@ function route() {
   // does the overview when it is opened for a weight to decide about.
   if (/^(zaznam|dotaz|kod|novy|oprava|moje|recept|potraviny|obal|prehled)\//.test(where)) scrolled.delete(where);
   const [pattern, view] = ROUTES.find(([one]) => one.test(where));
-  return show((signal) => view(where.match(pattern).slice(1), { session: () => session, signal, guard: (ask) => { mayLeave = ask; }, restart: route }), where);
+  return show((signal) => view(where.match(pattern).slice(1), { session: () => session, signal, guard: (ask) => { mayLeave = ask; }, restart: route, check }), where);
 }
 
 /** The address has changed: by a link, or by the way back of the browser. */
@@ -213,6 +217,12 @@ function use(next) {
   known = user;
 }
 
+/**
+ * What the model may be asked: `available` for this account now, `isOff` when
+ * the server could but an administrator lets this account ask nothing.
+ */
+const analysesOf = ({ available, limit, spent }) => ({ available: available && limit > 0, isOff: available && limit === 0, limit, spent });
+
 /** Follows what the server says about the login. */
 async function follow(state) {
   if (state.state !== 'in') {
@@ -225,12 +235,13 @@ async function follow(state) {
     await show(() => (state.state === 'setup' ? firstAccount(begin, asked) : login(begin, asked)));
     return;
   }
-  const same = session?.user.id === state.user.id && session.analyses.available === state.analyses.available && session.google === state.google;
+  const analyses = analysesOf(state.analyses);
+  const same = session?.user.id === state.user.id && session.analyses.available === analyses.available && Boolean(session.analyses.isOff) === analyses.isOff && session.google === state.google;
   expired = false;
   told = null;
   // The day of the phone is the one the person lives in; its zone may be
   // ahead of the server's.
-  use({ ...state, today: session?.today ?? now().date });
+  use({ ...state, analyses, today: session?.today ?? now().date });
   startSending(state.user.id);
   if (!remembered('chosen') && await chooseDiet()) return;
   remember('session', session);

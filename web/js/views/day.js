@@ -63,7 +63,7 @@ export function day({ date, session, signal }) {
   const usual = h('div', {});
   const offer = h('div', {});
   const help = h('div', { class: 'help' });
-  const element = h('div', { class: 'day' }, top, strip, version, weights, help, usual, list, offer, justWritten, capturing(date, analyses.available));
+  const element = h('div', { class: 'day' }, top, strip, version, weights, help, usual, list, offer, justWritten, capturing(date, analyses));
 
   /** Questions without an answer and with one that was not looked at yet. */
   const asked = () => (date === today ? [...unsent('question'), ...questions.unseen().map((one) => ({ ...one, isJudged: holds(questions.readAt(one.id), today) }))] : []);

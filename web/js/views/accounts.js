@@ -1,13 +1,15 @@
-// Who may log in, for an administrator. What the others eat is not to be seen
-// from here, nor anywhere else.
+// Who may log in and how much the app is used, for an administrator. What the
+// others eat is not to be seen from here, nor anywhere else.
 
 import * as api from '../api.js';
-import { cancel, confirmed, fill, h, notice, sheet } from '../dom.js';
+import { cancel, confirmed, fill, h, icon, notice, sheet } from '../dom.js';
 import { field, form, NEW_PASSWORD, PASSWORD_RULE } from '../form.js';
+import { megabytes } from '../format.js';
 import { googleProof, proveForm } from '../google.js';
 import { explained } from '../one-time.js';
 import { proofOf } from '../proof.js';
 import { Changed, pick, saveOver } from '../saved.js';
+import { costWords, lastUse, priceHint, useWords } from '../spending.js';
 
 const secret = (id) => h('input', { id, type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', required: true, ...NEW_PASSWORD });
 const nameInput = () => h('input', { id: 'account-name', required: true, maxlength: 40, autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
@@ -20,7 +22,7 @@ export async function accounts({ session }) {
   if (me.role !== 'admin') throw new api.ApiError('Účty spravuje jen správce.', 403);
   const { google } = session();
   const isOnlyGoogle = google === 'only';
-  let [all, own, stands] = await Promise.all([api.accounts(), api.secondStep(), isOnlyGoogle ? api.google() : null]);
+  let [all, use, own, stands] = await Promise.all([api.accounts(), api.activity(), api.secondStep(), isOnlyGoogle ? api.google() : null]);
   const byGoogle = googleProof(stands?.proved ?? 0);
   /** Asks who is doing this, see `proofOf`. */
   const myProof = (id) => proofOf(me, id, { needsCode: own.state === 'on', hasPassword: !isOnlyGoogle, hint: 'Aby to za tebe neudělal někdo, komu se dostane do ruky tvůj telefon.' });
@@ -48,7 +50,7 @@ export async function accounts({ session }) {
   const list = h('ul', { class: 'accounts' });
 
   const reload = async (text) => {
-    all = await api.accounts();
+    [all, use] = await Promise.all([api.accounts(), api.activity()]);
     draw();
     if (text) notice(text);
   };
@@ -211,23 +213,42 @@ export async function accounts({ session }) {
     if (used) return `Google: ${email}`;
     return `Google: ${email} (${ends * 1000 > Date.now() ? 'ještě se nepřihlásil' : 'pozvánka vypršela'})`;
   };
+  /** The present week in numbers; more of them and the limit are behind it. */
+  const useOf = (id) => {
+    const found = use.accounts.find((one) => one.id === id);
+    if (!found) return null;
+    const { used_on: usedOn, week } = found;
+    return h('a', { class: 'use', href: `#/ucty/${id}` },
+      h('span', {},
+        h('span', {}, lastUse(usedOn, use.since, session().today)),
+        h('span', { class: 'cost' }, costWords(week), icon('open'))),
+      h('small', {}, `Tento týden: ${useWords(week, use.since)}`));
+  };
+  const limitWords = ({ daily_analyses: limit }) => limit !== null && (limit === 0 ? 'AI vypnutá' : `limit ${limit} za den`);
   const row = (one) => {
     const { id, name, role, blocked, second_step: hasStep } = one;
     const mine = id === me.id;
     return h('li', {},
-      h('p', {}, h('strong', {}, name), h('small', {}, [mine && 'to jsi ty', role === 'admin' && 'správce', hasStep && 'druhý krok zapnutý', blocked && 'zablokovaný'].filter(Boolean).join(', ')), h('small', {}, googleWords(one))),
+      h('p', {}, h('strong', {}, name), h('small', {}, [mine && 'to jsi ty', role === 'admin' && 'správce', hasStep && 'druhý krok zapnutý', blocked && 'zablokovaný', limitWords(one)].filter(Boolean).join(', ')), h('small', {}, googleWords(one))),
+      useOf(id),
       !mine && h('div', { class: 'actions' },
         !isOnlyGoogle && h('button', { type: 'button', 'data-focus': `password-${id}`, onclick: () => password(one) }, 'Nové heslo'),
         google && h('button', { type: 'button', 'data-focus': `google-${id}`, onclick: guarded(() => writeGoogle(one)) }, 'Google'),
         h('button', { type: 'button', 'data-focus': `block-${id}`, onclick: () => block(one) }, blocked ? 'Odblokovat' : 'Zablokovat')));
   };
-  const draw = () => fill(list, all.map(row));
+  const size = h('p', { class: 'hint' });
+  const draw = () => {
+    fill(list, all.map(row));
+    const { bytes, photos } = use.database;
+    size.textContent = `Databáze má ${megabytes(bytes)}, z\u00a0toho fotky ${megabytes(photos)}.`;
+  };
   draw();
   return h('section', { class: 'plain-page' },
     h('h1', {}, 'Účty'),
-    h('p', { class: 'hint' }, 'Jídelníček, fotky a váhu každého účtu vidí jen jeho vlastník, správce ne.'),
+    h('p', { class: 'hint' }, 'Jídelníček, fotky a\u00a0váhu každého účtu vidí jen jeho vlastník, správce ne. Tady je jen v\u00a0číslech, jak se účet používá.'),
     isOnlyGoogle && own.state !== 'on' && h('p', { class: 'hint' }, 'Aby účty nemohl měnit ani ten, kdo drží tvůj odemčený telefon, zapni si ', h('a', { href: '#/druhy-krok' }, 'druhý krok'), '.'),
     list,
     h('button', { type: 'button', onclick: isOnlyGoogle ? guarded(invite) : add }, 'Přidat účet'),
+    h('div', { class: 'plain-page-part' }, priceHint(use.since), size),
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/nastaveni' }, 'Zpět')));
 }

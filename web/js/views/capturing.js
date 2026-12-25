@@ -4,7 +4,7 @@
 import { dayAddress, shownDay } from '../address.js';
 import { capturePhoto, captureText, finishDraft, isAtOnce, pickPhoto, pickPhotos } from '../capture.js';
 import { addPhotos } from '../batch.js';
-import { h, icon, sheet } from '../dom.js';
+import { cancel, h, icon, sheet } from '../dom.js';
 import { now, number, plural } from '../format.js';
 import { quick } from '../repertoire.js';
 import { askWeight } from '../weight.js';
@@ -44,8 +44,12 @@ export async function photographInstead(date, done) {
   else location.replace(dayAddress(taken.date));
 }
 
-/** `analyses`: is there a model that would look at a photo? */
-export function capturing(date, analyses) {
+/**
+ * `available`: is there a model that would look at a photo? `isOff`: there is,
+ * but an administrator lets this account ask nothing; a place that is used to
+ * be there says so instead of vanishing.
+ */
+export function capturing(date, { available: analyses, isOff }) {
   const photo = (kind, camera) => () => {
     // The picker may never answer, so the button must not wait for it.
     pickPhotos({ camera, many: kind === 'meal' && !camera }).then((files) => {
@@ -99,7 +103,19 @@ export function capturing(date, analyses) {
     ].filter(Boolean);
   }, { crossed: true });
 
-  if (!analyses) return h('div', { class: 'bar' }, h('button', { type: 'button', class: 'button', onclick: others }, icon('write'), 'Zapsat jídlo'));
+  /** What is there instead of a photo. */
+  const explain = () => sheet('Fotky jsou vypnuté', (close) => [
+    h('p', {}, 'Rozbory přes AI má tvůj účet vypnuté, zapnout je může správce.'),
+    h('p', {}, 'Jídlo zapíšeš ručně, podle čárového kódu nebo z\u00a0toho, co už znáš.'),
+    h('button', { type: 'button', class: 'primary', onclick: () => { close(); others(); } }, 'Zapsat jídlo'),
+    cancel(close),
+  ]);
+
+  const write = (isMain) => h('button', { type: 'button', class: isMain ? 'primary' : 'button', onclick: others }, icon('write'), 'Zapsat jídlo');
+  if (isOff) return h('div', { class: 'bar without-photos' },
+    h('button', { type: 'button', class: 'off', onclick: explain }, icon('camera'), h('span', {}, 'Vyfotit', h('small', {}, 'vypnuto'))),
+    write(true));
+  if (!analyses) return h('div', { class: 'bar' }, write(false));
   return h('div', { class: 'bar capture-bar', role: 'group', 'aria-label': 'Zapsat jídlo nebo se zeptat' },
     h('button', { type: 'button', class: 'primary', onclick: photo('meal', true) }, icon('camera'), labels.meal),
     h('button', { type: 'button', class: 'ask', onclick: photo('question', true) }, icon('ask'), labels.question),

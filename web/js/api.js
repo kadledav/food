@@ -139,6 +139,13 @@ export const inviteAccount = (name, email, role, proof) => call('POST', '/users'
 export const writeGoogle = (id, email, proof) => call('PUT', `/users/${id}/google`, { email, proof });
 /** With a `proof` in the content when somebody becomes an administrator by it, or gets in again as one. */
 export const changeAccount = (id, content) => call('PUT', `/users/${id}`, content);
+/** `limit` null is the default of the server. */
+export const limitAnalyses = (id, revision, limit) => call('PUT', `/users/${id}/daily-analyses`, { revision, limit });
+/** Numbers of all accounts for this week, and of the database. */
+export const activity = () => call('GET', '/activity');
+export const activityOf = (id) => call('GET', `/activity/${id}`);
+/** The own use of the model. */
+export const usage = () => call('GET', '/usage');
 export const resetPassword = (id, password, proof) => call('PUT', `/users/${id}/password`, { password, proof });
 
 /** Keys for shortcuts of an iPhone, as {id, name, created, used}. */

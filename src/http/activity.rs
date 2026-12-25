@@ -39,9 +39,6 @@ pub async fn own(State(app): Shared, Extension(me): Me) -> Answer<Own> {
 #[derive(Serialize)]
 pub struct Overview {
     since: Date,
-    /// Of accounts without a limit of their own.
-    default_limit: u32,
-    most_limit: u32,
     accounts: Vec<OfAccount>,
     database: Size,
 }
@@ -73,8 +70,6 @@ pub async fn of_all(State(app): Shared) -> Answer<Overview> {
     });
     Ok(Json(Overview {
         since: store.counting_since()?,
-        default_limit: app.daily_analyses,
-        most_limit: MOST_ANALYSES,
         accounts: accounts.collect::<Result<_, AppError>>()?,
         database: Size {
             bytes: store.size()?,
@@ -86,6 +81,9 @@ pub async fn of_all(State(app): Shared) -> Answer<Overview> {
 #[derive(Serialize)]
 pub struct Past {
     since: Date,
+    /// Of an account without a limit of its own.
+    default_limit: u32,
+    most_limit: u32,
     #[serde(flatten)]
     history: History,
 }
@@ -96,6 +94,8 @@ pub async fn of_one(State(app): Shared, Path(id): Path<i64>) -> Answer<Past> {
     let account = store.account(id)?;
     Ok(Json(Past {
         since: store.counting_since()?,
+        default_limit: app.daily_analyses,
+        most_limit: MOST_ANALYSES,
         history: history(&store, account.id, app.today())?,
     }))
 }

@@ -89,8 +89,8 @@ administrator has logged in by it yet.
 | Request | Answer |
 |---|---|
 | `GET /usage` | `{since, spent, limit, weeks, months}`: the own use; `spent` of today's `limit` |
-| `GET /activity` ᴬ | `{since, default_limit, most_limit, accounts: [{id, used_on, week}], database: {bytes, photos}}` |
-| `GET /activity/{id}` ᴬ | `{since, weeks, months}` of one account |
+| `GET /activity` ᴬ | `{since, accounts: [{id, used_on, week}], database: {bytes, photos}}` |
+| `GET /activity/{id}` ᴬ | `{since, default_limit, most_limit, weeks, months}` of one account, and what holds without an own limit and the highest one |
 
 A week goes from Monday to Sunday, in the time zone of the app; each week and month is
 

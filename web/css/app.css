@@ -293,6 +293,11 @@ li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }
   background: var(--page); border-top: 1px solid var(--line);
 }
 .bar > .button, .bar > [data-focus="mend"] { flex: 1; max-width: 24rem; min-height: 3.2rem; }
+/* The place of the camera says why it is not there. */
+.without-photos { flex-wrap: wrap; }
+.without-photos > button { flex: 1 1 auto; max-width: 16rem; min-height: 3.2rem; padding-inline: .6rem; }
+.without-photos .off { border-style: dashed; background: none; color: var(--muted); }
+.without-photos .off small { display: block; font-weight: 400; }
 .capture-bar > button { flex-direction: column; gap: .15rem; min-height: 4.1rem; padding: .35rem .3rem; border-radius: 1.4rem; font-size: min(1.05rem, 4.7vw); font-family: var(--round); }
 .capture-bar .primary, .capture-bar .ask { flex: 1 1 0; max-width: 16rem; }
 .capture-bar .ask { border-color: var(--action); border-width: 2px; }
@@ -689,10 +694,21 @@ summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem);
 .targets > div:first-child { border-top: 0; }
 .targets dd { font-weight: 650; text-align: end; }
 .targets small { font-weight: 400; color: var(--muted); }
+.targets .under { display: block; }
 [aria-invalid="true"] { border-color: var(--avoid); }
 .accounts { display: grid; gap: .8rem; }
-.accounts > li { display: grid; gap: .7rem; padding: 1rem 1.1rem; border-radius: 1.25rem; background: var(--panel); overflow-wrap: anywhere; }
+.accounts > li { display: flex; flex-direction: column; gap: .7rem; padding: 1rem 1.1rem; border-radius: 1.25rem; background: var(--panel); overflow-wrap: anywhere; }
 .accounts small { display: block; color: var(--muted); }
+/* What it says is one place to tap; the price stands at the same edge in all of them. */
+.use { display: block; min-height: 44px; padding-top: .6rem; border-top: 1px solid var(--line); text-decoration: none; }
+.use > span { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; }
+.use .cost { display: flex; align-items: center; }
+.use .icon { width: 1.2rem; height: 1.2rem; margin-inline: .3rem -.3rem; rotate: -90deg; }
+.cost { margin-inline-start: auto; font-weight: 650; font-variant-numeric: tabular-nums; text-align: end; }
+.spending > li { display: flex; flex-wrap: wrap; gap: 0 1rem; padding: .55rem 0; border-top: 1px solid var(--line); }
+.spending > li:first-child { border-top: 0; }
+.spending > li:focus { outline: none; }
+.spending small { flex: 1 0 100%; color: var(--muted); }
 
 /* ── shortcuts of an iPhone ───────────────────────────────────────────── */
 

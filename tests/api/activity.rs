@@ -187,14 +187,14 @@ async fn an_administrator_sees_numbers_and_others_only_their_own() {
     );
     assert_eq!(of_admin["week"]["requests"], 0);
     assert!(of_eva["used_on"].is_string() && of_admin["used_on"].is_string());
+    let past = admin.get("/api/activity/2").await.ok();
     assert_eq!(
-        (&all["default_limit"], &all["most_limit"]),
+        (&past["default_limit"], &past["most_limit"]),
         (&json!(30), &json!(200))
     );
     let size = |name: &str| all["database"][name].as_i64().expect("a size");
     assert!(size("bytes") > size("photos") && size("photos") == 0);
 
-    let past = admin.get("/api/activity/2").await.ok();
     let months = past["months"].as_array().expect("months");
     let oldest = months.last().expect("a month");
     assert_eq!(

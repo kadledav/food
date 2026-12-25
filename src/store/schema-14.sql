@@ -34,12 +34,12 @@ CREATE TABLE model_call (
 -- With all that is counted, so that the sums read nothing else.
 CREATE INDEX model_call_day ON model_call (user_id, day, result, cost);
 
--- Since when the calls and the use of accounts are written down.
+-- Since when the calls and the use of accounts are written down: the day of the
+-- first start of this version, in the time zone of the app.
 CREATE TABLE counting (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     since TEXT NOT NULL
 ) STRICT;
-INSERT INTO counting VALUES (1, date('now'));
 
 -- The sizes of photos. Without it every photo would be touched to add them up.
 CREATE INDEX photo_bytes ON photo (length(small) + coalesce(length(large), 0));

@@ -229,7 +229,8 @@ class Handler(BaseHTTPRequestHandler):
             "id": "msg_fake", "type": "message", "role": "assistant", "model": request["model"],
             "content": [{"type": "text", "text": json.dumps(answer, ensure_ascii=False)}],
             "stop_reason": "refusal" if "odmitni" in note else "end_turn", "stop_sequence": None,
-            "usage": {"input_tokens": 1, "output_tokens": 1},
+            # About as many as for a photo of a usual meal.
+            "usage": {"input_tokens": 3300, "output_tokens": 700},
         })
 
     def reply(self, status: int, body: dict) -> None:

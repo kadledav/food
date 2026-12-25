@@ -134,6 +134,15 @@ impl Store {
             .collect::<Result<_, _>>()?)
     }
 
+    /// To be called at every start; only the first one counts.
+    pub fn start_counting(&self, today: Date) -> Result<(), AppError> {
+        self.db.execute(
+            "INSERT INTO counting (id, since) VALUES (1, ?1) ON CONFLICT DO NOTHING",
+            [Word(today)],
+        )?;
+        Ok(())
+    }
+
     /// The first day of which the calls and the use of accounts are known.
     pub fn counting_since(&self) -> Result<Date, AppError> {
         Ok(self
