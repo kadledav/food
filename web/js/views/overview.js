@@ -134,7 +134,8 @@ function periodWords({ days, average, fat_limit: limit, target }, week) {
   };
 }
 
-export async function overview({ session, signal }) {
+/** `part` is "vaha" when the weight is what to show at once. */
+export async function overview({ session, signal, part }) {
   const { today } = session();
   let length = 7;
   let to = today;
@@ -415,6 +416,18 @@ export async function overview({ session, signal }) {
   queue.addEventListener('sent', ({ detail: { job } }) => { if (['weight', 'waist'].includes(job.kind)) load(); }, { signal });
   draw();
   load();
+  // What has to be decided about a weight stands at the top already.
+  if (part === 'vaha' && doubtfulWeights().length === 0) {
+    let shown = null;
+    const showWeight = () => {
+      if (signal.aborted || (shown !== null && Math.abs(scrollY - shown) > 1)) return;
+      weightBox.scrollIntoView({ block: 'start' });
+      shown = scrollY;
+    };
+    requestAnimationFrame(showWeight);
+    // What comes from the server moves it; who has scrolled meanwhile is left alone.
+    document.addEventListener('loaded', () => requestAnimationFrame(showWeight), { once: true, signal });
+  }
 
   return h('section', { class: 'plain-page overview' },
     h('h1', {}, 'Přehled'),
