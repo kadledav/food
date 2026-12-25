@@ -107,8 +107,28 @@ export const icon = (name) => svg('svg', { viewBox: '0 0 24 24', class: `icon ic
 /** How to close each open sheet, from the lowest one. */
 const sheets = new Map();
 
+/** The question that is being asked, or only waits for what it needs, null without one. */
+let pending = null;
+
+/**
+ * Asks something that takes a while before its sheet opens. There is one question at a time: any other sheet that
+ * opens meanwhile, like the one about leaving, takes this one back, and so does a new screen. `ask` gets
+ * the signal of that, for its waiting and for its sheets, and resolves then to its "neither".
+ */
+export async function question(ask) {
+  pending?.abort();
+  const mine = new AbortController();
+  pending = mine;
+  try {
+    return await ask(mine.signal);
+  } finally {
+    if (pending === mine) pending = null;
+  }
+}
+
 /** Closes all sheets without asking, but for those with something matching `kept`. */
 export function closeSheets(kept) {
+  pending?.abort();
   for (const [dialog, close] of sheets) if (!dialog.querySelector(kept)) close();
 }
 
@@ -117,8 +137,11 @@ export function closeSheets(kept) {
  * functions: one closes it, the other one asks `mayLeave` first, which the
  * Escape key does too. A sheet with `mayLeave` ignores a tap beside it.
  * With `crossed` the way out is in the heading, and `beside` stands next to it.
+ * `signal` is that of the `question` that it belongs to, and closes it.
  */
-export function sheet(title, content, { mayLeave = null, crossed = false, beside = null } = {}) {
+export function sheet(title, content, { mayLeave = null, crossed = false, beside = null, signal = null } = {}) {
+  if (pending && pending.signal !== signal) pending.abort();
+  if (signal?.aborted) return Promise.resolve();
   return new Promise((resolve) => {
     const dialog = h('dialog', { class: 'sheet', 'aria-label': title });
     let done = false;
@@ -127,6 +150,7 @@ export function sheet(title, content, { mayLeave = null, crossed = false, beside
       done = true;
       dialog.close();
     };
+    signal?.addEventListener('abort', close);
     const leave = async () => {
       if (asking) return;
       asking = true;

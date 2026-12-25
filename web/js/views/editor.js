@@ -76,7 +76,7 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
     offer: (item, settle) => remembered({ items: [item], proposals: [{ ...item.better, position: 0 }] }, 0, null, settle),
     redrawn: () => {
       flags?.suggest(following());
-      const all = items.unconfirmed();
+      const all = items.unconfirmed().filter(({ areTheirs }) => !areTheirs);
       olds.hidden = all.length === 0;
       fill(olds, all.map(({ old }) => h('p', { class: 'hint' }, `Hodnoty pro ${named(old.name)} zná telefon k\u00a0${shortDay(old.asOf)}, novější se teď nepodařilo načíst.`)));
       if (!cooked) return;
@@ -97,7 +97,7 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
   const element = form({ button: 'Uložit', busy: 'Ukládám…', back: h('a', { class: 'button', href: back }, 'Zpět'), onsubmit: async () => {
     // First what is missing, then what is to be asked about.
     items.read();
-    if (!await settledOld(items.unconfirmed(), { areFlagsSaid: flags?.isSaid() ?? false, isHere: () => element.isConnected })) return;
+    if (!await settledOld(items.unconfirmed(), { areFlagsSaid: flags?.isSaid() ?? false, flags: () => flags?.read() ?? following() })) return;
     const consists = items.read();
     const address = await save({
       title: title.value.trim() || items.names()[0], flags: flagsSaid(), items: consists, unknown: unknown.read(), ...cooked?.read(),

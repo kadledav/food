@@ -191,7 +191,8 @@ export function offers(text, { ofYear = false } = {}) {
   return [...own, ...basic.filter((food) => !instead.some(sameAs(food)))];
 }
 
-const isPassing = (problem) => problem instanceof api.ApiError && problem.passing;
+/** Is it only that this one thing is not known, whatever the reason? */
+const isUnanswered = (problem) => problem instanceof api.ApiError && !(problem instanceof api.LoginNeeded);
 
 /**
  * The one of them that was chosen on another screen, undefined when it is not here any more. `prepared`
@@ -208,8 +209,9 @@ export async function offered(from, name, prepared) {
     const { item } = await api.eatenItem(name);
     return item ? eatenOffer(item, { asOf: now().date }) : undefined;
   } catch (problem) {
-    if (!isPassing(problem)) throw problem;
-    return old && { ...old, old };
+    // Without a copy nobody knows whether it is there.
+    if (!isUnanswered(problem) || !old) throw problem;
+    return { ...old, old };
   }
 }
 
@@ -219,21 +221,21 @@ const isNear = (one, other, share) => (share === 1 || !Number.isFinite(one) || !
   : Math.abs(one - other * share) <= 0.1 * Math.max(1, share) + 0.01 * Math.abs(one));
 
 /**
- * What the diary has now under the name of this `old` food: {changed, now, differs}, `now` null when it is not
- * there any more, `differs` the names of values that are others. `here` is what it is like in the form; what the person has written there, `old.typed`,
- * is theirs and is no reason to ask.
+ * What the diary has now under the name of this `old` food: {now, isOther, differs, hasOtherFlags}, `now` null
+ * when it is not there any more. `here` is what it is like in the form, with the `flags` of all of it. What the
+ * person has written there, `old.typed`, is theirs and nothing `isOther` than that; `differs` are the names of values.
+ * A flag is a warning, so it counts whatever was written, unless `flags` are among it.
  */
 export async function checkOld(old, here) {
   const { item } = await api.eatenItem(old.name);
-  if (!item) return { changed: true, now: null, differs: [] };
-  const known = nutrientsOf(item);
   const typed = new Set(old.typed);
+  if (!item) return { now: null, isOther: WORTH.some((key) => !typed.has(key)), differs: [], hasOtherFlags: false };
+  const known = nutrientsOf(item);
   const share = here.grams / item.grams;
-  // Under another name or with other values nobody takes the flags from it.
-  const hasFlags = !typed.has('flags') && !typed.has('name') && WORTH.every((key) => !typed.has(key));
   const differs = WORTH.filter((key) => !typed.has(key) && !isNear(here[key], known[key], share));
-  const changed = (item.unit ?? 'g') !== (old.unit ?? 'g') || (!typed.has('grams') && share !== 1)
-    || differs.length > 0
-    || (hasFlags && JSON.stringify(item.flags) !== JSON.stringify(old.flags));
-  return { changed, differs, now: eatenOffer(item, { asOf: now().date }) };
+  const isOther = differs.length > 0 || (!typed.has('unit') && (item.unit ?? 'g') !== (old.unit ?? 'g')) || (!typed.has('grams') && share !== 1);
+  const [before, after, inForm] = [old.flags, item.flags, here.flags].map((flags) => flags ?? []);
+  const hasOtherFlags = !typed.has('flags')
+    && (after.some((flag) => !inForm.includes(flag)) || before.some((flag) => inForm.includes(flag) && !after.includes(flag)));
+  return { now: eatenOffer(item, { asOf: now().date }), isOther, differs, hasOtherFlags };
 }

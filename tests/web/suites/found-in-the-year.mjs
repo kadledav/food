@@ -204,16 +204,130 @@ await test('another name does not hide where the values are from, not even after
   await stored('cibulovník domácí', [['fried'], 200, 62]);
 });
 
-await test('nobody is asked about what is as in the diary or was typed', async () => {
-  await openOld('hrachovník', (entry) => correct(entry, 30, ['fried']));
+await test('taken values bring their flags also after a reload', async () => {
+  await openOld('mátovník');
+  await page.waitForTimeout(500);
+  await goAnew(`/novy/${day()}`);
+  await save().click();
+  await isAsked();
+  await button('Vzít hodnoty z deníku').click();
+  await stored('mátovník', [['fried'], 100, 31]);
+});
+
+const typeFat = async (fat) => {
   await page.getByRole('button', { name: 'Hodnoty' }).click();
-  await input('value-fat').fill('30');
+  await input('value-fat').fill(fat);
+};
+
+await test('nobody is asked about what is as in the diary or was typed', async () => {
+  await openOld('hrachovník', (entry) => correct(entry, 30, []));
+  await typeFat('30');
   await save().click();
   await until(async () => assert.equal((await writtenToday('hrachovník')).items[0].fat, 30));
   await openOld('hrachovák', async () => {});
   await input('item-grams').fill('150');
   await save().click();
   await stored('hrachovák', [null, 150, 4.5]);
+  await openOld('hrachovec');
+  await typeFat('12');
+  await input('value-kcal').fill('250');
+  await button('nic z toho').click();
+  await save().click();
+  await stored('hrachovec', [[], 100, 12]);
+});
+
+await test('a missing warning is asked about whatever numbers were typed', async () => {
+  for (const [name, energy] of [['lipovník', null], ['lipovec', '250']]) {
+    await openOld(name, (entry) => correct(entry, 30, ['fried']));
+    await typeFat('30');
+    if (energy) await input('value-kcal').fill(energy);
+    await save().click();
+    await page.getByRole('heading', { name: /V\sdeníku je to jinak označené/ }).waitFor();
+    assert.match(await sheetText(), new RegExp(`U „${name}“ je v deníku teď: je v tom smažené\\.\\s+Množství a hodnoty zůstanou, jak jsou tady\\.`));
+    assert.equal(await writtenToday(name), undefined);
+    await button('Označit stejně').click();
+    await stored(name, [['fried'], 100, 30]);
+    assert.equal((await writtenToday(name)).items[0].kcal, Number(energy ?? 100));
+  }
+});
+
+const openSheets = () => page.locator('dialog[open]');
+const isLeaving = () => page.getByRole('heading', { name: 'Odejít bez uložení?' }).waitFor();
+const back = () => page.locator('.form-bar a', { hasText: 'Zpět' });
+
+await test('one question at a time: another sheet ends the saving', async () => {
+  await openOld('javorník');
+  const slow = () => network.rule('GET', /\/api\/eaten\/item/, 'slow', 1, 1200);
+  const stays = async () => {
+    await page.waitForTimeout(2000);
+    assert.equal(await openSheets().count(), 1);
+    assert.equal(await writtenToday('javorník'), undefined);
+  };
+  // While the server is asked.
+  slow();
+  await save().click();
+  await back().click();
+  await isLeaving();
+  await stays();
+  await button('Zůstat').click();
+  slow();
+  await save().click();
+  await button('Přidat položku').click();
+  await page.locator('#add-search').waitFor();
+  await stays();
+  await page.keyboard.press('Escape');
+  // While the person is asked.
+  await save().click();
+  await isAsked();
+  await page.goBack();
+  await isLeaving();
+  await stays();
+  await button('Zůstat').click();
+  assert.equal(await openSheets().count(), 0);
+  await save().click();
+  await isAsked();
+  await button('Vzít hodnoty z deníku').click();
+  await stored('javorník', [['fried'], 100, 31]);
+});
+
+await test('a check that fails for long is no dead end', async () => {
+  for (const status of [500, 404]) {
+    const name = `habrovník ${status === 500 ? 'malý' : 'velký'}`;
+    await openOld(name);
+    await page.route('**/api/eaten/item*', (route) => route.fulfill({ status, contentType: 'application/json', body: '{"message":"Chyba."}' }));
+    const isUnsure = async () => {
+      await page.getByRole('heading', { name: 'Nejde ověřit, jestli to platí' }).waitFor();
+      assert.match(await sheetText(), new RegExp(`Hodnoty pro „${name}“ jsou z telefonu, k \\d+\\. \\d+\\., a deník teď neodpověděl, jestli se mezitím nezměnily\\.\\s+Tady je 100 g, 100 kcal, 3 g tuku\\.`));
+    };
+    await save().click();
+    await isUnsure();
+    await button('Zkusit znovu').click();
+    await isUnsure();
+    assert.equal(await writtenToday(name), undefined);
+    if (status === 500) {
+      await button('Nechat moje').click();
+      await stored(name, [null, 100, 3]);
+      await page.unroute('**/api/eaten/item*');
+    } else {
+      await page.unroute('**/api/eaten/item*');
+      await button('Zkusit znovu').click();
+      await isAsked();
+      await button('Vzít hodnoty z deníku').click();
+      await stored(name, [['fried'], 100, 31]);
+    }
+  }
+});
+
+await test('a food whose check fails opens as the phone knows it', async () => {
+  await addMeal('Olšovník', 3, 'lunch', { date: day(-190), items: [item('olšovník', 100, 100, 5, 10, 3)] });
+  await look('olsovnik');
+  await reads('olšovník', /3 g tuku$/);
+  await page.route('**/api/eaten/item*', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"message":"Chyba."}' }));
+  await page.locator('a.again', { hasText: 'olšovník' }).click();
+  await page.getByText(/Hodnoty pro „olšovník“ zná telefon k/).waitFor();
+  await page.unroute('**/api/eaten/item*');
+  await save().click();
+  await stored('olšovník', [null, 100, 3]);
 });
 
 await test('the short list says from when it is when the server is slow', async () => {
