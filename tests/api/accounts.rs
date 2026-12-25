@@ -87,7 +87,7 @@ async fn a_running_server_sends_the_video_that_the_session_speaks_of() {
     stream.read_to_end(&mut answer).await.expect("an answer");
     let text = String::from_utf8_lossy(&answer).to_lowercase();
     assert!(text.contains("media-src 'self'"), "{text}");
-    match session["help_video"].as_u64() {
+    match session["help_video"]["bytes"].as_u64() {
         None => assert!(text.starts_with("http/1.1 404"), "{text}"),
         Some(size) => {
             assert!(text.starts_with("http/1.1 206"), "{text}");

@@ -83,8 +83,9 @@ daily limit of the account, `null` when the default holds.
 `available: false`: the server has no key, hide everything that asks the model. `limit` is the one of this
 account. `0`: an administrator lets it ask nothing; keep the ways that need no model and say so at the others.
 `product_search: false`: Open Food Facts is switched off, say nothing about it and do not offer to look for
-[products by name](#products-by-name). `help_video`: the size of the video of the help in bytes, `null` when
-this version has none, see "The video of the help".
+[products by name](#products-by-name). `help_video`: `{bytes, photos: {name, url, licence,
+licence_url}}`, how large the video of the help is and whose photos are in it, `null` when this version has
+none, see "The video of the help".
 
 Where people may log in by Google there is also `"google": "also"`, or `"only"` where passwords are not
 used; without it do not offer it. `"stuck": true` next to `"state": "login"`: only by Google, but no
@@ -137,7 +138,8 @@ more, so `cheap` holds until somebody chooses again.
 
 ### The video of the help
 
-`/video/napoveda.mp4` with its picture `/video/napoveda.jpg`, files of the app like its pages (`web/video/`), so
+`/video/napoveda.mp4` with its picture `/video/napoveda.jpg` and what it says in words `/video/napoveda.vtt` (WebVTT; `404` when
+this version has none), files of the app like its pages (`web/video/`), so
 no login is needed for them: nothing private may be in them. `GET` with `Range` for one piece answers `206` with `Content-Range`, `416` with
 `Content-Range: bytes */SIZE` when nothing of it is in the file; more pieces at once or a range that makes no
 sense get the whole file with `200`. `If-Range` takes the `ETag`. The service worker does not keep the video in the phone.

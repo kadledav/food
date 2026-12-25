@@ -143,7 +143,7 @@ const CHANGES = [
   [/^web\/js\/clipboard\.js$|^web\/js\/views\/(shortcuts|shortcut-guide)\.js$/, ['shortcuts', 'people']],
   [/^web\/js\/version\.js$|^web\/sw\.js$/, ['version', 'repeating', 'questions']],
   [/^web\/js\/viewport\.js$/, ['layout']],
-  [/^web\/js\/help\/|^web\/js\/views\/help\.js$|^web\/video\//, ['help']],
+  [/^web\/js\/help\/|^web\/js\/captions\.js$|^web\/js\/views\/help\.js$|^web\/video\//, ['help']],
   // The server.
   [/^src\/(barcode|product|product_search|scan|lookup|open_food_facts)\.rs$|^src\/(open_food_facts\/\w+|http\/(barcodes|products)|store\/products)\.rs$|^tools\/fake-products\.py$/, ['barcodes']],
   [/^src\/suggestions\.rs$/, ['suggestions']],

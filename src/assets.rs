@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use include_dir::{Dir, File, include_dir};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::partial::Partial;
@@ -12,7 +13,8 @@ use crate::partial::Partial;
 static WEB: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/web");
 const PAGE: &str = "index.html";
 const WORKER: &str = "sw.js";
-/// Of the help; there does not have to be one. Its picture is beside it.
+/// Of the help; there does not have to be one. Its picture is beside it, and
+/// what it says in words.
 const VIDEO: &str = "video/napoveda.mp4";
 
 static HELP_VIDEO: LazyLock<Option<Partial>> = LazyLock::new(|| {
@@ -20,9 +22,33 @@ static HELP_VIDEO: LazyLock<Option<Partial>> = LazyLock::new(|| {
     Some(Partial::new(file.contents(), "video/mp4"))
 });
 
-/// How large the video of the help is, when there is one.
-pub fn help_video_bytes() -> Option<usize> {
-    HELP_VIDEO.as_ref().map(Partial::bytes)
+/// What a page needs to know about the video of the help.
+#[derive(Serialize)]
+pub struct HelpVideo {
+    bytes: usize,
+    photos: PhotoCredit,
+}
+
+/// What the licence of the photos of meals in the video wants to be shown.
+#[derive(Serialize)]
+struct PhotoCredit {
+    name: &'static str,
+    url: &'static str,
+    licence: &'static str,
+    licence_url: &'static str,
+}
+
+/// The video of the help, when there is one.
+pub fn help_video() -> Option<HelpVideo> {
+    HELP_VIDEO.as_ref().map(|video| HelpVideo {
+        bytes: video.bytes(),
+        photos: PhotoCredit {
+            name: "Nutrition5k, Google Research",
+            url: "https://github.com/google-research-datasets/Nutrition5k",
+            licence: "CC BY 4.0",
+            licence_url: "https://creativecommons.org/licenses/by/4.0/",
+        },
+    })
 }
 
 /// The service worker keeps the other files in the phone. It has to change
@@ -86,6 +112,7 @@ fn file(path: &str) -> Response {
         Some("svg") => "image/svg+xml",
         Some("png") => "image/png",
         Some("jpg") => "image/jpeg",
+        Some("vtt") => "text/vtt; charset=utf-8",
         Some("webmanifest") => "application/manifest+json",
         _ => "application/octet-stream",
     };
@@ -126,6 +153,17 @@ mod tests {
         let picture = VIDEO.replace(".mp4", ".jpg");
         let has_picture = WEB.get_file(&picture).is_some();
         assert_eq!(!videos.is_empty(), has_picture, "{picture}");
+    }
+
+    #[test]
+    fn captions_are_only_beside_the_video() {
+        let captions = VIDEO.replace(".mp4", ".vtt");
+        for file in files(&WEB) {
+            let path = file.path().to_str().expect("a path");
+            let is_captions = path.ends_with(".vtt");
+            assert!(!is_captions || path == captions, "{path}");
+            assert!(!is_captions || HELP_VIDEO.is_some(), "{path} has no video");
+        }
     }
 
     #[test]

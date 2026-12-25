@@ -164,10 +164,14 @@ await test('nothing about what is off or belongs to somebody else', async () => 
   assert.doesNotMatch(withoutDiet, /Radši ne|Moc tuku|Je v tom něco z tohohle|kostka másla/);
 });
 
+/** What the server says of a film. */
+const FILM = { bytes: 8_400_000, photos: { name: 'Nutrition5k, Google Research', url: 'https://example.com/fotky', licence: 'CC BY 4.0', licence_url: 'https://example.com/licence' } };
+
 await test('the film: only where there is one, and nothing of it before it is played', async () => {
   await helpWith((state) => state);
   assert.equal(await page.locator('video').count(), 0);
-  await helpWith((state) => ({ ...state, help_video: 8_400_000 }));
+  assert.doesNotMatch(await everything(), /Co je ve videu|Fotky jídel ve videu/);
+  await helpWith((state) => ({ ...state, help_video: FILM }));
   const player = page.locator('video');
   assert.deepEqual(await player.evaluate((one) => [one.preload, one.controls, one.autoplay, one.playsInline, one.paused]), ['none', true, false, true, true]);
   assert.match(await text('.help-page'), /Má 8 MB a načte se, až ho pustíš\./);
@@ -176,6 +180,40 @@ await test('the film: only where there is one, and nothing of it before it is pl
   await context.setOffline(true);
   await page.evaluate(() => dispatchEvent(new Event('offline')));
   await reads(/Bez signálu se video nepřehraje\./);
+});
+
+await test('the film says whose its photos are, and in words what is in it', async () => {
+  network.rewrite = (path, body) => (path.startsWith('/api/session') ? JSON.stringify({ ...JSON.parse(body), help_video: FILM }) : null);
+  // Without the service worker, past which WebKit lets no test answer.
+  await onAnotherPhone({ serviceWorkers: 'block' }, async (page) => {
+    await go('/napoveda', page);
+    assert.match(await text('.help-page', page), /Fotky jídel ve videu \(oříznuté a zesvětlené\): Nutrition5k, Google Research, CC BY 4\.0/);
+    const links = await page.locator('.credit a').evaluateAll((all) => all.map(({ href, target, rel }) => [href, target, rel]));
+    assert.deepEqual(links, [[FILM.photos.url, '_blank', 'noopener'], [FILM.photos.licence_url, '_blank', 'noopener']]);
+
+    const words = page.locator('details', { hasText: 'Co je ve videu, slovy' }).last();
+    assert.equal(await words.evaluate((one) => one.open), false);
+    const asked = [];
+    page.on('request', (request) => { if (request.url().endsWith('.vtt')) asked.push(request.url()); });
+    // Without the file one sentence stands there and the page goes on.
+    await page.route('**/*.vtt', (route) => route.fulfill({ status: 404 }), { times: 1 });
+    assert.deepEqual(asked, []);
+    await words.locator('summary').click();
+    await words.getByText('Slova k videu se nepodařilo načíst.').waitFor();
+    assert.equal(await words.locator('li').count(), 0);
+    await words.locator('summary').click();
+
+    const captions = 'WEBVTT\r\nLanguage: cs\r\n\r\nNOTE nic pro lidi\r\n\r\n1\r\n00:00:00.000 --> 00:00:04.367\r\nKlepni na Vyfotit\r\na potvrď fotku.\r\n\r\n2\r\n00:00:04.367 --> 00:00:08.167\r\n<img src=x> je jen text.\r\n';
+    await page.route('**/*.vtt', (route) => route.fulfill({ status: 200, contentType: 'text/vtt; charset=utf-8', body: captions }), { times: 1 });
+    await words.locator('summary').click();
+    await words.locator('li').first().waitFor();
+    assert.deepEqual((await words.locator('li').allTextContents()).map((one) => one.replaceAll('\u00a0', ' ')), ['Klepni na Vyfotit a potvrď fotku.', '<img src=x> je jen text.']);
+    assert.equal(await words.locator('img').count(), 0);
+    // What was read once is not asked for again.
+    await words.locator('summary').click();
+    await words.locator('summary').click();
+    assert.equal(asked.length, 2);
+  });
 });
 
 await test('the login says who gives a new password, where there are passwords', async () => {
