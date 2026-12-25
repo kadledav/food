@@ -344,6 +344,21 @@ impl Auth {
 
     // ── for administrators ─────────────────────────────────────────────────
 
+    /// Does `work`, atomically, for who still is an administrator. All that only
+    /// an administrator may change goes through here, or with a proof through
+    /// `proved_admin`: the role may have gone since the request came.
+    fn as_admin<T>(
+        &self,
+        admin: &Session,
+        now: i64,
+        work: impl FnOnce(&Store) -> Result<T, AppError>,
+    ) -> Result<T, AppError> {
+        self.store.lock()?.atomically(|store| {
+            check_admin(store, admin, now)?;
+            work(store)
+        })
+    }
+
     /// Another administrator needs a proof of who makes one.
     pub async fn add_account(
         &self,
@@ -359,9 +374,9 @@ impl Auth {
         let hash = self.new_hash(password, &name).await?;
         let add = |store: &Store| store.add_account(&name, role, &hash, now);
         let account = match (role, proof) {
-            (Role::User, _) => add(&*self.store.lock()?)?,
+            (Role::User, _) => self.as_admin(admin, now, add)?,
             (Role::Admin, None) => return Err(AppError::ProofNeeded),
-            (Role::Admin, Some(proof)) => self.proved(admin, proof, now, add).await?,
+            (Role::Admin, Some(proof)) => self.proved_admin(admin, proof, now, add).await?,
         };
         log_new(admin, &account);
         Ok(account)
@@ -386,9 +401,8 @@ impl Auth {
             Ok((before, after))
         };
         let (before, after) = match proof {
-            Some(proof) => self.proved(admin, proof, now, work).await?,
-            None => self.store.lock()?.atomically(|store| {
-                check_admin(store, admin, now)?;
+            Some(proof) => self.proved_admin(admin, proof, now, work).await?,
+            None => self.as_admin(admin, now, |store| {
                 let (before, after) = work(store)?;
                 let is_blocking = before.blocked != after.blocked;
                 if before.role != after.role || after.role == Role::Admin && is_blocking {
@@ -412,8 +426,7 @@ impl Auth {
         limit: Option<u32>,
         now: i64,
     ) -> Result<Account, AppError> {
-        let after = self.store.lock()?.atomically(|store| {
-            check_admin(store, admin, now)?;
+        let after = self.as_admin(admin, now, |store| {
             store.set_daily_analyses(id, revision, limit)
         })?;
         let (account, by) = (&after.name, &admin.account.name);
@@ -431,10 +444,7 @@ impl Auth {
         setting: &Setting,
         now: i64,
     ) -> Result<Account, AppError> {
-        let after = self.store.lock()?.atomically(|store| {
-            check_admin(store, admin, now)?;
-            store.set_models(id, revision, setting)
-        })?;
+        let after = self.as_admin(admin, now, |store| store.set_models(id, revision, setting))?;
         let (account, by) = (&after.name, &admin.account.name);
         tracing::info!(account, by, preset = ?setting.preset(), "the models were chosen");
         Ok(after)
@@ -462,7 +472,7 @@ impl Auth {
         let proof = proof.ok_or(AppError::ProofNeeded)?;
         let name = self.store.lock()?.account(id)?.name;
         let hash = self.new_hash(password, &name).await?;
-        self.proved(admin, proof, now, |store| reset_login(store, id, &hash))
+        self.proved_admin(admin, proof, now, |store| reset_login(store, id, &hash))
             .await?;
         let by = &admin.account.name;
         tracing::info!(

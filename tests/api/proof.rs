@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::second_step::{code_of, time_passes, turn_on, wrong_code};
-use crate::world::{PASSWORD, World};
+use crate::world::{PASSWORD, User, World};
 
 /// Everything by which an administrator takes over an account or makes
 /// another administrator; 2 is eva, 3 a blocked administrator.
@@ -169,4 +169,108 @@ async fn an_ordinary_account_is_blocked_at_once() {
         let done = admin.put("/api/users/2", change).await;
         assert_eq!(done.ok()["blocked"], blocked);
     }
+}
+
+/// The administrator 1 loses the role, as when another one takes it away.
+const NO_ROLE: &str = "UPDATE user SET role = 'user', revision = revision + 1 WHERE id = 1";
+/// Every session of a blocked account is over.
+const NO_SESSION: &str = "UPDATE user SET blocked = 1 WHERE id = 1";
+const ALL_AGAIN: &str = "UPDATE user SET role = 'admin', blocked = 0, revision = 1 WHERE id = 1";
+
+/// Sends each of `requests` as the administrator 1, who stops being one just
+/// before it is done: nothing may change. `other` is an administrator too.
+pub async fn come_too_late(
+    world: &World,
+    admin: &User,
+    other: &User,
+    requests: &[(&str, &str, Value)],
+) {
+    let database = || rusqlite::Connection::open(world.database()).expect("the database");
+    let all = async || {
+        let mut all = Vec::new();
+        for path in ["/api/users", "/api/users/2/models", "/api/activity"] {
+            all.push(other.get(path).await.text);
+        }
+        all
+    };
+    let before = all().await;
+    for (method, path, form) in requests {
+        for (end, status) in [(NO_ROLE, 403), (NO_SESSION, 401)] {
+            let late = admin.overtaken((method, path), form, database(), end);
+            let late = late.await;
+            assert_eq!(late.status, status, "{method} {path} {form}: {}", late.text);
+            database().execute_batch(ALL_AGAIN).expect("as before");
+            assert_eq!(all().await, before, "{method} {path} {form}");
+            // A proof that holds, so that the tries do not have to wait.
+            let stale = json!({ "revision": 99, "role": "user", "blocked": false,
+                "proof": { "password": PASSWORD } });
+            assert_eq!(admin.put("/api/users/2", stale).await.status, 409);
+        }
+    }
+}
+
+#[tokio::test]
+async fn who_is_no_administrator_any_more_changes_nothing() {
+    let (world, admin) = World::new().await;
+    world.user(&admin, "eva").await;
+    let own = json!({ "password": PASSWORD });
+    let second = json!({ "name": "druha", "password": PASSWORD, "role": "admin" });
+    let second = admin.post("/api/users", with(&second, own.clone())).await;
+    second.ok();
+    let other = world.visitor();
+    let other = world
+        .visitor()
+        .logged_in(&other.log_in("druha", PASSWORD).await);
+
+    let change = |role: &str, blocked: bool, revision: i64| json!({ "revision": revision, "role": role, "blocked": blocked });
+    let user = json!({ "name": "petr", "password": PASSWORD, "role": "user" });
+    let admin_too = json!({ "name": "petr", "password": PASSWORD, "role": "admin" });
+    let models = json!({ "revision": 1, "setting": { "preset": "cheapest" } });
+    let requests = [
+        ("POST", "/api/users", user.clone()),
+        ("POST", "/api/users", with(&user, own.clone())),
+        ("POST", "/api/users", with(&admin_too, own.clone())),
+        // Itself again, and the revision is the one after the loss.
+        (
+            "PUT",
+            "/api/users/1",
+            with(&change("admin", false, 2), own.clone()),
+        ),
+        (
+            "PUT",
+            "/api/users/2",
+            with(&change("admin", false, 1), own.clone()),
+        ),
+        ("PUT", "/api/users/2", change("user", true, 1)),
+        (
+            "PUT",
+            "/api/users/2",
+            with(&change("user", true, 1), own.clone()),
+        ),
+        (
+            "PUT",
+            "/api/users/3",
+            with(&change("admin", true, 1), own.clone()),
+        ),
+        (
+            "PUT",
+            "/api/users/2/password",
+            with(&json!({ "password": "od spravce 1" }), own.clone()),
+        ),
+        (
+            "PUT",
+            "/api/users/2/daily-analyses",
+            json!({ "revision": 1, "limit": 3 }),
+        ),
+        ("PUT", "/api/users/2/models", models),
+    ];
+    come_too_late(&world, &admin, &other, &requests).await;
+    assert_eq!(world.log_in("eva", PASSWORD).await.status, 204);
+
+    // For their own account they need no role.
+    let database = rusqlite::Connection::open(world.database()).expect("the database");
+    let new = json!({ "old": PASSWORD, "new": "jine zkusebni heslo" });
+    let changed = admin.overtaken(("PUT", "/api/password"), &new, database, NO_ROLE);
+    let changed = changed.await;
+    assert_eq!(changed.status, 204, "{}", changed.text);
 }

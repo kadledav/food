@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 
-use super::{Auth, check_session, lock, second_step};
+use super::{Auth, check_admin, check_session, lock, second_step};
 use crate::error::AppError;
 use crate::store::{Session, Store};
 use crate::throttle::Source;
@@ -20,9 +20,33 @@ pub struct Proof {
 
 impl Auth {
     /// Does `work`, atomically, for the person of the session who has just
-    /// proved who they are. When it fails, no code is used up.
+    /// proved who they are. When it fails, no code is used up. Only for their
+    /// own account: a proof says who somebody is, not what they may.
     pub async fn proved<T>(
         &self,
+        session: &Session,
+        proof: &Proof,
+        now: i64,
+        work: impl FnOnce(&Store) -> Result<T, AppError>,
+    ) -> Result<T, AppError> {
+        self.prove(check_session, session, proof, now, work).await
+    }
+
+    /// The same for what only an administrator may do, see `as_admin`.
+    pub(super) async fn proved_admin<T>(
+        &self,
+        admin: &Session,
+        proof: &Proof,
+        now: i64,
+        work: impl FnOnce(&Store) -> Result<T, AppError>,
+    ) -> Result<T, AppError> {
+        self.prove(check_admin, admin, proof, now, work).await
+    }
+
+    /// `check` tells whether they still may, in the same transaction as `work`.
+    async fn prove<T>(
+        &self,
+        check: impl FnOnce(&Store, &Session, i64) -> Result<(), AppError>,
         session: &Session,
         proof: &Proof,
         now: i64,
@@ -46,7 +70,7 @@ impl Auth {
         }
         let mut is_proved = false;
         let done = self.store.lock()?.atomically(|store| {
-            check_session(store, session, now)?;
+            check(store, session, now)?;
             second_step::pass(store, user, proof.code.as_deref(), now)
                 .inspect_err(|error| self.note_wrong_code(user, error, now))?;
             is_proved = true;
