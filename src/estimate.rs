@@ -167,6 +167,8 @@ pub enum Failure {
     /// The server stopped during the call, which may have been paid for.
     Interrupted,
     BadKey,
+    /// Whoever runs the app has spent what they allow the API for a month.
+    SpendingLimit,
     Busy,
     Unavailable,
     Timeout,
@@ -194,6 +196,9 @@ impl Failure {
             }
             Self::Interrupted => "Rozbor přerušil restart serveru. Spusť ho znovu.",
             Self::BadKey => "Klíč k API neplatí nebo na účtu došel kredit. Řekni to správci.",
+            Self::SpendingLimit => {
+                "Rozbory teď nejdou, jejich měsíční limit útraty je vyčerpaný. Co je zapsané, zůstane. Zkus to později, nebo jídlo zapiš ručně."
+            }
             Self::Busy => "Claude je teď přetížený. Zkus to za chvíli.",
             Self::Unavailable => "Claude teď neodpovídá. Zkus to za chvíli.",
             Self::Timeout => "Rozbor trval moc dlouho. Zkus to znovu.",

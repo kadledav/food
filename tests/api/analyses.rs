@@ -322,6 +322,7 @@ async fn every_failure_is_explained_and_can_be_repeated() {
             Reply::BadRequest("Your credit balance is too low to access the API."),
             "bad_key",
         ),
+        (Reply::BadRequest(OVER_THE_LIMIT), "spending_limit"),
         (
             Reply::BadRequest("This model does not support image input."),
             "misconfigured",
@@ -372,6 +373,43 @@ async fn every_failure_is_explained_and_can_be_repeated() {
         admin.finished("entries", &json!(1)).await["analysis"]["state"],
         "done"
     );
+}
+
+/// The API says it with the status of a wrong request.
+const OVER_THE_LIMIT: &str = "You have reached your specified API usage limits. \
+     You will regain access on 2026-03-01 at 00:00 UTC.";
+
+#[tokio::test]
+async fn a_used_up_spending_limit_is_said_and_costs_nothing() {
+    let (world, admin) = World::new().await;
+    world.fake.set(Reply::BadRequest(OVER_THE_LIMIT));
+    let entry = admin.eat("over-the-limit", "polévka").await;
+    let entry = admin.finished("entries", &entry["id"]).await;
+    assert_eq!(
+        entry["analysis"]["failure"],
+        json!({
+            "code": "spending_limit",
+            "message": "Rozbory teď nejdou, jejich měsíční limit útraty je vyčerpaný. \
+                        Co je zapsané, zůstane. Zkus to později, nebo jídlo zapiš ručně."
+        })
+    );
+    // The meal stays written, asked once and never again by itself.
+    let query = admin.ask("over-the-limit-too", "menu").await;
+    let query = admin.finished("queries", &query["id"]).await;
+    assert_eq!(query["analysis"]["failure"]["code"], "spending_limit");
+    assert_eq!(world.fake.requests().len(), 2);
+    let session = admin.get("/api/session").await.ok();
+    assert_eq!(session["analyses"]["spent"], 2);
+    let week = &admin.get("/api/usage").await.ok()["weeks"][0];
+    let numbers = ["requests", "failed", "unusable", "cost", "unpriced"].map(|name| &week[name]);
+    assert_eq!(numbers, [2, 2, 0, 0, 0].map(|n| json!(n)).each_ref());
+
+    world.fake.set(Reply::Json(soup()));
+    let again = json!({ "revision": entry["revision"] });
+    let path = format!("/api/entries/{}/analyse", entry["id"]);
+    admin.post(&path, again).await.ok();
+    let entry = admin.finished("entries", &entry["id"]).await;
+    assert_eq!(entry["analysis"]["state"], "done");
 }
 
 #[tokio::test]

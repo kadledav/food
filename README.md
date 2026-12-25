@@ -216,7 +216,9 @@ nebo co sama neumí, musí udělat proxy a správce serveru:
 2. **Hesla.** Nové musí mít aspoň 12 znaků a nesmí to být jméno ani běžné heslo. Dřívější kratší
    platí dál a aplikace o nich nic neřekne, takže je před otevřením změňte.
 3. **Vlastní klíč ke Claude API** jen pro tuhle aplikaci, ve vlastním pracovním prostoru (workspace)
-   s měsíčním limitem útraty. `FOOD_DAILY_ANALYSES` a limit u účtu hlídají jen počet rozborů. Cena
+   s měsíčním limitem útraty. Když se vyčerpá, zapisovat jde dál, jen rozbory do uvolnění nebo zvýšení limitu
+   nejdou. Aplikace to každému řekne a do logu napíše `the monthly spending limit of the API is used up`
+   (u došlého kreditu `the account of the API has no credit left`). `FOOD_DAILY_ANALYSES` a limit u účtu hlídají jen počet rozborů. Cena
    v aplikaci je odhad, přesná částka je v Claude Console.
 4. **Vlastní síť** jen pro aplikaci a proxy, bez zveřejněného portu. V síti s dalšími kontejnery by
    na aplikaci dosáhly i ony, mimo proxy a její limity. Aplikace potřebuje ven (Claude, Open Food Facts), síť tedy

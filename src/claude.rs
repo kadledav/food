@@ -178,16 +178,36 @@ fn answer(message: &BetaMessage) -> Result<String, Failure> {
 }
 
 /// The API has one status for a photo that it cannot read, for an account
-/// without credit and for wrong parameters; only the text tells them apart.
+/// without credit or over the limit that its owner set in the Claude Console,
+/// and for wrong parameters; only the text tells them apart.
 fn bad_request(message: &str) -> Failure {
     let message = message.to_lowercase();
     if message.contains("credit balance") {
+        tracing::warn!("the account of the API has no credit left");
         Failure::BadKey
+    } else if message.contains("usage limits") {
+        over_the_limit("its owner")
     } else if message.contains("image") && !message.contains("support") {
         // One that takes no images at all is a wrong model, not a wrong photo.
         Failure::BadRequest
     } else {
         Failure::Misconfigured
+    }
+}
+
+/// `whose` limit it is tells an administrator where to raise it.
+fn over_the_limit(whose: &str) -> Failure {
+    tracing::warn!(whose, "the monthly spending limit of the API is used up");
+    Failure::SpendingLimit
+}
+
+/// Too many requests at once, or the highest monthly spending that Anthropic
+/// allows the account: that one does not pass in a while.
+fn rate_limit(code: Option<&str>) -> Failure {
+    if code == Some("enforced_spend_limit_reached") {
+        over_the_limit("Anthropic")
+    } else {
+        Failure::Busy
     }
 }
 
@@ -204,7 +224,8 @@ fn failure(error: &CallError) -> Failure {
                 ApiErrorKind::Authentication
                 | ApiErrorKind::PaymentRequired
                 | ApiErrorKind::PermissionDenied => Failure::BadKey,
-                ApiErrorKind::RateLimit | ApiErrorKind::Overloaded => Failure::Busy,
+                ApiErrorKind::RateLimit => rate_limit(error.error_code().map(|code| code.as_str())),
+                ApiErrorKind::Overloaded => Failure::Busy,
                 ApiErrorKind::RequestTimeout | ApiErrorKind::GatewayTimeout => Failure::Timeout,
                 ApiErrorKind::ContentTooLarge => Failure::BadRequest,
                 ApiErrorKind::BadRequest => bad_request(error.message().unwrap_or_default()),
@@ -230,5 +251,44 @@ fn failure(error: &CallError) -> Failure {
             tracing::warn!("the call of the API failed");
             Failure::Unavailable
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use anthropic::ApiError;
+    use axum::http::{HeaderMap, Method, StatusCode, Uri};
+    use serde_json::json;
+
+    use super::*;
+
+    fn failure_of(status: StatusCode, error: &Value) -> Failure {
+        let url = Uri::from_static("http://127.0.0.1/v1/messages");
+        let body = json!({ "type": "error", "error": error }).to_string();
+        let error = ApiError::new(Method::POST, &url, status, HeaderMap::new(), body);
+        failure(&CallError::Api(error))
+    }
+
+    #[test]
+    fn a_used_up_spending_limit_is_no_wrong_setting_and_no_overload() {
+        for message in [
+            "You have reached your specified API usage limits. You will regain access on \
+             2026-03-01 at 00:00 UTC.",
+            "You have reached your specified workspace API usage limits.",
+        ] {
+            let error = json!({ "type": "invalid_request_error", "message": message });
+            let failure = failure_of(StatusCode::BAD_REQUEST, &error);
+            assert_eq!(failure, Failure::SpendingLimit, "{message}");
+        }
+        let limit = |code: &str| {
+            let details = json!({ "error_code": code });
+            let error = json!({ "type": "rate_limit_error", "message": "x", "details": details });
+            failure_of(StatusCode::TOO_MANY_REQUESTS, &error)
+        };
+        assert_eq!(
+            limit("enforced_spend_limit_reached"),
+            Failure::SpendingLimit
+        );
+        assert_eq!(limit("ramp_limit_exceeded"), Failure::Busy);
     }
 }

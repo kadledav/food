@@ -189,7 +189,7 @@ Návrh:
 - N1 Co nejmenší spotřeba RAM, změřená; podle ní limit kontejneru.
 - N2 Rust, SQLite, web bez frameworku v jedné binárce. Česky, hlavně pro mobil.
 - N3 Klíč k API jen v proměnné prostředí, nikdy v prohlížeči, logu ani databázi. Bez klíče funguje vše kromě rozboru.
-- N4 Denní limit rozborů na uživatele, výchozí z proměnné, u jednotlivých účtů podle U8. Výchozí model Haiku 5.5, přesnější Sonnet 5.6, oba jdou změnit proměnnou a u jednotlivých účtů podle U9.
+- N4 Denní limit rozborů na uživatele, výchozí z proměnné, u jednotlivých účtů podle U8. Výchozí model Haiku 5.5, přesnější Sonnet 5.6, oba jdou změnit proměnnou a u jednotlivých účtů podle U9. Když provozovateli dojde měsíční limit útraty u API, aplikace to řekne jako vlastní důvod, ne jako chybu nastavení ani přetížení; jídlo zůstane zapsané a samo se nic znovu neposílá.
 - N5 Obraz bez roota, souborový systém jen pro čtení, data ve volume `/data`.
 - N6 Velká fotka jídla v deníku se po 90 dnech smaže, náhled zůstává. Strop na velikost není, místo je vidět v Účtech (U7). Fotky dotazů a návrhů receptů zmizí s nimi po 30 dnech.
 - N7 Obrazovky se navrhují a zkoušejí pro iPhone 16 Pro a iPhone 18 Pro (402 × 874 bodů, Safari i ikona na ploše): výřez nahoře a lišta dole nic nezakrývají, ovládá se palcem, klávesnice nezakryje pole ani tlačítko, psaní do pole stránku nepřiblíží. Žádná funkce přitom nesmí selhat na jiném telefonu ani na počítači.

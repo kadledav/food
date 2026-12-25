@@ -25,8 +25,8 @@ await test('14: an old one says nothing about now', async () => {
   await page.evaluate(() => 0);
   const words = await page.evaluate(async () => { const { failureWords: f } = await import('/js/parts.js');
     const e = (date, code) => ({ date, time: '12:00', analysis: { failure: { code, message: 'X' } } });
-    return [f(e('2020-01-01', 'unavailable')), f(e('2020-01-01', 'unavailable'), true), f(e('2020-01-01', 'daily_limit')), f(e('2020-01-01', 'no_food'))]; });
-  assert.deepEqual(words, ['', 'X', '', 'X']);
+    return [f(e('2020-01-01', 'unavailable')), f(e('2020-01-01', 'unavailable'), true), f(e('2020-01-01', 'daily_limit')), f(e('2020-01-01', 'spending_limit')), f(e('2020-01-01', 'no_food'))]; });
+  assert.deepEqual(words, ['', 'X', '', '', 'X']);
 });
 const open = async (e) => { await go(`/zaznam/${day()}/${e.id}`); await page.getByRole('heading', { name: 'Z čeho se to skládá' }).waitFor(); };
 
