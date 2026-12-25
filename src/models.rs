@@ -1,6 +1,8 @@
 //! Which model does what and with how much effort. An administrator chooses
 //! that for each account; this is the only place that decides by it.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::config::Analysis;
@@ -18,7 +20,7 @@ const TASKS: [Task; 4] = [Task::Meal, Task::Label, Task::Dishes, Task::Recipe];
 
 /// The models know higher ones too. With those the thinking alone may take more
 /// than the server waits for, and what comes too late is paid all the same.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Effort {
     Low,
@@ -61,6 +63,15 @@ impl Worker {
     /// What a photo of a usual meal costs. `None` when nobody knows.
     pub fn usual_price(&self) -> Option<MicroDollars> {
         price(&self.model, self.effort.usual_tokens())
+    }
+
+    /// `None` when it need not be any better than the other one.
+    fn more_than(&self, other: &Self) -> Option<More> {
+        if self.model == other.model {
+            (self.effort > other.effort).then_some(More::Effort)
+        } else {
+            is_stronger(&self.model, &other.model).then_some(More::Model)
+        }
     }
 }
 
@@ -169,14 +180,22 @@ pub fn offered() -> impl Iterator<Item = (&'static str, Costs)> {
         .filter_map(|model| Some((model, Costs::of(model)?)))
 }
 
+/// What makes one worker more thorough than another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum More {
+    /// A stronger model.
+    Model,
+    /// The same model with more effort.
+    Effort,
+}
+
 /// What an account may expect of its analyses, without saying who does them.
 #[derive(Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Expected {
-    /// The kinds of work that are done just the same when asked for more
-    /// precisely: whoever asks should not be promised more.
-    same_again: Vec<Task>,
-    /// Does another and dearer model look at a meal then?
-    stronger_again: bool,
+    /// The kinds of work for which "more precisely" means more. Elsewhere
+    /// whoever asks should not be promised a better answer.
+    thorough: BTreeMap<Task, More>,
     costs: ExpectedCosts,
 }
 
@@ -237,27 +256,37 @@ impl Presets {
     }
 
     pub fn expected(&self, setting: &Setting) -> Expected {
-        let is_same =
-            |task: &Task| self.worker(setting, *task, true) == self.worker(setting, *task, false);
         let cost = |task: Task| self.worker(setting, task, false).usual_price();
-        let meal = self.worker(setting, Task::Meal, false);
-        let precise = self.worker(setting, Task::Meal, true);
-        let costs = ExpectedCosts {
-            meal: meal.usual_price(),
-            label: cost(Task::Label),
-            dishes: cost(Task::Dishes),
-            recipe: cost(Task::Recipe),
-            precise: precise.usual_price(),
+        let more = |task: Task| {
+            let usual = self.worker(setting, task, false);
+            Some((task, self.worker(setting, task, true).more_than(&usual)?))
         };
-        let is_dearer = |(precise, meal)| precise > meal;
-        let stronger_again =
-            precise.model != meal.model && costs.precise.zip(costs.meal).is_some_and(is_dearer);
         Expected {
-            same_again: TASKS.into_iter().filter(is_same).collect(),
-            stronger_again,
-            costs,
+            thorough: TASKS.into_iter().filter_map(more).collect(),
+            costs: ExpectedCosts {
+                meal: cost(Task::Meal),
+                label: cost(Task::Label),
+                dishes: cost(Task::Dishes),
+                recipe: cost(Task::Recipe),
+                precise: self.worker(setting, Task::Meal, true).usual_price(),
+            },
         }
     }
+}
+
+/// By the names: of a higher family, and of no older generation. When in doubt
+/// it is not.
+fn is_stronger(model: &str, other: &str) -> bool {
+    const FAMILIES: [&str; 5] = ["haiku", "sonnet", "opus", "fable", "mythos"];
+    let read = |model: &str| {
+        let (family, version) = model.strip_prefix("claude-")?.split_once('-')?;
+        let generation: u32 = version.split('-').next()?.parse().ok()?;
+        let family = FAMILIES.iter().position(|one| *one == family)?;
+        Some((family, generation))
+    };
+    read(model)
+        .zip(read(other))
+        .is_some_and(|(one, other)| one.0 > other.0 && one.1 >= other.1)
 }
 
 #[cfg(test)]
@@ -280,46 +309,67 @@ mod tests {
     }
 
     #[test]
-    fn it_is_known_where_more_precisely_means_the_same() {
-        let presets = Presets {
-            usual: "claude-haiku-5-5".to_owned(),
+    fn more_is_promised_only_where_there_is_more() {
+        let presets = |usual: &str, precise: &str| Presets {
+            usual: usual.to_owned(),
+            precise: precise.to_owned(),
+        };
+        let haiku = presets("claude-haiku-5-5", "claude-sonnet-5-6");
+        let of = |presets: &Presets, setting: &Setting| presets.expected(setting).thorough;
+        let none = BTreeMap::new();
+        let all = BTreeMap::from(TASKS.map(|task| (task, More::Model)));
+        assert_eq!(of(&haiku, &Setting::Cheap), all);
+        assert_eq!(of(&haiku, &Setting::Cheapest), none);
+        // The same model with less effort, a weaker one, one of long ago, and
+        // one that nobody knows.
+        for (usual, precise) in [
+            ("claude-sonnet-5-6", "claude-sonnet-5-6"),
+            ("claude-sonnet-5-6", "claude-haiku-5-5"),
+            ("claude-sonnet-5-6", "claude-opus-4-8"),
+            ("claude-haiku-5-5", "my-model"),
+        ] {
+            let presets = presets(usual, precise);
+            assert_eq!(of(&presets, &Setting::Cheap), none, "{precise}");
+        }
+        let worker = |model: &str, effort| Worker {
+            model: model.to_owned(),
+            effort,
+        };
+        let own = Setting::Own(Box::new(Own {
+            meal: worker("claude-sonnet-5-6", Effort::Low),
+            label: worker("claude-sonnet-5-6", Effort::High),
+            dishes: worker("claude-opus-5-6", Effort::Low),
+            recipe: worker("claude-haiku-5-5", Effort::High),
+            precise: worker("claude-sonnet-5-6", Effort::Medium),
+        }));
+        let more = [(Task::Meal, More::Effort), (Task::Recipe, More::Model)];
+        assert_eq!(of(&haiku, &own), BTreeMap::from(more));
+    }
+
+    #[test]
+    fn costs_are_those_of_the_models_of_the_account() {
+        let presets = |usual: &str| Presets {
+            usual: usual.to_owned(),
             precise: "claude-sonnet-5-6".to_owned(),
         };
-        let cheap = presets.expected(&Setting::Cheap);
-        assert_eq!(cheap.same_again, []);
-        assert!(cheap.stronger_again);
+        let costs = |usual: &str, setting: &Setting| {
+            let costs = presets(usual).expected(setting).costs;
+            (costs.meal, costs.recipe, costs.precise)
+        };
+        let haiku = "claude-haiku-5-5";
         assert_eq!(
-            (cheap.costs.meal, cheap.costs.recipe, cheap.costs.precise),
+            costs(haiku, &Setting::Cheap),
             (Some(600), Some(600), Some(11_000))
         );
-        let cheapest = presets.expected(&Setting::Cheapest);
-        assert_eq!(cheapest.same_again, TASKS);
-        assert!(!cheapest.stronger_again);
-        assert_eq!(cheapest.costs.precise, Some(600));
-        // The same model with another effort is not the same.
-        let mut own = Own {
-            meal: presets.usual(),
-            label: presets.precise(),
-            dishes: presets.usual(),
-            recipe: presets.usual(),
-            precise: presets.usual(),
-        };
-        own.recipe.effort = Effort::Low;
-        let expected = |own: &Own| presets.expected(&Setting::Own(Box::new(own.clone())));
-        assert_eq!(expected(&own).same_again, [Task::Meal, Task::Dishes]);
-        assert_eq!(expected(&own).costs.label, Some(11_000));
-        // More thinking of the same one is no stronger model, nor is a cheaper one.
-        own.precise.effort = Effort::High;
-        assert!(!expected(&own).stronger_again);
-        own.meal = presets.precise();
-        assert!(!expected(&own).stronger_again);
+        assert_eq!(
+            costs(haiku, &Setting::Cheapest),
+            (Some(600), Some(600), Some(600))
+        );
         // Nobody knows the price of a model that only the server has set.
-        let presets = Presets {
-            usual: "claude-new-9".to_owned(),
-            precise: "claude-sonnet-5-6".to_owned(),
-        };
-        let unknown = presets.expected(&Setting::Cheapest);
-        assert_eq!((unknown.costs.meal, unknown.costs.precise), (None, None));
+        assert_eq!(
+            costs("claude-new-9", &Setting::Cheap),
+            (None, None, Some(11_000))
+        );
     }
 
     #[test]

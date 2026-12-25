@@ -135,11 +135,15 @@ await test('nothing about what is off or belongs to somebody else', async () => 
 
   // Nothing more thorough is promised where the same model does it again.
   assert.match(session, /ještě jednou, obvykle silnějším modelem/);
-  const sameAgain = await helpWith((state) => ({ ...person(state), analyses: { ...state.analyses, same_again: ['meal', 'label', 'dishes', 'recipe'], stronger_again: false } }));
-  assert.match(sameAgain, /ještě jednou, stejným modelem/);
-  assert.doesNotMatch(sameAgain, /silnějším modelem/);
+  const nothingMore = await helpWith((state) => ({ ...person(state), analyses: { ...state.analyses, thorough: {} } }));
+  assert.match(nothingMore, /přesnější být nemusí/);
+  // The same model with more effort is more thorough, but nobody has measured that it is more accurate.
+  const moreEffort = await helpWith((state) => ({ ...person(state), analyses: { ...state.analyses, thorough: { meal: 'effort' } } }));
+  assert.match(moreEffort, /ještě jednou, obvykle důkladněji/);
+  assert.doesNotMatch(moreEffort, /ilnější model, jaký|silnějším modelem/);
+  assert.doesNotMatch(nothingMore, /silnějším modelem/);
   assert.match(session, /chyběla výchozímu modelu v průměru asi čtvrtina\.\s*Silnější model, jaký používá Zkusit přesněji/);
-  assert.doesNotMatch(sameAgain, /Silnější model, jaký/);
+  assert.doesNotMatch(nothingMore, /Silnější model, jaký/);
 
   // The costs are those of the models of the account, and none when nobody knows them.
   assert.match(session, /necelou desetinu amerického centu/);

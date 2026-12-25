@@ -9,10 +9,10 @@ import { field, form, tooLong } from './form.js';
  * `send` gets {precise, note}, without the note when it did not change.
  * Returns {element, update}: `update` takes the present analysis, or null
  * when it cannot be repeated now. `title` and `hint` are for one that has an
- * answer already, `label` and `longest` for the note. `isSame()` tells whether
- * the same model would do it again just the same: then `sameHint` is said.
+ * answer already, `label` and `longest` for the note. `isThorough()` tells whether
+ * the new analysis really is a better one: only then may `hint` promise it, else `plainHint` is said.
  */
-export function repeating(send, { title = 'Nesedí to?', hint = 'Důkladnější rozbor nahradí současné hodnoty.', sameHint = 'Zkusí to znovu stejný model, nový rozbor nahradí současné hodnoty.', isSame = () => false, label = 'Poznámka pro rozbor', longest = 500 } = {}) {
+export function repeating(send, { title = 'Nesedí to?', hint = 'Důkladnější rozbor nahradí současné hodnoty.', plainHint = 'Nový rozbor nahradí současné hodnoty, přesnější být nemusí.', isThorough = () => true, label = 'Poznámka pro rozbor', longest = 500 } = {}) {
   const element = h('div', {});
   let drawn = null;
 
@@ -36,7 +36,7 @@ export function repeating(send, { title = 'Nesedí to?', hint = 'Důkladnější
     fill(element, h('section', {},
       h('h2', {}, failed ? 'Zkusit to znovu' : title),
       form({ button: failed ? 'Zkusit znovu' : 'Zkusit přesněji', onsubmit: submit, quiet: !failed },
-        field(label, note, failed ? null : isSame() ? sameHint : hint))));
+        field(label, note, failed ? null : isThorough() ? hint : plainHint))));
   };
   return { element, update };
 }

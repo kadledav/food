@@ -17,7 +17,11 @@ export async function accountUse({ id, session, check }) {
   /** The account with what is set for it. */
   const load = async () => {
     const [all, models] = await Promise.all([api.accounts(), api.modelsOf(id)]);
-    return { ...pick(all, id, GONE), setting: models.setting, lost: models.lost, models };
+    const account = pick(all, id, GONE);
+    // A colleague may have saved between the two answers. Over the older one
+    // of them nothing is saved unseen.
+    const older = Math.min(account.revision, models.revision);
+    return { ...account, revision: older, setting: models.setting, lost: models.lost, models };
   };
   const [first, past] = await Promise.all([load(), api.activityOf(id)]);
   const { default_limit: usual, most_limit: most } = past;

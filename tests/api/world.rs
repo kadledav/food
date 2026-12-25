@@ -6,14 +6,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Router;
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::extract::State;
-use axum::http::{HeaderMap, Request, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, Request, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use food::Service;
 use food::config::{Analysis, Config, Products};
-use http_body_util::BodyExt;
+use http_body_util::{BodyExt, Full};
 use jiff::tz::TimeZone;
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -473,6 +473,26 @@ impl User {
             .header(header::COOKIE, &self.cookies)
             .body(Body::empty())
             .expect("a request")
+    }
+
+    /// Sends a request during whose way the database `changes`: the server has
+    /// let it in already and is just reading what is wanted.
+    pub async fn overtaken(
+        &self,
+        (method, path): (&str, &str),
+        body: &Value,
+        database: Connection,
+        changes: &'static str,
+    ) -> Answer {
+        let body = Full::new(Bytes::from(body.to_string())).map_frame(move |frame| {
+            database.execute_batch(changes).expect("a change");
+            frame
+        });
+        let mut request = self.bare(method, path);
+        let json = HeaderValue::from_static("application/json");
+        request.headers_mut().insert(header::CONTENT_TYPE, json);
+        *request.body_mut() = Body::new(body);
+        self.send(request).await
     }
 
     pub async fn get(&self, path: &str) -> Answer {

@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 
+use crate::proof::come_too_late;
 use crate::second_step::{Log, alone, code_of, time_passes, turn_on, wrong_code};
 use crate::world::{Answer, PASSWORD, User, World, axum_serve};
 
@@ -1244,6 +1245,44 @@ async fn without_passwords_an_administrator_proves_it_by_google() {
     assert_eq!(place.world.log_in("eva", "").await.status, 422);
     assert_eq!(place.world.log_in("eva", PASSWORD).await.status, 422);
     assert_eq!(place.world.log_in("sprava", PASSWORD).await.status, 204);
+}
+
+/// The same as with passwords alone, for what only Google has.
+#[tokio::test]
+async fn who_is_no_administrator_any_more_writes_no_addresses() {
+    let proof = json!({ "password": PASSWORD });
+    let second = json!({ "name": "druha", "password": PASSWORD, "role": "admin", "proof": proof });
+    let place = Place::new().await;
+    place.world.user(&place.admin, "eva").await;
+    place.admin.post("/api/users", second).await.ok();
+    let entered = place.world.log_in("druha", PASSWORD).await;
+    let other = place.world.visitor().logged_in(&entered);
+    place.invite(2, json!("eva@example.com")).await;
+    let write = |email: Value| {
+        let form = json!({ "email": email, "proof": proof });
+        ("PUT", "/api/users/2/google", form)
+    };
+    let requests = [write(json!("jina@example.com")), write(Value::Null)];
+    come_too_late(&place.world, &place.admin, &other, &requests).await;
+
+    // Without passwords.
+    let place = Place::only().await;
+    assert!(place.proves("1", json!({})).await.status < 300);
+    let new = |name: &str, role: &str| json!({ "name": name, "role": role, "email": format!("{name}@example.com"), "proof": {} });
+    for (name, role) in [("eva", "user"), ("druha", "admin")] {
+        place.admin.post("/api/users", new(name, role)).await.ok();
+    }
+    let entered = place.log_in_as("3", "druha@example.com", json!({})).await;
+    let other = keeps(&place.world.visitor(), &entered);
+    let block = json!({ "revision": 1, "role": "user", "blocked": true, "proof": {} });
+    let requests = [
+        ("POST", "/api/users", new("petr", "user")),
+        ("POST", "/api/users", new("petr", "admin")),
+        ("PUT", "/api/users/2", block),
+        write(json!("jina@example.com")),
+        write(Value::Null),
+    ];
+    come_too_late(&place.world, &place.admin, &other, &requests).await;
 }
 
 #[tokio::test]

@@ -183,8 +183,8 @@ const MEAL = [
   },
   {
     name: 'Zkusit přesněji', only: hasAi, also: 'novy rozbor lepsi odhad znovu',
-    say: [(at) => (at.isSameAgain ? 'Zkusí totéž ještě jednou, stejným modelem. Výsledek může být trochu jiný a ubere to jeden rozbor z denního počtu.'
-      : 'Podívá se na totéž ještě jednou, obvykle silnějším modelem. Může to trvat déle a stát víc a ubere to jeden rozbor z denního počtu.'),
+    say: [(at) => (at.thorough ? `Podívá se na totéž ještě jednou, ${at.thorough === 'model' ? 'obvykle silnějším modelem' : 'obvykle důkladněji'}. Může to trvat déle a stát víc a ubere to jeden rozbor z denního počtu.`
+      : 'Zkusí totéž ještě jednou. Výsledek může být trochu jiný, přesnější být nemusí. Ubere to jeden rozbor z denního počtu.'),
       'U jídla je pod *Opravit* a *Nový rozbor*, u dotazu dole pod odpovědí. Nový rozbor nahradí i tvoje opravy.'],
   },
   {

@@ -19,10 +19,10 @@ const VIDEO = '/video/napoveda';
  * What the help goes by. What an older server did not say counts as being there.
  * `isOff`: the server could analyse, but this account may have no analysis.
  */
-const present = ({ today, user, analyses: { available, limit, isOff = available && limit === 0, sameAgain = [], isStrongerAgain = false, costs = null }, google, product_search: products }) => ({
+const present = ({ today, user, analyses: { available, limit, isOff = available && limit === 0, thorough, costs = null }, google, product_search: products }) => ({
   today, google, products: products !== false, analyses: available && limit > 0, isOff, limit, diet: onDiet(), admin: user.role === 'admin',
-  // As at the meal and at the question, which this one item of the help is about.
-  isSameAgain: ['meal', 'dishes'].every((task) => sameAgain.includes(task)), isStrongerAgain, costs,
+  // What "Zkusit přesněji" means for a meal: 'model', 'effort', or nothing more.
+  thorough: thorough?.meal ?? null, costs,
 });
 
 /** Something of the content, for those that it depends on. */

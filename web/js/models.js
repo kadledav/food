@@ -57,11 +57,15 @@ export function modelsPart(known) {
     return workerPart(one, known, setting.preset === 'own' ? setting[work] : cheap, cheap.cost);
   });
   const about = h('div', { class: 'about-models' });
+  // By the prices of now: the usual model may be another one than a Haiku.
+  const others = known.models.filter(({ model }) => model !== usual.model).map(({ costs }) => Math.min(...Object.values(costs)));
+  const dearer = others.filter((cost) => usual.cost > 0 && cost > usual.cost);
+  const times = Math.floor(Math.min(...dearer) / usual.cost);
   const words = {
     cheapest: () => h('p', { class: 'hint' }, `Všechno počítá ${modelName(usual.model)}, i\u00a0„Zkusit přesněji“. Rozbor stojí ${costOf(usual.cost)}.`),
     cheap: () => h('p', { class: 'hint' }, `Počítá ${modelName(usual.model)}, rozbor stojí ${costOf(usual.cost)}. „Zkusit přesněji“ počítá ${modelName(precise.model)}, to stojí ${costOf(precise.cost)}.`),
     own: () => [
-      h('p', { class: 'hint' }, 'Silnější model stojí nejméně desetkrát víc a\u00a0lepší odhad nezaručuje. Ceny jsou odhad pro fotku běžného jídla, větší úsilí stojí víc.'),
+      h('p', { class: 'hint' }, `Silnější model ${dearer.length > 0 && times > 1 ? `stojí nejméně ${times}krát víc a\u00a0` : ''}lepší odhad nezaručuje. Ceny jsou odhad pro fotku běžného jídla, větší úsilí stojí víc.`),
       workers.map(({ element }) => element),
     ],
   };

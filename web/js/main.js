@@ -231,11 +231,11 @@ function use(next) {
 
 /**
  * What the model may be asked: `available` for this account now, `isOff` when
- * the server could but an administrator lets this account ask nothing. `sameAgain`
- * has the kinds of work that "Zkusit přesněji" does just the same.
+ * the server could but an administrator lets this account ask nothing. `thorough`
+ * has the kinds of work for which "Zkusit přesněji" really means more, each
+ * with why: 'model' or 'effort'. `costs` as the server expects them.
  */
-const analysesOf = ({ available, limit, spent, same_again: sameAgain, stronger_again: isStrongerAgain, costs }) => (
-  { available: available && limit > 0, isOff: available && limit === 0, limit, spent, sameAgain, isStrongerAgain, costs });
+const analysesOf = ({ available, limit, spent, thorough, costs }) => ({ available: available && limit > 0, isOff: available && limit === 0, limit, spent, thorough, costs });
 
 /** Follows what the server says about the login. */
 async function follow(state) {

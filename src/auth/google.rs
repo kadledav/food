@@ -267,7 +267,7 @@ impl Auth {
         self.check_only_google()?;
         let (name, email) = (checked_name("Jméno", name)?, checked_email(email)?);
         let account = self
-            .proved(admin, proof, now, |store| {
+            .proved_admin(admin, proof, now, |store| {
                 let account = store.add_account(&name, role, &password::unmatchable(), now)?;
                 store.set_google(account.id, None, &email, now)?;
                 Ok(account)
@@ -299,7 +299,7 @@ impl Auth {
         }
         let email = email.map(checked_email).transpose()?;
         let account = self
-            .proved(admin, proof, now, |store| {
+            .proved_admin(admin, proof, now, |store| {
                 let account = store.account(id)?;
                 // Also whoever has got in some other way: nothing else would end that.
                 if self.only_google || email.is_none() {

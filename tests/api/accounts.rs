@@ -108,7 +108,8 @@ async fn logs_in_and_out() {
     assert_eq!(
         session["analyses"],
         json!({
-            "available": true, "limit": 30, "spent": 0, "same_again": [], "stronger_again": true,
+            "available": true, "limit": 30, "spent": 0,
+            "thorough": { "meal": "model", "label": "model", "dishes": "model", "recipe": "model" },
             "costs": { "meal": 600, "label": 600, "dishes": 600, "recipe": 600, "precise": 11_000 }
         })
     );

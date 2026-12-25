@@ -39,8 +39,8 @@ const allCosts = [...COSTS, null].map((costs) => monthlyCosts({ limit: 30, costs
 /** Everything that the help can say, whatever is on or off. */
 function sayings() {
   const kinds = [true, false].flatMap((analyses) => [true, false].flatMap((diet) => [true, false].flatMap((products) =>
-    [undefined, 'also', 'only'].flatMap((google) => [true, false].map((isSameAgain) => (
-      { analyses, diet, products, google, isOff: !analyses, isSameAgain, isStrongerAgain: !isSameAgain, admin: true, limit: 30, today: '2026-03-01' }))))));
+    [undefined, 'also', 'only'].flatMap((google) => ['model', 'effort', null].map((thorough) => (
+      { analyses, diet, products, google, isOff: !analyses, thorough, admin: true, limit: 30, today: '2026-03-01' }))))));
   const names = new Set();
   const texts = new Set();
   const add = (what, at) => {

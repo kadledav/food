@@ -17,7 +17,7 @@ pub const MAX_RECIPE_CHARS: usize = 3000;
 pub const MAX_ANSWER_CHARS: usize = 100;
 pub const MAX_CORRECTION_CHARS: usize = 200;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Task {
     /// One meal that somebody eats.
