@@ -127,6 +127,22 @@ impl Store {
         Ok(())
     }
 
+    /// How large all photos are, in bytes. From the indexes: reading the photos
+    /// themselves would take long.
+    pub fn photo_bytes(&self) -> Result<i64, AppError> {
+        [FIRST, FURTHER].into_iter().try_fold(0, |sum, table| {
+            let bytes: i64 = self.db.query_row(
+                &format!(
+                    "SELECT coalesce(sum(length(small) + coalesce(length(large), 0)), 0)
+                     FROM {table}"
+                ),
+                [],
+                |row| row.get(0),
+            )?;
+            Ok(sum + bytes)
+        })
+    }
+
     /// The photo of this version of the analysis `id`.
     pub fn photo(
         &self,

@@ -147,8 +147,8 @@ pub async fn session(State(app): Shared, headers: HeaderMap) -> Result<Response,
         "user": me.account,
         "today": today,
         "analyses": {
-            "available": app.analyses,
-            "limit": app.daily_analyses,
+            "available": app.presets.is_some(),
+            "limit": app.daily_limit(&me.account),
             "spent": spent,
         },
         "product_search": app.search.is_on(),
@@ -327,6 +327,24 @@ pub async fn change(
         .auth
         .change_account(&me, id, change, proof.as_ref(), now());
     Ok(Json(changed.await?))
+}
+
+#[derive(Deserialize)]
+pub struct Limit {
+    revision: i64,
+    /// `null` is the default. It must be there: a page that forgot it would
+    /// take the limit away.
+    #[serde(deserialize_with = "Option::deserialize")]
+    limit: Option<u32>,
+}
+
+pub async fn limit_analyses(
+    State(app): Shared,
+    Extension(me): Me,
+    Path(id): Path<i64>,
+    Body(Limit { revision, limit }): Body<Limit>,
+) -> Answer<Account> {
+    Ok(Json(app.auth.limit_analyses(&me, id, revision, limit)?))
 }
 
 #[derive(Deserialize)]

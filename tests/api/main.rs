@@ -2,6 +2,7 @@
 //! Facts.
 
 mod accounts;
+mod activity;
 mod added_fat;
 mod advice;
 mod analyses;
@@ -16,6 +17,7 @@ mod google;
 mod keys;
 mod large;
 mod meals;
+mod models;
 mod more_photos;
 mod nourishment;
 mod product_search;

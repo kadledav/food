@@ -55,6 +55,9 @@ user (messages, reasons) are Czech, everything else is English.
 | `GET /users` ᴬ | | `[Account]`, each also with `google`: `{email, used, since, ends}` or `null`, see [below](#logging-in-by-google), and an administrator with `second_step`: is it on |
 | `POST /users` ᴬ | `{name, password, role, proof?}` | `Account`; an administrator needs `proof` |
 | `PUT /users/{id}` ᴬ | `{revision, role, blocked, proof?}` | `Account`; `422` for the last active administrator; `proof` is needed for every change of a role, and for blocking and unblocking an administrator, the own account included |
+| `PUT /users/{id}/daily-analyses` ᴬ | `{revision, limit}` | `Account`; `limit` is 0 to 200 or `null` for the default, it must be there. Valid at once, also for today. No `proof` |
+| `GET /users/{id}/models` ᴬ | | `{setting, lost, usual, precise, models, efforts}`, see "Which model answers" |
+| `PUT /users/{id}/models` ᴬ | `{revision, setting}` | `Account`. Valid from the next request that is sent. `422` for a model or an effort that is not offered. No `proof` |
 | `PUT /users/{id}/password` ᴬ | `{password, proof}` | `204`, the account is logged out, its second step turned off and its Google taken away; `422` for the own one, which needs the old password (`PUT /password`) |
 
 ᴬ administrators only. Names have 1 to 40 characters, new passwords 12 to 200. `422` also for one of the
@@ -64,25 +67,73 @@ rule at the field. Older passwords of 8 characters go on working, and a login ne
 with the own second step on, a code. `422` with `"code": "proof_needed"` when it is missing, with
 `code_needed` or `wrong_code` as at the login, without `code` when the password is wrong. When the request
 fails for something else, the code is not used up.
-`Account` = `{id, revision, name, role: "admin" | "user", blocked}`.
+`Account` = `{id, revision, name, role: "admin" | "user", blocked, daily_analyses}`; `daily_analyses` is the own
+daily limit of the account, `null` when the default holds.
 
 `GET /session` is the first request of the page:
 
 ```json
 { "state": "setup" }
 { "state": "login" }
-{ "state": "in", "user": { "id": 1, "revision": 1, "name": "eva", "role": "admin", "blocked": false },
-  "today": "2026-03-01", "analyses": { "available": true, "limit": 30, "spent": 4 },
+{ "state": "in", "user": { "id": 1, "revision": 1, "name": "eva", "role": "admin", "blocked": false,
+  "daily_analyses": null }, "today": "2026-03-01", "analyses": { "available": true, "limit": 30, "spent": 4 },
   "product_search": true, "help_video": null }
 ```
 
-`available: false`: the server has no key, hide everything that asks the model. `product_search: false`: Open
-Food Facts is switched off, say nothing about it and do not offer to look for [products by name](#products-by-name).
-`help_video`: the size of the video of the help in bytes, `null` when this version has none, see "The video of the help".
+`available: false`: the server has no key, hide everything that asks the model. `limit` is the one of this
+account. `0`: an administrator lets it ask nothing; keep the ways that need no model and say so at the others.
+`product_search: false`: Open Food Facts is switched off, say nothing about it and do not offer to look for
+[products by name](#products-by-name). `help_video`: the size of the video of the help in bytes, `null` when
+this version has none, see "The video of the help".
 
 Where people may log in by Google there is also `"google": "also"`, or `"only"` where passwords are not
 used; without it do not offer it. `"stuck": true` next to `"state": "login"`: only by Google, but no
 administrator has logged in by it yet.
+
+### Use and price of the model
+
+| Request | Answer |
+|---|---|
+| `GET /usage` | `{since, spent, limit, preset, weeks, months}`: the own use; `spent` of today's `limit`; `preset` is only the name of what an administrator chose, `cheapest`, `cheap` or `own` |
+| `GET /activity` ᴬ | `{since, accounts: [{id, used_on, preset, lost_models, week}], database: {bytes, photos}}` |
+| `GET /activity/{id}` ᴬ | `{since, default_limit, most_limit, weeks, months}` of one account, and what holds without an own limit and the highest one |
+
+A week goes from Monday to Sunday, in the time zone of the app; each week and month is
+
+```json
+{ "from": "2026-12-21", "to": "2026-12-27", "days": 5, "meals": 17,
+  "requests": 21, "unusable": 1, "failed": 2, "cost": 21400, "unpriced": 0 }
+```
+
+- `weeks` and `months` begin with the present one, which is always there, and end with the oldest that has
+  something in it: at most 26 weeks and 25 months.
+- `days` and `meals`: with an entry, and all entries, up to today. They are counted from the diary, so they go back
+  before `since` and change with it.
+- `requests`: calls of the model that are over. Of them `unusable` had an answer that was of no use and was paid,
+  `failed` had none and nobody knows of any price. They stay whatever happens with the meal.
+- `cost` is in millionths of a dollar, a whole number, by the prices of that day in `src/price.rs`. It is an
+  estimate, the Claude Console has the exact amount. `unpriced`: so many answers came from a model without a known
+  price, then `cost` is "at least".
+- `since`: the day from which `requests`, `cost` and `used_on` are known. `used_on` is the last day when the account
+  was used, `null` when not since then.
+- The sizes are in bytes, `photos` is a part of `bytes`.
+- An administrator gets nothing else about others: no titles, notes, photos, weights or times.
+
+### Which model answers
+
+`setting` is `{"preset": "cheapest"}` (the usual model for everything), `{"preset": "cheap"}` (the default: the usual
+one, and the precise one for `precise: true`) or an own choice, always whole:
+
+```json
+{ "preset": "own",
+  "meal": { "model": "claude-haiku-5-5", "effort": "medium" }, "label": {}, "dishes": {}, "recipe": {},
+  "precise": { "model": "claude-sonnet-5-6", "effort": "low" } }
+```
+
+(each of them has a `model` and an `effort`). `models` are those to choose from, `[{model, cost}]`, `efforts` are `low`, `medium` and `high`. `usual` and `precise` are
+what the presets stand on, `{model, effort, cost}`, `null` when the server has no key. `cost` is of a photo of a usual
+meal, in millionths of a dollar, `null` when it is not known. `lost: true`: a model of the own choice is not offered any
+more, so `cheap` holds until somebody chooses again.
 
 ### The video of the help
 
@@ -194,7 +245,7 @@ as now, one older than 7 days as 7 days ago. What is missing of `date`, `time` a
 `meal` follows from the present moment. The answer comes at once, with
 `analysis.state` `pending`; ask for the entry or the query again (every 1 to 2
 seconds) until it is `done` or `failed`. Over the daily limit the thing is
-stored too, as `failed` with `daily_limit`. When the limit is used up and 200 of them (every photo
+stored too, as `failed` with `daily_limit`, and with `not_allowed` for an account whose limit is 0. When the limit is used up and 200 of them (every photo
 of a meal counts) were stored in the last 24 hours, the next one gets `429` with a message and nothing is stored: keep it
 and send it again later.
 
@@ -226,14 +277,14 @@ meanwhile, the answer is `401` and nothing is stored.
 | `done` | values are filled in, or the user wrote their own |
 | `failed` | `failure: {code, message}`; earlier values stay; offer another try |
 
-Codes: `disabled`, `daily_limit`, `interrupted` (restart of the server during the
+Codes: `disabled`, `daily_limit`, `not_allowed` (the limit of the account is 0), `interrupted` (restart of the server during the
 call), `bad_key` and `misconfigured` (for the administrator, another photo does not
 help), `busy`, `unavailable`, `timeout`, `bad_request` (the photo was not accepted),
 `refused`, `too_long`, `unusable`, `no_food`, `no_label` (only of a query that `reads` a label: no table
 of values that can be read; ask for another photo or for the values by hand). Nothing is ever sent again on its own.
 
 `photo` is `null` without one. Pictures: `GET /photos/{id}/small/{version}` and
-`/large/`. When `large` is `false`, the photo was deleted after 30 days, only the
+`/large/`. When `large` is `false`, the photo was deleted after 90 days, only the
 thumbnail is left and the analysis cannot be repeated. `more_photos` has the others of the same meal in the same
 shape, in their order; their `id` is the same and only the `version` tells them apart. A new analysis looks at all of them.
 
@@ -334,7 +385,7 @@ answer of any other. A shortcut shows `message` and needs nothing else.
 | `too_many` | more uploads or requests than one person may have, or a weight after 3 unusual ones |
 | `conflict` | the meal or the question of this photo or text was deleted since |
 | `not_found` | the entry or the question was deleted while the request waited |
-| `daily_limit`, `no_food`, `no_estimate` | a question without an answer; with `query_id` and `done: true` |
+| `daily_limit`, `not_allowed`, `no_food`, `no_estimate` | a question without an answer; with `query_id` and `done: true` |
 | `already_weighed`, `unusual_weight` | the weight was not stored; with `saved: false` |
 | `failed` | a failure of the server, the log says more |
 
@@ -1170,6 +1221,7 @@ by the level and then by `fat_high`.
 The JSON export has `weights: [{date, kg}]` and `waists: [{date, cm}]` of the period too, and at its end `own_meals`: all own meals and
 recipes whatever the period is, `[{title, flags, items, unknown, totals, portions, cooked_grams, per_portion, per_100}]`. What is `unknown` in an
 entry has its names in the JSON and in the CSV a row with a name and empty numbers.
+The own use of the model (`GET /usage`) is in neither.
 When something goes wrong on the way, the connection breaks off without the end of the answer, so the browser
 reports a failed download and not a whole file.
 

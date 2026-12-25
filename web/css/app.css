@@ -295,6 +295,11 @@ li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }
   background: var(--page); border-top: 1px solid var(--line);
 }
 .bar > .button, .bar > [data-focus="mend"] { flex: 1; max-width: 24rem; min-height: 3.2rem; }
+/* The place of the camera says why it is not there. */
+.without-photos { flex-wrap: wrap; }
+.without-photos > button { flex: 1 1 auto; max-width: 16rem; min-height: 3.2rem; padding-inline: .6rem; }
+.without-photos .off { border-style: dashed; background: none; color: var(--muted); }
+.without-photos .off small { display: block; font-weight: 400; }
 .capture-bar > button { flex-direction: column; gap: .15rem; min-height: 4.1rem; padding: .35rem .3rem; border-radius: 1.4rem; font-size: min(1.05rem, 4.7vw); font-family: var(--round); }
 .capture-bar .primary, .capture-bar .ask { flex: 1 1 0; max-width: 16rem; }
 .capture-bar .ask { border-color: var(--action); border-width: 2px; }
@@ -726,7 +731,7 @@ summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem);
 .one-of > legend { margin-bottom: .4rem; padding: 0; font-weight: 600; }
 .one-of label { position: relative; flex: 1 1 calc(50% - .5rem); }
 .one-of label > span {
-  display: flex; align-items: center; justify-content: center; height: 100%; min-height: max(44px, 2.75rem); padding: .4rem .9rem;
+  display: flex; align-items: center; justify-content: center; height: 100%; min-height: max(44px, 2.75rem); padding: .4rem min(.9rem, 3vw);
   border: 1.5px solid var(--control); border-radius: 999px; background: var(--panel); font-weight: 600; text-align: center; cursor: pointer;
 }
 .one-of :checked + span { background: var(--action); border-color: var(--action); color: var(--on-action); }
@@ -736,10 +741,24 @@ summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem);
 .targets > div:first-child { border-top: 0; }
 .targets dd { font-weight: 650; text-align: end; }
 .targets small { font-weight: 400; color: var(--muted); }
+.targets .under { display: block; }
 [aria-invalid="true"] { border-color: var(--avoid); }
 .accounts { display: grid; gap: .8rem; }
-.accounts > li { display: grid; gap: .7rem; padding: 1rem 1.1rem; border-radius: 1.25rem; background: var(--panel); overflow-wrap: anywhere; }
+.accounts > li { display: flex; flex-direction: column; gap: .7rem; padding: 1rem 1.1rem; border-radius: 1.25rem; background: var(--panel); overflow-wrap: anywhere; }
 .accounts small { display: block; color: var(--muted); }
+/* What it says is one place to tap; the price stands at the same edge in all of them. */
+.use { display: block; min-height: 44px; padding-top: .6rem; border-top: 1px solid var(--line); text-decoration: none; }
+.use > span { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; }
+.use .cost { display: flex; align-items: center; }
+.use .icon { width: 1.2rem; height: 1.2rem; margin-inline: .3rem -.3rem; rotate: -90deg; }
+.worker { display: flex; flex-wrap: wrap; gap: .4rem .5rem; margin: .9rem 0 0; padding: 0; border: 0; min-width: 0; }
+.worker > legend { margin-bottom: .3rem; padding: 0; font-weight: 600; }
+.worker > select { flex: 1 1 100%; min-width: 0; max-width: 100%; padding-inline: min(.8rem, 3vw) 1.9rem; font-size: min(max(16px, 1rem), 7vw); text-overflow: ellipsis; }
+.cost { margin-inline-start: auto; font-weight: 650; font-variant-numeric: tabular-nums; text-align: end; }
+.spending > li { display: flex; flex-wrap: wrap; gap: 0 1rem; padding: .55rem 0; border-top: 1px solid var(--line); }
+.spending > li:first-child { border-top: 0; }
+.spending > li:focus { outline: none; }
+.spending small { flex: 1 0 100%; color: var(--muted); }
 
 /* ── shortcuts of an iPhone ───────────────────────────────────────────── */
 
@@ -793,12 +812,12 @@ div.panel > details[data-item]:first-child { border-top: 0; }
 .steps > li > strong { font-family: var(--round); font-size: 1.1rem; }
 .help-page .points { display: grid; gap: .35rem; padding-inline-start: 1.1rem; list-style: disc; }
 .help-page .points > li::marker { color: var(--muted); }
-.spending table { width: 100%; border-collapse: collapse; }
-.spending th, .spending td { padding: .45rem 0; border-bottom: 1px solid var(--line); text-align: start; vertical-align: baseline; }
-.spending thead th { color: var(--muted); font-size: .9rem; font-weight: 400; }
-.spending th small { display: block; color: var(--muted); font-weight: 400; }
-.spending :is(th, td) + :is(th, td) { padding-inline-start: .8rem; text-align: end; }
-.spending td { font-weight: 600; }
+.monthly table { width: 100%; border-collapse: collapse; }
+.monthly th, .monthly td { padding: .45rem 0; border-bottom: 1px solid var(--line); text-align: start; vertical-align: baseline; }
+.monthly thead th { color: var(--muted); font-size: .9rem; font-weight: 400; }
+.monthly th small { display: block; color: var(--muted); font-weight: 400; }
+.monthly :is(th, td) + :is(th, td) { padding-inline-start: .8rem; text-align: end; }
+.monthly td { font-weight: 600; }
 .facts { padding-top: .2rem; }
 .facts > div { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); align-items: baseline; gap: 0 .8rem; padding: .45rem 0; border-top: 1px solid var(--line); }
 .facts dt { color: var(--muted); font-size: .9rem; }

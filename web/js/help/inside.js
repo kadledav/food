@@ -109,7 +109,7 @@ export const ANSWERS = [
   {
     title: 'Proč nejde fotit', only: (at) => at.isOff, also: 'vyfotit vypnute ai limit fotky',
     say: ['Rozbory přes AI má tvůj účet vypnuté, zapnout je může správce.',
-      'Jídlo jde dál zapsat ručně, čárovým kódem a z toho, co už v deníku bylo.'],
+      'Jídlo jde dál zapsat ručně, čárovým kódem, přes *Hledat* a z toho, co už v deníku bylo.'],
   },
   {
     title: 'Co funguje bez signálu', also: 'offline internet letadlo chata sklep',

@@ -16,6 +16,7 @@ mod keepings;
 mod keys;
 mod known;
 mod meals;
+mod model_calls;
 mod photos;
 mod products;
 mod profiles;
@@ -51,6 +52,7 @@ pub use google::GoogleLink;
 pub use keepings::Kept;
 pub use known::Known;
 pub use meals::{Helping, NewMeal, OwnMeal, YieldChange};
+pub use model_calls::{Asked, CallResult, Calls, ModelCall, kept_from};
 pub use photos::PhotoView;
 pub use products::{FlagsFrom, StoredProduct};
 pub use profiles::Weight;
@@ -58,14 +60,14 @@ pub use queries::{Dish, Query, Question};
 pub use second_steps::SecondStep;
 pub use shortcut_keys::{KeyHolder, ShortcutKey};
 pub use troubles::{About, STRONGEST, Trouble};
-pub use users::{Account, Credentials, Role, Session, name_key};
+pub use users::{Account, Credentials, MOST_ANALYSES, Role, Session, name_key};
 pub use waists::Waist;
 
 /// Each step makes the next version of the schema from the one before it, the
 /// first one from nothing. A released step never changes: whatever the schema
 /// needs later is a new step, which must take every database of the version
 /// before.
-const STEPS: [&str; 13] = [
+const STEPS: [&str; 14] = [
     include_str!("store/schema.sql"),
     include_str!("store/schema-2.sql"),
     include_str!("store/schema-3.sql"),
@@ -79,6 +81,7 @@ const STEPS: [&str; 13] = [
     include_str!("store/schema-11.sql"),
     include_str!("store/schema-12.sql"),
     include_str!("store/schema-13.sql"),
+    include_str!("store/schema-14.sql"),
 ];
 /// How long to wait for another process that has the database locked. Short,
 /// because the only thread waits with it.
@@ -192,6 +195,15 @@ impl Store {
         self.db
             .execute_batch(&format!("PRAGMA user_version = {last}"))?;
         Ok(())
+    }
+
+    /// How large the database is, in bytes, without its log.
+    pub fn size(&self) -> Result<i64, AppError> {
+        let number = |name: &str| {
+            self.db
+                .query_row(&format!("PRAGMA {name}"), [], |row| row.get::<_, i64>(0))
+        };
+        Ok(number("page_count")? * number("page_size")?)
     }
 
     /// Runs `work` so that either all its changes are kept or none. Nobody

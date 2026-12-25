@@ -26,7 +26,7 @@ export const MONTHLY = {
   about: `Odhad pro jednoho člověka, ${DAYS} dní a výchozí nastavení. Jeden rozbor vyjde asi na ${oneTwoPlaces.format(ANALYSIS_CENTS)} amerického centu.`,
   say: [
     'Jako fotka se počítá i *Můžu tohle?*, oprava větou, recept, jídelní lístek a tabulka z obalu. Dlouhý recept nebo lístek stojí víc.',
-    `*Zkusit přesněji* je dražší: ${THOROUGH_A_MONTH}× za měsíc přidá asi ${dollars(THOROUGH_A_MONTH * THOROUGH_CENTS)}.`,
+    `*Zkusit přesněji* je při výchozím nastavení dražší: ${THOROUGH_A_MONTH}× za měsíc přidá asi ${dollars(THOROUGH_A_MONTH * THOROUGH_CENTS)}.`,
     'Nic nestojí *Zapsat ručně*, *Čárový kód*, hledání, tvoje jídla ani *Znovu*.',
     'Kolik to bylo doopravdy, odhaduje v Nastavení *Spotřeba AI*. Přesnou částku zná Claude Console, kde jde nastavit i měsíční strop. Platí ten, čí klíč server používá.',
   ],

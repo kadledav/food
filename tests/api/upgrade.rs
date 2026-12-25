@@ -13,7 +13,8 @@ const RELEASE_2: &str = include_str!("release-0.2.0.sql");
 const SCHEMA_3: &str = include_str!("schema-3.sql");
 const SCHEMA_4: &str = include_str!("schema-4.sql");
 const SCHEMA_12: &str = include_str!("schema-12.sql");
-const PRESENT: u32 = 13;
+const SCHEMA_13: &str = include_str!("schema-13.sql");
+const PRESENT: u32 = 14;
 
 fn version(world: &World) -> u32 {
     let database = Connection::open(world.database()).expect("the database");
@@ -307,7 +308,7 @@ async fn a_database_of_schema_4_keeps_all_it_had() {
 }
 
 /// The steps after schema 4.
-const LATER: [&str; 8] = [
+const LATER: [&str; 9] = [
     include_str!("../../src/store/schema-5.sql"),
     include_str!("../../src/store/schema-6.sql"),
     include_str!("../../src/store/schema-7.sql"),
@@ -316,6 +317,7 @@ const LATER: [&str; 8] = [
     include_str!("../../src/store/schema-10.sql"),
     include_str!("../../src/store/schema-11.sql"),
     include_str!("../../src/store/schema-12.sql"),
+    include_str!("../../src/store/schema-13.sql"),
 ];
 
 /// Makes a database of schema 4 one of this later version.
@@ -460,6 +462,80 @@ async fn what_schema_12_had_stays_and_the_rest_is_unknown() {
     );
 }
 
+/// Every column of every table, before anything is cleaned by its age.
+#[test]
+fn schema_14_takes_no_value_away() {
+    type Rows = Vec<Vec<rusqlite::types::Value>>;
+    fn texts(database: &Connection, query: &str) -> Vec<String> {
+        let mut texts = database.prepare(query).expect("a query");
+        let texts = texts.query_map([], |row| row.get(0)).expect("texts");
+        texts.collect::<Result<_, _>>().expect("texts")
+    }
+    fn rows(database: &Connection, table: &str, columns: &str) -> Rows {
+        let mut rows = database
+            .prepare(&format!("SELECT {columns} FROM {table} ORDER BY {columns}"))
+            .expect("a query");
+        let count = rows.column_count();
+        let read = |row: &rusqlite::Row<'_>| (0..count).map(|at| row.get(at)).collect();
+        let rows = rows.query_map([], read).expect("rows");
+        rows.collect::<Result<_, _>>().expect("rows")
+    }
+    for (name, dump) in [("12", SCHEMA_12), ("13", SCHEMA_13)] {
+        let path =
+            std::env::temp_dir().join(format!("food-whole-{name}-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let database = Connection::open(&path).expect("a database");
+        database.execute_batch(dump).expect("the dump");
+        let tables = texts(
+            &database,
+            "SELECT name FROM sqlite_schema WHERE type = 'table'",
+        );
+        let before: Vec<_> = tables
+            .iter()
+            .map(|table| {
+                let columns = format!("SELECT name FROM pragma_table_info('{table}')");
+                let columns = texts(&database, &columns).join(", ");
+                let rows = rows(&database, table, &columns);
+                (table, columns, rows)
+            })
+            .collect();
+        assert!(
+            before
+                .iter()
+                .filter(|(_, _, rows)| !rows.is_empty())
+                .count()
+                > 10
+        );
+        // It only lists the accounts, but opens the database for that.
+        let run = std::process::Command::new(env!("CARGO_BIN_EXE_food"))
+            .arg("google")
+            .env("FOOD_DB", &path)
+            .output()
+            .expect("the command");
+        assert!(run.status.success(), "{run:?}");
+        let version = texts(
+            &database,
+            "SELECT CAST(user_version AS TEXT) FROM pragma_user_version",
+        );
+        assert_eq!(version, [PRESENT.to_string()]);
+        for (table, columns, before) in before {
+            assert_eq!(
+                rows(&database, table, &columns),
+                before,
+                "{table} of {name}"
+            );
+        }
+        let new = rows(&database, "user", "daily_analyses, models, used_on");
+        let unknown = |value: &rusqlite::types::Value| *value == rusqlite::types::Value::Null;
+        assert!(
+            new.iter().flatten().all(unknown),
+            "the default, not used yet"
+        );
+        drop(database);
+        std::fs::remove_file(&path).expect("cleaned");
+    }
+}
+
 /// Whatever version a database had, its tables are those of a new one: also of
 /// one of 0.5.0, which skips over 0.6.0.
 #[tokio::test]
@@ -501,10 +577,11 @@ async fn every_database_ends_the_same() {
         "second_step",
         "google",
         "further_photo",
+        "model_call",
     ] {
         assert!(new.iter().any(|(_, name, _)| name == table), "{table}");
     }
-    for before in [4, 5, 6, 7, 8, 9, 10, 11, 12] {
+    for before in [4, 5, 6, 7, 8, 9, 10, 11, 12, 13] {
         assert_eq!(ends_as(before).await, new, "from version {before}");
     }
 }

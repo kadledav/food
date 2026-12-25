@@ -19,11 +19,13 @@
 use std::fmt::{Display, Formatter};
 use std::path::{Path, PathBuf};
 
-use super::{Claude, Instructions, answer, output};
+use super::{Claude, Instructions, answer, output, usage};
 use crate::config::Config;
 use crate::estimate::{Estimate, MealEstimate, Request, Task};
+use crate::models::Setting;
 use crate::nutrition::total;
 use crate::photo::without_metadata;
+use crate::price::Tokens;
 use serde_json::Value;
 
 /// So that a wrong folder does not cost much.
@@ -40,13 +42,6 @@ const MAX_CHANGE: f64 = 0.1;
 struct Fat {
     likely: f64,
     high: f64,
-}
-
-/// What one of the prompts cost.
-#[derive(Default)]
-struct Tokens {
-    input: i64,
-    output: i64,
 }
 
 /// The fat of one photo by the old prompt, by the same once more, and by the
@@ -97,13 +92,7 @@ async fn ask(
     let message = claude.ask(request, told.clone()).await;
     let message = message.inspect_err(|failure| println!("  {name}: {failure:?}"));
     let message = message.ok()?;
-    let usage = &message.usage;
-    let cached = [
-        usage.cache_creation_input_tokens,
-        usage.cache_read_input_tokens,
-    ];
-    tokens.input += usage.input_tokens + cached.into_iter().flatten().sum::<i64>();
-    tokens.output += usage.output_tokens;
+    *tokens = *tokens + usage::paid(&message).tokens;
     let read = answer(&message).and_then(|text| output::read(Task::Meal, true, &text));
     match read {
         Ok(Estimate::Meal(meal)) => Some(meal),
@@ -246,6 +235,7 @@ fn meal() -> Request {
     Request {
         task: Task::Meal,
         precise: false,
+        models: Setting::default(),
         photos: Vec::new(),
         note: String::new(),
         hand_cm: None,
@@ -326,7 +316,7 @@ async fn comparison() {
     let all = conditions.iter().all(|(_, is_kept)| *is_kept);
     println!("the new prompt {}", if all { "PASSED" } else { "FAILED" });
     for (name, tokens) in [("old, twice", old_tokens), ("new", new_tokens)] {
-        let Tokens { input, output } = tokens;
+        let (input, output) = (tokens.prompt(), tokens.output);
         println!("{name}: {input} input and {output} output tokens");
     }
 }

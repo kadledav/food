@@ -40,12 +40,19 @@ const SPENDING = {
   name: 'Spotřeba AI', only: (at) => at.analyses || at.isOff, also: 'cena penize kolik stoji pocet rozboru utrata tokeny',
   say: ['Kolik tvých rozborů bylo dnes, tento týden a měsíc a kolik asi stály, i zpátky po týdnech a měsících. Cena je odhad.',
     (at) => at.admin && 'Jsou tu jen tvoje čísla. Ostatní účty jsou pod *Spravovat účty*.'],
+  to: ['#/spotreba', 'Otevřít spotřebu'],
 };
 
 const LIMIT_OF_ACCOUNT = {
-  title: 'Denní počet rozborů pro účet', only: (at) => at.admin && (at.analyses || at.isOff), also: 'limit ai spravce omezit vypnout',
+  name: 'Rozborů za den', only: (at) => at.admin && (at.analyses || at.isOff), also: 'denni pocet limit ucet ai spravce omezit vypnout',
   say: ['Jen pro správce. V *Spravovat účty* klepni na účet. Prázdné pole znamená počet nastavený pro celý server, nula rozbory vypne.',
-    'I bez rozborů jde zapisovat ručně, čárovým kódem a z jídel, která už v deníku byla.'],
+    'I bez rozborů jde zapisovat ručně, čárovým kódem, přes *Hledat* a z jídel, která už v deníku byla.'],
+};
+
+const MODELS = {
+  name: 'Rozbory přes AI', only: (at) => at.admin && (at.analyses || at.isOff), also: 'model nejlevnejsi levny vlastni usili haiku sonnet spravce',
+  say: ['Jen pro správce, na stejném místě jako denní počet. *Levný* je výchozí: běžný rozbor dělá levný model a *Zkusit přesněji* silnější. *Nejlevnější* nechá všechno na levném. *Vlastní* dovolí vybrat model a úsilí pro každý druh rozboru.',
+    'Silnější model stojí mnohem víc a lepší odhad nezaručuje. Změna platí od dalšího rozboru.'],
 };
 
 /** The items by the group of buttons.js that they belong to. */
@@ -53,5 +60,5 @@ export const ADDED = {
   zapsat: [SEARCH],
   vyrobek: [BY_NAME],
   jidlo: [NUTRITION],
-  nastaveni: [SPENDING, LIMIT_OF_ACCOUNT],
+  nastaveni: [SPENDING, LIMIT_OF_ACCOUNT, MODELS],
 };

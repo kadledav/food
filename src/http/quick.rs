@@ -138,6 +138,7 @@ async fn require_key(
     next: Next,
 ) -> Result<Response, Refusal> {
     let holder = app.auth.key_holder(secret(request.headers()), now())?;
+    app.note_use(holder.user);
     request.extensions_mut().insert(holder);
     Ok(next.run(request).await)
 }
@@ -357,8 +358,12 @@ fn started_again<T>(
     restart: impl FnOnce(&T) -> Answer<T>,
 ) -> Result<T, AppError> {
     match restart(&old) {
-        // The limit of the day is still reached: nothing new to say.
-        Err(AppError::Invalid(_)) if failure == Failure::DailyLimit => Ok(old),
+        // The limit is still in the way: nothing new to say.
+        Err(AppError::Invalid(_))
+            if matches!(failure, Failure::DailyLimit | Failure::NotAllowed) =>
+        {
+            Ok(old)
+        }
         started => started.map(|Json(new)| new),
     }
 }
@@ -475,6 +480,7 @@ async fn question(
                 let failure = query.analysis().failure().unwrap_or(Failure::NoFood);
                 let code = match failure {
                     Failure::DailyLimit => "daily_limit",
+                    Failure::NotAllowed => "not_allowed",
                     Failure::NoFood => "no_food",
                     _ => "no_estimate",
                 };

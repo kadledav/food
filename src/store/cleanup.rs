@@ -8,8 +8,10 @@ use super::columns::Word;
 use crate::error::AppError;
 
 const DAY: i64 = 24 * 3600;
-/// Large photos, whole queries and drafts of recipes.
-const PHOTO_DAYS: i64 = 30;
+/// Large photos of what is in the diary; the thumbnails stay.
+const PHOTO_DAYS: i64 = 90;
+/// Whole queries and drafts of recipes, with their photos.
+const QUERY_DAYS: i64 = 30;
 /// Keys only have to outlive a request that a phone sends late.
 const KEY_DAYS: i64 = 60;
 
@@ -17,16 +19,15 @@ impl Store {
     /// Deletes what is too old. Cheap when there is nothing to delete.
     pub fn clean_up(&self, now: i64, today: Date) -> Result<(), AppError> {
         self.atomically(|store| {
-            let too_old = now - PHOTO_DAYS * DAY;
             let db = &store.db;
-            store.forget_large_photos(too_old)?;
+            store.forget_large_photos(now - PHOTO_DAYS * DAY)?;
             for delete in [
                 "DELETE FROM query WHERE created < ?1 RETURNING analysis_id",
                 "DELETE FROM draft WHERE created < ?1 RETURNING analysis_id",
             ] {
                 let analyses = db
                     .prepare_cached(delete)?
-                    .query_map([too_old], |row| row.get(0))?
+                    .query_map([now - QUERY_DAYS * DAY], |row| row.get(0))?
                     .collect::<Result<Vec<_>, _>>()?;
                 for analysis in analyses {
                     store.remove_analysis(analysis)?;
@@ -39,6 +40,7 @@ impl Store {
                 [now - KEY_DAYS * DAY],
             )?;
             db.execute("DELETE FROM usage WHERE day < ?1", params![Word(today)])?;
+            store.forget_model_calls(today)?;
             Ok(())
         })?;
         // Deleted data stay in the write-ahead log until it is emptied.
@@ -126,6 +128,18 @@ mod tests {
         assert!(store.draft(user, 1).is_err());
         assert_eq!(bytes(3, 2, Size::Small), None);
         assert_eq!(bytes(2, 2, Size::Small), None);
+        store.clean_up(NOW + 90 * DAY, day).expect("cleaned");
+        for seed in [2, 3] {
+            assert_eq!(
+                bytes(1, seed, Size::Large),
+                Some(10),
+                "90 days in the diary"
+            );
+        }
+        assert_eq!(store.photo_bytes().expect("a size"), 22);
+
+        store.clean_up(NOW + 90 * DAY + 1, day).expect("cleaned");
+        assert_eq!(store.photo_bytes().expect("a size"), 2);
         for seed in [2, 3] {
             assert_eq!(bytes(1, seed, Size::Large), None);
             assert_eq!(bytes(1, seed, Size::Small), Some(1));

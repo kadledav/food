@@ -38,7 +38,7 @@ const buttonBody = ({ say, to }, at) => [
 ];
 
 /** What a month costs by the number of photos. */
-const spending = ({ title, about, say }, { limit }) => h('details', { class: 'spending' }, h('summary', {}, title),
+const spending = ({ title, about, say }, { limit }) => h('details', { class: 'monthly' }, h('summary', {}, title),
   h('p', {}, tied(about)),
   h('table', {},
     h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Fotek denně'), h('th', { scope: 'col' }, 'Za měsíc'))),

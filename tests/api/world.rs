@@ -53,6 +53,8 @@ pub enum Reply {
 
 pub struct Fake {
     reply: Mutex<Reply>,
+    /// Which model answers, and with how many tokens there and back.
+    work: Mutex<(&'static str, u32, u32)>,
     requests: Mutex<Vec<(HeaderMap, Value)>>,
     /// Requests take a permit before they are answered.
     gate: Semaphore,
@@ -67,6 +69,10 @@ const OPEN: usize = 10_000;
 impl Fake {
     pub fn set(&self, reply: Reply) {
         *self.reply.lock().expect("reply") = reply;
+    }
+
+    pub fn work(&self, model: &'static str, input: u32, output: u32) {
+        *self.work.lock().expect("work") = (model, input, output);
     }
 
     pub fn requests(&self) -> Vec<(HeaderMap, Value)> {
@@ -103,11 +109,12 @@ async fn answer(State(fake): State<Arc<Fake>>, headers: HeaderMap, body: String)
         .push((headers, request));
     fake.gate.acquire().await.expect("open").forget();
     let reply = fake.reply.lock().expect("reply").clone();
+    let (model, input, output) = *fake.work.lock().expect("work");
     let message = |stop: &str, content: Value| {
         axum::Json(json!({
-            "id": "msg_test", "type": "message", "role": "assistant", "model": "fake",
+            "id": "msg_test", "type": "message", "role": "assistant", "model": model,
             "content": content, "stop_reason": stop, "stop_sequence": null,
-            "usage": { "input_tokens": 1, "output_tokens": 1 },
+            "usage": { "input_tokens": input, "output_tokens": output },
         }))
         .into_response()
     };
@@ -158,6 +165,7 @@ fn obeying(mut answer: Value, wants_flags: bool) -> Value {
 async fn start_fake() -> (Arc<Fake>, String) {
     let fake = Arc::new(Fake {
         reply: Mutex::new(Reply::Json(soup())),
+        work: Mutex::new(("fake", 1, 1)),
         requests: Mutex::default(),
         gate: Semaphore::new(OPEN),
     });

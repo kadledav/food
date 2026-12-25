@@ -3,7 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::models::Setting;
 use crate::nutrition::{Flags, Item, Values};
+use crate::price::Paid;
 use crate::product::Product;
 use crate::unknown::Unknown;
 
@@ -45,8 +47,10 @@ impl Task {
 #[derive(Debug)]
 pub struct Request {
     pub task: Task,
-    /// Use the stronger model.
+    /// Asked for once more, more precisely.
     pub precise: bool,
+    /// Which models work for this account.
+    pub models: Setting,
     /// All of one meal.
     pub photos: Vec<Vec<u8>>,
     pub note: String,
@@ -143,6 +147,14 @@ pub struct Label {
     pub per_100: Values,
 }
 
+/// What came of one request to the model.
+#[derive(Debug)]
+pub struct Reply {
+    pub outcome: Result<Estimate, Failure>,
+    /// `None` without an answer: then nobody knows of any price.
+    pub paid: Option<Paid>,
+}
+
 /// Why there is no estimate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -150,6 +162,8 @@ pub enum Failure {
     /// The app has no key to the API.
     Disabled,
     DailyLimit,
+    /// An administrator lets the account ask nothing at all.
+    NotAllowed,
     /// The server stopped during the call, which may have been paid for.
     Interrupted,
     BadKey,
@@ -174,6 +188,9 @@ impl Failure {
             Self::Disabled => "Rozbor není zapnutý, na serveru chybí klíč k API.",
             Self::DailyLimit => {
                 "Dnešní počet rozborů je vyčerpaný. Jídlo zůstane uložené, rozbor zkus zítra."
+            }
+            Self::NotAllowed => {
+                "Rozbory má tvůj účet vypnuté, zapnout je může správce. Jídlo zůstane uložené, hodnoty doplň ručně."
             }
             Self::Interrupted => "Rozbor přerušil restart serveru. Spusť ho znovu.",
             Self::BadKey => "Klíč k API neplatí nebo na účtu došel kredit. Řekni to správci.",

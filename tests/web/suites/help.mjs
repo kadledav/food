@@ -135,10 +135,10 @@ await test('nothing about what is off or belongs to somebody else', async () => 
 
   // The table ends at the limit of the person.
   await helpWith((state) => ({ ...person(state), analyses: { ...state.analyses, limit: 7 } }));
-  assert.deepEqual(await page.locator('.spending tbody th').evaluateAll((all) => all.map((one) => one.firstChild.data)), ['3', '5', '7']);
+  assert.deepEqual(await page.locator('.monthly tbody th').evaluateAll((all) => all.map((one) => one.firstChild.data)), ['3', '5', '7']);
   // An administrator has set it to none.
   const switchedOff = await helpWith((state) => ({ ...person(state), analyses: { ...state.analyses, limit: 0 } }));
-  assert.equal(await page.locator('.spending').count(), 0);
+  assert.equal(await page.locator('.monthly').count(), 0);
   assert.match(switchedOff, /má tvůj účet vypnuté/);
   assert.doesNotMatch(switchedOff, /Claude|Můžu tohle|Jinak/);
   await noEmptyGroup();

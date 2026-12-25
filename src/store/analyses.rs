@@ -9,11 +9,13 @@ use serde::{Deserialize, Serialize};
 use super::Store;
 use super::columns::{Json, Word};
 use super::photos::PhotoView;
+use super::{Asked, CallResult, ModelCall};
 use crate::error::AppError;
 use crate::estimate::{
     Answered, Estimate, Failure, MAX_ANSWER_CHARS, MAX_CORRECTION_CHARS, MAX_NOTE_CHARS,
     MAX_RECIPE_CHARS, Question, Request, Task,
 };
+use crate::models::Setting;
 use crate::photo::Photo;
 use crate::text::{fits, tidy, tidy_lines};
 
@@ -45,6 +47,7 @@ pub struct Input {
 #[derive(Debug, Clone, Copy)]
 pub struct Budget {
     pub day: Date,
+    /// For accounts without one of their own.
     pub limit: u32,
 }
 
@@ -85,6 +88,7 @@ impl Restart {
 #[derive(Debug)]
 pub struct Job {
     pub id: JobId,
+    pub user: i64,
     pub request: Request,
 }
 
@@ -163,14 +167,23 @@ fn checked_note(task: Task, note: &str, has_photo: bool) -> Result<String, AppEr
 }
 
 impl Store {
-    /// Counts one more request, unless the limit was reached.
-    fn spend(&self, user: i64, budget: Budget) -> Result<bool, AppError> {
+    /// Counts one more request, or says why there may be none.
+    fn spend(&self, user: i64, budget: Budget) -> Result<Result<(), Failure>, AppError> {
+        let limit = self.account(user)?.daily_analyses.unwrap_or(budget.limit);
+        if limit == 0 {
+            return Ok(Err(Failure::NotAllowed));
+        }
+        // One statement, so of two at once only one can be the last.
         let counted = self.db.execute(
-            "INSERT INTO usage (user_id, day, count) SELECT ?1, ?2, 1 WHERE ?3 > 0
+            "INSERT INTO usage (user_id, day, count) VALUES (?1, ?2, 1)
              ON CONFLICT DO UPDATE SET count = count + 1 WHERE count < ?3",
-            params![user, Word(budget.day), budget.limit],
+            params![user, Word(budget.day), limit],
         )?;
-        Ok(counted > 0)
+        Ok(if counted > 0 {
+            Ok(())
+        } else {
+            Err(Failure::DailyLimit)
+        })
     }
 
     pub fn analyses_spent(&self, user: i64, day: Date) -> Result<u32, AppError> {
@@ -221,11 +234,12 @@ impl Store {
             }));
         }
         let note = checked_note(task, &input.note, !input.photos.is_empty())?;
-        let (state, failure) = if self.spend(user, budget)? {
-            (State::Pending, None)
-        } else {
-            self.check_space(user, now)?;
-            (State::Failed, Some(Word(Failure::DailyLimit)))
+        let (state, failure) = match self.spend(user, budget)? {
+            Ok(()) => (State::Pending, None),
+            Err(failure) => {
+                self.check_space(user, now)?;
+                (State::Failed, Some(Word(failure)))
+            }
         };
         self.db.execute(
             "INSERT INTO analysis (user_id, task, state, failure, note, queued)
@@ -274,8 +288,8 @@ impl Store {
                 Some((question.text, answer))
             }
         };
-        if !self.spend(user, budget)? {
-            return Err(AppError::invalid(Failure::DailyLimit.message()));
+        if let Err(failure) = self.spend(user, budget)? {
+            return Err(AppError::invalid(failure.message()));
         }
         let (asked, answer) = answered.unzip();
         self.db.execute(
@@ -395,12 +409,35 @@ impl Store {
     // ── for the worker ─────────────────────────────────────────────────────
 
     /// After a start: requests that were on their way may have been paid for,
-    /// so they are not sent again without asking. Returns how many.
-    pub fn fail_interrupted(&self) -> Result<usize, AppError> {
-        Ok(self.db.execute(
-            "UPDATE analysis SET state = 'failed', failure = ?1 WHERE state = 'running'",
-            [Word(Failure::Interrupted)],
-        )?)
+    /// so they are not sent again without asking. Their answers never came.
+    /// Returns how many.
+    pub fn fail_interrupted(&self, now: i64, today: Date) -> Result<usize, AppError> {
+        self.atomically(|store| {
+            let interrupted = store
+                .db
+                .prepare(
+                    "UPDATE analysis SET state = 'failed', failure = ?1 WHERE state = 'running'
+                     RETURNING user_id, task, precise",
+                )?
+                .query_map([Word(Failure::Interrupted)], |row| {
+                    Ok(Asked {
+                        user: row.get(0)?,
+                        task: row.get::<_, Word<_>>(1)?.0,
+                        precise: row.get(2)?,
+                    })
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            for asked in &interrupted {
+                store.add_model_call(&ModelCall {
+                    asked: *asked,
+                    result: CallResult::Failed,
+                    paid: None,
+                    ended: now,
+                    day: today,
+                })?;
+            }
+            Ok(interrupted.len())
+        })
     }
 
     /// Takes the request that waits longest and marks it as being sent.
@@ -417,9 +454,9 @@ impl Store {
                 .query_row([], |row| {
                     let answered = row.get::<_, Option<String>>(6)?.zip(row.get(7)?);
                     Ok((
-                        row.get::<_, i64>(2)?,
                         row.get::<_, Option<String>>(8)?,
                         Job {
+                            user: row.get(2)?,
                             id: JobId {
                                 id: row.get(0)?,
                                 attempt: row.get(1)?,
@@ -427,6 +464,7 @@ impl Store {
                             request: Request {
                                 task: row.get::<_, Word<_>>(3)?.0,
                                 precise: row.get(4)?,
+                                models: Setting::default(),
                                 photos: Vec::new(),
                                 note: row.get(5)?,
                                 hand_cm: None,
@@ -439,10 +477,11 @@ impl Store {
                     ))
                 })
                 .optional()?;
-            let Some((user, correction, mut job)) = claimed else {
+            let Some((correction, mut job)) = claimed else {
                 return Ok(None);
             };
-            let (_, profile) = store.profile(user)?;
+            job.request.models = store.models(job.user)?.setting;
+            let (_, profile) = store.profile(job.user)?;
             // Nothing in a recipe is measured by a hand.
             let is_recipe = job.request.task == Task::Recipe;
             job.request.hand_cm = profile.hand_cm.filter(|_| !is_recipe);

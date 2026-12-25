@@ -9,7 +9,8 @@ Jídelníček pro několik lidí, který běží na vlastním serveru. Ve vývoj
 - Jídlo se vyfotí nebo popíše jednou větou, hodnoty odhadne Claude.
 - „Můžu tohle?“ posoudí jídlo nebo celý jídelní lístek dřív, než si člověk dá.
 - Volitelně hlídá tuk při šetřící dietě. Je to orientační pomůcka, ne rada lékaře.
-- Každý vidí jen svoje záznamy, ani správce nevidí cizí.
+- Každý vidí jen svoje záznamy, správci se cizí neukazují. Může ale účtu nastavit nové přihlášení, a tak se do něj
+  dostat.
 
 Zadání je v [docs/requirements.md](docs/requirements.md), popis API v
 [docs/api.md](docs/api.md), návod na Zkratky v iPhonu v [docs/zkratky.md](docs/zkratky.md).
@@ -76,9 +77,15 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
   papíře k vytištění nebo uložení do PDF. Neúplné dny jsou označené.
 - **Nastavení:** dieta s limity, cíl (zhubnout, držet, přibrat) s tempem 0,25 nebo
   0,5 kg týdně a ručními hodnotami, délka ruky, export do CSV a JSON (není
-  to záloha, chybí v něm třeba fotky a profil), heslo, přihlášení přes Google,
-  druhý krok přihlášení, odhlášení. Správce tu přidává účty, nastavuje nové heslo a blokuje. Účet se nedá smazat, jen
+  to záloha, chybí v něm třeba fotky, profil a spotřeba AI), spotřeba AI, heslo, přihlášení přes Google,
+  druhý krok přihlášení, odhlášení. Správce tu přidává účty, nastavuje nové heslo, blokuje a určuje denní limit rozborů. Účet se nedá smazat, jen
   zablokovat.
+- **Spotřeba AI:** kolik rozborů a za kolik byl dnes, tento týden a měsíc, a zpátky po týdnech a měsících.
+  Správce vidí v Účtech totéž u každého: poslední den použití, počet zapsaných dní a jídel, rozbory a jejich cenu,
+  a kolik místa zabírá databáze. Co kdo jedl, se mu neukazuje.
+- **Rozbory přes AI:** správce v Účtech u každého zvolí „Nejlevnější“ (`FOOD_MODEL` na všechno), „Levný“ (výchozí,
+  „Zkusit přesněji“ počítá `FOOD_MODEL_PRECISE`) nebo „Vlastní“: model a úsilí zvlášť pro jídlo, obal, jídelní
+  lístek, recept a „Zkusit přesněji“, s odhadem ceny. Platí od dalšího rozboru.
 - **Nápověda:** z Nastavení a z Jinak. Jak začít, co dělá které tlačítko (s hledáním),
   co odhaduje AI, co se zjišťuje na internetu, co je v databázi serveru a co kolik stojí.
   Funguje i bez signálu.
@@ -209,7 +216,8 @@ nebo co sama neumí, musí udělat proxy a správce serveru:
 2. **Hesla.** Nové musí mít aspoň 12 znaků a nesmí to být jméno ani běžné heslo. Dřívější kratší
    platí dál a aplikace o nich nic neřekne, takže je před otevřením změňte.
 3. **Vlastní klíč ke Claude API** jen pro tuhle aplikaci, ve vlastním pracovním prostoru (workspace)
-   s měsíčním limitem útraty. `FOOD_DAILY_ANALYSES` hlídá jen počet rozborů na uživatele.
+   s měsíčním limitem útraty. `FOOD_DAILY_ANALYSES` a limit u účtu hlídají jen počet rozborů. Cena
+   v aplikaci je odhad, přesná částka je v Claude Console.
 4. **Vlastní síť** jen pro aplikaci a proxy, bez zveřejněného portu. V síti s dalšími kontejnery by
    na aplikaci dosáhly i ony, mimo proxy a její limity. Aplikace potřebuje ven (Claude, Open Food Facts), síť tedy
    nesmí být `internal`.
@@ -462,9 +470,9 @@ Vše se nastavuje proměnnými prostředí.
 | `FOOD_GOOGLE_CLIENT_SECRET` | (prázdné) | Tajemství toho klienta. |
 | `FOOD_LOGIN` | `password` | `google`: jen přes Google, bez hesel. |
 | `FOOD_GOOGLE_URL` | (prázdné) | Náhradní Google na `http://127.0.0.1:…`, jen pro testy a vývoj. |
-| `FOOD_DAILY_ANALYSES` | `30` | Nejvíc rozborů na uživatele a den. |
-| `FOOD_MODEL` | `claude-haiku-5-5` | Model pro běžný rozbor. |
-| `FOOD_MODEL_PRECISE` | `claude-sonnet-5-6` | Model pro „Zkusit přesněji“. |
+| `FOOD_DAILY_ANALYSES` | `30` | Nejvíc rozborů na uživatele a den, dokud mu správce v Účtech nenastaví jiný. |
+| `FOOD_MODEL` | `claude-haiku-5-5` | Model pro běžný rozbor, pokud účet nemá v Účtech vlastní volbu. |
+| `FOOD_MODEL_PRECISE` | `claude-sonnet-5-6` | Model pro „Zkusit přesněji“ u účtů s volbou „Levný“. |
 | `FOOD_TIMEZONE` | `Europe/Prague` | Časové pásmo, podle kterého se určuje den a čas. |
 | `FOOD_LISTEN` | `0.0.0.0:8080` | Adresa a port serveru. |
 | `FOOD_DB` | `/data/food.sqlite` | Soubor s databází. |

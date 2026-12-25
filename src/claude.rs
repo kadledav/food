@@ -5,6 +5,7 @@
 mod comparison;
 mod output;
 mod prompt;
+mod usage;
 
 use std::time::Duration;
 
@@ -17,7 +18,8 @@ use anthropic::{ApiErrorKind, CallError, Client};
 use serde_json::Value;
 
 use crate::config::Analysis;
-use crate::estimate::{Estimate, Failure, Request, Task};
+use crate::estimate::{Failure, Reply, Request, Task};
+use crate::models::{Effort, Presets, Worker};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Far more than `max_tokens` can fill.
@@ -26,8 +28,7 @@ const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
 
 pub struct Claude {
     client: Client,
-    model: String,
-    precise_model: String,
+    presets: Presets,
 }
 
 /// What the model is told to do with a request, and the shape of its answer.
@@ -48,6 +49,7 @@ impl Instructions {
 
 impl Claude {
     pub fn new(settings: Analysis) -> Result<Self, String> {
+        let presets = Presets::from(&settings);
         let mut client = Client::builder()
             .api_key(settings.api_key)
             .timeout(settings.timeout)
@@ -62,20 +64,30 @@ impl Claude {
         }
         Ok(Self {
             client: client.build().map_err(|error| error.to_string())?,
-            model: settings.model,
-            precise_model: settings.precise_model,
+            presets,
         })
     }
 
-    pub async fn estimate(&self, request: Request) -> Result<Estimate, Failure> {
+    pub async fn estimate(&self, request: Request) -> Reply {
         let (task, diet) = (request.task, request.diet);
         let amendment = request.amendment.clone();
         let told = Instructions::of(&request);
-        let message = self.ask(request, told).await?;
-        let answer = answer(&message)?;
-        match amendment {
-            Some(amendment) => output::read_corrected(&amendment, diet, &answer),
-            None => output::read(task, diet, &answer),
+        let message = match self.ask(request, told).await {
+            Ok(message) => message,
+            Err(failure) => {
+                return Reply {
+                    outcome: Err(failure),
+                    paid: None,
+                };
+            }
+        };
+        Reply {
+            outcome: answer(&message).and_then(|answer| match amendment {
+                Some(amendment) => output::read_corrected(&amendment, diet, &answer),
+                None => output::read(task, diet, &answer),
+            }),
+            // Also when it is of no use.
+            paid: Some(usage::paid(&message)),
         }
     }
 
@@ -86,22 +98,20 @@ impl Claude {
     }
 
     fn params(&self, request: Request, told: Instructions) -> MessageCreateParams {
-        let model = if request.precise {
-            &self.precise_model
-        } else {
-            &self.model
-        };
-        // The usual model needs more thought to judge portions well.
-        let effort = if request.precise {
-            BetaEffortLevel::Low
-        } else {
-            BetaEffortLevel::Medium
-        };
+        let Worker { model, effort } =
+            self.presets
+                .worker(&request.models, request.task, request.precise);
         // An answer has a few hundred tokens for a meal and about 3000 for a
         // whole menu or a long recipe; the rest is for thinking, which counts in.
-        let max_tokens = match request.task {
-            Task::Meal | Task::Label => 8_000,
-            Task::Dishes | Task::Recipe => 16_000,
+        // More than 16000 would not come before the timeout anyway.
+        let max_tokens = match (request.task, effort) {
+            (Task::Meal | Task::Label, Effort::Low | Effort::Medium) => 8_000,
+            (Task::Meal | Task::Label, Effort::High) | (Task::Dishes | Task::Recipe, _) => 16_000,
+        };
+        let effort = match effort {
+            Effort::Low => BetaEffortLevel::Low,
+            Effort::Medium => BetaEffortLevel::Medium,
+            Effort::High => BetaEffortLevel::High,
         };
         let Instructions { system, schema } = told;
         let data = prompt::data(&request);

@@ -40,7 +40,10 @@ pub struct Background {
 impl Service {
     pub fn new(config: Config) -> Result<Self, AppError> {
         let store = Store::open(&config.database)?;
-        let interrupted = store.fail_interrupted()?;
+        let now = Timestamp::now();
+        let today = now.to_zoned(config.time_zone.clone()).date();
+        store.start_counting(today)?;
+        let interrupted = store.fail_interrupted(now.as_second(), today)?;
         if interrupted > 0 {
             tracing::warn!(interrupted, "estimates were interrupted by the last stop");
         }
@@ -54,7 +57,11 @@ impl Service {
         let google = config.google.clone().map(Google::new).transpose()?;
         let setup_code = auth.setup_code()?;
         let claude = config.analysis.clone().map(Claude::new).transpose();
-        let analyst = Analyst::new(store.clone(), claude.map_err(AppError::Internal)?);
+        let analyst = Analyst::new(
+            store.clone(),
+            claude.map_err(AppError::Internal)?,
+            config.time_zone.clone(),
+        );
         let (bell, news) = (analyst.bell(), analyst.news());
         let products = config.products.clone().map(OpenFoodFacts::new).transpose();
         let products = products.map_err(AppError::Internal)?.map(Arc::new);

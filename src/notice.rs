@@ -73,6 +73,7 @@ pub fn not_estimated(meal: Meal, failure: Failure, from_photo: bool) -> String {
             "{} chybí, dnešní počet rozborů je vyčerpaný.",
             but_values(meal)
         ),
+        Failure::NotAllowed => format!("{} chybí, rozbory má tvůj účet vypnuté.", but_values(meal)),
         other => format!("{} chybí. {}", but_values(meal), other.message()),
     }
 }
@@ -147,6 +148,7 @@ pub fn no_advice(failure: Failure, from_photo: bool) -> String {
         Failure::NoFood if from_photo => "Jídlo na fotce nevidím, zkus ji vyfotit znovu.",
         Failure::NoFood => "Jídlo v tom textu nevidím, zkus ho popsat jinak.",
         Failure::DailyLimit => "Dnešní počet rozborů je vyčerpaný, zkus to zítra.",
+        Failure::NotAllowed => "Rozbory má tvůj účet vypnuté, zapnout je může správce.",
         other => other.message(),
     }
     .to_owned()
@@ -568,6 +570,11 @@ mod tests {
                 Failure::DailyLimit,
                 true,
                 "Večeře je zapsaná, hodnoty chybí, dnešní počet rozborů je vyčerpaný.",
+            ),
+            (
+                Failure::NotAllowed,
+                true,
+                "Večeře je zapsaná, hodnoty chybí, rozbory má tvůj účet vypnuté.",
             ),
             (
                 Failure::Busy,
