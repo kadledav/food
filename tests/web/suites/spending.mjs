@@ -118,7 +118,27 @@ await test('what is not saved for an account is not lost without a question', as
   await button('Uložit limit').click();
   await page.getByText('Limit je 30 rozborů na den.').waitFor();
   await limit.fill('nic');
-  await leave('Odejít');
+  // Whoever goes back again while it asks is not asked twice, and what is written stays.
+  const question = page.getByRole('dialog', { name: 'Odejít bez uložení?' });
+  const back = (times = 1) => page.evaluate((count) => { for (let n = 0; n < count; n++) history.back(); }, times);
+  await link('Zpět').click();
+  await question.waitFor();
+  for (const times of [1, 2]) {
+    await back(times);
+    // The screen answers only after the browser has gone there.
+    await page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 300); }));
+    assert.equal(await question.count(), 1);
+  }
+  await dialogButton('Zůstat').click();
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  assert.equal(await limit.inputValue(), 'nic');
+  await back(2);
+  await page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 300); }));
+  if (await question.count() > 0) await dialogButton('Zůstat').click();
+  assert.equal(await limit.inputValue(), 'nic');
+  await back();
+  await question.waitFor();
+  await dialogButton('Odejít').click();
   await page.getByRole('heading', { name: 'Účty' }).waitFor();
 });
 
@@ -292,6 +312,14 @@ await test('the own limit is valid at once', async () => {
   assert.equal((await api('GET', `/days/${day()}`)).entries.length, 5);
 });
 
+/** Until it is saved, leaving asks; the notice may still be that of an earlier save. */
+const saveModels = async () => {
+  const saved = page.waitForResponse((answer) => answer.request().method() === 'PUT');
+  await button('Uložit rozbory').click();
+  assert.equal((await saved).status(), 200);
+  await settled();
+};
+
 await test('who works for an account: presets, an own choice, a model that is gone', async () => {
   const petr = (await api('GET', '/users')).find(({ name }) => name === 'petr');
   await api('PUT', '/users/2/daily-analyses', { revision: petr.revision, limit: null });
@@ -306,10 +334,7 @@ await test('who works for an account: presets, an own choice, a model that is go
   await which.getByText('Vlastní').click();
   await page.getByLabel('Můžu tohle? a jídelní lístek: model').selectOption('claude-opus-5-6');
   await page.getByLabel('Zkusit přesněji: úsilí').selectOption('high');
-  const saved = page.waitForResponse((answer) => answer.request().method() === 'PUT');
-  await button('Uložit rozbory').click();
-  await saved;
-  await settled();
+  await saveModels();
   await go('/ucty');
   await page.getByText('rozbory: vlastní').waitFor();
   await go('/ucty/2');
@@ -335,6 +360,14 @@ const meanwhile = async (path, change) => {
   await api('PUT', `/users/2/${path}`, { revision, ...change });
 };
 
+/** From an account with something written that is not to be saved. */
+const leaveUnsaved = async () => {
+  await link('Zpět').click();
+  await page.getByText('Odejít bez uložení?').waitFor();
+  await dialogButton('Odejít').click();
+  await page.getByRole('heading', { name: 'Účty' }).waitFor();
+};
+
 await test('the chosen model is said also in words, with how much dearer it is', async () => {
   await go('/ucty/2');
   const models = page.locator('form', { hasText: 'Kdo počítá' });
@@ -350,6 +383,7 @@ await test('the chosen model is said also in words, with how much dearer it is',
   await page.getByLabel('Recept: úsilí').selectOption('high');
   await reads(/Haiku 5\.5, velké úsilí: asi 0,08 centu za fotku\.$/, '.worker:has-text("Recept")');
   assert.match((await recipe.locator('option').allInnerTexts())[1], /^Sonnet.5\.6, asi 1,6.centu$/);
+  await leaveUnsaved();
 });
 
 await test('after a refusal of one form the other shows what a colleague chose', async () => {
@@ -376,6 +410,7 @@ await test('after a refusal of one form the other shows what a colleague chose',
   await button('Uložit rozbory').click();
   await page.getByText('Mezitím se to změnilo jinde').waitFor();
   assert.deepEqual([await checked(), await limit.inputValue()], ['cheap', '13']);
+  await leaveUnsaved();
 });
 
 await test('a lost setting does not count as saved', async () => {
@@ -395,8 +430,7 @@ await test('a lost setting does not count as saved', async () => {
   await button('Uložit rozbory').click();
   await page.getByText('Mezitím se to změnilo jinde').waitFor();
   assert.equal((await api('GET', '/users/2/models')).setting.preset, 'cheapest');
-  await button('Uložit rozbory').click();
-  await page.getByText('platí od dalšího rozboru').waitFor();
+  await saveModels();
   await page.unroute('**/api/users/2/models', lose);
   assert.equal((await api('GET', '/users/2/models')).setting.preset, 'cheap');
 });
@@ -421,12 +455,14 @@ await test('what a colleague saves while the page loads is not overwritten unsee
   await button('Uložit rozbory').click();
   await page.getByText('Mezitím se to změnilo jinde').waitFor();
   assert.equal((await api('GET', '/users/2/models')).setting.preset, 'cheapest');
+  await leaveUnsaved();
 
   await openLate('/api/users/2/models', '/api/users', () => meanwhile('daily-analyses', { limit: 17 }));
   assert.equal(await page.getByLabel('Rozborů za den').inputValue(), '14');
   await button('Uložit limit').click();
   await page.getByText('Mezitím se to změnilo jinde').waitFor();
   assert.equal((await api('GET', '/users')).find(({ name }) => name === 'petr').daily_analyses, 17);
+  await leaveUnsaved();
 });
 
 await test('how much dearer a stronger model is comes from the prices', async () => {
@@ -443,6 +479,7 @@ await test('how much dearer a stronger model is comes from the prices', async ()
     await models.getByText('Vlastní').click();
     const said = await models.locator('.about-models .hint').first().textContent();
     await page.unroute('**/api/users/2/models', change);
+    await leaveUnsaved();
     return said.replaceAll('\u00a0', ' ');
   };
   assert.match(await words({}), /^Silnější model stojí nejméně 18krát víc a lepší odhad nezaručuje\./);

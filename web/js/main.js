@@ -191,18 +191,28 @@ function rename(hash) {
   scrolled.set(shownAddress, scrollY);
 }
 
+/** Is somebody just deciding whether to leave the screen? */
+let isDeciding = false;
 /** The address has changed: by a link, or by the way back of the browser. */
 async function moved() {
-  if (mayLeave && address() !== shownAddress) {
-    const ask = mayLeave;
-    // Until it is decided the screen stays, and its address too.
-    history.pushState(null, '', `#/${shownAddress}`);
-    if (!await ask()) return;
-    mayLeave = null;
-    history.back();
+  if (!mayLeave) {
+    await route();
     return;
   }
-  await route();
+  // Two steps back at once may end where the screen is; drawn anew it would lose what is written.
+  if (address() === shownAddress) return;
+  // Until it is decided the screen stays, and its address too.
+  history.pushState(null, '', `#/${shownAddress}`);
+  // One question is enough, however many times somebody goes back meanwhile.
+  if (isDeciding) return;
+  isDeciding = true;
+  try {
+    if (!await mayLeave()) return;
+  } finally {
+    isDeciding = false;
+  }
+  mayLeave = null;
+  history.back();
 }
 
 /** Nothing of one person may be shown to the next one. */

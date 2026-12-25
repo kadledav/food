@@ -157,6 +157,8 @@ export async function start({
     }
     await where.goto(address);
     await settled(where);
+    // WebKit may load the page anew and so hide it, Chromium stays with the question.
+    if (await where.getByRole('dialog', { name: 'Odejít bez uložení?' }).count() > 0) throw new Error(`something was left unsaved before ${hash}`);
   };
   /** The screen as after a start: only a new page forgets what was typed. */
   const goAnew = async (hash) => {
