@@ -73,7 +73,7 @@ const singleFoods = (foods, date) => h('section', {}, h('h2', {}, 'Jednotlivé p
 export async function again({ date, wanted = null, rename, signal }) {
   let offline = false;
   const search = h('input', { type: 'search', id: 'again-search', 'aria-label': 'Hledat jídlo', placeholder: 'Hledat jídlo', autocomplete: 'off', enterkeyhint: 'search', value: wanted ?? '' });
-  const products = productSearch({ signal, choose: async ({ code, name }) => {
+  const products = productSearch({ signal, changed: () => draw(), choose: async ({ code, name }) => {
     // The way back leads to what was found.
     const back = `#/znovu/${date}/hledat/${encodeURIComponent(search.value.trim())}`;
     rename(back);
@@ -89,7 +89,8 @@ export async function again({ date, wanted = null, rename, signal }) {
     const all = likely(now().time);
     const found = all.filter(({ title }) => matches(title, text));
     const foods = text ? offers(text) : [];
-    const shape = JSON.stringify([found, foods, offline, fatLimits()]);
+    const others = products.state();
+    const shape = JSON.stringify([found, foods, offline, fatLimits(), others]);
     if (shape === drawn) return;
     drawn = shape;
     fill(list,
@@ -99,9 +100,11 @@ export async function again({ date, wanted = null, rename, signal }) {
         meal.helping ? h('a', { class: 'icon-only button', href: helpingAddress(meal.own, date === now().date ? null : date), 'aria-label': `Jiné množství: ${meal.title}` }, icon('more'))
           : meal.own !== null && h('a', { class: 'icon-only button', href: `#/moje/${meal.own}`, 'aria-label': `Upravit moje jídlo ${meal.title}` }, icon('write'))))),
       foods.length > 0 && singleFoods(foods, date),
-      found.length + foods.length === 0 && h('p', { class: 'empty' }, all.length > 0 ? 'Nic takového tu není.' : 'Až něco zapíšeš, najdeš to tady a příště to zapíšeš jedním klepnutím.'));
+      found.length + foods.length === 0 && others !== 'searching' && h('p', { class: 'empty' }, all.length > 0 ? `${others === 'found' ? '' : 'Nic takového tu není. '}Z\u00a0deníku se hledá jen ve 30\u00a0nejčastějších jídlech za poslední tři měsíce. Starší otevři v\u00a0jeho dni a\u00a0zvol Zapsat znovu teď, nebo ho zapiš ručně.` : 'Až něco zapíšeš, najdeš to tady a příště to zapíšeš jedním klepnutím.'));
   };
   search.addEventListener('input', draw);
+  // The key of the keyboard does what the button does.
+  search.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.isComposing) products.ask(); });
   const load = refreshing(async () => {
     try {
       await Promise.all([loadRepertoire(), meetPerson()]);

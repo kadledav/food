@@ -58,7 +58,12 @@ await test('accounts: this week in numbers, more behind them, never what was eat
   assert.match(list, /petr \| .*nepoužitý/);
   assert.match(await text(), /Databáze má .*MB, z toho fotky/);
   assert.ok(!/Kuře|polévka|rohlík/i.test(await text()));
-  await eva.getByRole('link').click();
+  // The name and the numbers are one link: whoever taps either of them gets there.
+  assert.equal(await eva.getByRole('link').count(), 1);
+  await eva.getByText('Tento týden').click();
+  await page.getByRole('heading', { name: 'eva' }).waitFor();
+  await link('Zpět').click();
+  await eva.getByText('eva', { exact: true }).click();
   await page.getByRole('heading', { name: 'eva' }).waitFor();
   await page.locator('.spending li').first().waitFor();
   assert.ok(!/Kuře|polévka|rohlík/i.test(await text()));
@@ -90,6 +95,52 @@ await test('a limit: refused, saved, the default again', async () => {
   await page.getByText('Limit je 30 rozborů na den.').waitFor();
   await link('Zpět').click();
   assert.ok(!/limit \d/.test(await text('.accounts')));
+});
+
+await test('what is not saved for an account is not lost without a question', async () => {
+  const leave = async (answer) => {
+    await link('Zpět').click();
+    await page.getByText('Odejít bez uložení?').waitFor();
+    await dialogButton(answer).click();
+  };
+  await go('/ucty/2');
+  const limit = page.getByLabel('Rozborů za den');
+  await limit.fill('6');
+  await leave('Zůstat');
+  assert.equal(await limit.inputValue(), '6');
+  await button('Uložit limit').click();
+  await page.getByText('Limit je 6 rozborů na den.').waitFor();
+  // The other form is not saved by that.
+  await page.locator('form', { hasText: 'Kdo počítá' }).getByText('Nejlevnější').click();
+  await leave('Zůstat');
+  await page.locator('form', { hasText: 'Kdo počítá' }).getByText('Levný', { exact: true }).click();
+  await limit.fill('');
+  await button('Uložit limit').click();
+  await page.getByText('Limit je 30 rozborů na den.').waitFor();
+  await limit.fill('nic');
+  await leave('Odejít');
+  await page.getByRole('heading', { name: 'Účty' }).waitFor();
+});
+
+await test('no word of a button is broken on a small screen with large text', async () => {
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  await go('/ucty');
+  await button('Zablokovat').waitFor();
+  const broken = await page.locator('.accounts button').evaluateAll((all) => all.flatMap((one) => {
+    const [node] = one.childNodes;
+    return [...node.data.matchAll(/\S+/g)].filter(({ 0: word, index }) => {
+      const range = document.createRange();
+      range.setStart(node, index);
+      range.setEnd(node, index + word.length);
+      return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1;
+    }).map(([word]) => word);
+  }));
+  assert.deepEqual(broken, []);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+  await page.setViewportSize(before);
 });
 
 await test('without analyses the place of the camera says so, and the rest works', async () => {
@@ -154,6 +205,17 @@ await test('the buttons for photos go as soon as the server refuses one', async 
   await openWords('Nové jídlo', 'polévka');
   await button('Zapsat', { exact: true }).click();
   await button(/Vyfotit\s*vypnuto/).waitFor();
+  // Why older ones failed is no advice any more.
+  await page.route('**/api/days/**', async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.text()).replaceAll('"code":"not_allowed"', '"code":"daily_limit"').replaceAll(/"message":"Rozbory má[^"]*"/g, '"message":"Rozbor zkus zítra."');
+    await route.fulfill({ response: answer, body });
+  });
+  await go('/ucty');
+  await go('/');
+  await reads(/čeká na tebe\. Rozbory má tvůj účet vypnuté, zapnout je může správce\. Hodnoty doplň ručně/);
+  assert.doesNotMatch(await text(), /zítra/);
+  await page.unroute('**/api/days/**');
   assert.equal(await button('Můžu tohle?').count(), 0);
   await set(null);
   await page.reload();
@@ -173,7 +235,7 @@ await test('small numbers and sums with an unknown part read well', async () => 
   await page.route('**/api/usage', change);
   await go('/ucty');
   await go('/spotreba');
-  await reads(/Dnes \| 1 z 1 rozboru \| Tento týden \| cena neznámá \| 2 rozbory \| Tento měsíc \| aspoň 0,02 \$ \| 3 rozbory/);
+  await reads(/Rozbory přes AI \| Levný \| Všechno počítá levný model, jen „Zkusit přesněji“ silnější\. \| Dnes \| 1 z 1 rozboru \| Tento týden \| cena neznámá \| 2 rozbory \| Tento měsíc \| aspoň 0,02 \$ \| 3 rozbory/);
   await page.unroute('**/api/usage', change);
   await go('/ucty/2');
   const limit = page.getByLabel('Rozborů za den');
@@ -244,7 +306,10 @@ await test('who works for an account: presets, an own choice, a model that is go
   await which.getByText('Vlastní').click();
   await page.getByLabel('Můžu tohle? a jídelní lístek: model').selectOption('claude-opus-5-6');
   await page.getByLabel('Zkusit přesněji: úsilí').selectOption('high');
+  const saved = page.waitForResponse((answer) => answer.request().method() === 'PUT');
   await button('Uložit rozbory').click();
+  await saved;
+  await settled();
   await go('/ucty');
   await page.getByText('rozbory: vlastní').waitFor();
   await go('/ucty/2');

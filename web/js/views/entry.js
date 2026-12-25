@@ -138,7 +138,7 @@ export async function entry({ date, id, session, signal }) {
     const known = entry.items.length > 0;
     const before = entry.verdict && mealSoFar(entry.verdict, isUncountedAt(date, shown.meal, { id }));
     fill(top,
-      offline && status('missing', 'Bez signálu. Tohle je poslední známý stav, změny teď uložit nejde.'),
+      offline && status('missing', `Bez signálu. Tohle je poslední známý stav. ${known && !diary.isWaiting(shown) ? `Tuk navíc${analyses.available ? ', oprava větou' : ''} a\u00a0potíže` : 'Potíže'} se odešlou samy, ostatní úpravy teď uložit nejde.`),
       h('h1', {}, title(shown)),
       h('p', { class: 'entry-when' },
         h('span', {}, `${mealName(shown.meal)}, ${said(shown, session().today)}`),
@@ -146,7 +146,7 @@ export async function entry({ date, id, session, signal }) {
       diary.isWaiting(shown) && status('waiting', correctionState(shown) ? `Opravuje se: ${analysis.correction}. Zatím platí původní hodnoty.`
         : known ? 'Počítá se znovu, zatím platí původní hodnoty.' : 'Čeká se na hodnoty. Můžeš to zavřít, doplní se samy.'),
       analysis?.state === 'failed' && status('missing', correctionState(shown) ? analysis.failure.message
-        : `${known ? 'Nový rozbor se nepovedl, platí původní hodnoty.' : 'Bez hodnot.'} ${failureWords(shown, isTried)}`.trim()),
+        : `${known ? 'Nový rozbor se nepovedl, platí původní hodnoty.' : 'Bez hodnot.'} ${failureWords(shown, { isNew: isTried, isOff: session().analyses.isOff })}`.trim()),
       corrected(shown, day.diet?.limits, () => change(() => takeCorrectionBack(shown))),
       shown.before_correction?.fat_twice && entry.added_fat && !diary.isWaiting(shown) && h('p', { class: 'day-line fat-twice' }, `Tuk navíc ${grams(entry.added_fat.grams)} zůstal.`,
         h('button', { type: 'button', class: 'link', 'data-focus': 'fat-twice', 'aria-label': 'Odebrat tuk navíc', onclick: () => setFat(shown, null) }, 'Odebrat?')),

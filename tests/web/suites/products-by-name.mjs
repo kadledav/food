@@ -18,6 +18,27 @@ page.on('request', (request) => { if (request.url().endsWith('/products/search')
 /** The app asks others only so often, so each test that needs a new answer looks for something else. */
 const saysItIs = (pattern) => until(async () => assert.match(await plain(said), pattern));
 
+await test('the key of the keyboard looks for products as the button does, and nothing is denied meanwhile', async () => {
+  await go(`/znovu/${day()}/hledat`);
+  // Without the button there is nothing to do.
+  await field.press('Enter');
+  await field.fill('zzz nic');
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route('**/products/search', async (route) => { await held; await route.continue(); });
+  await page.locator('.empty').waitFor();
+  assert.deepEqual(questions, []);
+  await field.press('Enter');
+  await saysItIs(/^Hledám výrobky…$/);
+  assert.equal(await page.locator('.empty').count(), 0);
+  await field.press('Enter');
+  release();
+  await page.locator('.empty').waitFor();
+  assert.deepEqual(questions, [{ text: 'zzz nic' }]);
+  await page.unroute('**/products/search');
+  questions.length = 0;
+});
+
 await test('from the day to a written product', async () => {
   await go('/');
   await button('Jinak').click();
@@ -26,9 +47,8 @@ await test('from the day to a written product', async () => {
   await until(async () => assert.equal(await field.evaluate((one) => one === document.activeElement), true));
   assert.equal(await search.isVisible(), false, 'nothing to look for yet');
   await page.keyboard.type('jogurt');
-  // What the phone knows is there at once, and nobody was asked by typing or by Enter.
+  // What the phone knows is there at once, and nobody was asked by typing.
   await page.getByRole('heading', { name: 'Jednotlivé potraviny' }).waitFor();
-  await page.keyboard.press('Enter');
   await settled();
   assert.deepEqual(questions, []);
   assert.match(await text('.ask-products'), /do Open Food Facts/);

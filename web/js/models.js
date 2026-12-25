@@ -8,6 +8,12 @@ import { cents } from './format.js';
 const PRESETS = [['cheapest', 'Nejlevnější'], ['cheap', 'Levný'], ['own', 'Vlastní']];
 /** What the presets are called. */
 export const presetName = (preset) => PRESETS.find(([key]) => key === preset)[1];
+/** What one means for whoever has it and never saw the others; `thorough` is what "Zkusit přesněji" means for a meal. */
+export const presetWords = (preset, thorough) => {
+  if (preset === 'own') return 'Modely vybral správce zvlášť pro každý druh rozboru.';
+  if (preset === 'cheapest') return 'Všechno počítá stejný model, i „Zkusit přesněji“.';
+  return thorough === 'model' ? 'Všechno počítá levný model, jen „Zkusit přesněji“ silnější.' : null;
+};
 
 const WORK = [['meal', 'Jídlo z\u00a0fotky nebo textu'], ['label', 'Obal'], ['dishes', 'Můžu tohle? a\u00a0jídelní lístek'], ['recipe', 'Recept'], ['precise', 'Zkusit přesněji']];
 const EFFORTS = { low: 'malé úsilí', medium: 'střední úsilí', high: 'velké úsilí' };

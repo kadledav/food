@@ -289,10 +289,10 @@ await test('back after deleting; deleted elsewhere; offline said', async () => {
   await context.setOffline(true);
   await untilTrue(async () => {
     await page.evaluate(() => dispatchEvent(new Event('online')));
-    return await page.getByText('změny teď uložit nejde').isVisible();
+    return await page.getByText('Tuk navíc, oprava větou a potíže se odešlou samy, ostatní úpravy teď uložit nejde.').isVisible();
   });
   await context.setOffline(false);
-  await untilTrue(async () => (await page.getByText('změny teď uložit nejde').count()) === 0, 20000);
+  await untilTrue(async () => (await page.getByText('úpravy teď uložit nejde').count()) === 0, 20000);
   await api('DELETE', '/entries/' + e.id);
   await untilTrue(async () => await page.getByText('Dnes ještě nic').isVisible(), 40000);
 });

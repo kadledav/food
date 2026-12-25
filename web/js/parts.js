@@ -61,9 +61,21 @@ export const title = ({ title: name, analysis }) => tied(name || brief(analysis?
 const FRESH_MS = 3_600_000;
 /** How long a reason that passes by itself holds: the day is out at midnight, Claude answers again sooner. The limit of a month can be raised any time. */
 const HOLDS = { busy: FRESH_MS, unavailable: FRESH_MS, daily_limit: 24 * FRESH_MS, spending_limit: 24 * FRESH_MS };
-/** Why there are no values, empty when that is long over. `isNew` when it was tried just now. */
-export const failureWords = ({ date, time, analysis: { failure } }, isNew = false) => (
-  isNew || Date.now() - new Date(`${date}T${time}`).getTime() <= (HOLDS[failure.code] ?? Infinity) ? failure.message : '');
+/** Then it does not matter any more why something failed before, nor can it be tried again. */
+export const SWITCHED_OFF = 'Rozbory má tvůj účet vypnuté, zapnout je může správce.';
+/**
+ * Why there are no values, empty when that is long over. `isNew` when it was
+ * tried just now, `isOff` when the account may ask nothing now.
+ */
+export function failureWords({ date, time, items = [], analysis: { failure } }, { isNew = false, isOff = false } = {}) {
+  if (isOff) return `${SWITCHED_OFF}${items.length > 0 ? '' : ' Hodnoty doplň ručně.'}`;
+  if (isNew) return failure.message;
+  // It may ask again.
+  if (failure.code === 'not_allowed') return '';
+  return Date.now() - new Date(`${date}T${time}`).getTime() <= (HOLDS[failure.code] ?? Infinity) ? failure.message : '';
+}
+/** Why a question has no answer. */
+export const unansweredWords = ({ analysis: { failure } }, isOff) => (isOff ? `${SWITCHED_OFF} Jídlo můžeš zapsat ručně.` : failure?.message ?? '');
 
 /** What to call a question: its dish, how many there are to choose from, or what was asked. */
 export function questionTitle({ analysis, dishes }) {

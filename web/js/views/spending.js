@@ -3,7 +3,7 @@
 import * as api from '../api.js';
 import { h } from '../dom.js';
 import { outOf } from '../format.js';
-import { presetName } from '../models.js';
+import { presetName, presetWords } from '../models.js';
 import { costWords, pastPart, priceHint, requestWords } from '../spending.js';
 
 const line = (name, value, words) => h('div', {}, h('dt', {}, name), h('dd', {}, value, words && h('small', { class: 'under' }, words)));
@@ -16,7 +16,7 @@ export async function spending({ session }) {
     h('h1', {}, 'Spotřeba AI'),
     h('section', {},
       h('dl', { class: 'targets' },
-        line('Rozbory přes AI', presetName(use.preset)),
+        line('Rozbory přes AI', presetName(use.preset), use.limit > 0 && presetWords(use.preset, analyses.thorough?.meal)),
         line('Dnes', use.limit === 0 ? 'vypnuto' : `${use.spent} ${outOf(use.limit)} ${use.limit === 1 ? 'rozboru' : 'rozborů'}`),
         line('Tento týden', costWords(week), requestWords(week)),
         line('Tento měsíc', costWords(month), requestWords(month))),

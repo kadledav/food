@@ -25,7 +25,7 @@ export const STEPS = (at) => (at.analyses ? [
   ['Zeptej se předem', 'Nevíš, jestli si to dát? *Můžu tohle?* odpoví podle fotky jídla nebo jídelního lístku a do deníku nic nezapíše.'],
 ] : [
   ['Klepni na Zapsat jídlo', 'Tlačítko *Zapsat jídlo* je dole na dnešku.'],
-  ['Vyber, jak', '*Čárový kód* je na věci z obchodu, *Zapsat ručně* na všechno ostatní. Co už v deníku jednou bylo, najdeš pod *Všechna jídla*.'],
+  ['Vyber, jak', '*Čárový kód* je na věci z obchodu, *Zapsat ručně* na všechno ostatní. Co jíš často, najdeš pod *Další jídla*.'],
   ['Oprav, co nesedí', 'Klepni na jídlo a dole na *Opravit*.'],
 ]);
 
@@ -100,7 +100,8 @@ const ASKING = [
 const AGAIN = [
   {
     name: 'Znovu', also: 'opakovat vsechna jidla co jim casto stejne jidlo',
-    say: ['Seznam všeho, co už v deníku bylo. Klepnutím se jídlo zapíše stejně jako minule, bez focení a bez nového odhadu. Tři tečky u jídla nabídnou jiné množství, tužka ho upraví.'],
+    say: ['Tvoje uložená jídla a k nim až 30 různých jídel, která byla v deníku za poslední tři měsíce nejčastěji. Starší otevři v\u00a0jeho dni a\u00a0zvol *Zapsat znovu teď*.',
+      'Klepnutím se jídlo zapíše stejně jako minule, bez focení a bez nového odhadu. Tři tečky u jídla nabídnou jiné množství, tužka ho upraví.'],
     to: ['#/znovu', 'Otevřít Znovu'],
   },
   {

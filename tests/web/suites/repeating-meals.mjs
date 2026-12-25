@@ -24,7 +24,7 @@ const {
   button,
   link,
   dialogButton,
-  text,
+  text, reads,
 } = await start({ serviceWorkers: 'allow' });
 
 await addUsualMeals({ api, addPhotoEntry });
@@ -60,7 +60,8 @@ await test('Znovu: search without accents', async () => {
   await settled();
   assert.equal(await page.locator('.again-list').first().locator('li').count(), 1);
   await page.locator('#again-search').fill('xyz');
-  await page.getByText('Nic takového tu není.').waitFor();
+  // It looks only among some of the diary, so it does not say that the meal was never there.
+  await reads(/Nic takového tu není\. Z deníku se hledá jen ve 30 nejčastějších jídlech .* nebo ho zapiš ručně/);
 });
 
 await test('entry: keep as own, rename, delete', async () => {
