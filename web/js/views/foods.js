@@ -8,6 +8,7 @@ import { grams, inHundred, kcal, printed } from '../format.js';
 import { valueFields } from '../items.js';
 import { meetPerson, onDiet } from '../person.js';
 import { goesOver, keepFood } from '../keeping.js';
+import { readFoods, removeFood } from '../repertoire.js';
 import { Changed, orGone, pick } from '../saved.js';
 import { matches } from '../words.js';
 
@@ -41,7 +42,7 @@ function rememberedValues(all, changed) {
 }
 
 export async function foods() {
-  const [all, corrections] = await Promise.all([api.foods(), api.corrections()]);
+  const [all, corrections] = await Promise.all([readFoods(), api.corrections()]);
   const remembered = rememberedValues(corrections, () => draw());
   const list = h('ul', { class: 'again-list' });
   const none = h('p', { class: 'empty' }, 'Zatím žádná. Když vyfotíš obal s tabulkou hodnot, aplikace výrobek nabídne k uložení.');
@@ -76,13 +77,13 @@ const MISSING = 'Tahle potravina už neexistuje.';
 /** `id` null for a new one. */
 export async function food({ id, guard }) {
   await meetPerson();
-  const stored = id === null ? null : pick(await api.foods(), id, MISSING);
+  const stored = id === null ? null : pick(await readFoods(), id, MISSING);
   const { element, leave } = foodForm({
     heading: stored ? 'Upravit potravinu' : 'Nová potravina', stored, guard, back: '#/potraviny', saved: (go) => go('#/potraviny', 'Uloženo.'),
   });
   const remove = async () => {
     if (!await confirmed('Smazat potravinu?', 'Co je zapsané v jídelníčku, zůstane.', 'Smazat', 'Nechat')) return;
-    await api.removeFood(id).catch(orGone);
+    await removeFood(id);
     leave('#/potraviny', 'Potravina je smazaná.');
   };
   if (stored) element.append(h('p', { class: 'entry-remove' }, h('button', { type: 'button', class: 'link danger', onclick: remove }, 'Smazat potravinu')));

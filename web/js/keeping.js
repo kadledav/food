@@ -4,6 +4,7 @@
 import * as api from './api.js';
 import { Changed, holds, pick, saveOver } from './saved.js';
 import { named } from './format.js';
+import { addFood, changeFood, readFoods } from './repertoire.js';
 
 /** Tells the forms and the queue that saving once more goes over `stored`. */
 const OVER = 'changed';
@@ -33,8 +34,8 @@ async function change({ id, revision }, content, sending) {
     return await saveOver({
       revision,
       sent: content,
-      save: () => api.changeFood(id, { revision, ...content }, sending),
-      load: async () => pick(await api.foods(sending), id, 'Tahle potravina už neexistuje.'),
+      save: () => changeFood(id, { revision, ...content }, sending),
+      load: async () => pick(await readFoods(sending), id, 'Tahle potravina už neexistuje.'),
     });
   } catch (problem) {
     if (problem instanceof Changed) throw new Changed(problem.stored, { code: OVER });
@@ -60,14 +61,14 @@ export async function keepFood({ stored, former = [], content }, sending) {
     });
   }
   if (former.length > 0) {
-    const earlier = (await api.foods(sending)).find((one) => former.some((sent) => holds(one, sent)));
+    const earlier = (await readFoods(sending)).find((one) => former.some((sent) => holds(one, sent)));
     if (earlier) return change(earlier, content, sending);
   }
   try {
-    return await api.addFood(content, sending);
+    return await addFood(content, sending);
   } catch (problem) {
     if (!(problem instanceof api.Conflict)) throw problem;
-    const all = await api.foods(sending);
+    const all = await readFoods(sending);
     const same = all.find((one) => holds(one, content));
     if (same) return same;
     throw taken(all, content, problem);

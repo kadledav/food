@@ -6,7 +6,7 @@ import { remember, remembered } from './device.js';
 import { flagsRead } from './flags.js';
 import { nutrientsOf, possible } from './nutrients.js';
 import { queue, revise, send, unsent } from './queue.js';
-import { lastAmount, learnFood, ownFoods } from './repertoire.js';
+import { lastAmount, ownFoods } from './repertoire.js';
 import { forgetTable, tableState } from './tables.js';
 
 /** For so long a form waits whether the server takes it, then it goes on without that. */
@@ -123,6 +123,5 @@ export async function savePackage(barcode, { stored, content }) {
 }
 
 queue.addEventListener('sent', ({ detail: { job, result } }) => {
-  if (job.kind === 'food') learnFood(result);
   if (job.kind === 'scan' && result.product?.name) remember('products', [[job.barcode, result.product.name], ...(remembered('products') ?? []).filter(([code]) => code !== job.barcode)].slice(0, NAMES));
 });

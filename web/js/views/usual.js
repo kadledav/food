@@ -9,7 +9,7 @@ import { holds, noJudgement, uncountedWords } from '../holding.js';
 import { status } from '../parts.js';
 import { MEAL_JOBS, unsent } from '../queue.js';
 import { withJobs } from '../reckoning.js';
-import { likely } from '../repertoire.js';
+import { likely, mealPart } from '../repertoire.js';
 import { withoutWords } from '../unknowns.js';
 import { advice, askingAdvice, isOnlyAsking, leftNow, shortAdvice } from '../verdict.js';
 import { kindAt } from '../when.js';
@@ -35,7 +35,7 @@ function usualNow(day) {
 }
 
 /** What it would do to today, by the server. */
-const judge = ({ own, portion, source }) => (own === null ? api.repeated(source.entry, now()) : api.mealPart(own, { portion, ...now() }));
+const judge = ({ own, portion, source }) => (own === null ? api.repeated(source.entry, now()) : mealPart(own, { portion, ...now() }));
 
 /** {meal, at, answer}: `answer` is null until it comes. */
 const nothing = { meal: null, at: 0, answer: null };

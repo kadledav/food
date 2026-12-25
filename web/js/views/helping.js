@@ -12,7 +12,7 @@ import { fatLimits, meetPerson, onDiet } from '../person.js';
 import { isSame, MOST_PORTIONS, ofPortion, portionChoices, portionName } from '../portion.js';
 import { withFood } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
-import { helpingOf, isRecipe, lastPortion, learnMeal, loadRepertoire, ownMeal, portionGrams } from '../repertoire.js';
+import { helpingOf, isRecipe, lastPortion, loadRepertoire, mealPart, ownMeal, portionGrams } from '../repertoire.js';
 import { withoutWords } from '../unknowns.js';
 import { advice, askingAdvice, fitting, isOnlyAsking, leftNow } from '../verdict.js';
 import { write } from './again.js';
@@ -181,12 +181,11 @@ export async function helping({ id, from, session, signal }) {
     if (!isToday() || !isEatable()) return 'settled';
     const at = Date.now();
     try {
-      const answer = await api.mealPart(id, { portion: asked, ...now() });
+      const answer = await mealPart(id, { portion: asked, ...now() });
       if (signal.aborted) return 'settled';
       offline = false;
       if (answer.meal.revision !== meal.revision) {
         answers.clear();
-        learnMeal(answer.meal);
         meal = ownMeal(id) ?? answer.meal;
         drawTop();
       }

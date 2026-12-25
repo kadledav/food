@@ -10,7 +10,7 @@ import { addDays, clock, dayOfMonth, longDay, now, onDay, plural, weekdayNumber 
 import { newKey } from '../key.js';
 import { askPortion } from '../parts.js';
 import { queue, ready } from '../queue.js';
-import { learnMeal } from '../repertoire.js';
+import { changeMeal, readMeals, saveMeal as keepMeal } from '../repertoire.js';
 import { holds } from '../saved.js';
 import { writeAgain } from '../written.js';
 
@@ -113,16 +113,16 @@ export function reusing(shown, title, signal) {
   let mealKey = newKey();
   const saveMeal = async (name, portions) => {
     const { id, flags, items, unknown } = shown();
-    const made = await api.saveMeal({ key: mealKey, entry_id: id, title: name, portions }).catch(async (problem) => {
+    const made = await keepMeal({ key: mealKey, entry_id: id, title: name, portions }).catch(async (problem) => {
       if (!(problem instanceof api.Conflict)) throw problem;
       // Saved before this page was loaded again.
-      const there = (await api.meals()).find((meal) => holds(meal, { title: name, items, portions }));
+      const there = (await readMeals()).find((meal) => holds(meal, { title: name, items, portions }));
       if (!there) throw problem;
       return there;
     });
     // The earlier try had another name.
     const isAsWanted = holds(made, { title: name, portions });
-    learnMeal(isAsWanted ? made : await api.changeMeal(made.id, { revision: made.revision, title: name, flags, items, unknown, portions }));
+    if (!isAsWanted) await changeMeal(made.id, { revision: made.revision, title: name, flags, items, unknown, portions });
     mealKey = newKey();
     return made.id;
   };

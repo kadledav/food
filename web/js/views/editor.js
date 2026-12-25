@@ -19,8 +19,8 @@ import { ofPortion } from '../portion.js';
 import { potField } from '../pot.js';
 import { itemOfProduct } from '../products.js';
 import { dropDraft, keepDraft, leftDraft, ready } from '../queue.js';
-import { isRecipe, learnMeal, loadRepertoire, offered, offers, ownMeal } from '../repertoire.js';
-import { Changed, holds, orGone, pick, saveOver } from '../saved.js';
+import { changeMeal, isRecipe, loadRepertoire, offered, offers, ownMeal, readMeals, removeMeal } from '../repertoire.js';
+import { Changed, holds, pick, saveOver } from '../saved.js';
 import { unknownField, withoutWords } from '../unknowns.js';
 import { whenChoice } from '../when.js';
 import { forgetWritten } from '../written.js';
@@ -307,7 +307,7 @@ export async function editMeal({ id, guard }) {
   if (!meal) throw new api.ApiError(missing, 404);
   const remove = async () => {
     if (!await confirmed('Smazat z mých jídel?', 'Co je zapsané v jídelníčku, zůstane.', 'Smazat', 'Nechat')) return;
-    await api.removeMeal(id).catch(orGone);
+    await removeMeal(id);
     guard(null);
     location.replace('#/znovu');
     notice('Jídlo je smazané.');
@@ -323,12 +323,12 @@ export async function editMeal({ id, guard }) {
     save: async (food) => {
       const { revision, items } = meal;
       try {
-        learnMeal(await saveOver({
+        await saveOver({
           revision,
           sent: asStored(food, items),
-          save: () => api.changeMeal(id, { revision, ...food }),
-          load: async () => pick(await api.meals(), id, missing),
-        }));
+          save: () => changeMeal(id, { revision, ...food }),
+          load: async () => pick(await readMeals(), id, missing),
+        });
       } catch (problem) {
         if (problem instanceof Changed) meal = problem.stored;
         throw problem;

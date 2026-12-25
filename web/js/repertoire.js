@@ -9,6 +9,7 @@ import { inHundred, kcal, now } from './format.js';
 import { COUNTED, DETAILS, nutrientsOf } from './nutrients.js';
 import { amountWords } from './parts.js';
 import { ofPortion, scaled } from './portion.js';
+import { orGone } from './saved.js';
 import { kindAt } from './when.js';
 import { matches, plain } from './words.js';
 
@@ -182,10 +183,11 @@ export const lastPortion = ({ title }) => known?.recent.find((meal) => plain(mea
 export const photoOf = (title) => known?.recent.find((meal) => plain(meal.title) === plain(title))?.photo ?? null;
 
 export const ownMeal = (id) => known?.meals.find((meal) => meal.id === id) ?? null;
-/** Puts in an own meal that was just saved; what was asked for before that does not know it. */
-export function learnMeal(meal) {
-  // An answer about it may be late too.
-  if (ownMeal(meal.id)?.revision > meal.revision) return;
+
+/** Puts in an own meal as the server has just told it; what was asked for before that does not know it. */
+function learnMeal(meal) {
+  // An answer about it may be late too, and what is known already is no news.
+  if (ownMeal(meal.id)?.revision >= meal.revision) return;
   lists.outdate();
   if (!known) return;
   // How often it is eaten when is only in the list of all.
@@ -193,14 +195,48 @@ export function learnMeal(meal) {
   remember('repertoire', known);
 }
 export const ownFoods = () => known?.foods ?? [];
-/** Puts in a food that was just saved; what was asked for before that does not know it. */
-export function learnFood(food) {
-  if (ownFoods().find(({ id }) => id === food.id)?.revision > food.revision) return;
+/** The same for a food. */
+function learnFood(food) {
+  if (ownFoods().find(({ id }) => id === food.id)?.revision >= food.revision) return;
   lists.outdate();
   if (!known) return;
   known = { ...known, foods: [...known.foods.filter(({ id }) => id !== food.id), food].sort((a, b) => a.name.localeCompare(b.name, 'cs')) };
   remember('repertoire', known);
 }
+/** Takes out of `list`, 'meals' or 'foods', what was deleted. */
+function leaveOut(list, id) {
+  lists.outdate();
+  if (!known) return;
+  known = { ...known, [list]: known[list].filter((one) => one.id !== id) };
+  remember('repertoire', known);
+}
+
+/**
+ * Own meals and foods are read, saved and deleted only through these, never by the calls themselves: so the phone
+ * never offers one as it was before what the server has told it, whichever screen or job of the queue has asked.
+ */
+const telling = (ask, learn) => async (...request) => {
+  const answer = await ask(...request);
+  for (const one of [answer].flat()) learn(one);
+  return answer;
+};
+export const readMeals = telling(api.meals, learnMeal);
+export const saveMeal = telling(api.saveMeal, learnMeal);
+export const changeMeal = telling(api.changeMeal, learnMeal);
+export const mealPart = telling(api.mealPart, ({ meal }) => learnMeal(meal));
+export const readFoods = telling(api.foods, learnFood);
+export const addFood = telling(api.addFood, learnFood);
+export const changeFood = telling(api.changeFood, learnFood);
+/** What is gone already is deleted too. */
+export async function removeMeal(id) {
+  await api.removeMeal(id).catch(orGone);
+  leaveOut('meals', id);
+}
+export async function removeFood(id) {
+  await api.removeFood(id).catch(orGone);
+  leaveOut('foods', id);
+}
+
 /** How much of the product with this barcode it was the last time, in its `unit`; null when nobody knows. */
 export const lastAmount = (barcode, unit) => known?.items.find(({ code, unit: its = 'g' }) => code === barcode && its === unit)?.grams ?? null;
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { day, until } from '../lib/time.mjs';
 import { item, newKey, start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, addMeal, addPhotoEntry, go, goAnew, leaveBy, button, settled } = await start();
+const { page, network, test, end, api, addMeal, addPhotoEntry, go, goAnew, leaveBy, button, dialogButton, settled } = await start();
 
 const field = page.locator('#again-search');
 const meals = page.locator('.again-list').first().locator('li');
@@ -225,30 +225,80 @@ await test('an own meal corrected here does not go back to what was asked for be
   await reads('Kdoulový nákyp', /30 g tuku/);
 });
 
+/** Nothing newer comes to the list, so the app knows only what the phone has. */
+const keepAsKnown = () => network.rule('GET', /\/api\/recent$/, 'cut', Infinity);
+
+await test('an own food corrected or deleted among the own foods is offered so at once', async () => {
+  const { id } = await api('POST', '/foods', { name: 'Pomazánka Brumla', per_100: { kcal: 90, protein: 2, carbs: 6, fat: 5 } });
+  await look('brumla');
+  await reads('Pomazánka Brumla', /90 kcal ve 100 g/);
+  keepAsKnown();
+  await go(`/potraviny/${id}`);
+  await page.getByLabel('Název').fill('Pomazánka Brumla s pažitkou');
+  await page.getByLabel('Tuky (g)').fill('31');
+  await page.getByLabel('Energie (kcal)').fill('310');
+  await leaveBy(save());
+  await go(`/znovu/${day()}/hledat`);
+  await field.fill('brumla');
+  await reads('Pomazánka Brumla s pažitkou', /310 kcal ve 100 g/);
+  assert.equal(await row('Pomazánka Brumla').count(), 0);
+  const fat = await page.evaluate(async (id) => (await import('/js/repertoire.js')).ownFoods().find((food) => food.id === id).per_100.fat_high, id);
+  assert.equal(fat, 31);
+  await go(`/potraviny/${id}`);
+  await button('Smazat potravinu').click();
+  await dialogButton('Smazat').click();
+  await page.getByText('Potravina je smazaná.').waitFor();
+  await go(`/znovu/${day()}/hledat`);
+  await field.fill('brumla');
+  await page.getByText('Nic takového tu není.').waitFor();
+  network.clear();
+});
+
+await test('a deleted own meal is not offered any more', async () => {
+  const { id } = await addOwn('Mišpulový koláč', 3);
+  await look('mispulovy');
+  await reads('Mišpulový koláč', /3 g tuku/);
+  keepAsKnown();
+  await go(`/moje/${id}`);
+  await button('Smazat z mých jídel').click();
+  await dialogButton('Smazat').click();
+  await page.getByText('Jídlo je smazané.').waitFor();
+  await field.fill('mispulovy');
+  await page.getByText('Nic takového tu není.').waitFor();
+  network.clear();
+});
+
 await test('what was saved while the list was on its way is asked for again, and an older answer changes nothing', async () => {
   await go('/x');
   await addOwn('Kdoule', 1);
   const { id } = await api('POST', '/foods', { name: 'Tvaroh Kopeček', per_100: { kcal: 90, protein: 10, carbs: 3, fat: 5 } });
   const slow = network.rule('GET', /\/api\/foods$/, 'slow', 1, 1200);
-  const fats = await page.evaluate(async (id) => {
-    const { forget, learnFood, learnMeal, loadRepertoire, ownFoods, ownMeal } = await import('/js/repertoire.js');
+  const saved = await page.evaluate(async (id) => {
+    const { changeFood, forget, loadRepertoire, ownFoods } = await import('/js/repertoire.js');
     const api = await import('/js/api.js');
-    const fat = () => ownFoods().find((food) => food.id === id)?.per_100.fat;
     // Also when nothing was known before.
     forget();
     const loading = loadRepertoire();
     await new Promise((resolve) => { setTimeout(resolve, 500); });
     const [food] = (await api.foods()).filter((one) => one.id === id);
-    const saved = await api.changeFood(id, { revision: food.revision, name: food.name, unit: food.unit, flags: food.flags, codes: food.codes, per_100: { ...food.per_100, fat: 50 } });
-    learnFood(saved);
+    await changeFood(id, { revision: food.revision, name: food.name, unit: food.unit, flags: food.flags, codes: food.codes, per_100: { ...food.per_100, fat: 50 } });
     await loading;
-    const [meal] = await api.meals();
-    learnMeal({ ...meal, revision: meal.revision + 1, title: 'nové' });
-    learnMeal(meal);
-    return [fat(), ownMeal(meal.id).title];
+    return ownFoods().find((one) => one.id === id)?.per_100.fat;
   }, id);
   assert.equal(slow.hits, 1);
-  assert.deepEqual(fats, [50, 'nové']);
+  assert.equal(saved, 50);
+  const late = network.rule('GET', /\/api\/meals$/, 'slow', 1, 1200);
+  const title = await page.evaluate(async () => {
+    const { changeMeal, ownMeal, readMeals } = await import('/js/repertoire.js');
+    const old = readMeals();
+    await new Promise((resolve) => { setTimeout(resolve, 500); });
+    const [{ id, revision, portions, flags, items, unknown }] = await (await import('/js/api.js')).meals();
+    await changeMeal(id, { revision, title: 'Kdoule nová', portions, flags, items, unknown });
+    await old;
+    return ownMeal(id).title;
+  });
+  assert.equal(late.hits, 1);
+  assert.equal(title, 'Kdoule nová');
   await go('/');
 });
 

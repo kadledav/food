@@ -8,7 +8,7 @@ import { brief } from './format.js';
 import { newKey } from './key.js';
 import { reduced } from './picture.js';
 import { amend, answered, discard, queue, send, unsent } from './queue.js';
-import { learnMeal } from './repertoire.js';
+import { changeMeal, readMeals, saveMeal } from './repertoire.js';
 import { holds } from './saved.js';
 
 /** From the oldest one. */
@@ -73,17 +73,16 @@ export async function saveRecipe(key, content) {
   const { saving, answer: { id } } = recipeOf(key);
   let meal;
   try {
-    meal = await api.saveMeal({ key: saving, draft_id: id, ...content });
+    meal = await saveMeal({ key: saving, draft_id: id, ...content });
   } catch (problem) {
     if (!(problem instanceof api.Conflict)) throw problem;
     // Saved already from another phone, else the name is taken.
     const made = (await api.recipe(id)).meal_id;
-    meal = made !== null && (await api.meals()).find((one) => one.id === made);
+    meal = made !== null && (await readMeals()).find((one) => one.id === made);
     if (!meal) throw problem;
   }
   // An earlier try got there, with what was filled in at that time.
-  if (!holds(meal, asStored(content))) meal = await api.changeMeal(meal.id, { revision: meal.revision, ...content });
-  learnMeal(meal);
+  if (!holds(meal, asStored(content))) meal = await changeMeal(meal.id, { revision: meal.revision, ...content });
   await throwRecipe(key);
   return meal;
 }
