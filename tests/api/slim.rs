@@ -798,3 +798,86 @@ async fn today_is_shown_but_never_averaged() {
         assert_eq!(finished, (0..listed).map(|n| n < 3).collect::<Vec<_>>());
     }
 }
+
+/// 13 weeks up to a day: an average is only of whole days, and says of how many.
+#[tokio::test]
+async fn a_quarter_is_told_by_weeks_of_whole_days() {
+    let (world, admin) = World::new().await;
+    set_target(&admin, true).await;
+    let to = Date::constant(2026, 3, 29);
+    let whole = async |ago: i32, kcal: f64, fat: f64| {
+        for time in ["08:00", "12:00"] {
+            eat(&admin, to - ago.days(), time, kcal / 2.0, fat / 2.0).await;
+        }
+    };
+    let quarter = async |date: Date| {
+        let path = format!("/api/quarters/{date}");
+        admin.get(&path).await.ok()
+    };
+    let empty = quarter(to).await;
+    assert_eq!(
+        (&empty["from"], &empty["to"]),
+        (&json!("2025-12-29"), &json!("2026-03-29"))
+    );
+    assert_eq!(
+        empty["all"],
+        json!({ "from": "2025-12-29", "to": "2026-03-29", "days": 91, "written": 0, "complete": 0,
+                "enough": false, "over": 0, "average": null })
+    );
+
+    // Three whole days of the last week, and what would make them look better.
+    for (ago, fat) in [(0, 70.0), (1, 60.0), (2, 50.0)] {
+        whole(ago, 1800.0, fat).await;
+    }
+    eat(&admin, to - 3_i32.days(), "08:00", 200.0, 1.0).await;
+    // One meal, and over the limit already.
+    eat(&admin, to - 4_i32.days(), "18:00", 900.0, 80.0).await;
+    // Two whole days of the first week, a day before it.
+    whole(90, 1200.0, 20.0).await;
+    whole(89, 1200.0, 20.0).await;
+    whole(91, 4000.0, 200.0).await;
+
+    let shown = quarter(to).await;
+    let weeks = shown["weeks"].as_array().expect("weeks");
+    assert_eq!(weeks.len(), 13);
+    let told = |part: &Value| {
+        let names = ["days", "written", "complete", "enough", "over"];
+        json!(names.map(|name| part[name].clone()))
+    };
+    assert_eq!(told(&weeks[12]), json!([7, 5, 3, true, 3]));
+    assert_eq!(weeks[12]["average"]["fat_high"], 60.0);
+    assert_eq!(weeks[12]["average"]["kcal"], 1800.0);
+    assert_eq!(told(&weeks[0]), json!([7, 2, 2, false, 0]));
+    assert_eq!(weeks[0]["average"]["fat_high"], 20.0);
+    assert_eq!(told(&weeks[5]), json!([7, 0, 0, false, 0]));
+    assert_eq!(weeks[5]["average"], Value::Null);
+    assert_eq!(told(&shown["all"]), json!([91, 7, 5, true, 3]));
+    // Of days, not of weeks.
+    assert_eq!(shown["all"]["average"]["fat_high"], 44.0);
+    assert_eq!(shown["fat_limit"], 50.0);
+    assert_eq!(shown["target"]["kcal"], 1800.0);
+    assert_eq!(shown["fat_sources"][0]["title"], "jídlo");
+
+    // Without the diet there is no limit to be over.
+    set_target(&admin, false).await;
+    let shown = quarter(to).await;
+    assert_eq!(
+        (&shown["all"]["over"], &shown["fat_limit"]),
+        (&Value::Null, &Value::Null)
+    );
+
+    // Today is not over and nothing is later.
+    let today = today(&admin).await;
+    let shown = quarter(Date::constant(9999, 12, 31)).await;
+    assert_eq!(shown["to"], json!(today));
+    let last = &shown["weeks"][12];
+    assert_eq!(
+        (&last["to"], &last["days"], &shown["all"]["days"]),
+        (&json!(today), &json!(6), &json!(90))
+    );
+    admin.get("/api/quarters/-009999-01-01").await.ok();
+
+    let eva = world.user(&admin, "eva").await;
+    let foreign = eva.get(&format!("/api/quarters/{to}")).await.ok();
+    assert_eq!(foreign["all"]["written"], 0);
+}

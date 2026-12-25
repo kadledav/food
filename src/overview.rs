@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::added_fat::{self, AddedFatView};
 use crate::allowance::{Allowance, EnergyView, FatView, Left};
-use crate::days::is_finished;
+use crate::days::{average, is_finished};
 use crate::diet::{self, Before, Level, Limits, MealSoFar, Now, Spent, Verdict, verdict};
 use crate::error::AppError;
 use crate::estimate::{Confidence, Label, Task};
@@ -615,18 +615,7 @@ pub fn statistics(
     let counted = days
         .iter()
         .filter(|day| day.known && is_finished(day, today));
-    let counted: Vec<_> = counted.map(|day| day.values).collect();
-    let count = counted.len() as f64;
-    let sum: Values = counted.into_iter().sum();
-    let average = (count > 0.0).then(|| Values {
-        kcal: (sum.kcal / count).round(),
-        protein: tenths(sum.protein / count),
-        carbs: tenths(sum.carbs / count),
-        fat: tenths(sum.fat / count),
-        fat_high: tenths(sum.fat_high / count),
-        fiber: tenths(sum.fiber / count),
-        details: sum.details.times(1.0 / count).rounded(),
-    });
+    let average = average(&counted.collect::<Vec<_>>());
     let allowance = Allowance::new(store, user, to)?;
     Ok(Statistics {
         average,

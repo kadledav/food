@@ -21,6 +21,7 @@ use crate::habits::{self, Again, Year};
 use crate::meal::Meal;
 use crate::nourishment::{self, Advised};
 use crate::overview::{self, DayView, Statistics};
+use crate::quarter::{self, Quarter};
 use crate::report::{self, Report};
 use crate::store::RecentItem;
 use crate::suggestions::{self, Suggestions};
@@ -36,6 +37,16 @@ pub async fn day(State(app): Shared, Extension(me): Me, Path(date): Path<Date>) 
 pub async fn week(State(app): Shared, Extension(me): Me, Path(date): Path<Date>) -> Answer<Week> {
     let store = app.store.lock()?;
     Ok(Json(week::week(&store, me.account.id, date, app.today())?))
+}
+
+pub async fn quarter(
+    State(app): Shared,
+    Extension(me): Me,
+    Path(date): Path<Date>,
+) -> Answer<Quarter> {
+    let store = app.store.lock()?;
+    let shown = quarter::quarter(&store, me.account.id, date, app.today())?;
+    Ok(Json(shown))
 }
 
 pub async fn statistics(

@@ -1202,6 +1202,7 @@ draft is open again. A draft is deleted with its photo after 30 days, saved or n
 |---|---|
 | `GET /days/{date}` | `{date, target, totals, missing, diet, now, energy, meals, entries, troubles, strong}`, entries in the order of time |
 | `GET /weeks/{date}` | the balance of the last 7 days, see below |
+| `GET /quarters/{date}` | 13 weeks up to that day, see below |
 | `GET /statistics?from=&to=` | see below, at most 366 days |
 | `GET /summary?date=` | the last finished week, see below |
 | `GET /nourishment?from=&to=` | fiber, protein and regular meals, at most 366 days, see below |
@@ -1317,6 +1318,28 @@ averages as incomplete.
 - `low_under`: under how many kcal a day is far too little: two thirds of what the user needs to
   keep the weight, never under 800. A target set by hand does not lower it; it is only used when
   the profile does not tell the need. `800` without both.
+
+### A quarter by weeks
+
+```json
+{ "from": "2025-12-29", "to": "2026-03-29",
+  "all": { "from": "2025-12-29", "to": "2026-03-29", "days": 91, "written": 74, "complete": 62, "enough": true, "over": 9,
+           "average": { "kcal": 1790, "protein": 78, "carbs": 215, "fat": 36, "fat_high": 44, "fiber": 19 } },
+  "weeks": [{ "from": "2025-12-29", "to": "2026-01-04", "days": 7, "written": 2, "complete": 0, "enough": false, "over": 1, "average": null }],
+  "fat_sources": [], "target": null, "fat_limit": 50 }
+```
+
+- `to` is the asked day, at the latest today. `weeks` are always 13, from the earliest one, 7 days each
+  and up to the day of the week of `to`: not weeks of the calendar. Those with nothing written are there too.
+- `all` and each of `weeks` say the same: `days` are those that are over (the last week is a day
+  shorter when it ends today), `written` have an entry, `complete` as in the last 7 days.
+- `average` is of the **complete** days only, `null` without one, unlike that of `/statistics`: a day with
+  something missing would make it look better than it was. Always say on how many days it stands.
+  `enough`: at least 3 of them. `all.average` is of days, not of the averages of weeks.
+- `over`: written days over `fat_limit` by the upper estimate, `null` with the diet off. Days that are not
+  complete are there too, as more food would only add to them. The others of them may have been over as well,
+  so with `written` above `complete` say "nejméně".
+- `fat_sources`, `target` and `fat_limit` as in `/statistics`.
 
 ### What to eat now
 
