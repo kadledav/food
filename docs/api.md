@@ -281,7 +281,8 @@ meanwhile, the answer is `401` and nothing is stored.
 
 Codes: `disabled`, `daily_limit`, `not_allowed` (the limit of the account is 0), `interrupted` (restart of the server during the
 call), `bad_key` and `misconfigured` (for the administrator, another photo does not
-help), `busy`, `unavailable`, `timeout`, `bad_request` (the photo was not accepted),
+help), `spending_limit` (whoever runs the app has spent what they allow the API for a month: it can be tried again
+later, but not in a while; the reason and whose limit it is are in the log of the server), `busy`, `unavailable`, `timeout`, `bad_request` (the photo was not accepted),
 `refused`, `too_long`, `unusable`, `no_food`, `no_label` (only of a query that `reads` a label: no table
 of values that can be read; ask for another photo or for the values by hand). Nothing is ever sent again on its own.
 
