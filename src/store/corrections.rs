@@ -1,7 +1,7 @@
 //! Values that the user corrected, to be offered when the same food is
 //! estimated again.
 
-use rusqlite::{OptionalExtension, params};
+use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
 use super::Store;
@@ -31,6 +31,20 @@ struct Remembered {
     /// one? Older versions did not say: rather yes, so that none is lost.
     #[serde(default = "yes")]
     is_fat_corrected: bool,
+}
+
+impl Remembered {
+    /// What of it is better than an estimate, in 100 g.
+    fn better_for(&self, item: &Item) -> Values {
+        if self.is_fat_corrected {
+            return self.per_100;
+        }
+        // The rest was estimated too, and this estimate is about this food.
+        Values {
+            kcal: self.per_100.kcal,
+            ..item.per_100_exactly()
+        }
+    }
 }
 
 fn yes() -> bool {
@@ -74,6 +88,12 @@ impl Proposal {
         })
     }
 
+    /// Is there anything to offer?
+    fn is_better(&self, items: &[Item]) -> bool {
+        let pair = self.item(items).zip(items.get(self.position));
+        pair.is_some_and(|(better, item)| better.values.differ_noticeably(&item.values))
+    }
+
     /// The item as it would be, with the weight it has now.
     pub fn item(&self, items: &[Item]) -> Option<Item> {
         let Item { grams, unit, .. } = *items.get(self.position)?;
@@ -86,18 +106,34 @@ impl Proposal {
     }
 }
 
-/// Proposals that still make sense when `old` items became `new`.
+/// Proposals that still make sense when `old` items became `new`. Who changes
+/// neither the fat nor the energy has not answered them; what was put right
+/// besides them stays right in a proposal too, only an own food is whole.
 pub(super) fn still_valid(
     mut proposals: Vec<Proposal>,
     old: &[Item],
     new: &[Item],
 ) -> Vec<Proposal> {
-    proposals.retain(|proposal| {
+    proposals.retain_mut(|proposal| {
         let place = proposal.position;
-        let pair = old.get(place).zip(new.get(place));
-        pair.is_some_and(|(old, new)| {
-            (&old.name, old.unit) == (&new.name, new.unit) && new.is_same_food_as(old)
-        })
+        let Some((old, item)) = old.get(place).zip(new.get(place)) else {
+            return false;
+        };
+        if (&old.name, old.unit) != (&item.name, item.unit)
+            || !item.is_as_fat_as(old)
+            || !item.is_as_rich_as(old)
+        {
+            return false;
+        }
+        let per_100 = match proposal.source {
+            Source::Food => proposal.per_100,
+            Source::Correction => item.with_changes_since(old, &proposal.per_100),
+        };
+        if per_100 == proposal.per_100 {
+            return true;
+        }
+        proposal.per_100 = per_100;
+        proposal.is_better(new)
     });
     proposals
 }
@@ -219,9 +255,13 @@ impl Store {
             let food = same.or_else(near);
             let known = match food {
                 Some(food) => Some((Source::Food, food.name.clone(), food.per_100)),
-                None => self
-                    .corrected(user, &exact, &key)?
-                    .map(|known| (Source::Correction, item.name.clone(), known.per_100)),
+                None => self.corrected(user, &exact, &key)?.map(|known| {
+                    (
+                        Source::Correction,
+                        item.name.clone(),
+                        known.better_for(item),
+                    )
+                }),
             };
             let Some((source, name, per_100)) = known else {
                 continue;
@@ -232,26 +272,29 @@ impl Store {
                 name,
                 per_100,
             };
-            let better = proposal.item(items);
-            if better.is_some_and(|better| better.values.differ_noticeably(&item.values)) {
+            if proposal.is_better(items) {
                 proposals.push(proposal);
             }
         }
         Ok(proposals)
     }
 
-    /// The one of this very name, or else the latest of a similar one.
+    /// The one of this very name, or else the latest of a similar one. A fat
+    /// that somebody corrected goes before one that nobody did.
     fn corrected(&self, user: i64, exact: &str, key: &str) -> Result<Option<Remembered>, AppError> {
-        Ok(self
+        let mut known = self
             .db
             .prepare_cached(
                 "SELECT per_100 FROM correction WHERE user_id = ?1 AND food_key = ?2
-                 ORDER BY name_key = ?3 DESC, id DESC LIMIT 1",
+                 ORDER BY name_key = ?3 DESC, id DESC",
             )?
-            .query_row(params![user, key, exact], |row| {
-                Ok(row.get::<_, Json<_>>(0)?.0)
-            })
-            .optional()?)
+            .query_map(params![user, key, exact], |row| {
+                Ok(row.get::<_, Json<Remembered>>(0)?.0)
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        let best = known.iter().position(|known| known.is_fat_corrected);
+        let best = best.unwrap_or(0);
+        Ok((best < known.len()).then(|| known.swap_remove(best)))
     }
 }
 

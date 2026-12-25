@@ -113,6 +113,11 @@ impl Part {
         !(0.0..=within.min(grams) + rounding).contains(&self.grams)
     }
 
+    /// Does somebody know as much of it as `other` says, by `near`?
+    fn is_still(self, other: Self, near: impl Fn(f64, f64) -> bool) -> bool {
+        self.whole == other.whole && self.agrees_with(other, near)
+    }
+
     fn agrees_with(self, other: Self, near: impl Fn(f64, f64) -> bool) -> bool {
         let both = self.exactly().zip(other.exactly());
         both.is_none_or(|(a, b)| near(a, b))
@@ -227,6 +232,36 @@ impl Details {
             && self.salt.agrees_with(other.salt, |a, b| near(a, b, 0.01))
     }
 
+    /// `better` ones of what had `old` and has these now: each that was changed
+    /// or made unknown since is as here. `now` are these in the measure of
+    /// `better`, and `near` is as in `agree_with`.
+    pub fn changes_in(
+        self,
+        old: Self,
+        now: Self,
+        better: Self,
+        near: impl Fn(f64, f64, f64) -> bool,
+    ) -> Self {
+        let pick = |part: Part, old: Part, now: Part, better: Part, unit: f64| {
+            if part.is_still(old, |a, b| near(a, b, unit)) {
+                better
+            } else {
+                now
+            }
+        };
+        Self {
+            saturated_fat: pick(
+                self.saturated_fat,
+                old.saturated_fat,
+                now.saturated_fat,
+                better.saturated_fat,
+                0.1,
+            ),
+            sugars: pick(self.sugars, old.sugars, now.sugars, better.sugars, 0.1),
+            salt: pick(self.salt, old.salt, now.salt, better.salt, 0.01),
+        }
+    }
+
     /// Those that are unknown here as `other` has them.
     pub fn or(self, other: Self) -> Self {
         let or = |part: Part, other: Part| if part.whole { part } else { other };
@@ -271,6 +306,49 @@ impl Said {
             ),
             sugars: or(self.sugars, details.sugars, known.sugars),
             salt: or(self.salt, details.salt, known.salt),
+        }
+    }
+}
+
+impl Said {
+    /// What another amount of a food has when this was said with it: `item` as
+    /// it was counted from what was said, `exact` as its food says it now, and
+    /// `before` what it was only another amount of. The food is more exact,
+    /// but it tells nothing that was unknown or that somebody said otherwise.
+    pub fn of_another_amount(
+        self,
+        item: Details,
+        before: Option<Details>,
+        exact: Details,
+    ) -> Details {
+        let pick = |said: Option<Part>, item: Part, before: Option<Part>, exact: Part| {
+            let was_known = before.is_none_or(|before| before.whole);
+            match said {
+                Some(said) if !said.whole => Part::UNKNOWN,
+                Some(_) if !was_known || !exact.whole => item,
+                None if !was_known => Part::UNKNOWN,
+                _ => exact,
+            }
+        };
+        Details {
+            saturated_fat: pick(
+                self.saturated_fat,
+                item.saturated_fat,
+                before.map(|before| before.saturated_fat),
+                exact.saturated_fat,
+            ),
+            sugars: pick(
+                self.sugars,
+                item.sugars,
+                before.map(|before| before.sugars),
+                exact.sugars,
+            ),
+            salt: pick(
+                self.salt,
+                item.salt,
+                before.map(|before| before.salt),
+                exact.salt,
+            ),
         }
     }
 }

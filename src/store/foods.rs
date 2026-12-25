@@ -35,7 +35,8 @@ pub struct Food {
 pub struct NewFood {
     pub name: String,
     /// In 100 of `unit`.
-    /// Without details a changed food keeps those that it can still have.
+    /// A changed food without details keeps them while it is the same: neither
+    /// its name nor its values are another.
     pub per_100: RawValues,
     /// Without it, and without `codes`, a changed food keeps what it has.
     pub unit: Option<Unit>,
@@ -256,8 +257,12 @@ impl Store {
         if stored.revision != revision {
             return Err(AppError::stale());
         }
-        let (name, mut values) = checked(food)?;
-        values.keep_unsaid(food.per_100.details, stored.per_100.details);
+        let (name, _) = checked(food)?;
+        let unit = food.unit.unwrap_or(stored.unit);
+        let hundred = Item::checked(&name, 100.0, &food.per_100).map_err(AppError::Invalid)?;
+        let mut hundred = Item { unit, ..hundred };
+        hundred.inherit_unsaid(food.per_100.details, &[stored.portion(100.0)?], 0);
+        let values = hundred.values;
         self.db
             .execute(
                 "UPDATE food SET revision = revision + 1, name = ?2, name_key = ?3, kcal = ?4,
@@ -278,7 +283,7 @@ impl Store {
                     values.details.sugars.exactly(),
                     values.details.salt.exactly(),
                     Json(&food.flags),
-                    Word(food.unit.unwrap_or(stored.unit))
+                    Word(unit)
                 ],
             )
             .map_err(name_taken)?;

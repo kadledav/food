@@ -745,21 +745,22 @@ impl Store {
         let new: Vec<_> = parts.iter().map(|part| (&part.item, part.unit)).collect();
         let units = Item::units_among(old, &new);
         let (mut items, mut flags) = (Vec::new(), Vec::new());
-        for (part, unit) in parts.into_iter().zip(units) {
+        for (place, (part, unit)) in parts.into_iter().zip(units).enumerate() {
             let mut item = part.item;
             if let Some(said) = part.claimed {
                 item.unit = part.unit.or(unit).unwrap_or_default();
-                item.inherit_unsaid(said, old);
+                item.inherit_unsaid(said, old, place);
                 // Rounded values of a crumb say too little about where they are
                 // from, so what is only more of it must be found out first.
-                item = match self.another_amount(user, &item, content.portion, old)? {
-                    Some(exact) => exact,
-                    None => {
-                        item = self.with_true_source(user, item)?;
-                        item.inherit_source(old);
-                        item
-                    }
-                };
+                item =
+                    match self.another_amount(user, (&item, said, place), content.portion, old)? {
+                        Some(exact) => exact,
+                        None => {
+                            item = self.with_true_source(user, item)?;
+                            item.inherit_source(old, place);
+                            item
+                        }
+                    };
             }
             items.push(item);
             flags.push(part.flags);

@@ -91,12 +91,6 @@ async fn they_say_nothing_about_a_meal_and_its_day() {
 #[tokio::test]
 async fn a_page_that_does_not_know_them_does_not_drop_them() {
     let (_world, admin) = World::new().await;
-    let silent = |mut value: Value| {
-        for name in ["saturated_fat", "sugars", "salt"] {
-            value.as_object_mut().expect("an object").remove(name);
-        }
-        value
-    };
     let cheese = detailed("eidam", 20.0, [json!(12), json!(1), json!(2.4)]);
     let bread = detailed("chléb", 2.0, [json!(0.4), Value::Null, json!(1.1)]);
     let written = entry("old-page-1", json!([cheese, bread]));
@@ -150,24 +144,112 @@ async fn a_page_that_does_not_know_them_does_not_drop_them() {
     fatter["fat_high"] = json!(15);
     now = change(&now, json!([said, fatter])).await;
     assert_eq!(each(&now)[1], json!([null, null, null]));
+}
 
-    // An own food is known by its number.
-    let curd = json!({ "name": "Tvaroh", "flags": [], "per_100": { "kcal": 100, "protein": 12, "carbs": 4, "fat": 4,
-        "saturated_fat": 2.5, "sugars": 3.9, "salt": 0.08 } });
-    let food = admin.post("/api/foods", curd.clone()).await.ok();
+/// `value` as a page sends it that does not know them.
+fn silent(mut value: Value) -> Value {
+    for name in ["saturated_fat", "sugars", "salt"] {
+        value.as_object_mut().expect("an object").remove(name);
+    }
+    value
+}
+
+fn curd() -> Value {
+    json!({ "name": "Tvaroh", "flags": [], "per_100": { "kcal": 100, "protein": 12, "carbs": 4, "fat": 4,
+        "saturated_fat": 2.5, "sugars": 3.9, "salt": 0.08 } })
+}
+
+#[tokio::test]
+async fn an_own_food_keeps_them_only_while_it_is_the_same() {
+    let (_world, admin) = World::new().await;
+    let mut food = admin.post("/api/foods", curd()).await.ok();
     let path = format!("/api/foods/{}", food["id"]);
-    let mut older = curd;
-    older["revision"] = food["revision"].clone();
-    older["name"] = json!("Tvaroh měkký");
-    older["per_100"] = silent(older["per_100"].clone());
-    older["per_100"]["carbs"] = json!(3);
-    let food = admin.put(&path, older).await.ok();
-    assert_eq!(food["name"], "Tvaroh měkký");
-    assert_eq!(
-        of(&food["per_100"]),
-        json!([[2.5, null, 0.08], null]),
-        "3.9 g of 3 cannot be"
+    let known = json!([[2.5, 3.9, 0.08], null]);
+    let unknown = json!([[null, null, null], null]);
+    let nuts = json!({ "kcal": 654, "protein": 15, "carbs": 7, "fat": 65, "fiber": 7 });
+    for (what, name, per_100, details) in [
+        ("only flags", "Tvaroh", curd()["per_100"].clone(), &known),
+        ("another food", "Vlašské ořechy", nuts.clone(), &unknown),
+        ("other values", "Tvaroh", nuts, &unknown),
+        (
+            "another name",
+            "Tavený sýr",
+            curd()["per_100"].clone(),
+            &unknown,
+        ),
+    ] {
+        let mut whole = curd();
+        whole["revision"] = food["revision"].clone();
+        food = admin.put(&path, whole).await.ok();
+        assert_eq!(of(&food["per_100"]), known);
+        let changed = json!({ "name": name, "per_100": silent(per_100), "flags": ["spicy"], "revision": food["revision"] });
+        food = admin.put(&path, changed).await.ok();
+        assert_eq!(of(&food["per_100"]), *details, "{what}");
+    }
+}
+
+/// An item with an own food behind it, whose amount and details change at once.
+#[tokio::test]
+async fn what_is_said_holds_for_another_amount_too() {
+    let (_world, admin) = World::new().await;
+    let food = admin.post("/api/foods", curd()).await.ok();
+    let of_food = entry(
+        "amount-001",
+        json!([{ "food_id": food["id"], "grams": 100 }]),
     );
+    let mut now = admin.post("/api/entries", of_food).await.ok();
+    let path = format!("/api/entries/{}", now["id"]);
+    let change = async |now: &Value, item: Value| {
+        let mut changed = entry("", json!([item]));
+        changed["revision"] = now["revision"].clone();
+        admin.put(&path, changed).await.ok()
+    };
+    let times = |now: &Value, factor: f64| {
+        let mut item = now["items"][0].clone();
+        for (_, value) in item.as_object_mut().expect("an item") {
+            if let Some(number) = value.as_f64() {
+                *value = json!(number * factor);
+            }
+        }
+        item
+    };
+    // Only the amount: counted from the food, whoever sends it.
+    now = change(&now, times(&now, 2.0)).await;
+    assert_eq!(of(&now["items"][0])[0], json!([5.0, 7.8, 0.16]));
+    now = change(&now, silent(times(&now, 0.5))).await;
+    assert_eq!(of(&now["items"][0])[0], json!([2.5, 3.9, 0.08]));
+
+    let mut item = times(&now, 2.0);
+    item["saturated_fat"] = Value::Null;
+    item["salt"] = Value::Null;
+    now = change(&now, item).await;
+    assert_eq!(of(&now["items"][0])[0], json!([null, 7.8, null]));
+    assert_eq!(now["items"][0]["source"], "own_food");
+    // Nobody fills it again, not even for a page that does not know it.
+    now = change(&now, times(&now, 0.5)).await;
+    assert_eq!(of(&now["items"][0])[0], json!([null, 3.9, null]));
+    now = change(&now, silent(times(&now, 3.0))).await;
+    assert_eq!(of(&now["items"][0])[0], json!([null, 11.7, null]));
+    // A number that is new there holds as well.
+    let mut item = times(&now, 0.5);
+    item["salt"] = json!(1.5);
+    now = change(&now, item).await;
+    assert_eq!(of(&now["items"][0])[0], json!([null, 5.9, 1.5]));
+}
+
+#[tokio::test]
+async fn two_of_the_same_name_keep_their_own() {
+    let (_world, admin) = World::new().await;
+    let fat = detailed("sýr", 20.0, [json!(12), json!(1), json!(2.4)]);
+    let salty = detailed("sýr", 20.0, [json!(5), Value::Null, json!(0.9)]);
+    let two = entry("same-name-1", json!([fat, salty]));
+    let written = admin.post("/api/entries", two).await.ok();
+    let items = |entry: &Value| [0, 1].map(|at| entry["items"][at].clone());
+    let mut again = entry("", json!(items(&written).map(silent)));
+    again["revision"] = written["revision"].clone();
+    let path = format!("/api/entries/{}", written["id"]);
+    let again = admin.put(&path, again).await.ok();
+    assert_eq!(items(&again), items(&written));
 }
 
 #[tokio::test]
