@@ -56,6 +56,8 @@ user (messages, reasons) are Czech, everything else is English.
 | `POST /users` ᴬ | `{name, password, role, proof?}` | `Account`; an administrator needs `proof` |
 | `PUT /users/{id}` ᴬ | `{revision, role, blocked, proof?}` | `Account`; `422` for the last active administrator; `proof` is needed for every change of a role, and for blocking and unblocking an administrator, the own account included |
 | `PUT /users/{id}/daily-analyses` ᴬ | `{revision, limit}` | `Account`; `limit` is 0 to 200 or `null` for the default, it must be there. Valid at once, also for today. No `proof` |
+| `GET /users/{id}/models` ᴬ | | `{setting, lost, usual, precise, models, efforts}`, see "Which model answers" |
+| `PUT /users/{id}/models` ᴬ | `{revision, setting}` | `Account`. Valid from the next request that is sent. `422` for a model or an effort that is not offered. No `proof` |
 | `PUT /users/{id}/password` ᴬ | `{password, proof}` | `204`, the account is logged out, its second step turned off and its Google taken away; `422` for the own one, which needs the old password (`PUT /password`) |
 
 ᴬ administrators only. Names have 1 to 40 characters, new passwords 12 to 200. `422` also for one of the
@@ -88,8 +90,8 @@ administrator has logged in by it yet.
 
 | Request | Answer |
 |---|---|
-| `GET /usage` | `{since, spent, limit, weeks, months}`: the own use; `spent` of today's `limit` |
-| `GET /activity` ᴬ | `{since, accounts: [{id, used_on, week}], database: {bytes, photos}}` |
+| `GET /usage` | `{since, spent, limit, preset, weeks, months}`: the own use; `spent` of today's `limit`; `preset` is only the name of what an administrator chose, `cheapest`, `cheap` or `own` |
+| `GET /activity` ᴬ | `{since, accounts: [{id, used_on, preset, lost_models, week}], database: {bytes, photos}}` |
 | `GET /activity/{id}` ᴬ | `{since, default_limit, most_limit, weeks, months}` of one account, and what holds without an own limit and the highest one |
 
 A week goes from Monday to Sunday, in the time zone of the app; each week and month is
@@ -112,6 +114,22 @@ A week goes from Monday to Sunday, in the time zone of the app; each week and mo
   was used, `null` when not since then.
 - The sizes are in bytes, `photos` is a part of `bytes`.
 - An administrator gets nothing else about others: no titles, notes, photos, weights or times.
+
+### Which model answers
+
+`setting` is `{"preset": "cheapest"}` (the usual model for everything), `{"preset": "cheap"}` (the default: the usual
+one, and the precise one for `precise: true`) or an own choice, always whole:
+
+```json
+{ "preset": "own",
+  "meal": { "model": "claude-haiku-5-5", "effort": "medium" }, "label": {}, "dishes": {}, "recipe": {},
+  "precise": { "model": "claude-sonnet-5-6", "effort": "low" } }
+```
+
+(each of them has a `model` and an `effort`). `models` are those to choose from, `[{model, cost}]`, `efforts` are `low`, `medium` and `high`. `usual` and `precise` are
+what the presets stand on, `{model, effort, cost}`, `null` when the server has no key. `cost` is of a photo of a usual
+meal, in millionths of a dollar, `null` when it is not known. `lost: true`: a model of the own choice is not offered any
+more, so `cheap` holds until somebody chooses again.
 
 ### Logging in by Google
 

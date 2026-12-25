@@ -5,8 +5,9 @@ use rusqlite::{ErrorCode, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use super::Store;
-use super::columns::Word;
+use super::columns::{Json, Word};
 use crate::error::AppError;
+use crate::models::Setting;
 
 /// The highest daily limit of an account: far more than anybody eats, and still
 /// no great harm to who pays for it.
@@ -29,6 +30,14 @@ pub struct Account {
     /// Its own daily limit of requests to the model; without one the default
     /// holds.
     pub daily_analyses: Option<u32>,
+}
+
+/// Which models work for an account.
+#[derive(Debug)]
+pub struct Models {
+    pub setting: Setting,
+    /// Something in what was set is not offered any more, so the default holds.
+    pub lost: bool,
 }
 
 // No `Debug`: the hash must not end up in a log.
@@ -196,6 +205,43 @@ impl Store {
             "UPDATE user SET daily_analyses = ?3, revision = revision + 1
              WHERE id = ?1 AND revision = ?2",
             params![id, revision, limit],
+        )?;
+        let account = self.account(id)?;
+        if changed == 0 {
+            return Err(AppError::stale());
+        }
+        Ok(account)
+    }
+
+    /// Which models work for the account.
+    pub fn models(&self, id: i64) -> Result<Models, AppError> {
+        let stored: Option<String> = self
+            .db
+            .prepare_cached("SELECT models FROM user WHERE id = ?1")?
+            .query_row([id], |row| row.get(0))
+            .optional()?
+            .ok_or(AppError::NotFound)?;
+        let setting = stored.as_deref().map(Setting::stored);
+        Ok(Models {
+            lost: setting == Some(None),
+            setting: setting.flatten().unwrap_or_default(),
+        })
+    }
+
+    /// Chooses them, for all that is sent from now on. To be run atomically.
+    pub fn set_models(
+        &self,
+        id: i64,
+        revision: i64,
+        setting: &Setting,
+    ) -> Result<Account, AppError> {
+        setting.check()?;
+        // The default may change with a new version, so it is not written down.
+        let stored = Some(setting).filter(|setting| **setting != Setting::default());
+        let changed = self.db.execute(
+            "UPDATE user SET models = ?3, revision = revision + 1
+             WHERE id = ?1 AND revision = ?2",
+            params![id, revision, stored.map(Json)],
         )?;
         let account = self.account(id)?;
         if changed == 0 {

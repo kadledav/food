@@ -139,4 +139,48 @@ await test('the own limit is valid at once', async () => {
   assert.equal((await api('GET', `/days/${day()}`)).entries.length, 4);
 });
 
+await test('who works for an account: presets, an own choice, a model that is gone', async () => {
+  const petr = (await api('GET', '/users')).find(({ name }) => name === 'petr');
+  await api('PUT', '/users/2/daily-analyses', { revision: petr.revision, limit: null });
+  await go('/ucty/2');
+  const which = page.locator('form', { hasText: 'Kdo počítá' });
+  await which.getByText('Zkusit přesněji“ počítá Sonnet').waitFor();
+  assert.equal(await which.locator('select').count(), 0);
+  await which.getByText('Nejlevnější').click();
+  await which.getByText('Všechno počítá Haiku').waitFor();
+  await button('Uložit rozbory').click();
+  await page.getByText('platí od dalšího rozboru').waitFor();
+  await which.getByText('Vlastní').click();
+  await page.getByLabel('Jídelní lístek: model').selectOption('claude-opus-5-6');
+  await page.getByLabel('Zkusit přesněji: úsilí').selectOption('high');
+  await button('Uložit rozbory').click();
+  await go('/ucty');
+  await page.getByText('rozbory: vlastní').waitFor();
+  await go('/ucty/2');
+  assert.equal(await page.getByLabel('Jídelní lístek: model').inputValue(), 'claude-opus-5-6');
+  assert.equal(await page.getByLabel('Zkusit přesněji: úsilí').inputValue(), 'high');
+  assert.equal(await page.getByLabel('Recept: model').inputValue(), 'claude-haiku-5-5');
+  const { setting } = await api('GET', '/users/2/models');
+  assert.deepEqual(setting.dishes, { model: 'claude-opus-5-6', effort: 'medium' });
+
+  await page.route('**/api/users/2/models', async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, json: { ...await answer.json(), setting: { preset: 'cheap' }, lost: true } });
+  });
+  await go('/ucty');
+  await go('/ucty/2');
+  await page.getByText('už aplikace nenabízí').waitFor();
+  await page.unroute('**/api/users/2/models');
+});
+
+await test('the person sees the name of the preset', async () => {
+  await go('/spotreba');
+  await reads(/Rozbory přes AI \| Levný/);
+  const { revision } = (await api('GET', '/users')).find(({ name }) => name === 'eva');
+  await api('PUT', '/users/1/models', { revision, setting: { preset: 'cheapest' } });
+  await go('/nastaveni');
+  await go('/spotreba');
+  await reads(/Rozbory přes AI \| Nejlevnější/);
+});
+
 await end();

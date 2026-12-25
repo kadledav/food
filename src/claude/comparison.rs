@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use super::{Claude, Instructions, answer, output, usage};
 use crate::config::Config;
 use crate::estimate::{Estimate, MealEstimate, Request, Task};
+use crate::models::Setting;
 use crate::nutrition::total;
 use crate::photo::without_metadata;
 use crate::price::Tokens;
@@ -234,6 +235,7 @@ fn meal() -> Request {
     Request {
         task: Task::Meal,
         precise: false,
+        models: Setting::default(),
         photos: Vec::new(),
         note: String::new(),
         hand_cm: None,

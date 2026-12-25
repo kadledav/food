@@ -28,6 +28,7 @@ mod http;
 mod keeping;
 mod lookup;
 mod meal;
+mod models;
 mod need;
 mod notice;
 mod nourishment;

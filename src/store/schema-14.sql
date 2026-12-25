@@ -5,6 +5,8 @@
 -- How many requests to the model an account may make in a day. NULL is as many
 -- as the settings of the server say, 0 none at all.
 ALTER TABLE user ADD COLUMN daily_analyses INTEGER CHECK (daily_analyses >= 0);
+-- Which models work for it, as JSON. NULL is the default.
+ALTER TABLE user ADD COLUMN models TEXT;
 -- The last day when it was used; NULL is not since this version.
 ALTER TABLE user ADD COLUMN used_on TEXT;
 

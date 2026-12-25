@@ -12,6 +12,7 @@ mod figure;
 mod google;
 mod large;
 mod meals;
+mod models;
 mod personal;
 mod photos;
 mod queries;
@@ -46,6 +47,7 @@ use crate::error::AppError;
 use crate::google::{BACK, Google};
 use crate::lookup::Lookup;
 use crate::meal::{Clock, Meal};
+use crate::models::Presets;
 use crate::store::{Account, Budget, Role, Session, SharedStore, When};
 use crowd::Crowd;
 use doubts::Doubts;
@@ -73,8 +75,8 @@ struct App {
     large: large::Places,
     time_zone: TimeZone,
     public_hosts: Vec<String>,
-    /// Is there a key to the API?
-    analyses: bool,
+    /// The models of the presets. Nothing without a key to the API.
+    presets: Option<Presets>,
     daily_analyses: u32,
 }
 
@@ -113,7 +115,7 @@ impl App {
     }
 
     fn check_analyses(&self) -> Result<(), AppError> {
-        if self.analyses {
+        if self.presets.is_some() {
             Ok(())
         } else {
             Err(AppError::invalid(
@@ -246,7 +248,7 @@ pub fn router(
         large: large::Places::default(),
         time_zone: config.time_zone,
         public_hosts: config.public_hosts,
-        analyses: config.analysis.is_some(),
+        presets: config.analysis.as_ref().map(Presets::from),
         daily_analyses: config.daily_analyses,
     });
     let public = Router::new()
@@ -263,6 +265,10 @@ pub fn router(
         .route("/users/{id}/password", put(accounts::reset_password))
         .route("/users/{id}/google", put(google::write))
         .route("/users/{id}/daily-analyses", put(accounts::limit_analyses))
+        .route(
+            "/users/{id}/models",
+            get(models::choice).put(models::choose),
+        )
         .route("/activity", get(activity::of_all))
         .route("/activity/{id}", get(activity::of_one))
         .route_layer(from_fn(require_admin));

@@ -12,6 +12,7 @@ use subtle::ConstantTimeEq;
 use tokio::sync::Semaphore;
 
 use crate::error::AppError;
+use crate::models::Setting;
 use crate::password;
 use crate::refusals::Refusals;
 use crate::store::{
@@ -415,6 +416,24 @@ impl Auth {
             .atomically(|store| store.set_daily_analyses(id, revision, limit))?;
         let (account, by) = (&after.name, &admin.account.name);
         tracing::info!(account, by, limit, "the daily limit of estimates was set");
+        Ok(after)
+    }
+
+    /// Chooses which models work for an account. No proof, as with the limit,
+    /// which bounds what the dearest of them can cost.
+    pub fn choose_models(
+        &self,
+        admin: &Session,
+        id: i64,
+        revision: i64,
+        setting: &Setting,
+    ) -> Result<Account, AppError> {
+        let after = self
+            .store
+            .lock()?
+            .atomically(|store| store.set_models(id, revision, setting))?;
+        let (account, by) = (&after.name, &admin.account.name);
+        tracing::info!(account, by, preset = ?setting.preset(), "the models were chosen");
         Ok(after)
     }
 

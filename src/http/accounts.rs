@@ -146,7 +146,7 @@ pub async fn session(State(app): Shared, headers: HeaderMap) -> Result<Response,
         "user": me.account,
         "today": today,
         "analyses": {
-            "available": app.analyses,
+            "available": app.presets.is_some(),
             "limit": app.daily_limit(&me.account),
             "spent": spent,
         },

@@ -17,6 +17,7 @@ mod google;
 mod keys;
 mod large;
 mod meals;
+mod models;
 mod more_photos;
 mod nourishment;
 mod products;

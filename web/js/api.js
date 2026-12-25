@@ -141,6 +141,9 @@ export const writeGoogle = (id, email, proof) => call('PUT', `/users/${id}/googl
 export const changeAccount = (id, content) => call('PUT', `/users/${id}`, content);
 /** `limit` null is the default of the server. */
 export const limitAnalyses = (id, revision, limit) => call('PUT', `/users/${id}/daily-analyses`, { revision, limit });
+/** Which model works for an account, and what there is to choose from. */
+export const modelsOf = (id) => call('GET', `/users/${id}/models`);
+export const chooseModels = (id, revision, setting) => call('PUT', `/users/${id}/models`, { revision, setting });
 /** Numbers of all accounts for this week, and of the database. */
 export const activity = () => call('GET', '/activity');
 export const activityOf = (id) => call('GET', `/activity/${id}`);

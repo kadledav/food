@@ -525,7 +525,7 @@ fn schema_14_takes_no_value_away() {
                 "{table} of {name}"
             );
         }
-        let new = rows(&database, "user", "daily_analyses, used_on");
+        let new = rows(&database, "user", "daily_analyses, models, used_on");
         let unknown = |value: &rusqlite::types::Value| *value == rusqlite::types::Value::Null;
         assert!(
             new.iter().flatten().all(unknown),

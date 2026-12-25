@@ -335,12 +335,14 @@ fn nullable(schema: Value) -> Value {
 mod tests {
     use super::*;
     use crate::estimate::{Amendment, Answered};
+    use crate::models::Setting;
     use crate::nutrition::{Item, Origin, Unit, Values};
 
     fn request(note: &str) -> Request {
         Request {
             task: Task::Meal,
             precise: false,
+            models: Setting::default(),
             photos: Vec::new(),
             note: note.to_owned(),
             hand_cm: None,

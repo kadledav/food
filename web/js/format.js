@@ -12,11 +12,17 @@ export const kcal = (value) => `${whole.format(value)}${NBSP}kcal`;
 // The server says the same numbers in the sentences for shortcuts, by the same
 // rules in src/whole_grams.rs: change both or none.
 
-const cents = new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const hundredths = new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** From millionths of a dollar: "1,20 $", and never a zero for something that did cost. */
 export function dollars(millionths) {
   if (millionths === 0) return `0${NBSP}$`;
-  return millionths < 10_000 ? `méně než${NBSP}0,01${NBSP}$` : `${cents.format(millionths / 1_000_000)}${NBSP}$`;
+  return millionths < 10_000 ? `méně než${NBSP}0,01${NBSP}$` : `${hundredths.format(millionths / 1_000_000)}${NBSP}$`;
+}
+const tenths = new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+/** The price of one answer: "0,07 centu", "1,4 centu". */
+export function cents(millionths) {
+  const amount = millionths / 10_000;
+  return `${(amount < 0.1 ? hundredths : tenths).format(amount)}${NBSP}centu`;
 }
 /** "84 MB", "1,2 GB" */
 export function megabytes(bytes) {

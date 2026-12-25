@@ -8,6 +8,7 @@ import { megabytes } from '../format.js';
 import { googleProof, proveForm } from '../google.js';
 import { explained } from '../one-time.js';
 import { proofOf } from '../proof.js';
+import { presetName } from '../models.js';
 import { Changed, pick, saveOver } from '../saved.js';
 import { costWords, lastUse, priceHint, useWords } from '../spending.js';
 
@@ -224,12 +225,21 @@ export async function accounts({ session }) {
         h('span', { class: 'cost' }, costWords(week), icon('open'))),
       h('small', {}, `Tento týden: ${useWords(week, use.since)}`));
   };
-  const limitWords = ({ daily_analyses: limit }) => limit !== null && (limit === 0 ? 'AI vypnutá' : `limit ${limit} za den`);
+  /** What an administrator has set for it, only when it is not as usual. */
+  const aiWords = ({ id, daily_analyses: limit }) => {
+    if (limit === 0) return 'AI vypnutá';
+    const { preset, lost_models: isLost } = use.accounts.find((one) => one.id === id) ?? { preset: 'cheap' };
+    return [
+      limit !== null && `limit ${limit} za den`,
+      preset !== 'cheap' && `rozbory: ${presetName(preset).toLowerCase()}`,
+      isLost && 'nastavený model už v\u00a0nabídce není',
+    ].filter(Boolean).join(', ');
+  };
   const row = (one) => {
     const { id, name, role, blocked, second_step: hasStep } = one;
     const mine = id === me.id;
     return h('li', {},
-      h('p', {}, h('strong', {}, name), h('small', {}, [mine && 'to jsi ty', role === 'admin' && 'správce', hasStep && 'druhý krok zapnutý', blocked && 'zablokovaný', limitWords(one)].filter(Boolean).join(', ')), h('small', {}, googleWords(one))),
+      h('p', {}, h('strong', {}, name), h('small', {}, [mine && 'to jsi ty', role === 'admin' && 'správce', hasStep && 'druhý krok zapnutý', blocked && 'zablokovaný', aiWords(one)].filter(Boolean).join(', ')), h('small', {}, googleWords(one))),
       useOf(id),
       !mine && h('div', { class: 'actions' },
         !isOnlyGoogle && h('button', { type: 'button', 'data-focus': `password-${id}`, onclick: () => password(one) }, 'Nové heslo'),

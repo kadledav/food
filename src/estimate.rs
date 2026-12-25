@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::models::Setting;
 use crate::nutrition::{Flags, Item, Values};
 use crate::price::Paid;
 use crate::product::Product;
@@ -46,8 +47,10 @@ impl Task {
 #[derive(Debug)]
 pub struct Request {
     pub task: Task,
-    /// Use the stronger model.
+    /// Asked for once more, more precisely.
     pub precise: bool,
+    /// Which models work for this account.
+    pub models: Setting,
     /// All of one meal.
     pub photos: Vec<Vec<u8>>,
     pub note: String,

@@ -15,6 +15,7 @@ use crate::estimate::{
     Answered, Estimate, Failure, MAX_ANSWER_CHARS, MAX_CORRECTION_CHARS, MAX_NOTE_CHARS,
     MAX_RECIPE_CHARS, Question, Request, Task,
 };
+use crate::models::Setting;
 use crate::photo::Photo;
 use crate::text::{fits, tidy, tidy_lines};
 
@@ -463,6 +464,7 @@ impl Store {
                             request: Request {
                                 task: row.get::<_, Word<_>>(3)?.0,
                                 precise: row.get(4)?,
+                                models: Setting::default(),
                                 photos: Vec::new(),
                                 note: row.get(5)?,
                                 hand_cm: None,
@@ -478,6 +480,7 @@ impl Store {
             let Some((correction, mut job)) = claimed else {
                 return Ok(None);
             };
+            job.request.models = store.models(job.user)?.setting;
             let (_, profile) = store.profile(job.user)?;
             // Nothing in a recipe is measured by a hand.
             let is_recipe = job.request.task == Task::Recipe;

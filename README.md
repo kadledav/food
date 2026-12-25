@@ -78,6 +78,9 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
 - **Spotřeba AI:** kolik rozborů a za kolik byl dnes, tento týden a měsíc, a zpátky po týdnech a měsících.
   Správce vidí v Účtech totéž u každého: poslední den použití, počet zapsaných dní a jídel, rozbory a jejich cenu,
   a kolik místa zabírá databáze. Co kdo jedl, se mu neukazuje.
+- **Rozbory přes AI:** správce v Účtech u každého zvolí „Nejlevnější“ (`FOOD_MODEL` na všechno), „Levný“ (výchozí,
+  „Zkusit přesněji“ počítá `FOOD_MODEL_PRECISE`) nebo „Vlastní“: model a úsilí zvlášť pro jídlo, obal, jídelní
+  lístek, recept a „Zkusit přesněji“, s odhadem ceny. Platí od dalšího rozboru.
 - **Nová verze:** načte se sama při otevření, dokud člověk na nic nesáhne. Jinak
   o ní řekne řádek na obrazovce dne.
 
@@ -460,8 +463,8 @@ Vše se nastavuje proměnnými prostředí.
 | `FOOD_LOGIN` | `password` | `google`: jen přes Google, bez hesel. |
 | `FOOD_GOOGLE_URL` | (prázdné) | Náhradní Google na `http://127.0.0.1:…`, jen pro testy a vývoj. |
 | `FOOD_DAILY_ANALYSES` | `30` | Nejvíc rozborů na uživatele a den, dokud mu správce v Účtech nenastaví jiný. |
-| `FOOD_MODEL` | `claude-haiku-5-5` | Model pro běžný rozbor. |
-| `FOOD_MODEL_PRECISE` | `claude-sonnet-5-6` | Model pro „Zkusit přesněji“. |
+| `FOOD_MODEL` | `claude-haiku-5-5` | Model pro běžný rozbor, pokud účet nemá v Účtech vlastní volbu. |
+| `FOOD_MODEL_PRECISE` | `claude-sonnet-5-6` | Model pro „Zkusit přesněji“ u účtů s volbou „Levný“. |
 | `FOOD_TIMEZONE` | `Europe/Prague` | Časové pásmo, podle kterého se určuje den a čas. |
 | `FOOD_LISTEN` | `0.0.0.0:8080` | Adresa a port serveru. |
 | `FOOD_DB` | `/data/food.sqlite` | Soubor s databází. |

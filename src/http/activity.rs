@@ -9,6 +9,7 @@ use serde::Serialize;
 use super::{Answer, Me, Shared};
 use crate::activity::{History, Stretch, history, this_week};
 use crate::error::AppError;
+use crate::models::Preset;
 use crate::store::MOST_ANALYSES;
 
 #[derive(Serialize)]
@@ -18,6 +19,8 @@ pub struct Own {
     /// Requests started today, and how many there may be.
     spent: u32,
     limit: u32,
+    /// Which models work for the account: only the name of it.
+    preset: Preset,
     #[serde(flatten)]
     history: History,
 }
@@ -30,6 +33,7 @@ pub async fn own(State(app): Shared, Extension(me): Me) -> Answer<Own> {
         since: store.counting_since()?,
         spent: store.analyses_spent(user, today)?,
         limit: app.daily_limit(&me.account),
+        preset: store.models(user)?.setting.preset(),
         history: history(&store, user, today)?,
     }))
 }
@@ -48,6 +52,9 @@ struct OfAccount {
     id: i64,
     /// The last day when it was used; `null` is not since `since`.
     used_on: Option<Date>,
+    preset: Preset,
+    /// A model of its own choice is not offered any more, so the default holds.
+    lost_models: bool,
     week: Stretch,
 }
 
@@ -62,9 +69,12 @@ pub async fn of_all(State(app): Shared) -> Answer<Overview> {
     let today = app.today();
     let store = app.store.lock()?;
     let accounts = store.accounts()?.into_iter().map(|account| {
+        let models = store.models(account.id)?;
         Ok(OfAccount {
             id: account.id,
             used_on: store.used_on(account.id)?,
+            preset: models.setting.preset(),
+            lost_models: models.lost,
             week: this_week(&store, account.id, today)?,
         })
     });
