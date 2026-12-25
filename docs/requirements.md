@@ -212,3 +212,4 @@ Návrh:
 - 0.7: tuk navíc (D7 až D9), základní potraviny (Z13), obvyklé jídlo (M9), víc fotek najednou (M10), Zkratky v iPhonu (K), udržet váhu a pas (V), vláknina a pravidelnost (L10 až L13), kdy nečekat a volat (L14), druhý krok přihlášení (U6), přihlášení přes Google (G), provoz z internetu (N9).
 - 0.9.0: výživové hodnoty jako na obalu (M8), výrobky podle názvu (M11), nápověda v aplikaci s filmem (H), spotřeba AI, limit a volba modelů pro každý účet (U7 až U9), velké fotky 90 dní (N6).
 - 0.9.1: hledání v celém posledním roce (M12), hledání ve vlastních potravinách, připomínka přes Zkratky (K9).
+- 0.10.0: čtvrt roku po týdnech a průměry jen z celých dnů.
