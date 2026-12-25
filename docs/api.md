@@ -649,8 +649,9 @@ and for taking it back when nothing else is in the meal: delete the entry then. 
 
 ### Remembered values
 
-When the user changes the fat of an estimated item (`fat` or `fat_high`, not only how much of the item there is), the
-server remembers all its values in 100 g under its name. A change of anything else is not remembered and leaves what is remembered as it is. When a later estimate has an item of the same
+When the user changes the fat (`fat` or `fat_high`) or the energy of an estimated item, not only how much of the item
+there is, the server remembers all its values in 100 g under its name. After a change of the energy alone a fat that was
+corrected before stays, with the new energy. A change of anything else is not remembered and leaves what is remembered as it is. When a later estimate has an item of the same
 or nearly the same name (without regard to case, accents, order of words and endings like
 rohlík/rohlíky) and noticeably different values, the entry has a proposal. Numbers belong to the
 name, "Jogurt 0 %" is not "Jogurt 10 %", but an amount does not: "2 rohlíky", "150 g rýže",

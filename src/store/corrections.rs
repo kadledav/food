@@ -22,6 +22,21 @@ pub struct Correction {
     pub per_100: Values,
 }
 
+/// How a correction is stored.
+#[derive(Debug, Serialize, Deserialize)]
+struct Remembered {
+    #[serde(flatten)]
+    per_100: Values,
+    /// Or did the user correct only the energy, and the fat is the estimated
+    /// one? Older versions did not say: rather yes, so that none is lost.
+    #[serde(default = "yes")]
+    is_fat_corrected: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
 /// Better values for one item of an entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Proposal {
@@ -115,9 +130,9 @@ impl Store {
         Ok(())
     }
 
-    /// Remembers items whose fat, not only their amount, the user changed. Who
-    /// changes anything else does not say that the fat is right: a correction
-    /// of it stays as it is.
+    /// Remembers items whose fat or energy, not only their amount, the user
+    /// changed. Who changes only the energy does not say that the fat is right:
+    /// one that was corrected before stays, with the new energy.
     pub(super) fn remember_corrections(
         &self,
         user: i64,
@@ -127,7 +142,7 @@ impl Store {
         for item in new {
             let key = food_key(&item.name);
             let same = |old: &&Item| food_key(&old.name) == key;
-            let mut before = old.iter().filter(same).peekable();
+            let before: Vec<_> = old.iter().filter(same).collect();
             // With two of the same name nobody knows which one it was: the
             // other one may be new and this one as it was.
             // Remembered values are for 100 g.
@@ -135,14 +150,28 @@ impl Store {
                 || is_called_so(&item.name)
                 || item.unit != Unit::G
                 || new.iter().filter(same).count() > 1
-                || before.peek().is_none()
-                || before.any(|old| item.is_as_fat_as(old))
+                || before.is_empty()
+                || before
+                    .iter()
+                    .any(|old| item.is_as_fat_as(old) && item.is_as_rich_as(old))
             {
                 continue;
             }
-            if let Ok(per_100) = item.per_100() {
-                self.remember_correction(user, &item.name, &key, &per_100)?;
+            let Ok(per_100) = item.per_100() else {
+                continue;
+            };
+            let mut new = Remembered {
+                per_100,
+                is_fat_corrected: !before.iter().any(|old| item.is_as_fat_as(old)),
+            };
+            if !new.is_fat_corrected {
+                let known = self.corrected(user, &name_key(&item.name), &key)?;
+                if let Some(known) = known.filter(|known| known.is_fat_corrected) {
+                    new = known;
+                    new.per_100.kcal = per_100.kcal;
+                }
             }
+            self.remember_correction(user, &item.name, &key, &new)?;
         }
         self.db.execute(
             "DELETE FROM correction WHERE user_id = ?1 AND id <= (
@@ -157,13 +186,13 @@ impl Store {
         user: i64,
         name: &str,
         key: &str,
-        per_100: &Values,
+        remembered: &Remembered,
     ) -> Result<(), AppError> {
         // Always a new id: the smallest one is the oldest.
         self.db.execute(
             "INSERT OR REPLACE INTO correction (user_id, name, name_key, food_key, per_100)
              VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![user, name, name_key(name), key, Json(per_100)],
+            params![user, name, name_key(name), key, Json(remembered)],
         )?;
         Ok(())
     }
@@ -192,7 +221,7 @@ impl Store {
                 Some(food) => Some((Source::Food, food.name.clone(), food.per_100)),
                 None => self
                     .corrected(user, &exact, &key)?
-                    .map(|per_100| (Source::Correction, item.name.clone(), per_100)),
+                    .map(|known| (Source::Correction, item.name.clone(), known.per_100)),
             };
             let Some((source, name, per_100)) = known else {
                 continue;
@@ -212,7 +241,7 @@ impl Store {
     }
 
     /// The one of this very name, or else the latest of a similar one.
-    fn corrected(&self, user: i64, exact: &str, key: &str) -> Result<Option<Values>, AppError> {
+    fn corrected(&self, user: i64, exact: &str, key: &str) -> Result<Option<Remembered>, AppError> {
         Ok(self
             .db
             .prepare_cached(

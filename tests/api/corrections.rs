@@ -1,6 +1,7 @@
 //! What the user made of an estimate: remembered values and corrections by
 //! a sentence.
 
+use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use crate::world::{Reply, User, World, item, soup};
@@ -119,57 +120,119 @@ async fn corrected_values_are_offered_the_next_time() {
     assert_eq!(admin.get("/api/corrections").await.ok(), json!([]));
 }
 
-/// Fat is what is remembered for: who puts anything else right says nothing
-/// about it.
+/// Bread with this fat and with details, estimated and then changed by hand.
+async fn corrected(world: &World, user: &User, key: &str, fat: f64, changes: &[(&str, i32)]) {
+    let mut meal = bread("chléb", 100.0);
+    let item = &mut meal["items"][0];
+    (item["fat"], item["fat_high"]) = (json!(fat), json!(fat));
+    (item["saturated_fat"], item["sugars"], item["salt"]) = (json!(0.5), json!(2), json!(1.1));
+    let mut entry = estimate(world, user, key, meal).await;
+    for (name, value) in changes {
+        entry["items"][0][name] = json!(value);
+    }
+    change(user, &entry).await;
+}
+
+/// Energy, fat and upper fat of the only one that is remembered.
+async fn remembered(user: &User) -> Value {
+    let known = user.get("/api/corrections").await.ok();
+    assert!(known.as_array().expect("a list").len() <= 1, "{known}");
+    let per_100 = &known[0]["per_100"];
+    json!([per_100["kcal"], per_100["fat"], per_100["fat_high"]])
+}
+
+const NOT_REMEMBERED: [(&str, i32); 6] = [
+    ("protein", 20),
+    ("carbs", 60),
+    ("fiber", 9),
+    ("saturated_fat", 1),
+    ("sugars", 4),
+    ("salt", 2),
+];
+
 #[tokio::test]
-async fn only_another_fat_is_a_correction() {
+async fn only_another_fat_or_energy_is_a_correction() {
     let (world, admin) = World::new().await;
-    let known = async || {
-        let known = admin.get("/api/corrections").await.ok();
-        known[0]["per_100"]["fat"].clone()
-    };
-    let others = [
-        ("kcal", 400),
-        ("protein", 20),
-        ("carbs", 60),
-        ("fiber", 9),
-        ("saturated_fat", 1),
-        ("sugars", 4),
-        ("salt", 2),
-    ];
-    let of = |fat: f64| {
-        let mut meal = bread("chléb", 100.0);
-        let item = &mut meal["items"][0];
-        (item["fat"], item["fat_high"]) = (json!(fat), json!(fat));
-        (item["saturated_fat"], item["sugars"], item["salt"]) = (json!(0.5), json!(2), json!(1.1));
-        meal
-    };
-    // Nothing is remembered yet, so nothing may be after it either.
-    for (n, (name, value)) in others.iter().enumerate() {
-        let mut first = estimate(&world, &admin, &format!("first-{n:04}"), of(3.0)).await;
-        first["items"][0][name] = json!(value);
-        change(&admin, &first).await;
-        assert_eq!(known().await, Value::Null, "{name}");
+    for (n, other) in NOT_REMEMBERED.into_iter().enumerate() {
+        corrected(&world, &admin, &format!("first-{n:04}"), 3.0, &[other]).await;
+        assert_eq!(
+            remembered(&admin).await,
+            json!([null, null, null]),
+            "{other:?}"
+        );
     }
-
-    let mut corrected = estimate(&world, &admin, "fat-000001", of(3.0)).await;
-    corrected["items"][0]["fat"] = json!(12);
-    corrected["items"][0]["fat_high"] = json!(12);
-    change(&admin, &corrected).await;
-    assert_eq!(known().await, 12.0);
-    for (n, (name, value)) in others.iter().enumerate() {
-        let mut next = estimate(&world, &admin, &format!("next-{n:05}"), of(3.0)).await;
-        assert_eq!(next["proposals"][0]["item"]["fat"], 12.0, "before {name}");
-        next["items"][0][name] = json!(value);
-        change(&admin, &next).await;
-        assert_eq!(known().await, 12.0, "{name}");
+    let fat = [("fat", 12), ("fat_high", 14)];
+    corrected(&world, &admin, "fat-000001", 3.0, &fat).await;
+    assert_eq!(remembered(&admin).await, json!([250.0, 12.0, 14.0]));
+    for (n, other) in NOT_REMEMBERED.into_iter().enumerate() {
+        corrected(&world, &admin, &format!("next-{n:05}"), 3.0, &[other]).await;
+        assert_eq!(
+            remembered(&admin).await,
+            json!([250.0, 12.0, 14.0]),
+            "{other:?}"
+        );
     }
-
     // The upper estimate is fat as well.
-    let mut higher = estimate(&world, &admin, "high-00001", of(3.0)).await;
-    higher["items"][0]["fat_high"] = json!(9);
-    change(&admin, &higher).await;
-    assert_eq!(known().await, 3.0);
+    corrected(&world, &admin, "high-00001", 3.0, &[("fat_high", 9)]).await;
+    assert_eq!(remembered(&admin).await, json!([250.0, 3.0, 9.0]));
+}
+
+#[tokio::test]
+async fn another_energy_keeps_a_corrected_fat() {
+    let (world, admin) = World::new().await;
+    // Nobody corrected the fat, so the latest estimate of it goes with the energy.
+    corrected(&world, &admin, "energy-001", 3.0, &[("kcal", 300)]).await;
+    assert_eq!(remembered(&admin).await, json!([300.0, 3.0, 3.0]));
+    corrected(&world, &admin, "energy-002", 5.0, &[("kcal", 310)]).await;
+    assert_eq!(remembered(&admin).await, json!([310.0, 5.0, 5.0]));
+
+    let both = [("kcal", 340), ("fat", 12), ("fat_high", 14)];
+    corrected(&world, &admin, "both-00001", 3.0, &both).await;
+    assert_eq!(remembered(&admin).await, json!([340.0, 12.0, 14.0]));
+    // More than once: the fat is still a corrected one.
+    for (n, kcal) in [400, 380].into_iter().enumerate() {
+        corrected(
+            &world,
+            &admin,
+            &format!("later-{n:04}"),
+            3.0,
+            &[("kcal", kcal)],
+        )
+        .await;
+        assert_eq!(remembered(&admin).await, json!([kcal as f64, 12.0, 14.0]));
+    }
+    let next = estimate(&world, &admin, "bread-0001", bread("chléb", 50.0)).await;
+    let offered = &next["proposals"][0]["item"];
+    assert_eq!(
+        (&offered["kcal"], &offered["fat"]),
+        (&json!(190.0), &json!(6.0))
+    );
+
+    // Another form of the name is offered the same fat, so that one stays too.
+    let mut loaves = estimate(&world, &admin, "bread-0002", bread("chleby", 100.0)).await;
+    assert_eq!(loaves["proposals"][0]["item"]["fat"], 12.0);
+    loaves["items"][0]["kcal"] = json!(360);
+    change(&admin, &loaves).await;
+    let next = estimate(&world, &admin, "bread-0003", bread("chleby", 100.0)).await;
+    let offered = &next["proposals"][0]["item"];
+    assert_eq!(
+        (&offered["kcal"], &offered["fat"]),
+        (&json!(360.0), &json!(12.0))
+    );
+
+    // Older versions did not say whose the fat is: rather the user's.
+    let forget = "UPDATE correction SET per_100 = json_remove(per_100, '$.is_fat_corrected')";
+    let database = Connection::open(world.database()).expect("the database");
+    assert_eq!(database.execute(forget, []), Ok(2));
+    let mut old = estimate(&world, &admin, "bread-0004", bread("chléb", 100.0)).await;
+    old["items"][0]["kcal"] = json!(300);
+    change(&admin, &old).await;
+    let next = estimate(&world, &admin, "bread-0005", bread("chléb", 100.0)).await;
+    let offered = &next["proposals"][0]["item"];
+    assert_eq!(
+        (&offered["kcal"], &offered["fat"]),
+        (&json!(300.0), &json!(12.0))
+    );
 }
 
 #[tokio::test]
@@ -177,8 +240,6 @@ async fn a_proposal_lives_as_long_as_its_item() {
     let (world, admin) = World::new().await;
     let mut first = estimate(&world, &admin, "bread-0001", bread("chléb", 100.0)).await;
     first["items"][0]["kcal"] = json!(400);
-    first["items"][0]["fat"] = json!(20);
-    first["items"][0]["fat_high"] = json!(20);
     change(&admin, &first).await;
     let mut next = estimate(&world, &admin, "bread-0002", bread("chléb", 60.0)).await;
     // Another item and another time change nothing about it.
