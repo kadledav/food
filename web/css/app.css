@@ -754,8 +754,8 @@ summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem);
 .use .icon { width: 1.2rem; height: 1.2rem; margin-inline: .3rem -.3rem; rotate: -90deg; }
 .worker { display: flex; flex-wrap: wrap; gap: .4rem .5rem; margin: .9rem 0 0; padding: 0; border: 0; min-width: 0; }
 .worker > legend { margin-bottom: .3rem; padding: 0; font-weight: 600; }
-.worker > .chosen { flex: 1 1 100%; margin: 0; color: var(--muted); font-size: .9rem; }
-.worker > .chosen > strong { color: var(--ink); }
+.worker > .worker-cost { flex: 1 1 100%; margin: 0; color: var(--muted); font-size: .9rem; }
+.worker > .worker-cost > strong { color: var(--ink); }
 .worker > select { flex: 1 1 100%; min-width: 0; max-width: 100%; padding-inline: min(.8rem, 3vw) 1.9rem; font-size: min(max(16px, 1rem), 7vw); text-overflow: ellipsis; }
 .cost { margin-inline-start: auto; font-weight: 650; font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: normal; }
 .spending > li { display: flex; flex-wrap: wrap; gap: 0 1rem; padding: .55rem 0; border-top: 1px solid var(--line); }
