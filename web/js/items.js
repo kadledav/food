@@ -22,6 +22,9 @@ const NEEDED = ['kcal', 'fat'];
 const valuesOf = ({ kcal: energy, protein, carbs, fat, fat_high: high, fiber }) => Object.fromEntries(
   Object.entries({ kcal: energy, protein, carbs, fat, fat_high: high ?? fat, fiber }).map(([name, value]) => [name, value ?? NaN]));
 
+/** The same for only some of them, as they were kept. */
+const valuesWritten = (some) => Object.fromEntries(Object.entries(some ?? {}).map(([name, value]) => [name, value ?? NaN]));
+
 let fieldCount = 0;
 /** The same field stands in the page many times. */
 const fieldNumber = () => { fieldCount += 1; return fieldCount; };
@@ -63,9 +66,9 @@ export function valueFields(values, changed = () => {}, doubted = {}) {
  * these must not become a zero only because nothing was filled in. `item.doubts` {message}
  * say why its values may be wrong, until the energy and the fat are written by hand. Without
  * `item.grams` the values are of the whole food, whatever it weighs: no
- * weight that is filled in here changes them.
+ * weight that is filled in here changes them. `renamed` is called when it gets another name.
  */
-function itemRow(item, { changed, remove, open }) {
+function itemRow(item, { changed, renamed, remove, open }) {
   const name = h('input', { id: `item-name-${fieldNumber()}`, value: item.name, maxlength: 100, autocomplete: 'off', 'aria-label': 'Název' });
   // From ten grams up in whole ones: a tenth of a gram there is only from counting.
   const written = item.grams >= 10 ? String(Math.round(item.grams)) : null;
@@ -74,6 +77,8 @@ function itemRow(item, { changed, remove, open }) {
   const size = () => (weight.value === written ? item.grams : numberOf(weight));
   /** For how many grams the values were said, null for the whole food. */
   let base = { grams: item.grams, values: valuesOf(item) };
+  /** What was written while there was no amount: it is of the one that comes, whatever that is. */
+  let fixed = valuesWritten(item.fixed);
   /** Of an own food: the server counts its values itself until they are rewritten. */
   let food = item.food_id ?? null;
   /** Goes back as it came: the server knows whether the values are still those of the package. */
@@ -83,27 +88,33 @@ function itemRow(item, { changed, remove, open }) {
   const added = () => (isAdded && size() === item.grams && name.value.trim() === item.name ? { added: true } : {});
   /** What is known about it, until it becomes something else here. */
   let known = item.flags ?? (isAdded ? [] : basicFood(item)?.flags) ?? null;
-  const flags = () => (name.value.trim() === item.name ? known : null);
+  const isRenamed = () => name.value.trim() !== item.name.trim();
+  const flags = () => (isRenamed() ? null : known);
   const inMillilitres = item.unit === 'ml';
 
   const totals = () => {
     const share = base.grams === null ? 1 : size() / base.grams;
-    return Object.fromEntries(Object.entries(base.values).map(([key, value]) => [key, value * share]));
+    return { ...Object.fromEntries(Object.entries(base.values).map(([key, value]) => [key, value * share])), ...fixed };
   };
   let doubts = item.doubts ?? [];
   const warning = doubtsNote(doubts);
   const rewritten = new Set();
+  /** From now on all values follow the amount, if there is any. */
+  const settle = () => {
+    if (Object.keys(fixed).length === 0 || (base.grams !== null && !(size() > 0))) return;
+    base = { grams: base.grams === null ? null : size(), values: totals() };
+    fixed = {};
+  };
   const values = valueFields(item, (which) => {
     rewritten.add(which);
     if (NEEDED.every((name) => rewritten.has(name))) {
       doubts = [];
       warning?.remove();
     }
-    const fresh = { ...totals(), [which]: values.get(which) };
+    const value = values.get(which);
     // Who writes the fat, knows it.
-    if (which === 'fat') fresh.fat_high = fresh.fat;
-    const now = size();
-    base = { grams: base.grams !== null && now > 0 ? now : base.grams, values: fresh };
+    fixed = { ...fixed, [which]: value, ...(which === 'fat' && { fat_high: value }) };
+    settle();
     food = null;
     isAdded = false;
     known = null;
@@ -128,6 +139,9 @@ function itemRow(item, { changed, remove, open }) {
     values.show(totals());
     draw();
   });
+  // Not sooner: the first digit is no amount yet.
+  weight.addEventListener('change', settle);
+  name.addEventListener('input', renamed);
   const element = h('li', { class: 'item-edit' },
     h('div', { class: 'item-line' }, name,
       h('button', { type: 'button', class: 'icon-only', 'aria-label': `Odebrat ${item.name || 'položku'}`, onclick: remove }, icon('remove'))),
@@ -143,12 +157,14 @@ function itemRow(item, { changed, remove, open }) {
     element,
     totals,
     flags,
+    isRenamed,
     name: () => name.value.trim(),
     /** As it is written, to go on with later. */
     state: () => ({
       name: name.value, ...base.values, grams: base.grams, weight: weight.value, food_id: food, flags: flags(), ...origin, ...added(),
       ...(item.better && { better: item.better }), ...(doubts.length > 0 && { doubts }),
-      ...(item.unknown && { unknown: item.unknown.filter((name) => !Number.isFinite(base.values[name])) }),
+      ...(Object.keys(fixed).length > 0 && { fixed }),
+      ...(item.unknown && { unknown: item.unknown.filter((name) => !Number.isFinite({ ...base.values, ...fixed }[name])) }),
     }),
     focus: () => (item.name ? weight : name).focus(),
     /** As the server takes it; throws an ApiError when something is missing. */
@@ -176,8 +192,9 @@ function itemRow(item, { changed, remove, open }) {
 
 /**
  * The list of foods with a sum. `offers(text)` are what can be added: [{name, grams,
- * …values, flags, food_id?, about}]. `added` gets the one that was, `redrawn`
- * is called after each change, `isPartly` says whether there is food that is not in the sum.
+ * …values, flags, food_id?, about}]. `added` gets the flags of what is other food than before, one that was
+ * added or renamed, null when nobody knows them; `redrawn` is called after each change,
+ * `isPartly` says whether there is food that is not in the sum.
  * `productsUnder(pick, signal)` makes what looks for more of them elsewhere, {element, follow}: `follow(text)`
  * gets what is typed, `pick` takes a food as from `offers`, and `signal` ends with the sheet.
  * One with `better` has better values than its own to be offered: `offer(item,
@@ -212,6 +229,7 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
     const row = itemRow(item, {
       open,
       changed: draw,
+      renamed: () => { if (row.isRenamed()) added(null); },
       remove: () => {
         touched = true;
         isAnother = true;
@@ -253,7 +271,7 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
     } else isAnother = true;
     row.element.scrollIntoView({ block: 'center' });
     row.focus();
-    added(chosen);
+    added(row.flags());
   };
   /** `wanted` is what to look for, `wasThere` that it is no other food. Resolves to whether something was added. */
   const choose = (wanted = '', wasThere = false) => {
@@ -300,8 +318,8 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
     },
     state: () => rows.map((row) => row.state()),
     names: () => rows.map((row) => row.name()),
-    /** Flags of each one, null for unknown ones; `added` only of those that were not there at first. */
-    flags: ({ added: isOnlyAdded = false } = {}) => rows.filter((row) => !isOnlyAdded || !first.has(row)).map((row) => row.flags()),
+    /** Flags of each one, null for unknown ones; `added` only of those that were not there at first, at least not under this name. */
+    flags: ({ added: isOnlyAdded = false } = {}) => rows.filter((row) => !isOnlyAdded || !first.has(row) || row.isRenamed()).map((row) => row.flags()),
     changed: () => touched,
     isAnother: () => isAnother,
     choose,

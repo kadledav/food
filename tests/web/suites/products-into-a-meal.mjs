@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { day, until } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
-const { page, test, end, entries, goAnew, button, settled } = await start({ beforeEach: 'startOver' });
+const { page, network, test, end, entries, goAnew, button, reads, settled } = await start({ beforeEach: 'startOver' });
 
 const field = page.locator('#add-search');
 const search = button('Hledat výrobky');
@@ -95,6 +95,54 @@ await test('the amount of prepared food is said to be that', async () => {
   await sums(/252 kcal/);
 });
 
+await test('values written before the amount stay as they were written', async () => {
+  await goAnew(`/novy/${day()}`);
+  await choose('kakao', 'Kakao, Kakaovka');
+  await button('Hodnoty').click();
+  const value = (label) => page.getByLabel(label).inputValue();
+  await page.getByLabel('Tuky (g)').fill('4');
+  // They are kept with what is half written too.
+  await page.waitForTimeout(600);
+  await page.reload();
+  await row.waitFor();
+  await button('Hodnoty').click();
+  assert.deepEqual([await value('Tuky (g)'), await value('Energie (kcal)')], ['4', '']);
+  // Digit by digit: the first one is no amount yet.
+  await weight.pressSequentially('30');
+  assert.deepEqual([await value('Tuky (g)'), await value('Energie (kcal)'), await value('Bílkoviny (g)')], ['4', '22,8', '1']);
+  // Taken away and written anew, nothing is lost and what comes in between is no zero.
+  await page.getByLabel('Energie (kcal)').focus();
+  await weight.fill('');
+  assert.equal(await value('Energie (kcal)'), '');
+  await page.getByLabel('Energie (kcal)').fill('50');
+  await weight.pressSequentially('60');
+  assert.deepEqual([await value('Tuky (g)'), await value('Energie (kcal)'), await value('Bílkoviny (g)')], ['8', '50', '2']);
+  await save();
+  const [{ items: [item] }] = await entries();
+  assert.deepEqual([item.grams, item.kcal, item.fat, item.protein, item.carbs], [60, 50, 8, 2, 5.7]);
+});
+
+await test('what nobody knows stays unknown in what is half written', async () => {
+  await page.route('**/api/barcodes/**', async (route) => {
+    const response = await route.fetch();
+    const answer = await response.json();
+    answer.product.per_100.protein = null;
+    answer.product.missing = ['protein'];
+    await route.fulfill({ json: answer });
+  });
+  await goAnew(`/novy/${day()}`);
+  await choose('jogurt', 'Bílý jogurt');
+  await weight.fill('100');
+  await page.waitForTimeout(600);
+  await page.reload();
+  await page.getByLabel('Bílkoviny (g)').waitFor();
+  await reads(/Neví se\. Zadej aspoň odhad/);
+  await button('Uložit').click();
+  await reads(/bílkoviny zadej jako číslo/);
+  assert.deepEqual(await entries(), []);
+  await page.unroute('**/api/barcodes/**');
+});
+
 await test('what was said before a product of unknown contents does not calm', async () => {
   await goAnew(`/novy/${day()}`);
   await button('Nová položka').click();
@@ -125,6 +173,10 @@ await test('a product that cannot be had is named, with a way on', async () => {
   await products.first().click();
   await saysItIs(/^„Bílý jogurt.*“ se teď nepodařilo načíst\./);
   await page.unroute('**/api/barcodes/**');
+  // The phone has no signal, or loses it.
+  network.rule('GET', /barcodes/, 'cut', 9);
+  await products.nth(1).click();
+  await saysItIs(/^„Jogurt bez viny, Luční“ se teď nepodařilo načíst\..*„Nová položka“/);
 });
 
 await end();

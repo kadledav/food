@@ -57,7 +57,10 @@ const unknownWords = (name, state) => (['busy', 'unavailable'].includes(state)
  * can tell it.
  */
 export async function itemOfProduct({ code, name }) {
-  const { state, product, amount } = await api.product(code);
+  const { state, product, amount } = await api.product(code).catch((problem) => {
+    if (!(problem instanceof api.ApiError) || !problem.passing) throw problem;
+    return { state: 'unavailable' };
+  });
   if (!product) throw new api.ApiError(unknownWords(name, state));
   const item = {
     ...itemOf({ ...product, code }, amount.value), flags: product.flags, doubts: product.doubts, ...(isUnmeasured(product, amount) && { weight: '' }),
