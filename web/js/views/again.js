@@ -8,11 +8,10 @@ import { grams, kcal, now } from '../format.js';
 import { status } from '../parts.js';
 import { helpingName, isSame } from '../portion.js';
 import { fatLimits, meetPerson } from '../person.js';
-import { likely, loadRepertoire, offers, photoOf } from '../repertoire.js';
+import { likely, loadRepertoire, loadYear, named, offers, photoOf } from '../repertoire.js';
 import { refreshing } from '../refresh.js';
 import { openedFrom, startScan } from '../scans.js';
 import { changeWhen } from '../when.js';
-import { matches } from '../words.js';
 import { writeAgain } from '../written.js';
 import { productSearch } from './products.js';
 
@@ -72,7 +71,10 @@ const singleFoods = (foods, date) => h('section', {}, h('h2', {}, 'Jednotlivé p
 /** `wanted` is what to look for, empty for a field that is only ready, null to look at the list. */
 export async function again({ date, wanted = null, rename, signal }) {
   let offline = false;
+  /** Is all of the last year known as the server has it now? */
+  let isWhole = false;
   const search = h('input', { type: 'search', id: 'again-search', 'aria-label': 'Hledat jídlo', placeholder: 'Hledat jídlo', autocomplete: 'off', enterkeyhint: 'search', value: wanted ?? '' });
+  const isSearching = () => wanted !== null || search.value.trim() !== '';
   const products = productSearch({ signal, choose: async ({ code, name }) => {
     // The way back leads to what was found.
     const back = `#/znovu/${date}/hledat/${encodeURIComponent(search.value.trim())}`;
@@ -82,29 +84,34 @@ export async function again({ date, wanted = null, rename, signal }) {
     location.hash = `#/kod/${key}`;
   } });
   const list = h('div', {});
+  const nothingFound = () => (isWhole || offline ? 'Nic takového tu není.' : 'Hledám i\u00a0ve starších jídlech…');
   let drawn = '';
   const draw = () => {
     const text = search.value.trim();
     products.follow(text);
-    const all = likely(now().time);
-    const found = all.filter(({ title }) => matches(title, text));
-    const foods = text ? offers(text) : [];
-    const shape = JSON.stringify([found, foods, offline, fatLimits()]);
+    const found = text ? named(text, now().time) : likely(now().time);
+    const foods = text ? offers(text, { ofYear: true }) : [];
+    const nothing = text ? nothingFound() : 'Až něco zapíšeš, najdeš to tady a příště to zapíšeš jedním klepnutím.';
+    const shape = JSON.stringify([found, foods, offline, nothing, fatLimits()]);
     if (shape === drawn) return;
     drawn = shape;
     fill(list,
-      offline && status('missing', 'Bez signálu. Vybrané jídlo se zapíše, jakmile to půjde.'),
+      offline && status('missing', `Bez signálu. ${text ? 'Hledá se jen v\u00a0tom, co telefon zná. ' : ''}Vybrané jídlo se zapíše, jakmile to půjde.`),
       found.length > 0 && h('ul', { class: 'again-list' }, found.map((meal) => h('li', {},
         againRow(meal, date),
         meal.helping ? h('a', { class: 'icon-only button', href: helpingAddress(meal.own, date === now().date ? null : date), 'aria-label': `Jiné množství: ${meal.title}` }, icon('more'))
           : meal.own !== null && h('a', { class: 'icon-only button', href: `#/moje/${meal.own}`, 'aria-label': `Upravit moje jídlo ${meal.title}` }, icon('write'))))),
       foods.length > 0 && singleFoods(foods, date),
-      found.length + foods.length === 0 && h('p', { class: 'empty' }, all.length > 0 ? 'Nic takového tu není.' : 'Až něco zapíšeš, najdeš to tady a příště to zapíšeš jedním klepnutím.'));
+      found.length + foods.length === 0 && h('p', { class: 'empty' }, nothing));
   };
-  search.addEventListener('input', draw);
   const load = refreshing(async () => {
     try {
       await Promise.all([loadRepertoire(), meetPerson()]);
+      // Who only looks at the list does not need it.
+      if (isSearching()) {
+        await loadYear({ isAnew: !isWhole });
+        isWhole = true;
+      }
       offline = false;
     } catch (problem) {
       if (!(problem instanceof ApiError) || !problem.passing) throw problem;
@@ -114,6 +121,12 @@ export async function again({ date, wanted = null, rename, signal }) {
     draw();
     return offline ? 'offline' : 'settled';
   }, signal);
+  let wasSearching = isSearching();
+  search.addEventListener('input', () => {
+    draw();
+    if (!wasSearching && isSearching()) load();
+    wasSearching ||= isSearching();
+  });
   draw();
   load();
   // Not before the screen is there.

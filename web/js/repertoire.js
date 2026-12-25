@@ -1,5 +1,6 @@
 // What the person eats again and again: own meals and those of the diary, in
-// one list. The last known one is kept in the phone.
+// one list. All of the last year is only for who looks for something by name.
+// The last known ones are kept in the phone.
 
 import * as api from './api.js';
 import { basicFood, basicOffers } from './basic-foods.js';
@@ -12,8 +13,13 @@ import { matches, plain } from './words.js';
 
 /** {meals, recent, items, foods} as the server gives them. */
 let known = null;
+/** {meals, items} of the whole year, null when they were never needed. */
+let year = null;
+/** What was in the short lists when the year was read: when they change, so has the year. */
+let yearWith = null;
 
 export function recall() {
+  year = remembered('eaten');
   known = remembered('repertoire');
   // Of an older version, without portions.
   if (known?.meals.some(({ per_portion: whole }) => whole === undefined)) known = null;
@@ -21,6 +27,8 @@ export function recall() {
 
 export function forget() {
   known = null;
+  year = null;
+  yearWith = null;
 }
 
 export async function loadRepertoire() {
@@ -28,6 +36,21 @@ export async function loadRepertoire() {
   known = { meals, recent, items, foods };
   remember('repertoire', known);
 }
+
+/** After `loadRepertoire`. Reads nothing when nothing has changed since the last time, unless `isAnew`. */
+export async function loadYear({ isAnew }) {
+  const now = JSON.stringify([known.recent, known.items]);
+  if (!isAnew && now === yearWith) return;
+  year = await api.eaten();
+  yearWith = now;
+  remember('eaten', year);
+}
+
+/** A meal of the diary in the shape of `all`. */
+const ofDiary = (meal) => ({
+  source: { entry: meal.entry_id }, title: meal.title, totals: { kcal: meal.kcal, fat: meal.fat, fat_high: meal.fat_high }, portion: meal.portion ?? 1, own: null, left: 0, helping: null, unknown: meal.incomplete,
+  photo: meal.photo ?? null, times: meal.count, kinds: meal.kinds ?? {}, usual: meal.usual_at ?? [],
+});
 
 /**
  * [{source, title, totals, portion, own, helping, unknown, photo, times, kinds}]: `source` and
@@ -54,10 +77,16 @@ function all() {
       photo: same?.photo ?? null, times: same?.count ?? 0, kinds: kinds ?? same?.kinds ?? {}, usual: meal.usual_at ?? [],
     };
   });
-  return [...own, ...[...past.values()].map((meal) => ({
-    source: { entry: meal.entry_id }, title: meal.title, totals: { kcal: meal.kcal, fat: meal.fat, fat_high: meal.fat_high }, portion: meal.portion ?? 1, own: null, left: 0, helping: null, unknown: meal.incomplete,
-    photo: meal.photo ?? null, times: meal.count, kinds: meal.kinds ?? {}, usual: meal.usual_at ?? [],
-  }))];
+  return [...own, ...[...past.values()].map(ofDiary)];
+}
+
+/** The first one of each name; `name` says what it is called. */
+function once(list, name) {
+  const seen = new Set();
+  return list.filter((one) => {
+    const key = plain(name(one));
+    return !seen.has(key) && seen.add(key);
+  });
 }
 
 /** Is it a pot for more portions, not one plate? */
@@ -80,6 +109,12 @@ export function likely(time) {
   const kind = kindAt(time);
   const now = (meal) => meal.kinds[kind] ?? 0;
   return all().sort((a, b) => now(b) - now(a) || b.times - a.times || (b.own !== null) - (a.own !== null));
+}
+
+/** Those with such a name, from the most likely one: also what is not in the list any more, from the whole year. */
+export function named(text, time) {
+  const list = [...likely(time), ...(year?.meals ?? []).map(ofDiary)].filter(({ title }) => matches(title, text));
+  return once(list, ({ title }) => title);
 }
 
 /** What a cooked pot is for, also when it was not eaten then yet. */
@@ -122,14 +157,17 @@ export function learnFood(food) {
 /** How much of the product with this barcode it was the last time, in its `unit`; null when nobody knows. */
 export const lastAmount = (barcode, unit) => known?.items.find(({ code, unit: its = 'g' }) => code === barcode && its === unit)?.grams ?? null;
 
-/** The person's single foods, own ones first, then those that were eaten. */
-const ownOffers = () => [
+/** The person's single foods, own ones first, then those that were eaten, these `items`. */
+const ownOffers = (items) => [
   ...ownFoods().map(({ id, name, per_100: values, flags, unit }) => ({
     from: 'own', name, grams: 100, ...values, flags: flags ?? undefined, food_id: id, unit, about: `vlastní potravina, ${kcal(values.kcal)} ${inHundred(unit)}`,
   })),
-  ...(known?.items ?? []).filter(({ name }) => !ownFoods().some((food) => plain(food.name) === plain(name)))
+  ...once(items, ({ name }) => name).filter(({ name }) => !ownFoods().some((food) => plain(food.name) === plain(name)))
     .map((item) => ({ ...item, from: 'eaten', about: `${measure(item)}, ${kcal(item.kcal)}, ${mostFat(item)} tuku` })),
 ];
+
+const eatenLately = () => known?.items ?? [];
+const eatenInYear = () => [...eatenLately(), ...(year?.items ?? [])];
 
 /** So many own ones at most, so that the others are not too far. */
 const MOST_OWN = 30;
@@ -138,14 +176,15 @@ const MOST_OWN = 30;
  * Single foods to be put into a meal for the typed text, in the shape for
  * `itemsField`: first those of the person, then the basic ones; `from` says which
  * ones, 'own', 'eaten' or 'basic'. Of two with the same name the person's own food stays; a basic one that was only eaten is no other food.
+ * With `ofYear` also what was eaten long ago.
  */
-export function offers(text) {
+export function offers(text, { ofYear = false } = {}) {
   const basic = basicOffers(text);
   const sameAs = ({ name }) => (one) => plain(one.name) === plain(name);
-  const own = ownOffers().filter((food) => matches(food.name, text) || basic.some(sameAs(food))).slice(0, MOST_OWN);
+  const own = ownOffers(ofYear ? eatenInYear() : eatenLately()).filter((food) => matches(food.name, text) || basic.some(sameAs(food))).slice(0, MOST_OWN);
   const instead = own.filter((food) => food.from === 'own' || basicFood(food));
   return [...own, ...basic.filter((food) => !instead.some(sameAs(food)))];
 }
 
 /** The one of them that was chosen on another screen, undefined when it is not here any more. */
-export const offered = (from, name) => [...ownOffers(), ...basicOffers(name)].find((food) => food.from === from && food.name === name);
+export const offered = (from, name) => [...ownOffers(eatenInYear()), ...basicOffers(name)].find((food) => food.from === from && food.name === name);

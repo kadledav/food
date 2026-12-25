@@ -20,6 +20,11 @@ use crate::trouble::Troubles;
 const DAYS: i32 = 90;
 /// How many items and meals are offered for writing again.
 const RECENT: u32 = 30;
+/// The same for finding them by name: a whole year, also a leap one.
+const FOUND_DAYS: i32 = 366;
+/// More different ones than a year has for nearly everybody: five new ones each
+/// day. It only keeps the answer from growing without an end.
+const FOUND: u32 = 2000;
 /// What is offered with one tap was eaten at that kind of meal at least so many
 /// times in so many days up to today.
 const USUAL_TIMES: u32 = 4;
@@ -58,16 +63,16 @@ pub struct Habit {
 
 type Kinds = BTreeMap<Meal, u32>;
 
-/// Lately eaten, for writing it again.
+/// Eaten before, for writing it again.
 #[derive(Debug, Serialize)]
-pub struct Recent {
+pub struct Again {
     items: Vec<RecentItem>,
-    meals: Vec<RecentMeal>,
+    meals: Vec<PastMeal>,
 }
 
 /// As it was the last time.
 #[derive(Debug, Serialize)]
-struct RecentMeal {
+struct PastMeal {
     entry_id: i64,
     date: Date,
     title: String,
@@ -232,15 +237,23 @@ pub fn key(title: &str) -> String {
     }
 }
 
-/// The days it looks at.
-fn window(store: &Store, user: i64, today: Date) -> Result<(Date, Date), AppError> {
+/// So many days to the last entry.
+fn window(store: &Store, user: i64, today: Date, days: i32) -> Result<(Date, Date), AppError> {
     let to = store.last_day(user, today)?.unwrap_or(today);
-    Ok((to.saturating_sub((DAYS - 1).days()), to))
+    Ok((to.saturating_sub((days - 1).days()), to))
 }
 
 /// By their keys.
 pub fn habits(store: &Store, user: i64, today: Date) -> Result<HashMap<String, Habit>, AppError> {
-    let (from, to) = window(store, user, today)?;
+    habits_within(store, user, today, window(store, user, today, DAYS)?)
+}
+
+fn habits_within(
+    store: &Store,
+    user: i64,
+    today: Date,
+    (from, to): (Date, Date),
+) -> Result<HashMap<String, Habit>, AppError> {
     let lately = today.saturating_sub((USUAL_DAYS - 1).days())..=today;
     let troubles = Troubles::after_meals(store, user, from, to)?;
     let mut habits: HashMap<String, Habit> = HashMap::new();
@@ -294,13 +307,29 @@ pub fn unadvisable(
     Ok(harmful)
 }
 
+/// What is offered for writing again.
+pub fn recent(store: &Store, user: i64, today: Date) -> Result<Again, AppError> {
+    again(store, user, today, (DAYS, RECENT))
+}
+
+/// All that may be found by its name.
+pub fn eaten(store: &Store, user: i64, today: Date) -> Result<Again, AppError> {
+    again(store, user, today, (FOUND_DAYS, FOUND))
+}
+
 /// From what is eaten most often; of the same count the latest first.
-pub fn recent(store: &Store, user: i64, today: Date) -> Result<Recent, AppError> {
-    let (from, to) = window(store, user, today)?;
-    let mut habits: Vec<_> = habits(store, user, today)?.into_values().collect();
+fn again(
+    store: &Store,
+    user: i64,
+    today: Date,
+    (days, most): (i32, u32),
+) -> Result<Again, AppError> {
+    let (from, to) = window(store, user, today, days)?;
+    let habits = habits_within(store, user, today, (from, to))?;
+    let mut habits: Vec<_> = habits.into_values().collect();
     habits.sort_by_key(|habit| Reverse((habit.count, habit.last, habit.entry)));
-    let meals = habits.into_iter().take(RECENT as usize).map(|habit| {
-        Ok(RecentMeal {
+    let meals = habits.into_iter().take(most as usize).map(|habit| {
+        Ok(PastMeal {
             usual_at: habit.usual_at(),
             entry_id: habit.entry,
             date: habit.last,
@@ -315,8 +344,8 @@ pub fn recent(store: &Store, user: i64, today: Date) -> Result<Recent, AppError>
             kinds: habit.kinds,
         })
     });
-    Ok(Recent {
-        items: store.recent_items(user, from, to, RECENT)?,
+    Ok(Again {
+        items: store.recent_items(user, from, to, most)?,
         meals: meals.collect::<Result<_, AppError>>()?,
     })
 }

@@ -100,6 +100,7 @@ export const SUITES = {
   'one-way-of-fat': { subjects: ['days', 'overview'], seconds: 3 },
   'correcting-in-one-sheet': { subjects: ['corrections', 'meals'], seconds: 8 },
   'deleted-with-a-way-back': { subjects: ['meals', 'days'], seconds: 60 },
+  'found-in-the-year': { subjects: ['repeating'], seconds: 10 },
   'report-summary': { subjects: ['overview'], seconds: 3 },
   'nutrition-table': { subjects: ['meals', 'days', 'added-fat', 'repeating', 'layout'], seconds: 25 },
   'small-things': { subjects: ['layout', 'meals', 'days'], seconds: 7 },

@@ -87,6 +87,7 @@ async fn nobody_sees_the_data_of_others() {
     for path in [
         "/api/days/2026-03-01".to_owned(),
         "/api/recent".to_owned(),
+        "/api/eaten".to_owned(),
         "/api/foods".to_owned(),
         "/api/queries".to_owned(),
         "/api/profile".to_owned(),
@@ -290,6 +291,84 @@ async fn what_is_eaten_often_is_found_behind_newer_names() {
         assert_eq!(shown[1][name], new(31));
         assert_eq!(shown[29][name], new(3));
     }
+}
+
+/// Everything of the last year can be found, once and as it was the last time.
+#[tokio::test]
+async fn what_was_eaten_long_ago_is_still_known() {
+    let (world, admin) = World::new().await;
+    let today = admin.get("/api/session").await.ok()["today"].clone();
+    let today: Date = today.as_str().expect("a date").parse().expect("a date");
+    let days_ago = |days: i64| {
+        let date = today.checked_sub(days.days());
+        date.expect("a date").to_string()
+    };
+    let mut written = Vec::new();
+    for (n, (name, days, fat)) in [
+        ("svíčková", 400, 1.0),
+        ("Pečený losos", 365, 9.0),
+        ("guláš", 200, 12.0),
+        ("pečený losos", 120, 7.0),
+        ("rizoto", 100, 3.0),
+        ("polévka", 0, 2.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let items = json!([item(name, 100.0, 100.0, fat)]);
+        let key = format!("long-ago-{n}");
+        written.push(write(&admin, &key, &days_ago(days), "12:00", items).await);
+    }
+    // More different ones than are offered for writing again.
+    for n in 0..35_u8 {
+        let name = ["novinka ", &"x".repeat(n.into()), "q"].concat();
+        let items = json!([item(&name, 100.0, 100.0, 1.0)]);
+        write(
+            &admin,
+            &format!("new-one-{n:02}"),
+            &days_ago(1),
+            "12:00",
+            items,
+        )
+        .await;
+    }
+    // Deleted, and one that could not be estimated, so it has no values.
+    let gone = format!("/api/entries/{}", written[4]["id"]);
+    assert_eq!(admin.delete(&gone).await.status, 204);
+    world.fake.set(Reply::Stop("refusal"));
+    let refused = admin.eat("refused-01", "vývar").await;
+    admin.finished("entries", &refused["id"]).await;
+    let names = |eaten: &Value, kind: &str, name: &str| -> Vec<String> {
+        let list = eaten[kind].as_array().expect("a list").iter();
+        let names = list.map(|one| one[name].as_str().expect("a name").to_owned());
+        names.filter(|name| !name.starts_with("novinka")).collect()
+    };
+    let eaten = admin.get("/api/eaten").await.ok();
+    assert_eq!(
+        names(&eaten, "meals", "title"),
+        ["pečený losos", "polévka", "guláš"]
+    );
+    assert_eq!(eaten["meals"].as_array().map(Vec::len), Some(38));
+    let salmon = &eaten["meals"][0];
+    assert_eq!(
+        (&salmon["entry_id"], &salmon["fat"], &salmon["count"]),
+        (&written[3]["id"], &json!(7.0), &json!(2))
+    );
+    let items = names(&eaten, "items", "name");
+    for name in ["pečený losos", "guláš", "polévka"] {
+        assert!(items.iter().any(|item| item == name), "{items:?}");
+    }
+    for name in ["svíčková", "rizoto", "vývar"] {
+        assert!(!items.iter().any(|item| item == name), "{items:?}");
+    }
+    // The short list is as short as it was.
+    let recent = admin.get("/api/recent").await.ok();
+    assert_eq!(recent["meals"].as_array().map(Vec::len), Some(30));
+    assert!(!recent.to_string().contains("losos"));
+    // Nobody else sees any of it.
+    let eva = world.user(&admin, "eva").await;
+    let nothing = json!({ "items": [], "meals": [] });
+    assert_eq!(eva.get("/api/eaten").await.ok(), nothing);
 }
 
 #[tokio::test]

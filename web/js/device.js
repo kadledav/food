@@ -160,7 +160,7 @@ export function remembered(name) {
 }
 
 /** Copies of what the server said, only to have something to show before it answers. */
-const COPIES = ['day', 'strip', 'repertoire', 'answers', 'overview'];
+const COPIES = ['day', 'strip', 'repertoire', 'eaten', 'answers', 'overview'];
 
 export function forgetCopies() {
   try {

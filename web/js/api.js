@@ -271,6 +271,8 @@ export const findProducts = (text) => call('POST', '/products/search', { text })
 
 /** What is eaten again and again. */
 export const recent = () => call('GET', '/recent');
+/** The same of a whole year, to be found by name: large, so only for who looks for something. */
+export const eaten = () => call('GET', '/eaten');
 /** What fits into the rest of today, for this kind of meal or for that of the present time. */
 export const suggestions = (meal) => call('GET', `/suggestions${meal ? `?meal=${meal}` : ''}`);
 export const meals = () => call('GET', '/meals');

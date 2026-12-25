@@ -16,7 +16,7 @@ use tokio::task::yield_now;
 use super::{Answer, Me, Moment, Period, Shared};
 use crate::error::AppError;
 use crate::export::{Export, Format};
-use crate::habits::{self, Recent};
+use crate::habits::{self, Again};
 use crate::meal::Meal;
 use crate::nourishment::{self, Advised};
 use crate::overview::{self, DayView, Statistics};
@@ -68,9 +68,14 @@ pub async fn nourishment(
     )?))
 }
 
-pub async fn recent(State(app): Shared, Extension(me): Me) -> Answer<Recent> {
+pub async fn recent(State(app): Shared, Extension(me): Me) -> Answer<Again> {
     let store = app.store.lock()?;
     Ok(Json(habits::recent(&store, me.account.id, app.today())?))
+}
+
+pub async fn eaten(State(app): Shared, Extension(me): Me) -> Answer<Again> {
+    let store = app.store.lock()?;
+    Ok(Json(habits::eaten(&store, me.account.id, app.today())?))
 }
 
 #[derive(Deserialize)]

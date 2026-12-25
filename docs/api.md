@@ -1205,6 +1205,7 @@ draft is open again. A draft is deleted with its photo after 30 days, saved or n
 | `GET /suggestions?meal=` | what to eat now, see below |
 | `GET /report?from=&to=` | everything for a printed report, at most 92 days, see below |
 | `GET /recent` | `{items, meals}`, see below |
+| `GET /eaten` | the same of the whole last year, to be found by name |
 | `GET /export/csv?from=&to=`, `GET /export/json?from=&to=` | a file to download, use a plain link |
 
 `target` = `{kcal, protein, carbs, fat, fiber, bounds}` or `null` when the profile is not
@@ -1507,6 +1508,10 @@ person still has to tap, and with something unknown in it or with more fat than 
 
 An item can be put into `items` of a new entry as it is, with its `flags`. A meal is
 written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
+
+`/eaten` has the same shape for looking for something by its name: up to 2000 different items and meals of the last 366
+days up to the last entry, each as it was the last time. It may have hundreds of kB, so ask only when somebody looks for
+something, not to show a list. Nothing deleted is there, nor an entry whose estimate failed.
 
 ## Profile, weights, own foods
 
