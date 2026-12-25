@@ -251,6 +251,8 @@ await test('sentences', async () => {
   await link('Opravit podle obalu').click();
   await page.getByLabel('Název').waitFor();
   await link('Zpět').click();
+  // The form is left by a step back in the history; it must not meet the next step.
+  await page.locator('.advice').waitFor();
   await page.setViewportSize({ width: 320, height: 640 });
   await typeCode('8590000009995');
   await link('Opsat z obalu')

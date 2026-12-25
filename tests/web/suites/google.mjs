@@ -20,6 +20,16 @@ const choose = async ({ email }, where = page) => {
   await where.getByRole('heading', { name: 'Vyber účet' }).waitFor();
   await link(email, where).click();
 };
+/** The page of the own Google account, with Eva's linked. */
+const linked = async () => {
+  await go('/google');
+  if ((await api('GET', '/google')).link === null) {
+    await page.getByLabel('Heslo', { exact: true }).fill(PASSWORD);
+    await button('Připojit Google').click();
+    await choose(EVA);
+  }
+  await reads(/Připojený\./);
+};
 const isIn = async (where = page) => {
   await where.locator('.left').waitFor();
   await settled(where);
@@ -244,38 +254,38 @@ await test('with the second step a new password takes Google away only with a co
   const { secret } = await api('POST', '/second-step', { password: PASSWORD });
   const codes = authenticator(secret);
   await api('POST', '/second-step/confirm', { code: await codes.next() });
-  await go('/');
-  await go('/nastaveni');
-  await reads(/Zapnutý od \d+\. \d+\. \d{4}\. Po hesle/);
-  const code = page.getByLabel('Kód', { exact: true });
-  await page.getByLabel('Odpojit tenhle Google').waitFor();
-  assert.equal(await code.count(), 0);
-  await page.getByLabel('Odpojit tenhle Google').check();
-  await code.waitFor();
-  // Also when the window narrows, the switch does not touch the next field.
-  const size = page.viewportSize();
-  await page.setViewportSize({ width: 320, height: 640 });
-  const [above, below] = await Promise.all([page.locator('#unlink-google'), page.locator('label[for="unlink-code"]')].map((one) => one.boundingBox()));
-  assert.ok(below.y - above.y - above.height >= 8, `${above.y + above.height} ${below.y}`);
-  await page.setViewportSize(size);
-  await page.getByLabel('Odpojit tenhle Google').uncheck();
-  assert.equal(await code.count(), 0);
-  await page.getByLabel('Odpojit tenhle Google').check();
-  await page.getByLabel('Současné heslo').fill(PASSWORD);
-  await page.getByLabel('Nové heslo').fill('jine-heslo-1');
-  await code.fill(await codes.next());
-  await button('Změnit heslo').click();
-  await reads(/a Google odpojený/, '#notice');
-  assert.equal((await api('GET', '/google')).link, null);
-  assert.equal(await code.count(), 0);
-  // As it was, for the next ones.
-  await api('PUT', '/password', { old: 'jine-heslo-1', new: PASSWORD });
-  await api('POST', '/second-step/off', { password: PASSWORD, code: await codes.next() });
-  await go('/google');
-  await page.getByLabel('Heslo', { exact: true }).fill(PASSWORD);
-  await button('Připojit Google').click();
-  await choose(EVA);
-  await reads(/Připojený\./);
+  try {
+    await go('/');
+    await go('/nastaveni');
+    await reads(/Zapnutý od \d+\. \d+\. \d{4}\. Po hesle/);
+    const code = page.getByLabel('Kód', { exact: true });
+    await page.getByLabel('Odpojit tenhle Google').waitFor();
+    assert.equal(await code.count(), 0);
+    await page.getByLabel('Odpojit tenhle Google').check();
+    await code.waitFor();
+    // Also when the window narrows, the switch does not touch the next field.
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 640 });
+    const [above, below] = await Promise.all([page.locator('#unlink-google'), page.locator('label[for="unlink-code"]')].map((one) => one.boundingBox()));
+    assert.ok(below.y - above.y - above.height >= 8, `${above.y + above.height} ${below.y}`);
+    await page.setViewportSize(size);
+    await page.getByLabel('Odpojit tenhle Google').uncheck();
+    assert.equal(await code.count(), 0);
+    await page.getByLabel('Odpojit tenhle Google').check();
+    await page.getByLabel('Současné heslo').fill(PASSWORD);
+    await page.getByLabel('Nové heslo').fill('jine-heslo-1');
+    await code.fill(await codes.next());
+    await button('Změnit heslo').click();
+    await reads(/a Google odpojený/, '#notice');
+    assert.equal((await api('GET', '/google')).link, null);
+    // The form is drawn anew only when the app has asked how it stands.
+    await code.waitFor({ state: 'detached' });
+  } finally {
+    // As it was, for the next ones; refused when the password has not been changed yet.
+    await api('PUT', '/password', { old: 'jine-heslo-1', new: PASSWORD }).catch(() => {});
+    await api('POST', '/second-step/off', { password: PASSWORD, code: await codes.next() });
+    await linked();
+  }
 });
 
 await test('it is taken away with the password', async () => {
@@ -342,13 +352,7 @@ await test('nothing secret or personal is in the log', async () => {
 });
 
 await test('with Google off on the server a link is still seen and taken away', async () => {
-  await go('/google');
-  if ((await api('GET', '/google')).link === null) {
-    await page.getByLabel('Heslo', { exact: true }).fill(PASSWORD);
-    await button('Připojit Google').click();
-    await choose(EVA);
-  }
-  await reads(/Připojený\./);
+  await linked();
   await servers.restart({ FOOD_GOOGLE_CLIENT_ID: '', FOOD_GOOGLE_CLIENT_SECRET: '' });
   await page.reload();
   await go('/');
