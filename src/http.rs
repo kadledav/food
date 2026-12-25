@@ -407,8 +407,9 @@ async fn check_request(State(app): Shared, request: Request, next: Next) -> Resp
             // is for WebKit, which was once seen to refuse one of its own while
             // photos were sent; it is only what the page itself has made.
             "default-src 'none'; script-src 'self'; style-src 'self'; \
-             img-src 'self' blob:; connect-src 'self' blob:; manifest-src 'self'; \
-             form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+             img-src 'self' blob:; media-src 'self'; connect-src 'self' blob:; \
+             manifest-src 'self'; form-action 'self'; base-uri 'none'; \
+             frame-ancestors 'none'",
         ),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         (header::REFERRER_POLICY, "no-referrer"),

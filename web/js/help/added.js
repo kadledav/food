@@ -1,0 +1,46 @@
+// What the help says about the news of version 0.9.0, in one place until they
+// are all there: a name that changes on the screens is changed here. The names
+// that no screen has yet are listed in the suite help-names.
+
+/** How long the large photo of a meal is kept; then only its thumbnail stays. */
+export const LARGE_PHOTO_DAYS = 90;
+
+/** What else goes to Open Food Facts, for the part about the internet. */
+export const SEARCHED_WORDS = 'Když klepneš na *Hledat výrobky*, pošle slova, která jsou v poli hledání.';
+
+/** What else the model finds out, for the part about it. */
+export const MORE_VALUES = 'k tomu nasycené tuky, cukry a sůl';
+
+/** What the administrator sees of the others, for the part about it. */
+export const seenByAdmin = (at) => `U každého účtu vidí, kdy byl naposledy použitý a kolik dní a jídel je v něm zapsaných${at.analyses ? ', a taky kolik bylo rozborů a asi za kolik' : ''}. Co kdo jedl, nikde nevidí.`;
+
+const NUTRITION = {
+  title: 'Tabulka hodnot jídla a dne', also: 'kj kcal kalorie nasycene nenasycene cukry vlaknina bilkoviny sul ziviny energie',
+  say: ['Energie v kJ i kcal, tuky a z toho nasycené a nenasycené, sacharidy a z toho cukry, vláknina, bílkoviny a sůl. Je u každého jídla a v součtu za den.',
+    '„Aspoň“ znamená, že u něčeho hodnota chybí a ve skutečnosti je to víc. „Asi“ je u nenasycených tuků, které aplikace dopočítává.'],
+};
+
+const BY_NAME = {
+  name: 'Hledat výrobky', only: (at) => at.products, also: 'hledat nazev znacka open food facts jmeno vyrobku',
+  say: ['Najde výrobek podle názvu nebo značky, když nemáš po ruce obal. Napiš, co hledáš, a klepni. Teprve potom se slova pošlou do Open Food Facts, veřejného seznamu výrobků.',
+    (at) => `Potřebuje signál.${at.analyses ? ' Z denního počtu rozborů nic neubere.' : ''}`],
+};
+
+const SPENDING = {
+  name: 'Spotřeba AI', only: (at) => at.analyses, also: 'cena penize kolik stoji pocet rozboru utrata tokeny',
+  say: ['Kolik rozborů už máš za sebou a kolik asi stály. Cena je přibližná.',
+    (at) => at.admin && 'Správce tu má i ostatní účty: poslední použití, počet dní a jídel, počet rozborů a cenu. Co kdo jedl, nevidí.'],
+};
+
+const LIMIT_OF_ACCOUNT = {
+  title: 'Denní počet rozborů pro účet', only: (at) => at.admin && at.analyses, also: 'limit ai spravce omezit vypnout',
+  say: ['Jen pro správce, u každého účtu zvlášť. Prázdné pole znamená počet nastavený pro celý server, nula rozbory vypne.',
+    'I bez rozborů jde zapisovat ručně, čárovým kódem a z jídel, která už v deníku byla.'],
+};
+
+/** The items by the group of buttons.js that they belong to. */
+export const ADDED = {
+  vyrobek: [BY_NAME],
+  jidlo: [NUTRITION],
+  nastaveni: [SPENDING, LIMIT_OF_ACCOUNT],
+};

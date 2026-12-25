@@ -3,3 +3,4 @@
 # The guard in .github/workflows/ci.yml refuses all others.
 web/img/icon-180.png | drawn for this project, from web/img/icon.svg | MIT
 web/img/icon-512.png | drawn for this project, from web/img/icon.svg | MIT
+tests/fixtures/tiny.mp4 | made by ffmpeg from its own test picture, for the tests of the server | MIT

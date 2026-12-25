@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use super::google;
 use super::{Answer, App, Body, Me, Shared, now, session_of};
+use crate::assets;
 use crate::auth::{AccountChange, Login, PasswordChange, Proof, SESSION_SECONDS};
 use crate::error::AppError;
 use crate::store::{Account, GoogleLink, Role};
@@ -150,6 +151,8 @@ pub async fn session(State(app): Shared, headers: HeaderMap) -> Result<Response,
             "limit": app.daily_analyses,
             "spent": spent,
         },
+        "product_search": app.lookup.is_on(),
+        "help_video": assets::help_video_bytes(),
     });
     tell_google(&app, &headers, &mut answer);
     let answer = Json(answer);

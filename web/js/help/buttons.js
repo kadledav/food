@@ -1,0 +1,342 @@
+// What the help says: the everyday way and what each button does. Only words,
+// how they are shown is in views/help.js.
+//
+// A name between stars stands on the screen exactly like that, and so does the
+// `name` of an item; the suite help-names watches it. What has no name there
+// has a `title`. `say` are the paragraphs, `to` is an address with the words of
+// the link, `only` says for whom the item is, and `also` are other words that
+// somebody may look for.
+//
+// All of it may depend on `at`: {analyses, limit, products, google, diet, admin},
+// see `present` in views/help.js.
+
+const hasAi = (at) => at.analyses;
+const onDiet = (at) => at.diet;
+/** The button in the bar that opens everything besides a photo. */
+const menu = (at) => (at.analyses ? '*Jinak*' : '*Zapsat jídlo*');
+
+/** The first steps: [what to do, how]. */
+export const STEPS = (at) => (at.analyses ? [
+  ['Vyfoť jídlo', 'Klepni dole na *Vyfotit* a potvrď fotku. Jídlo je hned zapsané, nic dalšího není potřeba.'],
+  ['Přečti výsledek', at.diet
+    ? 'Za pár vteřin je u jídla, kolik má tuku a jestli je v pohodě. Velké číslo nahoře říká, kolik tuku dnes ještě zbývá.'
+    : 'Za pár vteřin je u jídla, kolik má energie a co v něm je. Nahoře je součet za celý den.'],
+  ['Oprav, co nesedí', 'Klepni na jídlo a dole na *Opravit*. Stačí jedna věta, třeba „bylo to na másle“.'],
+  ['Zeptej se předem', 'Nevíš, jestli si to dát? *Můžu tohle?* odpoví podle fotky jídla nebo jídelního lístku a do deníku nic nezapíše.'],
+] : [
+  ['Klepni na Zapsat jídlo', 'Tlačítko *Zapsat jídlo* je dole na dnešku.'],
+  ['Vyber, jak', '*Čárový kód* je na věci z obchodu, *Zapsat ručně* na všechno ostatní. Co už v deníku jednou bylo, najdeš pod *Všechna jídla*.'],
+  ['Oprav, co nesedí', 'Klepni na jídlo a dole na *Opravit*.'],
+]);
+
+const WRITING = [
+  {
+    name: 'Vyfotit', only: hasAi, also: 'foto fotka fotak kamera zapsat jidlo',
+    say: ['Zapíše jídlo z fotky. Otevře se fotoaparát, potvrdíš fotku a jídlo je v deníku. Hodnoty se za pár vteřin doplní samy, aplikaci můžeš mezitím zavřít.',
+      'Když je zrovna zobrazený jiný den než dnešek, aplikace se nejdřív zeptá, kdy to bylo.'],
+    to: ['#/', 'Otevřít dnešek'],
+  },
+  {
+    name: 'Přidat poznámku', only: hasAi, also: 'popis doplnit',
+    say: ['Je u jídla hned po vyfocení. Napiš, co z fotky není vidět, třeba „smažené na oleji“. Když už rozbor běží, poznámka se k jídlu použije jako oprava.'],
+  },
+  {
+    name: 'Vrátit', also: 'zpet omyl smazat',
+    say: ['Vezme zpátky, co je právě zapsané nebo smazané. Hodí se po klepnutí omylem.'],
+  },
+  {
+    name: 'Jinak', only: hasAi, also: 'dalsi moznosti nabidka',
+    say: ['Otevře všechno, co jde zapsat i bez nové fotky: *Galerie*, *Napsat*, *Čárový kód*, jídla, která už v deníku byla, váhu a potíže.'],
+  },
+  {
+    name: 'Zapsat jídlo', only: (at) => !at.analyses, also: 'dalsi moznosti nabidka',
+    say: ['Otevře všechno, co jde zapsat: *Čárový kód*, jídla, která už v deníku byla, *Zapsat ručně*, váhu a potíže.'],
+  },
+  {
+    name: 'Galerie', only: hasAi, also: 'fotky z telefonu vic fotek stara fotka',
+    say: ['Vezme fotku, kterou už v telefonu máš. Čas nabídne podle toho, kdy vznikla.',
+      'Najednou jde vybrat až 10 fotek. *Jedno jídlo* spojí polévku, hlavní jídlo nebo dva pohledy do jednoho zápisu, *Každá zvlášť* udělá z každé fotky jídlo samostatné.'],
+  },
+  {
+    name: 'Napsat', only: hasAi, also: 'text slovy bez fotky popsat',
+    say: ['Místo fotky stačí věta, třeba „dva rohlíky s máslem“. Čím přesněji napíšeš množství, tím lepší odhad.'],
+  },
+  {
+    name: 'Zapsat ručně', also: 'rucne potraviny slozit gramy hodnoty',
+    say: ['Jídlo poskládáš z potravin a gramů. Běžné potraviny, jako rohlík nebo jablko, aplikace zná sama. Žádný odhad se nedělá a nic to nestojí.'],
+    to: [(at) => `#/novy/${at.today}`, 'Zapsat ručně'],
+  },
+];
+
+const ASKING = [
+  {
+    name: 'Můžu tohle?', only: hasAi, also: 'dotaz zeptat predem jidelni listek menu restaurace muzu si dat',
+    say: [
+      'Zeptá se ještě před jídlem. Vyfoť talíř, obal nebo jídelní lístek, fotka se pošle hned.',
+      (at) => (at.diet ? 'Odpověď je *V pohodě*, *Opatrně*, nebo *Radši ne*, k tomu kolik je v tom tuku a jaká část se ještě vejde. Jídla z lístku seřadí od nejvhodnějšího.'
+        : 'Dozvíš se, co v tom nejspíš je a kolik to má energie.'),
+      'Do deníku se nic nezapíše, dokud neklepneš na *Dám si tohle*. Zeptat se jde i větou nebo fotkou z telefonu, obojí je pod *Jinak*.',
+    ],
+    to: ['#/', 'Otevřít dnešek'],
+  },
+  {
+    title: 'V pohodě, Opatrně, Radši ne', only: (at) => at.analyses && at.diet, also: 'barvy slova verdikt cervena oranzova',
+    say: ['*V pohodě*: tuk se vejde a nic jiného proti jídlu nemluví.',
+      '*Opatrně*: možná je v tom víc tuku, než se vejde, nebo je to smažené, smetanové, ostré, nadýmavé, z tučného masa nebo s alkoholem. Stojí tu i tehdy, když se o jídle něco neví.',
+      '*Radši ne*: tuku je nejspíš víc, než je tvůj limit na jídlo nebo než dnes zbývá.'],
+  },
+  {
+    name: 'Dám si tohle', only: hasAi, also: 'zapsat z dotazu',
+    say: ['Zapíše jídlo z dotazu do deníku. Jen řekneš, kolik si dáš. Nový odhad se nedělá.'],
+  },
+  {
+    name: 'Minulé dotazy', only: hasAi, also: 'historie otazky drive',
+    say: ['Tvoje dotazy za posledních 30 dní. Pak se smažou i s fotkou, zapsaná jídla zůstanou.'],
+    to: ['#/dotazy', 'Otevřít minulé dotazy'],
+  },
+];
+
+const AGAIN = [
+  {
+    name: 'Znovu', also: 'opakovat vsechna jidla co jim casto stejne jidlo',
+    say: ['Seznam všeho, co už v deníku bylo. Klepnutím se jídlo zapíše stejně jako minule, bez focení a bez nového odhadu. Tři tečky u jídla nabídnou jiné množství, tužka ho upraví.'],
+    to: ['#/znovu', 'Otevřít Znovu'],
+  },
+  {
+    name: 'Jako obvykle', also: 'snidane navrh radek obvykle jidlo',
+    say: ['Řádek na dnešku s tím, co v tuhle dobu jíš skoro pořád. Objeví se jen tehdy, když to v deníku za měsíc bylo aspoň čtyřikrát a dnes ještě není. Samo se nic nezapíše.'],
+  },
+  {
+    name: 'Co si dát', also: 'navrh napad co jist doporuceni',
+    say: [(at) => (at.diet ? 'Vybere z tvých častých jídel ta, která se dnes ještě celá vejdou. U ostatních řekne, proč ne.' : 'Nabídne jídla, která jíš často. Klepnutím se zapíšou.'),
+      'Potřebuje signál.'],
+    to: ['#/co-si-dat', 'Otevřít Co si dát'],
+  },
+  {
+    name: 'Nový recept', only: hasAi, also: 'hrnec vareni porce recepty uvarit',
+    say: ['Když vaříš na víckrát. Napiš suroviny nebo recept vyfoť, klepni na *Přečíst* a zkontroluj výsledek. Příště už jen řekneš, kolik porcí nebo gramů to bylo.',
+      (at) => at.diet && 'U hrnce je i *Příště lehčí*: která surovina přidává nejvíc tuku a co udělá, když jí dáš míň.'],
+    to: ['#/recept/novy', 'Otevřít nový recept'],
+  },
+  {
+    name: 'Vlastní potraviny', also: 'vyrobky zapamatovane opravy zapomenout hodnoty na 100 g',
+    say: ['Výrobky a potraviny s hodnotami, které jsou od tebe nebo z obalu. Nabídnou se, když jídlo skládáš ručně, a podle čárového kódu mají přednost.',
+      'Jsou tu i *Zapamatované opravy*. Když jednou opravíš hodnoty nějaké potraviny, aplikace je u stejné věci příště nabídne.'],
+    to: ['#/potraviny', 'Otevřít vlastní potraviny'],
+  },
+];
+
+const PRODUCTS = [
+  {
+    name: 'Čárový kód', also: 'ean obal vyrobek obchod skenovat nacist',
+    say: [(at) => `Na věci v obalu z obchodu. Namiř telefon na kód, přečte se sám. Hodnoty jsou opsané z obalu, takže bývají přesnější než odhad.${at.analyses ? ' Z denního počtu rozborů nic neubere.' : ''}`,
+      'Když kamera nejde, použij *Vyfotit kód*, nebo opiš *Čísla pod kódem*. Potom vybereš, kolik toho bylo.'],
+  },
+  {
+    title: 'Když výrobek nikdo nezná', also: 'nenalezeno opsat z obalu tabulka hodnot vyfotit tabulku nezname',
+    say: [(at) => (at.analyses ? '*Vyfotit tabulku*: vyfoť tabulku hodnot na obalu a zkontroluj přečtená čísla. *Opsat z obalu*: čísla napíšeš po svém.' : '*Opsat z obalu*: čísla z tabulky na obalu napíšeš po svém.'),
+      'Výrobek se uloží mezi *Vlastní potraviny* a příště stačí jen kód.'],
+  },
+  {
+    name: 'Je v tom něco z tohohle?', only: onDiet, also: 'smazene smetana ostre otazka vyrobek',
+    say: ['Otázka na to, co se z tabulky na obalu nepozná: jestli je to třeba smažené nebo smetanové. Bez odpovědi aplikace neřekne, že je to v pohodě.'],
+  },
+  {
+    name: 'Rozebrat fotku', only: hasAi, also: 'kod na fotce jidlo v obalu',
+    say: ['Když je na fotce velký čárový kód, aplikace rovnou ukáže výrobek. Tímhle se vrátíš k odhadu z fotky, třeba když je kód jen na krabičce vedle talíře.'],
+  },
+];
+
+const MEAL = [
+  {
+    title: 'Změnit čas nebo den', also: 'kdy presunout snidane obed vecere',
+    say: ['Klepni na *Změnit* vedle času. Jde tak napravit i to, že jídlo patří k obědu, a ne k večeři.'],
+  },
+  {
+    name: 'Kolik z toho bylo', also: 'porce pulka polovina dvojita mnozstvi',
+    say: ['Když z talíře něco zbylo nebo bylo přidáno. Vyber ½, 1, 1½ nebo 2 a všechno se hned přepočítá.'],
+  },
+  {
+    name: 'Tuk navíc', also: 'olej maslo zalivka lzicka lzice pridat',
+    say: ['Přidá olej, máslo nebo zálivku, o kterých odhad neví. *Lžička* je 5 g, *Lžíce* 10 g. Zbytek jídla se nezmění a tuk jde kdykoli odebrat.'],
+  },
+  {
+    name: 'Nesedlo mi to', also: 'spatne bolest brisko potize zaludek zlucnik',
+    say: ['Klepni, když po jídle nebylo dobře. Jak moc a za jak dlouho můžeš přidat, ale nemusíš. Přehled časem ukáže, co se před potížemi opakuje.'],
+  },
+  {
+    title: 'Otázka u jídla', only: hasAi, also: 'upresneni odpoved preskocit',
+    say: ['Někdy se odhad hodně liší podle jedné věci, třeba jestli byla omáčka se smetanou. Pak se aplikace zeptá. Odpověď hodnoty zpřesní, *Přeskočit* je nechá, jak jsou.'],
+  },
+  {
+    name: 'Opravit', also: 'spatne nesedi zmenit upravit chyba',
+    say: [(at) => (at.analyses ? 'Dole u jídla. Nabídne tři cesty: větou, po položkách, nebo nový rozbor.' : 'Dole u jídla. Otevře složení, kde jde změnit položky, gramy i hodnoty.')],
+  },
+  {
+    name: 'Opravit větou', only: hasAi, also: 'bylo to na masle veta oprava',
+    say: ['Nejkratší oprava. Napiš, co je jinak, třeba „bez omáčky“ nebo „rýže byla jen polovina“. Změní se jen to, co věta říká, a *Vrátit* opravu zruší.'],
+  },
+  {
+    name: 'Upravit složení', only: hasAi, also: 'polozky gramy rucne odebrat pridat',
+    say: ['Změníš jednotlivé položky, gramy a hodnoty. Součet se přepočítá hned, nový odhad se nedělá.'],
+  },
+  {
+    name: 'Zkusit přesněji', only: hasAi, also: 'novy rozbor lepsi odhad znovu',
+    say: ['Podívá se na totéž ještě jednou a důkladněji. Trvá to déle, stojí víc a ubere to jeden rozbor z denního počtu.',
+      'U jídla je pod *Opravit* a *Nový rozbor*, u dotazu dole pod odpovědí. Nový rozbor nahradí i tvoje opravy.'],
+  },
+  {
+    title: 'Stejné jídlo příště bez focení', also: 'kopie kopirovat zitra zbytek opakovat ulozit',
+    say: ['*Zapsat znovu teď* zapíše totéž ještě jednou. *Zbylo na zítra* dá zbytek na zítřek. *Na jiné dny* ho zkopíruje i na víc dní najednou.',
+      '*Mezi moje jídla* ho uloží jako recept nebo hotové jídlo na příště.'],
+  },
+  {
+    name: 'Smazat záznam', also: 'odstranit zrusit jidlo',
+    say: ['Smaže jídlo i s fotkou. Na dnešku je pak chvíli *Vrátit*, kdyby to byl omyl.'],
+  },
+];
+
+const DAY = [
+  {
+    title: 'Velké číslo nahoře', also: 'zbyva tuku zbytek dne limit kostka masla snedeno',
+    say: [(at) => (at.diet ? 'Kolik gramů tuku dnes ještě zbývá. Pod ním je totéž nakreslené jako kostka másla, ze které ubývá.' : 'Kolik energie dnes už je v deníku, nebo kolik jí ještě zbývá, když je cílem zhubnout.'),
+      (at) => at.diet && 'Počítá se s tím vyšším, opatrným odhadem. Když u některého jídla hodnoty chybí, stojí u čísla „nejvýš“.',
+      (at) => at.diet && 'Vedle bývá „teď nejvýš“: kolik se ještě vejde do jídla, které je teď na řadě.'],
+    to: ['#/', 'Otevřít dnešek'],
+  },
+  {
+    title: 'Slova u jídel v deníku', only: onDiet, also: 'barvy verdikt moc tuku na hrane nesetrne nejiste cervena',
+    say: ['Po jídle už aplikace neradí, jen řekne, jaké bylo.',
+      '*V pohodě*: tuk se vešel a nic proti jídlu nemluví.',
+      '*Tuk se vejde*: tuk sedí, ale nikdo neřekl, jestli to nebylo smažené.',
+      '*Na hraně*: možná to bylo přes limit.',
+      '*Moc tuku*: nejspíš to bylo přes limit.',
+      '*Nešetrné*: tuk se vejde, ale je to třeba smažené nebo ostré.',
+      '*Nejisté*: část jídla nemá hodnoty.',
+      '*Samo v pohodě*: jídlo je lehké, limit překročilo už to, co bylo před ním.'],
+  },
+  {
+    title: 'Proužek dnů', also: 'kalendar vcera starsi historie sloupce',
+    say: [(at) => (at.diet ? 'Posledních 28 dní. Sloupek ukazuje tuk, čárka přes něj je denní limit, červený den byl přes něj. Otazník znamená, že něco nemá hodnoty.' : 'Posledních 28 dní. Tečka znamená, že je ten den něco zapsané.'),
+      'Klepnutím se den otevře a jde do něj i zapisovat. *Starší* otevře libovolné datum.'],
+  },
+  {
+    name: 'Čeká na odeslání', also: 'bez signalu offline neodeslano internet',
+    say: ['Jídla zapsaná bez signálu. Jsou bezpečně v telefonu a odešlou se samy, až aplikaci otevřeš se signálem.'],
+  },
+  {
+    name: 'Nezapsalo se', also: 'chyba odmitnuto server',
+    say: ['Něco server nepřijal a u jídla je napsané proč. Dokud to neopravíš nebo nezahodíš, do součtu to nepatří.'],
+  },
+  {
+    name: 'Načtené kódy', also: 'rozdelane nedokoncene vyrobek',
+    say: ['Výrobky, u kterých zbývá říct, kolik toho bylo. Do té doby se nepočítají.'],
+  },
+  {
+    title: 'Je tu nová verze', also: 'aktualizace nacist',
+    say: ['Klepni na *Načíst*, až nebudeš mít nic rozepsaného. Zápisy tím nezmizí.'],
+  },
+];
+
+const BODY = [
+  {
+    name: 'Zapsat váhu', also: 'kila vazeni',
+    say: [(at) => `Je pod ${menu(at)} i v Přehledu. Jeden den nic neznamená, důležitá je vyhlazená čára za delší dobu.`],
+    to: ['#/prehled/vaha', 'Otevřít váhu'],
+  },
+  {
+    name: 'Potíže', also: 'bolest nevolnost spatne po jidle feeling zlucnik',
+    say: [(at) => `Je pod ${menu(at)}. Když ti není po jídle dobře a nevíš po čem, zapiš jen to. Jídlo jde přidat později.`,
+      'Při silných potížích se ukáže, kdy nečekat a volat 155 nebo 112.'],
+  },
+  {
+    name: 'Zapsat pas', also: 'obvod pasu metr miry',
+    say: ['Nepovinné. Obvod pasu v centimetrech, v Přehledu pod váhou.'],
+    to: ['#/prehled', 'Otevřít přehled'],
+  },
+];
+
+const OVERVIEW = [
+  {
+    name: 'Přehled', also: 'graf tyden mesic statistika prumer',
+    say: ['Ikona sloupců nahoře na dnešku. Týden nebo měsíc na jednom místě: tuk, energie, váha a odkud tuk byl. Klepnutím do grafu se ukáže jeden den.'],
+    to: ['#/prehled', 'Otevřít přehled'],
+  },
+  {
+    name: 'Sedí cíl energie?', also: 'navrh jiny cil kalorie',
+    say: ['Když zápisy a váha aspoň tři týdny ukazují něco jiného než cíl, aplikace navrhne jiný. Platí až po klepnutí na *Použít*.'],
+  },
+  {
+    name: 'Co se opakuje před potížemi', also: 'patterns podezrele jidlo suroviny',
+    say: ['Kolikrát které jídlo nebo surovina předcházely potížím za posledních 90 dní. Je to jen počet a může to být náhoda.'],
+  },
+  {
+    name: 'Zpráva pro lékaře', also: 'tisk pdf doktor vytisknout',
+    say: ['Tuk, váha a potíže za zvolené období na bílém papíře. Jde vytisknout nebo uložit do PDF. Sama se nikam neposílá.'],
+    to: ['#/pro-lekare', 'Otevřít zprávu'],
+  },
+];
+
+const SETTINGS = [
+  {
+    name: 'Hlídat tuk', also: 'dieta limit zlucnik na den na jidlo vypnout',
+    say: ['Zapne a vypne dietu. Limit na jedno jídlo a na celý den nastav podle toho, co ti řekl lékař.'],
+    to: ['#/nastaveni', 'Otevřít nastavení'],
+  },
+  {
+    name: 'Můj cíl', also: 'zhubnout pribrat drzet vaha kalorie energie zmenit cil',
+    say: ['Zhubnout, držet váhu, nebo přibrat. Aplikace z toho spočítá energii na den. Tempo hubnutí je schválně pomalé.'],
+    to: ['#/cil', 'Otevřít cíl'],
+  },
+  {
+    name: 'Délka ruky (cm)', only: hasAi, also: 'meritko velikost porce',
+    say: ['Nepovinné. Když je na fotce vidět ruka a aplikace zná její délku, odhadne líp velikost porce.'],
+  },
+  {
+    name: 'Rychlý zápis z iPhonu', also: 'zkratky zkratka klic sdilet siri akcni tlacitko navod',
+    say: ['Jídlo zapíšeš z fotoaparátu nebo ze Sdílet, aniž aplikaci otevřeš. Nastavuje se jednou v aplikaci Zkratky v iPhonu, *Klíč a návod* tě provede.',
+      'Klíč umí jen zapsat jídlo nebo váhu a zeptat se. Deník s ním nikdo nepřečte.'],
+    to: ['#/zkratky', 'Otevřít klíč a návod'],
+  },
+  {
+    name: 'Moje data', also: 'export csv json excel stahnout tabulka',
+    say: ['Stáhneš si svoje zápisy jako tabulku. Není to záloha, fotky v ní nejsou.'],
+  },
+  {
+    name: 'Změnit heslo', only: (at) => at.google !== 'only', also: 'nove heslo zapomenute',
+    say: ['Změna odhlásí ostatní zařízení a zruší klíče pro Zkratky v iPhonu. Zapomenuté heslo ti nastaví znovu správce.'],
+    to: ['#/nastaveni/heslo', 'Otevřít změnu hesla'],
+  },
+  {
+    name: 'Přihlášení přes Google', only: (at) => Boolean(at.google), also: 'ucet googlu',
+    say: ['Místo hesla vybereš svůj účet Googlu. Google se dozví, že a kdy se přihlašuješ, ale nic o jídle.'],
+    to: ['#/google', 'Otevřít připojení Googlu'],
+  },
+  {
+    name: 'Druhý krok přihlášení', only: (at) => at.google !== 'only' || at.admin, also: 'kod zabezpeceni dvoufazove',
+    say: ['Po hesle se aplikace zeptá ještě na kód z telefonu. Nepovinné, hodí se, když je aplikace dostupná z internetu.'],
+    to: ['#/druhy-krok', 'Otevřít druhý krok'],
+  },
+  {
+    name: 'Odhlásit', also: 'ostatni zarizeni ztraceny telefon',
+    say: ['Odhlásí tenhle telefon. *Odhlásit ostatní zařízení* odhlásí všechna ostatní, třeba ztracený telefon.'],
+  },
+  {
+    name: 'Spravovat účty', only: (at) => at.admin, also: 'pridat ucet spravce zablokovat nove heslo',
+    say: [(at) => `Jen pro správce. *Přidat účet* založí účet dalšímu člověku, *Zablokovat* ho hned odhlásí a zápisy nechá.${at.google === 'only' ? '' : ' *Nové heslo* pomůže tomu, kdo svoje zapomněl.'}`],
+    to: ['#/ucty', 'Otevřít účty'],
+  },
+];
+
+/** What a person wants to do, and the buttons for it. */
+export const GROUPS = [
+  { id: 'zapsat', title: 'Zapsat jídlo', items: WRITING },
+  { id: 'zeptat', title: 'Zeptat se před jídlem', items: ASKING },
+  { id: 'opakovat', title: 'Zapsat, co už jednou bylo', items: AGAIN },
+  { id: 'vyrobek', title: 'Výrobek z obchodu', items: PRODUCTS },
+  { id: 'jidlo', title: 'Upravit zapsané jídlo', items: MEAL },
+  { id: 'den', title: 'Přečíst dnešek', items: DAY },
+  { id: 'telo', title: 'Váha a potíže', items: BODY },
+  { id: 'prehled', title: 'Podívat se zpátky', items: OVERVIEW },
+  { id: 'nastaveni', title: 'Nastavit si to', items: SETTINGS },
+];

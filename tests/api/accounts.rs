@@ -81,6 +81,9 @@ async fn logs_in_and_out() {
         session["analyses"],
         json!({ "available": true, "limit": 30, "spent": 0 })
     );
+    assert_eq!(session["product_search"], true);
+    // None is in the repository yet.
+    assert_eq!(session["help_video"], Value::Null);
     // Neither names nor their case tell which accounts exist.
     let unknown = world.log_in("nikdo", PASSWORD).await;
     let wrong = world.log_in("SPRAVA", "jine heslo").await;
@@ -270,7 +273,7 @@ async fn foreign_hosts_and_pages_are_refused() {
     assert!(
         good.headers["content-security-policy"]
             .to_str()
-            .is_ok_and(|csp| csp.contains("'none'"))
+            .is_ok_and(|csp| csp.contains("'none'") && csp.contains("media-src 'self'"))
     );
     let host = visitor
         .send(request(

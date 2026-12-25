@@ -24,7 +24,7 @@ user (messages, reasons) are Czech, everything else is English.
   takes nothing for 40 s, or for 5 s while somebody waits, loses the connection. Photos do not count.
 - **Writes** with an `Origin` that is not this very host get an empty `403`. With `FOOD_PUBLIC_HOST` it
   must be `https`, without it plain `http` is fine too.
-- **Content Security Policy**: a page connects only to this host. `blob:` is allowed besides, for what the
+- **Content Security Policy**: a page connects only to this host and plays a video only from it. `blob:` is allowed besides, for what the
   page itself has made: WebKit was once seen to refuse such an address while photos were sent.
 - **Caches**: everything has `Cache-Control: private, no-store`, only photos may be kept
   (`private, max-age=2592000, immutable`, their address changes with them).
@@ -72,14 +72,24 @@ fails for something else, the code is not used up.
 { "state": "setup" }
 { "state": "login" }
 { "state": "in", "user": { "id": 1, "revision": 1, "name": "eva", "role": "admin", "blocked": false },
-  "today": "2026-03-01", "analyses": { "available": true, "limit": 30, "spent": 4 } }
+  "today": "2026-03-01", "analyses": { "available": true, "limit": 30, "spent": 4 },
+  "product_search": true, "help_video": null }
 ```
 
-`available: false`: the server has no key, hide everything that asks the model.
+`available: false`: the server has no key, hide everything that asks the model. `product_search: false`: Open
+Food Facts is switched off, say nothing about it. `help_video`: the size of the video of the help in bytes,
+`null` when this version has none, see "The video of the help".
 
 Where people may log in by Google there is also `"google": "also"`, or `"only"` where passwords are not
 used; without it do not offer it. `"stuck": true` next to `"state": "login"`: only by Google, but no
 administrator has logged in by it yet.
+
+### The video of the help
+
+`/video/napoveda.mp4` with its picture `/video/napoveda.jpg`, files of the app like its pages (`web/video/`), so
+no login is needed for them: nothing private may be in them. `GET` with `Range` for one piece answers `206` with `Content-Range`, `416` with
+`Content-Range: bytes */SIZE` when nothing of it is in the file; more pieces at once or a range that makes no
+sense get the whole file with `200`. `If-Range` takes the `ETag`. The service worker does not keep the video in the phone.
 
 ### Logging in by Google
 

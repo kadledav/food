@@ -97,7 +97,7 @@ export function capturing(date, analyses) {
           h('a', { class: 'button', href: `#/znovu/${date}` }, usual.length > 0 ? 'Všechna jídla' : 'Co jím často'),
           h('a', { class: 'button', href: `#/novy/${date}` }, 'Zapsat ručně'))),
     ].filter(Boolean);
-  }, { crossed: true });
+  }, { crossed: true, beside: h('a', { class: 'button link', href: '#/napoveda' }, 'Nápověda') });
 
   if (!analyses) return h('div', { class: 'bar' }, h('button', { type: 'button', class: 'button', onclick: others }, icon('write'), 'Zapsat jídlo'));
   return h('div', { class: 'bar capture-bar', role: 'group', 'aria-label': 'Zapsat jídlo nebo se zeptat' },

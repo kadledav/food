@@ -115,9 +115,9 @@ export function closeSheets(kept) {
  * A sheet over the screen; resolves when it closes. `content` gets two
  * functions: one closes it, the other one asks `mayLeave` first, which the
  * Escape key does too. A sheet with `mayLeave` ignores a tap beside it.
- * With `crossed` the way out is in the heading.
+ * With `crossed` the way out is in the heading, and `beside` stands next to it.
  */
-export function sheet(title, content, { mayLeave = null, crossed = false } = {}) {
+export function sheet(title, content, { mayLeave = null, crossed = false, beside = null } = {}) {
   return new Promise((resolve) => {
     const dialog = h('dialog', { class: 'sheet', 'aria-label': title });
     let done = false;
@@ -138,7 +138,7 @@ export function sheet(title, content, { mayLeave = null, crossed = false } = {})
     const inside = [content(close, leave)].flat();
     // The focus goes to the panel, unless there is something to write first.
     const writes = inside.some((part) => part?.querySelector?.('[autofocus]'));
-    dialog.append(h('div', { class: 'sheet-panel', tabindex: -1, autofocus: !writes }, crossed ? h('div', { class: 'sheet-head' }, h('h2', {}, title), h('button', { type: 'button', class: 'icon-only', 'aria-label': 'Zavřít', onclick: leave }, icon('close'))) : h('h2', {}, title), inside));
+    dialog.append(h('div', { class: 'sheet-panel', tabindex: -1, autofocus: !writes }, crossed ? h('div', { class: 'sheet-head' }, beside ? h('div', { class: 'sheet-name' }, h('h2', {}, title), beside) : h('h2', {}, title), h('button', { type: 'button', class: 'icon-only', 'aria-label': 'Zavřít', onclick: leave }, icon('close'))) : h('h2', {}, title), inside));
     // A browser asks by `cancel` only once and then closes on its own, so the
     // key is caught before it.
     dialog.addEventListener('keydown', (event) => {

@@ -32,6 +32,7 @@ mod nourishment;
 mod nutrition;
 mod open_food_facts;
 mod overview;
+mod partial;
 mod password;
 mod patterns;
 mod photo;
