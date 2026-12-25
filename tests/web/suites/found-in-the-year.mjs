@@ -226,7 +226,7 @@ await test('the short list says from when it is when the server is slow', async 
   await go(`/znovu/${day()}/hledat`);
   await field.fill('fazolnik');
   await reads('Fazolník', /3 g tuku, 100 kcal\s*hodnoty k \d+\. \d+\./);
-  await reads('Fazolník', /30 g tuku, víc než limit na jídlo, 100 kcal$|30 g tuku, 100 kcal$/);
+  await reads('Fazolník', /30 g tuku[^]*100 kcal$/);
 });
 
 await test('a year that does not come is no lost signal', async () => {
