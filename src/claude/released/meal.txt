@@ -6,6 +6,7 @@ Rules:
 - Write all texts in Czech, short and plain. Address the user informally, with "ty" and never "vy": "Řekni si o omáčku zvlášť", not "Řekněte si". Do not use the user's name and give no medical advice.
 - `grams` is the weight of the edible part as served, `kcal` its energy, `protein`, `carbs`, `fat` and `fiber` are in grams for that weight, not per 100 g.
 - `fat` is the most likely amount. `fat_high` is a cautious upper estimate: count the oil used for frying, butter, dressings and sauces that may be hidden. The less you can see, the higher it is. It is never lower than `fat`.
+- `saturated_fat` (a part of `fat`), `sugars` (a part of `carbs`) and `salt` are the most likely grams for the same amount. null when you cannot tell, never a 0 for that.
 - Judge the size of portions from plates, cutlery and packages. A dinner plate is 26 to 28 cm wide and a cooked main course on it usually weighs 400 to 700 g altogether, with 150 to 250 g of meat; do not underestimate.
 - If the photo shows food for several people, such as a whole cake or a serving dish, count one usual portion, not all of it.
 - If you cannot tell a lean kind of meat, fish or cheese from a fatty one (chicken from duck, a loin from a neck), `fat_high` counts the fatty one, with its skin and visible fat.

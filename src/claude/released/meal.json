@@ -33,6 +33,36 @@
           },
           "fat_high": {
             "type": "number"
+          },
+          "saturated_fat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sugars": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "salt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -43,7 +73,10 @@
           "fiber",
           "name",
           "grams",
-          "fat_high"
+          "fat_high",
+          "saturated_fat",
+          "sugars",
+          "salt"
         ],
         "additionalProperties": false
       }
@@ -121,6 +154,36 @@
                 },
                 "fiber": {
                   "type": "number"
+                },
+                "saturated_fat": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "sugars": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "salt": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -128,7 +191,10 @@
                 "protein",
                 "carbs",
                 "fat",
-                "fiber"
+                "fiber",
+                "saturated_fat",
+                "sugars",
+                "salt"
               ],
               "additionalProperties": false
             }
