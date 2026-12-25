@@ -9,19 +9,19 @@ import { BISCUITS, item, newKey, start } from '../lib/world.mjs';
 
 const {
   page, network, test, end, api, addMeal, fresh, go, button, reads, text, typeCode, ask, settled, choosePhoto, photo, eat, changeProfile, entries, throwAway,
-  addQuestion, answered, dialogButton, formButton, startOver,
+  addQuestion, answered, dialogButton, formButton, startOver, addPhotoEntry, analysed, openEntry,
 } = await start({ beforeEach: 'startOver', analysisDelay: 0.2 });
 
 const LIGHT = '8590000000015';
 const UNCOUNTED = /Nepočítá se jídlo, které server odmítl\. Vyřeš ho v deníku\./;
 
 /** A meal that the server refuses, on the day `date`. */
-const refuse = async (date = day()) => {
+const refuse = async (date = day(), { time, meal } = { time: '08:00', meal: 'breakfast' }) => {
   const rule = network.rule('POST', /^\/api\/entries/, 'refuse', 1);
   await page.evaluate(async (moment) => {
     const { send } = await import('/js/queue.js');
     await send({ kind: 'meal', note: 'smažený sýr', moment });
-  }, { date, time: '08:00', meal: 'breakfast' });
+  }, { date, time, meal });
   await until(() => assert.equal(rule.hits, 1));
 };
 /** The word of the verdict in large and its colour. */
@@ -538,6 +538,39 @@ await test('what is left after the usual meal, and before it', async () => {
     }
     await page.evaluate(async () => { const { discard, unsent } = await import('/js/queue.js'); for (const { key } of unsent('meal')) await discard(key); });
   }
+});
+
+await test('what was eaten before at the same meal is not the most when something of it is not counted', async () => {
+  const lunch = { time: '12:05', meal: 'lunch' };
+  await addMeal('Rýže', 5, 'lunch', { time: '12:00', flags: [] });
+  const apple = await addMeal('Jablko', 2, 'lunch', { time: '12:10', flags: [] });
+  await fresh();
+  await openEntry(apple.id);
+  await reads(/K obědu už bylo nejvýš 5 g tuku\./);
+  // Another meal of the day says nothing about the lunch.
+  await refuse();
+  await reads(UNCOUNTED);
+  await reads(/K obědu už bylo nejvýš 5 g tuku\./);
+  await refuse(day(), lunch);
+  await reads(/K obědu už bylo 5 g tuku a něco se nepočítá\./);
+
+  await startOver();
+  await addMeal('Rýže', 5, 'lunch', { time: '12:00', flags: [] });
+  await fresh();
+  await ask('misa ovoce na svaci');
+  await eat('celá porce');
+  await reads(/K obědu už bylo nejvýš 5 g tuku\./);
+  await refuse(day(), lunch);
+  await reads(/K obědu už bylo 5 g tuku a něco se nepočítá\./);
+});
+
+await test('nor when there is a meal without values', async () => {
+  await addMeal('Rýže', 5, 'lunch', { time: '12:00', flags: [] });
+  await analysed((await addPhotoEntry({ note: 'nesmysl', date: day(), time: '12:05' })).id);
+  const { id } = await addMeal('Jablko', 2, 'lunch', { time: '12:10', flags: [] });
+  await fresh();
+  await openEntry(id);
+  await reads(/K obědu už bylo 5 g tuku\. K obědu je zapsané i jídlo bez úplných hodnot, tuku může být víc\./);
 });
 
 await end();

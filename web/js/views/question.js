@@ -5,7 +5,7 @@ import * as diary from '../diary.js';
 import { announce, confirmed as asks, fill, h, icon, notice } from '../dom.js';
 import { brief, gramsLeft, kcal, momentOf, named, now, said as saidMoment, tied } from '../format.js';
 import { energyEffect, watched } from '../energy.js';
-import { holds, isStuck, noJudgement, uncountedWords, watchHolding, withUncounted } from '../holding.js';
+import { holds, isStuck, isUncountedAt, noJudgement, uncountedWords, watchHolding, withUncounted } from '../holding.js';
 import { askPortion, balance, contents, impact, mostFat, questionTitle, status, thumbnail } from '../parts.js';
 import { isSame, portionName, scaled } from '../portion.js';
 import * as questions from '../questions.js';
@@ -234,7 +234,7 @@ export async function question({ name, session, signal }) {
   const consists = (dish) => contents(written(dish) ?? dish, shown.diet?.limits, 'Hodnoty jsou odhad.');
   const energy = ({ totals }) => h('p', { class: 'answer-energy' }, h('strong', {}, kcal(totals.kcal)), ` ${mostFat(totals)} tuku`);
   const before = (dish = null) => {
-    const text = shown.diet && isConfirmed() && (dish && written(dish) ? mealSoFar(dish.verdict) : leftNow(shown.diet, uncountedWords(session().today)?.isMeal));
+    const text = shown.diet && isConfirmed() && (dish && written(dish) ? mealSoFar(dish.verdict, isUncountedAt(dayOf(dish), dish.verdict.meal_so_far?.meal, { own: eating(dish)?.key, id: dish.entry_id })) : leftNow(shown.diet, uncountedWords(session().today)?.isMeal));
     return text && h('p', { class: 'fitting' }, text);
   };
 
