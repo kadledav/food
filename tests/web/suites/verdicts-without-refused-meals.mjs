@@ -94,6 +94,18 @@ await test('more of them, and a refused change of a meal, have their own words',
   await reads(/Nepočítají se jídla, která server odmítl\. Vyřeš je v deníku\./);
 });
 
+await test('the table of the day: at least so much, and what is not in it', async () => {
+  await addMeal('Kuře', 2, 'breakfast', { time: '08:00' });
+  await fresh();
+  await page.getByText('Výživové hodnoty dne').click();
+  const table = page.locator('.day-nutrition');
+  const energy = async () => (await table.locator('tbody td').first().innerText()).replace(/\u00a0/g, ' ');
+  await until(async () => assert.match(await energy(), /^\d/));
+  await refuse();
+  await until(async () => assert.match(await energy(), /^aspoň \d/));
+  assert.match(await text('.day-nutrition'), /Nepočítá se jídlo, které server odmítl\./);
+});
+
 /** The phone judges a table by itself: 6 g of fat. */
 const tableIs = async (word) => {
   network.rewrite = (path, body) => {

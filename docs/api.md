@@ -406,8 +406,10 @@ arrive and no id is known.
 ```json
 { "id": 12, "revision": 2, "date": "2026-03-01", "time": "12:10", "meal": "lunch",
   "title": "Kuře s rýží",
-  "items": [{ "name": "rýže", "grams": 180, "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1 }],
-  "totals": { "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1 }, "unknown": [],
+  "items": [{ "name": "rýže", "grams": 180, "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1,
+              "saturated_fat": 0.3, "sugars": 0.1, "salt": null }],
+  "totals": { "kcal": 235, "protein": 5, "carbs": 50, "fat": 1, "fat_high": 2, "fiber": 1,
+              "saturated_fat": 0.3, "sugars": 0.1, "salt": null }, "unknown": [],
   "portion": 1, "flags": ["fried"], "confidence": "medium", "label": null,
   "verdict": { "level": "careful", "reason": "Smažené.", "causes": ["flags"], "portion": null, "meal_so_far": null,
                "too_fat": false, "alone": null },
@@ -428,6 +430,12 @@ arrive and no id is known.
   `[]` when none applies, `null` when nobody knows (by hand without an answer, or
   analysed with the diet off).
 - `fat_high` is the upper estimate of fat; limits and verdicts count with it.
+- `saturated_fat`, `sugars` and `salt`, in grams, are with every item and every sum (`totals`, `per_portion`,
+  `per_100`; the other examples here leave them out). They are only to be shown: no limit, verdict, goal or advice
+  counts with them. **`null` is unknown, not zero**, and all that was written before version 13 of the
+  database has them unknown. A sum in which only some of the parts say one has what is known and the name
+  of it in `at_least`, `["saturated_fat", "salt"]`: show "aspoň". `at_least` is missing when nothing is in it.
+  Unsaturated fat is stored nowhere: show `fat` without `saturated_fat`, as "asi".
 - `confidence`: `low`, `medium`, `high`, or `null` for an entry by hand.
 - `verdict` only with the diet on and with items. The limit of a meal is for all that is eaten
   at one meal, so the fat counts together with that of the entries before it at the same
@@ -505,9 +513,13 @@ All names in one entry, of items and `unknown`, have together at most 4000 bytes
 of 100 Czech letters fit in; more is `422`.
 
 `items` (1 to 30) are either whole, `{name, grams, kcal, protein, carbs, fat,
-fat_high?, fiber?, flags?, unit?, source?, code?}`, or a portion of an own food, `{food_id, grams}`,
+fat_high?, fiber?, saturated_fat?, sugars?, salt?, flags?, unit?, source?, code?}`, or a portion of an own food, `{food_id, grams}`,
 or of what a [barcode](#barcodes) stands for, `{code, grams}`. Without
 a `title` the entry is called after its first item.
+
+`saturated_fat`, `sugars` and `salt` may be missing or `null`: then they are unknown. An older page sends none of
+them and is taken as before. None may be negative or more than the food weighs, `saturated_fat` not over `fat` and `sugars` not
+over `carbs`, all with half a gram in 100 g for rounding (what is over within that is cut); else `422`.
 
 An item in an answer may have four more fields. They are missing when there is nothing to say:
 
@@ -872,7 +884,7 @@ without a name: who scans the same can tell from `fetched` or the speed that som
   `missing`: which of `kcal`, `protein`, `carbs` and `fat` are unknown. With any of them there is nothing to compute with: `item`, `verdict`,
   `after` and `most` are `null` and writing it by its code is `422`. Offer "Doplnit podle obalu": a form
   filled with what is known, saved by `POST /foods` with the code. An unknown `fiber` counts as 0, as
-  everywhere. `saturated_fat`, `sugars` and `salt` are only to be shown, entries do not have them.
+  everywhere. `saturated_fat`, `sugars` and `salt` are only to be shown; the entry gets them, but not one that is more than there can be.
 - `serving` and `package`: in `unit`, `null` when unknown or in the other unit.
 - `flags`, by which the `verdict` is, and `flags_from`, who said them:
   - `own_food`: the user, in the own food; these win.
@@ -977,8 +989,8 @@ one address and block those who ask more. It is a `POST` so that the words are i
 - Accents matter to their search, which is why words are also looked for with one or two letters changed. That finds
   "selský" for "selsky", but short words lose: "cocka" may not find "čočka". The message of `not_found` says so.
 - `products`: at most 20, those sold in the Czech Republic first. Every word is in the name or in the brand. `name` has the
-  brand in it, which their search often knows only without accents. In `per_100` **`null` is unknown, not zero**: mark
-  those without `fat`. `fat_high` is more than `fat` when the fat is doubted, as with a barcode. A `fat` of 0 comes
+  brand in it, which their search often knows only without accents. `per_100` has only what is there to choose by, the
+  rest comes with the barcode. In it **`null` is unknown, not zero**: mark those without `fat`. `fat_high` is more than `fat` when the fat is doubted, as with a barcode. A `fat` of 0 comes
   only with the energy, protein and carbohydrates that it was compared with, else it is `null`.
 - `credit` must be on the page with them.
 - They are only for choosing: then ask for [`GET /barcodes/{code}`](#barcodes) and go on as after a scan. Its name and values may
@@ -1169,14 +1181,15 @@ is made otherwise.
 The exports have the troubles too: in JSON `trouble: {strength, hours, note}` or `null` in each
 entry and those without a meal in `troubles` at the end; in CSV in four columns ("Potíže" has
 "ano"), in every row of the entry like its title, and those without a meal in rows of their own at
-the end. The waist is in the last column, "Pas (cm)", each in a row of its own after all others with only the
-day and that cell. Texts of the user are always in quotes, and `=`, `+`, `-` and `@` where a cell could begin
+the end. The waist is in the column "Pas (cm)", each in a row of its own after all others with only the
+day and that cell. The last three columns are "Nasycené tuky (g)", "Cukry (g)" and "Sůl (g)" of the item, empty when
+unknown; new columns come only at the end, so that older spreadsheets go on. Texts of the user are always in quotes, and `=`, `+`, `-` and `@` where a cell could begin
 (also after a comma inside the text) have an apostrophe before them, so that no spreadsheet runs
 them as a formula.
 
 Values from Open Food Facts are marked in both, as their licence wants: in JSON by `source`, `code`
 and `unit` of the items and by one sentence in `open_food_facts` at the top, in CSV by the three
-columns before the last, "Jednotka" (g or ml), "Zdroj hodnot" ("Open Food Facts (ODbL)", "vlastní potravina" or empty
+columns before the waist, "Jednotka" (g or ml), "Zdroj hodnot" ("Open Food Facts (ODbL)", "vlastní potravina" or empty
 for an estimate and what was written by hand) and "Čárový kód".
 
 **`missing`** is the number of entries without values (analysis waiting or failed) or with only some of
@@ -1539,11 +1552,12 @@ an old request that arrives late from replacing or deleting a newer weight:
   weight may change also while the user reads the question.
 - Without `known` the last request wins, whatever is stored.
 
-`Food` = `{id, revision, name, per_100: {kcal, protein, carbs, fat, fat_high, fiber},
+`Food` = `{id, revision, name, per_100: {kcal, protein, carbs, fat, fat_high, fiber, saturated_fat, sugars, salt},
 unit, codes, flags}`. `flags` is `null` until the user says which apply (`[]`: none); a food saved
 from its package starts with `null`. `unit`: `per_100` is in 100 `g` or in 100 `ml`. `codes`: the
 barcodes it is found by, at most 20; sent, they replace all it had. A code is checked as in
-[Barcodes](#barcodes), `422` for a wrong one and for one that a shop printed itself.
+[Barcodes](#barcodes), `422` for a wrong one and for one that a shop printed itself. The last three of `per_100` are
+`null` when unknown or not sent, with the same bounds as in an entry.
 
 ### Trend of the weight
 

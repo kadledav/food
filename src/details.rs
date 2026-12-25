@@ -1,0 +1,340 @@
+//! What a label says besides the values that are counted with: saturated fat,
+//! sugars and salt. They are only shown. Often nobody knows them, and that is
+//! never zero: a sum in which some are missing says how much there is at least.
+
+use std::collections::BTreeSet;
+use std::ops::Add;
+
+use serde::{Deserialize, Serialize};
+
+/// Labels round what is in 100 g so much that a part may be over its whole.
+pub const ROUNDING: f64 = 0.5;
+
+/// Grams of one of them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Part {
+    /// How much is known of.
+    grams: f64,
+    /// Is that all of it?
+    whole: bool,
+}
+
+/// In grams.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(from = "Written", into = "Written")]
+pub struct Details {
+    /// A part of the fat.
+    pub saturated_fat: Part,
+    /// A part of the carbohydrates.
+    pub sugars: Part,
+    pub salt: Part,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Which {
+    SaturatedFat,
+    Sugars,
+    Salt,
+}
+
+/// For JSON: `None` when nothing is known, or when somebody older wrote it.
+#[derive(Serialize, Deserialize)]
+struct Written {
+    #[serde(default)]
+    saturated_fat: Option<f64>,
+    #[serde(default)]
+    sugars: Option<f64>,
+    #[serde(default)]
+    salt: Option<f64>,
+    /// Those of which there may be more.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    at_least: BTreeSet<Which>,
+}
+
+impl Part {
+    pub const UNKNOWN: Self = Self {
+        grams: 0.0,
+        whole: false,
+    };
+    const NONE: Self = Self {
+        grams: 0.0,
+        whole: true,
+    };
+
+    /// Of a sum: how much is known of it, and whether that is all.
+    pub fn of_sum(grams: f64, whole: bool) -> Self {
+        Self { grams, whole }
+    }
+
+    /// `None` also when only some of it is known.
+    pub fn exactly(self) -> Option<f64> {
+        self.whole.then_some(self.grams)
+    }
+
+    /// `None` when that would say nothing.
+    fn at_least(self) -> Option<f64> {
+        Some(self.grams).filter(|grams| self.whole || *grams > 0.0)
+    }
+
+    fn times(self, factor: f64) -> Self {
+        Self {
+            grams: self.grams * factor,
+            ..self
+        }
+    }
+
+    /// Is it more than food of so many grams can have, in `within`?
+    fn is_over(self, within: f64, grams: f64) -> bool {
+        let rounding = ROUNDING * f64::max(1.0, grams / 100.0);
+        // NaN is in no range.
+        !(0.0..=within.min(grams) + rounding).contains(&self.grams)
+    }
+
+    fn agrees_with(self, other: Self, near: impl Fn(f64, f64) -> bool) -> bool {
+        let both = self.exactly().zip(other.exactly());
+        both.is_none_or(|(a, b)| near(a, b))
+    }
+}
+
+impl From<Option<f64>> for Part {
+    fn from(grams: Option<f64>) -> Self {
+        grams.map_or(Self::UNKNOWN, |grams| Self::of_sum(grams, true))
+    }
+}
+
+impl Add for Part {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self {
+            grams: self.grams + other.grams,
+            whole: self.whole && other.whole,
+        }
+    }
+}
+
+/// Of no food: there is nothing that would be unknown.
+impl Default for Details {
+    fn default() -> Self {
+        Self {
+            saturated_fat: Part::NONE,
+            sugars: Part::NONE,
+            salt: Part::NONE,
+        }
+    }
+}
+
+impl Details {
+    pub const UNKNOWN: Self = Self {
+        saturated_fat: Part::UNKNOWN,
+        sugars: Part::UNKNOWN,
+        salt: Part::UNKNOWN,
+    };
+
+    /// Can `grams` of food with so many carbohydrates and so much fat have
+    /// them? What is over only by rounding is put right. The error is a Czech
+    /// sentence.
+    pub fn checked(self, carbs: f64, fat: f64, grams: f64) -> Result<Self, String> {
+        if [self.saturated_fat, self.sugars, self.salt]
+            .iter()
+            .any(|part| part.is_over(grams, grams))
+        {
+            return Err(
+                "Nasycené tuky, cukry a sůl nesmí být záporné ani vážit víc než samo jídlo."
+                    .to_owned(),
+            );
+        }
+        if self.saturated_fat.is_over(fat, grams) {
+            return Err("Nasycených tuků nemůže být víc než všech tuků.".to_owned());
+        }
+        if self.sugars.is_over(carbs, grams) {
+            return Err("Cukrů nemůže být víc než všech sacharidů.".to_owned());
+        }
+        let within = |part: Part, most: f64| Part {
+            grams: part.grams.min(most),
+            ..part
+        };
+        Ok(Self {
+            saturated_fat: within(self.saturated_fat, fat),
+            sugars: within(self.sugars, carbs),
+            salt: within(self.salt, grams),
+        })
+    }
+
+    /// The same for values that nobody can put right: what cannot be is
+    /// unknown.
+    pub fn possible(self, carbs: f64, fat: f64, grams: f64) -> Self {
+        let possible = |part: Part, within: f64| {
+            if part.is_over(within, grams) {
+                Part::UNKNOWN
+            } else {
+                part
+            }
+        };
+        Self {
+            saturated_fat: possible(self.saturated_fat, fat),
+            sugars: possible(self.sugars, carbs),
+            salt: possible(self.salt, grams),
+        }
+    }
+
+    pub fn times(self, factor: f64) -> Self {
+        Self {
+            saturated_fat: self.saturated_fat.times(factor),
+            sugars: self.sugars.times(factor),
+            salt: self.salt.times(factor),
+        }
+    }
+
+    /// Salt more finely than the rest, as on a label.
+    pub fn rounded(self) -> Self {
+        let to = |part: Part, parts: f64| Part {
+            grams: (part.grams * parts).round() / parts,
+            ..part
+        };
+        Self {
+            saturated_fat: to(self.saturated_fat, 10.0),
+            sugars: to(self.sugars, 10.0),
+            salt: to(self.salt, 100.0),
+        }
+    }
+
+    /// Is each that both know the same by `near`, which gets the two and the
+    /// last digit they are rounded to?
+    pub fn agree_with(self, other: Self, near: impl Fn(f64, f64, f64) -> bool) -> bool {
+        let tenths = |a, b| near(a, b, 0.1);
+        self.saturated_fat.agrees_with(other.saturated_fat, tenths)
+            && self.sugars.agrees_with(other.sugars, tenths)
+            && self.salt.agrees_with(other.salt, |a, b| near(a, b, 0.01))
+    }
+
+    /// Those that are unknown here as `other` has them.
+    pub fn or(self, other: Self) -> Self {
+        let or = |part: Part, other: Part| if part.whole { part } else { other };
+        Self {
+            saturated_fat: or(self.saturated_fat, other.saturated_fat),
+            sugars: or(self.sugars, other.sugars),
+            salt: or(self.salt, other.salt),
+        }
+    }
+}
+
+impl Add for Details {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self {
+            saturated_fat: self.saturated_fat + other.saturated_fat,
+            sugars: self.sugars + other.sugars,
+            salt: self.salt + other.salt,
+        }
+    }
+}
+
+impl From<Written> for Details {
+    fn from(written: Written) -> Self {
+        let part = |which: Which, grams: Option<f64>| Part {
+            whole: grams.is_some() && !written.at_least.contains(&which),
+            grams: grams.unwrap_or(0.0),
+        };
+        Self {
+            saturated_fat: part(Which::SaturatedFat, written.saturated_fat),
+            sugars: part(Which::Sugars, written.sugars),
+            salt: part(Which::Salt, written.salt),
+        }
+    }
+}
+
+impl From<Details> for Written {
+    fn from(details: Details) -> Self {
+        let parts = [
+            (Which::SaturatedFat, details.saturated_fat),
+            (Which::Sugars, details.sugars),
+            (Which::Salt, details.salt),
+        ];
+        let partly = |(_, part): &(Which, Part)| !part.whole && part.at_least().is_some();
+        Self {
+            saturated_fat: details.saturated_fat.at_least(),
+            sugars: details.sugars.at_least(),
+            salt: details.salt.at_least(),
+            at_least: parts
+                .into_iter()
+                .filter(partly)
+                .map(|part| part.0)
+                .collect(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn details(saturated_fat: Option<f64>, sugars: Option<f64>, salt: Option<f64>) -> Details {
+        Details {
+            saturated_fat: saturated_fat.into(),
+            sugars: sugars.into(),
+            salt: salt.into(),
+        }
+    }
+
+    #[test]
+    fn a_sum_with_an_unknown_part_is_at_least_what_is_known() {
+        let cheese = details(Some(9.0), Some(0.0), Some(0.62));
+        let soup = details(None, None, Some(1.1));
+        let sum = Details::default() + cheese + soup;
+        let written = json!({"saturated_fat": 9.0, "sugars": null, "salt": 1.7200000000000002,
+            "at_least": ["saturated_fat"]});
+        // At least nothing is as much as unknown.
+        assert_eq!(json!(sum), written);
+        assert_eq!(sum.saturated_fat.exactly(), None);
+        // Whatever the order.
+        assert_eq!(json!(soup + cheese + Details::default()), written);
+        let nothing = Details::default() + Details::UNKNOWN;
+        let unknown = json!({"saturated_fat": null, "sugars": null, "salt": null});
+        assert_eq!(json!(nothing), unknown);
+        assert_eq!(json!(cheese + cheese)["salt"], 1.24);
+        assert_eq!(json!(cheese).get("at_least"), None);
+    }
+
+    #[test]
+    fn what_is_missing_is_unknown_and_not_zero() {
+        let read = |json| serde_json::from_value::<Details>(json).expect("details");
+        assert_eq!(read(json!({})), Details::UNKNOWN);
+        assert_eq!(
+            read(json!({"sugars": null, "salt": 0})),
+            details(None, None, Some(0.0))
+        );
+        for sum in [
+            details(Some(1.0), None, Some(0.0)) + Details::UNKNOWN,
+            Details::default(),
+        ] {
+            assert_eq!(json!(read(json!(sum))), json!(sum));
+        }
+    }
+
+    #[test]
+    fn a_part_is_never_more_than_its_whole() {
+        let check = |details: Details| details.checked(10.0, 5.0, 100.0);
+        let rounded = check(details(Some(5.4), Some(10.5), Some(1.0))).expect("only rounding");
+        assert_eq!(rounded, details(Some(5.0), Some(10.0), Some(1.0)));
+        for impossible in [
+            details(Some(5.6), None, None),
+            details(None, Some(10.6), None),
+            details(Some(-0.1), None, None),
+            details(None, None, Some(-0.1)),
+            details(None, None, Some(101.0)),
+            details(None, Some(f64::NAN), None),
+        ] {
+            assert!(check(impossible).is_err(), "{impossible:?}");
+            let possible = impossible.possible(10.0, 5.0, 100.0);
+            assert_eq!(possible, Details::UNKNOWN);
+        }
+        // A large portion of a label that rounds.
+        let bowl = details(Some(6.5), None, None).checked(50.0, 5.0, 400.0);
+        assert_eq!(bowl, Ok(details(Some(5.0), None, None)));
+    }
+}

@@ -38,12 +38,13 @@ export function holds(at, date, own = null) {
 /**
  * What was eaten on the day `date` and the server refused, so no verdict of it
  * knows about it: {what, way} in words, null when there is nothing like that.
+ * With `isMeal` a whole meal is missing, so there was more than any sum says.
  * It waits for the person, so it may take days; other days do not mind.
  */
 export function uncountedWords(date, own = null) {
   const meals = unsettled(date, own).length;
-  if (meals > 1) return { what: 'Nepočítají se jídla, která server odmítl.', way: 'Vyřeš je v\u00a0deníku.' };
-  if (meals === 1) return { what: 'Nepočítá se jídlo, které server odmítl.', way: 'Vyřeš ho v\u00a0deníku.' };
+  if (meals > 1) return { what: 'Nepočítají se jídla, která server odmítl.', way: 'Vyřeš je v\u00a0deníku.', isMeal: true };
+  if (meals === 1) return { what: 'Nepočítá se jídlo, které server odmítl.', way: 'Vyřeš ho v\u00a0deníku.', isMeal: true };
   return unsent('correct', 'fat', 'note').some((job) => job.state === 'refused' && changedDay(job) === date) ? { what: 'Nepočítá se změna jídla, kterou server odmítl.', way: 'Vyřeš ji v\u00a0deníku.' } : null;
 }
 

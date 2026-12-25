@@ -17,7 +17,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 
 - Z1 Fotka z telefonu (foťák nebo galerie), zmenšená už v telefonu na 1280 px a zbavená metadat, k ní nepovinná poznámka o jedné až dvou větách.
 - Z2 Totéž jen textem, bez fotky („dva rohlíky s máslem“).
-- Z3 Výsledek: položky s názvem, gramy, energií, bílkovinami, sacharidy, tuky a vlákninou, u tuku i horní odhad. Uložený záznam je hned v jídelníčku, opravuje se jedním klepnutím.
+- Z3 Výsledek: položky s názvem, gramy, energií, bílkovinami, sacharidy, tuky a vlákninou, u tuku i horní odhad. Nasycené tuky, cukry a sůl jen když jsou známé (M8). Uložený záznam je hned v jídelníčku, opravuje se jedním klepnutím.
 - Z4 Rozbor běží na serveru na pozadí. Zamčený telefon, výpadek sítě ani restart serveru nesmí jídlo ztratit ani poslat dvakrát.
 - Z5 Nejvýš jedna doplňující otázka, jen když odpověď výrazně změní výsledek. Dá se přeskočit a záznam platí i bez odpovědi.
 - Z6 „Zkusit přesněji“ pošle stejný vstup silnějšímu modelu.
@@ -40,11 +40,11 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 
 ## Přehled (P)
 
-- P1 Den: energie, bílkoviny, sacharidy, tuky a vláknina proti cíli, jídla v pořadí času.
+- P1 Den: energie, bílkoviny, sacharidy, tuky a vláknina proti cíli, jídla v pořadí času. Pod jídly je sbalená celá tabulka dne (M8).
 - P2 Cíl z výšky, váhy, roku narození, pohlaví, aktivity a záměru, ručně přepsatelný.
 - P3 Zápis váhy a graf.
 - P4 Týden a měsíc: průměry a průběh energie a tuku.
-- P5 Export vlastních dat za období: CSV pro Excel (den, čas, jídlo, položky, hodnoty) a JSON.
+- P5 Export vlastních dat za období: CSV pro Excel (den, čas, jídlo, položky, hodnoty) a JSON. Nové sloupce přibývají jen na konci.
 
 ## Šetřící (nízkotučná) dieta (D)
 
@@ -104,7 +104,7 @@ Zdroje k L10 až L14 (čteno 24. 12. 2026), aplikace z nich neodvozuje, co člov
 - M5 Tisknutelná zpráva pro lékaře: tuk, váha a potíže za zvolené období.
 - M6 Připomínka: nejvýš jedna denně, vypnutá, dokud ji člověk nezapne, jen u ikony na ploše.
 - M7 Čárový kód ve stejném foťáku, hodnoty z Open Food Facts nebo z vlastních potravin.
-- M8 Volitelně nasycené tuky, cukry a sůl.
+- M8 Tabulka jako na obalu u každého jídla a pod dnem: energie v kJ i kcal, tuky, z toho nasycené a nenasycené, sacharidy, z toho cukry, vláknina, bílkoviny, sůl. U jídla za všechno, co se snědlo, a ve 100 g, u dne sbalená pod jídly. Nasycené tuky, cukry a sůl jsou z obalu, ze základních potravin, z odhadu modelu nebo od člověka a nic se podle nich nepočítá: ani vhodnost, ani limity, cíle a rady, a nemají barvu ani známku. Neznámé není nula (O6): je „neví se“, součet s neznámou částí je „aspoň“. Nenasycené tuky jsou vždy dopočítané, tuky bez nasycených, proto „asi“. Vyplnit je nikdo nemusí a zápis kvůli nim nemá ani klepnutí navíc (O1).
 - M9 Obvyklé jídlo na dnešku: co bylo v tuhle denní dobu aspoň 4krát za 30 dní, stojí pod dnešními jídly jako jeden řádek a zapíše se jedním klepnutím, s pruhem „Vrátit“. Jen dokud k tomu jídlu dnes nic není, nikdy spolu s „Co si dát“, nikdy samo a ne to, po čem bývají potíže. Jídlo s něčím neznámým nebo s tukem nad to, co zbývá, ukáže tuk a stupeň a nejdřív se otevře, podle stejného pravidla jako recepty v „Znovu“ (R5). Funguje i bez signálu, stupeň pak přijde se signálem.
 - M10 Víc fotek najednou: z galerie jde vybrat 2 až 10 fotek a zapsat je jedním tlačítkem. Každá má den, čas a druh jídla podle svých údajů, které jdou změnit. Fotky do 20 minut od první jsou předem jedno jídlo se společným časem (polévka a hlavní jídlo, talíř a etiketa, dva pohledy); jedním klepnutím se přepne na Každá zvlášť a zpátky a fotku do tří hodin od předchozího jídla k němu jde přidat. Jedno jídlo má nejvýš 4 fotky, jeden záznam a jeden rozbor, který dostane všechny najednou a stejný talíř počítá jen jednou; do denního limitu je to jeden rozbor. Když jich je blízko sebe víc, počítá se každá zvlášť a řekne se to. Záznam ukazuje všechny své fotky a smažou se s ním. Fotky bez času (snímky obrazovky) jsou předem každá zvlášť, dokud se neřekne Jedno jídlo, a na den se u nich zeptá jednou pro všechny. Kolik rozborů dnes zbývá a které fotky zůstanou bez hodnot, se řekne před odesláním. Fotky se zmenšují po jedné tak, aby jich do jednoho jídla šlo dohromady nejvýš 1,2 MB, a frontou (Z4) odchází jídlo po jídle, vždy se všemi svými fotkami, nebo vůbec; jídlo, které na slabém signálu neprojde, pustí ostatní před sebe: zavřená aplikace, druhé okno, výpadek ani dvojí klepnutí nic neztratí ani nezdvojí, a co se nestihlo připravit, se řekne.
 - M11 Výrobek podle názvu, když není po ruce obal ani kód: jedno hledání pod „Jinak“, v „Znovu“ a při ručním skládání jídla. Vlastní jídla a základní potraviny (Z13) najde hned a i bez signálu, výrobky v Open Food Facts až po klepnutí na „Hledat výrobky“, nikdy při psaní. Tam jdou jen napsaná slova, od serveru, a u tlačítka je to napsané; vypne se to společně s čárovými kódy. U výsledku je název se značkou, tuk, energie a balení; neznámý tuk se řekne, nikdy není nula. Vybraný výrobek pokračuje stejně jako načtený kód (M7), hodnoty v seznamu se nezapisují. Když se hodnoty nezjistí hned, výrobek se jmenuje tak, jak byl v seznamu. I v ručně skládaném jídle je u něj napsané, co na jeho hodnotách nesedí. Dotazů smí být málo a platí to pro celý server: když dojdou nebo Open Food Facts neodpovídá, řekne to věta a zbytek hledání funguje dál.
@@ -196,7 +196,7 @@ Návrh:
 ## Další verze
 
 - 0.2: štíhlá linie L6 až L9, méně práce M1 až M5, hledání v Open Food Facts (data držet odděleně kvůli ODbL), čárové kódy.
-- 0.3: připomínka a nasycené tuky, cukry a sůl (M6, M8), podrobnější statistiky. Pitný režim a aktivity jen když se ukáže, že chybí; s hlídáním tuku nesouvisí.
+- 0.3: připomínka (M6), podrobnější statistiky. Pitný režim a aktivity jen když se ukáže, že chybí; s hlídáním tuku nesouvisí.
 - 0.6: recepty (R).
 - 0.7: tuk navíc (D7 až D9), základní potraviny (Z13), obvyklé jídlo (M9), víc fotek najednou (M10), Zkratky v iPhonu (K), udržet váhu a pas (V), vláknina a pravidelnost (L10 až L13), kdy nečekat a volat (L14), druhý krok přihlášení (U6), přihlášení přes Google (G), provoz z internetu (N9).
-- 0.9.0: výrobky podle názvu (M11), nápověda v aplikaci (H).
+- 0.9.0: výživové hodnoty jako na obalu (M8), výrobky podle názvu (M11), nápověda v aplikaci (H).

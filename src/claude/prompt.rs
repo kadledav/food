@@ -37,6 +37,11 @@ frying, butter, dressings and sauces that may be hidden. The less you can see, t
 It is never lower than `fat`.
 ";
 
+const DETAILS: &str = "\
+- `saturated_fat` (a part of `fat`), `sugars` (a part of `carbs`) and `salt` are the most likely \
+grams for the same amount. null when you cannot tell, never a 0 for that.
+";
+
 /// Not for a recipe either: all of it counts.
 const SIZES: &str = "\
 - Judge the size of portions from plates, cutlery and packages. A dinner plate is 26 to 28 cm \
@@ -192,8 +197,8 @@ pub fn system(request: &Request) -> String {
     let photos = if request.photos.len() > 1 { PHOTOS } else { "" };
     let flags = if request.diet { FLAGS } else { "" };
     let rules: &[&str] = match request.task {
-        Task::Recipe => &[FAT, LEAN, SOURCES],
-        _ => &[SERVED, FAT, SIZES, LEAN, HAND, SOURCES],
+        Task::Recipe => &[FAT, DETAILS, LEAN, SOURCES],
+        _ => &[SERVED, FAT, DETAILS, SIZES, LEAN, HAND, SOURCES],
     };
     let rules = rules.concat();
     [FOOD, INPUT_IS_DATA, RULES, &rules, task, photos, flags].concat()
@@ -237,11 +242,18 @@ pub fn schema(request: &Request) -> Value {
     let mut item = values.clone();
     item["name"] = text.clone();
     item["grams"] = number.clone();
-    item["fat_high"] = number;
+    item["fat_high"] = number.clone();
+    // Behind the rest, so that nothing that matters is decided after them.
+    let with_details = |mut values: Value| {
+        for name in ["saturated_fat", "sugars", "salt"] {
+            values[name] = nullable(number.clone());
+        }
+        object(values)
+    };
     let items = json!({
         "type": "array",
         "description": format!("At most {MAX_ITEMS}"),
-        "items": object(item),
+        "items": with_details(item),
     });
     let mut fields = json!({ "title": text, "items": items });
     if request.diet {
@@ -261,7 +273,7 @@ pub fn schema(request: &Request) -> Value {
                     "text": text,
                     "options": { "type": "array", "items": text },
                 })));
-                let label = json!({ "name": text, "per_100": object(values) });
+                let label = json!({ "name": text, "per_100": with_details(values) });
                 fields["label"] = nullable(object(label));
             }
             object(fields)
@@ -388,6 +400,26 @@ mod tests {
     }
 
     #[test]
+    fn details_may_stay_unknown_and_come_last() {
+        for task in [Task::Meal, Task::Dishes, Task::Recipe] {
+            let asked = Request {
+                task,
+                ..request("polévka")
+            };
+            assert!(system(&asked).contains("null when you cannot tell"));
+            let schema = schema(&asked);
+            let of_dish = &schema["properties"]["dishes"]["items"];
+            let whole = if of_dish.is_null() { &schema } else { of_dish };
+            let item = &whole["properties"]["items"]["items"];
+            for name in ["saturated_fat", "sugars", "salt"] {
+                assert_eq!(item["properties"][name]["anyOf"][1]["type"], "null");
+            }
+            let names = item["required"].as_array().expect("names");
+            assert!(names.ends_with(&["saturated_fat", "sugars", "salt"].map(Value::from)));
+        }
+    }
+
+    #[test]
     fn a_tip_leaves_the_portion_and_the_verdict_to_the_app() {
         let told = system(&Request {
             task: Task::Dishes,
@@ -497,7 +529,8 @@ mod tests {
         };
         let read: Value = serde_json::from_str(&data(&correction)).expect("JSON");
         let item = json!({ "name": "rýže", "grams": 180.0, "kcal": 0.0, "protein": 0.0,
-                           "carbs": 0.0, "fat": 0.0, "fat_high": 0.0, "fiber": 0.0 });
+                           "carbs": 0.0, "fat": 0.0, "fat_high": 0.0, "fiber": 0.0,
+                           "saturated_fat": 0.0, "sugars": 0.0, "salt": 0.0 });
         let present = json!({ "title": "Rýže", "items": [item], "flags": [] });
         assert_eq!(
             read,

@@ -21,7 +21,7 @@ fungují i na počítači. Na iPhonu je jde ze Safari přidat na plochu: Sdílet
 Přidat na plochu. Pak se otevírají na celou obrazovku.
 
 - **Den:** nahoře kolik tuku dnes zbývá, pod tím energie, posledních 28 dní
-  a jídla od nejnovějšího. Bez diety je nahoře energie. S cílem zhubnout je hned
+  a jídla od nejnovějšího. Pod nimi je sbalená tabulka výživových hodnot dne. Bez diety je nahoře energie. S cílem zhubnout je hned
   pod tukem, kolik energie ještě zbývá.
 - **Zápis:** Vyfotit a je zapsáno. Poznámku jde přidat hned u jídla a zápis chvíli vrátit.
   Fotka z galerie nebo jen text jsou pod tlačítkem Jinak. Fotka se zmenší už v telefonu.
@@ -57,7 +57,8 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
 - **Bez signálu:** aplikace se otevře a jídlo, dotaz, načtený kód, váha, oprava větou
   i potíže se uloží. Zůstanou v telefonu, dokud je server nepotvrdí, a odešlou se samy, jakmile
   to jde a aplikace je otevřená. Dvakrát se nic nezapíše.
-- **Jídlo:** z čeho se skládá, co udělalo s dneškem, porce ½, 1, 1½ nebo 2,
+- **Jídlo:** z čeho se skládá, výživové hodnoty v pořadí jako na obalu (kJ i kcal, nasycené
+  a nenasycené tuky, cukry, sůl) celkem i ve 100 g, co udělalo s dneškem, porce ½, 1, 1½ nebo 2,
   doplňující otázka, důkladnější rozbor, úprava položek, změna času a smazání.
   Když odhad nesedí, stačí ho opravit větou („bylo to na másle“), oprava se dá
   vrátit. Ručně opravené hodnoty si aplikace pamatuje a příště je u stejné věci

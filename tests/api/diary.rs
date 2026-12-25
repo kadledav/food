@@ -636,7 +636,7 @@ async fn the_export_is_safe_and_whole() {
     let safe = "\"'=HYPERLINK(\"\"http://evil.example.com\"\";\"\"x\"\")\"";
     assert_eq!(
         lines[1],
-        format!("2026-03-01;08:00;Snídaně;{safe};{safe};60;150;1;1;1,5;1,5;0;;;;;g;;;")
+        format!("2026-03-01;08:00;Snídaně;{safe};{safe};60;150;1;1;1,5;1,5;0;;;;;g;;;;;;")
     );
     assert!(
         lines[2..122]

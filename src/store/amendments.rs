@@ -67,6 +67,7 @@ impl Store {
         for (item, unit) in meal.items.iter_mut().zip(units) {
             item.unit = unit.unwrap_or_default();
             item.inherit_source(&old_items);
+            item.inherit_details(&old_items);
         }
         self.set_estimate(old.id, &meal, flags, old.label.as_ref(), fat.as_ref())?;
         let proposals = still_valid(old.proposals.clone(), &old_items, &meal.items);

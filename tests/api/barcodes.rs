@@ -1247,6 +1247,7 @@ async fn the_source_holds_only_for_its_own_values() {
     let mut claimed = changed["items"][0].clone();
     claimed["fat"] = json!(0.1);
     claimed["fat_high"] = json!(0.1);
+    claimed["saturated_fat"] = json!(0.1);
     let changed = put(&changed["revision"], claimed).await;
     assert_eq!(
         (
@@ -1422,11 +1423,11 @@ async fn the_export_names_the_source() {
         "{csv}"
     );
     assert!(
-        rows[1].ends_with(&format!(";ml;Open Food Facts (ODbL);{COLA};")),
+        rows[1].ends_with(&format!(";ml;Open Food Facts (ODbL);{COLA};;0;;0,33")),
         "{csv}"
     );
-    assert!(rows[2].ends_with(";g;vlastní potravina;;"), "{csv}");
-    assert!(rows[3].ends_with(";g;;;"), "{csv}");
+    assert!(rows[2].ends_with(";g;vlastní potravina;;;;;"), "{csv}");
+    assert!(rows[3].ends_with(";g;;;;;;"), "{csv}");
     let json = admin.get(&format!("/api/export/json?{period}")).await.ok();
     assert!(
         json["open_food_facts"]
@@ -1434,6 +1435,15 @@ async fn the_export_names_the_source() {
             .is_some_and(|text| text.contains("ODbL"))
     );
     assert_eq!(json["entries"][0]["items"][0]["source"], "open_food_facts");
+}
+
+/// As the page does it: whatever is a number.
+fn multiply(item: &mut Value, times: f64) {
+    for value in item.as_object_mut().expect("an item").values_mut() {
+        if let Some(number) = value.as_f64() {
+            *value = json!(number * times);
+        }
+    }
 }
 
 #[tokio::test]
@@ -1454,11 +1464,7 @@ async fn twice_as_much_is_counted_from_the_package() {
     let times = async |entry: &Value, times: f64| {
         let mut items = entry["items"].clone();
         for item in items.as_array_mut().expect("items") {
-            for name in [
-                "grams", "kcal", "protein", "carbs", "fat", "fat_high", "fiber",
-            ] {
-                item[name] = json!(item[name].as_f64().expect("a number") * times);
-            }
+            multiply(item, times);
         }
         let change = json!({ "revision": entry["revision"], "date": DAY, "time": "12:00", "title": "Snídaně",
                              "portion": times, "flags": [], "items": items });
@@ -1494,11 +1500,7 @@ async fn more_of_a_crumb_is_counted_from_the_package() {
         let path = format!("/api/entries/{}", entry["id"]);
         let times = grams / crumb;
         let mut more = entry["items"][0].clone();
-        for name in [
-            "grams", "kcal", "protein", "carbs", "fat", "fat_high", "fiber",
-        ] {
-            more[name] = json!(more[name].as_f64().expect("a number") * times);
-        }
+        multiply(&mut more, times);
         assert!((more["fat"].as_f64().expect("fat") - rough).abs() < 1e-9);
         let put = async |revision: &Value, item: &Value| {
             let change = json!({ "revision": revision, "date": DAY, "time": "12:00", "title": "Mléko", "flags": [], "items": [item] });
@@ -1534,9 +1536,7 @@ async fn a_new_entry_of_more_portions_is_counted_from_the_package() {
     let one = eat(&admin, "portions-1", YOGURT, 150.0).await.ok()["items"][0].clone();
     let double = |fat: f64| {
         let mut item = one.clone();
-        for name in ["grams", "kcal", "protein", "carbs", "fiber"] {
-            item[name] = json!(item[name].as_f64().expect("a number") * 2.0);
-        }
+        multiply(&mut item, 2.0);
         (item["fat"], item["fat_high"]) = (json!(fat), json!(fat));
         item
     };

@@ -2,11 +2,10 @@
 // it is safe to repeat.
 
 import * as api from './api.js';
+import { nutrientsOf } from './nutrients.js';
 import { isSame, portionOf, rememberPortion, scaled } from './portion.js';
 import { ownFoods } from './repertoire.js';
 import { saveOver } from './saved.js';
-
-const NUTRIENTS = ['kcal', 'protein', 'carbs', 'fat', 'fat_high', 'fiber'];
 
 /**
  * A dish of a question. `question` is {id, revision}, `dish` the chosen one as
@@ -80,7 +79,8 @@ const fatLast = (items) => [...items.filter(({ added }) => !added), ...items.fil
 const isAmount = (item, before) => before.some((old) => {
   if (!old.source || old.name !== item.name || old.code !== item.code || old.grams === item.grams) return false;
   const times = item.grams / old.grams;
-  return NUTRIENTS.every((name) => Math.abs(item[name] - old[name] * times) < 1e-6 * (1 + item[name]));
+  const now = nutrientsOf(item);
+  return Object.entries(nutrientsOf(old)).every(([name, value]) => (value === null || now[name] === null ? now[name] === value : Math.abs(now[name] - value * times) < 1e-6 * (1 + now[name])));
 });
 
 /**

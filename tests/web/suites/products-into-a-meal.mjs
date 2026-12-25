@@ -116,6 +116,18 @@ await test('what was said before a product of unknown contents does not calm', a
   assert.ok(entry.items[1].fat === 0 && entry.items[1].fat_high > 3, JSON.stringify(entry.items[1]));
 });
 
+await test('the values of its label go along, also when it is half written', async () => {
+  await goAnew(`/novy/${day()}`);
+  await choose('jogurt', 'Bílý jogurt krémový');
+  await page.waitForTimeout(600);
+  await page.reload();
+  await sums(/99 kcal/);
+  await save();
+  const [{ items: [yogurt], totals }] = await entries();
+  assert.deepEqual([yogurt.grams, yogurt.saturated_fat, yogurt.sugars, yogurt.salt], [150, 2.9, 7.8, 0.15]);
+  assert.equal(totals.at_least, undefined);
+});
+
 await test('a product that cannot be had is named, with a way on', async () => {
   await goAnew(`/novy/${day()}`);
   await look('jogurt');

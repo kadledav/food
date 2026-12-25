@@ -9,15 +9,17 @@ export const LARGE_PHOTO_DAYS = 90;
 export const SEARCHED_WORDS = 'Když klepneš na *Hledat výrobky*, pošle slova, která jsou v poli hledání.';
 
 /** What else the model finds out, for the part about it. */
-export const MORE_VALUES = 'k tomu nasycené tuky, cukry a sůl';
+export const MORE_VALUES = 'k tomu nasycené tuky, cukry a sůl, když se to dá poznat';
 
 /** What the administrator sees of the others, for the part about it. */
 export const seenByAdmin = (at) => `U každého účtu vidí, kdy byl naposledy použitý a kolik dní a jídel je v něm zapsaných${at.analyses ? ', a taky kolik bylo rozborů a asi za kolik' : ''}. Co kdo jedl, nikde nevidí.`;
 
 const NUTRITION = {
-  title: 'Tabulka hodnot jídla a dne', also: 'kj kcal kalorie nasycene nenasycene cukry vlaknina bilkoviny sul ziviny energie',
-  say: ['Energie v kJ i kcal, tuky a z toho nasycené a nenasycené, sacharidy a z toho cukry, vláknina, bílkoviny a sůl. Je u každého jídla a v součtu za den.',
-    '„Aspoň“ znamená, že u něčeho hodnota chybí a ve skutečnosti je to víc. „Asi“ je u nenasycených tuků, které aplikace dopočítává.'],
+  name: 'Výživové hodnoty', also: 'tabulka den dne jidlo soucet kj kcal kalorie nasycene nenasycene cukry vlaknina bilkoviny sul ziviny energie',
+  say: ['Tabulka jako na obalu: energie v kJ i kcal, tuky a z toho nasycené a nenasycené, sacharidy a z toho cukry, vláknina, bílkoviny a sůl.',
+    'Je u každého jídla, většinou i přepočtená na 100 g. Za celý den je na dnešku pod jídly jako *Výživové hodnoty dne* a klepnutím se rozbalí.',
+    '„Neví se“ není nula, jen tu hodnotu nikdo neuvedl. „Aspoň“ znamená, že u něčeho hodnota chybí a ve skutečnosti je to víc. „Asi“ je u nenasycených tuků, které aplikace dopočítává.',
+    'Nasycené tuky, cukry a sůl jsou jen pro přehled. Limity ani rady s nimi nepočítají.'],
 };
 
 const SEARCH = {

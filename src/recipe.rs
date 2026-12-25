@@ -247,6 +247,7 @@ impl Part {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::details::Details;
     use crate::nutrition::RawValues;
 
     fn item(name: &str, grams: f64, kcal: f64, fat: f64, fat_high: f64) -> Item {
@@ -257,6 +258,7 @@ mod tests {
             fat,
             fat_high: Some(fat_high),
             fiber: 0.0,
+            details: Details::UNKNOWN,
         };
         Item::checked(name, grams, &values).expect("an item")
     }

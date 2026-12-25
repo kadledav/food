@@ -103,7 +103,7 @@ await test('it opens without a signal', async () => {
   await page.reload();
   await page.getByRole('heading', { name: 'Začni tady' }).waitFor();
   await search.fill('sul');
-  await reads(/Tabulka hodnot jídla a dne/);
+  await reads(/Výživové hodnoty/);
 });
 
 await test('nothing about what is off or belongs to somebody else', async () => {

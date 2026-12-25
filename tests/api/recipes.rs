@@ -520,7 +520,7 @@ async fn what_is_unknown_never_looks_complete() {
         .expect("a row");
     assert_eq!(
         row,
-        "2026-03-02;12:00;Oběd;\"Rizoto\";\"chilli olej\";;;;;;;;;;;;;;;"
+        "2026-03-02;12:00;Oběd;\"Rizoto\";\"chilli olej\";;;;;;;;;;;;;;;;;;"
     );
     assert_eq!(
         row.matches(';').count(),

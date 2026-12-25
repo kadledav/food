@@ -1,7 +1,8 @@
 // A day with something counted in or out by the phone, for the time before the
 // server says its own sums. Everything here is pure.
 
-import { isSame } from './portion.js';
+import { COUNTED } from './nutrients.js';
+import { isSame, ofPortion } from './portion.js';
 
 const tenths = (value) => Math.round(value * 10) / 10;
 
@@ -18,7 +19,8 @@ function counted(day, { totals, meal }, sign) {
     ...day,
     // The server counts by meals, so this one it has to say anew.
     now: null,
-    totals: Object.fromEntries(Object.entries(day.totals).map(([name, value]) => [name, sum(value, totals[name] ?? 0)])),
+    // The details of a label would not be right after a food is out again: who shows them, sums them.
+    totals: Object.fromEntries(Object.entries(day.totals).filter(([name]) => COUNTED.includes(name)).map(([name, value]) => [name, sum(value, totals[name] ?? 0)])),
     diet: diet && { ...diet, eaten: fat, left: Math.max(0, tenths(diet.limits.day - fat)) },
     energy: energy && { ...energy, eaten: kcal, left: Math.max(0, energy.target - kcal) },
     // What is one meal and what it was like only the server says.
@@ -52,18 +54,16 @@ export function withChanged(day, entry) {
   return before ? withEntry(withoutEntry(day, before), entry) : day;
 }
 
-const partOf = (totals, factor) => Object.fromEntries(Object.entries(totals).map(([name, value]) => [name, value * factor]));
-
 /** The day if `food` {totals} was eaten too. */
 export const withFood = (day, { totals }) => counted(day, { totals, meal: null }, 1);
 
 /** The values of a job, null when nobody knows them yet. */
 function valuesOf({ kind, dish, source, totals, factor }) {
-  if (kind === 'dish') return dish.totals ? partOf(dish.totals, factor) : null;
+  if (kind === 'dish') return dish.totals ? ofPortion(dish.totals, factor) : null;
   if (kind !== 'again' || totals?.fat_high === undefined) return null;
   // The one of the diary was written with some portion, and that is all of it.
   if (source.entry) return factor === null ? totals : null;
-  return partOf(totals, factor ?? 1);
+  return ofPortion(totals, factor ?? 1);
 }
 
 /** Did the server get this job although its answer was lost? Then its entry is on the day. */
@@ -76,8 +76,9 @@ const arrived = (job, entries) => (job.tried
 /**
  * The day as it will be when `jobs` get to the server: those that write a
  * meal, and `takeback`. What the server has refused will not get there as it
- * is, so it changes nothing. Returns {day, left, partly}: `left` are the jobs that are
- * not on the day yet, `partly` how many of them have something in it that is in no sum.
+ * is, so it changes nothing. Returns {day, left, partly, totals}: `left` are the jobs that are
+ * not on the day yet, `partly` how many of them have something in it that is in no sum,
+ * `totals` the values of those that have them.
  */
 export function withJobs(day, jobs) {
   let result = day;
@@ -85,6 +86,7 @@ export function withJobs(day, jobs) {
   let free = day.entries;
   const left = [];
   let partly = 0;
+  const all = [];
   for (const job of jobs) {
     const { kind, what, entry, state } = job;
     if (state === 'refused') {
@@ -106,10 +108,13 @@ export function withJobs(day, jobs) {
     else {
       left.push(job);
       const totals = valuesOf(job);
-      if (totals) result = withFood(result, { totals });
+      if (totals) {
+        result = withFood(result, { totals });
+        all.push(totals);
+      }
       if (!totals || job.unknown) result = unknown(result, 1);
       if (totals && job.unknown) partly += 1;
     }
   }
-  return { day: result, left, partly };
+  return { day: result, left, partly, totals: all };
 }

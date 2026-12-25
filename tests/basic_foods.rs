@@ -58,6 +58,14 @@ fn hundred_grams_can_have_these_values() {
                 "{name}: saturated fat"
             );
         }
+        for (part, whole) in [("sugars", carbs), ("salt", 100.0)] {
+            if !food[part].is_empty() {
+                assert!(
+                    (0.0..=whole).contains(&number(&food, part)),
+                    "{name}: {part}"
+                );
+            }
+        }
         let counted = 4.0 * (protein + carbs) + 9.0 * fat + 2.0 * fiber;
         let fits = (counted - kcal).abs() <= f64::max(kcal * 0.15, 6.0);
         assert!(
@@ -146,7 +154,7 @@ fn the_pages_have_the_same_values() {
     assert_eq!(lines.len(), foods.len());
     for (line, food) in lines.iter().zip(foods) {
         let cells: Vec<_> = line.split('|').collect();
-        assert_eq!(cells.len(), 11, "{line}");
+        assert_eq!(cells.len(), 14, "{line}");
         assert_eq!(cells[..2], [food["name"], food["others"]]);
         let upper = if cells[7].is_empty() {
             cells[6]
@@ -166,7 +174,12 @@ fn the_pages_have_the_same_values() {
                 "{line}: {column}"
             );
         }
-        assert_eq!(cells[9], letters(food["flags"]), "{line}");
-        assert_eq!(cells[10] == "o", food["kind"] == "odhad", "{line}");
+        // Unknown is empty here as well as there, never a zero.
+        for (value, column) in cells[9..12].iter().zip(["saturated", "sugars", "salt"]) {
+            let value = value.parse::<f64>().ok();
+            assert_eq!(value, food[column].parse().ok(), "{line}: {column}");
+        }
+        assert_eq!(cells[12], letters(food["flags"]), "{line}");
+        assert_eq!(cells[13] == "o", food["kind"] == "odhad", "{line}");
     }
 }

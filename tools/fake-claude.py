@@ -6,7 +6,8 @@
 Answers POST /v1/messages on 127.0.0.1 with invented food in the shape that
 the request asks for: one meal, the dishes of a menu, a recipe, or the table on a package. Words in the note
 choose special answers: `otazka` asks a question, `obal` returns a product from
-a package, `odmitni` declines, `nesmysl` returns impossible values. A question
+a package, `odmitni` declines, `nesmysl` returns impossible values, `netusim` knows
+no saturated fat, sugars nor salt of the first item. A question
 "Můžu tohle?" gets one dish, `listek` a menu of eight, `dlouhy listek` one of
 twenty with some long names. A correction by a sentence halves the meal when it
 has `pul` or `půl` in it, takes the added fat away with `nasucho`, else it adds
@@ -36,7 +37,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 def item(name: str, grams: float, kcal: float, protein: float, carbs: float, fat: float, fat_high: float) -> dict:
     return {"name": name, "grams": grams, "kcal": kcal, "protein": protein, "carbs": carbs,
-            "fat": fat, "fat_high": fat_high, "fiber": 2}
+            "fat": fat, "fat_high": fat_high, "fiber": 2,
+            "saturated_fat": round(fat * 0.4, 1), "sugars": round(carbs * 0.2, 1), "salt": round(grams * 0.008, 2)}
 
 
 DISHES = [
@@ -59,7 +61,10 @@ def meal(note: str, diet: bool) -> dict:
         answer["question"] = {"text": "Je v omáčce smetana?", "options": ["ano", "ne", "nevím"]}
     if "obal" in note:
         answer["label"] = {"name": "Ovesné sušenky", "per_100": {
-            "kcal": 452, "protein": 7.5, "carbs": 62, "fat": 18, "fiber": 6}}
+            "kcal": 452, "protein": 7.5, "carbs": 62, "fat": 18, "fiber": 6,
+            "saturated_fat": 8, "sugars": 24, "salt": 0.6}}
+    if "netusim" in note:
+        answer["items"] = [items[0] | {"saturated_fat": None, "sugars": None, "salt": None}, *items[1:]]
     if "nesmysl" in note:
         answer["items"] = [item("zlato", 100, 99999, -5, 1, 1, 1)]
     return answer
@@ -90,7 +95,7 @@ def table(note: str) -> dict:
 def corrected(present: dict, sentence: str, diet: bool) -> dict:
     items = present["items"]
     if "půl" in sentence or "pul" in sentence:
-        items = [{key: value if key == "name" else value / 2 for key, value in part.items()} for part in items]
+        items = [{key: value if key == "name" or value is None else value / 2 for key, value in part.items()} for part in items]
     elif "nasucho" in sentence:
         items = [part for part in items if part["name"] != "tuk navíc"]
     else:

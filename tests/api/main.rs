@@ -7,6 +7,7 @@ mod advice;
 mod analyses;
 mod barcodes;
 mod corrections;
+mod details;
 mod diary;
 mod doubts;
 mod figure;

@@ -6,6 +6,17 @@ const whole = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 0 });
 
 export const number = (value) => decimal.format(value);
 export const kcal = (value) => `${whole.format(value)}${NBSP}kcal`;
+const KJ_IN_KCAL = 4.184;
+export const kilojoules = (kilocalories) => `${whole.format(kilocalories * KJ_IN_KCAL)}${NBSP}kJ`;
+const hundredths = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 2 });
+/** "12 g", "3,2 g": as fine as a label is, with `digits` 2 also "0,45 g". */
+export function finely(value, digits = 1) {
+  const least = 10 ** -digits;
+  if (value > 0 && value < least) return `do${NBSP}${hundredths.format(least)}${NBSP}g`;
+  // Rounded first, so that 9.96 is "10" and 0.996 is "1".
+  const near = Math.round(value / least) * least;
+  return `${near >= 10 ? whole.format(value) : near >= 1 ? decimal.format(value) : hundredths.format(near)}${NBSP}g`;
+}
 
 // What was eaten is an estimate, so it is shown in whole grams. A limit is a
 // chosen number and keeps its decimals. Sums are made of exact values.
@@ -124,9 +135,9 @@ export function parsed(text, unit = null) {
   const digits = unit === null ? bare : bare.replace(SAID[unit], '$1');
   return digits === '' ? NaN : Number(digits.replace(',', '.'));
 }
-const ungrouped = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 1, useGrouping: false });
-/** A number as it would be typed. */
-export const typed = (value) => ungrouped.format(value);
+const ungrouped = [1, 2].map((digits) => new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: digits, useGrouping: false }));
+/** A number as it would be typed, with one decimal or two. */
+export const typed = (value, digits = 1) => ungrouped[digits - 1].format(value);
 
 /** Days travel as "2026-12-23"; UTC keeps them from shifting. */
 const parse = (iso) => new Date(`${iso}T00:00:00Z`);
