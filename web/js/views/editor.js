@@ -257,7 +257,7 @@ export async function newEntry({ date, first, guard, signal, restart }) {
   }, signal);
   // Loading the page again must not put it in once more.
   if (first) history.replaceState(null, '', `#/novy/${date}`);
-  if (first && !begun) notice(`${named(first.name)} už v\u00a0deníku není.`);
+  if (first && !begun) notice(`${named(first.name)} už tu není.`);
   // There is nothing to look at before the first food.
   if (begun) setTimeout(() => { screen.put(begun); written.now(); });
   else if (!left?.items.length) setTimeout(() => screen.choose().then(written.now));

@@ -133,7 +133,7 @@ impl IntoResponse for Refusal {
 }
 
 async fn unknown_address() -> (StatusCode, Json<Value>) {
-    let message = json!({ "message": notice::NO_ADDRESS });
+    let message = json!({ "message": notice::NO_ADDRESS, "remind": notice::NO_ADDRESS });
     (StatusCode::NOT_FOUND, Json(message))
 }
 

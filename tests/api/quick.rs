@@ -363,7 +363,9 @@ async fn the_key_opens_nothing_else_and_the_cookie_not_this() {
     assert_eq!(world.fake.requests().len(), 0);
     let lost = "Tuhle adresu aplikace nezná. Zkontroluj ji ve zkratce.";
     for (method, path) in [("GET", "/api/quick/jinam"), ("GET", "/api/quick/meal")] {
-        assert_status(&phone.send(method, path, Value::Null).await, 404, lost);
+        let answer = phone.send(method, path, Value::Null).await;
+        assert_status(&answer, 404, lost);
+        assert_eq!(answer.json()["remind"], lost);
     }
 }
 

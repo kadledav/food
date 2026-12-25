@@ -404,8 +404,8 @@ answer of any other. A shortcut shows `message` and needs nothing else.
 | `failed` | a failure of the server, the log says more |
 
 A refusal has only `ok`, `code`, `message` and `remind`, unless the table says otherwise. Other statuses come
-only when no shortcut that was made right can cause them: `404` with a `message` for a wrong address
-or method, `421` a foreign host, `403` a foreign origin. The log of the server counts a wrong key
+only when no shortcut that was made right can cause them: `404` with a `message` and
+`remind` for a wrong address or method, `421` a foreign host, `403` a foreign origin. The log of the server counts a wrong key
 among the failed logins, at most one line in ten seconds.
 
 The server reads the body also when it refuses it (up to 8 MB), so that the phone gets the sentence
