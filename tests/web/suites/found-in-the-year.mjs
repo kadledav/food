@@ -536,6 +536,41 @@ await test('that there is no signal is said without moving anything that can be 
   }
 });
 
+/** The keyboard covers so much of the page; 0 puts it away. */
+const coverBy = (height) => page.evaluate(async (covered) => {
+  Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => innerHeight - covered });
+  visualViewport.dispatchEvent(new Event('resize'));
+  await new Promise((resolve) => { setTimeout(resolve, 300); });
+}, height);
+
+await test('while somebody types it is said above the keyboard, and moves nothing', async () => {
+  for (const [width, height, keyboard, size] of [[402, 874, 336, 100], [320, 568, 253, 100], [320, 568, 253, 200]]) {
+    const where = `${width} px, ${size} %`;
+    await page.setViewportSize({ width, height });
+    await goAnew(`/znovu/${day()}/hledat`);
+    await page.evaluate((percent) => { document.documentElement.style.fontSize = `${percent}%`; }, size);
+    await field.fill('skvrn');
+    await reads('škvrňátka', /28 g tuku$/);
+    await settled();
+    await field.tap();
+    await coverBy(keyboard);
+    const tops = () => page.locator('#again-search, .again-list .again').evaluateAll((all) => all.map((one) => one.getBoundingClientRect().top));
+    const before = await tops();
+    network.rule('GET', /\/api\//, 'cut', Infinity);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await says(/^Bez signálu/);
+    assert.deepEqual(await tops(), before, where);
+    const [told, search] = [await page.locator('.bar > .standing').boundingBox(), await field.boundingBox()];
+    assert.ok(told.y + told.height <= height - keyboard, `${where}: behind the keyboard`);
+    assert.ok(search.y >= 0 && search.y + search.height <= told.y, `${where}: over the field`);
+    await coverBy(0);
+    const back = await page.locator('.bar').getByText('Zpět').boundingBox();
+    assert.ok(back.y + back.height <= height && back.y > height - keyboard, `${where}: the bar is back`);
+    network.clear();
+  }
+  await page.setViewportSize({ width: 402, height: 874 });
+});
+
 await test('a tap that has begun reaches its row, whatever comes meanwhile', async () => {
   await addMeal('Borůvky', 5);
   await look('skvrn');

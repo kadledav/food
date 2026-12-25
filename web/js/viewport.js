@@ -42,11 +42,19 @@ function showButton() {
   if (button) reveal(field, button.getBoundingClientRect().bottom + GAP - view.offsetTop - view.height);
 }
 
-/** The field must not end behind the bar that stands on the keyboard. */
+/** So much of what the keyboard leaves is kept for what a screen may say there, see standing.js. */
+const TOLD = 0.4;
+
+/**
+ * The field must not end behind the bar that stands on the keyboard. What the screen says comes
+ * later than the keyboard, so its room is made beforehand: then nothing moves when it comes.
+ */
 function showField() {
   const field = typedInto();
-  const bar = document.querySelector(':is(.product-bar, .form-bar)');
-  if (field && bar) reveal(field, field.getBoundingClientRect().bottom + GAP - bar.getBoundingClientRect().top);
+  const bar = document.querySelector('.product-bar, .form-bar, .bar:has(> .standing)');
+  if (!field || !bar) return;
+  const told = bar.querySelector(':scope > .standing') ? view.offsetTop + view.height * (1 - TOLD) : Infinity;
+  reveal(field, field.getBoundingClientRect().bottom + GAP - Math.min(told, bar.getBoundingClientRect().top));
 }
 
 /** Safari may leave fixed bars shifted once the keyboard is gone; any scrolling puts them back. */

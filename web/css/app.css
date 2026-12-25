@@ -300,6 +300,9 @@ li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }
 .bar:has(> .standing:not(:empty)) { flex-wrap: wrap; }
 .standing { flex: 1 0 100%; max-width: 48.5rem; order: -2; }
 .standing:empty { display: none; }
+.typing .bar:has(> .standing:not(:empty)) { bottom: var(--lift); padding-block: .4rem; }
+/* While somebody types it stands on the keyboard, but alone: the rest would cover what is found. */
+.typing .bar:not(.form-bar, .product-bar):has(> .standing:not(:empty)) > :not(.standing) { display: none; }
 .tight > .standing .verdict { font-size: min(.9rem, 5vw); line-height: 1.15; }
 /* The place of the camera says why it is not there. */
 .without-photos { flex-wrap: wrap; }
