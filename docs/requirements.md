@@ -178,7 +178,7 @@ Návrh:
 - H4 Nemluví o tom, co je vypnuté nebo patří jinému: AI, Open Food Facts, Google, dieta, správa účtů.
 - H5 Názvy tlačítek jsou přesně ty z obrazovek, hlídá to test. Každá věta o tom, co kam odchází, se mění zároveň s kódem, který to posílá.
 - H6 Očekávaná útrata za měsíc podle počtu fotek denně se počítá z jedné změřené ceny rozboru.
-- H7 Krátké video jen tehdy, když ho sestavení obsahuje. Nic se z něj nenačte, dokud ho člověk nepustí, a telefon si ho neukládá.
+- H7 Krátké video jen tehdy, když ho sestavení obsahuje. Nic se z něj nenačte, dokud ho člověk nepustí, a telefon si ho neukládá. Pod ním je, odkud jsou fotky jídel, a na rozbalení slova z titulků, ze stejného souboru `napoveda.vtt`.
 
 ## Provoz (N)
 

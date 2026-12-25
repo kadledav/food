@@ -2,6 +2,7 @@
 // of it is in the page itself, so it opens without a signal too. The words are
 // in help/.
 
+import { sentencesOf } from '../captions.js';
 import { fill, h } from '../dom.js';
 import { number, tied } from '../format.js';
 import { ADDED } from '../help/added.js';
@@ -80,8 +81,34 @@ function found(items, typed) {
   return [...items.filter(isNamed), ...items.filter((item) => !isNamed(item) && matches(`${item.name} ${item.text}`, typed))];
 }
 
+/** What the film says, for who does not see or play it. Its captions are the only place where the words are. */
+function wordsOfFilm() {
+  const box = h('div', { class: 'fold', 'aria-live': 'polite' });
+  let isRead = false;
+  const read = async () => {
+    if (isRead) return;
+    isRead = true;
+    try {
+      const answer = await fetch(`${VIDEO}.vtt`);
+      const said = answer.ok ? sentencesOf(await answer.text()) : [];
+      if (said.length === 0) throw new Error('no words');
+      fill(box, h('ul', { class: 'points' }, said.map((one) => h('li', {}, tied(one)))));
+    } catch {
+      // The next opening tries it again.
+      isRead = false;
+      fill(box, h('p', {}, 'Slova k videu se nepodařilo načíst.'));
+    }
+  };
+  return h('details', { ontoggle: ({ target }) => target.open && read() }, h('summary', {}, 'Co je ve videu, slovy'), box);
+}
+
+/** Whose photos are in the film, as their licence wants it. */
+const photoCredit = ({ name, url, licence, licence_url: terms }) => h('p', { class: 'hint credit' }, 'Fotky jídel ve videu: ',
+  h('a', { href: url, target: '_blank', rel: 'noopener' }, name), ', ',
+  h('a', { href: terms, target: '_blank', rel: 'noopener' }, licence));
+
 /** A short film, only where the server has one. Nothing of it is loaded before somebody plays it. */
-function film(bytes, signal) {
+function film({ bytes, photos }, signal) {
   const about = h('p', { class: 'hint', role: 'status' });
   const player = h('video', { src: `${VIDEO}.mp4`, poster: `${VIDEO}.jpg`, preload: 'none', controls: true, playsinline: true, 'aria-label': 'Video: jak se aplikace používá' });
   const draw = () => {
@@ -93,7 +120,7 @@ function film(bytes, signal) {
   player.addEventListener('loadstart', draw, { signal });
   for (const type of ['online', 'offline']) addEventListener(type, draw, { signal });
   draw();
-  return h('section', { class: 'panel' }, h('h2', {}, 'Krátká ukázka'), player, about);
+  return h('section', { class: 'panel' }, h('h2', {}, 'Krátká ukázka'), player, about, wordsOfFilm(), photoCredit(photos));
 }
 
 export function help({ session, signal }) {

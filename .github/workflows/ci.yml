@@ -46,6 +46,10 @@ jobs:
                   tools/allowed-images.txt \
                   || { echo "$image is not in tools/allowed-images.txt"; exit 1; }
               done
+          # Captions belong only to the video of the help.
+          if git -c core.quotePath=false ls-files | grep -iE '\.vtt"?$' | grep -vE '^web/video/[^/]*\.vtt$'; then
+            echo "captions are only in web/video"; exit 1
+          fi
           if git grep -nE 'sk-ant-[a-z]+[0-9]*-[A-Za-z0-9_-]{20,}'; then
             echo "an API key is in the repository"; exit 1
           fi

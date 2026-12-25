@@ -152,7 +152,7 @@ pub async fn session(State(app): Shared, headers: HeaderMap) -> Result<Response,
             "spent": spent,
         },
         "product_search": app.lookup.is_on(),
-        "help_video": assets::help_video_bytes(),
+        "help_video": assets::help_video(),
     });
     tell_google(&app, &headers, &mut answer);
     let answer = Json(answer);
