@@ -300,8 +300,9 @@ const SETTINGS = [
     say: ['Nepovinné. Když je na fotce vidět ruka a aplikace zná její délku, odhadne líp velikost porce.'],
   },
   {
-    name: 'Rychlý zápis z iPhonu', also: 'zkratky zkratka klic sdilet siri akcni tlacitko navod',
+    name: 'Rychlý zápis z iPhonu', also: 'zkratky zkratka klic sdilet siri akcni tlacitko navod pripominka pripomenout upozorneni oznameni zapomenute',
     say: ['Jídlo zapíšeš z fotoaparátu nebo ze Sdílet, aniž aplikaci otevřeš. Nastavuje se jednou v aplikaci Zkratky v iPhonu, *Klíč a návod* tě provede.',
+      'V návodu je i připomínka: večer nebo po obědě se telefon ozve, když oběd nebo večeře v deníku chybí. V den, kdy není zapsané nic, se neozve.',
       'Klíč umí zapsat jídlo nebo váhu, zeptat se a říct dnešní součet. Jednotlivá jídla s ním nikdo nepřečte.'],
     to: ['#/zkratky', 'Otevřít klíč a návod'],
   },

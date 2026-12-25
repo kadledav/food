@@ -113,6 +113,26 @@ const weight = () => folded('Váha ze Zdraví',
   say('Ať běží sama: „Upravit“, skupina „Automatizace“, „Denní doba“ a „Spustit okamžitě“. Zvol dobu, kdy telefon držíš v ruce, a povol spouštění při uzamčení.'),
   say('Váhu, která už v deníku je, nepřepíše. Neobvyklou nebo starší než týden zapiš tady v aplikaci.'));
 
+const reminder = () => folded('Připomínka zapsat jídlo',
+  say('V určenou dobu se zeptá deníku a ozve se, jen když oběd nebo večeře chybí. Nic nezapisuje.'),
+  say('Duplikuj Jídlo, kopii přejmenuj na „Připomínka“, vypni v ní „Zobrazit na listu sdílení“ a smaž všechno od kroku 5 dolů. Pak přidej:'),
+  steps(5,
+    action('Načíst obsah URL', 'proměnná Adresa a hned za ní ', exactly('/api/quick/today'), '.',
+      points(
+        point('„Metoda“: ', exactly('GET')),
+        point('„Záhlaví“: stejné jako u Jídla'))),
+    action('Načíst slovník ze vstupu', '„Obsah URL“.'),
+    action('Načíst hodnotu ze slovníku', '„Hodnota“, klíč ', exactly('missing_meal'), ', slovník z kroku 6.'),
+    action('Když', '„Hodnota ze slovníku“ „obsahuje libovolnou hodnotu“.')),
+  say('Další dva patří dovnitř, nad „Jinak“. Pod „Jinak“ nech prázdno.'),
+  steps(9,
+    action('Načíst hodnotu ze slovníku', '„Hodnota“, klíč ', exactly('message'), ', slovník z kroku 6.'),
+    action('Zobrazit oznámení', '„Hodnota ze slovníku“ z kroku 9.')),
+  say('Ať běží sama: „Upravit“, skupina „Automatizace“, „Denní doba“, třeba 20:30 každý den, a „Spustit okamžitě“. Povol spouštění při uzamčení. Na oběd přidej stejně ještě třeba 15:30.'),
+  say('Oběd deník postrádá od 15:00, večeři od 20:00. Snídani a svačiny nehlídá.'),
+  say('V den, kdy není zapsané vůbec nic, se neozve.'),
+  say('Jednou ji spusť hned a všechno povol. Když nic nechybí, neukáže se nic a je to správně.'));
+
 const troubles = (hasPasswords) => folded('Když to nefunguje',
   points(
     point(h('strong', {}, 'Klíč je pořád nepoužitý'), ': zkontroluj adresu, ', exactly('Bearer'), ', mezeru za ním a klíč.'),
@@ -127,4 +147,4 @@ const troubles = (hasPasswords) => folded('Když to nefunguje',
 /** Each shortcut folded, the first one with all the steps that the others build on. */
 export const shortcutGuide = ({ hasPasswords }) => h('div', { class: 'folds' },
   h('p', { class: 'hint' }, 'První zkratka zabere asi čtvrt hodiny, další vznikne kopií. Názvy v\u00a0uvozovkách jsou z\u00a0českých Zkratek 27.2, jinde se můžou trochu lišit.'),
-  meal(), button(), question(), weight(), troubles(hasPasswords));
+  meal(), button(), question(), weight(), reminder(), troubles(hasPasswords));

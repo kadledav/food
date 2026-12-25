@@ -1,12 +1,13 @@
 # Zkratky v iPhonu
 
 Aplikace Zkratky je v každém iPhonu. Zkratka je seznam kroků, které telefon udělá
-za tebe. Tady jsou tři:
+za tebe. Tady jsou čtyři:
 
 - **Jídlo**: vyfotíš jídlo, nebo pošleš hotovou fotku ze Sdílet, a za chvíli přijde
   oznámení, třeba „Oběd: Kuře s rýží, 6 až 8 g tuku. V pohodě. Dnes zbývá 21 g tuku.“
 - **Můžu tohle?**: stejná, jen se nic nezapíše a přijde rada.
 - **Váha ze Zdraví**: váha z aplikace Zdraví se sama zapíše do deníku.
+- **Připomínka**: když oběd nebo večeře v deníku chybí, telefon se večer ozve.
 
 Bez zkratek funguje v aplikaci všechno dál. První zkratka zabere asi čtvrt hodiny,
 druhá vznikne kopií během chvilky.
@@ -202,7 +203,53 @@ v ruce. U zavření aplikace nejdřív přejdi na plochu a teprve pak telefon za
 verzi 27.2.1 někteří lidé hlásí, že se při zamčení rovnou z aplikace automatizace
 nespustí.
 
-## 6. Když to nefunguje
+## 6. Zkratka „Připomínka“
+
+V určenou dobu se zeptá deníku a oznámení ukáže, jen když oběd nebo večeře chybí. Nic
+nezapisuje.
+
+Kroky 1 až 4 (adresa a klíč) jsou stejné jako u Jídla. Duplikuj Jídlo, přejmenuj kopii na
+**Připomínka**, vypni v ní „Zobrazit na listu sdílení“, smaž všechno od kroku 5 dolů a
+doplň tohle:
+
+| | Akce | Co v ní nastavit |
+|---|---|---|
+| 5 | „Načíst obsah URL“ | proměnná `Adresa` a za ni `/api/quick/today`. „Metoda“ `GET`, „Záhlaví“ stejné jako u Jídla |
+| 6 | „Načíst slovník ze vstupu“ | „Obsah URL“ |
+| 7 | „Načíst hodnotu ze slovníku“ | „Hodnota“, klíč `missing_meal`, slovník z kroku 6 |
+| 8 | „Když“ | „Hodnota ze slovníku“ „obsahuje libovolnou hodnotu“ |
+| 9 | „Načíst hodnotu ze slovníku“ | „Hodnota“, klíč `message`, slovník z kroku 6 |
+| 10 | „Zobrazit oznámení“ | „Hodnota ze slovníku“ z kroku 9 |
+
+Kroky 9 a 10 patří dovnitř, mezi „Když“ a „Jinak“. Pod „Jinak“ nech prázdno. `missing_meal`
+piš malými písmeny a s podtržítkem.
+
+Přijde třeba „Večeře dnes ještě není zapsaná. Dnes zbývá 12 g tuku.“
+
+### Kdy se ozve
+
+- Oběd deník postrádá od 15:00, večeři od 20:00. Dřív nepřijde nic.
+- Snídani a svačiny nehlídá.
+- Když ten den není zapsané vůbec nic, nepřijde nic. Deník to bere tak, že ho ten den
+  nepoužíváš.
+- Když se zkratka k deníku nedostane, místo připomínky může přijít chyba telefonu.
+
+### Ať běží sama
+
+1. Otevři zkratku Připomínka a klepni na „Upravit“.
+2. V nabídce akcí vyber skupinu „Automatizace“ a v ní „Denní doba“.
+3. Nastav čas po osmé večer, třeba 20:30, a u „Opakovat“ zvol „Denně“\*.
+4. Zvol „Spustit okamžitě“, ne „Spustit po potvrzení“\*.
+5. Zapni „Povolit spouštění při uzamčení“ (ⓘ, „Soukromí“).
+
+Na oběd přidej stejným způsobem druhou „Denní dobu“, třeba 15:30. Kdyby to v jedné zkratce
+nešlo\*, Připomínku duplikuj a druhý čas dej kopii.
+
+Vyzkoušej ji hned a s odemčeným telefonem: spusť ji trojúhelníkem a všechno povol. Když nic
+nechybí, neukáže se nic a je to správně. Jestli funguje klíč, poznáš v deníku: Nastavení,
+Rychlý zápis z iPhonu, u klíče je, kdy byl naposledy použitý.
+
+## 7. Když to nefunguje
 
 Nejdřív se podívej do Nastavení deníku, kdy byl klíč naposledy použitý. Pořád nikdy?
 Zkratka se k serveru nedostala nebo má špatný klíč.
@@ -211,7 +258,7 @@ Zkratka se k serveru nedostala nebo má špatný klíč.
 |---|---|
 | „Klíč už neplatí. V aplikaci v Nastavení vytvoř nový.“ | Klíč je zrušený, neúplný nebo chybí `Bearer` a mezera před ním. Změna hesla ruší všechny klíče, odpojení Googlu taky. |
 | „Příliš mnoho pokusů…“ | Přišlo moc špatných klíčů. Oprav klíč a chvíli počkej. |
-| „Tuhle adresu aplikace nezná…“, prázdné oznámení nebo chyba telefonu u kroku 19, 20 či 21 | Odpověděl někdo jiný než deník, nebo je špatně adresa. Zkontroluj krok 1, konec adresy v kroku 19 a „Metodu“: u jídla a dotazu `POST`, u váhy `PUT`. |
+| „Tuhle adresu aplikace nezná…“, prázdné oznámení nebo chyba telefonu u kroku 19, 20 či 21 | Odpověděl někdo jiný než deník, nebo je špatně adresa. Zkontroluj krok 1, konec adresy v kroku 19 a „Metodu“: u jídla a dotazu `POST`, u váhy `PUT`, u připomínky `GET`. |
 | „Přidej fotku nebo napiš, co to je.“ | Pole `photo` je prázdné. V kroku 14 a v těle požadavku musí být proměnná, ne slovo. |
 | „Zkratka poslala fotku bez náhledu…“ | Totéž u pole `thumb` a kroku 18. |
 | „Fotka není v pořádku…“, „Fotka ze zkratky nedorazila celá…“ | Zkontroluj, že kroky 12 a 16 převádějí do JPEG a kroky 13 a 17 mají „Kódování“, ne „Dekódování“. |
@@ -224,6 +271,8 @@ Zkratka se k serveru nedostala nebo má špatný klíč.
 | Hláška telefonu, že se nejde připojit | Není signál, nebo je deník jen v domácí síti či přes VPN. Fotka je ve Fotkách, pošli ji později ze Sdílet. U domácí sítě povol Zkratkám v Nastavení, Soukromí a zabezpečení, Místní síť\*. |
 | Hláška telefonu, že vypršel čas | Jídlo je nejspíš zapsané, podívej se do deníku. |
 | Neukáže se nic | Nastavení, Oznámení, Zkratky: povol oznámení. Vypnuté je mívá i režim soustředění. |
+| Připomínka nechodí | Před 15:00, před 20:00 a v den bez jediného zápisu nepřijde. Jinak zkontroluj `missing_meal` v kroku 7 a to, že automatizace běží bez potvrzení. |
+| Připomínka chodí, i když nic nechybí | V kroku 8 musí být „Hodnota ze slovníku“ z kroku 7, ne slovník ani „Obsah URL“. |
 | Fotka je v deníku na boku | Kroky 11 a 12 mají být v tomhle pořadí. Když to nepomůže, foť na šířku. Odhadu otočení většinou nevadí. |
 
 Poslat tutéž fotku znovu je bezpečné: stejná fotka je v deníku jen jednou. Kdyby se
@@ -237,7 +286,7 @@ export FOOD_SHORTCUT_KEY=...
 python3 tools/try-shortcut.py https://food.example.com meal fotka.jpg
 ```
 
-## 7. Soukromí a zrušení klíče
+## 8. Soukromí a zrušení klíče
 
 - **Zrušit klíč:** v deníku Nastavení, Rychlý zápis z iPhonu, u klíče Zrušit. Přestane
   platit hned, zapsaná jídla zůstanou.

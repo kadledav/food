@@ -311,7 +311,7 @@ await test('the guide has the address of this server and the steps of docs/zkrat
   await goAnew('/zkratky');
   const folds = page.locator('.folds details');
   assert.deepEqual((await folds.locator('summary').allInnerTexts()).map((title) => title.replace(/\u00a0/g, ' ')),
-    ['Jídlo z foťáku nebo ze Sdílet', 'Akční tlačítko', 'Můžu tohle?', 'Váha ze Zdraví', 'Když to nefunguje']);
+    ['Jídlo z foťáku nebo ze Sdílet', 'Akční tlačítko', 'Můžu tohle?', 'Váha ze Zdraví', 'Připomínka zapsat jídlo', 'Když to nefunguje']);
   assert.equal(await page.locator('.folds details[open]').count(), 0, 'all folded');
   for (const summary of await folds.locator('summary').all()) await summary.click();
   await button('Zkopírovat adresu').click();
@@ -328,8 +328,10 @@ await test('the guide has the address of this server and the steps of docs/zkrat
   assert.equal(written(3).length, 22);
   assert.deepEqual(await shown(0), written(3));
   assert.deepEqual(await shown(3), written(5));
+  assert.equal(written(6).length, 6);
+  assert.deepEqual(await shown(4), written(6));
   const guide = await text('.folds');
-  for (const exact of ['/api/quick/meal', '/api/quick/question', '/api/quick/weight', 'Authorization', 'Bearer', 'photo', 'thumb', 'taken', 'kg', 'date', 'message']) {
+  for (const exact of ['/api/quick/meal', '/api/quick/question', '/api/quick/weight', '/api/quick/today', 'Authorization', 'Bearer', 'photo', 'thumb', 'taken', 'kg', 'date', 'message', 'missing_meal']) {
     assert.ok(await page.locator('.guide code').getByText(exact, { exact: true }).count() > 0, exact);
   }
   assert.ok(!/undefined|null|\[object/.test(guide));
