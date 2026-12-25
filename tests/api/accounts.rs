@@ -79,7 +79,7 @@ async fn logs_in_and_out() {
     assert_eq!(session["user"]["role"], "admin");
     assert_eq!(
         session["analyses"],
-        json!({ "available": true, "limit": 30, "spent": 0, "same_again": [] })
+        json!({ "available": true, "limit": 30, "spent": 0, "thorough": ["meal", "label", "dishes", "recipe"] })
     );
     // Neither names nor their case tell which accounts exist.
     let unknown = world.log_in("nikdo", PASSWORD).await;

@@ -35,6 +35,8 @@ pub struct Account {
 /// Which models work for an account.
 #[derive(Debug)]
 pub struct Models {
+    /// Of the account.
+    pub revision: i64,
     pub setting: Setting,
     /// Something in what was set is not offered any more, so the default holds.
     pub lost: bool,
@@ -215,14 +217,15 @@ impl Store {
 
     /// Which models work for the account.
     pub fn models(&self, id: i64) -> Result<Models, AppError> {
-        let stored: Option<String> = self
+        let (revision, stored): (i64, Option<String>) = self
             .db
-            .prepare_cached("SELECT models FROM user WHERE id = ?1")?
-            .query_row([id], |row| row.get(0))
+            .prepare_cached("SELECT revision, models FROM user WHERE id = ?1")?
+            .query_row([id], |row| Ok((row.get(0)?, row.get(1)?)))
             .optional()?
             .ok_or(AppError::NotFound)?;
         let setting = stored.as_deref().map(Setting::stored);
         Ok(Models {
+            revision,
             lost: setting == Some(None),
             setting: setting.flatten().unwrap_or_default(),
         })

@@ -145,10 +145,10 @@ pub async fn session(State(app): Shared, headers: HeaderMap) -> Result<Response,
         let models = store.models(me.account.id)?;
         (store.analyses_spent(me.account.id, today)?, models)
     };
-    let same_again = app
+    let thorough = app
         .presets
         .as_ref()
-        .map(|presets| presets.same_again(&models.setting));
+        .map(|presets| presets.thorough(&models.setting));
     let mut answer = json!({
         "state": "in",
         "user": me.account,
@@ -157,7 +157,7 @@ pub async fn session(State(app): Shared, headers: HeaderMap) -> Result<Response,
             "available": app.presets.is_some(),
             "limit": app.daily_limit(&me.account),
             "spent": spent,
-            "same_again": same_again.unwrap_or_default(),
+            "thorough": thorough.unwrap_or_default(),
         },
     });
     tell_google(&app, &headers, &mut answer);

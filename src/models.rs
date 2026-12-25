@@ -26,7 +26,7 @@ const USUAL: Tokens = Tokens {
 
 /// The models know higher ones too. With those the thinking alone may take more
 /// than the server waits for, and what comes too late is paid all the same.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Effort {
     Low,
@@ -181,13 +181,36 @@ impl Presets {
         }
     }
 
-    /// The kinds of work that are done just the same when asked for more
-    /// precisely: whoever asks should not be promised more.
-    pub fn same_again(&self, setting: &Setting) -> Vec<Task> {
-        let is_same =
-            |task: &Task| self.worker(setting, *task, true) == self.worker(setting, *task, false);
-        TASKS.into_iter().filter(is_same).collect()
+    /// The kinds of work for which "more precisely" means more: a stronger
+    /// model, or the same one with more effort. Elsewhere whoever asks should
+    /// not be promised a better answer.
+    pub fn thorough(&self, setting: &Setting) -> Vec<Task> {
+        let is_more = |task: &Task| {
+            let usual = self.worker(setting, *task, false);
+            let precise = self.worker(setting, *task, true);
+            if precise.model == usual.model {
+                precise.effort > usual.effort
+            } else {
+                is_stronger(&precise.model, &usual.model)
+            }
+        };
+        TASKS.into_iter().filter(is_more).collect()
     }
+}
+
+/// By the names: of a higher family, and of no older generation. When in doubt
+/// it is not.
+fn is_stronger(model: &str, other: &str) -> bool {
+    const FAMILIES: [&str; 5] = ["haiku", "sonnet", "opus", "fable", "mythos"];
+    let read = |model: &str| {
+        let (family, version) = model.strip_prefix("claude-")?.split_once('-')?;
+        let generation: u32 = version.split('-').next()?.parse().ok()?;
+        let family = FAMILIES.iter().position(|one| *one == family)?;
+        Some((family, generation))
+    };
+    read(model)
+        .zip(read(other))
+        .is_some_and(|(one, other)| one.0 > other.0 && one.1 >= other.1)
 }
 
 #[cfg(test)]
@@ -208,24 +231,37 @@ mod tests {
     }
 
     #[test]
-    fn it_is_known_where_more_precisely_means_the_same() {
-        let presets = Presets {
-            usual: "claude-haiku-5-5".to_owned(),
-            precise: "claude-sonnet-5-6".to_owned(),
+    fn more_is_promised_only_where_there_is_more() {
+        let presets = |usual: &str, precise: &str| Presets {
+            usual: usual.to_owned(),
+            precise: precise.to_owned(),
         };
-        assert_eq!(presets.same_again(&Setting::Cheap), []);
-        assert_eq!(presets.same_again(&Setting::Cheapest), TASKS);
-        // The same model with another effort is not the same.
-        let mut own = Own {
-            meal: presets.usual(),
-            label: presets.precise(),
-            dishes: presets.usual(),
-            recipe: presets.usual(),
-            precise: presets.usual(),
+        let haiku = presets("claude-haiku-5-5", "claude-sonnet-5-6");
+        assert_eq!(haiku.thorough(&Setting::Cheap), TASKS);
+        assert_eq!(haiku.thorough(&Setting::Cheapest), []);
+        // The same model with less effort, a weaker one, one of long ago, and
+        // one that nobody knows.
+        for (usual, precise) in [
+            ("claude-sonnet-5-6", "claude-sonnet-5-6"),
+            ("claude-sonnet-5-6", "claude-haiku-5-5"),
+            ("claude-sonnet-5-6", "claude-opus-4-8"),
+            ("claude-haiku-5-5", "my-model"),
+        ] {
+            let presets = presets(usual, precise);
+            assert_eq!(presets.thorough(&Setting::Cheap), [], "{precise}");
+        }
+        let worker = |model: &str, effort| Worker {
+            model: model.to_owned(),
+            effort,
         };
-        own.recipe.effort = Effort::Low;
-        let same = presets.same_again(&Setting::Own(Box::new(own)));
-        assert_eq!(same, [Task::Meal, Task::Dishes]);
+        let own = Setting::Own(Box::new(Own {
+            meal: worker("claude-sonnet-5-6", Effort::Low),
+            label: worker("claude-sonnet-5-6", Effort::High),
+            dishes: worker("claude-opus-5-6", Effort::Low),
+            recipe: worker("claude-haiku-5-5", Effort::High),
+            precise: worker("claude-sonnet-5-6", Effort::Medium),
+        }));
+        assert_eq!(haiku.thorough(&own), [Task::Meal, Task::Recipe]);
     }
 
     #[test]

@@ -56,7 +56,7 @@ user (messages, reasons) are Czech, everything else is English.
 | `POST /users` ᴬ | `{name, password, role, proof?}` | `Account`; an administrator needs `proof` |
 | `PUT /users/{id}` ᴬ | `{revision, role, blocked, proof?}` | `Account`; `422` for the last active administrator; `proof` is needed for every change of a role, and for blocking and unblocking an administrator, the own account included |
 | `PUT /users/{id}/daily-analyses` ᴬ | `{revision, limit}` | `Account`; `limit` is 0 to 200 or `null` for the default, it must be there. Valid at once, also for today: with 0 also what still waits is not sent and fails with `not_allowed`; a lower limit above 0 lets run what was accepted. No `proof` |
-| `GET /users/{id}/models` ᴬ | | `{setting, lost, usual, precise, models, efforts}`, see "Which model answers" |
+| `GET /users/{id}/models` ᴬ | | `{revision, setting, lost, usual, precise, models, efforts}`, see "Which model answers" |
 | `PUT /users/{id}/models` ᴬ | `{revision, setting}` | `Account`. Valid from the next request that is sent. `422` for a model or an effort that is not offered. No `proof` |
 | `PUT /users/{id}/password` ᴬ | `{password, proof}` | `204`, the account is logged out, its second step turned off and its Google taken away; `422` for the own one, which needs the old password (`PUT /password`) |
 
@@ -76,13 +76,14 @@ daily limit of the account, `null` when the default holds.
 { "state": "setup" }
 { "state": "login" }
 { "state": "in", "user": { "id": 1, "revision": 1, "name": "eva", "role": "admin", "blocked": false,
-  "daily_analyses": null }, "today": "2026-03-01", "analyses": { "available": true, "limit": 30, "spent": 4, "same_again": [] } }
+  "daily_analyses": null }, "today": "2026-03-01", "analyses": { "available": true, "limit": 30, "spent": 4,
+  "thorough": ["meal", "label", "dishes", "recipe"] } }
 ```
 
 `available: false`: the server has no key, hide everything that asks the model. `limit` is the one of this
 account. `0`: an administrator lets it ask nothing; keep the ways that need no model and say so at the others.
-`same_again`: of `meal`, `label`, `dishes` and `recipe` those that `precise: true` does with the same model and effort
-as without it. Do not promise anything more thorough there. Which model it is, is not told.
+`thorough`: those of `meal`, `label`, `dishes` and `recipe` that `precise: true` does with a stronger model, or with
+the same one and more effort. Promise a more thorough answer only there. Which model it is, is not told.
 
 Where people may log in by Google there is also `"google": "also"`, or `"only"` where passwords are not
 used; without it do not offer it. `"stuck": true` next to `"state": "login"`: only by Google, but no
@@ -132,7 +133,8 @@ one, and the precise one for `precise: true`) or an own choice, always whole:
 (each of them has a `model` and an `effort`). `models` are those to choose from, `[{model, cost}]`, `efforts` are `low`, `medium` and `high`. `usual` and `precise` are
 what the presets stand on, `{model, effort, cost}`, `null` when the server has no key. `cost` is of a photo of a usual
 meal, in millionths of a dollar, `null` when it is not known. `lost: true`: a model of the own choice is not offered any
-more, so `cheap` holds until somebody chooses again.
+more, so `cheap` holds until somebody chooses again. `revision` is the one of the account when the setting was read; whoever
+shows it next to `GET /users` saves with the lower of the two, as somebody may have changed the account in between.
 
 ### Logging in by Google
 

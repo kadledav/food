@@ -162,6 +162,7 @@ async fn only_what_is_offered_can_be_chosen() {
     }
     let choice = admin.get("/api/users/1/models").await.ok();
     assert_eq!(choice["setting"], json!({ "preset": "cheap" }));
+    assert_eq!(choice["revision"], revision(&admin, 1).await);
     // Everything that is offered can be.
     for offered in choice["models"].as_array().expect("models") {
         assert!(offered["cost"].as_i64().expect("a price") > 0);
@@ -199,19 +200,29 @@ async fn an_ordinary_user_sees_only_the_name_of_it() {
 
 /// The page may promise a more thorough analysis only where there is one.
 #[tokio::test]
-async fn it_is_told_where_another_try_is_the_same() {
-    let (world, admin) = World::new().await;
+async fn it_is_told_where_another_try_is_more_thorough() {
+    let (mut world, admin) = World::new().await;
     let eva = world.user(&admin, "eva").await;
-    let same = async || eva.get("/api/session").await.ok()["analyses"]["same_again"].clone();
-    assert_eq!(same().await, json!([]));
+    let told =
+        async |user: &User| user.get("/api/session").await.ok()["analyses"]["thorough"].clone();
+    let all = json!(["meal", "label", "dishes", "recipe"]);
+    assert_eq!(told(&eva).await, all);
     choose(&admin, 2, json!({ "preset": "cheapest" }))
         .await
         .ok();
-    assert_eq!(same().await, json!(["meal", "label", "dishes", "recipe"]));
+    assert_eq!(told(&eva).await, json!([]));
     let mut setting = own();
     setting["precise"] = setting["dishes"].clone();
     choose(&admin, 2, setting).await.ok();
-    assert_eq!(same().await, json!(["dishes"]));
+    assert_eq!(told(&eva).await, json!(["meal", "label"]));
+
+    // The same model for both, and the precise one has less effort.
+    let same = |config: &mut food::config::Config| {
+        let analysis = config.analysis.as_mut().expect("a key");
+        analysis.model.clone_from(&analysis.precise_model);
+    };
+    world.restart_with(same).await;
+    assert_eq!(told(&world.again(&admin)).await, json!([]));
 }
 
 #[tokio::test]

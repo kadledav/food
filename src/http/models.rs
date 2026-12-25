@@ -12,6 +12,8 @@ use crate::store::Account;
 /// Costs are of a usual meal, in millionths of a dollar.
 #[derive(Serialize)]
 pub struct Choice {
+    /// Of the account, together with which the setting was read.
+    revision: i64,
     setting: Setting,
     /// Something in what was set is not offered any more, so the default holds.
     lost: bool,
@@ -49,6 +51,7 @@ pub async fn choice(State(app): Shared, Path(id): Path<i64>) -> Answer<Choice> {
     let models = app.store.lock()?.models(id)?;
     let presets = app.presets.as_ref();
     Ok(Json(Choice {
+        revision: models.revision,
         setting: models.setting,
         lost: models.lost,
         usual: presets.map(|presets| presets.usual().into()),
