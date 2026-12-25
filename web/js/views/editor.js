@@ -65,7 +65,10 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
   const items = itemsField(food.items, {
     offers,
     productsUnder: (put, signal) => productSearch({ choose: async (product) => put(await itemOfProduct(product)), signal }),
-    added: (item) => flags?.add(item.flags),
+    added: (known) => {
+      flags?.add(known);
+      flags?.suggest(following());
+    },
     isPartly: () => unknown.read().length > 0,
     offer: (item, settle) => remembered({ items: [item], proposals: [{ ...item.better, position: 0 }] }, 0, null, settle),
     redrawn: () => {
