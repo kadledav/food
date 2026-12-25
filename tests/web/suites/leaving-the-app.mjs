@@ -59,7 +59,9 @@ await test('what is typed right before the app goes away stays', async () => {
     await page.getByLabel('Název').waitFor();
     assert.equal(await page.getByLabel('Název').inputValue(), n0 + how);
     assert.equal(await page.getByLabel('Tuky (g)').inputValue(), '24');
-    await go('/');
+    await link('Zpět').click();
+    await dialogButton('Odejít').click();
+    await link('Opsat z obalu').waitFor();
     await page.evaluate(async () => {
       const s = await import('/js/scans.js');
       for (const j of s.scans()) await s.forgetScan(j);
