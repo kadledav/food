@@ -12,7 +12,7 @@ const dayOf = (d = day()) => api('GET', `/days/${d}`);
 const fill = async () => {
   await addEntry(0, '08:05', 'breakfast', 'Ovesná kaše', [item('kaše', 300, 300, 10, 40, 5, 6)]);
   await addEntry(0, '10:05', 'morning_snack', 'Jablko', [item('jablko', 150, 80, 0, 20, 0, 0)]);
-  await addEntry(0, '12:05', 'lunch', 'Pečená treska s bramborem', [item('treska', 300, 400, 30, 40, 9, 11)]);
+  await addEntry(0, '12:00', 'lunch', 'Pečená treska s bramborem', [item('treska', 300, 400, 30, 40, 9, 11)]);
   await addEntry(0, '12:23', 'afternoon_snack', 'Skyr s malinami', [item('skyr', 300, 200, 10, 30, 3, 3)]);
 };
 
