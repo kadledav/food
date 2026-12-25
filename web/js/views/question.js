@@ -32,8 +32,8 @@ export async function question({ name, session, signal }) {
   const job = () => unsent('question').find(({ key }) => key === name);
   if (id === null) await ready();
   if (id === null && !job()) throw new api.ApiError('Tenhle dotaz už neexistuje.', 404);
-  /** The address outlives the key, which only this phone knows. */
-  const settleAddress = () => history.replaceState(null, '', `#/dotaz/${id}`);
+  /** The address outlives the key, which only this phone knows. Who is just leaving has another one already, and that stays. */
+  const settleAddress = () => { if (location.hash === `#/dotaz/${name}`) history.replaceState(null, '', `#/dotaz/${id}`); };
   if (id !== null && String(id) !== name) settleAddress();
   let shown = id === null ? null : questions.known(id) ?? await questions.load(id);
   let offline = false;

@@ -24,6 +24,7 @@ const {
   button,
   link,
   dialogButton,
+  openWords,
   text,
   reads,
   ask,
@@ -248,6 +249,23 @@ await test('midnight on the way back to the day', async () => {
   assert.match(s, new RegExp(`Dnes \\S+ ${n.getDate()}\\.`));
   await untilTrue(async () => (await q.locator('.meal').count()) === 0, 6000);
   await q.close();
+});
+
+await test('who leaves a question just when it gets to the server is not brought back to it', async () => {
+  await fresh();
+  // The address changes at once, the page gets to know a moment later: meanwhile the question gets its number.
+  await page.evaluate(async () => {
+    const { queue } = await import('/js/queue.js');
+    queue.addEventListener('sent', () => { window.left = document.querySelector('.answer') !== null; location.hash = '#/'; }, { once: true });
+  });
+  network.delay = 1000;
+  await openWords('Můžu tohle?', 'abc');
+  await button('Zjistit', { exact: true }).click();
+  await page.waitForFunction(() => window.left !== undefined);
+  network.delay = 0;
+  assert.ok(await page.evaluate(() => window.left), 'it was left from the screen of the question');
+  await page.locator('.meals a[href^="#/dotaz/"]').waitFor({ timeout: 5000 });
+  assert.equal(await page.evaluate(() => location.hash), '#/');
 });
 
 await end();
