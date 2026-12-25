@@ -1,4 +1,4 @@
-//! Vec<FoundProduct> found by words, for one who has neither the package nor its
+//! Products found by words, for one who has neither the package nor its
 //! barcode. Nothing is stored: which product it is and what it has is only
 //! settled by its barcode, once it is chosen.
 
@@ -232,6 +232,7 @@ mod tests {
         known.add(words("nic"), Vec::new(), now);
         assert!(known.get(&words(" JOGURT "), now).is_some());
         assert!(known.get(&words("nic"), now + NOTHING / 2).is_some());
+        assert!(known.get(&words("níc"), now).is_none(), "other words");
         assert!(known.get(&words("nic"), now + NOTHING).is_none());
         assert!(known.get(&words("jogurt"), now + NOTHING).is_some());
         assert!(known.get(&words("jogurt"), now + FRESH).is_none());

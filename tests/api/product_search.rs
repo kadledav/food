@@ -108,6 +108,11 @@ async fn nothing_found_is_said_and_remembered() {
         assert!(answer["message"].is_string());
     }
     assert_eq!(world.products.searches().len(), 1);
+    // The accents make it another question.
+    for text in ["cocka", "čočka", "ČOČKA"] {
+        assert_eq!(search(&admin, text).await["state"], "not_found");
+    }
+    assert_eq!(world.products.searches().len(), 3);
     let long = "x".repeat(81);
     for wrong in ["", " % a ~", long.as_str()] {
         let words = json!({ "text": wrong });
@@ -117,7 +122,7 @@ async fn nothing_found_is_said_and_remembered() {
     let words = json!({ "text": "jogurt" });
     let answer = world.visitor().post("/api/products/search", words).await;
     assert_eq!(answer.status, 401);
-    assert_eq!(world.products.searches().len(), 1);
+    assert_eq!(world.products.searches().len(), 3);
 }
 
 #[tokio::test]

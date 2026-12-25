@@ -180,6 +180,10 @@ fn declared(found: &Value, name: &str, brands: &str) -> Declared {
     let value = |name: &str| number(values?.get(format!("{name}_100g")));
     // Many of those that nobody filled in are zero there.
     let filled = |name: &str| value(name).filter(|value| *value > 0.0);
+    let [kcal, kj, protein, carbs] =
+        ["energy-kcal", "energy-kj", "proteins", "carbohydrates"].map(value);
+    // Only the energy can tell that there is really no fat.
+    let is_checked = kcal.or(kj).is_some() && protein.is_some() && carbs.is_some();
     let is_in_ml = is(found.get("product_quantity_unit"), "ml");
     Declared {
         name: name.to_owned(),
@@ -189,17 +193,17 @@ fn declared(found: &Value, name: &str, brands: &str) -> Declared {
             .to_owned(),
         unit: if is_in_ml { Unit::Ml } else { Unit::G },
         per_100: Nutrients {
-            kcal: value("energy-kcal"),
-            protein: value("proteins"),
-            carbs: value("carbohydrates"),
-            fat: value("fat"),
+            kcal,
+            protein,
+            carbs,
+            fat: value("fat").filter(|fat| *fat > 0.0 || is_checked),
             fiber: filled("fiber"),
             saturated_fat: value("saturated-fat"),
             sugars: value("sugars"),
             salt: value("salt"),
             ..Nutrients::default()
         },
-        kj: value("energy-kj"),
+        kj,
         // Nobody says whether it was.
         is_kj_computed: true,
         alcohol: filled("alcohol").map(|percent| percent * ALCOHOL_GRAMS),
@@ -274,6 +278,31 @@ mod tests {
         }
         let hit = one(&empty, "jogurt").expect("a hit");
         assert_eq!(hit.product.per_100.fat, None, "nobody filled it in");
+        // Without the rest nobody can tell whether there is really none.
+        for (rest, fat) in [
+            (json!({ "energy-kcal_100g": 250 }), None),
+            (json!({}), None),
+            (json!({ "energy-kcal_100g": 40, "proteins_100g": 1 }), None),
+            (
+                json!({ "energy-kcal_100g": 40, "carbohydrates_100g": 9 }),
+                None,
+            ),
+            (json!({ "proteins_100g": 1, "carbohydrates_100g": 9 }), None),
+            (
+                json!({ "energy-kcal_100g": 40, "proteins_100g": 1, "carbohydrates_100g": 9 }),
+                Some(0.0),
+            ),
+            (
+                json!({ "energy-kj_100g": 167, "proteins_100g": 1, "carbohydrates_100g": 9 }),
+                Some(0.0),
+            ),
+        ] {
+            let mut told = yogurt(json!(0));
+            told["nutriments"] = rest.clone();
+            told["nutriments"]["fat_100g"] = json!(0);
+            let hit = one(&told, "jogurt").expect("a hit");
+            assert_eq!(hit.product.per_100.fat, fat, "{rest}");
+        }
         // Too much energy for no fat.
         let mut doubted = yogurt(json!(0));
         doubted["nutriments"]["energy-kcal_100g"] = json!(66.0);
