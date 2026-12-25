@@ -173,6 +173,53 @@ async fn what_waits_is_not_sent_once_an_account_may_ask_nothing() {
 }
 
 #[tokio::test]
+async fn what_waits_is_refused_at_once_also_when_no_call_is_over() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    let known = eaten(&eva, "refused-correction").await;
+    world.fake.close();
+    let mut running = Vec::new();
+    for n in 0..2 {
+        running.push(eva.eat(&format!("refused-running-{n}"), "polévka").await);
+    }
+    world.fake.received(3).await;
+    let new = eva.eat("refused-new", "polévka").await;
+    let change = json!({ "revision": known["revision"], "correction": "a rohlík" });
+    let path = format!("/api/entries/{}/analyse", known["id"]);
+    eva.post(&path, change).await.ok();
+    let spent = || async { eva.get("/api/session").await.ok()["analyses"]["spent"].clone() };
+    let before = spent().await;
+
+    limit(&admin, 2, json!(0)).await;
+    // The model still answers nobody.
+    let new = eva.finished("entries", &new["id"]).await;
+    assert_eq!(new["analysis"]["failure"]["code"], "not_allowed");
+    let corrected = eva.finished("entries", &known["id"]).await;
+    assert_eq!(
+        corrected["analysis"]["failure"],
+        json!({
+            "code": "not_allowed",
+            "message": "Rozbory má tvůj účet vypnuté, zapnout je může správce. \
+                        Hodnoty zůstaly, jak byly, změnit je můžeš ručně."
+        })
+    );
+    assert_eq!(corrected["items"], known["items"]);
+    for entry in &running {
+        let entry = eva.get(&format!("/api/entries/{}", entry["id"])).await.ok();
+        assert_eq!(entry["analysis"]["state"], "running");
+    }
+
+    world.fake.open();
+    for entry in &running {
+        let entry = eva.finished("entries", &entry["id"]).await;
+        assert_eq!(entry["analysis"]["state"], "done");
+    }
+    assert_eq!(world.fake.requests().len(), 3);
+    assert_eq!(spent().await, before);
+    assert_eq!(eva.get("/api/usage").await.ok()["weeks"][0]["requests"], 3);
+}
+
+#[tokio::test]
 async fn a_lower_limit_lets_what_was_accepted_run() {
     let (world, admin) = World::new().await;
     world.fake.close();
