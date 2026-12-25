@@ -182,6 +182,8 @@ export async function editEntry({ date, id, session, guard }) {
 export async function newEntry({ date, first, guard, signal, restart }) {
   await prepare();
   let draft = await leftDraft('hand');
+  // Who has gone on meanwhile must not get the sheet of this screen, nor its address, over another one.
+  if (signal.aborted) return null;
   const left = draft?.content;
   const when = whenChoice(left?.when ?? (date === now().date ? now() : { date }));
 
