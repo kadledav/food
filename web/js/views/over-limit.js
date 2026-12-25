@@ -6,7 +6,7 @@ import * as diary from '../diary.js';
 import { announce, fill, h, icon } from '../dom.js';
 import { overLimits } from '../fitting.js';
 import { now } from '../format.js';
-import { fatLimits } from '../person.js';
+import { fatLimits, learntAt } from '../person.js';
 import { refreshing } from '../refresh.js';
 import { blamelessVerdict, OVER, overWords } from '../verdict.js';
 
@@ -14,6 +14,12 @@ import { blamelessVerdict, OVER, overWords } from '../verdict.js';
 const PAUSE_MS = 900;
 /** So long after another day was chosen it is asked for: the keys of a date go over many. */
 const DAY_MS = 300;
+
+/** The limits that the server told the last, with the profile or with a day: another phone may have changed them since the other one. */
+function newestLimits() {
+  const told = diary.limitsTold();
+  return told && told.at >= learntAt() ? told.limits : fatLimits();
+}
 
 /** Reads the day `date` now and as often as any screen does, until `signal`; `came` gets each answer. */
 function followDay(date, came, signal) {
@@ -46,7 +52,7 @@ export function overLimit({ moment, isOwn, signal }) {
   let said = '';
   let speaking = 0;
   /** The day comes with those that the server goes by now: another phone may have changed them. */
-  let limits = fatLimits();
+  let limits = newestLimits();
   /** The day that is followed, and what ends that. */
   let followed = null;
   let following = new AbortController();

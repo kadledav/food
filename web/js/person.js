@@ -8,6 +8,9 @@ import { Changed, saveOver } from './saved.js';
 
 let known = null;
 let asked = false;
+/** When the server was asked for what is known, -Infinity when it is only remembered. */
+let learnt = -Infinity;
+export const learntAt = () => learnt;
 /** When the diet, the goal or the target was changed here the last time: what was judged before went by the old one. */
 const changed = lastTime(-Infinity);
 export const changedAt = changed.at;
@@ -15,15 +18,18 @@ export const changedAt = changed.at;
 export function recall() {
   known = remembered('profile');
   asked = false;
+  learnt = -Infinity;
 }
 
 export function forget() {
   known = null;
   asked = false;
+  learnt = -Infinity;
 }
 
-function know(state) {
+function know(state, at = Date.now()) {
   known = state;
+  learnt = at;
   asked = true;
   remember('profile', state);
   return state;
@@ -33,9 +39,10 @@ function know(state) {
 export const person = () => known;
 
 export async function loadPerson() {
+  const at = Date.now();
   const state = await api.profile();
   // Asked before the last change was saved.
-  return known && state.revision < known.revision ? known : know(state);
+  return known && state.revision < known.revision ? known : know(state, at);
 }
 /** Asks only once, for screens that are drawn again and again. */
 export const meetPerson = async () => (asked ? known : loadPerson());

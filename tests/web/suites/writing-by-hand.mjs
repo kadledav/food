@@ -404,6 +404,72 @@ await test('what is not to blame for a meal over the limit is not blamed, in the
   assert.equal((await reasonIn(id)).replace(/\u00a0/g, ' ').trim(), words);
 });
 
+await test('what was eaten later takes no blame off what is written before it', async () => {
+  await addEntry(0, '11:30', 'lunch', 'Polévka', [item('polévka', 300, 200, 5, 18, 10)]);
+  await addEntry(0, '12:15', 'lunch', 'Řízek', [item('řízek', 200, 600, 30, 20, 20)]);
+  await goAnew(`/novy/${day()}`);
+  await addByHand('Knedlík', 8);
+  await button('nic z toho').click();
+  await button('Změnit čas').click();
+  await page.getByLabel('Čas').fill('11:50');
+  await says('S tím, co už bylo k obědu, 38 g tuku, limit na jídlo je 15 g.');
+  await short.waitFor();
+  // At the same minute it comes after what is written already, and that is to blame.
+  await page.getByLabel('Čas').fill('12:15');
+  await says('Samo v pohodě, 8 g tuku. Oběd ale už předtím byl přes limit: 30 z 15 g.');
+  await page.getByLabel('Čas').fill('11:50');
+  await short.waitFor();
+  await leaveBy(button('Uložit'));
+  const { id } = (await entries()).find(({ title }) => title === 'Knedlík');
+  assert.match(await reasonIn(id), /S tím, co už bylo k obědu, 18 g tuku, limit na jídlo je 15 g/);
+  await goAnew(`/zaznam/${day()}/${id}/upravit`);
+  await says(/^S tím, co už bylo k obědu, 38 g/);
+  await short.waitFor();
+});
+
+await test('two courses that are over the limit only together do not excuse the one between them', async () => {
+  await addEntry(-1, '12:00', 'lunch', 'Polévka', [item('polévka', 300, 200, 5, 18, 10)]);
+  await addEntry(-1, '12:45', 'lunch', 'Koláč', [item('koláč', 100, 300, 5, 30, 8)]);
+  await goAnew(`/novy/${day(-1)}`);
+  await addByHand('Knedlík', 7);
+  await button('nic z toho').click();
+  await page.getByLabel('Čas').fill('12:20');
+  await says('S tím, co už bylo k obědu, 25 g tuku, limit na jídlo je 15 g.');
+  await short.waitFor();
+});
+
+await test('a meal over its limit before does not excuse what takes the day over', async () => {
+  await addEntry(-1, '08:00', 'breakfast', 'Slanina', [item('slanina', 100, 600, 5, 0, 28)]);
+  await addEntry(-1, '12:00', 'lunch', 'Řízek', [item('řízek', 200, 600, 30, 20, 18)]);
+  const { id } = await addEntry(-1, '12:30', 'lunch', 'Salát', [item('salát', 100, 100, 1, 1, 1)]);
+  await addEntry(-1, '19:00', 'dinner', 'Chléb', [item('chléb', 100, 250, 5, 40, 5)]);
+  await goAnew(`/zaznam/${day(-1)}/${id}/upravit`);
+  await grams().fill('500');
+  await says('S tím, co už bylo k obědu, 23 g tuku, limit na jídlo je 15 g; s tím, co už ten den bylo, je to 56 g tuku, limit na den je 50 g.');
+  await short.waitFor();
+  await leaveBy(button('Uložit'));
+  await reads(/23 g tuku, limit na jídlo je 15 g; s tím, co už ten den bylo, je to 51 g/, '.entry .verdict');
+});
+
+await test('without a signal the limits are those that the phone was told last', async () => {
+  try {
+    await startOver();
+    await goAnew('/');
+    await settled();
+    await changeProfile({ diet: { enabled: true, limits: { meal: 5, day: 20 } } });
+    await online();
+    await reads(/Snědeno 0 ze 20\sg/);
+    network.down = true;
+    await page.evaluate((hash) => { location.hash = hash; }, `#/novy/${day()}`);
+    await page.locator('#add-search').waitFor();
+    await addByHand('Sýr', 10);
+    await says('10 g tuku, limit na jídlo je 5 g.');
+  } finally {
+    network.down = false;
+    await changeProfile({ diet: { enabled: true, limits: { meal: 15, day: 50 } } });
+  }
+});
+
 await test('the phone and the server have the same rule and the same words', async () => {
   // Always the same days: a small generator of numbers.
   let seed = 7;
@@ -412,19 +478,17 @@ await test('the phone and the server have the same rule and the same words', asy
   const days = [];
   for (let back = 1; back <= 120; back += 1) {
     const [one, other] = [kinds[below(6)], kinds[below(6)]];
-    const times = [...new Set(Array.from({ length: 1 + below(5) }, () => `${String(8 + below(12)).padStart(2, '0')}:${String(below(60)).padStart(2, '0')}`))].sort();
-    let last = null;
+    // In any order and also at the same minute: the diary goes by the time and then by the number.
+    const times = Array.from({ length: 1 + below(5) }, () => `${String(8 + below(12)).padStart(2, '0')}:${String(below(6) * 10).padStart(2, '0')}`);
     for (const time of times) {
       const meal = below(4) ? one : other;
       const parts = Array.from({ length: 1 + below(2) }, () => { const fat = below(2) ? below(1500) / 100 : below(500) / 100; return { fat, fat_high: fat + (below(2) ? 0 : below(900) / 100) }; });
       const flags = [[], null, ['fried', 'spicy']][below(3)];
       const { id } = await addEntry(-back, time, meal, 'Jídlo', parts.map(({ fat, fat_high: high }) => item('jídlo', 300, 400, 5, 5, fat, high)), flags);
-      last = { date: day(-back), id, time, meal, parts, flags };
+      days.push({ date: day(-back), id, time, meal, parts, flags });
     }
-    days.push(last);
   }
-  await fresh();
-  const compared = await page.evaluate(async (all) => {
+  const judged = () => page.evaluate(async (all) => {
     const [diary, { fullVerdict }, { fatLimits }, { roundedReason }, { overLimit }] = await Promise.all(['diary', 'verdict', 'person', 'format', 'views/over-limit'].map((name) => import(`/js/${name}.js`)));
     const plain = (words) => words.replaceAll('\u00a0', ' ');
     const result = [];
@@ -442,13 +506,33 @@ await test('the phone and the server have the same rule and the same words', asy
       const server = verdict.alone ? `${verdict.alone.level}, not blamed: ${plain(fullVerdict(entry, fatLimits()).textContent)}`
         : reasons && `${verdict.level}, blamed: ${plain(roundedReason(`${reasons[0].toUpperCase()}${reasons.slice(1)}.`))}`;
       const level = said && ['ok', 'careful', 'avoid'].find((one) => said.classList.contains(one) || (one === 'careful' && said.classList.contains('asking')));
-      result.push([server, said ? `${level}, ${over.short.hidden ? 'not blamed' : 'blamed'}: ${plain(said.textContent)}` : '']);
+      const phone = said ? `${level}, ${over.short.hidden ? 'not blamed' : 'blamed'}: ${plain(said.textContent)}` : '';
+      result.push({ server, phone, isLast: known.entries.at(-1).id === id, at: `${date} ${time}` });
     }
     return result;
   }, days);
-  assert.deepEqual(compared.map(([, phone]) => phone), compared.map(([server]) => server));
+  const isBlamed = (words) => /^\w+, blamed: /.test(words);
+  const compared = [];
+  try {
+    for (const limits of [{ meal: 7.5, day: 20 }, { meal: 15, day: 50 }]) {
+      await changeProfile({ diet: { enabled: true, limits } });
+      await fresh();
+      const all = await judged();
+      const last = all.filter(({ isLast }) => isLast);
+      assert.deepEqual(last.map(({ phone }) => phone), last.map(({ server }) => server));
+      // Of what stands earlier in the day the form may warn more, because of what was eaten later, but never less.
+      const levels = ['', 'ok', 'careful', 'avoid'];
+      const levelOf = (words) => levels.indexOf(words.split(',')[0]);
+      assert.deepEqual(all.filter(({ server, phone }) => phone !== server && !(isBlamed(phone) && levelOf(phone) >= levelOf(server))), []);
+      compared.push(...all);
+    }
+  } finally {
+    await changeProfile({ diet: { enabled: true, limits: { meal: 15, day: 50 } } });
+  }
+  assert.ok(compared.some(({ isLast, server, phone }) => !isLast && phone === server && /už předtím/.test(phone)));
+  assert.ok(compared.some(({ isLast, server, phone }) => !isLast && phone !== server));
   for (const words of [/^$/, /^careful, blamed: .*limit na jídlo/, /^avoid, blamed: /, /S tím, co už bylo k /, /limit na den/, /^ok, not blamed: Samo v pohodě, .* ale už předtím/,
-    /^careful, not blamed: Nejisté\. /, /not blamed: Nešetrné\. Smažené, ostré\. /, /not blamed: Na hraně\. .* už předtím/]) assert.ok(compared.some(([server]) => words.test(server)), String(words));
+    /^careful, not blamed: Nejisté\. /, /not blamed: Nešetrné\. Smažené, ostré\. /, /not blamed: Na hraně\. .* už předtím/]) assert.ok(compared.some(({ server }) => words.test(server)), String(words));
   // Every kind of meal by its name.
   const named = await page.evaluate(async (all) => { const { forMeal } = await import('/js/verdict.js'); return all.map(forMeal); }, kinds);
   assert.deepEqual(named.map((one) => one.replace('\u00a0', ' ')), ['ke snídani', 'k dopolední svačině', 'k obědu', 'k odpolední svačině', 'k večeři', 'k pozdní svačině']);

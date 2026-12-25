@@ -58,8 +58,9 @@ function atMeal(moment, day, jobs) {
 }
 
 /**
- * What the day of `moment` and its meal have already besides the entry that `isOwn`:
- * {day, meal}, null when the phone does not know that day. What waits in this phone is counted in.
+ * What the day of `moment` and its meal have already besides the entry that `isOwn`: {day, meal, earlier}, null when
+ * the phone does not know that day. What waits in this phone is counted in. `earlier` {day, meal} is only what
+ * stands before it in the diary, by the time and then by the number: nothing else was there "before" for the server.
  */
 function besides(moment, isOwn) {
   const known = dayAsLeft(knownDay(moment.date));
@@ -68,7 +69,32 @@ function besides(moment, isOwn) {
   const others = own ? withoutEntry(known, own) : known;
   // What is being taken back is not there any more.
   const { day } = withJobs(others, unsent(...MEAL_JOBS, 'takeback'));
-  return { day: day.diet.eaten, meal: atMeal(moment, { ...others, entries: day.entries }, unsent(...MEAL_JOBS)) };
+  const rest = { ...others, entries: day.entries };
+  const jobs = unsent(...MEAL_JOBS);
+  const at = kindOf(moment) === null ? null : clockOf(moment);
+  // A new one gets the highest number, but nobody knows which one what waits here will get.
+  const number = own?.id ?? Infinity;
+  const before = { ...rest, entries: at === null ? [] : rest.entries.filter(({ time, id }) => time < at || (time === at && id < number)) };
+  const sooner = at === null ? [] : jobs.filter((job) => job.moment.date === moment.date && kindOf(job.moment) !== null && clockOf(job.moment) < at);
+  return {
+    day: day.diet.eaten,
+    meal: atMeal(moment, rest, jobs),
+    earlier: {
+      day: together([...before.entries.map(({ totals }) => totals), ...withJobs(before, sooner).totals]).fat_high,
+      meal: atMeal(moment, before, sooner),
+    },
+  };
+}
+
+/**
+ * Was the meal over its limit without this food, and has the food made neither the meal nor the day worse
+ * (`is_over_without` in diet.rs)? `had` {day, meal} is what was there.
+ */
+function isBlameless(food, had, limits) {
+  const was = overMeal(had.meal, limits);
+  if (was === 0 || overMeal(food, limits) > 0) return false;
+  return food.fat_high <= TRIFLE
+    || (overMeal(together([had.meal, food]), limits) === was && (had.day > limits.day || tenths(had.day + food.fat_high) <= limits.day));
 }
 
 /**
@@ -77,12 +103,12 @@ function besides(moment, isOwn) {
  * {level, food, meal, day}: `food` is the fat of the parts, `meal` {fat, fat_high, kind} of what is over the limit of a
  * meal, with a `kind` when that is only together with what was at that meal, `day` {fat_high, isFirst} of the whole
  * day; each of these two is null when its limit is kept. When the meal was over its limit already and the food is not to
- * blame (`is_over_without` in diet.rs), it is {food, before, isNear} instead: `before` {meal, fat_high} was there, `isNear`
- * says that the food by itself is near the limit.
+ * blame, it is {food, before, isNear} instead: `before` {meal, fat_high} was there earlier, `isNear` says that the food
+ * by itself is near the limit.
  * `limits` are those of the person, null when fat is not watched, `isOwn(entry)` tells the entry that this food already
  * is in the diary, and with `isPartly` there is more in the food than the parts say, so it is never without blame.
  * A day that the phone does not know says nothing, then the food is taken by itself.
- * All that the day has at this meal counts, also what was eaten later.
+ * All that the day has at this meal counts against it, also what was eaten later; that never excuses it.
  */
 export function overLimits(parts, moment, { limits, isOwn, isPartly = false }) {
   if (!limits) return null;
@@ -92,9 +118,8 @@ export function overLimits(parts, moment, { limits, isOwn, isPartly = false }) {
   const alone = overMeal(food, limits);
   const all = before && together([before.meal, food]);
   const ofDay = before && tenths(before.day + food.fat_high);
-  const was = before ? overMeal(before.meal, limits) : 0;
-  if (was > 0 && alone === 0 && !isPartly && (isTrifle || (overMeal(all, limits) === was && (before.day > limits.day || ofDay <= limits.day)))) {
-    return { food, before: { meal: kindOf(moment), fat_high: before.meal.fat_high }, isNear: food.fat_high > limits.meal * NEAR + 1e-6 };
+  if (before && !isPartly && isBlameless(food, before.earlier, limits) && isBlameless(food, before, limits)) {
+    return { food, before: { meal: kindOf(moment), fat_high: before.earlier.meal.fat_high }, isNear: food.fat_high > limits.meal * NEAR + 1e-6 };
   }
   const isWorse = all !== null && !isTrifle && overMeal(all, limits) > alone;
   const meal = isWorse ? { ...all, kind: kindOf(moment) } : alone > 0 ? { ...food, kind: null } : null;
