@@ -10,6 +10,22 @@ import { plain, stem, typedWords, wordsOf } from './words.js';
 /** What nobody has to be asked about: the list says that there is nothing of it. */
 const NONE = '-';
 const FLAGS = { f: 'fried', m: 'fatty_meat', c: 'cream', a: 'alcohol', s: 'spicy', b: 'bloating' };
+/**
+ * Foods whose usual portion (tools/basic-foods/foods.txt) is one whole piece, so they can be counted. Only where that
+ * weight is known, the numbers are what one weighs elsewhere: not bread, of which a slice is what somebody cuts, nor
+ * fruit whose usual portion are several.
+ */
+const PIECES = new Set([
+  // 43 g, as they are sold in Czech shops.
+  'Rohlík', 'Rohlík tukový',
+  // USDA, the portions of the same row: a roll 57 g, a medium croissant 57, a medium bagel 105, a large pita 60 and 64, a medium doughnut 60.
+  'Kaiserka', 'Croissant máslový', 'Bagel', 'Pita chléb', 'Pita celozrnná', 'Donut s polevou',
+  // USDA, a large egg without its shell 50 g, fried 46, the white 33, the yolk 17, of a quail 9, of a duck 70.
+  'Vejce vařené', 'Vejce syrové', 'Vejce sázené', 'Vejce ztracené', 'Vaječný bílek', 'Vaječný žloutek', 'Křepelčí vejce', 'Kachní vejce',
+  // USDA, one without what is not eaten: a medium tomato 123 g, a small apple 149, a medium banana 118, pear 178, peach 150 and nectarine 142,
+  // an orange 131 to 184, a small tangerine 76, a clementine 74, a lemon 58, a kiwi 69, a persimmon 168, a date 24.
+  'Rajče', 'Jablko', 'Banán', 'Hruška', 'Broskev', 'Nektarinka', 'Pomeranč', 'Mandarinka', 'Klementinka', 'Citron', 'Kiwi', 'Kaki', 'Datle medjool',
+]);
 /** What a list of hits may have at most: nobody reads more. */
 const MOST = 20;
 /** The server rounds, so the same values may differ this much. */
@@ -98,6 +114,12 @@ export function basicFood({ name, grams: size, source, unit, ...values }) {
   const isUnsaid = (key) => DETAILS.includes(key) && (values[key] == null || food.values[key] === null);
   const isSame = food && Object.entries(ofPortion(food.values, size / 100)).every(([key, value]) => isUnsaid(key) || Math.abs(values[key] - value) <= SAME[key]);
   return isSame ? food : null;
+}
+
+/** How many grams one piece of an item has, null when it is no basic food, or not one that is counted. */
+export function pieceOf(item) {
+  const food = basicFood(item);
+  return food && PIECES.has(food.name) ? food.usual : null;
 }
 
 /** Where the values of an item come from when they are those of a basic food, else null. */

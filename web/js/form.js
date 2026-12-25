@@ -112,9 +112,9 @@ export function choice(name, title, options, value, onchange = () => {}) {
 /**
  * A form with one button; a refusal is shown above it, or at the input that
  * `culprit(problem)` returns. `quiet` is for a side matter. A long form has the
- * button always at hand, in the bar next to `back`.
+ * button always at hand, in the bar next to `back`, with `note` over them.
  */
-export function form({ button, onsubmit, busy = button, quiet = false, back = null, culprit = () => null }, ...fields) {
+export function form({ button, onsubmit, busy = button, quiet = false, back = null, note = null, culprit = () => null }, ...fields) {
   const error = h('p', { class: 'error', role: 'alert' });
   let blamed = null;
   const blame = (input, message) => {
@@ -149,5 +149,5 @@ export function form({ button, onsubmit, busy = button, quiet = false, back = nu
         submit.removeAttribute('aria-busy');
       }
     },
-  }, fields, back ? h('div', { class: 'bar form-bar' }, error, back, submit) : [error, submit]);
+  }, fields, back ? h('div', { class: 'bar form-bar' }, note, error, back, submit) : [error, submit]);
 }

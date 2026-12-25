@@ -31,6 +31,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - Z11 Záznam má den, čas a druh jídla. Ten se předvyplní podle hodiny, čas u fotky podle okamžiku odeslání.
 - Z12 Záznam nese vlastní kopii hodnot, pozdější změna potraviny historii nemění.
 - Z13 Základní potraviny: vestavěný seznam běžných potravin s hodnotami z USDA FoodData Central ([zakladni-potraviny.md](zakladni-potraviny.md)). Hledá se v něm bez diakritiky a s jakoukoli koncovkou, i bez signálu. Vlastní potraviny a výrobky jsou první, vlastní potravina stejného názvu má přednost. U jídla je vidět, odkud hodnoty jsou. Seznam u většiny z nich ví i to, jestli jsou smažené, tučné nebo smetanové, takže se na to nikdo neptá.
+- Z14 Na kusy: u základních potravin, jejichž obvyklá porce je jeden celý kus se známou váhou (rohlík, vejce, jablko), jde při skládání jídla napsat počet kusů místo gramů, i půlky. Gramy jsou vidět pořád, ukládají se jen ony, a kdo napíše gramy, tomu platí gramy. Mléko, rýže, maso ani krajíc chleba se na kusy nenabízejí.
 
 ## Dotaz před jídlem (Q)
 
@@ -60,6 +61,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - D7 Olej, máslo nebo zálivka, o kterých rozbor neví, jdou k zapsanému jídlu přidat v řádku „Tuk navíc“ (olej, máslo, zálivka), který je zavřený, dokud na něj neklepneš: lžička 5 g, lžíce 10 g nebo jiné množství, vždycky v celé porci. Je to vlastní položka navíc, co spočítal rozbor, se nemění. Jde změnit i odebrat, a to i bez signálu. Nevolá se model, součet i zbytek dne se přepočtou hned, stupeň řekne server.
 - D8 Platí pro celou porci a mění se s ní. Neztratí ho nový rozbor ani oprava větou, která o něm nemluví. Když ale oprava přinese další tuk („bylo to na másle“), aplikace u jídla řekne „Tuk navíc 10 g zůstal. Odebrat?“ a jedno klepnutí ho odebere, sama nic nemění. Nepatří do zapamatovaných oprav, do nedávných položek ani mezi suroviny, které se opakují před potížemi; do součtů a exportu ano. Ve vlastním jídle a v receptu je to obyčejná surovina.
 - D9 Je to nepovinné. Při zápisu se na to aplikace neptá. Tuk, který na fotce není vidět, počítá rozbor sám do opatrného horního odhadu.
+- D10 Při ručním skládání, zápisu výrobku do jídla a úpravě jídla je už před uložením pod položkami napsané, že je v jídle víc tuku než limit na jídlo (i s tím, co už u stejného jídla bylo), nebo víc, než ten den zbývá. Říká to stejnou větou, jakou má jídlo po uložení v jídelníčku, a podle dne, do kterého se zapisuje. Upravované jídlo se nepočítá dvakrát. Krátké „Tuk je nad limitem“ stojí i u tlačítka Uložit, aby ho neschovala klávesnice. Je to jen varování: nic neblokuje, nepotvrzuje se a aplikace nikdy neříká, že se jídlo vejde. Když se něco neví nebo je dieta vypnutá, nenapíše nic; co je nad limitem už ze známé části, to řekne. Kde se jídlo jen připravuje (recept, vlastní jídlo), se neukazuje.
 
 ## Obrazovky (O)
 

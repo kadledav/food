@@ -2,7 +2,7 @@
 // only the words around them are chosen here.
 
 import { h, icon } from './dom.js';
-import { grams, gramsLeft, gramsOf, plural, roundedReason, tied } from './format.js';
+import { grams, gramsLeft, gramsOf, number, plural, roundedReason, tied } from './format.js';
 
 /** Before eating: "Můžu tohle?" */
 const ADVICE = { ok: 'V\u00a0pohodě', careful: 'Opatrně', avoid: 'Radši ne' };
@@ -155,6 +155,20 @@ const ON_MEAL = {
 };
 /** "na svačinu" */
 export const onMeal = (meal) => `na\u00a0${ON_MEAL[meal]}`;
+/**
+ * Which limits `food` goes over, by `overLimits` of fitting.js, in the words that the server will have for it in the
+ * diary (Findings in diet.rs). With `isPartly` something in it is in no sum.
+ */
+export function overWords({ meal, day }, food, limits, isPartly = false) {
+  const most = ({ fat, fat_high: high }) => (high > fat ? 'až ' : '');
+  const reason = [
+    meal && `${meal.kind ? `s tím, co už bylo ${forMeal(meal.kind)}, ` : ''}${most(meal)}${number(meal.fat_high)} g tuku, limit na jídlo je ${number(limits.meal)} g`,
+    day && `${day.isFirst ? '' : 's tím, co už ten den bylo, je to '}${most(food)}${number(day.fat_high)} g tuku, limit na den je ${number(limits.day)} g`,
+  ].filter(Boolean).join('; ');
+  return whole(`${reason[0].toUpperCase()}${reason.slice(1)}.${isPartly ? ' Hodnoty nejsou úplné, tuku může být víc.' : ''}`);
+}
+/** The same next to the button, where there is no room for numbers. */
+export const OVER = 'Tuk je nad\u00a0limitem';
 /** Which limit has nothing left, `diet` is of the query. */
 export const nothingLeft = ({ limit }, { now: { meal } }) => (limit === 'day' ? 'Dnešní limit je vyčerpaný.' : `Limit ${onMeal(meal)} je vyčerpaný.`);
 /** "K večeři" */

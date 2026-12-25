@@ -70,7 +70,11 @@ function tellBar(bar) {
   document.documentElement.style.setProperty('--bar', `${bar?.offsetHeight ?? 0}px`);
 }
 /** In the next frame: a bar that changes while it is being measured is an error of the page. */
-const covering = new ResizeObserver(([{ target }]) => requestAnimationFrame(() => { if (target.isConnected) tellBar(target); }));
+const covering = new ResizeObserver(([{ target }]) => requestAnimationFrame(() => {
+  if (!target.isConnected) return;
+  tellBar(target);
+  if (document.documentElement.classList.contains('typing')) showField();
+}));
 /** `bar` is the one of the shown screen, null without any. */
 export function watchBar(bar) {
   covering.disconnect();

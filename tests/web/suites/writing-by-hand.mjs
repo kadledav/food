@@ -1,0 +1,264 @@
+// A meal put together by hand: too much fat is said before it is saved, and
+// what is counted in pieces can be written in pieces.
+
+import assert from 'node:assert/strict';
+
+import { day, until } from '../lib/time.mjs';
+import { item, start } from '../lib/world.mjs';
+
+const {
+  page, network, test, end, addEntry, changeProfile, entries, fresh, go, goAnew, leaveBy, settled, button, dialogButton, text, reads, startOver,
+} = await start({ beforeEach: 'startOver' });
+
+const warning = page.locator('.over-limit');
+const short = page.locator('.over-short');
+const said = async () => (await warning.innerText()).replace(/\u00a0/g, ' ').trim();
+const says = (wanted) => until(async () => (typeof wanted === 'string' ? assert.equal(await said(), wanted) : assert.match(await said(), wanted)));
+const announced = async () => ((await page.locator('#announced').textContent()) ?? '').replace(/\u00a0/g, ' ');
+const grams = (row = 0) => page.locator('.item-grams input').nth(row);
+const pieces = (row = 0) => page.locator('.item-edit').nth(row).getByLabel(/^Kusy/);
+
+/** Something of which 100 g have this much fat, put into the open form. */
+const addByHand = async (name, fat, weight = '100') => {
+  if (!await page.locator('#add-search').isVisible()) await button('Přidat položku').click();
+  await page.locator('#add-search').fill(name);
+  const before = await page.locator('.item-edit').count();
+  await dialogButton('Nová položka').click();
+  const row = page.locator('.item-edit').nth(before);
+  await row.getByLabel('Energie (kcal)').fill('300');
+  await row.getByLabel('Tuky (g)').fill(String(fat));
+  await row.getByLabel('Gramy').fill(weight);
+};
+const fromBasic = async (name) => {
+  if (!await page.locator('#add-search').isVisible()) await button('Přidat položku').click();
+  await page.locator('#add-search').fill(name);
+  await page.locator('.offer').first().click();
+  await settled();
+};
+/** The reason in the diary, in whole grams as it is shown there. */
+const reasonIn = async (id, date = day()) => {
+  await go(`/zaznam/${date}/${id}`);
+  return text('.entry .verdict');
+};
+
+await test('over the limit of a meal: said while it is typed, the same as in the diary then', async () => {
+  await goAnew(`/novy/${day()}`);
+  await addByHand('Klobása', 14);
+  await settled();
+  assert.equal(await said(), '', 'nothing is said about what is under the limit');
+  const place = await grams().boundingBox();
+  const save = await button('Uložit').boundingBox();
+  await grams().fill('200');
+  await says('28 g tuku, limit na jídlo je 15 g.');
+  assert.deepEqual(await grams().boundingBox(), place, 'the field stays under the finger');
+  assert.deepEqual(await button('Uložit').boundingBox(), save);
+  const high = (await warning.boundingBox()).height;
+  await grams().fill('20');
+  await says('');
+  assert.ok(Math.abs((await warning.boundingBox()).height - high) < 0.1, 'what is below stays where it is');
+  await grams().fill('200');
+  await says(/^28 g/);
+  await leaveBy(button('Uložit'));
+  const [entry] = await entries();
+  assert.match(await reasonIn(entry.id), /28 g tuku, limit na jídlo je 15 g/);
+});
+
+await test('it is seen by the button also over the keyboard, and the field is not behind it', async () => {
+  for (const [width, height, keyboard] of [[402, 874, 336], [320, 568, 253]]) {
+    await page.setViewportSize({ width, height });
+    await goAnew(`/novy/${day()}`);
+    await addByHand('Klobása', 14);
+    await settled();
+    assert.equal(await short.isVisible(), false);
+    await grams().tap();
+    await page.evaluate(async (covered) => {
+      Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => innerHeight - covered });
+      visualViewport.dispatchEvent(new Event('resize'));
+      await new Promise((resolve) => { setTimeout(resolve, 400); });
+    }, keyboard);
+    const save = await button('Uložit').boundingBox();
+    await grams().fill('200');
+    await short.waitFor();
+    assert.match(await short.innerText(), /^\s*Tuk je nad\slimitem\s*$/);
+    await settled();
+    assert.deepEqual(await button('Uložit').boundingBox(), save, 'the button does not move');
+    const [field, bar] = [await grams().boundingBox(), await page.locator('.form-bar').boundingBox()];
+    assert.ok(field.y >= 0 && field.y + field.height <= bar.y, 'the field is behind the bar');
+    assert.ok(bar.y + bar.height <= height - keyboard + 1);
+    await startOver();
+  }
+  await page.setViewportSize({ width: 402, height: 874 });
+});
+
+await test('with what was already at that meal and on that day', async () => {
+  await addEntry(0, '12:01', 'lunch', 'Polévka', [item('polévka', 300, 200, 5, 18, 8, 10)]);
+  await goAnew(`/novy/${day()}`);
+  await addByHand('Řízek', 9);
+  await says('S tím, co už bylo k obědu, až 19 g tuku, limit na jídlo je 15 g.');
+  await addEntry(0, '08:00', 'breakfast', 'Slanina', [item('slanina', 100, 600, 5, 0, 38, 38)]);
+  await page.goto('about:blank');
+  await go(`/novy/${day()}`);
+  await says('S tím, co už bylo k obědu, až 19 g tuku, limit na jídlo je 15 g; s tím, co už ten den bylo, je to 57 g tuku, limit na den je 50 g.');
+  await leaveBy(button('Uložit'));
+  const written = (await entries()).find(({ title }) => title === 'Řízek');
+  assert.match((await reasonIn(written.id)), /S tím, co už bylo k obědu, až 19 g tuku, limit na jídlo je 15 g; s tím, co už ten den bylo, je to 57 g tuku, limit na den je 50 g\./);
+});
+
+await test('it never says that it fits, and an apple is not blamed for the rest', async () => {
+  await addEntry(0, '08:00', 'breakfast', 'Slanina', [item('slanina', 100, 600, 5, 0, 60, 60)]);
+  await goAnew(`/novy/${day()}`);
+  await fromBasic('jablko');
+  assert.equal(await said(), '');
+  await addByHand('Sýr', 5);
+  await says('S tím, co už ten den bylo, je to 65 g tuku, limit na den je 50 g.');
+  assert.doesNotMatch(await text(), /vejde|v pohodě/i);
+});
+
+await test('another day is judged by itself, also when it is chosen in the form', async () => {
+  await addEntry(0, '08:00', 'breakfast', 'Slanina', [item('slanina', 100, 600, 5, 0, 48, 48)]);
+  await addEntry(-1, '12:00', 'lunch', 'Salát', [item('salát', 100, 100, 5, 0, 1, 1)]);
+  await addEntry(-2, '08:00', 'breakfast', 'Koláč', [item('koláč', 100, 600, 5, 0, 45, 45)]);
+  await goAnew(`/novy/${day(-1)}`);
+  await addByHand('Sýr', 10);
+  await settled();
+  assert.equal(await said(), '');
+  await page.getByLabel('Den').fill(day(-2));
+  await says('S tím, co už ten den bylo, je to 55 g tuku, limit na den je 50 g.');
+  await page.getByLabel('Den').fill(day(-1));
+  await says('');
+  await page.getByLabel('Den').fill(day());
+  await says(/je to 58 g tuku/);
+});
+
+await test('a meal that is changed is not counted twice, and its own day counts', async () => {
+  await addEntry(0, '08:00', 'breakfast', 'Slanina', [item('slanina', 100, 600, 5, 0, 48, 48)]);
+  await addEntry(-1, '08:00', 'breakfast', 'Kaše', [item('kaše', 100, 600, 5, 0, 30, 30)]);
+  const { id } = await addEntry(-1, '12:00', 'lunch', 'Kuře', [item('kuře', 100, 300, 5, 0, 14, 14)]);
+  await goAnew(`/zaznam/${day(-1)}/${id}/upravit`);
+  assert.equal(await said(), '');
+  await grams().fill('107');
+  await settled();
+  assert.equal(await said(), '', '15.0 g is not over');
+  await grams().fill('150');
+  await says('21 g tuku, limit na jídlo je 15 g; s tím, co už ten den bylo, je to 51 g tuku, limit na den je 50 g.');
+  await leaveBy(button('Uložit'));
+  await reads(/21 g tuku, limit na jídlo je 15 g; s tím, co už ten den bylo, je to 51 g/, '.entry .verdict');
+});
+
+await test('unknown or without the diet: nothing is said', async () => {
+  await goAnew(`/novy/${day()}`);
+  await addByHand('Klobása', 28);
+  await says(/^28 g/);
+  // More of it can only be worse.
+  await button('Přidat položku').click();
+  await dialogButton('Nová položka').click();
+  await says('28 g tuku, limit na jídlo je 15 g. Hodnoty nejsou úplné, tuku může být víc.');
+  await page.getByRole('button', { name: /^Odebrat/ }).first().click();
+  await says('');
+  await changeProfile({ diet: { enabled: false } });
+  await startOver();
+  await goAnew(`/novy/${day()}`);
+  await addByHand('Klobása', 40);
+  await settled();
+  assert.equal(await said(), '');
+  await changeProfile({ diet: { enabled: true, limits: { meal: 15, day: 50 } } });
+});
+
+await test('a screen reader hears it once after typing, not at every key', async () => {
+  await goAnew(`/novy/${day()}`);
+  await addByHand('Klobása', 14);
+  await page.evaluate(() => {
+    window.heard = [];
+    new MutationObserver(() => window.heard.push(document.getElementById('announced').textContent)).observe(document.getElementById('announced'), { childList: true, characterData: true, subtree: true });
+  });
+  await grams().fill('');
+  await grams().pressSequentially('2222', { delay: 60 });
+  await until(async () => assert.match(await announced(), /limit na jídlo je 15 g/));
+  assert.equal((await page.evaluate(() => window.heard)).length, 1);
+  assert.equal(await warning.getAttribute('role'), null);
+});
+
+await test('without a signal it goes by what the phone knows', async () => {
+  await addEntry(0, '08:00', 'breakfast', 'Slanina', [item('slanina', 100, 600, 5, 0, 45, 45)]);
+  await fresh();
+  await go(`/novy/${day()}`);
+  network.down = true;
+  await addByHand('Sýr', 10);
+  await says(/je to 55 g tuku, limit na den je 50 g\.$/);
+  await button('Uložit', { exact: true }).click();
+  await page.locator('.error').filter({ hasText: /\S/ }).waitFor();
+  await grams().fill('110');
+  await says(/je to 56 g tuku, limit na den je 50 g\.$/);
+  network.down = false;
+});
+
+await test('a meal whose answer got lost is not counted twice', async () => {
+  await goAnew(`/novy/${day()}`);
+  await addByHand('Sýr', 14);
+  network.rule('POST', /^\/api\/entries$/, 'lose', 9);
+  await button('Uložit', { exact: true }).click();
+  await page.locator('.error').filter({ hasText: /\S/ }).waitFor();
+  await page.goto('about:blank');
+  await go(`/novy/${day()}`);
+  await grams().waitFor();
+  await settled();
+  assert.equal((await entries()).length, 1);
+  assert.equal(await said(), '');
+  await grams().fill('200');
+  await says('28 g tuku, limit na jídlo je 15 g.');
+  network.clear();
+});
+
+await test('in pieces: the grams follow and are what is stored', async () => {
+  await goAnew(`/novy/${day()}`);
+  await fromBasic('rohlík');
+  assert.equal(await pieces().inputValue(), '1');
+  assert.equal(await grams().inputValue(), '43');
+  await pieces().fill('2');
+  assert.equal(await grams().inputValue(), '86');
+  assert.match(await text('.item-said'), /234 kcal/);
+  await pieces().fill('1,5');
+  assert.equal(await grams().inputValue(), '65');
+  await pieces().fill('');
+  assert.equal(await grams().inputValue(), '65', 'nothing typed changes nothing');
+  await pieces().blur();
+  assert.equal(await pieces().inputValue(), '1,5');
+  // Typed grams win.
+  await grams().fill('100');
+  assert.equal(await pieces().inputValue(), '');
+  await grams().fill('129');
+  assert.equal(await pieces().inputValue(), '3');
+  await pieces().fill('2');
+  await leaveBy(button('Uložit'));
+  const [{ id, items: [roll] }] = await entries();
+  assert.deepEqual([roll.name, roll.grams, roll.kcal], ['Rohlík', 86, 234]);
+  await go(`/zaznam/${day()}/${id}/upravit`);
+  assert.equal(await pieces().inputValue(), '2');
+});
+
+await test('pieces only where the usual portion is one', async () => {
+  await goAnew(`/novy/${day()}`);
+  for (const name of ['vejce', 'jablko', 'banán']) await fromBasic(name);
+  assert.equal(await page.getByLabel(/^Kusy/).count(), 3);
+  for (const name of ['mléko', 'rýže', 'vepřové', 'jahody']) await fromBasic(name);
+  assert.equal(await page.getByLabel(/^Kusy/).count(), 3);
+  // Under another name it is other food.
+  await page.getByLabel('Název', { exact: true }).first().fill('Vejce pštrosí');
+  assert.equal(await page.getByLabel(/^Kusy/).filter({ visible: true }).count(), 2);
+});
+
+await test('what one piece weighs', async () => {
+  const each = {
+    Rohlík: 43, 'Rohlík tukový': 43, Kaiserka: 55, 'Croissant máslový': 60, Bagel: 95, 'Pita chléb': 60, 'Pita celozrnná': 60, 'Donut s polevou': 60,
+    'Vejce vařené': 50, 'Vejce syrové': 50, 'Vejce sázené': 50, 'Vejce ztracené': 50, 'Vaječný bílek': 33, 'Vaječný žloutek': 17, 'Křepelčí vejce': 9, 'Kachní vejce': 70,
+    Rajče: 120, Jablko: 150, Banán: 120, Hruška: 170, Broskev: 150, Nektarinka: 140, Pomeranč: 150, Mandarinka: 75, Klementinka: 75, Citron: 60, Kiwi: 75, Kaki: 170, 'Datle medjool': 24,
+    'Rýže vařená': null, 'Chléb žitný': null, Jahody: null, 'Párek vepřový': null, Máslo: null,
+  };
+  const found = await page.evaluate(async (names) => {
+    const { basicOffers, pieceOf } = await import('/js/basic-foods.js');
+    return Object.fromEntries(names.map((name) => [name, pieceOf(basicOffers(name).find((offer) => offer.name === name))]));
+  }, Object.keys(each));
+  assert.deepEqual(found, each);
+});
+
+await end();

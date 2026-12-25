@@ -62,8 +62,10 @@ const WRITING = [
     say: ['Místo fotky stačí věta, třeba „dva rohlíky s máslem“. Čím přesněji napíšeš množství, tím lepší odhad.'],
   },
   {
-    name: 'Zapsat ručně', also: 'rucne potraviny slozit gramy hodnoty',
-    say: ['Jídlo poskládáš z potravin a gramů. Běžné potraviny, jako rohlík nebo jablko, aplikace zná sama. Žádný odhad se nedělá a nic to nestojí.'],
+    name: 'Zapsat ručně', also: 'rucne potraviny slozit gramy hodnoty kusy kus ks limit varovani',
+    say: ['Jídlo poskládáš z potravin a gramů. Běžné potraviny, jako rohlík nebo jablko, aplikace zná sama. Žádný odhad se nedělá a nic to nestojí.',
+      'U věcí, které se jedí po kusech, třeba rohlík, vejce nebo jablko, jde místo gramů napsat počet kusů, i 1,5. Gramy se dopočítají a platí ty, které jsou vidět.',
+      (at) => at.diet && 'Když je v jídle víc tuku než limit na jídlo, nebo víc, než ten den ještě zbývá, je to pod položkami napsané už před uložením. Když tam nic není, neznamená to, že je jídlo v pořádku.'],
     to: [(at) => `#/novy/${at.today}`, 'Zapsat ručně'],
   },
 ];
