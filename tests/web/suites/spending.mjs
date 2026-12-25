@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { day } from '../lib/time.mjs';
 import { PASSWORD, item, start } from '../lib/world.mjs';
 
-const { page, network, newPhone, logInFirstTime, test, end, api, addEntry, addPhotoEntry, analysed, settled, go, button, link, dialogButton, text, reads, photo, choosePhoto, openWords } = await start({ dailyAnalyses: 30 });
+const { page, network, newPhone, logInFirstTime, test, end, api, addEntry, addPhotoEntry, analysed, settled, go, button, link, dialogButton, noDialog, text, reads, photo, choosePhoto, openWords } = await start({ dailyAnalyses: 30 });
 
 await addEntry(0, '12:00', 'lunch', 'Kuře s rýží', [item('kuře', 300, 500, 40, 50, 8, 10)]);
 await addEntry(-60, '12:00', 'lunch', 'Kuře s rýží', [item('kuře', 300, 500, 40, 50, 8, 10)]);
@@ -129,12 +129,16 @@ await test('what is not saved for an account is not lost without a question', as
     await page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 300); }));
     assert.equal(await question.count(), 1);
   }
-  await dialogButton('Zůstat').click();
-  assert.equal(await page.locator('dialog[open]').count(), 0);
+  // The answer counts only when the question is gone, a few ms after the tap; going back before that still belongs to it.
+  const stay = async () => {
+    await dialogButton('Zůstat').click();
+    await noDialog();
+  };
+  await stay();
   assert.equal(await limit.inputValue(), 'nic');
   await back(2);
   await page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 300); }));
-  if (await question.count() > 0) await dialogButton('Zůstat').click();
+  if (await question.count() > 0) await stay();
   assert.equal(await limit.inputValue(), 'nic');
   await back();
   await question.waitFor();
