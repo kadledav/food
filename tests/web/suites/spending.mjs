@@ -278,9 +278,13 @@ await test('the chosen model is said also in words, with how much dearer it is',
   assert.equal(await recipe.locator('option').count(), 3);
   await recipe.selectOption('claude-sonnet-5-6');
   await page.getByLabel('Recept: úsilí').selectOption('low');
-  await reads(/^Recept.*Sonnet 5\.6, malé úsilí: asi 1,4 centu za fotku, 20krát víc než „Levný“\.$/, '.worker:has-text("Recept")');
+  await reads(/^Recept.*Sonnet 5\.6, malé úsilí: asi 1,1 centu za fotku, 18krát víc než „Levný“\.$/, '.worker:has-text("Recept")');
   await recipe.selectOption('claude-haiku-5-5');
-  await reads(/Haiku 5\.5, malé úsilí: asi 0,07 centu za fotku\.$/, '.worker:has-text("Recept")');
+  await reads(/Haiku 5\.5, malé úsilí: asi 0,06 centu za fotku\.$/, '.worker:has-text("Recept")');
+  // More thinking costs more, with each of the models.
+  await page.getByLabel('Recept: úsilí').selectOption('high');
+  await reads(/Haiku 5\.5, velké úsilí: asi 0,08 centu za fotku\.$/, '.worker:has-text("Recept")');
+  assert.match((await recipe.locator('option').allInnerTexts())[1], /^Sonnet.5\.6, asi 1,6.centu$/);
 });
 
 await test('after a refusal of one form the other shows what a colleague chose', async () => {

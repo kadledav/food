@@ -542,8 +542,9 @@ python3 tools/licenses.py --check   # bez --check soubor přegeneruje
 ```
 
 Texty nápovědy jsou ve `web/js/help/`. Název tlačítka se v nich píše mezi hvězdičky
-a test `help-names` hlídá, že na některé obrazovce opravdu je. Cena rozboru pro tabulku
-útraty je jedna konstanta ve `web/js/help/spending.js`. Krátké video se v nápovědě ukáže,
+a test `help-names` hlídá, že na některé obrazovce opravdu je. Kolik má stát
+jeden rozbor, ví jen server: ceník je v `src/price.rs`, čekaný počet tokenů v `src/models.rs`. Odtud to mají Účty i tabulka
+útraty v nápovědě. Krátké video se v nápovědě ukáže,
 když je při sestavení ve složce `web/video/` jako `napoveda.mp4` s obrázkem `napoveda.jpg`
 a titulky `napoveda.vtt`, ze kterých se pod videem ukážou jeho slova.
 Je součástí binárky a vidí ho i nepřihlášený, takže v něm nesmí být nic soukromého. Video a obrázek patří i do `tools/allowed-images.txt`.

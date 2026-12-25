@@ -77,13 +77,17 @@ daily limit of the account, `null` when the default holds.
 { "state": "login" }
 { "state": "in", "user": { "id": 1, "revision": 1, "name": "eva", "role": "admin", "blocked": false,
   "daily_analyses": null }, "today": "2026-03-01", "analyses": { "available": true, "limit": 30, "spent": 4,
-  "same_again": [] }, "product_search": true, "help_video": null }
+  "same_again": [], "stronger_again": true,
+  "costs": { "meal": 600, "label": 600, "dishes": 600, "recipe": 600, "precise": 11000 } },
+  "product_search": true, "help_video": null }
 ```
 
 `available: false`: the server has no key, hide everything that asks the model. `limit` is the one of this
 account. `0`: an administrator lets it ask nothing; keep the ways that need no model and say so at the others.
 `same_again`: of `meal`, `label`, `dishes` and `recipe` those that `precise: true` does with the same model and effort
-as without it. Do not promise anything more thorough there. Which model it is, is not told.
+as without it. Do not promise anything more thorough there. `stronger_again`: another and dearer model looks at a
+meal then. `costs`: what a photo of a usual meal is expected to cost this account for each kind of work and with
+`precise: true`, in millionths of a dollar, `null` when it is not known. Which model it is, is not told.
 `product_search: false`: Open Food Facts is switched off, say nothing about it and do not offer to look for
 [products by name](#products-by-name). `help_video`: `{bytes, photos: {name, url, licence,
 licence_url}}`, how large the video of the help is and whose photos are in it, `null` when this version has
@@ -134,8 +138,8 @@ one, and the precise one for `precise: true`) or an own choice, always whole:
   "precise": { "model": "claude-sonnet-5-6", "effort": "low" } }
 ```
 
-(each of them has a `model` and an `effort`). `models` are those to choose from, `[{model, cost}]`, `efforts` are `low`, `medium` and `high`. `usual` and `precise` are
-what the presets stand on, `{model, effort, cost}`, `null` when the server has no key. `cost` is of a photo of a usual
+(each of them has a `model` and an `effort`). `models` are those to choose from, `[{model, costs: {low, medium, high}}]` with a cost for each effort, `efforts` are `low`, `medium` and `high`. `usual` and `precise` are
+what the presets stand on, `{model, effort, cost}`, `null` when the server has no key. A cost is of a photo of a usual
 meal, in millionths of a dollar, `null` when it is not known. `lost: true`: a model of the own choice is not offered any
 more, so `cheap` holds until somebody chooses again.
 

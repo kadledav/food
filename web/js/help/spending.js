@@ -1,33 +1,46 @@
-// What the analyses are expected to cost. Everything follows from the two
-// prices, which are measured on real photos with the default settings.
+// What the analyses are expected to cost. What one costs says the server, with
+// the models that the account has: the prices are in src/price.rs, the expected
+// tokens in src/models.rs.
 
-/** US cents for a usual analysis. */
-export const ANALYSIS_CENTS = 0.1;
-/** US cents for one after "Zkusit přesněji". */
-export const THOROUGH_CENTS = 1.1;
+import { dollars, number } from '../format.js';
 
 const DAYS = 30;
 const PHOTOS_A_DAY = [3, 5, 10];
 const THOROUGH_A_MONTH = 10;
 
-const twoPlaces = new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const oneTwoPlaces = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 2 });
-const dollars = (cents) => (cents < 1 ? 'pod 0,01 $' : `${twoPlaces.format(cents / 100)} $`);
+/** Millionths of a dollar in a cent. */
+const CENT = 10_000;
+const about = (cost) => (cost < CENT ? dollars(cost) : `asi ${dollars(cost)}`);
+const eachWords = (cost) => (cost < CENT / 10 ? 'na necelou desetinu amerického centu' : `asi na ${number(cost / CENT)} amerického centu`);
+
+/** Rows of [photos a day, dollars a month], up to the daily limit of the person, which is the last one. */
+export const monthly = (limit, cost) =>
+  [...PHOTOS_A_DAY.filter((count) => count < limit), limit].map((count) => [count, dollars(count * DAYS * cost)]);
+
+function thoroughWords({ meal, precise }) {
+  if (precise === null) return false;
+  if (precise > meal) return `*Zkusit přesněji* je dražší: ${THOROUGH_A_MONTH}× za měsíc stojí ${about(THOROUGH_A_MONTH * precise)}.`;
+  return precise === meal ? '*Zkusit přesněji* stojí stejně.' : '*Zkusit přesněji* stojí míň.';
+}
 
 /**
- * Rows of [photos a day, dollars a month], up to the daily limit of the person,
- * which is the last one.
+ * The costs of an account in words: {title, about, rows, say}, without rows when
+ * nobody knows them. `costs` are of one analysis as the server says them, in
+ * millionths of a dollar, null when it does not.
  */
-export const monthly = (limit, cents = ANALYSIS_CENTS) =>
-  [...PHOTOS_A_DAY.filter((count) => count < limit), limit].map((count) => [count, dollars(count * DAYS * cents)]);
-
-export const MONTHLY = {
-  title: 'Kolik to stojí za měsíc',
-  about: `Odhad pro jednoho člověka, ${DAYS} dní a výchozí nastavení. Jeden rozbor vyjde asi na ${oneTwoPlaces.format(ANALYSIS_CENTS)} amerického centu.`,
-  say: [
-    'Jako fotka se počítá i *Můžu tohle?*, oprava větou, recept, jídelní lístek a tabulka z obalu. Dlouhý recept nebo lístek stojí víc.',
-    `*Zkusit přesněji* je při výchozím nastavení dražší: ${THOROUGH_A_MONTH}× za měsíc přidá asi ${dollars(THOROUGH_A_MONTH * THOROUGH_CENTS)}.`,
-    'Nic nestojí *Zapsat ručně*, *Čárový kód*, hledání, tvoje jídla ani *Znovu*.',
-    'Kolik to bylo doopravdy, odhaduje v Nastavení *Spotřeba AI*. Přesnou částku zná Claude Console, kde jde nastavit i měsíční strop. Platí ten, čí klíč server používá.',
-  ],
-};
+export function monthlyCosts({ limit, costs }) {
+  const isKnown = costs?.meal != null;
+  const isSame = isKnown && [costs.label, costs.dishes, costs.recipe].every((cost) => cost === costs.meal);
+  return {
+    title: 'Kolik to stojí za měsíc',
+    about: isKnown ? `Odhad pro ${DAYS} dní a pro modely, které má tvůj účet nastavené. Jeden rozbor vyjde ${eachWords(costs.meal)}.` : 'Kolik stojí jeden rozbor tvého účtu, teď aplikace neví.',
+    rows: isKnown ? monthly(limit, costs.meal) : [],
+    say: [
+      isKnown && (isSame ? 'Jako fotka se počítá i *Můžu tohle?*, oprava větou, recept, jídelní lístek a tabulka z obalu. Dlouhý recept nebo lístek stojí víc.'
+        : 'Jako fotka se počítá i oprava větou. *Můžu tohle?*, jídelní lístek, recept a tabulka z obalu můžou stát jinak, mají u tvého účtu jiné nastavení.'),
+      isKnown && thoroughWords(costs),
+      'Nic nestojí *Zapsat ručně*, *Čárový kód*, hledání, tvoje jídla ani *Znovu*.',
+      'Kolik to bylo doopravdy, odhaduje v Nastavení *Spotřeba AI*. Přesnou částku zná Claude Console, kde jde nastavit i měsíční strop. Platí ten, čí klíč server používá.',
+    ].filter(Boolean),
+  };
+}

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { ADDED } from '../../../web/js/help/added.js';
 import { GROUPS, STEPS } from '../../../web/js/help/buttons.js';
 import { ANSWERS, SOURCES } from '../../../web/js/help/inside.js';
-import { ANALYSIS_CENTS, monthly, MONTHLY, THOROUGH_CENTS } from '../../../web/js/help/spending.js';
+import { monthly, monthlyCosts } from '../../../web/js/help/spending.js';
 
 /**
  * Names that come only with other branches of 0.9.0. As soon as a screen has
@@ -32,11 +32,15 @@ function textsOfPages() {
   return texts;
 }
 
+/** What the server says that analyses cost: by the default, all by one model, each kind of work by another, and when it does not know. */
+const COSTS = [[600, 600, 11_000], [600, 600, 600], [11_000, 600, 600], [600, 600, null]].map(([meal, others, precise]) => ({ meal, label: others, dishes: others, recipe: others, precise }));
+const allCosts = [...COSTS, null].map((costs) => monthlyCosts({ limit: 30, costs }));
+
 /** Everything that the help can say, whatever is on or off. */
 function sayings() {
   const kinds = [true, false].flatMap((analyses) => [true, false].flatMap((diet) => [true, false].flatMap((products) =>
     [undefined, 'also', 'only'].flatMap((google) => [true, false].map((isSameAgain) => (
-      { analyses, diet, products, google, isOff: !analyses, isSameAgain, admin: true, limit: 30, today: '2026-03-01' }))))));
+      { analyses, diet, products, google, isOff: !analyses, isSameAgain, isStrongerAgain: !isSameAgain, admin: true, limit: 30, today: '2026-03-01' }))))));
   const names = new Set();
   const texts = new Set();
   const add = (what, at) => {
@@ -50,7 +54,7 @@ function sayings() {
     for (const [, how] of STEPS(at)) add(how, at);
     for (const { about, does, sent = [], never, money, limit, offline } of SOURCES) for (const one of [about, ...does, ...sent, never, money, limit, offline]) add(one, at);
   }
-  for (const one of [MONTHLY.about, ...MONTHLY.say]) texts.add(one);
+  for (const { about, say } of allCosts) for (const one of [about, ...say]) texts.add(one);
   for (const text of texts) {
     const parts = text.split('*');
     assert.equal(parts.length % 2, 1, `a star is missing in: ${text}`);
@@ -89,13 +93,20 @@ test('each group of the additions exists, and no two items have the same name', 
   assert.deepEqual(all.filter((name, index) => all.indexOf(name) !== index), []);
 });
 
-test('the spending follows from the prices of an analysis', () => {
-  const czech = (amount) => `${amount.toFixed(2).replace('.', ',')} $`;
-  assert.deepEqual(monthly(30), [3, 5, 10, 30].map((count) => [count, czech(count * 30 * ANALYSIS_CENTS / 100)]));
-  assert.deepEqual(monthly(5, 2), [[3, '1,80 $'], [5, '3,00 $']]);
-  assert.deepEqual(monthly(3, 0.001), [[3, 'pod 0,01 $']]);
-  assert.ok(MONTHLY.about.includes(`asi na ${String(ANALYSIS_CENTS).replace('.', ',')} amerického centu`));
-  assert.ok(MONTHLY.say.join(' ').includes(`přidá asi ${czech(10 * THOROUGH_CENTS / 100)}`));
+test('the spending follows from what the server says that an analysis costs', () => {
+  const rows = (limit, cost) => monthly(limit, cost).map(([count, price]) => [count, spaced(price)]);
+  assert.deepEqual(rows(30, 600), [[3, '0,05 $'], [5, '0,09 $'], [10, '0,18 $'], [30, '0,54 $']]);
+  assert.deepEqual(rows(5, 20_000), [[3, '1,80 $'], [5, '3,00 $']]);
+  assert.deepEqual(rows(3, 10), [[3, 'méně než 0,01 $']]);
+  const [usual, same, own, unknownPrecise, unknown] = allCosts.map(({ about, rows: all, say }) => ({ about: spaced(about), count: all.length, say: spaced(say.join(' ')) }));
+  assert.match(usual.about, /vyjde na necelou desetinu amerického centu\.$/);
+  assert.match(usual.say, /Zkusit přesněji\* je dražší: 10× za měsíc stojí asi 0,11 \$\./);
+  assert.match(usual.say, /Jako fotka se počítá i \*Můžu tohle\?\*/);
+  assert.match(same.say, /Zkusit přesněji\* stojí stejně\./);
+  assert.match(own.about, /vyjde asi na 1,1 amerického centu\.$/);
+  assert.match(own.say, /můžou stát jinak.*Zkusit přesněji\* stojí míň\./);
+  assert.doesNotMatch(unknownPrecise.say, /Zkusit přesněji/);
+  assert.deepEqual([unknown.count, /amerického/.test(unknown.about), /Zkusit přesněji|Jako fotka/.test(unknown.say)], [0, false, false]);
 });
 
 test('sentences are short and are sentences', () => {

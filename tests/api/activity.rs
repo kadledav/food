@@ -346,10 +346,8 @@ async fn a_limit_of_an_account_is_valid_at_once_and_only_for_it() {
     let account = limit(&admin, 2, json!(4)).await;
     assert_eq!(account["daily_analyses"], 4);
     let session = eva.get("/api/session").await.ok();
-    assert_eq!(
-        session["analyses"],
-        json!({ "available": true, "limit": 4, "spent": 1, "same_again": [] })
-    );
+    let analyses = ["available", "limit", "spent"].map(|name| &session["analyses"][name]);
+    assert_eq!(analyses, [&json!(true), &json!(4), &json!(1)]);
     let eats = (0..8).map(|n| {
         let eva = eva.clone();
         tokio::spawn(async move { eaten(&eva, &format!("own-parallel-{n}")).await })

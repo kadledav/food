@@ -5,7 +5,7 @@ use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 
 use super::{Answer, Body, Me, Shared, now};
-use crate::models::{EFFORTS, Effort, Setting, Worker, offered, usual_price};
+use crate::models::{Costs, EFFORTS, Effort, Setting, Worker, offered};
 use crate::price::MicroDollars;
 use crate::store::Account;
 
@@ -33,7 +33,7 @@ struct Priced {
 impl From<Worker> for Priced {
     fn from(worker: Worker) -> Self {
         Self {
-            cost: usual_price(&worker.model),
+            cost: worker.usual_price(),
             worker,
         }
     }
@@ -42,7 +42,7 @@ impl From<Worker> for Priced {
 #[derive(Serialize)]
 struct Offered {
     model: &'static str,
-    cost: MicroDollars,
+    costs: Costs,
 }
 
 pub async fn choice(State(app): Shared, Path(id): Path<i64>) -> Answer<Choice> {
@@ -54,7 +54,7 @@ pub async fn choice(State(app): Shared, Path(id): Path<i64>) -> Answer<Choice> {
         usual: presets.map(|presets| presets.usual().into()),
         precise: presets.map(|presets| presets.precise().into()),
         models: offered()
-            .map(|(model, cost)| Offered { model, cost })
+            .map(|(model, costs)| Offered { model, costs })
             .collect(),
         efforts: EFFORTS,
     }))

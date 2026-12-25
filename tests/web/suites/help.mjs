@@ -135,9 +135,18 @@ await test('nothing about what is off or belongs to somebody else', async () => 
 
   // Nothing more thorough is promised where the same model does it again.
   assert.match(session, /ještě jednou, obvykle silnějším modelem/);
-  const sameAgain = await helpWith((state) => ({ ...person(state), analyses: { ...state.analyses, same_again: ['meal', 'label', 'dishes', 'recipe'] } }));
+  const sameAgain = await helpWith((state) => ({ ...person(state), analyses: { ...state.analyses, same_again: ['meal', 'label', 'dishes', 'recipe'], stronger_again: false } }));
   assert.match(sameAgain, /ještě jednou, stejným modelem/);
   assert.doesNotMatch(sameAgain, /silnějším modelem/);
+
+  // The costs are those of the models of the account, and none when nobody knows them.
+  assert.match(session, /necelou desetinu amerického centu/);
+  const dear = await helpWith((state) => ({ ...person(state), analyses: { ...state.analyses, costs: { ...state.analyses.costs, meal: 24_000 } } }));
+  assert.match(dear, /asi na 2,4 amerického centu/);
+  assert.equal((await page.locator('.monthly tbody td').first().textContent()).replaceAll('\u00a0', ' '), '2,16 $');
+  const unknown = await helpWith((state) => ({ ...person(state), analyses: { ...state.analyses, costs: null } }));
+  assert.doesNotMatch(unknown, /amerického centu/);
+  assert.equal(await page.locator('.monthly table').count(), 0);
 
   // The table ends at the limit of the person.
   await helpWith((state) => ({ ...person(state), analyses: { ...state.analyses, limit: 7 } }));

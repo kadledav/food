@@ -16,14 +16,6 @@ const KNOWN: [&str; 3] = ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-
 /// All kinds of work.
 const TASKS: [Task; 4] = [Task::Meal, Task::Label, Task::Dishes, Task::Recipe];
 
-/// About as many as a photo of a usual meal needs, with the thinking.
-const USUAL: Tokens = Tokens {
-    input: 3_300,
-    cache_written: 0,
-    cache_read: 0,
-    output: 700,
-};
-
 /// The models know higher ones too. With those the thinking alone may take more
 /// than the server waits for, and what comes too late is paid all the same.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,12 +28,40 @@ pub enum Effort {
 
 pub const EFFORTS: [Effort; 3] = [Effort::Low, Effort::Medium, Effort::High];
 
+impl Effort {
+    /// About as many as a photo of a usual meal needs, with the thinking: the
+    /// only place that says what an analysis is expected to cost.
+    fn usual_tokens(self) -> Tokens {
+        let output = match self {
+            // Measured with Sonnet 5.6.
+            Self::Low => 440,
+            // Measured with Haiku 5.5.
+            Self::Medium => 540,
+            // Never measured, only an estimate.
+            Self::High => 900,
+        };
+        Tokens {
+            input: 3_300,
+            cache_written: 0,
+            cache_read: 0,
+            output,
+        }
+    }
+}
+
 /// Who works on a request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Worker {
     pub model: String,
     pub effort: Effort,
+}
+
+impl Worker {
+    /// What a photo of a usual meal costs. `None` when nobody knows.
+    pub fn usual_price(&self) -> Option<MicroDollars> {
+        price(&self.model, self.effort.usual_tokens())
+    }
 }
 
 /// One for each kind of work.
@@ -119,20 +139,55 @@ pub enum Preset {
     Own,
 }
 
+/// What a usual meal costs with each effort.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Costs {
+    low: MicroDollars,
+    medium: MicroDollars,
+    high: MicroDollars,
+}
+
+impl Costs {
+    fn of(model: &str) -> Option<Self> {
+        let cost = |effort: Effort| price(model, effort.usual_tokens());
+        Some(Self {
+            low: cost(Effort::Low)?,
+            medium: cost(Effort::Medium)?,
+            high: cost(Effort::High)?,
+        })
+    }
+}
+
 fn is_offered(model: &str) -> bool {
-    KNOWN.contains(&model) && usual_price(model).is_some()
+    KNOWN.contains(&model) && Costs::of(model).is_some()
 }
 
 /// Models to choose from, with what a usual meal costs with each.
-pub fn offered() -> impl Iterator<Item = (&'static str, MicroDollars)> {
+pub fn offered() -> impl Iterator<Item = (&'static str, Costs)> {
     KNOWN
         .into_iter()
-        .filter_map(|model| Some((model, usual_price(model)?)))
+        .filter_map(|model| Some((model, Costs::of(model)?)))
 }
 
-/// What a photo of a usual meal costs. `None` when nobody knows.
-pub fn usual_price(model: &str) -> Option<MicroDollars> {
-    price(model, USUAL)
+/// What an account may expect of its analyses, without saying who does them.
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Expected {
+    /// The kinds of work that are done just the same when asked for more
+    /// precisely: whoever asks should not be promised more.
+    same_again: Vec<Task>,
+    /// Does another and dearer model look at a meal then?
+    stronger_again: bool,
+    costs: ExpectedCosts,
+}
+
+/// Of a photo of a usual meal for each kind of work; `None` when nobody knows.
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+struct ExpectedCosts {
+    meal: Option<MicroDollars>,
+    label: Option<MicroDollars>,
+    dishes: Option<MicroDollars>,
+    recipe: Option<MicroDollars>,
+    precise: Option<MicroDollars>,
 }
 
 /// The models from the settings of the server, on which the presets stand.
@@ -181,12 +236,27 @@ impl Presets {
         }
     }
 
-    /// The kinds of work that are done just the same when asked for more
-    /// precisely: whoever asks should not be promised more.
-    pub fn same_again(&self, setting: &Setting) -> Vec<Task> {
+    pub fn expected(&self, setting: &Setting) -> Expected {
         let is_same =
             |task: &Task| self.worker(setting, *task, true) == self.worker(setting, *task, false);
-        TASKS.into_iter().filter(is_same).collect()
+        let cost = |task: Task| self.worker(setting, task, false).usual_price();
+        let meal = self.worker(setting, Task::Meal, false);
+        let precise = self.worker(setting, Task::Meal, true);
+        let costs = ExpectedCosts {
+            meal: meal.usual_price(),
+            label: cost(Task::Label),
+            dishes: cost(Task::Dishes),
+            recipe: cost(Task::Recipe),
+            precise: precise.usual_price(),
+        };
+        let is_dearer = |(precise, meal)| precise > meal;
+        let stronger_again =
+            precise.model != meal.model && costs.precise.zip(costs.meal).is_some_and(is_dearer);
+        Expected {
+            same_again: TASKS.into_iter().filter(is_same).collect(),
+            stronger_again,
+            costs,
+        }
     }
 }
 
@@ -198,13 +268,15 @@ mod tests {
     fn all_known_models_have_a_price() {
         let offered: Vec<_> = offered().collect();
         assert_eq!(
-            offered,
-            [
-                ("claude-haiku-5-5", 680),
-                ("claude-sonnet-5-6", 13_600),
-                ("claude-opus-5-6", 27_200)
-            ]
+            offered.iter().map(|(model, _)| *model).collect::<Vec<_>>(),
+            KNOWN
         );
+        let costs = |low, medium, high| Costs { low, medium, high };
+        // Measured are a Haiku with medium effort, 0.06 of a cent, and a Sonnet
+        // with a low one, 1.1 cents.
+        assert_eq!(offered[0].1, costs(550, 600, 780));
+        assert_eq!(offered[1].1, costs(11_000, 12_000, 15_600));
+        assert_eq!(offered[2].1, costs(22_000, 24_000, 31_200));
     }
 
     #[test]
@@ -213,8 +285,17 @@ mod tests {
             usual: "claude-haiku-5-5".to_owned(),
             precise: "claude-sonnet-5-6".to_owned(),
         };
-        assert_eq!(presets.same_again(&Setting::Cheap), []);
-        assert_eq!(presets.same_again(&Setting::Cheapest), TASKS);
+        let cheap = presets.expected(&Setting::Cheap);
+        assert_eq!(cheap.same_again, []);
+        assert!(cheap.stronger_again);
+        assert_eq!(
+            (cheap.costs.meal, cheap.costs.recipe, cheap.costs.precise),
+            (Some(600), Some(600), Some(11_000))
+        );
+        let cheapest = presets.expected(&Setting::Cheapest);
+        assert_eq!(cheapest.same_again, TASKS);
+        assert!(!cheapest.stronger_again);
+        assert_eq!(cheapest.costs.precise, Some(600));
         // The same model with another effort is not the same.
         let mut own = Own {
             meal: presets.usual(),
@@ -224,8 +305,21 @@ mod tests {
             precise: presets.usual(),
         };
         own.recipe.effort = Effort::Low;
-        let same = presets.same_again(&Setting::Own(Box::new(own)));
-        assert_eq!(same, [Task::Meal, Task::Dishes]);
+        let expected = |own: &Own| presets.expected(&Setting::Own(Box::new(own.clone())));
+        assert_eq!(expected(&own).same_again, [Task::Meal, Task::Dishes]);
+        assert_eq!(expected(&own).costs.label, Some(11_000));
+        // More thinking of the same one is no stronger model, nor is a cheaper one.
+        own.precise.effort = Effort::High;
+        assert!(!expected(&own).stronger_again);
+        own.meal = presets.precise();
+        assert!(!expected(&own).stronger_again);
+        // Nobody knows the price of a model that only the server has set.
+        let presets = Presets {
+            usual: "claude-new-9".to_owned(),
+            precise: "claude-sonnet-5-6".to_owned(),
+        };
+        let unknown = presets.expected(&Setting::Cheapest);
+        assert_eq!((unknown.costs.meal, unknown.costs.precise), (None, None));
     }
 
     #[test]

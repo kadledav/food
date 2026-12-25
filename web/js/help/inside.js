@@ -4,14 +4,14 @@
 // src/open_food_facts.rs, src/google.rs, and in the phone picture.js.
 
 import { LARGE_PHOTO_DAYS, MORE_VALUES, SEARCHED_WORDS, seenByAdmin } from './added.js';
-import { MONTHLY } from './spending.js';
+import { monthlyCosts } from './spending.js';
 
 const analysesOf = (count) => `${count} ${count === 1 ? 'rozbor' : count > 1 && count < 5 ? 'rozbory' : 'rozborů'}`;
 
 /**
  * Where things come from. `does` are the points under the words of `lead`,
  * `sent` is what is sent to it; `money`, `limit` and `offline` answer the same
- * three questions about each. `monthly` is for what costs money: how much.
+ * three questions about each. `monthly` is for what costs money: how much, for `at`.
  */
 export const SOURCES = [
   {
@@ -34,7 +34,7 @@ export const SOURCES = [
     ],
     never: 'Nikdy se neposílá tvoje jméno, váha, cíl, potíže ani jiná jídla z deníku. Každý dotaz stojí sám za sebou. Anthropic poslané věci obvykle do 30 dní smaže, podle svých pravidel je ale může nechat i déle.',
     money: 'Ano, malá částka za každý rozbor. Platí ji ten, čí klíč server používá.', limit: 'Ubere jeden.', offline: 'Počká v telefonu a odešle se samo.',
-    monthly: MONTHLY,
+    monthly: monthlyCosts,
   },
   {
     id: 'internet', title: 'Dotazy na internet', only: (at) => at.products || Boolean(at.google), also: 'open food facts http google web vyrobky carovy kod',

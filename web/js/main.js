@@ -234,7 +234,8 @@ function use(next) {
  * the server could but an administrator lets this account ask nothing. `sameAgain`
  * has the kinds of work that "Zkusit přesněji" does just the same.
  */
-const analysesOf = ({ available, limit, spent, same_again: sameAgain }) => ({ available: available && limit > 0, isOff: available && limit === 0, limit, spent, sameAgain });
+const analysesOf = ({ available, limit, spent, same_again: sameAgain, stronger_again: isStrongerAgain, costs }) => (
+  { available: available && limit > 0, isOff: available && limit === 0, limit, spent, sameAgain, isStrongerAgain, costs });
 
 /** Follows what the server says about the login. */
 async function follow(state) {

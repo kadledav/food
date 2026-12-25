@@ -8,7 +8,6 @@ import { number, tied } from '../format.js';
 import { ADDED } from '../help/added.js';
 import { GROUPS, STEPS } from '../help/buttons.js';
 import { ANSWERS, SOURCES } from '../help/inside.js';
-import { monthly } from '../help/spending.js';
 import { onDiet } from '../person.js';
 import { matches } from '../words.js';
 
@@ -20,10 +19,10 @@ const VIDEO = '/video/napoveda';
  * What the help goes by. What an older server did not say counts as being there.
  * `isOff`: the server could analyse, but this account may have no analysis.
  */
-const present = ({ today, user, analyses: { available, limit, isOff = available && limit === 0, sameAgain = [] }, google, product_search: products }) => ({
+const present = ({ today, user, analyses: { available, limit, isOff = available && limit === 0, sameAgain = [], isStrongerAgain = false, costs = null }, google, product_search: products }) => ({
   today, google, products: products !== false, analyses: available && limit > 0, isOff, limit, diet: onDiet(), admin: user.role === 'admin',
   // As at the meal and at the question, which this one item of the help is about.
-  isSameAgain: ['meal', 'dishes'].every((task) => sameAgain.includes(task)),
+  isSameAgain: ['meal', 'dishes'].every((task) => sameAgain.includes(task)), isStrongerAgain, costs,
 });
 
 /** Something of the content, for those that it depends on. */
@@ -41,11 +40,11 @@ const buttonBody = ({ say, to }, at) => [
 ];
 
 /** What a month costs by the number of photos. */
-const spending = ({ title, about, say }, { limit }) => h('details', { class: 'monthly' }, h('summary', {}, title),
+const spending = ({ title, about, rows, say }, { limit }) => h('details', { class: 'monthly' }, h('summary', {}, title),
   h('p', {}, tied(about)),
-  h('table', {},
+  rows.length > 0 && h('table', {},
     h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Fotek denně'), h('th', { scope: 'col' }, 'Za měsíc'))),
-    h('tbody', {}, monthly(limit).map(([count, price]) => h('tr', {}, h('th', { scope: 'row' }, count, count === limit && h('small', {}, 'tvůj denní limit')), h('td', {}, price.replaceAll(' ', '\u00a0')))))),
+    h('tbody', {}, rows.map(([count, price]) => h('tr', {}, h('th', { scope: 'row' }, count, count === limit && h('small', {}, 'tvůj denní limit')), h('td', {}, price))))),
   say.map((text) => h('p', {}, words(text))));
 
 const FACTS = [['money', 'Peníze'], ['limit', 'Denní počet rozborů'], ['offline', 'Bez signálu']];
@@ -57,12 +56,17 @@ const sourceBody = (source, at) => {
     points(all(source.does, at)),
     source.sent && h('details', {}, h('summary', {}, 'Co přesně se posílá'), points(all(source.sent, at)), never && h('p', {}, words(never))),
     h('dl', { class: 'facts' }, FACTS.filter(([key]) => key !== 'limit' || at.analyses).map(([key, name]) => h('div', {}, h('dt', {}, name), h('dd', {}, said(source[key], at))))),
-    source.monthly && spending(source.monthly, at),
+    source.monthly && spending(source.monthly(at), at),
   ];
 };
 
 /** Everything that opens and that is searched: {id, title, body, name, text}. */
 function chapters(at) {
+  const costsOf = ({ monthly }) => {
+    if (!monthly) return [];
+    const { title, about, say } = monthly(at);
+    return [title, about, ...say];
+  };
   const button = (item) => ({
     id: item.name ?? item.title, title: item.name ?? item.title, body: () => buttonBody(item, at),
     name: `${item.name ?? item.title} ${item.also}`, text: all(item.say, at).join(' '),
@@ -71,7 +75,7 @@ function chapters(at) {
     groups: GROUPS.map(({ id, title, items }) => ({ title, items: forWhom([...items, ...(ADDED[id] ?? [])], at).map(button) })).filter(({ items }) => items.length > 0),
     sources: forWhom(SOURCES, at).map((source) => ({
       id: source.id, title: source.title, body: () => sourceBody(source, at),
-      name: `${source.title} ${source.also}`, text: [source.about, ...all(source.does, at), ...all(source.sent, at), said(source.never, at) || '', ...(source.monthly ? [source.monthly.title, source.monthly.about, ...source.monthly.say] : [])].join(' '),
+      name: `${source.title} ${source.also}`, text: [source.about, ...all(source.does, at), ...all(source.sent, at), said(source.never, at) || '', ...costsOf(source)].join(' '),
     })),
     answers: forWhom(ANSWERS, at).map(button),
   };

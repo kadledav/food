@@ -24,12 +24,15 @@ function workerPart([work, title], { models, efforts }, { model, effort }, cheap
   const about = h('p', { class: 'worker-cost', id: `cost-of-${work}` });
   // A small screen with large text cuts the selects off, so it is said below too.
   const tell = () => {
-    const { cost } = models.find((one) => one.model === which.value);
+    const { costs } = models.find((one) => one.model === which.value);
+    const cost = costs[how.value];
+    // The price of each model is for the effort that is chosen beside it.
+    models.forEach((one, index) => { which.options[index].textContent = `${modelName(one.model)}, ${costOf(one.costs[how.value])}`; });
     const times = cheap > 0 ? Math.round(cost / cheap) : 1;
     fill(about, `${modelName(which.value)}, ${EFFORTS[how.value]}: `, h('strong', {}, `${costOf(cost)} za\u00a0fotku`),
       times > 1 && `, ${times}krát víc než „Levný“`, '.');
   };
-  const which = h('select', { 'aria-label': `${title}: model`, 'aria-describedby': about.id, onchange: tell }, models.map((one) => h('option', { value: one.model }, `${modelName(one.model)}, ${costOf(one.cost)}`)));
+  const which = h('select', { 'aria-label': `${title}: model`, 'aria-describedby': about.id, onchange: tell }, models.map((one) => h('option', { value: one.model }, modelName(one.model))));
   const how = h('select', { 'aria-label': `${title}: úsilí`, 'aria-describedby': about.id, onchange: tell }, efforts.map((one) => h('option', { value: one }, EFFORTS[one])));
   which.value = model;
   how.value = effort;

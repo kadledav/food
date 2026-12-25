@@ -164,8 +164,9 @@ async fn only_what_is_offered_can_be_chosen() {
     assert_eq!(choice["setting"], json!({ "preset": "cheap" }));
     // Everything that is offered can be.
     for offered in choice["models"].as_array().expect("models") {
-        assert!(offered["cost"].as_i64().expect("a price") > 0);
         for effort in choice["efforts"].as_array().expect("efforts") {
+            let cost = &offered["costs"][effort.as_str().expect("a name")];
+            assert!(cost.as_i64().expect("a price") > 0);
             let worker = json!({ "model": offered["model"], "effort": effort });
             choose(&admin, 1, with("meal", worker)).await.ok();
         }
@@ -212,6 +213,19 @@ async fn it_is_told_where_another_try_is_the_same() {
     setting["precise"] = setting["dishes"].clone();
     choose(&admin, 2, setting).await.ok();
     assert_eq!(same().await, json!(["dishes"]));
+    // What it costs is that of the models of this account.
+    let analyses = eva.get("/api/session").await.ok()["analyses"].clone();
+    let known = admin.get("/api/users/2/models").await.ok();
+    for work in ["meal", "label", "dishes", "recipe", "precise"] {
+        let Value::Object(worker) = &known["setting"][work] else {
+            panic!("{work}")
+        };
+        let mut models = known["models"].as_array().expect("models").iter();
+        let offered = models.find(|one| one["model"] == worker["model"]);
+        let costs = &offered.expect("the model")["costs"];
+        let cost = &costs[worker["effort"].as_str().expect("a name")];
+        assert_eq!(&analyses["costs"][work], cost, "{work}");
+    }
 }
 
 #[tokio::test]

@@ -12,6 +12,7 @@ use super::{Answer, App, Body, Me, Shared, now, session_of};
 use crate::assets;
 use crate::auth::{AccountChange, Login, PasswordChange, Proof, SESSION_SECONDS};
 use crate::error::AppError;
+use crate::models::Expected;
 use crate::store::{Account, GoogleLink, Role};
 
 /// The session over plain HTTP (development), and in older versions always.
@@ -125,6 +126,16 @@ fn tell_google(app: &App, headers: &HeaderMap, answer: &mut Value) {
     }
 }
 
+/// What the logged in account may ask the model for, and what that is like.
+#[derive(Serialize)]
+struct Analyses {
+    available: bool,
+    limit: u32,
+    spent: u32,
+    #[serde(flatten)]
+    expected: Expected,
+}
+
 /// The first thing a page asks for: what to show.
 pub async fn session(State(app): Shared, headers: HeaderMap) -> Result<Response, AppError> {
     let Some(me) = session_of(&app, &headers)? else {
@@ -146,19 +157,17 @@ pub async fn session(State(app): Shared, headers: HeaderMap) -> Result<Response,
         let models = store.models(me.account.id)?;
         (store.analyses_spent(me.account.id, today)?, models)
     };
-    let same_again = app
-        .presets
-        .as_ref()
-        .map(|presets| presets.same_again(&models.setting));
+    let presets = app.presets.as_ref();
+    let expected = presets.map(|presets| presets.expected(&models.setting));
     let mut answer = json!({
         "state": "in",
         "user": me.account,
         "today": today,
-        "analyses": {
-            "available": app.presets.is_some(),
-            "limit": app.daily_limit(&me.account),
-            "spent": spent,
-            "same_again": same_again.unwrap_or_default(),
+        "analyses": Analyses {
+            available: presets.is_some(),
+            limit: app.daily_limit(&me.account),
+            spent,
+            expected: expected.unwrap_or_default(),
         },
         "product_search": app.search.is_on(),
         "help_video": assets::help_video(),
