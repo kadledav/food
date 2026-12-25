@@ -432,7 +432,8 @@ impl Store {
 
     /// What waits is not sent any more once its account may ask nothing. A
     /// limit that is only lower than before changes nothing for it.
-    fn refuse_waiting(&self, usual_limit: u32) -> Result<bool, AppError> {
+    /// Returns whether any waited.
+    pub fn refuse_waiting(&self, usual_limit: u32) -> Result<bool, AppError> {
         let refused = self
             .db
             .prepare_cached(

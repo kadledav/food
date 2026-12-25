@@ -219,12 +219,63 @@ impl Failure {
     /// For a correction by a sentence, which has no photo and loses nothing.
     pub fn message_of_correction(self) -> &'static str {
         match self {
-            Self::BadRequest | Self::Refused | Self::TooLong | Self::Unusable | Self::NoFood => {
+            Self::BadRequest
+            | Self::Refused
+            | Self::TooLong
+            | Self::Unusable
+            | Self::NoFood
+            | Self::NoLabel => {
                 "Podle téhle věty to opravit nešlo, hodnoty zůstaly, jak byly. Napiš ji jinak."
             }
             Self::Interrupted => "Opravu přerušil restart serveru. Pošli ji znovu.",
             Self::Timeout => "Oprava trvala moc dlouho, hodnoty zůstaly, jak byly. Zkus to znovu.",
-            other => other.message(),
+            Self::DailyLimit => {
+                "Dnešní počet rozborů je vyčerpaný, hodnoty zůstaly, jak byly. Opravu zkus zítra."
+            }
+            Self::NotAllowed => {
+                "Rozbory má tvůj účet vypnuté, zapnout je může správce. Hodnoty zůstaly, jak byly, změnit je můžeš ručně."
+            }
+            Self::SpendingLimit => {
+                "Rozbory teď nejdou, jejich měsíční limit útraty je vyčerpaný. Hodnoty zůstaly, jak byly. Zkus to později, nebo je změň ručně."
+            }
+            Self::Misconfigured => {
+                "Rozbor je na serveru špatně nastavený, hodnoty zůstaly, jak byly. Řekni to správci."
+            }
+            // These say nothing of a photo or of what is written.
+            Self::Disabled | Self::BadKey | Self::Busy | Self::Unavailable => self.message(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_correction_is_not_told_as_a_meal_without_values() {
+        for failure in [
+            Failure::Disabled,
+            Failure::DailyLimit,
+            Failure::NotAllowed,
+            Failure::Interrupted,
+            Failure::BadKey,
+            Failure::SpendingLimit,
+            Failure::Busy,
+            Failure::Unavailable,
+            Failure::Timeout,
+            Failure::Misconfigured,
+            Failure::BadRequest,
+            Failure::Refused,
+            Failure::TooLong,
+            Failure::Unusable,
+            Failure::NoFood,
+            Failure::NoLabel,
+        ] {
+            let said = failure.message_of_correction().to_lowercase();
+            // It has no photo, and its meal has values already.
+            for wrong in ["fot", "jídlo", "doplň", "zapiš"] {
+                assert!(!said.contains(wrong), "{failure:?}: {said}");
+            }
         }
     }
 }
