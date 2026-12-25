@@ -14,7 +14,7 @@ await fresh();
 
 await test('averages first', async () => {
   await go('/prehled');
-  await reads(/Posledních 7 dní \| Tuk průměr/);
+  await reads(/Posledních 7 dní \| [^|]+ až [^|]+ \| Tuk průměr/);
   const all = await text();
   assert.match(all, /Smažený sýr: \d+krát z \d+ potom potíže/);
   assert.match(all, /Tuk průměr [\d,]+ g na den, limit 50 g \| Energie průměr \d \d{3}, cíl \d \d{3} kcal \| Váha 8\d(,\d)? kg, za týden/);

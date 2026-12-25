@@ -46,8 +46,12 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - P1 Den: energie, bílkoviny, sacharidy, tuky a vláknina proti cíli, jídla v pořadí času. Pod jídly je sbalená celá tabulka dne (M8).
 - P2 Cíl z výšky, váhy, roku narození, pohlaví, aktivity a záměru, ručně přepsatelný.
 - P3 Zápis váhy a graf.
-- P4 Týden a měsíc: průměry a průběh energie a tuku.
+- P4 Týden a měsíc: průměry a průběh energie a tuku. Čtvrt roku po týdnech: 13 sloupců po sedmi dnech, průměr tuku na den proti limitu a energie proti cíli, váha za stejné dny.
+  - Průměr za čtvrt roku i za každý jeho týden je jen z celých dnů a vždycky je u něj, na kolika dnech stojí. Den bez zápisu nebo neúplný ho nesmí vylepšit. Pod tři celé dny se průměr neříká a sloupec týdne má otazník, bez celého dne sloupec chybí.
+  - Dny přes limit se počítají i z neúplných dnů, a dokud nějaké neúplné jsou, píše se u nich „nejméně“.
 - P5 Export vlastních dat za období: CSV pro Excel (den, čas, jídlo, položky, hodnoty) a JSON. Nové sloupce přibývají jen na konci.
+- P6 „Posledních 7 dní“ a „Ohlédnutí za minulým týdnem“ mají u sebe data se dny v týdnu, aby se nepletly: první končí včerejškem, druhé je vždycky od pondělí do neděle.
+- P7 Co se opakuje před potížemi, je pod váhou, když něco vyčnívá, a vede tam řádek nahoře. Jinak je to až dole.
 
 ## Šetřící (nízkotučná) dieta (D)
 
@@ -86,7 +90,7 @@ Druhý cíl vedle tuku, zapíná se záměrem „zhubnout“. Tuk zůstává na 
 - L7 Skutečná potřeba energie: po třech týdnech zápisů a vážení aplikace navrhne upravený cíl podle toho, co se s váhou opravdu děje. Změnu potvrzuje člověk.
 - L8 Týdenní shrnutí: kolik dní se vešlo do tuku a energie, trend váhy, odkud byl tuk a jedna konkrétní výměna.
 - L9 Potíže po jídle: jedním klepnutím „nesedlo mi to“. Po čase je vidět, která jídla se opakují, a je to i v exportu pro lékaře. U potíží zapsaných zvlášť nemusí člověk říkat, po čem byly: bez volby se uloží, že to neví, a jídlo jde doplnit později. Když už jídlo potíže má, zůstanou ty silnější a poznámky obou; když mezitím jídlo zmizelo, zůstanou potíže tak, jak byly. Vybrané jídlo se změnou času neztratí, a když k němu nesedí, formulář to řekne.
-- L10 Přehled ukáže za týden a měsíc průměr vlákniny a bílkovin proti cíli a jídla, která vlákniny přinesla nejvíc. Počítají se jen celé zapsané dny. Když některý výrobek vlákninu neuvádí, průměr je „aspoň“ a aplikace řekne proč.
+- L10 Přehled ukáže za týden, měsíc a čtvrt roku průměr vlákniny a bílkovin proti cíli a jídla, která vlákniny přinesla nejvíc. Počítají se jen celé zapsané dny. Když některý výrobek vlákninu neuvádí, průměr je „aspoň“ a aplikace řekne proč.
 - L11 Vedle toho pravidelnost, obojí v přehledu sbalené do jednoho řádku: kolik dní mělo zapsanou snídani, obvyklá délka noci bez jídla a nejdelší pauza přes den. Jen čísla, bez známek a bez řady dní za sebou. Co není zapsané, není hladovění: noc se počítá jen mezi zapsanou večeří a zapsanou snídaní (dopolední svačina snídaní není), pauza jen ve dnech se třemi hlavními jídly a nejvýš osm hodin, delší bývá denní spánek po noční. Zapsané se počítá všechno, co má nějakou energii.
 - L12 Nejvýš jeden nápad, kde vlákninu přidat, vždy z vlastních jídel, která se vejdou do limitu tuku. Nikdy jídlo, po kterém bylo kdykoli dřív zle, nadýmavé, nebo s neznámými příznaky. Nikdy zároveň s upozorněním na málo jídla. U nápadu stojí, že se má vláknina přidávat postupně a pít k ní.
 - L13 Vláknina a pravidelnost jsou i ve zprávě pro lékaře. Na dnešku nic nepřibývá a nic neupozorňuje.

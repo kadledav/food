@@ -1,12 +1,12 @@
-// "Přehled": a week or a month of fat and energy, where the fat came from, the
-// weight. The numbers are the server's, here is only how to look at them.
+// "Přehled": a week, a month or a quarter of fat and energy, where the fat came
+// from, the weight. The numbers are the server's, here is only how to look at them.
 
 import { dayAddress } from '../address.js';
 import * as api from '../api.js';
 import { columns, course } from '../chart.js';
 import { remember, remembered } from '../device.js';
 import { fill, h, icon } from '../dom.js';
-import { addDays, dayName, dayOfMonth, grams, gramsOf, kcal, kilograms, longDay, monthName, number, outOf, plural, shortDay, shortWeekday } from '../format.js';
+import { addDays, dayName, dayOfMonth, grams, gramsOf, kcal, kilograms, longDay, monthName, number, outOf, period, periodOfWeek, plural, shortDay, shortWeekday } from '../format.js';
 import { isLosing, loadPerson, onDiet } from '../person.js';
 import { eatenFat, status } from '../parts.js';
 import { refreshing } from '../refresh.js';
@@ -16,11 +16,13 @@ import { keepingWords } from './keeping.js';
 import { cannotGoLower, needProposal, needWords } from './need.js';
 import { patternWords, strongest } from './patterns.js';
 import { nourishmentCard } from './nourishment.js';
+import { NOTHING_FINISHED, QUARTER, quarterCards } from './quarter.js';
 import { waistPart } from './waist.js';
 import { weekSummary } from './week.js';
 
-const PERIODS = [[7, 'Týden'], [30, 'Měsíc']];
-const WEIGHT_DAYS = 90;
+const PERIODS = [[7, 'Týden'], [30, 'Měsíc'], [QUARTER, 'Čtvrt roku']];
+/** The same days as the last quarter. */
+const WEIGHT_DAYS = QUARTER;
 /** It is measured once a month or so. */
 const WAIST_DAYS = 365;
 /** Troubles do not come often, so it takes months to see something. */
@@ -56,6 +58,15 @@ function weekWords({ days, energy, fat, low_days: low, low_under: least }, weigh
     now,
     h('p', { class: 'hint' }, `${COUNTS[days - 1]}, bez dneška.`),
   ];
+}
+
+/** Where the weight went in a period that is over, in words. */
+function pastWeightWords({ points }) {
+  if (points.length === 0) return h('p', { class: 'hint' }, 'V\u00a0tomhle období tu není žádné vážení.');
+  if (points.length === 1) return h('p', {}, `V\u00a0tomhle období je jedno vážení, ${kilograms(points[0].kg)}.`);
+  const [first, last] = [points[0].trend, points.at(-1).trend];
+  const change = Math.abs(last - first);
+  return h('p', {}, `Po vyhlazení výkyvů ${kilograms(first)} na začátku a\u00a0${kilograms(last)} na konci, ${change < 0.05 ? 'skoro beze změny' : `o\u00a0${kilograms(change)} ${last < first ? 'míň' : 'víc'}`}.`);
 }
 
 /** Where the weight is going, in words. */
@@ -141,9 +152,11 @@ export async function overview({ session, signal, part }) {
   let to = today;
   let offline = false;
   let missing = false;
-  /** Index of the chosen day of each chart, null for none. */
+  /** Index of the chosen day of each chart, or of the week in a quarter; null for none. */
   let day = null;
   let point = null;
+  /** Of which period the chosen weight is. */
+  let pointOf = null;
   /** Are all meals with the most fat shown? */
   let isWhole = false;
   let isNourishmentOpen = false;
@@ -151,6 +164,8 @@ export async function overview({ session, signal, part }) {
   /** What the server said about each shown period, the latest ones also without a signal. */
   const known = remembered('overview') ?? {};
   const nameOf = () => (to === today ? `last-${length}` : `${to}-${length}`);
+  /** The weight stands for the present, only next to an earlier quarter it is of the same days. */
+  const isWeightPast = () => length === QUARTER && to !== today;
 
   const switcher = h('div', { class: 'choices periods', role: 'group', 'aria-label': 'Období' });
   const body = h('div', { class: 'plain-page-part' });
@@ -161,6 +176,8 @@ export async function overview({ session, signal, part }) {
   const top = h('div', { class: 'plain-page-part' });
   /** What the last finished week was like: another question than the chosen days, so it is apart from them. */
   const lookBack = h('div', { class: 'plain-page-part' });
+  /** Under the weight when something stands out, else at the end. */
+  const repeats = h('div', { class: 'plain-page-part' });
   const weightBox = h('section', {});
   const waist = waistPart({ today, reload: () => load() });
   const end = h('div', { class: 'plain-page-part' });
@@ -178,6 +195,13 @@ export async function overview({ session, signal, part }) {
     draw();
     await load();
   };
+  /** One week of a quarter by its days. */
+  const openWeek = (week) => {
+    to = week.to;
+    choose(7);
+    switcher.querySelector('[data-focus="period-7"]').focus({ preventScroll: true });
+    switcher.scrollIntoView({ block: 'start' });
+  };
 
   const drawSwitcher = () => {
     const from = addDays(to, 1 - length);
@@ -185,7 +209,7 @@ export async function overview({ session, signal, part }) {
       PERIODS.map(([days, label]) => h('button', { type: 'button', 'aria-pressed': String(days === length), 'data-focus': `period-${days}`, onclick: () => choose(days) }, label)),
       h('div', { class: 'period' },
         h('button', { type: 'button', class: 'icon-only', 'aria-label': 'Dřívější období', 'data-focus': 'earlier', onclick: () => move(-1) }, icon('back')),
-        h('p', { role: 'status' }, [from, to].map((date) => shortDay(date).replaceAll(' ', '\u00a0')).join(' až ')),
+        h('p', { role: 'status' }, period(from, to)),
         h('button', { type: 'button', class: 'icon-only later', 'aria-label': 'Pozdější období', 'data-focus': 'later', disabled: to === today, onclick: () => move(1) }, icon('back'))));
   };
 
@@ -242,6 +266,13 @@ export async function overview({ session, signal, part }) {
     };
   };
 
+  const byWeeks = ({ quarter }) => {
+    const { fat_limit: limit } = quarter;
+    return quarterCards(quarter, {
+      aim: wording(quarter).aim, fatOf: (one) => fatOf(one, limit), picked: () => day, pick: (index) => { day = index; }, open: openWeek,
+    });
+  };
+
   /** The order is the server's. A fat that is only possible is there too, so the bars are the upper estimate. */
   const sources = (list) => {
     const most = Math.max(...list.map((one) => one.fat_high));
@@ -263,15 +294,19 @@ export async function overview({ session, signal, part }) {
 
   const drawBody = () => {
     const shown = known[nameOf()];
-    const isWritten = shown?.statistics.days.length > 0;
-    const parts = isWritten && daily(shown);
+    const { statistics, quarter } = shown ?? {};
+    const isWritten = quarter ? quarter.all.written > 0 : statistics?.days.length > 0;
+    const parts = isWritten && (quarter ? byWeeks(shown) : daily(shown));
+    const eaten = quarter ?? statistics;
     fill(body,
       offline && status('missing', shown ? 'Bez signálu. Tohle je poslední známý stav.' : 'Bez signálu. Tohle období telefon nezná, zkus to později.'),
       !shown && !offline && h('p', { class: `hint ${missing ? '' : 'loading'}` }, missing ? 'Tohle období se nepovedlo načíst.' : 'Načítá se…'),
-      shown?.week && h('section', { class: 'balance' }, h('h2', {}, 'Posledních 7 dní'), weekWords(shown.week, known.weight?.now, shown.statistics.fat_limit !== null)),
-      shown && (isWritten ? parts.fat : h('p', { class: 'empty' }, 'V tomhle období není nic zapsané.')));
+      shown?.week && h('section', { class: 'balance' },
+        h('div', { class: 'heading' }, h('h2', {}, 'Posledních 7 dní'), h('span', { class: 'hint' }, periodOfWeek(shown.week.from, shown.week.to))),
+        weekWords(shown.week, known.weight?.now, statistics.fat_limit !== null)),
+      shown && (isWritten ? parts.fat : h('p', { class: 'empty' }, quarter && to === today ? NOTHING_FINISHED : 'V tomhle období není nic zapsané.')));
     fill(lower, isWritten && parts.energy,
-      shown?.statistics.fat_sources.length > 0 && sources(shown.statistics.fat_sources),
+      eaten?.fat_sources.length > 0 && sources(eaten.fat_sources),
       shown?.nourishment && nourishmentCard(shown.nourishment, isNourishmentOpen, (isOpen) => { isNourishmentOpen = isOpen; }));
   };
 
@@ -280,6 +315,7 @@ export async function overview({ session, signal, part }) {
     point = null;
     await load();
   };
+  const shownWeight = () => (isWeightPast() ? known[nameOf()]?.weight : known.weight);
   /** One that the server does not have yet. An unusual one waits for a word of the person. */
   const unsentWeight = (job) => {
     const { key, date, kg, state, problem } = job;
@@ -292,7 +328,8 @@ export async function overview({ session, signal, part }) {
         h('button', { type: 'button', class: 'link', onclick: () => dropWeight(key) }, 'Zahodit')));
   };
   const drawWeight = () => {
-    const trend = known.weight;
+    const isPast = isWeightPast();
+    const trend = shownWeight();
     const kept = known.keeping?.kept;
     // The trend stays around a weight that is kept and would run through a word
     // at its line; the sentence over the chart says which one it is.
@@ -301,7 +338,9 @@ export async function overview({ session, signal, part }) {
     const chosen = h('p', { class: 'chosen', role: 'status' });
     const first = points[0]?.date;
     const span = points.length > 1 ? (Date.parse(points.at(-1).date) - Date.parse(first)) : 1;
-    if (point >= points.length) point = null;
+    const of = isPast ? nameOf() : null;
+    if (of !== pointOf || point >= points.length) point = null;
+    pointOf = of;
     /** The last one until somebody picks another, also when a newer one comes. */
     const picked = () => point ?? points.length - 1;
     const drawChosen = () => {
@@ -314,7 +353,7 @@ export async function overview({ session, signal, part }) {
     fill(weightBox,
       h('div', { class: 'heading' }, h('h2', {}, 'Váha'), h('button', { type: 'button', 'data-focus': 'weigh', onclick: () => write(null) }, 'Zapsat váhu')),
       unsentWeights().filter(({ state }) => state !== 'refused').map(unsentWeight),
-      trend && weightWords(trend, kept),
+      trend && (isPast ? pastWeightWords(trend) : weightWords(trend, kept)),
       points.length > 1 && [
         course({
           label: `Váha od ${longDay(first)} do ${longDay(points.at(-1).date)}`,
@@ -326,7 +365,7 @@ export async function overview({ session, signal, part }) {
         chosen,
         h('p', { class: 'hint' }, 'Tečky jsou jednotlivá vážení, čára je vyhlazená. Den ode dne váha skáče hlavně kvůli vodě.'),
       ],
-      needWords(known.energy),
+      !isPast && needWords(known.energy),
       points.length > 0 && h('details', {}, h('summary', {}, 'Všechna vážení'),
         h('ul', { class: 'again-list' }, [...points].reverse().map(({ date, kg }) => h('li', {},
           h('button', { type: 'button', class: 'again', onclick: () => write({ date, kg }) }, h('strong', {}, kilograms(kg)), h('small', {}, dayName(date, today))))))));
@@ -347,8 +386,10 @@ export async function overview({ session, signal, part }) {
     fill(top, keepingWords(known.keeping, load) ?? needProposal(energy, load),
       patterns && strongest(patterns) && h('p', { class: 'quiet-link' }, h('button', { type: 'button', class: 'link', 'data-focus': 'patterns', onclick: show }, strongest(patterns))));
     fill(lookBack, weekSummary(summary, { onDiet: onDiet(), isLittle: isLittle(), isAdvised: isAdvised(), isLowest: cannotGoLower(energy) }));
+    const isFound = patterns && strongest(patterns) !== null;
+    fill(repeats, isFound && repeated);
     fill(end,
-      patterns && repeated,
+      patterns && !isFound && repeated,
       h('a', { class: 'button', href: '#/pro-lekare' }, 'Zpráva pro lékaře'));
   };
 
@@ -373,7 +414,7 @@ export async function overview({ session, signal, part }) {
       drawnDoubts = asked;
       fill(doubts, doubtfulWeights().length > 0 && h('section', {}, h('h2', {}, 'Váha čeká na tvoje rozhodnutí'), doubtfulWeights().map(unsentWeight)));
     }
-    const weight = JSON.stringify([known.weight ?? null, known.keeping?.kept, known.energy ?? null, unsentWeights().map(({ key, kg, state, problem }) => [key, kg, state, problem])]);
+    const weight = JSON.stringify([isWeightPast() && nameOf(), shownWeight() ?? null, known.keeping?.kept, known.energy ?? null, unsentWeights().map(({ key, kg, state, problem }) => [key, kg, state, problem])]);
     if (weight !== weightBox.dataset.shape) {
       weightBox.dataset.shape = weight;
       drawWeight();
@@ -384,12 +425,14 @@ export async function overview({ session, signal, part }) {
   const load = refreshing(async () => {
     const [name, last, days] = [nameOf(), to, length];
     try {
-      const [statistics, week, nourishment, weight, summary, energy, patterns, keeping, waists] = await Promise.all([
-        api.statistics(addDays(last, 1 - days), last),
+      const isQuarter = days === QUARTER;
+      const [numbers, week, nourishment, pastWeight, weight, summary, energy, patterns, keeping, waists] = await Promise.all([
+        isQuarter ? api.quarter(last) : api.statistics(addDays(last, 1 - days), last),
         // The balance is about the last seven days, so it stands with them only.
         days === 7 && last === today ? api.week(today) : null,
         // With the balance it is about the same finished days: today is in neither of them.
         api.nourishment(addDays(last, days === 7 && last === today ? -days : 1 - days), last).catch(nothingWhenRefused),
+        isQuarter && last !== today ? api.weights(addDays(last, 1 - days), last) : null,
         api.weights(addDays(today, 1 - WEIGHT_DAYS), today),
         api.summary(),
         api.energy(),
@@ -399,7 +442,7 @@ export async function overview({ session, signal, part }) {
         // The words follow the diet and the goal, which may have changed in another phone.
         loadPerson(),
       ]);
-      Object.assign(known, { [name]: { statistics, week, nourishment }, weight, summary, energy, patterns, keeping, waist: waists });
+      Object.assign(known, { [name]: { [isQuarter ? 'quarter' : 'statistics']: numbers, week, nourishment, weight: pastWeight }, weight, summary, energy, patterns, keeping, waist: waists });
       offline = false;
       missing = false;
       const kept = Object.fromEntries(['weight', 'summary', 'energy', 'patterns', 'keeping', 'waist', ...PERIODS.map(([count]) => `last-${count}`)].filter((one) => known[one]).map((one) => [one, known[one]]));
@@ -431,6 +474,6 @@ export async function overview({ session, signal, part }) {
 
   return h('section', { class: 'plain-page overview' },
     h('h1', {}, 'Přehled'),
-    doubts, top, switcher, body, weightBox, waist.element, lower, lookBack, end,
+    doubts, top, switcher, body, weightBox, waist.element, repeats, lower, lookBack, end,
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/' }, 'Zpět na dnešek')));
 }

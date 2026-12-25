@@ -166,6 +166,14 @@ const part = (options) => {
 export const shortWeekday = part({ weekday: 'short' });
 /** "23. 12.", with the year when it is another one. */
 export const shortDay = (iso) => part({ day: 'numeric', month: 'numeric', ...(iso.slice(0, 4) !== now().date.slice(0, 4) && { year: 'numeric' }) })(iso);
+const unbroken = (text) => text.replaceAll(' ', NBSP);
+const anyDay = part({ day: 'numeric', month: 'numeric' });
+/** "23. 12." whatever the year is, for a chart. */
+export const dayMonth = (iso) => unbroken(anyDay(iso));
+/** "18. 12. až 24. 12." */
+export const period = (from, to) => [from, to].map((iso) => unbroken(shortDay(iso))).join(' až ');
+/** "po 14. 12. až ne 20. 12.": tells a week of the calendar from the last seven days. */
+export const periodOfWeek = (from, to) => [from, to].map((iso) => unbroken(`${shortWeekday(iso)} ${shortDay(iso)}`)).join(' až ');
 /** "23. 12. 2026", for what leaves the app. */
 export const fullDay = part({ day: 'numeric', month: 'numeric', year: 'numeric' });
 /** Monday is 1, Sunday 7. */

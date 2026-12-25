@@ -2,7 +2,7 @@
 // little is never a success here, only asked about.
 
 import { h } from '../dom.js';
-import { grams, kcal, kilograms, named, outOf, plural, shortDay } from '../format.js';
+import { grams, kcal, kilograms, named, outOf, periodOfWeek, plural } from '../format.js';
 import { eatenFat } from '../parts.js';
 import { isLosing } from '../person.js';
 import { toMeal } from '../verdict.js';
@@ -72,7 +72,7 @@ export function weekSummary(summary, { onDiet, isLittle, isAdvised, isLowest }) 
   const advice = isThin(summary) ? littleWords(summary, isAdvised) : !isLittle && toTry(summary, isLowest);
   const weight = weightLine(summary);
   return h('section', { class: 'week' },
-    h('div', { class: 'heading' }, h('h2', {}, 'Ohlédnutí za minulým týdnem'), h('span', { class: 'hint' }, [from, to].map((day) => shortDay(day).replaceAll(' ', '\u00a0')).join(' až '))),
+    h('div', { class: 'heading' }, h('h2', {}, 'Ohlédnutí za minulým týdnem'), h('span', { class: 'hint' }, periodOfWeek(from, to))),
     enough ? [
       isUnsure ? h('p', {}, `${writtenDays(written)}, z\u00a0toho celých ${complete}.`)
         : h('div', {}, h('h3', {}, 'Povedlo se'), wentWell(summary, onDiet).map((text) => h('p', {}, text))),
