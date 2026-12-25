@@ -1,5 +1,6 @@
 //! Jídelníček: a food diary that estimates meals from photos.
 
+mod activity;
 mod added_fat;
 mod allowance;
 mod analyst;
@@ -37,6 +38,7 @@ mod password;
 mod patterns;
 mod photo;
 mod present;
+mod price;
 mod product;
 mod profile;
 mod recipe;

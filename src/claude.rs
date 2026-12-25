@@ -5,6 +5,7 @@
 mod comparison;
 mod output;
 mod prompt;
+mod usage;
 
 use std::time::Duration;
 
@@ -17,7 +18,7 @@ use anthropic::{ApiErrorKind, CallError, Client};
 use serde_json::Value;
 
 use crate::config::Analysis;
-use crate::estimate::{Estimate, Failure, Request, Task};
+use crate::estimate::{Failure, Reply, Request, Task};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Far more than `max_tokens` can fill.
@@ -67,15 +68,26 @@ impl Claude {
         })
     }
 
-    pub async fn estimate(&self, request: Request) -> Result<Estimate, Failure> {
+    pub async fn estimate(&self, request: Request) -> Reply {
         let (task, diet) = (request.task, request.diet);
         let amendment = request.amendment.clone();
         let told = Instructions::of(&request);
-        let message = self.ask(request, told).await?;
-        let answer = answer(&message)?;
-        match amendment {
-            Some(amendment) => output::read_corrected(&amendment, diet, &answer),
-            None => output::read(task, diet, &answer),
+        let message = match self.ask(request, told).await {
+            Ok(message) => message,
+            Err(failure) => {
+                return Reply {
+                    outcome: Err(failure),
+                    paid: None,
+                };
+            }
+        };
+        Reply {
+            outcome: answer(&message).and_then(|answer| match amendment {
+                Some(amendment) => output::read_corrected(&amendment, diet, &answer),
+                None => output::read(task, diet, &answer),
+            }),
+            // Also when it is of no use.
+            paid: Some(usage::paid(&message)),
         }
     }
 

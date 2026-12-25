@@ -6,6 +6,8 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use tokio::sync::{Notify, watch};
 use tokio::task::{JoinError, JoinSet};
 use tokio::time::{sleep, timeout};
@@ -13,7 +15,7 @@ use tokio::time::{sleep, timeout};
 use crate::claude::Claude;
 use crate::error::AppError;
 use crate::estimate::{Estimate, Failure};
-use crate::store::{Job, JobId, SharedStore};
+use crate::store::{Asked, CallResult, Job, JobId, ModelCall, SharedStore, Store};
 
 const CALLS_AT_ONCE: usize = 2;
 /// How long calls may go on after the server is asked to stop. An answer
@@ -58,15 +60,17 @@ pub struct Analyst {
     /// Without it every request fails at once.
     claude: Option<Arc<Claude>>,
     bell: Bell,
+    time_zone: TimeZone,
 }
 
 impl Analyst {
-    pub fn new(store: SharedStore, claude: Option<Claude>) -> Self {
+    pub fn new(store: SharedStore, claude: Option<Claude>, time_zone: TimeZone) -> Self {
         Self {
             store,
             claude: claude.map(Arc::new),
             bell: Bell::default(),
             news: watch::Sender::new(()),
+            time_zone,
         }
     }
 
@@ -130,7 +134,7 @@ impl Analyst {
         while calls.len() < CALLS_AT_ONCE {
             match self.next_job() {
                 Ok(Some(job)) => {
-                    calls.spawn(answer(self.claude.clone(), job));
+                    calls.spawn(answer(self.claude.clone(), job, self.time_zone.clone()));
                 }
                 Ok(None) => break,
                 Err(error) => {
@@ -150,16 +154,52 @@ impl Analyst {
 struct Answer {
     id: JobId,
     outcome: Result<Estimate, Failure>,
+    /// What it cost, until that is stored. `None` too when nobody was asked.
+    call: Option<ModelCall>,
 }
 
-async fn answer(claude: Option<Arc<Claude>>, job: Job) -> Answer {
-    let outcome = match claude {
-        Some(claude) => claude.estimate(job.request).await,
-        None => Err(Failure::Disabled),
+async fn answer(claude: Option<Arc<Claude>>, job: Job, time_zone: TimeZone) -> Answer {
+    let Some(claude) = claude else {
+        return Answer {
+            id: job.id,
+            outcome: Err(Failure::Disabled),
+            call: None,
+        };
+    };
+    let asked = Asked {
+        user: job.user,
+        task: job.request.task,
+        precise: job.request.precise,
+    };
+    let reply = claude.estimate(job.request).await;
+    let now = Timestamp::now();
+    let result = match (&reply.outcome, &reply.paid) {
+        (_, None) => CallResult::Failed,
+        (Ok(_), Some(_)) => CallResult::Used,
+        (Err(_), Some(_)) => CallResult::Unusable,
     };
     Answer {
         id: job.id,
-        outcome,
+        outcome: reply.outcome,
+        call: Some(ModelCall {
+            asked,
+            result,
+            paid: reply.paid,
+            ended: now.as_second(),
+            day: now.to_zoned(time_zone).date(),
+        }),
+    }
+}
+
+impl Answer {
+    /// What it cost first and by itself: that holds whatever happens with the
+    /// estimate, and only once. Returns whether somebody still wanted it.
+    fn store(&mut self, store: &Store) -> Result<bool, AppError> {
+        if let Some(call) = &self.call {
+            store.add_model_call(call)?;
+            self.call = None;
+        }
+        store.finish_job(self.id, &self.outcome)
     }
 }
 
@@ -180,10 +220,8 @@ impl Answers {
     /// Returns whether nothing is left. The first error ends it: each attempt
     /// may block everybody for a second.
     fn store(&mut self, store: &SharedStore) -> bool {
-        while let Some(answer) = self.0.pop_front() {
-            let stored = store
-                .lock()
-                .and_then(|store| store.finish_job(answer.id, &answer.outcome));
+        while let Some(mut answer) = self.0.pop_front() {
+            let stored = store.lock().and_then(|store| answer.store(&store));
             match stored {
                 Ok(true) => {}
                 Ok(false) => {

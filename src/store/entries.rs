@@ -1157,6 +1157,25 @@ impl Store {
 
     // ── sums ───────────────────────────────────────────────────────────────
 
+    /// How many entries there are of each day that has some.
+    pub fn count_entries(
+        &self,
+        user: i64,
+        from: Date,
+        to: Date,
+    ) -> Result<Vec<(Date, u32)>, AppError> {
+        Ok(self
+            .db
+            .prepare_cached(
+                "SELECT date, count(*) FROM entry
+                 WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date",
+            )?
+            .query_map(params![user, Word(from), Word(to)], |row| {
+                Ok((row.get::<_, Word<_>>(0)?.0, row.get(1)?))
+            })?
+            .collect::<Result<_, _>>()?)
+    }
+
     /// Only days with an entry.
     pub fn days(&self, user: i64, from: Date, to: Date) -> Result<Vec<DayValues>, AppError> {
         let [breakfast, lunch, dinner] = Meal::MAIN.map(Word);

@@ -40,6 +40,7 @@ impl Store {
                 [now - KEY_DAYS * DAY],
             )?;
             db.execute("DELETE FROM usage WHERE day < ?1", params![Word(today)])?;
+            store.forget_model_calls(today)?;
             Ok(())
         })?;
         // Deleted data stay in the write-ahead log until it is emptied.
@@ -135,11 +136,10 @@ mod tests {
                 "90 days in the diary"
             );
         }
+        assert_eq!(store.photo_bytes().expect("a size"), 22);
 
         store.clean_up(NOW + 90 * DAY + 1, day).expect("cleaned");
-        for seed in [2, 3] {
-            assert_eq!(bytes(1, seed, Size::Large), None);
-        }
+        assert_eq!(store.photo_bytes().expect("a size"), 2);
         for seed in [2, 3] {
             assert_eq!(bytes(1, seed, Size::Large), None);
             assert_eq!(bytes(1, seed, Size::Small), Some(1));

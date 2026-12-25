@@ -1,11 +1,16 @@
 //! Accounts, their sessions and the devices they were used on.
 
+use jiff::civil::Date;
 use rusqlite::{ErrorCode, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use super::Store;
 use super::columns::Word;
 use crate::error::AppError;
+
+/// The highest daily limit of an account: far more than anybody eats, and still
+/// no great harm to who pays for it.
+pub const MOST_ANALYSES: u32 = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -21,6 +26,9 @@ pub struct Account {
     pub name: String,
     pub role: Role,
     pub blocked: bool,
+    /// Its own daily limit of requests to the model; without one the default
+    /// holds.
+    pub daily_analyses: Option<u32>,
 }
 
 // No `Debug`: the hash must not end up in a log.
@@ -36,7 +44,10 @@ pub struct Session {
     pub expires: i64,
 }
 
-const ACCOUNT: &str = "user.id, user.revision, user.name, user.role, user.blocked";
+const ACCOUNT: &str =
+    "user.id, user.revision, user.name, user.role, user.blocked, user.daily_analyses";
+/// How many columns `read_account` reads.
+const ACCOUNT_COLUMNS: usize = 6;
 
 fn read_account(row: &Row<'_>) -> rusqlite::Result<Account> {
     Ok(Account {
@@ -45,6 +56,7 @@ fn read_account(row: &Row<'_>) -> rusqlite::Result<Account> {
         name: row.get(2)?,
         role: row.get::<_, Word<_>>(3)?.0,
         blocked: row.get(4)?,
+        daily_analyses: row.get(5)?,
     })
 }
 
@@ -126,7 +138,7 @@ impl Store {
             .query_row([name_key(name)], |row| {
                 Ok(Credentials {
                     account: read_account(row)?,
-                    password: row.get(5)?,
+                    password: row.get(ACCOUNT_COLUMNS)?,
                 })
             })
             .optional()?)
@@ -165,6 +177,52 @@ impl Store {
             self.shut_out(id, None)?;
         }
         Ok(account)
+    }
+
+    /// Sets how many requests to the model the account may make in a day; `None`
+    /// is the default. It holds at once, also for today. To be run atomically.
+    pub fn set_daily_analyses(
+        &self,
+        id: i64,
+        revision: i64,
+        limit: Option<u32>,
+    ) -> Result<Account, AppError> {
+        if limit.is_some_and(|limit| limit > MOST_ANALYSES) {
+            return Err(AppError::invalid(format!(
+                "Denní limit může být 0 až {MOST_ANALYSES} rozborů."
+            )));
+        }
+        let changed = self.db.execute(
+            "UPDATE user SET daily_analyses = ?3, revision = revision + 1
+             WHERE id = ?1 AND revision = ?2",
+            params![id, revision, limit],
+        )?;
+        let account = self.account(id)?;
+        if changed == 0 {
+            return Err(AppError::stale());
+        }
+        Ok(account)
+    }
+
+    /// Notes the last day when the account was used. Written only once a day:
+    /// reading should not write to the disk each time.
+    pub fn note_use(&self, id: i64, day: Date) -> Result<(), AppError> {
+        if self.used_on(id)? != Some(day) {
+            self.db.execute(
+                "UPDATE user SET used_on = ?2 WHERE id = ?1",
+                params![id, Word(day)],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// `None` when not since it is written down.
+    pub fn used_on(&self, id: i64) -> Result<Option<Date>, AppError> {
+        Ok(self
+            .db
+            .prepare_cached("SELECT used_on FROM user WHERE id = ?1")?
+            .query_row([id], |row| row.get::<_, Option<Word<_>>>(0))?
+            .map(|Word(day)| day))
     }
 
     /// Lets the account in again, with `is_admin` also as an administrator. For
@@ -252,8 +310,8 @@ impl Store {
             .query_row(params![digest, now], |row| {
                 Ok(Session {
                     account: read_account(row)?,
-                    digest: row.get(5)?,
-                    expires: row.get(6)?,
+                    digest: row.get(ACCOUNT_COLUMNS)?,
+                    expires: row.get(ACCOUNT_COLUMNS + 1)?,
                 })
             })
             .optional()?)

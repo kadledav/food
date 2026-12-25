@@ -1,6 +1,7 @@
 //! Routes, request checks and what the handlers share.
 
 mod accounts;
+mod activity;
 mod barcodes;
 mod crowd;
 mod diary;
@@ -45,7 +46,7 @@ use crate::error::AppError;
 use crate::google::{BACK, Google};
 use crate::lookup::Lookup;
 use crate::meal::{Clock, Meal};
-use crate::store::{Budget, Role, Session, SharedStore, When};
+use crate::store::{Account, Budget, Role, Session, SharedStore, When};
 use crowd::Crowd;
 use doubts::Doubts;
 use upload::Uploads;
@@ -95,6 +96,19 @@ impl App {
         Budget {
             day: self.today(),
             limit: self.daily_analyses,
+        }
+    }
+
+    /// How many requests to the model the account may start in a day.
+    fn daily_limit(&self, account: &Account) -> u32 {
+        account.daily_analyses.unwrap_or(self.daily_analyses)
+    }
+
+    /// Whoever only reads should get an answer also when it cannot be noted.
+    fn note_use(&self, user: i64) {
+        let store = self.store.lock();
+        if let Err(error) = store.and_then(|store| store.note_use(user, self.today())) {
+            tracing::warn!(error = error.kind(), "the use of an account was not noted");
         }
     }
 
@@ -248,11 +262,15 @@ pub fn router(
         .route("/users/{id}", put(accounts::change))
         .route("/users/{id}/password", put(accounts::reset_password))
         .route("/users/{id}/google", put(google::write))
+        .route("/users/{id}/daily-analyses", put(accounts::limit_analyses))
+        .route("/activity", get(activity::of_all))
+        .route("/activity/{id}", get(activity::of_one))
         .route_layer(from_fn(require_admin));
     let private = Router::new()
         .route("/logout", post(accounts::log_out))
         .route("/logout/others", post(accounts::log_out_others))
         .route("/password", put(accounts::change_password))
+        .route("/usage", get(activity::own))
         .route(
             "/second-step",
             get(second_step::show).post(second_step::start),
@@ -441,6 +459,7 @@ async fn require_login(
     {
         return Err(AppError::OtherUser);
     }
+    app.note_use(session.account.id);
     request.extensions_mut().insert(session);
     Ok(next.run(request).await)
 }

@@ -414,6 +414,7 @@ mod tests {
                 name: "eva".to_owned(),
                 role: Role::Admin,
                 blocked: false,
+                daily_analyses: None,
             },
             digest: digest.to_owned(),
             expires: i64::MAX,

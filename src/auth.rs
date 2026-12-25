@@ -399,6 +399,25 @@ impl Auth {
         Ok(after)
     }
 
+    /// Sets how many requests to the model an account may start in a day; `None`
+    /// is the default. No proof is needed: it lets nobody in, takes nothing
+    /// away for good, and the highest limit is no great harm to who pays.
+    pub fn limit_analyses(
+        &self,
+        admin: &Session,
+        id: i64,
+        revision: i64,
+        limit: Option<u32>,
+    ) -> Result<Account, AppError> {
+        let after = self
+            .store
+            .lock()?
+            .atomically(|store| store.set_daily_analyses(id, revision, limit))?;
+        let (account, by) = (&after.name, &admin.account.name);
+        tracing::info!(account, by, limit, "the daily limit of estimates was set");
+        Ok(after)
+    }
+
     /// Sets a password of somebody else's account, logs it out, turns its
     /// second step off, as whoever lost everything has to get in again, and
     /// takes its Google away, as somebody who knew the old password may have
