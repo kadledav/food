@@ -381,11 +381,16 @@ impl Item {
             && near(self.values.fat_high, other.values.fat_high, 0.1)
     }
 
+    /// Do both have as much energy in a gram?
+    pub fn is_as_rich_as(&self, other: &Self) -> bool {
+        self.near(other)(self.values.kcal, other.values.kcal, 1.0)
+    }
+
     /// Do both have the same values in a gram?
     pub fn is_same_food_as(&self, other: &Self) -> bool {
         let near = self.near(other);
         let grams = self.values.grams().into_iter().zip(other.values.grams());
-        near(self.values.kcal, other.values.kcal, 1.0)
+        self.is_as_rich_as(other)
             && grams.into_iter().all(|(a, b)| near(a, b, 0.1))
             && self.values.details.agree_with(other.values.details, &near)
     }
