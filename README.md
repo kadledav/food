@@ -9,7 +9,8 @@ Jídelníček pro několik lidí, který běží na vlastním serveru. Ve vývoj
 - Jídlo se vyfotí nebo popíše jednou větou, hodnoty odhadne Claude.
 - „Můžu tohle?“ posoudí jídlo nebo celý jídelní lístek dřív, než si člověk dá.
 - Volitelně hlídá tuk při šetřící dietě. Je to orientační pomůcka, ne rada lékaře.
-- Každý vidí jen svoje záznamy, ani správce nevidí cizí.
+- Každý vidí jen svoje záznamy, správci se cizí neukazují. Může ale účtu nastavit nové přihlášení, a tak se do něj
+  dostat.
 
 Zadání je v [docs/requirements.md](docs/requirements.md), popis API v
 [docs/api.md](docs/api.md), návod na Zkratky v iPhonu v [docs/zkratky.md](docs/zkratky.md).
@@ -76,7 +77,7 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
   zablokovat.
 - **Spotřeba AI:** kolik rozborů a za kolik byl dnes, tento týden a měsíc, a zpátky po týdnech a měsících.
   Správce vidí v Účtech totéž u každého: poslední den použití, počet zapsaných dní a jídel, rozbory a jejich cenu,
-  a kolik místa zabírá databáze. Co kdo jedl, nevidí.
+  a kolik místa zabírá databáze. Co kdo jedl, se mu neukazuje.
 - **Nová verze:** načte se sama při otevření, dokud člověk na nic nesáhne. Jinak
   o ní řekne řádek na obrazovce dne.
 

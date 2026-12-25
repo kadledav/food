@@ -32,7 +32,7 @@ await test('the own use: today, this week and back', async () => {
   await reads(/Dnes \| 3 ze 30 rozborů/);
   const said = await text();
   assert.match(said, /Tento týden \| méně než 0,01 \$ \| 3 rozbory \(1 se nepovedl\)/);
-  assert.match(said, /Správce vidí tahle čísla/);
+  assert.match(said, /Správci se ukazují jen tahle čísla/);
   assert.match(await text('.spending'), /^Tento týden \| méně než 0,01 \$ \| 1 den, 4 jídla, 3 rozbory \(1 se nepovedl\)/);
   await page.getByText('Měsíce').click();
   const months = await text('.spending');

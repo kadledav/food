@@ -21,6 +21,6 @@ export async function spending({ session }) {
       use.limit === 0 && h('p', {}, 'Rozbory přes AI má tvůj účet vypnuté, zapnout je může správce.'),
       use.limit > 0 && !analyses.available && h('p', {}, 'Rozbory teď nejsou na serveru zapnuté.')),
     h('section', {}, pastPart(use), priceHint(use.since)),
-    h('p', { class: 'hint' }, 'Správce vidí tahle čísla a\u00a0poslední den, kdy se účet použil. Co jíš, na co se ptáš, kolik vážíš a\u00a0jak se cítíš, nevidí.'),
+    h('p', { class: 'hint' }, 'Správci se ukazují jen tahle čísla a\u00a0poslední den, kdy se účet použil, ne co jíš nebo vážíš. Může ale účtu nastavit nové přihlášení, a\u00a0tak se do něj dostat.'),
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/nastaveni' }, 'Zpět')));
 }

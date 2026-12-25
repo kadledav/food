@@ -245,7 +245,7 @@ export async function accounts({ session }) {
   draw();
   return h('section', { class: 'plain-page' },
     h('h1', {}, 'Účty'),
-    h('p', { class: 'hint' }, 'Jídelníček, fotky a\u00a0váhu každého účtu vidí jen jeho vlastník, správce ne. Tady je jen v\u00a0číslech, jak se účet používá.'),
+    h('p', { class: 'hint' }, 'Tady vidíš jen čísla, jak se účty používají, jídla a\u00a0váhu ne.'),
     isOnlyGoogle && own.state !== 'on' && h('p', { class: 'hint' }, 'Aby účty nemohl měnit ani ten, kdo drží tvůj odemčený telefon, zapni si ', h('a', { href: '#/druhy-krok' }, 'druhý krok'), '.'),
     list,
     h('button', { type: 'button', onclick: isOnlyGoogle ? guarded(invite) : add }, 'Přidat účet'),
