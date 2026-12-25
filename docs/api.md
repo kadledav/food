@@ -378,7 +378,7 @@ cookie does nothing there, and the key does nothing anywhere else.
 | `POST /quick/meal` | `{photo?, thumb?, note?, taken?}` | `{ok, message, entry_id, done}` |
 | `POST /quick/question` | `{photo?, thumb?, note?}` | `{ok, message, query_id, done}` |
 | `PUT /quick/weight` | `{kg, date?}` | `{ok, message, saved}` |
-| `GET /quick/today` | | `{ok, message, fat_left, kcal_left, missing_meal}` |
+| `GET /quick/today` | | `{ok, message, remind?, fat_left, kcal_left, missing_meal}` |
 
 **Every answer has the status `200`**, also a refusal, because a phone may not hand over the
 answer of any other. A shortcut shows `message` and needs nothing else.
@@ -386,6 +386,9 @@ answer of any other. A shortcut shows `message` and needs nothing else.
 - `message` is Czech, to be shown as it is in a notification.
 - `ok`: was it done? A meal is done once it is written, also when its values are missing or still
   being computed. A question is not done when the analysis failed, a weight when it was not stored.
+- `remind` is `message` once more when it is worth a notification nobody asked for: with
+  `missing_meal` and with every refusal, so that a key that ended does not look like a day with
+  nothing missing. Otherwise it is not there at all, never `null`.
 - `code` is there only with `ok: false` and says why, for scripts:
 
 | `code` | Means |
@@ -400,7 +403,7 @@ answer of any other. A shortcut shows `message` and needs nothing else.
 | `already_weighed`, `unusual_weight` | the weight was not stored; with `saved: false` |
 | `failed` | a failure of the server, the log says more |
 
-A refusal has only `ok`, `code` and `message`, unless the table says otherwise. Other statuses come
+A refusal has only `ok`, `code`, `message` and `remind`, unless the table says otherwise. Other statuses come
 only when no shortcut that was made right can cause them: `404` with a `message` for a wrong address
 or method, `421` a foreign host, `403` a foreign origin. The log of the server counts a wrong key
 among the failed logins, at most one line in ten seconds.

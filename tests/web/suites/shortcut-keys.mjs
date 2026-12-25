@@ -328,10 +328,10 @@ await test('the guide has the address of this server and the steps of docs/zkrat
   assert.equal(written(3).length, 22);
   assert.deepEqual(await shown(0), written(3));
   assert.deepEqual(await shown(3), written(5));
-  assert.equal(written(6).length, 6);
+  assert.equal(written(6).length, 5);
   assert.deepEqual(await shown(4), written(6));
   const guide = await text('.folds');
-  for (const exact of ['/api/quick/meal', '/api/quick/question', '/api/quick/weight', '/api/quick/today', 'Authorization', 'Bearer', 'photo', 'thumb', 'taken', 'kg', 'date', 'message', 'missing_meal']) {
+  for (const exact of ['/api/quick/meal', '/api/quick/question', '/api/quick/weight', '/api/quick/today', 'Authorization', 'Bearer', 'photo', 'thumb', 'taken', 'kg', 'date', 'message', 'remind']) {
     assert.ok(await page.locator('.guide code').getByText(exact, { exact: true }).count() > 0, exact);
   }
   assert.ok(!/undefined|null|\[object/.test(guide));

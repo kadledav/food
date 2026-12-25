@@ -216,13 +216,12 @@ doplň tohle:
 |---|---|---|
 | 5 | „Načíst obsah URL“ | proměnná `Adresa` a za ni `/api/quick/today`. „Metoda“ `GET`, „Záhlaví“ stejné jako u Jídla |
 | 6 | „Načíst slovník ze vstupu“ | „Obsah URL“ |
-| 7 | „Načíst hodnotu ze slovníku“ | „Hodnota“, klíč `missing_meal`, slovník z kroku 6 |
+| 7 | „Načíst hodnotu ze slovníku“ | „Hodnota“, klíč `remind`, slovník z kroku 6 |
 | 8 | „Když“ | „Hodnota ze slovníku“ „obsahuje libovolnou hodnotu“ |
-| 9 | „Načíst hodnotu ze slovníku“ | „Hodnota“, klíč `message`, slovník z kroku 6 |
-| 10 | „Zobrazit oznámení“ | „Hodnota ze slovníku“ z kroku 9 |
+| 9 | „Zobrazit oznámení“ | „Hodnota ze slovníku“ |
 
-Kroky 9 a 10 patří dovnitř, mezi „Když“ a „Jinak“. Pod „Jinak“ nech prázdno. `missing_meal`
-piš malými písmeny a s podtržítkem.
+Krok 9 patří dovnitř, mezi „Když“ a „Jinak“. Pod „Jinak“ nech prázdno. `remind` piš malými
+písmeny.
 
 Přijde třeba „Večeře dnes ještě není zapsaná. Dnes zbývá 12 g tuku.“
 
@@ -232,6 +231,8 @@ Přijde třeba „Večeře dnes ještě není zapsaná. Dnes zbývá 12 g tuku.�
 - Snídani a svačiny nehlídá.
 - Když ten den není zapsané vůbec nic, nepřijde nic. Deník to bere tak, že ho ten den
   nepoužíváš.
+- Když klíč přestane platit nebo deník zkratku odmítne z jiného důvodu, ozve se taky a řekne
+  proč. Mlčení tedy neznamená, že klíč skončil.
 - Když se zkratka k deníku nedostane, místo připomínky může přijít chyba telefonu.
 
 ### Ať běží sama
@@ -246,8 +247,11 @@ Na oběd přidej stejným způsobem druhou „Denní dobu“, třeba 15:30. Kdyb
 nešlo\*, Připomínku duplikuj a druhý čas dej kopii.
 
 Vyzkoušej ji hned a s odemčeným telefonem: spusť ji trojúhelníkem a všechno povol. Když nic
-nechybí, neukáže se nic a je to správně. Jestli funguje klíč, poznáš v deníku: Nastavení,
-Rychlý zápis z iPhonu, u klíče je, kdy byl naposledy použitý.
+nechybí, neukáže se nic. Že se k deníku dostala, poznáš v něm: Nastavení, Rychlý zápis
+z iPhonu, u klíče je, kdy byl naposledy použitý.
+
+Když není co připomenout, deník pole `remind` vůbec nepošle. Že „obsahuje libovolnou
+hodnotu“ pak neplatí a oznámení nepřijde, jsme na telefonu neověřili\*.
 
 ## 7. Když to nefunguje
 
@@ -271,8 +275,8 @@ Zkratka se k serveru nedostala nebo má špatný klíč.
 | Hláška telefonu, že se nejde připojit | Není signál, nebo je deník jen v domácí síti či přes VPN. Fotka je ve Fotkách, pošli ji později ze Sdílet. U domácí sítě povol Zkratkám v Nastavení, Soukromí a zabezpečení, Místní síť\*. |
 | Hláška telefonu, že vypršel čas | Jídlo je nejspíš zapsané, podívej se do deníku. |
 | Neukáže se nic | Nastavení, Oznámení, Zkratky: povol oznámení. Vypnuté je mívá i režim soustředění. |
-| Připomínka nechodí | Před 15:00, před 20:00 a v den bez jediného zápisu nepřijde. Jinak zkontroluj `missing_meal` v kroku 7 a to, že automatizace běží bez potvrzení. |
-| Připomínka chodí, i když nic nechybí | V kroku 8 musí být „Hodnota ze slovníku“ z kroku 7, ne slovník ani „Obsah URL“. |
+| Připomínka nechodí | Před 15:00, před 20:00 a v den bez jediného zápisu nepřijde. Jinak se podívej, kdy byl klíč naposledy použitý (Nastavení, Rychlý zápis z iPhonu). Nesedí to s časem připomínky? Automatizace neběží, čeká na potvrzení, nebo se k deníku nedostala. Sedí to? Zkontroluj `remind` v kroku 7. |
+| Připomínka chodí prázdná, i když nic nechybí | V kroku 8 musí být „Hodnota ze slovníku“ z kroku 7, ne slovník ani „Obsah URL“. |
 | Fotka je v deníku na boku | Kroky 11 a 12 mají být v tomhle pořadí. Když to nepomůže, foť na šířku. Odhadu otočení většinou nevadí. |
 
 Poslat tutéž fotku znovu je bezpečné: stejná fotka je v deníku jen jednou. Kdyby se

@@ -112,7 +112,7 @@ fn assert_refused(answer: &Answer, code: &str, message: &str) {
     assert_eq!(answer.status, 200, "{}", answer.text);
     assert_eq!(
         body,
-        json!({ "ok": false, "code": code, "message": message })
+        json!({ "ok": false, "code": code, "message": message, "remind": message })
     );
 }
 

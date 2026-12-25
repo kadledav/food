@@ -122,16 +122,16 @@ const reminder = () => folded('Připomínka zapsat jídlo',
         point('„Metoda“: ', exactly('GET')),
         point('„Záhlaví“: stejné jako u Jídla'))),
     action('Načíst slovník ze vstupu', '„Obsah URL“.'),
-    action('Načíst hodnotu ze slovníku', '„Hodnota“, klíč ', exactly('missing_meal'), ', slovník z kroku 6.'),
+    action('Načíst hodnotu ze slovníku', '„Hodnota“, klíč ', exactly('remind'), ', slovník z kroku 6.'),
     action('Když', '„Hodnota ze slovníku“ „obsahuje libovolnou hodnotu“.')),
-  say('Další dva patří dovnitř, nad „Jinak“. Pod „Jinak“ nech prázdno.'),
+  say('Poslední patří dovnitř, nad „Jinak“. Pod „Jinak“ nech prázdno.'),
   steps(9,
-    action('Načíst hodnotu ze slovníku', '„Hodnota“, klíč ', exactly('message'), ', slovník z kroku 6.'),
-    action('Zobrazit oznámení', '„Hodnota ze slovníku“ z kroku 9.')),
-  say('Ať běží sama: „Upravit“, skupina „Automatizace“, „Denní doba“, třeba 20:30 každý den, a „Spustit okamžitě“. Povol spouštění při uzamčení. Na oběd přidej stejně ještě třeba 15:30.'),
+    action('Zobrazit oznámení', '„Hodnota ze slovníku“.')),
+  say('Ať běží sama: „Upravit“, skupina „Automatizace“, „Denní doba“, třeba 20:30 každý den, a „Spustit okamžitě“. Povol spouštění při uzamčení. Na oběd přidej stejně ještě třeba 15:30. Kdyby druhá „Denní doba“ v jedné zkratce nešla, zkratku duplikuj a dej ji kopii.'),
   say('Oběd deník postrádá od 15:00, večeři od 20:00. Snídani a svačiny nehlídá.'),
   say('V den, kdy není zapsané vůbec nic, se neozve.'),
-  say('Jednou ji spusť hned a všechno povol. Když nic nechybí, neukáže se nic a je to správně.'));
+  say('Ozve se taky, když klíč přestane platit nebo deník zkratku odmítne z jiného důvodu.'),
+  say('Jednou ji spusť hned a všechno povol. Když nic nechybí, neukáže se nic. Že se k deníku dostala, poznáš nahoře na téhle stránce: u klíče je, kdy byl naposledy použitý.'));
 
 const troubles = (hasPasswords) => folded('Když to nefunguje',
   points(
@@ -141,6 +141,7 @@ const troubles = (hasPasswords) => folded('Když to nefunguje',
     point(h('strong', {}, 'Fotka nedorazila celá nebo je bez náhledu'), ': v krocích 13 a 17 musí být „Kódování“ a v poli proměnná, ne slovo.'),
     point(h('strong', {}, '„Fotka je příliš velká“'), ': sniž „Kvalitu“ v krocích 12 a 16.'),
     point(h('strong', {}, 'Nejde se připojit'), ': není signál, nebo je deník jen v domácí síti či přes VPN. Fotku pak pošli ze Sdílet.'),
+    point(h('strong', {}, 'Připomínka nechodí'), ': podívej se nahoře, kdy byl klíč naposledy použitý. Když to nesedí s časem připomínky, automatizace neběží nebo se k deníku nedostala. Jinak zkontroluj ', exactly('remind'), ' v kroku 7.'),
     point(h('strong', {}, 'Neukáže se nic'), ': v Nastavení iPhonu povol oznámení pro Zkratky.')),
   say('Tutéž fotku můžeš poslat znovu, v deníku bude jen jednou.'));
 

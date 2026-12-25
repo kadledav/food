@@ -137,7 +137,7 @@ Web na iPhonu neumí přijmout fotku ze Sdílet ani přečíst Zdraví, Zkratky 
 - K6 Stejná fotka poslaná dvakrát je jedno jídlo.
 - K7 Váha ze Zdraví nikdy nepřepíše váhu, která už ten den je, a neobvyklou ani starší než týden neuloží. Po třech neobvyklých za den klíč do dalšího dne žádnou váhu nezapíše.
 - K8 Návod v aplikaci vede krok za krokem. Bez Zkratek funguje všechno dál.
-- K9 Připomínka přes Zkratky: v určenou dobu se telefon zeptá deníku a oznámení ukáže, jen když chybí oběd (od 15:00) nebo večeře (od 20:00). V den bez jediného zápisu mlčí. Aplikace sama žádné oznámení neposílá.
+- K9 Připomínka přes Zkratky: v určenou dobu se telefon zeptá deníku a oznámení ukáže, jen když chybí oběd (od 15:00) nebo večeře (od 20:00). V den bez jediného zápisu mlčí. Když klíč přestane platit, řekne to. Aplikace sama žádné oznámení neposílá.
 
 ## Udržet váhu a pas (V)
 

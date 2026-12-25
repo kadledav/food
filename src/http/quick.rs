@@ -32,6 +32,7 @@ use tokio::time::timeout;
 
 use super::personal::{Kilograms, weigh};
 use super::{Answer, App, BAD_SHAPE, Body, Moment, Shared, entries, now, queries};
+use crate::allowance::Left;
 use crate::error::AppError;
 use crate::estimate::{Failure, Task};
 use crate::meal::Meal;
@@ -79,16 +80,23 @@ struct Said<T> {
     #[serde(skip_serializing_if = "Option::is_none")]
     code: Option<&'static str>,
     message: String,
+    /// The message once more when it is worth a notification that nobody asked
+    /// for. Else it is missing, not `null`: a shortcut shows it whenever it is
+    /// there, and nobody has to know what a phone does with a `null`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    remind: Option<String>,
     #[serde(flatten)]
     more: T,
 }
 
 impl<T> Said<T> {
-    /// `refusal` is the code when it was not done.
+    /// `refusal` is the code when it was not done. Every refusal is worth a
+    /// reminder: a key that ended must not look like a day with nothing missing.
     fn new(refusal: Option<&'static str>, message: String, more: T) -> Json<Self> {
         Json(Self {
             ok: refusal.is_none(),
             code: refusal,
+            remind: refusal.map(|_| message.clone()),
             message,
             more,
         })
@@ -707,12 +715,19 @@ async fn today(State(app): Shared, Extension(holder): Holder) -> Spoken<TodayAns
         missing: day.missing(),
         is_empty: day.is_empty(),
     };
+    let message = notice::today(&so_far, missing_meal);
+    Ok(so_far_said(left, missing_meal, message))
+}
+
+fn so_far_said(left: Left, missing_meal: Option<Meal>, message: String) -> Json<Said<TodayAnswer>> {
+    let remind = missing_meal.map(|_| message.clone());
     let more = TodayAnswer {
         fat_left: left.fat,
         kcal_left: left.kcal,
         missing_meal,
     };
-    Ok(Said::new(None, notice::today(&so_far, missing_meal), more))
+    let Json(said) = Said::new(None, message, more);
+    Json(Said { remind, ..said })
 }
 
 #[cfg(test)]
@@ -723,6 +738,22 @@ mod tests {
         "2026-12-24T00:30:00+01:00[Europe/Prague]"
             .parse()
             .expect("a time")
+    }
+
+    #[test]
+    fn a_reminder_is_there_only_with_something_to_say() {
+        let left = Left {
+            fat: Some(12.0),
+            kcal: None,
+        };
+        let said = |missing| {
+            let Json(said) = so_far_said(left, missing, "Věta.".to_owned());
+            serde_json::to_value(said).expect("an answer")
+        };
+        assert_eq!(said(Some(Meal::Dinner))["remind"], "Věta.");
+        let nothing = said(None);
+        assert_eq!(nothing["message"], "Věta.");
+        assert_eq!(nothing.get("remind"), None);
     }
 
     #[test]
