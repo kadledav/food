@@ -114,7 +114,7 @@ const weight = () => folded('Váha ze Zdraví',
   say('Váhu, která už v deníku je, nepřepíše. Neobvyklou nebo starší než týden zapiš tady v aplikaci.'));
 
 const reminder = () => folded('Připomínka zapsat jídlo',
-  say('V určenou dobu se zeptá deníku a ozve se, jen když oběd nebo večeře chybí. Nic nezapisuje.'),
+  say('V určenou dobu se zeptá deníku a ozve se, když oběd nebo večeře chybí. Nic nezapisuje.'),
   say('Duplikuj Jídlo, kopii přejmenuj na „Připomínka“, vypni v ní „Zobrazit na listu sdílení“ a smaž všechno od kroku 5 dolů. Pak přidej:'),
   steps(5,
     action('Načíst obsah URL', 'proměnná Adresa a hned za ní ', exactly('/api/quick/today'), '.',

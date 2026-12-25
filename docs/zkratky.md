@@ -205,7 +205,7 @@ nespustí.
 
 ## 6. Zkratka „Připomínka“
 
-V určenou dobu se zeptá deníku a oznámení ukáže, jen když oběd nebo večeře chybí. Nic
+V určenou dobu se zeptá deníku a oznámení ukáže, když oběd nebo večeře chybí. Nic
 nezapisuje.
 
 Kroky 1 až 4 (adresa a klíč) jsou stejné jako u Jídla. Duplikuj Jídlo, přejmenuj kopii na
