@@ -25,7 +25,7 @@ export const STEPS = (at) => (at.analyses ? [
   ['Zeptej se předem', 'Nevíš, jestli si to dát? *Můžu tohle?* odpoví podle fotky jídla nebo jídelního lístku a do deníku nic nezapíše.'],
 ] : [
   ['Klepni na Zapsat jídlo', 'Tlačítko *Zapsat jídlo* je dole na dnešku.'],
-  ['Vyber, jak', '*Čárový kód* je na věci z obchodu, *Zapsat ručně* na všechno ostatní. Co už v deníku jednou bylo, najdeš pod *Všechna jídla*.'],
+  ['Vyber, jak', '*Čárový kód* je na věci z obchodu, *Zapsat ručně* na všechno ostatní. Co jíš často, najdeš pod *Další jídla*.'],
   ['Oprav, co nesedí', 'Klepni na jídlo a dole na *Opravit*.'],
 ]);
 
@@ -100,7 +100,9 @@ const ASKING = [
 const AGAIN = [
   {
     name: 'Znovu', also: 'opakovat vsechna jidla co jim casto stejne jidlo',
-    say: ['Seznam všeho, co už v deníku bylo. Klepnutím se jídlo zapíše stejně jako minule, bez focení a bez nového odhadu. Tři tečky u jídla nabídnou jiné množství, tužka ho upraví.'],
+    say: ['Tvoje uložená jídla a k nim až 30 různých jídel, která byla v deníku za poslední tři měsíce nejčastěji. Když začneš psát, hledá se ve všem za poslední rok. Ještě starší otevři v\u00a0jeho dni a\u00a0zvol *Zapsat znovu teď*.',
+      'Klepnutím se jídlo zapíše stejně jako minule, bez focení a bez nového odhadu.',
+      'U receptu jsou navíc tři tečky na jiné množství, u vlastního jídla tužka na úpravu. Jídla, která jsou jen v deníku, nic z toho nemají. U nich po zapsání změníš *Kolik z toho bylo*.'],
     to: ['#/znovu', 'Otevřít Znovu'],
   },
   {
@@ -301,8 +303,8 @@ const SETTINGS = [
     say: ['Nepovinné. Když je na fotce vidět ruka a aplikace zná její délku, odhadne líp velikost porce.'],
   },
   {
-    name: 'Rychlý zápis z iPhonu', also: 'zkratky zkratka klic sdilet siri akcni tlacitko navod pripominka pripomenout upozorneni oznameni zapomenute',
-    say: ['Jídlo zapíšeš z fotoaparátu nebo ze Sdílet, aniž aplikaci otevřeš. Nastavuje se jednou v aplikaci Zkratky v iPhonu, *Klíč a návod* tě provede.',
+    name: 'Rychlý zápis z iPhonu', also: 'zkratky zkratka klic sdilet siri akcni tlacitko navod pripominka pripomenout upozorneni oznameni',
+    say: ['Jídlo zapíšeš z fotoaparátu nebo ze Sdílet, aniž aplikaci otevřeš. Nastavuje se jednou v aplikaci Zkratky v iPhonu, postup je pod *Klíč a návod*.',
       'V návodu je i připomínka: večer nebo po obědě se telefon ozve, když oběd nebo večeře v deníku chybí. V den, kdy není zapsané nic, se neozve.',
       'Klíč umí zapsat jídlo nebo váhu, zeptat se a říct dnešní součet. Jednotlivá jídla s ním nikdo nepřečte.'],
     to: ['#/zkratky', 'Otevřít klíč a návod'],
@@ -312,8 +314,8 @@ const SETTINGS = [
     say: ['Stáhneš si svoje zápisy jako tabulku. Není to záloha, fotky v ní nejsou.'],
   },
   {
-    name: 'Změnit heslo', only: (at) => at.google !== 'only', also: 'nove heslo zapomenute',
-    say: ['Změna odhlásí ostatní zařízení a zruší klíče pro Zkratky v iPhonu. Zapomenuté heslo ti nastaví znovu správce.'],
+    name: 'Změnit heslo', only: (at) => at.google !== 'only', also: 'nove heslo',
+    say: ['Je k tomu potřeba současné heslo. Změna odhlásí ostatní zařízení a zruší klíče pro Zkratky v iPhonu.'],
     to: ['#/nastaveni/heslo', 'Otevřít změnu hesla'],
   },
   {

@@ -5,7 +5,7 @@ import * as api from '../api.js';
 import { pickPhoto } from '../capture.js';
 import { confirmed, fill, h, icon, notice, onLeaving } from '../dom.js';
 import { field, form, tooLong } from '../form.js';
-import { status } from '../parts.js';
+import { status, SWITCHED_OFF } from '../parts.js';
 import { dropDraft, keepDraft, leftDraft, queue, ready, tryAgain } from '../queue.js';
 import { followRecipes, keepChanges, readAgain, readRecipe, recipeName, recipeOf, recipeState, recipes, saveRecipe, throwRecipe } from '../recipes.js';
 import { refreshing } from '../refresh.js';
@@ -104,7 +104,7 @@ export async function newRecipe({ session, signal }) {
 }
 
 /** What was read, or how far it is. */
-export async function readingRecipe({ key, signal, restart }) {
+export async function readingRecipe({ key, session, signal, restart }) {
   await ready();
   const job = () => recipeOf(key);
   if (!job()) {
@@ -134,7 +134,7 @@ export async function readingRecipe({ key, signal, restart }) {
       return;
     }
     fill(body,
-      status(MARKS[state], state === 'failed' ? message ?? SAID.failed : slow ? 'Odesílá se dlouho, asi je slabý signál' : SAID[state]),
+      status(MARKS[state], state === 'failed' ? (session().analyses.isOff ? `${SWITCHED_OFF} Recept zůstane uložený.` : message ?? SAID.failed) : slow ? 'Odesílá se dlouho, asi je slabý signál' : SAID[state]),
       state !== 'failed' && h('p', { class: 'hint' }, 'Bývá to do deseti vteřin. Můžeš to zavřít, recept najdeš na dnešku.'),
       (state === 'waiting' || slow || job().state === 'refused') && h('button', { type: 'button', onclick: () => tryAgain(key) }, 'Zkusit teď'));
     again.update(state === 'failed' && job().answer ? job().answer.analysis : null);

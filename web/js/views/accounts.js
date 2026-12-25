@@ -214,12 +214,12 @@ export async function accounts({ session }) {
     if (used) return `Google: ${email}`;
     return `Google: ${email} (${ends * 1000 > Date.now() ? 'ještě se nepřihlásil' : 'pozvánka vypršela'})`;
   };
-  /** The present week in numbers; more of them and the limit are behind it. */
+  /** The present week in numbers. */
   const useOf = (id) => {
     const found = use.accounts.find((one) => one.id === id);
     if (!found) return null;
     const { used_on: usedOn, week } = found;
-    return h('a', { class: 'use', href: `#/ucty/${id}` },
+    return h('span', { class: 'use' },
       h('span', {},
         h('span', {}, lastUse(usedOn, use.since, session().today)),
         h('span', { class: 'cost' }, costWords(week), icon('open'))),
@@ -239,8 +239,10 @@ export async function accounts({ session }) {
     const { id, name, role, blocked, second_step: hasStep } = one;
     const mine = id === me.id;
     return h('li', {},
-      h('p', {}, h('strong', {}, name), h('small', {}, [mine && 'to jsi ty', role === 'admin' && 'správce', hasStep && 'druhý krok zapnutý', blocked && 'zablokovaný', aiWords(one)].filter(Boolean).join(', ')), h('small', {}, googleWords(one))),
-      useOf(id),
+      // One link for all of it: more numbers and the limits are behind it.
+      h('a', { class: 'opens', href: `#/ucty/${id}` },
+        h('span', {}, h('strong', {}, name), h('small', {}, [mine && 'to jsi ty', role === 'admin' && 'správce', hasStep && 'druhý krok zapnutý', blocked && 'zablokovaný', aiWords(one)].filter(Boolean).join(', ')), h('small', {}, googleWords(one))),
+        useOf(id)),
       !mine && h('div', { class: 'actions' },
         !isOnlyGoogle && h('button', { type: 'button', 'data-focus': `password-${id}`, onclick: () => password(one) }, 'Nové heslo'),
         google && h('button', { type: 'button', 'data-focus': `google-${id}`, onclick: guarded(() => writeGoogle(one)) }, 'Google'),

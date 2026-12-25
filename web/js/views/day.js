@@ -14,7 +14,7 @@ import { announce, cancel, confirmed, fill, h, icon, keeper, notice, sheet } fro
 import { field, form } from '../form.js';
 import { backToForm, mendAddress } from '../mending.js';
 import { brief, addDays, clock, dayName, dayTitle, dayOfMonth, grams, gramsLeft, gramsOf, kcal, kilograms, longDay, mealName, momentOf, named, now, outOf, plural, shortDay, shortWeekday } from '../format.js';
-import { askPortion, balance, butter, failureWords, mostFat, questionTitle, status, thumbnail, title } from '../parts.js';
+import { askPortion, balance, butter, failureWords, mostFat, questionTitle, status, thumbnail, title, unansweredWords } from '../parts.js';
 import { isLosing, meetPerson, person } from '../person.js';
 import { helpingName, portionName } from '../portion.js';
 import { nextOffer } from '../offering.js';
@@ -72,7 +72,7 @@ export function day({ date, session, signal }) {
   const element = h('div', { class: 'day' }, top, strip, version, weights, help, usual, list, nutrition, offer, justWritten, capturing(date, analyses));
 
   /** Questions without an answer and with one that was not looked at yet. */
-  const asked = () => (date === today ? [...unsent('question'), ...questions.unseen().map((one) => ({ ...one, isJudged: holds(questions.readAt(one.id), today) }))] : []);
+  const asked = () => (date === today ? [...unsent('question'), ...questions.unseen().map((one) => ({ ...one, isJudged: holds(questions.readAt(one.id), today), isOff: analyses.isOff }))] : []);
   /** Barcodes that were read and are not written yet: all of them today, and on the day they are meant for. */
   const scanned = () => scans().filter(({ moment }) => date === today || moment.date === date);
   const queuedRows = keeper((meal) => meal.key, (meal) => queuedRow(meal, today, meal.state === 'refused' && canMend(meal) ? mend : null));
@@ -118,7 +118,7 @@ export function day({ date, session, signal }) {
     const uncounted = uncountedWords(date);
     // What each row says about its entry, also when it is only on its way.
     const entries = [...present?.entries ?? []].reverse().map((entry) => ({
-      entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), fat: fatWords(entry), note: wordsOnWay(entry), isJust: isJustCaptured(entry.id), isNoted: isNotedSince(entry.id), product: productIn(entry), isPartial: uncounted !== null,
+      entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), fat: fatWords(entry), note: wordsOnWay(entry), isJust: isJustCaptured(entry.id), isNoted: isNotedSince(entry.id), product: productIn(entry), isPartial: uncounted !== null, isOff: analyses.isOff,
     }));
     for (const { entry } of entries) tellRefused('entry', entry);
     calling = callOnDay(date, present, today);
@@ -288,7 +288,7 @@ export function day({ date, session, signal }) {
       problem = null;
       readAt = at;
       const answered = questions.unseen().find((one) => pending.includes(one.id) && !questions.isWaiting(one));
-      if (answered && !signal.aborted) announce(`Odpověď na dotaz: ${answerWords(answered, holds(questions.readAt(answered.id), today))}`);
+      if (answered && !signal.aborted) announce(`Odpověď na dotaz: ${answerWords({ ...answered, isOff: analyses.isOff }, holds(questions.readAt(answered.id), today))}`);
     } catch (error) {
       if (!(error instanceof ApiError) || !error.passing) throw error;
       problem = error.unreachable ? 'Bez signálu.' : error.message;
@@ -569,7 +569,7 @@ function countedRow({ key, note, moment, problem, slow, product }) {
 /** The revision of a meal that nobody has changed and the model has not finished. */
 const UNTOUCHED = 1;
 /** The number at the side is what the day is about: fat, or energy without the diet. */
-function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJust, isNoted, product, isPartial }) {
+function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJust, isNoted, product, isPartial, isOff }) {
   const { analysis } = entry;
   const waiting = diary.isWaiting(entry);
   const known = entry.items.length > 0;
@@ -591,7 +591,7 @@ function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJus
       correction && status('sending', correction),
       fat && status('sending', fat),
       note && status(note.isRefused ? 'missing' : 'sending', note.isRefused ? `Poznámka se nepřidala. ${note.problem}` : note.problem ?? 'Přidává se poznámka'),
-      analysis?.state === 'failed' && status('missing', correctionState(entry) ? 'Oprava se nepovedla' : known ? 'Nový rozbor se nepovedl' : `Bez hodnot, čeká na tebe. ${failureWords(entry)}`.trim()),
+      analysis?.state === 'failed' && status('missing', correctionState(entry) ? 'Oprava se nepovedla' : known ? 'Nový rozbor se nepovedl' : `Bez hodnot, čeká na tebe. ${failureWords(entry, { isOff })}`.trim()),
       !waiting && entry.verdict && shortVerdict(entry, isPartial),
       !waiting && known && entry.unknown?.length > 0 && status('missing', 'Něco v\u00a0tom není započítané'),
       upset && (unmarked ? status('missing', 'Potíže se nezapsaly, otevři jídlo') : status('feeling', 'Nesedlo mi to')),
@@ -650,7 +650,7 @@ function answerLine({ dishes, nothing_left: spent = null, isJudged }, isPartial)
   // Which one suits best may have changed too.
   return dishes.length > 1 ? [h('span', { class: 'meal-best' }, isJudged ? `Nejlíp ${best.title}` : best.title), line] : line;
 }
-const answerWords = ({ analysis, dishes, nothing_left: spent = null }, isJudged) => (dishes.length === 0 ? `bez odpovědi. ${analysis.failure?.message ?? ''}`
+const answerWords = ({ analysis, dishes, nothing_left: spent = null, isOff }, isJudged) => (dishes.length === 0 ? `bez odpovědi. ${unansweredWords({ analysis }, isOff)}`
   : dishes.length > 1 && isJudged && spent ? (spent.lightest === null ? 'nic lehkého' : `nejlehčí je ${dishes[0].title}`)
   : dishes[0].verdict && isJudged ? `${dishes[0].title}: ${saidAdvice(dishes[0], uncountedWords(now().date) !== null)}` : dishes[0].title);
 

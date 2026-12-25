@@ -262,6 +262,44 @@ async fn the_daily_limit_holds_at_once() {
     );
 }
 
+/// Only a meal is written also without its values.
+#[tokio::test]
+async fn over_the_daily_limit_each_kind_of_work_is_told_what_became_of_it() {
+    let (_world, admin) = World::with(|config| config.daily_analyses = 1).await;
+    let eaten = admin.eat("told-0001", "polévka").await;
+    let eaten = admin.finished("entries", &eaten["id"]).await;
+    let said = |answer: &Value| {
+        assert_eq!(answer["analysis"]["failure"]["code"], "daily_limit");
+        let message = answer["analysis"]["failure"]["message"].as_str();
+        message.expect("a message").to_owned()
+    };
+    let meal = said(&admin.eat("told-0002", "polévka").await);
+    assert!(meal.contains("Jídlo zůstane uložené"), "{meal}");
+
+    let question = said(&admin.ask("told-0003", "menu").await);
+    assert!(question.contains("Nic se nezapsalo"), "{question}");
+    let meta = json!({ "key": "told-0004", "note": "rizoto" });
+    let recipe = admin.upload("/api/drafts", &meta, None).await.ok();
+    let recipe = said(&recipe);
+    assert!(recipe.contains("Recept zůstane uložený"), "{recipe}");
+    let meta = json!({ "key": "told-0005", "reads": "label" });
+    let photo = jpeg("", 1000);
+    let photo = Some((&photo[..], &photo[..]));
+    let table = admin.upload("/api/queries", &meta, photo).await.ok();
+    let table = said(&table);
+    assert!(table.contains("opiš z obalu"), "{table}");
+    for other in [question, recipe, table] {
+        assert!(!other.contains("Jídlo zůstane"), "{other}");
+    }
+
+    let path = format!("/api/entries/{}/analyse", eaten["id"]);
+    let change = json!({ "revision": eaten["revision"], "correction": "a rohlík" });
+    let refused = admin.post(&path, change).await;
+    assert_eq!(refused.status, 422);
+    let message = refused.json()["message"].to_string();
+    assert!(message.contains("hodnoty zůstaly, jak byly"), "{message}");
+}
+
 #[tokio::test]
 async fn what_is_stored_over_the_daily_limit_has_a_bound() {
     let (world, admin) = World::with(|config| config.daily_analyses = 1).await;

@@ -6,7 +6,7 @@ import { takenAt } from '../lib/photos.mjs';
 import { day, until } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
-const { page, test, end, entries, photo, fresh, button, reads, choosePhoto, link, dialogButton } = await start({ dailyAnalyses: 2 });
+const { page, test, end, entries, photo, fresh, button, reads, choosePhoto, link, dialogButton, ask, text } = await start({ dailyAnalyses: 2 });
 
 const shots = () => Promise.all(['07:50', '12:10', '18:40'].map(async (time, index) => takenAt(await photo({ hue: 60 * index }), `${day(-1)} ${time}:00`)));
 const choose = async () => {
@@ -52,6 +52,15 @@ await test('none is left: said before', async () => {
   await fresh();
   await choose();
   await reads(/Dnešní rozbory jsou vyčerpané \(2 na den\)\. Všechna se zapíšou bez hodnot/, '.photos');
+});
+
+await test('a question over the limit says that nothing was written, and never that a meal was', async () => {
+  await link('Zahodit').click();
+  await dialogButton('Zahodit').click();
+  await page.locator('.left').waitFor();
+  await ask('svíčková', { isAwaited: false });
+  await reads(/Bez odpovědi\. .*Nic se nezapsalo, zeptej se znovu/);
+  assert.doesNotMatch(await text(), /Jídlo zůstane/);
 });
 
 await end();

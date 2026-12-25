@@ -30,10 +30,12 @@ function nothing({ message }, text) {
 
 /**
  * `choose(product)` gets the one that was tapped; what it throws is said here.
- * Returns {element, follow}: `follow(text)` is to be called with what is in the
- * field, always when it changes. Until `signal` ends it watches the connection.
+ * Returns {element, follow, ask, state}: `follow(text)` is to be called with what is in the
+ * field, always when it changes. `ask()` does what the button does, when it is
+ * there. `state()` is 'searching', 'found' or null; `changed()` is called when it
+ * may be another one. Until `signal` ends it watches the connection.
  */
-export function productSearch({ choose, signal }) {
+export function productSearch({ choose, signal, changed = () => {} }) {
   let text = '';
   /** What is just being looked for, null when nothing. */
   let asked = null;
@@ -58,8 +60,10 @@ export function productSearch({ choose, signal }) {
   const search = async () => {
     const wanted = text;
     asked = wanted;
+    changed();
     const { message } = await attempt(() => find(wanted));
     if (asked === wanted) asked = null;
+    changed();
     if (!isSame(wanted, text)) return;
     if (!foundFor(wanted)) failure = message;
     draw();
@@ -78,11 +82,18 @@ export function productSearch({ choose, signal }) {
     h('strong', {}, tied(product.name)),
     h('small', {}, product.code === opening ? 'Načítám…' : [valuesOf(product), product.quantity && `, ${tied(`balení\u00a0${product.quantity}`)}`])));
 
+  const state = () => {
+    if (!isOn() || !isSearchable(text)) return null;
+    if (asked !== null && isSame(asked, text)) return 'searching';
+    return foundFor(text)?.products.length > 0 ? 'found' : null;
+  };
+  const canAsk = () => isOn() && isSearchable(text) && !foundFor(text) && state() !== 'searching' && navigator.onLine;
+
   const draw = () => {
     element.hidden = !isOn() || !isSearchable(text);
     if (element.hidden) return;
     const answer = foundFor(text);
-    const isBusy = asked !== null && isSame(asked, text);
+    const isBusy = state() === 'searching';
     const count = answer?.products.length ?? 0;
     // Only what is new is read out by a screen reader.
     const words = failure ?? (isBusy ? 'Hledám výrobky…' : count > 0 ? `${plural(count, 'nalezený výrobek', 'nalezené výrobky', 'nalezených výrobků')}${count >= MOST ? '. Když tu ten tvůj není, napiš ho přesněji.' : ''}` : answer ? nothing(answer, text) : '');
@@ -100,6 +111,8 @@ export function productSearch({ choose, signal }) {
   addEventListener('offline', draw, { signal });
   return {
     element,
+    state,
+    ask: () => { if (canAsk()) search(); },
     follow: (typed) => {
       if (typed !== text) failure = null;
       text = typed;

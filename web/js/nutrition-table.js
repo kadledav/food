@@ -10,15 +10,21 @@ const atLeast = (text) => (isTiny(text) ? UNKNOWN : `aspoň\u00a0${text}`);
 /** "do 0,1 g": what it is about or at most is said by that already, and as the least it says nothing. */
 const isTiny = (text) => text.startsWith('do');
 const about = (word, text) => (isTiny(text) ? text : `${word}\u00a0${text}`);
+/** "5,5 až 7,5 g", never broken; a word before it stands above it in a narrow column. */
+const range = (likely, most) => `${likely.replace(/\u00a0g$/, '')}\u00a0až\u00a0${most}`;
 
 /** What a label rarely says, so it is always counted: the fat without the saturated one. */
-function unsaturated({ fat, saturated_fat: saturated, at_least: partly = [] }, isPartly) {
-  if (fat === 0 && !isPartly) return finely(0);
+function unsaturated({ fat, fat_high: high, saturated_fat: saturated, at_least: partly = [] }, isPartly) {
+  if (high === 0 && !isPartly) return finely(0);
   if (saturated == null || (isPartly && fat <= saturated)) return UNKNOWN;
-  const rest = finely(Math.max(0, fat - saturated));
-  if (!partly.includes('saturated_fat')) return isPartly ? atLeast(rest) : about('asi', rest);
+  // As much as the fat over it is unsure, so that the rows add up.
+  const [likely, most] = [fat, high].map((value) => finely(Math.max(0, value - saturated)));
   // Some of what is not said may be the saturated one.
-  return isPartly ? UNKNOWN : about('nejvýš', rest);
+  if (partly.includes('saturated_fat')) return isPartly ? UNKNOWN : about('nejvýš', most);
+  const isRange = high > fat && most !== likely;
+  if (isPartly) return isRange ? `aspoň ${range(likely, most)}` : atLeast(likely);
+  if (!isRange) return about('asi', likely);
+  return fat <= saturated || isTiny(likely) ? about('do', most) : `asi ${range(likely, most)}`;
 }
 
 /** As the limit is told elsewhere: whole grams that stay on its side. */
@@ -28,8 +34,8 @@ function wholeFat({ fat, fat_high: high }, isPartly, limit) {
   if (high <= fat || most === likely) return isPartly ? (high > 0 ? atLeast(likely) : UNKNOWN) : likely;
   // The same range as at the food over it, only finer. Its upper end is what the head of the day counts with.
   const isFromNothing = fat === 0 || isTiny(likely);
-  if (isPartly) return isTiny(most) ? UNKNOWN : `aspoň\u00a0${isFromNothing ? 0 : likely.replace(/\u00a0g$/, '')} až ${most}`;
-  return isFromNothing ? `do\u00a0${most}` : `${likely.replace(/\u00a0g$/, '')} až ${most}`;
+  if (isPartly) return isTiny(most) ? UNKNOWN : `aspoň ${range(isFromNothing ? '0' : likely, most)}`;
+  return isFromNothing ? `do\u00a0${most}` : range(likely, most);
 }
 
 const plain = (name, digits) => ({ [name]: value, at_least: partly = [] }, isPartly) => {

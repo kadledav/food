@@ -7,7 +7,7 @@ import { announce, confirmed as asks, fill, h, icon, notice } from '../dom.js';
 import { brief, gramsLeft, kcal, momentOf, named, now, said as saidMoment, tied } from '../format.js';
 import { energyEffect, watched } from '../energy.js';
 import { holds, isStuck, isUncountedAt, noJudgement, uncountedWords, watchHolding, withUncounted } from '../holding.js';
-import { askPortion, balance, contents, impact, mostFat, questionTitle, status, thumbnail } from '../parts.js';
+import { askPortion, balance, contents, impact, mostFat, questionTitle, status, thumbnail, unansweredWords } from '../parts.js';
 import { isSame, portionName, scaled } from '../portion.js';
 import * as questions from '../questions.js';
 import { discard, MEAL_JOBS, queue, ready, send, takeBack, tryAgain, unsent } from '../queue.js';
@@ -328,7 +328,7 @@ export async function question({ name, session, signal }) {
       offline && status('missing', confirmed || dishes.length === 1 ? 'Bez signálu. Tohle je poslední známý stav.' : 'Bez signálu. Tohle je starší odpověď, od té doby se den mohl změnit.'),
       !offline && !confirmed && late && dishes.length !== 1 && status('waiting', isStuck(session().today) ? noJudgement({ date: session().today, offline }) : 'Ověřuje se, jestli odpověď ještě platí.'),
       questions.isWaiting(shown) && status('waiting', known ? 'Zjišťuje se znovu, zatím platí původní odpověď.' : 'Zjišťuje se. Můžeš to zavřít, odpověď najdeš na dnešku.'),
-      analysis.state === 'failed' && status('missing', `${known ? 'Nový rozbor se nepovedl, platí původní odpověď.' : 'Bez odpovědi.'} ${analysis.failure.message}`),
+      analysis.state === 'failed' && status('missing', `${known ? 'Nový rozbor se nepovedl, platí původní odpověď.' : 'Bez odpovědi.'} ${unansweredWords(shown, session().analyses.isOff)}`),
       known && shown.diet && (dishes.length === 1 ? uncounted(dayOf(dishes[0]), eating(dishes[0])?.key) : uncounted(session().today)),
       known && shown.diet && confirmed && !offline && Date.now() - questions.askedAt(shown) > OLD_MS
         && status('waiting', 'Zbývající tuk se počítá k tomuhle okamžiku, ne k době dotazu.'),
@@ -453,8 +453,8 @@ export async function question({ name, session, signal }) {
   }, signal);
 
   const tellAnswer = () => {
-    const { dishes: [first], analysis } = shown;
-    if (!first) announce(`Bez odpovědi. ${analysis.failure?.message ?? ''}`);
+    const { dishes: [first] } = shown;
+    if (!first) announce(`Bez odpovědi. ${unansweredWords(shown, session().analyses.isOff)}`);
     else announce(shown.dishes.length === 1 && first.verdict && isJudged(first) ? `${first.title}: ${saidAdvice(first, isPartial(first))}` : questionTitle(shown));
   };
 

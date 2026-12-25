@@ -100,7 +100,7 @@ export function capturing(date, { available: analyses, isOff }) {
           date === now().date && h('a', { class: 'button link', href: '#/co-si-dat' }, 'Co si dát')),
         usual.length > 0 && h('ul', { class: 'again-list', 'aria-labelledby': 'ways-again' }, usual.map((meal) => h('li', {}, againRow(meal, date, close, { more: potWords(meal) })))),
         h('div', { class: 'actions' },
-          h('a', { class: 'button', href: `#/znovu/${date}` }, usual.length > 0 ? 'Všechna jídla' : 'Co jím často'),
+          h('a', { class: 'button', href: `#/znovu/${date}` }, usual.length > 0 ? 'Další jídla' : 'Co jím často'),
           h('a', { class: 'button', href: `#/novy/${date}` }, 'Zapsat ručně'))),
     ].filter(Boolean);
   }, { crossed: true, beside: h('a', { class: 'button link', href: '#/napoveda' }, 'Nápověda') });

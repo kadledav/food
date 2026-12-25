@@ -362,13 +362,10 @@ pub async fn limit_analyses(
     Path(id): Path<i64>,
     Body(Limit { revision, limit }): Body<Limit>,
 ) -> Answer<Account> {
-    Ok(Json(app.auth.limit_analyses(
-        &me,
-        id,
-        revision,
-        limit,
-        now(),
-    )?))
+    let account = app.auth.limit_analyses(&me, id, revision, limit, now())?;
+    // What waits may have to be refused now.
+    app.analyst.ring();
+    Ok(Json(account))
 }
 
 #[derive(Deserialize)]

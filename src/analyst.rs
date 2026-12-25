@@ -136,9 +136,12 @@ impl Analyst {
         }
     }
 
-    /// Sends what waits while there is a place. Returns whether the queue
-    /// could be read.
+    /// Sends what waits while there is a place, and refuses what may not be
+    /// sent any more also without one. Returns whether the queue could be read.
     fn start_calls(&self, calls: &mut JoinSet<Answer>) -> bool {
+        if calls.len() >= CALLS_AT_ONCE {
+            return self.refuse_waiting();
+        }
         while calls.len() < CALLS_AT_ONCE {
             match self.next_job() {
                 Ok(Next { job, refused }) => {
@@ -155,6 +158,22 @@ impl Analyst {
             }
         }
         true
+    }
+
+    fn refuse_waiting(&self) -> bool {
+        let store = self.store.lock();
+        match store.and_then(|store| store.refuse_waiting(self.usual_limit)) {
+            Ok(refused) => {
+                if refused {
+                    self.news.send_replace(());
+                }
+                true
+            }
+            Err(error) => {
+                tracing::error!(%error, "cannot refuse waiting requests");
+                false
+            }
+        }
     }
 
     fn next_job(&self) -> Result<Next, AppError> {

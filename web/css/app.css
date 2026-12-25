@@ -745,10 +745,12 @@ summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem);
 .targets .under { display: block; }
 [aria-invalid="true"] { border-color: var(--avoid); }
 .accounts { display: grid; gap: .8rem; }
-.accounts > li { display: flex; flex-direction: column; gap: .7rem; padding: 1rem 1.1rem; border-radius: 1.25rem; background: var(--panel); overflow-wrap: anywhere; }
+.accounts > li { display: flex; flex-direction: column; gap: .7rem; padding: 1rem min(1.1rem, 4vw); border-radius: 1.25rem; background: var(--panel); overflow-wrap: anywhere; }
+.accounts .actions > button { padding-inline: min(1.1rem, 3vw); overflow-wrap: break-word; }
 .accounts small { display: block; color: var(--muted); }
 /* What it says is one place to tap; the price stands at the same edge in all of them. */
-.use { display: block; min-height: 44px; padding-top: .6rem; border-top: 1px solid var(--line); text-decoration: none; }
+.opens { display: flex; flex-direction: column; gap: .7rem; min-height: 44px; text-decoration: none; }
+.use { padding-top: .6rem; border-top: 1px solid var(--line); }
 .use > span { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; }
 .use .cost { display: flex; align-items: center; }
 .use .icon { width: 1.2rem; height: 1.2rem; margin-inline: .3rem -.3rem; rotate: -90deg; }

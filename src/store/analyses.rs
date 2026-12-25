@@ -157,6 +157,15 @@ pub struct FailureView {
     message: &'static str,
 }
 
+/// Why nothing came of a request, in words that are true of what it was for.
+fn said(failure: Failure, task: Task, is_correction: bool) -> &'static str {
+    if is_correction {
+        failure.message_of_correction()
+    } else {
+        failure.message(task)
+    }
+}
+
 /// What the user wrote about the food; without a photo it is needed.
 fn checked_note(task: Task, note: &str, has_photo: bool) -> Result<String, AppError> {
     // The lines of a recipe are its ingredients.
@@ -298,7 +307,11 @@ impl Store {
             }
         };
         if let Err(failure) = self.spend(user, budget)? {
-            return Err(AppError::invalid(failure.message()));
+            return Err(AppError::invalid(said(
+                failure,
+                view.task,
+                correction.is_some(),
+            )));
         }
         let (asked, answer) = answered.unzip();
         self.db.execute(
@@ -384,19 +397,17 @@ impl Store {
             )?
             .query_row([id], |row| {
                 let state = row.get::<_, Word<State>>(0)?.0;
+                let task = row.get::<_, Word<Task>>(9)?.0;
                 let correction: Option<String> = row.get(8)?;
                 let failure = row.get::<_, Option<Word<Failure>>>(3)?;
                 Ok(AnalysisView {
-                    task: row.get::<_, Word<_>>(9)?.0,
+                    task,
                     state,
                     precise: row.get(1)?,
                     note: row.get(2)?,
                     failure: failure.map(|Word(code)| FailureView {
                         code,
-                        message: match correction {
-                            Some(_) => code.message_of_correction(),
-                            None => code.message(),
-                        },
+                        message: said(code, task, correction.is_some()),
                     }),
                     question: row
                         .get::<_, Option<Json<_>>>(4)?
@@ -432,7 +443,8 @@ impl Store {
 
     /// What waits is not sent any more once its account may ask nothing. A
     /// limit that is only lower than before changes nothing for it.
-    fn refuse_waiting(&self, usual_limit: u32) -> Result<bool, AppError> {
+    /// Returns whether any waited.
+    pub fn refuse_waiting(&self, usual_limit: u32) -> Result<bool, AppError> {
         let refused = self
             .db
             .prepare_cached(

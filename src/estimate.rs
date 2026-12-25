@@ -184,10 +184,32 @@ pub enum Failure {
     NoLabel,
 }
 
+// What is true whatever was asked for.
+pub const DISABLED: &str = "Rozbor není zapnutý, na serveru chybí klíč k API.";
+const BAD_KEY: &str = "Klíč k API neplatí nebo na účtu došel kredit. Řekni to správci.";
+const BUSY: &str = "Claude je teď přetížený. Zkus to za chvíli.";
+const UNAVAILABLE: &str = "Claude teď neodpovídá. Zkus to za chvíli.";
+const MISCONFIGURED: &str =
+    "Rozbor je na serveru špatně nastavený, nový pokus nepomůže. Řekni to správci.";
+
+/// Each kind of work has a sentence of its own for each reason, or one of those
+/// above, and no arm for the rest: what becomes of a meal is not true of a
+/// question. A kind never fails for some of the reasons, those stand with a
+/// similar one. The sentences may be read on another day too.
 impl Failure {
-    pub fn message(self) -> &'static str {
+    pub fn message(self, task: Task) -> &'static str {
+        match task {
+            Task::Meal => self.of_meal(),
+            Task::Dishes => self.of_question(),
+            Task::Recipe => self.of_recipe(),
+            Task::Label => self.of_table(),
+        }
+    }
+
+    /// The meal is written also without its values.
+    fn of_meal(self) -> &'static str {
         match self {
-            Self::Disabled => "Rozbor není zapnutý, na serveru chybí klíč k API.",
+            Self::Disabled => DISABLED,
             Self::DailyLimit => {
                 "Dnešní počet rozborů je vyčerpaný. Jídlo zůstane uložené, rozbor zkus zítra."
             }
@@ -195,22 +217,106 @@ impl Failure {
                 "Rozbory má tvůj účet vypnuté, zapnout je může správce. Jídlo zůstane uložené, hodnoty doplň ručně."
             }
             Self::Interrupted => "Rozbor přerušil restart serveru. Spusť ho znovu.",
-            Self::BadKey => "Klíč k API neplatí nebo na účtu došel kredit. Řekni to správci.",
+            Self::BadKey => BAD_KEY,
             Self::SpendingLimit => {
                 "Rozbory teď nejdou, jejich měsíční limit útraty je vyčerpaný. Co je zapsané, zůstane. Zkus to později, nebo jídlo zapiš ručně."
             }
-            Self::Busy => "Claude je teď přetížený. Zkus to za chvíli.",
-            Self::Unavailable => "Claude teď neodpovídá. Zkus to za chvíli.",
+            Self::Busy => BUSY,
+            Self::Unavailable => UNAVAILABLE,
             Self::Timeout => "Rozbor trval moc dlouho. Zkus to znovu.",
-            Self::Misconfigured => {
-                "Rozbor je na serveru špatně nastavený, jiná fotka nepomůže. Řekni to správci."
-            }
+            Self::Misconfigured => MISCONFIGURED,
             Self::BadRequest => "Claude tuhle fotku nepřijal. Zkus jinou nebo jídlo popiš.",
             Self::Refused => "Claude tohle odmítl rozebrat. Zkus jinou fotku nebo popis.",
             Self::TooLong => "Odpověď byla moc dlouhá. Zkus vyfotit menší část.",
             Self::Unusable => "Rozbor vrátil nesmyslné hodnoty. Zkus ho znovu.",
-            Self::NoFood => "Žádné jídlo jsem nenašel. Zkus jinou fotku nebo přidej popis.",
-            Self::NoLabel => {
+            Self::NoFood | Self::NoLabel => {
+                "Žádné jídlo jsem nenašel. Zkus jinou fotku nebo přidej popis."
+            }
+        }
+    }
+
+    /// Whoever asks before a meal has written nothing.
+    fn of_question(self) -> &'static str {
+        match self {
+            Self::Disabled => DISABLED,
+            Self::DailyLimit => {
+                "Denní počet rozborů byl vyčerpaný. Nic se nezapsalo, zeptej se znovu další den, nebo jídlo zapiš ručně."
+            }
+            Self::NotAllowed => {
+                "Rozbory má tvůj účet vypnuté, zapnout je může správce. Nic se nezapsalo, jídlo můžeš zapsat ručně."
+            }
+            Self::Interrupted => "Dotaz přerušil restart serveru. Zeptej se znovu.",
+            Self::BadKey => BAD_KEY,
+            Self::SpendingLimit => {
+                "Rozbory teď nejdou, jejich měsíční limit útraty je vyčerpaný. Nic se nezapsalo, zeptej se později, nebo jídlo zapiš ručně."
+            }
+            Self::Busy => BUSY,
+            Self::Unavailable => UNAVAILABLE,
+            Self::Timeout => "Odpověď trvala moc dlouho. Zeptej se znovu.",
+            Self::Misconfigured => MISCONFIGURED,
+            Self::BadRequest => "Claude tuhle fotku nepřijal. Zkus jinou nebo jídlo popiš.",
+            Self::Refused => "Claude na tohle odmítl odpovědět. Zkus jinou fotku nebo popis.",
+            Self::TooLong => "Odpověď byla moc dlouhá. Zeptej se na menší část.",
+            Self::Unusable => "Odpověď nedávala smysl. Zeptej se znovu.",
+            Self::NoFood | Self::NoLabel => {
+                "Žádné jídlo jsem nenašel. Zkus jinou fotku nebo přidej popis."
+            }
+        }
+    }
+
+    /// The text or the photo stays, but there is no recipe yet.
+    fn of_recipe(self) -> &'static str {
+        match self {
+            Self::Disabled => DISABLED,
+            Self::DailyLimit => {
+                "Denní počet rozborů byl vyčerpaný. Recept zůstane uložený, přečíst ho zkus další den."
+            }
+            Self::NotAllowed => {
+                "Rozbory má tvůj účet vypnuté, zapnout je může správce. Recept zůstane uložený."
+            }
+            Self::Interrupted => "Čtení přerušil restart serveru. Spusť ho znovu.",
+            Self::BadKey => BAD_KEY,
+            Self::SpendingLimit => {
+                "Rozbory teď nejdou, jejich měsíční limit útraty je vyčerpaný. Recept zůstane uložený, zkus to později."
+            }
+            Self::Busy => BUSY,
+            Self::Unavailable => UNAVAILABLE,
+            Self::Timeout => "Čtení trvalo moc dlouho. Zkus to znovu.",
+            Self::Misconfigured => MISCONFIGURED,
+            Self::BadRequest => "Claude tuhle fotku nepřijal. Zkus jinou nebo recept napiš.",
+            Self::Refused => "Claude tohle odmítl přečíst. Zkus jinou fotku nebo text.",
+            Self::TooLong => "Recept je moc dlouhý. Zkus jen suroviny.",
+            Self::Unusable => "Čtení vrátilo nesmyslné hodnoty. Zkus to znovu.",
+            Self::NoFood | Self::NoLabel => {
+                "Žádné suroviny jsem nenašel. Zkus jinou fotku nebo je napiš."
+            }
+        }
+    }
+
+    /// The values can always be copied from the package.
+    fn of_table(self) -> &'static str {
+        match self {
+            Self::Disabled => DISABLED,
+            Self::DailyLimit => {
+                "Denní počet rozborů byl vyčerpaný. Hodnoty opiš z obalu, nebo to zkus další den."
+            }
+            Self::NotAllowed => {
+                "Rozbory má tvůj účet vypnuté, zapnout je může správce. Hodnoty opiš z obalu."
+            }
+            Self::Interrupted => "Čtení přerušil restart serveru. Spusť ho znovu.",
+            Self::BadKey => BAD_KEY,
+            Self::SpendingLimit => {
+                "Rozbory teď nejdou, jejich měsíční limit útraty je vyčerpaný. Hodnoty opiš z obalu, nebo to zkus později."
+            }
+            Self::Busy => BUSY,
+            Self::Unavailable => UNAVAILABLE,
+            Self::Timeout => "Čtení trvalo moc dlouho. Zkus to znovu.",
+            Self::Misconfigured => MISCONFIGURED,
+            Self::BadRequest => "Claude tuhle fotku nepřijal. Zkus jinou nebo hodnoty opiš.",
+            Self::Refused => "Claude tohle odmítl přečíst. Zkus jinou fotku nebo hodnoty opiš.",
+            Self::TooLong => "Odpověď byla moc dlouhá. Zkus vyfotit jen tabulku.",
+            Self::Unusable => "Čtení vrátilo nesmyslné hodnoty. Zkus to znovu.",
+            Self::NoFood | Self::NoLabel => {
                 "Tabulku hodnot jsem na fotce nepřečetl. Vyfoť ji zblízka a rovně, nebo hodnoty opiš."
             }
         }
@@ -219,12 +325,79 @@ impl Failure {
     /// For a correction by a sentence, which has no photo and loses nothing.
     pub fn message_of_correction(self) -> &'static str {
         match self {
-            Self::BadRequest | Self::Refused | Self::TooLong | Self::Unusable | Self::NoFood => {
+            Self::BadRequest
+            | Self::Refused
+            | Self::TooLong
+            | Self::Unusable
+            | Self::NoFood
+            | Self::NoLabel => {
                 "Podle téhle věty to opravit nešlo, hodnoty zůstaly, jak byly. Napiš ji jinak."
             }
             Self::Interrupted => "Opravu přerušil restart serveru. Pošli ji znovu.",
             Self::Timeout => "Oprava trvala moc dlouho, hodnoty zůstaly, jak byly. Zkus to znovu.",
-            other => other.message(),
+            Self::DailyLimit => {
+                "Dnešní počet rozborů je vyčerpaný, hodnoty zůstaly, jak byly. Opravu zkus zítra."
+            }
+            Self::NotAllowed => {
+                "Rozbory má tvůj účet vypnuté, zapnout je může správce. Hodnoty zůstaly, jak byly, změnit je můžeš ručně."
+            }
+            Self::SpendingLimit => {
+                "Rozbory teď nejdou, jejich měsíční limit útraty je vyčerpaný. Hodnoty zůstaly, jak byly. Zkus to později, nebo je změň ručně."
+            }
+            Self::Misconfigured => {
+                "Rozbor je na serveru špatně nastavený, hodnoty zůstaly, jak byly. Řekni to správci."
+            }
+            Self::Disabled => DISABLED,
+            Self::BadKey => BAD_KEY,
+            Self::Busy => BUSY,
+            Self::Unavailable => UNAVAILABLE,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL: [Failure; 16] = [
+        Failure::Disabled,
+        Failure::DailyLimit,
+        Failure::NotAllowed,
+        Failure::Interrupted,
+        Failure::BadKey,
+        Failure::SpendingLimit,
+        Failure::Busy,
+        Failure::Unavailable,
+        Failure::Timeout,
+        Failure::Misconfigured,
+        Failure::BadRequest,
+        Failure::Refused,
+        Failure::TooLong,
+        Failure::Unusable,
+        Failure::NoFood,
+        Failure::NoLabel,
+    ];
+
+    #[test]
+    fn only_a_meal_is_said_to_be_written() {
+        for failure in ALL {
+            for task in [Task::Dishes, Task::Recipe, Task::Label] {
+                let said = failure.message(task);
+                for wrong in ["Jídlo zůstane", "Co je zapsané", "hodnoty doplň"] {
+                    assert!(!said.contains(wrong), "{failure:?} of {task:?}: {said}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_failed_correction_is_not_told_as_a_meal_without_values() {
+        for failure in ALL {
+            let said = failure.message_of_correction().to_lowercase();
+            // It has no photo, and its meal has values already.
+            for wrong in ["fot", "jídlo", "doplň", "zapiš"] {
+                assert!(!said.contains(wrong), "{failure:?}: {said}");
+            }
         }
     }
 }

@@ -11,6 +11,7 @@ import { ANSWERS, SOURCES } from '../help/inside.js';
 import { onDiet } from '../person.js';
 import { matches } from '../words.js';
 
+const START = 'Začni tady';
 const BUTTONS = 'Co dělá které tlačítko';
 const INSIDE = 'Jak to funguje uvnitř';
 const VIDEO = '/video/napoveda';
@@ -60,7 +61,10 @@ const sourceBody = (source, at) => {
   ];
 };
 
-/** Everything that opens and that is searched: {id, title, body, name, text}. */
+/** How to begin, in the order to do it. */
+const stepsList = (steps) => h('ol', { class: 'steps' }, steps.map(([title, text]) => h('li', {}, h('strong', {}, title), h('p', {}, words(text)))));
+
+/** Everything that is searched: {id, title, body, name, text}. All but `start` opens, that one is always in sight. */
 function chapters(at) {
   const costsOf = ({ monthly }) => {
     if (!monthly) return [];
@@ -71,7 +75,9 @@ function chapters(at) {
     id: item.name ?? item.title, title: item.name ?? item.title, body: () => buttonBody(item, at),
     name: `${item.name ?? item.title} ${item.also}`, text: all(item.say, at).join(' '),
   });
+  const steps = STEPS(at);
   return {
+    start: { id: 'start', title: START, body: () => stepsList(steps), name: `${START} jak zacit zaciname zacatek zacatecnik prvni kroky poprve`, text: steps.flat().join(' ') },
     groups: GROUPS.map(({ id, title, items }) => ({ title, items: forWhom([...items, ...(ADDED[id] ?? [])], at).map(button) })).filter(({ items }) => items.length > 0),
     sources: forWhom(SOURCES, at).map((source) => ({
       id: source.id, title: source.title, body: () => sourceBody(source, at),
@@ -131,8 +137,9 @@ function film({ bytes, photos }, signal) {
 
 export function help({ session, signal }) {
   const at = present(session());
-  const { groups, sources, answers } = chapters(at);
-  const everything = [...groups.flatMap(({ items }) => items), ...sources, ...answers];
+  const { start, groups, sources, answers } = chapters(at);
+  // The steps speak of what has its own item too, so they come after it.
+  const everything = [...groups.flatMap(({ items }) => items), ...sources, ...answers, start];
   // The way back from a place that the help has opened leads to the same item.
   const { typed = '', opened = [] } = history.state?.help ?? {};
   const fold = ({ id, title, body }, isOpen = opened.includes(id)) => h('details', { 'data-item': id, open: isOpen }, h('summary', {}, title), h('div', { class: 'fold' }, body()));
@@ -153,8 +160,8 @@ export function help({ session, signal }) {
   const whole = h('div', { class: 'help-whole' },
     h('nav', { class: 'help-parts', 'aria-label': 'Obsah' }, jump(BUTTONS, buttonsHeading), jump(INSIDE, insideHeading)),
     h('section', { class: 'panel' },
-      h('h2', {}, 'Začni tady'),
-      h('ol', { class: 'steps' }, STEPS(at).map(([title, text]) => h('li', {}, h('strong', {}, title), h('p', {}, words(text)))))),
+      h('h2', {}, start.title),
+      start.body()),
     session().help_video && film(session().help_video, signal),
     h('section', {},
       buttonsHeading,

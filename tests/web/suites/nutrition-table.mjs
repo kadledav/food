@@ -40,7 +40,7 @@ await test('a meal in the order of a label, eaten and in 100 g', async () => {
   assert.deepEqual(await heads(), ['Hodnota', 'Celkem 150 g', 'Ve 100 g']);
   await says({
     Energie: ['1 757 kJ / 420 kcal', '1 172 kJ / 280 kcal'], Tuky: ['14 až 16 g', '9,3 až 10 g'],
-    'z toho nasycené': ['8,3 g', '5,5 g'], 'z toho nenasycené': ['asi 5,7 g', 'asi 3,8 g'],
+    'z toho nasycené': ['8,3 g', '5,5 g'], 'z toho nenasycené': ['asi 5,7 až 7,2 g', 'asi 3,8 až 4,8 g'],
     Sacharidy: ['51 g', '34 g'], 'z toho cukry': ['2,5 g', '1,7 g'], Vláknina: ['5 g', '3,3 g'], Bílkoviny: ['21 g', '14 g'], Sůl: ['2,2 g', '1,4 g'],
   });
   // For who listens: a table with names of its rows and columns.
@@ -53,7 +53,7 @@ await test('what is not known is said, never a zero', async () => {
   await open(await addEntry(0, '08:00', 'breakfast', 'Polévka', [SOUP]));
   await says({ 'z toho nasycené': ['neví se', 'neví se'], 'z toho nenasycené': ['neví se', 'neví se'], 'z toho cukry': ['neví se', 'neví se'], Sůl: ['neví se', 'neví se'] });
   await open(await addEntry(0, '09:00', 'morning_snack', 'Polévka s chlebem', [SOUP, BREAD]));
-  await says({ Tuky: ['5,5 až 7,5 g', '1,6 až 2,1 g'], 'z toho nasycené': ['aspoň 0,3 g', 'neví se'], 'z toho nenasycené': ['nejvýš 5,2 g', 'nejvýš 1,5 g'], Sůl: ['aspoň 1,2 g', 'aspoň 0,34 g'] });
+  await says({ Tuky: ['5,5 až 7,5 g', '1,6 až 2,1 g'], 'z toho nasycené': ['aspoň 0,3 g', 'neví se'], 'z toho nenasycené': ['nejvýš 7,2 g', 'nejvýš 2,1 g'], Sůl: ['aspoň 1,2 g', 'aspoň 0,34 g'] });
   // Something in it has no values at all: then no number is all of it, and nobody knows its weight.
   const { id } = await api('POST', '/entries', { key: newKey(), date: day(), time: '10:00', meal: 'morning_snack', title: 'Chléb s něčím', items: [BREAD], unknown: ['něco'] });
   await open({ id });
@@ -93,7 +93,7 @@ await test('the day has the same table, folded under the meals', async () => {
   // One more meal says what is not known, and the table stays open.
   await addEntry(0, '10:00', 'morning_snack', 'Polévka', [SOUP]);
   await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
-  await says({ 'z toho nasycené': ['aspoň 8,3 g'], 'z toho nenasycené': ['nejvýš 9,7 g'] });
+  await says({ 'z toho nasycené': ['aspoň 8,3 g'], 'z toho nenasycené': ['nejvýš 13 g'] });
   assert.equal(await table().isVisible(), true);
   await addEntry(-1, '10:00', 'morning_snack', 'Polévka', [SOUP]);
   await go(`/den/${day(-1)}`);

@@ -285,7 +285,7 @@ meanwhile, the answer is `401` and nothing is stored.
 | `pending` | waits for its turn; survives a restart |
 | `running` | the model works on it |
 | `done` | values are filled in, or the user wrote their own |
-| `failed` | `failure: {code, message}`; earlier values stay; offer another try |
+| `failed` | `failure: {code, message}`; earlier values stay; offer another try. The `message` is of this kind of work: only that of a meal says that something is written |
 
 Codes: `disabled`, `daily_limit`, `not_allowed` (the limit of the account is 0), `interrupted` (restart of the server during the
 call), `bad_key` and `misconfigured` (for the administrator, another photo does not
