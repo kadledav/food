@@ -9,7 +9,7 @@ const PRESETS = [['cheapest', 'Nejlevnější'], ['cheap', 'Levný'], ['own', 'V
 /** What the presets are called. */
 export const presetName = (preset) => PRESETS.find(([key]) => key === preset)[1];
 
-const WORK = [['meal', 'Jídlo z\u00a0fotky nebo textu'], ['label', 'Obal'], ['dishes', 'Jídelní lístek'], ['recipe', 'Recept'], ['precise', 'Zkusit přesněji']];
+const WORK = [['meal', 'Jídlo z\u00a0fotky nebo textu'], ['label', 'Obal'], ['dishes', 'Můžu tohle? a\u00a0jídelní lístek'], ['recipe', 'Recept'], ['precise', 'Zkusit přesněji']];
 const EFFORTS = { low: 'malé úsilí', medium: 'střední úsilí', high: 'velké úsilí' };
 
 /** "claude-haiku-5-5" is Haiku 5.5. */
@@ -19,16 +19,25 @@ const modelName = (model) => {
 };
 const costOf = (cost) => (cost === null ? 'cena neznámá' : `asi ${cents(cost)}`);
 
-/** Two selects for one kind of work. */
-function workerPart([work, title], { models, efforts }, { model, effort }) {
-  const which = h('select', { 'aria-label': `${title}: model` }, models.map((one) => h('option', { value: one.model }, `${modelName(one.model)}, ${costOf(one.cost)}`)));
-  const how = h('select', { 'aria-label': `${title}: úsilí` }, efforts.map((one) => h('option', { value: one }, EFFORTS[one])));
+/** Two selects for one kind of work; `cheap` is what "Levný" costs there. */
+function workerPart([work, title], { models, efforts }, { model, effort }, cheap) {
+  const about = h('p', { class: 'chosen', id: `chosen-${work}` });
+  // A small screen with large text cuts the selects off, so it is said below too.
+  const tell = () => {
+    const { cost } = models.find((one) => one.model === which.value);
+    const times = cheap > 0 ? Math.round(cost / cheap) : 1;
+    fill(about, `${modelName(which.value)}, ${EFFORTS[how.value]}: `, h('strong', {}, `${costOf(cost)} za\u00a0fotku`),
+      times > 1 && `, ${times}krát víc než „Levný“`, '.');
+  };
+  const which = h('select', { 'aria-label': `${title}: model`, 'aria-describedby': about.id, onchange: tell }, models.map((one) => h('option', { value: one.model }, `${modelName(one.model)}, ${costOf(one.cost)}`)));
+  const how = h('select', { 'aria-label': `${title}: úsilí`, 'aria-describedby': about.id, onchange: tell }, efforts.map((one) => h('option', { value: one }, EFFORTS[one])));
   which.value = model;
   how.value = effort;
   // The server may have a usual model that is not among those to choose from.
   if (which.selectedIndex < 0) which.selectedIndex = 0;
+  tell();
   return {
-    element: h('fieldset', { class: 'worker' }, h('legend', {}, title), which, how),
+    element: h('fieldset', { class: 'worker' }, h('legend', {}, title), which, how, about),
     read: () => [work, { model: which.value, effort: how.value }],
   };
 }
@@ -39,8 +48,11 @@ function workerPart([work, title], { models, efforts }, { model, effort }) {
  */
 export function modelsPart(known) {
   const { setting, usual, precise } = known;
-  const startOf = (work) => (setting.preset === 'own' ? setting[work] : work === 'precise' ? precise : usual);
-  const workers = WORK.map((one) => workerPart(one, known, startOf(one[0])));
+  const workers = WORK.map((one) => {
+    const [work] = one;
+    const cheap = work === 'precise' ? precise : usual;
+    return workerPart(one, known, setting.preset === 'own' ? setting[work] : cheap, cheap.cost);
+  });
   const about = h('div', { class: 'about-models' });
   const words = {
     cheapest: () => h('p', { class: 'hint' }, `Všechno počítá ${modelName(usual.model)}, i\u00a0„Zkusit přesněji“. Rozbor stojí ${costOf(usual.cost)}.`),

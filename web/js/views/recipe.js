@@ -104,7 +104,7 @@ export async function newRecipe({ session, signal }) {
 }
 
 /** What was read, or how far it is. */
-export async function readingRecipe({ key, signal, restart }) {
+export async function readingRecipe({ key, session, signal, restart }) {
   await ready();
   const job = () => recipeOf(key);
   if (!job()) {
@@ -120,7 +120,7 @@ export async function readingRecipe({ key, signal, restart }) {
     await readAgain(key, request);
     scrollTo({ top: 0, behavior: 'instant' });
     await restart();
-  }, { hint: 'Nové čtení nahradí i\u00a0to, co je tu opravené.', label: 'Text receptu nebo poznámka', longest: LONGEST });
+  }, { hint: 'Nové čtení nahradí i\u00a0to, co je tu opravené.', sameHint: 'Přečte to znovu stejný model a\u00a0nahradí i\u00a0to, co je tu opravené.', isSame: () => Boolean(session().analyses.sameAgain?.includes('recipe')), label: 'Text receptu nebo poznámka', longest: LONGEST });
   const end = [again.element, h('p', { class: 'entry-remove' }, h('button', { type: 'button', class: 'link danger', onclick: remove }, 'Zahodit recept'))];
   if (recipeState(job()).state === 'read') return checkRecipe({ job, end, again, signal });
 

@@ -79,8 +79,8 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
   Správce vidí v Účtech totéž u každého: poslední den použití, počet zapsaných dní a jídel, rozbory a jejich cenu,
   a kolik místa zabírá databáze. Co kdo jedl, se mu neukazuje.
 - **Rozbory přes AI:** správce v Účtech u každého zvolí „Nejlevnější“ (`FOOD_MODEL` na všechno), „Levný“ (výchozí,
-  „Zkusit přesněji“ počítá `FOOD_MODEL_PRECISE`) nebo „Vlastní“: model a úsilí zvlášť pro jídlo, obal, jídelní
-  lístek, recept a „Zkusit přesněji“, s odhadem ceny. Platí od dalšího rozboru.
+  „Zkusit přesněji“ počítá `FOOD_MODEL_PRECISE`) nebo „Vlastní“: Haiku, Sonnet nebo Opus a úsilí zvlášť pro
+  jídlo, obal, „Můžu tohle?“ a jídelní lístek, recept a „Zkusit přesněji“, s odhadem ceny. Platí od dalšího rozboru.
 - **Nová verze:** načte se sama při otevření, dokud člověk na nic nesáhne. Jinak
   o ní řekne řádek na obrazovce dne.
 

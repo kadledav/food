@@ -8,19 +8,13 @@ use crate::error::AppError;
 use crate::estimate::Task;
 use crate::price::{MicroDollars, Tokens, price};
 
-/// Models that an administrator may choose: all take each `Effort`, a schema of
+/// Models that an administrator may choose, a few on purpose: all take each `Effort`, a schema of
 /// the answer and, unless it is a Haiku, a fallback for declined requests. One
 /// without a price is not offered either, see `is_offered`.
-const KNOWN: [&str; 8] = [
-    "claude-haiku-5-5",
-    "claude-sonnet-5-6",
-    "claude-sonnet-5-5",
-    "claude-opus-5-6",
-    "claude-opus-5-5",
-    "claude-opus-5",
-    "claude-fable-5-2",
-    "claude-fable-5-1",
-];
+const KNOWN: [&str; 3] = ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"];
+
+/// All kinds of work.
+const TASKS: [Task; 4] = [Task::Meal, Task::Label, Task::Dishes, Task::Recipe];
 
 /// About as many as a photo of a usual meal needs, with the thinking.
 const USUAL: Tokens = Tokens {
@@ -186,6 +180,14 @@ impl Presets {
             },
         }
     }
+
+    /// The kinds of work that are done just the same when asked for more
+    /// precisely: whoever asks should not be promised more.
+    pub fn same_again(&self, setting: &Setting) -> Vec<Task> {
+        let is_same =
+            |task: &Task| self.worker(setting, *task, true) == self.worker(setting, *task, false);
+        TASKS.into_iter().filter(is_same).collect()
+    }
 }
 
 #[cfg(test)]
@@ -195,9 +197,35 @@ mod tests {
     #[test]
     fn all_known_models_have_a_price() {
         let offered: Vec<_> = offered().collect();
-        assert_eq!(offered.len(), KNOWN.len());
-        assert_eq!(offered[0], ("claude-haiku-5-5", 680));
-        assert_eq!(offered[1], ("claude-sonnet-5-6", 13_600));
+        assert_eq!(
+            offered,
+            [
+                ("claude-haiku-5-5", 680),
+                ("claude-sonnet-5-6", 13_600),
+                ("claude-opus-5-6", 27_200)
+            ]
+        );
+    }
+
+    #[test]
+    fn it_is_known_where_more_precisely_means_the_same() {
+        let presets = Presets {
+            usual: "claude-haiku-5-5".to_owned(),
+            precise: "claude-sonnet-5-6".to_owned(),
+        };
+        assert_eq!(presets.same_again(&Setting::Cheap), []);
+        assert_eq!(presets.same_again(&Setting::Cheapest), TASKS);
+        // The same model with another effort is not the same.
+        let mut own = Own {
+            meal: presets.usual(),
+            label: presets.precise(),
+            dishes: presets.usual(),
+            recipe: presets.usual(),
+            precise: presets.usual(),
+        };
+        own.recipe.effort = Effort::Low;
+        let same = presets.same_again(&Setting::Own(Box::new(own)));
+        assert_eq!(same, [Task::Meal, Task::Dishes]);
     }
 
     #[test]

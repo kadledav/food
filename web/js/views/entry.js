@@ -55,7 +55,8 @@ export async function entry({ date, id, session, signal }) {
   const felt = feeling();
   const correction = correcting({ stopped: () => refresh(), refused: () => refresh(), again: () => mend() });
   /** On the screen itself only for a meal without values, else it is behind "Opravit". */
-  const again = repeating((request) => analyse(request));
+  const sameAgain = () => Boolean(session().analyses.sameAgain?.includes('meal'));
+  const again = repeating((request) => analyse(request), { isSame: sameAgain });
   const bar = h('nav', { class: 'bar', 'aria-label': 'Zpět a\u00a0opravit' });
   const element = h('article', { class: 'entry' }, photo, top, correction.element, question, portions, added.element, effect, felt.element, again.element, consists, reuse,
     h('p', { class: 'entry-remove' }, h('button', { type: 'button', class: 'link danger', onclick: () => remove() }, 'Smazat záznam')),
@@ -259,7 +260,7 @@ export async function entry({ date, id, session, signal }) {
       const anew = repeating(async (request) => {
         await analyse(request);
         closeUp();
-      }, { title: 'Nový rozbor', hint: 'Důkladnější rozbor začne znovu od začátku a nahradí i tvoje opravy.' });
+      }, { title: 'Nový rozbor', hint: 'Důkladnější rozbor začne znovu od začátku a nahradí i tvoje opravy.', sameHint: 'Stejný model to zkusí znovu od začátku a\u00a0nahradí i\u00a0tvoje opravy.', isSame: sameAgain });
       const analysis = repeatable();
       const opener = analysis && h('button', { type: 'button', onclick: () => {
         opener.replaceWith(anew.element);

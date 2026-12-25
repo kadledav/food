@@ -76,11 +76,13 @@ daily limit of the account, `null` when the default holds.
 { "state": "setup" }
 { "state": "login" }
 { "state": "in", "user": { "id": 1, "revision": 1, "name": "eva", "role": "admin", "blocked": false,
-  "daily_analyses": null }, "today": "2026-03-01", "analyses": { "available": true, "limit": 30, "spent": 4 } }
+  "daily_analyses": null }, "today": "2026-03-01", "analyses": { "available": true, "limit": 30, "spent": 4, "same_again": [] } }
 ```
 
 `available: false`: the server has no key, hide everything that asks the model. `limit` is the one of this
 account. `0`: an administrator lets it ask nothing; keep the ways that need no model and say so at the others.
+`same_again`: of `meal`, `label`, `dishes` and `recipe` those that `precise: true` does with the same model and effort
+as without it. Do not promise anything more thorough there. Which model it is, is not told.
 
 Where people may log in by Google there is also `"google": "also"`, or `"only"` where passwords are not
 used; without it do not offer it. `"stuck": true` next to `"state": "login"`: only by Google, but no
