@@ -122,9 +122,7 @@ impl App {
         if self.presets.is_some() {
             Ok(())
         } else {
-            Err(AppError::invalid(
-                crate::estimate::Failure::Disabled.message(),
-            ))
+            Err(AppError::invalid(crate::estimate::DISABLED))
         }
     }
 }

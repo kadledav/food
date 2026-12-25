@@ -5,7 +5,7 @@ use jiff::civil::Date;
 
 use crate::allowance::Left;
 use crate::diet::{Level, Said, Verdict};
-use crate::estimate::Failure;
+use crate::estimate::{Failure, Task};
 use crate::meal::Meal;
 use crate::nutrition::Values;
 use crate::overview::Brief;
@@ -78,7 +78,7 @@ pub fn not_estimated(meal: Meal, failure: Failure, from_photo: bool) -> String {
             "{} chybí, měsíční limit útraty za rozbory je vyčerpaný.",
             but_values(meal)
         ),
-        other => format!("{} chybí. {}", but_values(meal), other.message()),
+        other => format!("{} chybí. {}", but_values(meal), other.message(Task::Meal)),
     }
 }
 
@@ -156,7 +156,7 @@ pub fn no_advice(failure: Failure, from_photo: bool) -> String {
         Failure::SpendingLimit => {
             "Rozbory teď nejdou, jejich měsíční limit útraty je vyčerpaný. Zkus to později."
         }
-        other => other.message(),
+        other => other.message(Task::Dishes),
     }
     .to_owned()
 }
