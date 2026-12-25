@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use super::Store;
 use super::columns::{Json, Word};
+use super::model_calls::{Asked, CallId};
 use super::photos::PhotoView;
-use super::{Asked, CallResult, ModelCall};
 use crate::error::AppError;
 use crate::estimate::{
     Answered, Estimate, Failure, MAX_ANSWER_CHARS, MAX_CORRECTION_CHARS, MAX_NOTE_CHARS,
@@ -88,8 +88,17 @@ impl Restart {
 #[derive(Debug)]
 pub struct Job {
     pub id: JobId,
-    pub user: i64,
+    /// Where to write what it cost; `None` when nobody is asked.
+    pub call: Option<CallId>,
     pub request: Request,
+}
+
+/// What the worker is to do next.
+#[derive(Debug)]
+pub struct Next {
+    pub job: Option<Job>,
+    /// Some that waited are over instead: their account may ask nothing now.
+    pub refused: bool,
 }
 
 /// Says which request an answer belongs to.
@@ -411,89 +420,101 @@ impl Store {
     /// After a start: requests that were on their way may have been paid for,
     /// so they are not sent again without asking. Their answers never came.
     /// Returns how many.
-    pub fn fail_interrupted(&self, now: i64, today: Date) -> Result<usize, AppError> {
+    pub fn fail_interrupted(&self) -> Result<usize, AppError> {
         self.atomically(|store| {
-            let interrupted = store
-                .db
-                .prepare(
-                    "UPDATE analysis SET state = 'failed', failure = ?1 WHERE state = 'running'
-                     RETURNING user_id, task, precise",
-                )?
-                .query_map([Word(Failure::Interrupted)], |row| {
-                    Ok(Asked {
-                        user: row.get(0)?,
-                        task: row.get::<_, Word<_>>(1)?.0,
-                        precise: row.get(2)?,
-                    })
-                })?
-                .collect::<Result<Vec<_>, _>>()?;
-            for asked in &interrupted {
-                store.add_model_call(&ModelCall {
-                    asked: *asked,
-                    result: CallResult::Failed,
-                    paid: None,
-                    ended: now,
-                    day: today,
-                })?;
-            }
-            Ok(interrupted.len())
+            store.fail_sent_calls()?;
+            Ok(store.db.execute(
+                "UPDATE analysis SET state = 'failed', failure = ?1 WHERE state = 'running'",
+                [Word(Failure::Interrupted)],
+            )?)
         })
     }
 
-    /// Takes the request that waits longest and marks it as being sent.
-    pub fn next_job(&self) -> Result<Option<Job>, AppError> {
+    /// What waits is not sent any more once its account may ask nothing. A
+    /// limit that is only lower than before changes nothing for it.
+    fn refuse_waiting(&self, usual_limit: u32) -> Result<bool, AppError> {
+        let refused = self
+            .db
+            .prepare_cached(
+                "UPDATE analysis SET state = 'failed', failure = ?1
+                 WHERE state = 'pending' AND user_id IN
+                    (SELECT id FROM user WHERE coalesce(daily_analyses, ?2) = 0)",
+            )?
+            .execute(params![Word(Failure::NotAllowed), usual_limit])?;
+        Ok(refused > 0)
+    }
+
+    /// Claims the oldest waiting request. `sent` is the time of the call of the
+    /// model, `None` when there is no model to call.
+    pub fn next_job(&self, budget: Budget, sent: Option<i64>) -> Result<Next, AppError> {
         self.atomically(|store| {
-            let claimed = store
-                .db
-                .prepare_cached(
-                    "UPDATE analysis SET state = 'running' WHERE id = (
-                        SELECT id FROM analysis WHERE state = 'pending' ORDER BY queued, id LIMIT 1
-                     ) RETURNING id, attempt, user_id, task, precise, note, asked, answer,
-                        correction",
-                )?
-                .query_row([], |row| {
-                    let answered = row.get::<_, Option<String>>(6)?.zip(row.get(7)?);
-                    Ok((
-                        row.get::<_, Option<String>>(8)?,
-                        Job {
-                            user: row.get(2)?,
-                            id: JobId {
-                                id: row.get(0)?,
-                                attempt: row.get(1)?,
-                            },
-                            request: Request {
-                                task: row.get::<_, Word<_>>(3)?.0,
-                                precise: row.get(4)?,
-                                models: Setting::default(),
-                                photos: Vec::new(),
-                                note: row.get(5)?,
-                                hand_cm: None,
-                                diet: false,
-                                answered: answered
-                                    .map(|(question, answer)| Answered { question, answer }),
-                                amendment: None,
-                            },
-                        },
-                    ))
-                })
-                .optional()?;
-            let Some((correction, mut job)) = claimed else {
-                return Ok(None);
-            };
-            job.request.models = store.models(job.user)?.setting;
-            let (_, profile) = store.profile(job.user)?;
-            // Nothing in a recipe is measured by a hand.
-            let is_recipe = job.request.task == Task::Recipe;
-            job.request.hand_cm = profile.hand_cm.filter(|_| !is_recipe);
-            job.request.diet = profile.diet.enabled;
-            match correction {
-                Some(sentence) => {
-                    job.request.amendment = Some(store.amendment(job.id.id, sentence)?);
-                }
-                None => job.request.photos = store.photos_to_send(job.id.id)?,
-            }
-            Ok(Some(job))
+            Ok(Next {
+                refused: store.refuse_waiting(budget.limit)?,
+                job: store.claim_job(budget.day, sent)?,
+            })
         })
+    }
+
+    fn claim_job(&self, day: Date, sent: Option<i64>) -> Result<Option<Job>, AppError> {
+        let claimed = self
+            .db
+            .prepare_cached(
+                "UPDATE analysis SET state = 'running' WHERE id = (
+                    SELECT id FROM analysis WHERE state = 'pending' ORDER BY queued, id LIMIT 1
+                 ) RETURNING id, attempt, user_id, task, precise, note, asked, answer,
+                    correction",
+            )?
+            .query_row([], |row| {
+                let answered = row.get::<_, Option<String>>(6)?.zip(row.get(7)?);
+                Ok((
+                    row.get::<_, Option<String>>(8)?,
+                    row.get::<_, i64>(2)?,
+                    Job {
+                        call: None,
+                        id: JobId {
+                            id: row.get(0)?,
+                            attempt: row.get(1)?,
+                        },
+                        request: Request {
+                            task: row.get::<_, Word<_>>(3)?.0,
+                            precise: row.get(4)?,
+                            models: Setting::default(),
+                            photos: Vec::new(),
+                            note: row.get(5)?,
+                            hand_cm: None,
+                            diet: false,
+                            answered: answered
+                                .map(|(question, answer)| Answered { question, answer }),
+                            amendment: None,
+                        },
+                    },
+                ))
+            })
+            .optional()?;
+        let Some((correction, user, mut job)) = claimed else {
+            return Ok(None);
+        };
+        job.request.models = self.models(user)?.setting;
+        let (_, profile) = self.profile(user)?;
+        // Nothing in a recipe is measured by a hand.
+        let is_recipe = job.request.task == Task::Recipe;
+        job.request.hand_cm = profile.hand_cm.filter(|_| !is_recipe);
+        job.request.diet = profile.diet.enabled;
+        match correction {
+            Some(sentence) => {
+                job.request.amendment = Some(self.amendment(job.id.id, sentence)?);
+            }
+            None => job.request.photos = self.photos_to_send(job.id.id)?,
+        }
+        if let Some(now) = sent {
+            let asked = Asked {
+                user,
+                task: job.request.task,
+                precise: job.request.precise,
+            };
+            job.call = Some(self.begin_model_call(asked, now, day)?);
+        }
+        Ok(Some(job))
     }
 
     /// Stores the answer, unless the user deleted or changed the entry

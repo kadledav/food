@@ -99,8 +99,16 @@ mod tests {
         store
             .add_draft(user, "draft-key", &input(), budget, NOW)
             .expect("a draft");
-        let first = store.next_job().expect("a job").expect("the entry");
-        let second = store.next_job().expect("a job").expect("the query");
+        let first = store
+            .next_job(budget, None)
+            .expect("a job")
+            .job
+            .expect("the entry");
+        let second = store
+            .next_job(budget, None)
+            .expect("a job")
+            .job
+            .expect("the query");
         let dishes = vec![DishEstimate {
             title: "Kaše".to_owned(),
             items: Vec::new(),

@@ -20,33 +20,45 @@ pub fn kept_from(today: Date) -> Date {
     today.first_of_month().saturating_sub(MONTHS.months())
 }
 
-/// Who asked for what.
+/// Who asks for what.
 #[derive(Debug, Clone, Copy)]
-pub struct Asked {
+pub(super) struct Asked {
     pub user: i64,
     pub task: Task,
     pub precise: bool,
 }
 
-/// How a call ended.
+/// How a call goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+enum Written {
+    /// It is not over yet.
+    Sent,
+    Used,
+    Unusable,
+    Failed,
+}
+
+/// How a call ended.
+#[derive(Debug)]
 pub enum CallResult {
     /// With an answer that said what was asked.
-    Used,
+    Used(Paid),
     /// With one that is of no use, but was paid.
-    Unusable,
+    Unusable(Paid),
     /// Without any.
     Failed,
 }
 
+/// Says which call an answer belongs to.
+#[derive(Debug, Clone, Copy)]
+pub struct CallId(i64);
+
 /// A call that is over.
 #[derive(Debug)]
-pub struct ModelCall {
-    pub asked: Asked,
+pub struct EndedCall {
+    pub id: CallId,
     pub result: CallResult,
-    /// `None` only for one that failed.
-    pub paid: Option<Paid>,
     pub ended: i64,
     pub day: Date,
 }
@@ -75,34 +87,71 @@ impl std::ops::AddAssign for Calls {
     }
 }
 
+/// Those of one account that are over, by days.
+const SUMS: &str = "SELECT day, count(*), sum(result = 'unusable'), sum(result = 'failed'),
+        coalesce(sum(cost), 0), sum(result <> 'failed' AND cost IS NULL)
+     FROM model_call WHERE user_id = ?1 AND day BETWEEN ?2 AND ?3 AND result <> 'sent'
+     GROUP BY day";
+/// By the accounts, as the index is.
+const FORGET: &str = "DELETE FROM model_call WHERE user_id IN (SELECT id FROM user) AND day < ?1";
+
 impl Store {
-    pub fn add_model_call(&self, call: &ModelCall) -> Result<(), AppError> {
-        let ModelCall {
-            asked,
-            result,
-            paid,
-            ended,
-            day,
-        } = call;
-        let tokens = paid.as_ref().map(|paid| paid.tokens).unwrap_or_default();
+    /// Written when it is sent, so that each has one row whatever happens to
+    /// the server or to what it is about.
+    pub(super) fn begin_model_call(
+        &self,
+        asked: Asked,
+        now: i64,
+        day: Date,
+    ) -> Result<CallId, AppError> {
         self.db.execute(
-            "INSERT INTO model_call (user_id, ended, day, task, precise, result, model,
-                input, cache_written, cache_read, output, cost)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            "INSERT INTO model_call (user_id, ended, day, task, precise, result)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 asked.user,
-                ended,
+                now,
                 Word(day),
                 Word(asked.task),
                 asked.precise,
+                Word(Written::Sent)
+            ],
+        )?;
+        Ok(CallId(self.db.last_insert_rowid()))
+    }
+
+    /// Only the first end of a call counts.
+    pub fn end_model_call(&self, call: &EndedCall) -> Result<(), AppError> {
+        let (result, paid) = match &call.result {
+            CallResult::Used(paid) => (Written::Used, Some(paid)),
+            CallResult::Unusable(paid) => (Written::Unusable, Some(paid)),
+            CallResult::Failed => (Written::Failed, None),
+        };
+        let tokens = paid.map(|paid| paid.tokens).unwrap_or_default();
+        self.db.execute(
+            "UPDATE model_call SET ended = ?2, day = ?3, result = ?4, model = ?5, input = ?6,
+                cache_written = ?7, cache_read = ?8, output = ?9, cost = ?10
+             WHERE id = ?1 AND result = 'sent'",
+            params![
+                call.id.0,
+                call.ended,
+                Word(call.day),
                 Word(result),
-                paid.as_ref().map(|paid| &paid.model),
+                paid.map(|paid| &paid.model),
                 tokens.input,
                 tokens.cache_written,
                 tokens.cache_read,
                 tokens.output,
-                paid.as_ref().and_then(|paid| paid.cost),
+                paid.and_then(|paid| paid.cost),
             ],
+        )?;
+        Ok(())
+    }
+
+    /// After a start: nobody waits for their answers any more.
+    pub(super) fn fail_sent_calls(&self) -> Result<(), AppError> {
+        self.db.execute(
+            "UPDATE model_call SET result = 'failed' WHERE result = 'sent'",
+            [],
         )?;
         Ok(())
     }
@@ -116,11 +165,7 @@ impl Store {
     ) -> Result<Vec<(Date, Calls)>, AppError> {
         Ok(self
             .db
-            .prepare_cached(
-                "SELECT day, count(*), sum(result = 'unusable'), sum(result = 'failed'),
-                    coalesce(sum(cost), 0), sum(result <> 'failed' AND cost IS NULL)
-                 FROM model_call WHERE user_id = ?1 AND day BETWEEN ?2 AND ?3 GROUP BY day",
-            )?
+            .prepare_cached(SUMS)?
             .query_map(params![user, Word(from), Word(to)], |row| {
                 let calls = Calls {
                     requests: row.get(1)?,
@@ -154,11 +199,7 @@ impl Store {
     }
 
     pub(super) fn forget_model_calls(&self, today: Date) -> Result<(), AppError> {
-        // By the accounts, as the index is.
-        self.db.execute(
-            "DELETE FROM model_call WHERE user_id IN (SELECT id FROM user) AND day < ?1",
-            [Word(kept_from(today))],
-        )?;
+        self.db.execute(FORGET, [Word(kept_from(today))])?;
         Ok(())
     }
 }
@@ -168,22 +209,31 @@ mod tests {
     use super::*;
     use crate::price::Tokens;
 
-    fn call(user: i64, day: Date, result: CallResult, cost: Option<i64>) -> ModelCall {
-        ModelCall {
-            asked: Asked {
-                user,
-                task: Task::Meal,
-                precise: false,
-            },
+    fn paid(cost: Option<i64>) -> Paid {
+        Paid {
+            model: "claude-haiku-5-5".to_owned(),
+            tokens: Tokens::default(),
+            cost,
+        }
+    }
+
+    fn begin(store: &Store, user: i64, day: Date) -> CallId {
+        let asked = Asked {
+            user,
+            task: Task::Meal,
+            precise: false,
+        };
+        store.begin_model_call(asked, 0, day).expect("a call")
+    }
+
+    fn end(store: &Store, id: CallId, day: Date, result: CallResult) {
+        let ended = EndedCall {
+            id,
             result,
-            paid: (result != CallResult::Failed).then(|| Paid {
-                model: "claude-haiku-5-5".to_owned(),
-                tokens: Tokens::default(),
-                cost,
-            }),
             ended: 0,
             day,
-        }
+        };
+        store.end_model_call(&ended).expect("stored");
     }
 
     #[test]
@@ -195,8 +245,8 @@ mod tests {
         let day = |text: &str| text.parse::<Date>().expect("a day");
         for user in [eva, jan] {
             for one in ["2025-02-28", "2025-03-01", "2027-03-31"] {
-                let call = call(user, day(one), CallResult::Used, Some(7));
-                store.add_model_call(&call).expect("stored");
+                let call = begin(&store, user, day(one));
+                end(&store, call, day(one), CallResult::Used(paid(Some(7))));
             }
         }
         store
@@ -214,16 +264,16 @@ mod tests {
         let store = Store::in_memory().expect("a store");
         let eva = store.add_first_admin("eva", "-", 0).expect("a user");
         let day = Date::constant(2027, 3, 1);
-        for (result, cost) in [
-            (CallResult::Used, Some(1_200)),
-            (CallResult::Used, None),
-            (CallResult::Unusable, Some(300)),
-            (CallResult::Failed, None),
+        for result in [
+            CallResult::Used(paid(Some(1_200))),
+            CallResult::Used(paid(None)),
+            CallResult::Unusable(paid(Some(300))),
+            CallResult::Failed,
         ] {
-            store
-                .add_model_call(&call(eva, day, result, cost))
-                .expect("stored");
+            end(&store, begin(&store, eva, day), day, result);
         }
+        // This one is not over.
+        begin(&store, eva, day);
         let expected = Calls {
             requests: 4,
             unusable: 1,
@@ -236,38 +286,35 @@ mod tests {
     }
 
     #[test]
+    fn an_attempt_counts_once() {
+        let store = Store::in_memory().expect("a store");
+        let eva = store.add_first_admin("eva", "-", 0).expect("a user");
+        let day = Date::constant(2027, 3, 1);
+        let answered = begin(&store, eva, day);
+        end(&store, answered, day, CallResult::Used(paid(Some(7))));
+        begin(&store, eva, day);
+        // The server ended between the two steps of storing the first one.
+        store.fail_sent_calls().expect("failed");
+        end(&store, answered, day, CallResult::Failed);
+        let expected = Calls {
+            requests: 2,
+            failed: 1,
+            cost: 7,
+            ..Calls::default()
+        };
+        let found = store.model_calls(eva, day, day).expect("calls");
+        assert_eq!(found, [(day, expected)]);
+    }
+
+    #[test]
     fn sums_read_only_indexes() {
         let store = Store::in_memory().expect("a store");
-        let plan = |query: &str| {
-            let mut plan = store
-                .db
-                .prepare(&format!("EXPLAIN QUERY PLAN {query}"))
-                .expect("a query");
-            let steps = plan.query_map([], |row| row.get::<_, String>(3));
-            let steps = steps.expect("a plan").collect::<Result<Vec<_>, _>>();
-            steps.expect("a plan").join("; ")
-        };
-        let calls = plan(
-            "SELECT day, count(*), sum(result = 'failed'), sum(cost) FROM model_call
-             WHERE user_id = 1 AND day BETWEEN '2026' AND '2027' GROUP BY day",
-        );
+        let sums = store.plan(SUMS);
         assert!(
-            calls.contains("USING COVERING INDEX model_call_day"),
-            "{calls}"
+            sums.contains("USING COVERING INDEX model_call_day"),
+            "{sums}"
         );
-        let old =
-            plan("DELETE FROM model_call WHERE user_id IN (SELECT id FROM user) AND day < '2026'");
+        let old = store.plan(FORGET);
         assert!(old.contains("INDEX model_call_day"), "{old}");
-        let meals = plan(
-            "SELECT date, count(*) FROM entry
-             WHERE user_id = 1 AND date BETWEEN '2026' AND '2027' GROUP BY date",
-        );
-        assert!(meals.contains("USING COVERING INDEX entry_day"), "{meals}");
-        for table in ["photo", "further_photo"] {
-            let bytes = plan(&format!(
-                "SELECT sum(length(small) + coalesce(length(large), 0)) FROM {table}"
-            ));
-            assert!(bytes.contains("USING COVERING INDEX"), "{bytes}");
-        }
     }
 }

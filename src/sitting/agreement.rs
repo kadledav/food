@@ -178,7 +178,8 @@ fn day_question_and_suggestions_agree() {
         store.add_query(user, "agreement-query", &question, budget, 0)
     });
     let query = written.expect("written");
-    while let Some(job) = store.next_job().expect("a job") {
+    let (_, budget) = question(first);
+    while let Some(job) = store.next_job(budget, None).expect("a job").job {
         let failed = store.finish_job(job.id, &Err(Failure::Interrupted));
         assert!(failed.expect("stored"));
     }
