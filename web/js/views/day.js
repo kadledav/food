@@ -9,6 +9,7 @@ import { energyLine, watched } from '../energy.js';
 import { holds, uncountedWords, watchHolding, withUncounted } from '../holding.js';
 import { answerOf, scanName, scans } from '../scans.js';
 import { followRecipes } from '../recipes.js';
+import { standing } from '../standing.js';
 import { followTables, tableState } from '../tables.js';
 import { announce, cancel, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
@@ -25,6 +26,7 @@ import { nutritionTable } from '../nutrition-table.js';
 import { withJobs } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { loadRepertoire } from '../repertoire.js';
+import { untouched } from '../touch.js';
 import { TROUBLE, troubleOf, troubleOnWay, troublesOf } from '../troubles.js';
 import { unsentThumbnail } from '../unsent.js';
 import { isWaiting as isNewVersion, loadNew } from '../version.js';
@@ -55,6 +57,7 @@ export function day({ date, session, signal }) {
   let shown = diary.knownDay(date);
   /** Why the shown state is not fresh, if it is not. */
   let problem = null;
+  const told = standing();
 
   const top = h('header', { class: 'day-top' });
   const strip = h('nav', { class: 'strip', 'aria-label': 'Poslední dny' });
@@ -69,7 +72,9 @@ export function day({ date, session, signal }) {
   const usual = h('div', {});
   const offer = h('div', {});
   const help = h('div', { class: 'help' });
-  const element = h('div', { class: 'day' }, top, strip, version, weights, help, usual, list, nutrition, offer, justWritten, capturing(date, analyses));
+  const bar = capturing(date, analyses);
+  bar.prepend(told.element);
+  const element = h('div', { class: 'day' }, top, strip, version, weights, help, usual, list, nutrition, offer, justWritten, bar);
 
   /** Questions without an answer and with one that was not looked at yet. */
   const asked = () => (date === today ? [...unsent('question'), ...questions.unseen().map((one) => ({ ...one, isJudged: holds(questions.readAt(one.id), today), isOff: analyses.isOff }))] : []);
@@ -132,13 +137,15 @@ export function day({ date, session, signal }) {
     const shape = JSON.stringify([shown, uncounted, alone.map(({ id }) => id), calling, isCallOpen, isRoomKnown(), placed, deleted, entries.map(({ entry, upset, unmarked, correction, fat, note, isJust, isNoted, product }) => [entry.added_fat, upset, unmarked, correction, fat, note, isJust, isNoted, product]), troubles.map(({ key, state, problem: why, slow, about }) => [key, state, why, slow, about]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null]), date === today && recipesShape(), isFirst()]);
     if (shape === drawn) return;
     drawn = shape;
+    told.say(problem && (shown ? `${problem} Tohle je poslední známý stav.` : problem));
+    // Without a signal less is said here, but the meals below stay where they are.
+    top.style.minHeight = problem && present ? `${top.getBoundingClientRect().height}px` : '';
     fill(top,
       h('div', { class: 'day-title' },
         h('h1', {}, dayTitle(date, today), date >= addDays(today, -1) && h('small', {}, longDay(date))),
         date !== today && h('a', { class: 'button', href: '#/' }, 'Dnes'),
         h('a', { class: 'icon-button', href: '#/prehled', 'aria-label': 'Přehled' }, icon('chart')),
         h('a', { class: 'icon-button', href: '#/nastaveni', 'aria-label': 'Nastavení' }, icon('settings'))),
-      problem && h('p', { class: 'stale', role: 'status' }, icon('missing'), h('span', {}, shown ? `${problem} Tohle je poslední známý stav.` : problem)),
       present && summary(present, { today: date === today, past: date < today, now: isRoomKnown() ? roomNow(present, uncounted !== null) : null, partly }),
       uncounted && uncountedHere(uncounted));
     drawStrip();
@@ -273,8 +280,10 @@ export function day({ date, session, signal }) {
   const load = async () => {
     const at = Date.now();
     try {
-      const slow = shown && setTimeout(() => {
-        if (problem || signal.aborted) return;
+      let isWaiting = true;
+      const slow = shown && setTimeout(async () => {
+        await untouched();
+        if (!isWaiting || problem || signal.aborted) return;
         problem = 'Pomalý signál.';
         draw();
       }, SLOW_MS);
@@ -283,6 +292,7 @@ export function day({ date, session, signal }) {
         [shown] = await Promise.all([diary.loadDay(date, today), diary.loadLastDays(today), date === today && questions.loadUnseen()]);
         isAllRead = !(await Promise.all([followTables(), followRecipes()])).some(Boolean);
       } finally {
+        isWaiting = false;
         clearTimeout(slow);
       }
       problem = null;
@@ -293,6 +303,7 @@ export function day({ date, session, signal }) {
       if (!(error instanceof ApiError) || !error.passing) throw error;
       problem = error.unreachable ? 'Bez signálu.' : error.message;
     }
+    await untouched();
     if (!signal.aborted) {
       draw();
       uncover();

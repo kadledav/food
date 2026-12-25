@@ -15,6 +15,8 @@ import { isSame, portionChoices, portionOf, rememberPortion } from '../portion.j
 import { deleteEntry, queue } from '../queue.js';
 import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
+import { standing } from '../standing.js';
+import { untouched } from '../touch.js';
 import { withoutWords } from '../unknowns.js';
 import { fitting, fullVerdict, mealSoFar } from '../verdict.js';
 import { changeWhen } from '../when.js';
@@ -42,6 +44,7 @@ export async function entry({ date, id, session, signal }) {
     return h('div', {});
   }
   let offline = false;
+  const told = standing();
   const here = `#/zaznam/${date}/${id}`;
 
   const photo = h('div', { class: 'entry-photo' });
@@ -137,8 +140,8 @@ export async function entry({ date, id, session, signal }) {
     const entry = asLeft(shown);
     const known = entry.items.length > 0;
     const before = entry.verdict && mealSoFar(entry.verdict, isUncountedAt(date, shown.meal, { id }));
+    told.say(offline && `Bez signálu. Tohle je poslední známý stav. ${known && !diary.isWaiting(shown) ? `Tuk navíc${analyses.available ? ', oprava větou' : ''} a\u00a0potíže` : 'Potíže'} se odešlou samy, ostatní úpravy teď uložit nejde.`);
     fill(top,
-      offline && status('missing', `Bez signálu. Tohle je poslední známý stav. ${known && !diary.isWaiting(shown) ? `Tuk navíc${analyses.available ? ', oprava větou' : ''} a\u00a0potíže` : 'Potíže'} se odešlou samy, ostatní úpravy teď uložit nejde.`),
       h('h1', {}, title(shown)),
       h('p', { class: 'entry-when' },
         h('span', {}, `${mealName(shown.meal)}, ${said(shown, session().today)}`),
@@ -278,7 +281,7 @@ export async function entry({ date, id, session, signal }) {
   };
   const drawBar = () => {
     const possible = shown.items.length > 0 && !diary.isWaiting(shown) && correctionOnWay(shown) === null && !isFatStuck();
-    fill(bar, h('a', { class: 'button', href: dayAddress(date), 'data-focus': 'back' }, 'Zpět'),
+    fill(bar, told.element, h('a', { class: 'button', href: dayAddress(date), 'data-focus': 'back' }, 'Zpět'),
       possible && (analyses.available ? h('button', { type: 'button', class: 'primary', 'data-focus': 'mend', onclick: mend }, 'Opravit')
         : h('a', { class: 'button primary', href: `${here}/upravit`, 'data-focus': 'mend' }, 'Opravit')));
   };
@@ -314,12 +317,14 @@ export async function entry({ date, id, session, signal }) {
       day = await diary.loadDay(date, session().today);
     } catch (problem) {
       if (!(problem instanceof api.ApiError) || !problem.passing) throw problem;
+      await untouched();
       if (!offline && !signal.aborted) {
         offline = true;
         drawTop();
       }
       return 'offline';
     }
+    await untouched();
     offline = false;
     const fresh = find(day);
     if (signal.aborted) return 'settled';

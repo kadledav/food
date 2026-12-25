@@ -5,12 +5,13 @@ import { ApiError, photoAddress } from '../api.js';
 import { fill, h, icon, notice } from '../dom.js';
 import { isTooFat } from '../fitting.js';
 import { grams, kcal, now, shortDay } from '../format.js';
-import { status } from '../parts.js';
 import { helpingName, isSame } from '../portion.js';
 import { fatLimits, meetPerson } from '../person.js';
 import { isWholeYear, likely, loadRepertoire, loadYear, named, offers, photoOf } from '../repertoire.js';
 import { refreshing } from '../refresh.js';
 import { openedFrom, startScan } from '../scans.js';
+import { standing } from '../standing.js';
+import { untouched } from '../touch.js';
 import { changeWhen } from '../when.js';
 import { writeAgain } from '../written.js';
 import { productSearch } from './products.js';
@@ -63,13 +64,21 @@ export function againRow(meal, date, done = () => {}, { more = null, address = i
     h('span', {}, h('strong', {}, meal.title), h('small', {}, about(meal)), more));
 }
 
-/** From when it is what the phone shows, null when nobody knows. */
-const asOfWords = ({ asOf }) => asOf && h('small', {}, `hodnoty k\u00a0${shortDay(asOf)}`);
+/**
+ * From when are these that the phone shows: "k 25. 12." or "k 25. 12., starší jídla k 20. 12.", null when nobody knows.
+ * It is said once for all of them: in each row it would move the others when it comes.
+ */
+function asOfWords(old) {
+  const [lately, before] = [false, true].map((ofYear) => old.find((one) => one.asOf && Boolean(one.ofYear) === ofYear)?.asOf);
+  if (!lately && !before) return null;
+  const on = (date) => `k ${shortDay(date)}`.replaceAll(' ', '\u00a0');
+  return lately && before && lately !== before ? `${on(lately)}, starší jídla ${on(before)}` : on(lately ?? before);
+}
 
-/** Single foods for the typed text, which nobody has to have eaten before; `isOld` of one that may have other values now. */
-const singleFoods = (foods, date, isOld) => h('section', {}, h('h2', {}, 'Jednotlivé potraviny'),
+/** Single foods for the typed text, which nobody has to have eaten before. */
+const singleFoods = (foods, date) => h('section', {}, h('h2', {}, 'Jednotlivé potraviny'),
   h('ul', { class: 'again-list' }, foods.map((food) => h('li', {},
-    h('a', { class: 'again', href: `#/novy/${date}/${food.from}/${encodeURIComponent(food.name)}` }, h('span', {}, h('strong', {}, food.name), h('small', {}, food.about), isOld(food) && asOfWords(food)))))));
+    h('a', { class: 'again', href: `#/novy/${date}/${food.from}/${encodeURIComponent(food.name)}` }, h('span', {}, h('strong', {}, food.name), h('small', {}, food.about)))))));
 
 /** Without an answer for so long, what is shown says from when it is: sooner it would only flicker. */
 const SOON_MS = 400;
@@ -101,11 +110,18 @@ export async function again({ date, wanted = null, rename, signal }) {
     const where = year === 'known' && !offline && `${isWholeYear() ? 'Z\u00a0deníku se hledá ve všem za poslední rok.' : 'Z\u00a0deníku se hledá v\u00a0tom, co bylo za poslední rok nejčastěji.'} Starší otevři v\u00a0jeho dni a\u00a0zvol Zapsat znovu teď, nebo ho zapiš ručně.`;
     return [others !== 'found' && 'Nic takového tu není.', where].filter(Boolean).join(' ');
   };
-  const trouble = (text) => {
-    if (offline) return status('missing', `Bez signálu. ${text ? 'Hledá se jen v\u00a0tom, co telefon zná. ' : ''}Vybrané jídlo se zapíše, jakmile to půjde.`);
-    if (!text || year === 'known') return null;
-    return year === 'waiting' ? h('p', { class: 'hint', role: 'status' }, 'Hledám i\u00a0ve starších jídlech…')
-      : status('missing', 'Starší jídla se teď nepodařilo načíst, zkouší se to dál. Zatím se hledá v\u00a0tom, co telefon zná.');
+  const told = standing();
+  /** What stands in the bar, `old` are those that may have other values now. */
+  const tell = (text, old) => {
+    const asOf = asOfWords(old);
+    const known = `co telefon zná${asOf ? ` ${asOf}` : ''}`;
+    // An abbreviated month has its full stop already.
+    const end = asOf ? '' : '.';
+    if (offline) return told.say(`Bez signálu. ${text ? 'Hledá se jen v\u00a0tom' : 'Je tu jen to'}, ${known}${end} Vybrané jídlo se zapíše, jakmile to půjde.`);
+    if (latest === 'late') return told.say(`Čeká se na server. Zatím je tu to, ${known}${end}`, 'waiting');
+    if (!text || year === 'known') return told.say(null);
+    return year === 'waiting' ? told.say(`Hledám i\u00a0ve starších jídlech…${asOf ? ` Zatím je tu to, ${known}` : ''}`, 'waiting')
+      : told.say(`Starší jídla se teď nepodařilo načíst, zkouší se to dál. Zatím se hledá v\u00a0tom, ${known}${end}`);
   };
   let drawn = '';
   const draw = () => {
@@ -115,16 +131,16 @@ export async function again({ date, wanted = null, rename, signal }) {
     const foods = text ? offers(text, { ofYear: true }) : [];
     const others = products.state();
     const nothing = text ? nothingFound(others) : 'Až něco zapíšeš, najdeš to tady a příště to zapíšeš jedním klepnutím.';
-    const shape = JSON.stringify([found, foods, offline, latest, year, nothing, fatLimits(), others]);
+    tell(text, [...found, ...foods].filter(isOld));
+    const shape = JSON.stringify([found, foods, nothing, fatLimits(), others]);
     if (shape === drawn) return;
     drawn = shape;
     fill(list,
-      trouble(text),
       found.length > 0 && h('ul', { class: 'again-list' }, found.map((meal) => h('li', {},
-        againRow(meal, date, undefined, { more: isOld(meal) && asOfWords(meal) }),
+        againRow(meal, date),
         meal.helping ? h('a', { class: 'icon-only button', href: helpingAddress(meal.own, date === now().date ? null : date), 'aria-label': `Jiné množství: ${meal.title}` }, icon('more'))
           : meal.own !== null && h('a', { class: 'icon-only button', href: `#/moje/${meal.own}`, 'aria-label': `Upravit moje jídlo ${meal.title}` }, icon('write'))))),
-      foods.length > 0 && singleFoods(foods, date, isOld),
+      foods.length > 0 && singleFoods(foods, date),
       found.length + foods.length === 0 && others !== 'searching' && nothing !== '' && h('p', { class: 'empty' }, nothing));
   };
   // The key of the keyboard does what the button does.
@@ -141,12 +157,14 @@ export async function again({ date, wanted = null, rename, signal }) {
   };
   const load = refreshing(async () => {
     offline = !await answered(() => Promise.all([loadRepertoire(), meetPerson()]));
+    await untouched();
     if (!offline) latest = 'known';
     if (signal.aborted) return 'settled';
     draw();
     // Who only looks at the list does not need it. It is large, so without it the signal may still be there.
     if (!offline && isSearching()) {
       year = await answered(loadYear) ? 'known' : 'failed';
+      await untouched();
       if (signal.aborted) return 'settled';
       draw();
     }
@@ -160,7 +178,8 @@ export async function again({ date, wanted = null, rename, signal }) {
   });
   draw();
   load();
-  setTimeout(() => {
+  setTimeout(async () => {
+    await untouched();
     if (latest !== 'waiting' || signal.aborted) return;
     latest = 'late';
     draw();
@@ -176,5 +195,5 @@ export async function again({ date, wanted = null, rename, signal }) {
     h('p', { class: 'links' },
       h('a', { class: 'button', href: `#/novy/${date}` }, 'Zapsat ručně'),
       h('a', { class: 'button link', href: '#/potraviny' }, 'Vlastní potraviny')),
-    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: dayAddress(date) }, 'Zpět')));
+    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, told.element, h('a', { class: 'button', href: dayAddress(date) }, 'Zpět')));
 }

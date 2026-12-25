@@ -11,6 +11,8 @@ import { isLosing, loadPerson, onDiet } from '../person.js';
 import { eatenFat, status } from '../parts.js';
 import { refreshing } from '../refresh.js';
 import { queue } from '../queue.js';
+import { standing } from '../standing.js';
+import { untouched } from '../touch.js';
 import { againWords, askWeight, doubtfulWeights, dropWeight, resendWeight, unsentWeights } from '../weight.js';
 import { keepingWords } from './keeping.js';
 import { cannotGoLower, needProposal, needWords } from './need.js';
@@ -142,6 +144,7 @@ export async function overview({ session, signal, part }) {
   let length = 7;
   let to = today;
   let offline = false;
+  const told = standing();
   let missing = false;
   /** Index of the chosen day of each chart, or of the week in a quarter; null for none. */
   let day = null;
@@ -284,8 +287,8 @@ export async function overview({ session, signal, part }) {
     const isWritten = quarter ? quarter.all.written > 0 : statistics?.days.length > 0;
     const parts = isWritten && (quarter ? byWeeks(shown) : daily(shown));
     const eaten = quarter ?? statistics;
+    told.say(offline && (shown ? 'Bez signálu. Tohle je poslední známý stav.' : 'Bez signálu. Tohle období telefon nezná, zkus to později.'));
     fill(body,
-      offline && status('missing', shown ? 'Bez signálu. Tohle je poslední známý stav.' : 'Bez signálu. Tohle období telefon nezná, zkus to později.'),
       !shown && !offline && h('p', { class: `hint ${missing ? '' : 'loading'}` }, missing ? 'Tohle období se nepovedlo načíst.' : 'Načítá se…'),
       shown?.week && h('section', { class: 'balance' },
         h('div', { class: 'heading' }, h('h2', {}, 'Posledních 7 dní'), h('span', { class: 'hint' }, periodOfWeek(shown.week.from, shown.week.to))),
@@ -438,6 +441,7 @@ export async function overview({ session, signal, part }) {
       offline = problem.unreachable;
       missing = !offline;
     }
+    await untouched();
     if (!signal.aborted) draw();
     return offline || missing ? 'offline' : 'settled';
   }, signal);
@@ -461,5 +465,5 @@ export async function overview({ session, signal, part }) {
   return h('section', { class: 'plain-page overview' },
     h('h1', {}, 'Přehled'),
     doubts, top, switcher, body, weightBox, waist.element, repeats, lower, lookBack, end,
-    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/' }, 'Zpět na dnešek')));
+    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, told.element, h('a', { class: 'button', href: '#/' }, 'Zpět na dnešek')));
 }

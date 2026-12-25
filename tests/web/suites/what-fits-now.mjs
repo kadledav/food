@@ -60,7 +60,7 @@ await test('without a signal it is not said', async () => {
   network.down = true;
   await page.evaluate(() => dispatchEvent(new Event('online')));
   await page.reload();
-  await reads(/Bez signálu/, '.day-top');
+  await reads(/Bez signálu/, '.bar');
   assert.equal(await right().count(), 0);
 });
 

@@ -10,6 +10,7 @@ import { status } from '../parts.js';
 import { fatLimits, meetPerson } from '../person.js';
 import { refreshing } from '../refresh.js';
 import { isRecipe, loadRepertoire, ownMeal } from '../repertoire.js';
+import { untouched } from '../touch.js';
 import { fittingAdvice, forMeal, shortAdvice } from '../verdict.js';
 import { uncounted } from './uncounted.js';
 import { againRow, helpingAddress } from './again.js';
@@ -150,6 +151,7 @@ export function suggesting({ meal, session, signal }) {
       shown = null;
       problem = error.unreachable ? 'Bez signálu nejde zjistit, co se ještě vejde.' : error.message;
     }
+    await untouched();
     if (!signal.aborted) draw();
     return problem ? 'offline' : 'settled';
   }, signal);

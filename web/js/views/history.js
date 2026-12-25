@@ -3,13 +3,16 @@
 import { ApiError } from '../api.js';
 import { confirmed, fill, h, icon, notice } from '../dom.js';
 import { momentOf, named, said } from '../format.js';
-import { questionTitle, status, thumbnail } from '../parts.js';
+import { questionTitle, thumbnail } from '../parts.js';
 import * as questions from '../questions.js';
 import { refreshing } from '../refresh.js';
+import { standing } from '../standing.js';
+import { untouched } from '../touch.js';
 
 export async function history({ session, signal }) {
   const { today } = session();
   let offline = false;
+  const told = standing();
   const list = h('div', { class: 'history-list' });
   const older = async () => {
     await questions.loadOlder();
@@ -41,11 +44,11 @@ export async function history({ session, signal }) {
   let drawn = '';
   const draw = () => {
     const past = questions.knownPast();
+    told.say(offline && 'Bez signálu. Tohle je, co telefon zná z minula.');
     const shape = JSON.stringify([past, offline]);
     if (shape === drawn) return;
     drawn = shape;
     fill(list,
-      offline && status('missing', 'Bez signálu. Tohle je, co telefon zná z minula.'),
       past.list.length > 0 ? h('ul', {}, past.list.map(row)) : h('p', { class: 'empty' }, 'Zatím žádný dotaz.'),
       past.more && !offline && h('button', { type: 'button', onclick: older }, 'Starší dotazy'));
   };
@@ -57,6 +60,7 @@ export async function history({ session, signal }) {
       if (!(problem instanceof ApiError) || !problem.passing) throw problem;
       offline = true;
     }
+    await untouched();
     if (!signal.aborted) draw();
     return offline ? 'offline' : 'settled';
   };
@@ -68,5 +72,5 @@ export async function history({ session, signal }) {
     h('h1', {}, 'Minulé dotazy'),
     h('p', { class: 'hint' }, 'Po 30 dnech se smažou samy.'),
     list,
-    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/' }, 'Zpět na dnešek')));
+    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, told.element, h('a', { class: 'button', href: '#/' }, 'Zpět na dnešek')));
 }

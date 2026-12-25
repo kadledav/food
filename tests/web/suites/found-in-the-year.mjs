@@ -15,6 +15,8 @@ page.on('response', (response) => { if (/\/api\/eaten(\?|$)/.test(response.url()
 const plainText = (text) => text.replace(/\u00a0/g, ' ');
 const row = (name) => page.locator('.again-list li', { has: page.getByText(name, { exact: true }) });
 const reads = (name, words) => until(async () => assert.match(plainText(await row(name).innerText()), words));
+/** In the bar, where it moves nothing. */
+const says = (words) => until(async () => assert.match(plainText(await page.locator('.bar > .standing').innerText()), words));
 const look = async (text) => { await go('/'); await go(`/znovu/${day()}/hledat`); await field.fill(text); };
 /** Written with the same day and time, as a correction from elsewhere does it. */
 const correct = (entry, fat, flags, others = {}) => api('PUT', `/entries/${entry.id}`, {
@@ -77,10 +79,8 @@ await test('without a signal it finds what the phone knows, and says so', async 
   await go('/');
   await go(`/znovu/${day()}/hledat`);
   await field.fill('skvrnatka');
-  await page.getByText(/Hledá se jen v\stom, co telefon zná\./).waitFor();
+  await says(/Hledá se jen v tom, co telefon zná k \d+\. \d+\. Vybrané/);
   assert.deepEqual(await found(), ['skvrnatka na smetane', 'škvrňátka']);
-  await reads('skvrnatka na smetane', /hodnoty k \d+\. \d+\./);
-  await reads('škvrňátka', /hodnoty k \d+\. \d+\./);
   network.down = false;
 });
 
@@ -128,8 +128,8 @@ await test('a corrected food is never written as the phone knew it before', asyn
   const held = network.rule('GET', /\/api\/eaten(\?|$)/, 'slow', 1, 4000);
   await go(`/znovu/${day()}/hledat`);
   await field.fill('hrabetina');
-  await reads('Hrabětina', /4 g tuku, 100 kcal\s*hodnoty k \d+\. \d+\./);
-  await page.getByText(/Hledám i\sve starších jídlech…/).waitFor();
+  await reads('Hrabětina', /4 g tuku, 100 kcal$/);
+  await says(/Hledám i ve starších jídlech… Zatím je tu to, co telefon zná k \d+\. \d+\.$/);
   await page.locator('a.again', { hasText: 'hrabětina' }).click();
   await until(async () => assert.ok((await valuesOnPage()).includes('30')));
   assert.equal(held.hits, 1);
@@ -145,7 +145,7 @@ const input = (name) => page.locator(`main input[id^=${name}]`).first();
 const save = () => button('Uložit', { exact: true });
 /** Opens the found food without a signal. Before the screen says so, its list may be drawn anew right under the finger. */
 async function openAsKnown(name) {
-  await page.getByText(/Hledá se jen v\stom, co telefon zná\./).waitFor();
+  await says(/Hledá se jen v tom, co telefon zná k/);
   await page.locator('a.again', { hasText: name }).click();
   await page.getByText(new RegExp(`Hodnoty pro „${name}“ zná telefon k\\s\\d+\\.\\s\\d+\\., novější se teď nepodařilo načíst\\.`)).waitFor();
 }
@@ -429,7 +429,8 @@ await test('the short list says from when it is when the server is slow', async 
   network.rule('GET', /\/api\/recent/, 'slow', 1, 2500);
   await go(`/znovu/${day()}/hledat`);
   await field.fill('fazolnik');
-  await reads('Fazolník', /3 g tuku, 100 kcal\s*hodnoty k \d+\. \d+\./);
+  await says(/^Čeká se na server\. Zatím je tu to, co telefon zná k \d+\. \d+\.$/);
+  await reads('Fazolník', /\n3 g tuku, 100 kcal$/);
   await reads('Fazolník', /30 g tuku[^]*100 kcal$/);
 });
 
@@ -438,10 +439,96 @@ await test('a year that does not come is no lost signal', async () => {
   await page.route('**/api/eaten*', (route) => route.abort());
   await go(`/znovu/${day()}/hledat`);
   await field.fill('skvrnatka');
-  await page.getByText(/Starší jídla se teď nepodařilo načíst, zkouší se to dál\./).waitFor();
+  await says(/^Starší jídla se teď nepodařilo načíst, zkouší se to dál\. Zatím se hledá v tom, co telefon zná k \d+\. \d+\.$/);
   assert.equal(await page.getByText('Bez signálu.').count(), 0);
-  await reads('škvrňátka', /hodnoty k/);
+  await reads('škvrňátka', /28 g tuku$/);
   await page.unroute('**/api/eaten*');
+});
+
+/** Goes to the address and watches, in each frame, where the `rows` are until the bar says `words`: {names, tops}, a list of tops for each row. */
+const watched = async (address, rows, words, type = null) => {
+  await page.goto(`${network.url}/#${address}`);
+  if (type) await field.fill(type);
+  await page.locator(rows).first().waitFor();
+  return page.evaluate(async ([rows, words]) => {
+    const tops = new Map();
+    const said = () => [...document.querySelectorAll('#screen *')].some((one) => one.childElementCount === 0 && one.textContent.includes(words));
+    for (let after = 0; after < 10; after += said() ? 1 : 0) {
+      for (const row of document.querySelectorAll(rows)) {
+        const name = row.textContent.replace(/hodnoty k.*/, '');
+        tops.set(name, (tops.get(name) ?? new Set()).add(Math.round(row.getBoundingClientRect().top)));
+      }
+      await new Promise((resolve) => { requestAnimationFrame(resolve); });
+    }
+    return [...tops.values()].map((all) => [...all]);
+  }, [rows, words]);
+};
+/** The answers do not come and nobody knows it sooner than after a while. */
+const loseSignalIn = (ms) => network.rule('GET', /\/api\//, 'late', Infinity, ms);
+
+await test('that there is no signal is said without moving anything that can be tapped', async () => {
+  await addMeal('Jeřabiny', 5);
+  await look('skvrn');
+  await reads('škvrňátka', /28 g tuku$/);
+  for (const address of [`/znovu/${day()}`, '/']) await go(address);
+  await settled();
+  for (const [address, rows, type] of [
+    [`/znovu/${day()}`, '.again-list .again', null],
+    [`/znovu/${day()}/hledat`, '.again-list .again', 'skvrn'],
+    ['/', '.meals a, .strip button', null],
+  ]) {
+    await go('/x');
+    loseSignalIn(900);
+    const tops = await watched(address, rows, 'Bez signálu', type);
+    assert.ok(tops.length > 0, address);
+    for (const one of tops) assert.equal(one.length, 1, `${address}: ${one}`);
+    network.clear();
+  }
+});
+
+await test('a tap that has begun reaches its row, whatever comes meanwhile', async () => {
+  await addMeal('Borůvky', 5);
+  await look('skvrn');
+  await reads('škvrňátka', /28 g tuku$/);
+  await go(`/znovu/${day()}`);
+  await go('/x');
+  loseSignalIn(900);
+  await page.goto(`${network.url}/#/znovu/${day()}/hledat`);
+  await field.fill('skvrn');
+  const chosen = page.locator('a.again', { hasText: 'škvrňátka' });
+  await chosen.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(1300);
+  assert.doesNotMatch(await page.locator('.bar').innerText(), /Bez signálu/, 'the finger is still there');
+  await page.mouse.up();
+  await page.getByText(/Hodnoty pro „škvrňátka“ zná telefon/).waitFor();
+  network.clear();
+  await leaveBy(save());
+
+  // A newer list has one more row above it.
+  await go('/x');
+  await addMeal('Aronie s jogurtem', 2, 'lunch', { date: day(-3) });
+  const slow = network.rule('GET', /\/api\/recent$/, 'slow', 1, 900);
+  await page.goto(`${network.url}/#/znovu/${day()}`);
+  const meal = page.locator('button.again', { hasText: 'Borůvky' });
+  await meal.hover();
+  await page.mouse.down();
+  await until(() => assert.equal(slow.hits, 1));
+  await page.waitForTimeout(1200);
+  const before = (await api('GET', `/days/${day()}`)).entries.length;
+  await page.mouse.up();
+  await until(async () => assert.equal((await api('GET', `/days/${day()}`)).entries.length, before + 1));
+  assert.equal((await api('GET', `/days/${day()}`)).entries.filter(({ title }) => title === 'Borůvky').length, 2);
+  await settled();
+});
+
+await test('a finger whose end nobody tells does not stop the screen', async () => {
+  await go(`/znovu/${day()}`);
+  await page.evaluate(() => document.querySelector('h1').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+  network.down = true;
+  await page.evaluate(() => dispatchEvent(new Event('online')));
+  await says(/^Bez signálu\. Je tu jen to, co telefon zná k \d+\. \d+\. Vybrané/);
+  network.down = false;
 });
 
 await test('its food opens in a new meal', async () => {

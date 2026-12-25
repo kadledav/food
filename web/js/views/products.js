@@ -7,6 +7,7 @@ import { fill, h } from '../dom.js';
 import { inHundred, kcal, number, plural, tied } from '../format.js';
 import { creditLine } from '../parts.js';
 import { find, foundFor, isOn, isSame, isSearchable } from '../products.js';
+import { untouched } from '../touch.js';
 
 /** The server gives no more of them, so there may be others. */
 const MOST = 20;
@@ -107,8 +108,7 @@ export function productSearch({ choose, signal, changed = () => {} }) {
         h('button', { type: 'button', 'data-focus': 'products', disabled: isOffline, 'aria-describedby': 'products-where', onclick: search }, 'Hledat výrobky'),
         h('p', { class: 'hint', id: 'products-where' }, isOffline ? 'Výrobky jdou hledat jen s\u00a0připojením.' : 'Pošle napsaná slova do Open Food Facts.')));
   };
-  addEventListener('online', draw, { signal });
-  addEventListener('offline', draw, { signal });
+  for (const type of ['online', 'offline']) addEventListener(type, () => untouched().then(draw), { signal });
   return {
     element,
     state,

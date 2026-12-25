@@ -14,6 +14,8 @@ import { discard, MEAL_JOBS, queue, ready, send, takeBack, tryAgain, unsent } fr
 import { withFood, withJobs } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
+import { standing } from '../standing.js';
+import { untouched } from '../touch.js';
 import { unsentThumbnail } from '../unsent.js';
 import { backToForm, mendAddress } from '../mending.js';
 import { advice, byItself, eatenAdvice, fitting, leftNow, mealSoFar, nothingLeft, reasonOf, saidAdvice, shortAdvice, shortVerdict } from '../verdict.js';
@@ -38,6 +40,7 @@ export async function question({ name, session, signal }) {
   if (id !== null && String(id) !== name) settleAddress();
   let shown = id === null ? null : questions.known(id) ?? await questions.load(id);
   let offline = false;
+  const told = standing();
   let late = false;
   /** Entries of other days made of the dishes, by their numbers. */
   const elsewhere = new Map();
@@ -318,15 +321,18 @@ export async function question({ name, session, signal }) {
         !spent && left && h('p', {}, left.over ? `Dnes jsi ${left.bound}${left.text} tuku přes limit` : `Dnes zbývá ${left.bound}${left.text} tuku`)));
   };
 
+  /** Whether the answer still holds. Of a single dish without a verdict it is said in the place of the verdict. */
+  const tell = (isSingle) => {
+    const isSure = isConfirmed();
+    if (offline) told.say(isSure || isSingle ? 'Bez signálu. Tohle je poslední známý stav.' : 'Bez signálu. Tohle je starší odpověď, od té doby se den mohl změnit.');
+    else told.say(!isSure && late && !isSingle && (isStuck(session().today) ? noJudgement({ date: session().today, offline }) : 'Ověřuje se, jestli odpověď ještě platí.'), 'waiting');
+  };
   /** What the person should know before believing the answer. */
   const remarks = () => {
     const { analysis, dishes } = shown;
     const known = dishes.length > 0;
     const confirmed = isConfirmed();
     return [
-      // Without a verdict it is said in its place.
-      offline && status('missing', confirmed || dishes.length === 1 ? 'Bez signálu. Tohle je poslední známý stav.' : 'Bez signálu. Tohle je starší odpověď, od té doby se den mohl změnit.'),
-      !offline && !confirmed && late && dishes.length !== 1 && status('waiting', isStuck(session().today) ? noJudgement({ date: session().today, offline }) : 'Ověřuje se, jestli odpověď ještě platí.'),
       questions.isWaiting(shown) && status('waiting', known ? 'Zjišťuje se znovu, zatím platí původní odpověď.' : 'Zjišťuje se. Můžeš to zavřít, odpověď najdeš na dnešku.'),
       analysis.state === 'failed' && status('missing', `${known ? 'Nový rozbor se nepovedl, platí původní odpověď.' : 'Bez odpovědi.'} ${unansweredWords(shown, session().analyses.isOff)}`),
       known && shown.diet && (dishes.length === 1 ? uncounted(dayOf(dishes[0]), eating(dishes[0])?.key) : uncounted(session().today)),
@@ -407,6 +413,7 @@ export async function question({ name, session, signal }) {
       return;
     }
     const list = dishes();
+    tell(list.length === 1);
     const [only] = list.length === 1 ? list : [];
     fill(answer, remarks(),
       only && single(only),
@@ -418,7 +425,7 @@ export async function question({ name, session, signal }) {
       h('a', { class: 'button link', href: '#/dotazy' }, 'Minulé dotazy'),
       h('button', { type: 'button', class: 'link danger', onclick: remove }, 'Smazat dotaz'));
     const next = only && choice(only);
-    fill(bar, back(next && !next.matches('.written')), next);
+    fill(bar, told.element, back(next && !next.matches('.written')), next);
     if (!questions.isWaiting(shown)) questions.see(id);
   };
 
@@ -446,6 +453,7 @@ export async function question({ name, session, signal }) {
       if (!(problem instanceof api.ApiError) || !problem.passing) throw problem;
       offline = true;
     }
+    await untouched();
     if (signal.aborted) return 'settled';
     draw();
     if (offline) return 'offline';
