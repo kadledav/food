@@ -96,6 +96,8 @@ export const ANSWERS = [
     title: 'Proč se odhad může splést', only: (at) => at.analyses, also: 'nepresny spatne chyba opatrny tuk olej',
     say: ['Z fotky není vidět olej na pánvi, máslo v kaši ani co je pod omáčkou. Velikost porce se jen odhaduje.',
       'Proto má tuk dvě čísla: pravděpodobné a vyšší, opatrné. Do součtu dne jde to vyšší, takže aplikace spíš řekne, že zbývá míň, než je pravda.',
+      'U hodně tučných jídel to ale nestačí, odhad tam bývá nižší než skutečnost. Při zkoušce na několika jídlech nad 30 g tuku chyběla výchozímu modelu v průměru asi čtvrtina.',
+      (at) => at.isStrongerAgain && 'Silnější model, jaký používá *Zkusit přesněji*, se v té zkoušce pletl míň.',
       'Víš, z čeho jídlo bylo? Napiš to do poznámky nebo použij *Opravit*.'],
   },
   {

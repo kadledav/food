@@ -138,6 +138,8 @@ await test('nothing about what is off or belongs to somebody else', async () => 
   const sameAgain = await helpWith((state) => ({ ...person(state), analyses: { ...state.analyses, same_again: ['meal', 'label', 'dishes', 'recipe'], stronger_again: false } }));
   assert.match(sameAgain, /ještě jednou, stejným modelem/);
   assert.doesNotMatch(sameAgain, /silnějším modelem/);
+  assert.match(session, /chyběla výchozímu modelu v průměru asi čtvrtina\.\s*Silnější model, jaký používá Zkusit přesněji/);
+  assert.doesNotMatch(sameAgain, /Silnější model, jaký/);
 
   // The costs are those of the models of the account, and none when nobody knows them.
   assert.match(session, /necelou desetinu amerického centu/);
