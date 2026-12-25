@@ -50,7 +50,6 @@ async fn what_is_unknown_in_a_sum_is_said() {
     let empty = admin.get("/api/days/2026-03-02").await.ok();
     assert_eq!(of(&empty["totals"]), json!([[0.0, 0.0, 0.0], null]));
 
-    // They say nothing about the meal: its verdict is as without them.
     let period = format!("from={DAY}&to={DAY}");
     let csv = admin.get(&format!("/api/export/csv?{period}")).await.text;
     let lines: Vec<_> = csv.lines().collect();
@@ -60,6 +59,115 @@ async fn what_is_unknown_in_a_sum_is_said() {
     assert!(lines[3].ends_with(";;;;"), "{}", lines[3]);
     let json = admin.get(&format!("/api/export/json?{period}")).await.ok();
     assert_eq!(of(&json["entries"][0]["totals"]), known);
+}
+
+/// A meal with much of them is judged as the same one without them.
+#[tokio::test]
+async fn they_say_nothing_about_a_meal_and_its_day() {
+    let judged = async |details: [Value; 3]| {
+        let (_world, admin) = World::new().await;
+        let profile = json!({ "manual": { "kcal": 1800 }, "diet": { "enabled": true } });
+        let change = json!({ "revision": 0, "profile": profile });
+        admin.put("/api/profile", change).await.ok();
+        for (key, fat) in [("verdict-01", 12.0), ("verdict-02", 45.0)] {
+            let meal = json!([detailed("sýr", fat, details.clone())]);
+            admin.post("/api/entries", entry(key, meal)).await.ok();
+        }
+        let day = admin.get(&format!("/api/days/{DAY}")).await.ok();
+        let verdicts = day["entries"].as_array().expect("entries").iter();
+        let verdicts: Vec<_> = verdicts.map(|entry| entry["verdict"].clone()).collect();
+        assert!(verdicts.iter().all(|verdict| !verdict.is_null()), "{day}");
+        let parts = ["diet", "energy", "meals", "now", "target"].map(|name| day[name].clone());
+        assert!(!parts[0].is_null(), "{day}");
+        (verdicts, parts)
+    };
+    let without = judged([Value::Null, Value::Null, Value::Null]).await;
+    let much = judged([json!(12), json!(30), json!(20)]).await;
+    assert_eq!(without, much);
+}
+
+/// A page that is open since before they were there does not send them. Then
+/// they stay with what is the same; only a `null` says that nobody knows them.
+#[tokio::test]
+async fn a_page_that_does_not_know_them_does_not_drop_them() {
+    let (_world, admin) = World::new().await;
+    let silent = |mut value: Value| {
+        for name in ["saturated_fat", "sugars", "salt"] {
+            value.as_object_mut().expect("an object").remove(name);
+        }
+        value
+    };
+    let cheese = detailed("eidam", 20.0, [json!(12), json!(1), json!(2.4)]);
+    let bread = detailed("chléb", 2.0, [json!(0.4), Value::Null, json!(1.1)]);
+    let written = entry("old-page-1", json!([cheese, bread]));
+    let mut now = admin.post("/api/entries", written).await.ok();
+    let path = format!("/api/entries/{}", now["id"]);
+    let change = async |now: &Value, items: Value| {
+        let mut changed = entry("", items);
+        changed["revision"] = now["revision"].clone();
+        admin.put(&path, changed).await.ok()
+    };
+    let items = |now: &Value| [now["items"][0].clone(), now["items"][1].clone()];
+    let each = |now: &Value| items(now).map(|item| of(&item)[0].clone());
+
+    // As they are, and in another order with something new.
+    let [cheese, bread] = items(&now).map(silent);
+    now = change(&now, json!([cheese, bread])).await;
+    assert_eq!(
+        each(&now),
+        [json!([12.0, 1.0, 2.4]), json!([0.4, null, 1.1])]
+    );
+    let new = item("rajče", 100.0, 20.0, 0.2);
+    now = change(&now, json!([bread, cheese, new])).await;
+    assert_eq!(
+        each(&now),
+        [json!([0.4, null, 1.1]), json!([12.0, 1.0, 2.4])]
+    );
+    assert_eq!(of(&now["items"][2])[0], json!([null, null, null]));
+
+    // Half of it has half of them.
+    let mut half = cheese.clone();
+    for name in ["grams", "kcal", "protein", "carbs", "fat", "fat_high"] {
+        half[name] = json!(half[name].as_f64().expect("a number") / 2.0);
+    }
+    now = change(&now, json!([half, bread])).await;
+    assert_eq!(
+        each(&now),
+        [json!([6.0, 0.5, 1.2]), json!([0.4, null, 1.1])]
+    );
+
+    // `null` is an answer, one by one. So is a number.
+    let mut said = items(&now)[0].clone();
+    said["saturated_fat"] = Value::Null;
+    said["sugars"] = json!(0.7);
+    said.as_object_mut().expect("an item").remove("salt");
+    now = change(&now, json!([said, bread])).await;
+    assert_eq!(each(&now)[0], json!([null, 0.7, 1.2]));
+
+    // Another fat, another food: what it had says nothing about it.
+    let mut fatter = silent(items(&now)[1].clone());
+    fatter["fat"] = json!(15);
+    fatter["fat_high"] = json!(15);
+    now = change(&now, json!([said, fatter])).await;
+    assert_eq!(each(&now)[1], json!([null, null, null]));
+
+    // An own food is known by its number.
+    let curd = json!({ "name": "Tvaroh", "flags": [], "per_100": { "kcal": 100, "protein": 12, "carbs": 4, "fat": 4,
+        "saturated_fat": 2.5, "sugars": 3.9, "salt": 0.08 } });
+    let food = admin.post("/api/foods", curd.clone()).await.ok();
+    let path = format!("/api/foods/{}", food["id"]);
+    let mut older = curd;
+    older["revision"] = food["revision"].clone();
+    older["name"] = json!("Tvaroh měkký");
+    older["per_100"] = silent(older["per_100"].clone());
+    older["per_100"]["carbs"] = json!(3);
+    let food = admin.put(&path, older).await.ok();
+    assert_eq!(food["name"], "Tvaroh měkký");
+    assert_eq!(
+        of(&food["per_100"]),
+        json!([[2.5, null, 0.08], null]),
+        "3.9 g of 3 cannot be"
+    );
 }
 
 #[tokio::test]

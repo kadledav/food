@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::ops::Add;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// Labels round what is in 100 g so much that a part may be over its whole.
 pub const ROUNDING: f64 = 0.5;
@@ -30,6 +30,16 @@ pub struct Details {
     pub salt: Part,
 }
 
+/// As somebody outside says them. Who says nothing about one may be a page from
+/// before it was there; who says `null` knows that nobody knows it.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(from = "Written")]
+pub struct Said {
+    saturated_fat: Option<Part>,
+    sugars: Option<Part>,
+    salt: Option<Part>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Which {
@@ -38,18 +48,23 @@ enum Which {
     Salt,
 }
 
-/// For JSON: `None` when nothing is known, or when somebody older wrote it.
+/// For JSON: `null` when nothing is known, missing when somebody older wrote it.
 #[derive(Serialize, Deserialize)]
 struct Written {
-    #[serde(default)]
-    saturated_fat: Option<f64>,
-    #[serde(default)]
-    sugars: Option<f64>,
-    #[serde(default)]
-    salt: Option<f64>,
+    #[serde(default, deserialize_with = "sent")]
+    saturated_fat: Option<Option<f64>>,
+    #[serde(default, deserialize_with = "sent")]
+    sugars: Option<Option<f64>>,
+    #[serde(default, deserialize_with = "sent")]
+    salt: Option<Option<f64>>,
     /// Those of which there may be more.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     at_least: BTreeSet<Which>,
+}
+
+/// Also a `null` is there; without this it would be as if it were missing.
+fn sent<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Option<f64>>, D::Error> {
+    Option::deserialize(value).map(Some)
 }
 
 impl Part {
@@ -80,6 +95,13 @@ impl Part {
     fn times(self, factor: f64) -> Self {
         Self {
             grams: self.grams * factor,
+            ..self
+        }
+    }
+
+    fn at_most(self, grams: f64) -> Self {
+        Self {
+            grams: self.grams.min(grams),
             ..self
         }
     }
@@ -151,14 +173,10 @@ impl Details {
         if self.sugars.is_over(carbs, grams) {
             return Err("Cukrů nemůže být víc než všech sacharidů.".to_owned());
         }
-        let within = |part: Part, most: f64| Part {
-            grams: part.grams.min(most),
-            ..part
-        };
         Ok(Self {
-            saturated_fat: within(self.saturated_fat, fat),
-            sugars: within(self.sugars, carbs),
-            salt: within(self.salt, grams),
+            saturated_fat: self.saturated_fat.at_most(fat),
+            sugars: self.sugars.at_most(carbs),
+            salt: self.salt.at_most(grams),
         })
     }
 
@@ -169,7 +187,7 @@ impl Details {
             if part.is_over(within, grams) {
                 Part::UNKNOWN
             } else {
-                part
+                part.at_most(within)
             }
         };
         Self {
@@ -232,11 +250,54 @@ impl Add for Details {
     }
 }
 
+impl Said {
+    /// What it says nothing about is unknown.
+    pub fn details(self) -> Details {
+        Details {
+            saturated_fat: self.saturated_fat.unwrap_or(Part::UNKNOWN),
+            sugars: self.sugars.unwrap_or(Part::UNKNOWN),
+            salt: self.salt.unwrap_or(Part::UNKNOWN),
+        }
+    }
+
+    /// `details`, only what this says nothing about is as in `known`.
+    pub fn with_unsaid(self, details: Details, known: Details) -> Details {
+        let or = |said: Option<Part>, part, known| if said.is_some() { part } else { known };
+        Details {
+            saturated_fat: or(
+                self.saturated_fat,
+                details.saturated_fat,
+                known.saturated_fat,
+            ),
+            sugars: or(self.sugars, details.sugars, known.sugars),
+            salt: or(self.salt, details.salt, known.salt),
+        }
+    }
+}
+
+impl From<Details> for Said {
+    fn from(details: Details) -> Self {
+        Self {
+            saturated_fat: Some(details.saturated_fat),
+            sugars: Some(details.sugars),
+            salt: Some(details.salt),
+        }
+    }
+}
+
 impl From<Written> for Details {
     fn from(written: Written) -> Self {
-        let part = |which: Which, grams: Option<f64>| Part {
-            whole: grams.is_some() && !written.at_least.contains(&which),
-            grams: grams.unwrap_or(0.0),
+        Said::from(written).details()
+    }
+}
+
+impl From<Written> for Said {
+    fn from(written: Written) -> Self {
+        let part = |which: Which, grams: Option<Option<f64>>| {
+            grams.map(|grams| Part {
+                whole: grams.is_some() && !written.at_least.contains(&which),
+                grams: grams.unwrap_or(0.0),
+            })
         };
         Self {
             saturated_fat: part(Which::SaturatedFat, written.saturated_fat),
@@ -255,9 +316,9 @@ impl From<Details> for Written {
         ];
         let partly = |(_, part): &(Which, Part)| !part.whole && part.at_least().is_some();
         Self {
-            saturated_fat: details.saturated_fat.at_least(),
-            sugars: details.sugars.at_least(),
-            salt: details.salt.at_least(),
+            saturated_fat: Some(details.saturated_fat.at_least()),
+            sugars: Some(details.sugars.at_least()),
+            salt: Some(details.salt.at_least()),
             at_least: parts
                 .into_iter()
                 .filter(partly)
@@ -314,6 +375,17 @@ mod tests {
         ] {
             assert_eq!(json!(read(json!(sum))), json!(sum));
         }
+    }
+
+    #[test]
+    fn who_says_nothing_does_not_say_that_nobody_knows() {
+        let said: Said = serde_json::from_value(json!({"sugars": null, "salt": 0.3})).expect("it");
+        assert_eq!(said.details(), details(None, None, Some(0.3)));
+        let known = details(Some(2.0), Some(3.0), Some(1.0));
+        let all = said.with_unsaid(said.details(), known);
+        assert_eq!(all, details(Some(2.0), None, Some(0.3)));
+        let whole = Said::from(Details::UNKNOWN);
+        assert_eq!(whole.with_unsaid(whole.details(), known), Details::UNKNOWN);
     }
 
     #[test]

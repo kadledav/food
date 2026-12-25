@@ -115,7 +115,9 @@ impl Store {
         Ok(())
     }
 
-    /// Remembers items whose values, not only their amount, the user changed.
+    /// Remembers items whose fat, not only their amount, the user changed. Who
+    /// changes anything else does not say that the fat is right: a correction
+    /// of it stays as it is.
     pub(super) fn remember_corrections(
         &self,
         user: i64,
@@ -134,7 +136,7 @@ impl Store {
                 || item.unit != Unit::G
                 || new.iter().filter(same).count() > 1
                 || before.peek().is_none()
-                || before.any(|old| item.is_same_food_as(old))
+                || before.any(|old| item.is_as_fat_as(old))
             {
                 continue;
             }
