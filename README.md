@@ -548,6 +548,8 @@ jeden rozbor, ví jen server: ceník je v `src/price.rs`, čekaný počet token�
 když je při sestavení ve složce `web/video/` jako `napoveda.mp4` s obrázkem `napoveda.jpg`
 a titulky `napoveda.vtt`, ze kterých se pod videem ukážou jeho slova.
 Je součástí binárky a vidí ho i nepřihlášený, takže v něm nesmí být nic soukromého. Video a obrázek patří i do `tools/allowed-images.txt`.
+Binárku i obraz zvětší o svou velikost, teď o 2,9 MB. V paměti serveru místo nezabírá: posílá se po kouskách rovnou
+z binárky, i když ho pouští víc lidí naráz. V telefonu zůstane jen obrázek a titulky, dohromady 0,1 MB.
 
 Pokyn pro rozbor jídla hlídá test: každá jeho změna mění odhady, takže se musí nejdřív
 porovnat s vydaným pokynem (`src/claude/released`) na stejných fotkách (`*.jpg` tak, jak
