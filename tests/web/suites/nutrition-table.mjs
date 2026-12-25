@@ -101,6 +101,31 @@ await test('the day has the same table, folded under the meals', async () => {
   await says({ Tuky: ['4 až 6 g'], Sůl: ['neví se'] });
 });
 
+await test('exactly at the limit the table says the same as the head of the day', async () => {
+  // Added up one by one in the browser they are 50.00000000000001.
+  for (const [index, fat] of [12.8, 19.6, 17.6].entries()) await addEntry(0, `0${index}:10`, 'breakfast', `Jídlo ${index}`, [item('jídlo', 300, 400, 20, 30, fat)]);
+  await fresh();
+  assert.match(await text('.left'), /Snědeno 50 z 50 g/);
+  await unfold();
+  await says({ Tuky: ['50 g'] });
+});
+
+await test('water and something nobody knows: no zero as if it were the least', async () => {
+  const water = known(item('voda', 300, 0, 0, 0, 0, 0, 0), 0, 0, 0);
+  const { id } = await api('POST', '/entries', { key: newKey(), date: day(), time: '08:00', meal: 'breakfast', title: 'Voda a něco', items: [water], unknown: ['něco'] });
+  const nothing = Object.fromEntries(LABEL.map((name) => [name, ['neví se']]));
+  await open({ id });
+  await says(nothing);
+  await fresh();
+  await unfold();
+  await says(nothing);
+  // All the fat that is known is saturated, so nothing is known of the other one.
+  await addEntry(0, '09:00', 'breakfast', 'Tuk', [known(item('tuk', 10, 45, 0, 0, 5, 5, 0), 5, 0, 0)]);
+  await fresh();
+  await unfold();
+  await says({ Energie: ['aspoň 188 kJ / 45 kcal'], 'z toho nasycené': ['aspoň 5 g'], 'z toho nenasycené': ['neví se'] });
+});
+
 await test('without a signal the added fat and a repeated meal count too, also one kept by an older version', async () => {
   const bread = await addEntry(0, '08:00', 'breakfast', 'Chléb', [BREAD]);
   await fresh();
@@ -151,6 +176,18 @@ await test('by hand they may stay empty, and less fat asks for nothing more', as
   await saturated.fill('3');
   await leaveBy(button('Uložit'));
   assert.equal((await entries())[0].items[0].saturated_fat, 3);
+});
+
+await test('two windows with another salt: the later one hears about it', async () => {
+  const { id, revision, date, time, meal, title, items } = await addEntry(0, '08:00', 'breakfast', 'Eidam', [CHEESE]);
+  await goAnew(`/zaznam/${day()}/${id}/upravit`);
+  await button('Hodnoty').click();
+  await api('PUT', `/entries/${id}`, { revision, date, time, meal, title, flags: [], items: [{ ...items[0], salt: 0.98 }] });
+  await page.getByLabel('Sůl (g)').fill('0,96');
+  await button('Uložit').click();
+  await page.getByText('Mezitím se to změnilo jinde.').waitFor({ timeout: 5000 });
+  await leaveBy(button('Uložit'));
+  assert.equal((await entries())[0].items[0].salt, 0.96);
 });
 
 await test('it fits the smallest phone with the largest text, in both themes', async () => {

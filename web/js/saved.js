@@ -3,8 +3,9 @@
 
 import { ApiError, Conflict } from './api.js';
 
-/** The server rounds: energy to whole numbers, the rest to tenths. */
-const near = (name, one, other) => Math.abs(one - other) <= (name === 'kcal' ? 0.51 : 0.051);
+/** The server rounds: energy to whole numbers, salt to hundredths, the rest to tenths. */
+const ROUNDED = { kcal: 0.51, salt: 0.0051 };
+const near = (name, one, other) => Math.abs(one - other) <= (ROUNDED[name] ?? 0.051);
 const isList = (value) => Array.isArray(value);
 /** The server tidies the spaces. */
 export const tidy = (value) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value);

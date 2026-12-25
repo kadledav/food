@@ -222,7 +222,7 @@ a.incomplete strong { text-decoration: underline; text-underline-offset: .2em; }
 
 /* Two columns, or all in one line when they fit with the same gaps. */
 /* The containers measure in the text size of the phone, so large text counts as narrow. */
-.day-top, .meals, .entry section, .answer section, .dish-detail section, .dishes, .history-list, .butter { container-type: inline-size; }
+.day-top, .meals, .under-meals, .entry section, .answer section, .dish-detail section, .dishes, .history-list, .butter { container-type: inline-size; }
 .values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem 1rem; }
 @container (min-width: 19rem) { .values { grid-template-columns: repeat(4, auto); justify-content: space-between; } }
 /* The day has a line of its own when its name would not fit next to the buttons. */
@@ -258,6 +258,7 @@ a.incomplete strong { text-decoration: underline; text-underline-offset: .2em; }
 .strip .plain .strip-bar i { inset: 0 .5rem; height: .5rem; border-radius: 50%; }
 
 .meals { padding: 0 var(--side); display: grid; gap: 1rem; }
+.under-meals:not(:empty) { padding: 1rem var(--side) 0; }
 .meals h2 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1rem; padding-bottom: .4rem; border-bottom: 1.5px solid var(--line); }
 .meals h2 small { font-family: system-ui, sans-serif; font-weight: 500; color: var(--muted); }
 .meals h2 small.over { color: var(--avoid); font-weight: 700; }
@@ -597,7 +598,7 @@ h2 + .unsent-weight { padding-top: 0; border-top: 0; }
   .nutrition:has(thead th:nth-child(3)) thead { display: none; }
   .nutrition td:not(:only-of-type)::before { content: attr(data-column); display: block; color: var(--muted); font-size: .85rem; font-weight: 400; }
 }
-.day-nutrition > summary > h2 { display: inline; padding: 0; border: 0; }
+.day-nutrition > summary > h2 { display: inline; }
 .day-nutrition > :not(summary) { display: grid; gap: .5rem; }
 /* It decides, so the eye has to find it first. */
 .package-values .main :is(th, td) { font-family: var(--round); font-size: 1.35rem; font-weight: 700; padding-block: .45rem; }
