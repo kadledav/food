@@ -77,7 +77,7 @@ await test('the average is of whole days, and it says of how many', async () => 
   const fat = await cardText('Tuk');
   // The day with only a soup would make it 39 g.
   assert.match(fat, /^Tuk \| Průměr celých dní je 41 g na den, limit 50 g\. Přes limit byly nejméně 2 dny ze 22 zapsaných\. \| Průměr stojí na 20 celých dnech z 90\. Dny bez zápisu a neúplné v něm nejsou\./);
-  assert.match(await cardText('Energie'), /Průměr ze stejných 20 dní je 1 800 kcal na den, cíl 1 800 kcal\./);
+  assert.match(await cardText('Energie'), /Průměr 20 celých dní je 1 800 kcal na den, cíl 1 800 kcal\./);
 });
 
 await test('13 weeks; the last one is chosen and told in words', async () => {
@@ -101,7 +101,52 @@ await test('for a screen reader: a picture with its words, and all weeks in a li
   assert.match(plain[6], /nic zapsaného$/);
 });
 
+await test('the month keeps to whole days too, by the same words', async () => {
+  await go('/x');
+  await go('/prehled');
+  await button('Měsíc').click();
+  await says('Tuk', /^Tuk \| Průměr celých dní je 42 g na den, limit 50 g\. Přes limit byly nejméně 2 dny ze 20 zapsaných\. \| Průměr stojí na 18 celých dnech ze 29\. Dny bez zápisu a neúplné v něm nejsou\. Dnešek se počítá, až skončí\. \|/);
+  await says('Energie', /Průměr 18 celých dní je 1 800 kcal na den, cíl 1 800 kcal\./);
+  assert.match(await page.locator('.chart-columns').first().getAttribute('aria-label'), /stojí na 18 celých dnech/);
+  await shot('mesic-402-svetly');
+  await page.getByText('Po dnech slovy').click();
+  const lines = await card('Energie').locator('.again-list > li').allInnerTexts();
+  assert.deepEqual(lines.filter((line) => /neúplný den/.test(line)).map((line) => /(\d+) z/.exec(line)[1]), ['5', '90']);
+});
+
+await test('neither the week nor the month calls unknown days good ones', async () => {
+  network.rewrite = (path, body) => {
+    if (!path.startsWith('/api/statistics')) return null;
+    const { all, days, ...rest } = JSON.parse(body);
+    return JSON.stringify({ ...rest, days: days.map((one) => ({ ...one, fat_high: Math.min(one.fat_high, 40) })), all: { ...all, over: 0 } });
+  };
+  for (const length of ['Týden', 'Měsíc']) {
+    await go('/x');
+    await go('/prehled');
+    await button(length).click();
+    await says('Tuk', /Do limitu se vešel každý celý den, u neúplných se to neví\./);
+    assert.doesNotMatch(await text('.overview'), /vešel každý den|každý zapsaný den/);
+  }
+  network.rewrite = null;
+});
+
+await test('what an older version of the app has kept is asked for anew', async () => {
+  await go('/x');
+  await page.evaluate(() => {
+    const place = Object.keys(localStorage).find((name) => name.endsWith('.overview'));
+    const kept = JSON.parse(localStorage.getItem(place));
+    for (const one of Object.values(kept)) if (one?.statistics) { delete one.statistics.all; one.statistics.average = { fat_high: 1, kcal: 1 }; }
+    localStorage.setItem(place, JSON.stringify(kept));
+  });
+  await page.goto('about:blank');
+  await go('/prehled');
+  await reads(/Posledních 7 dní/);
+  await says('Tuk', /Přes limit byly nejméně 2 dny ze 6 zapsaných\./);
+});
+
 await test('a tap on the chart chooses a week, and it opens by days', async () => {
+  await button('Čtvrt roku').click();
+  await says('Tuk', /41 g na den/);
   const chart = page.locator('.chart-columns').first();
   await chart.scrollIntoViewIfNeeded();
   const { width, height } = await chart.boundingBox();
@@ -115,7 +160,7 @@ await test('a tap on the chart chooses a week, and it opens by days', async () =
   await until(async () => assert.equal(await page.locator('.periods [aria-pressed="true"]').innerText(), 'Týden'));
   assert.equal((await page.locator('.period p').innerText()).replace(/\u00a0/g, ' '), `${short(13)} až ${short(7)}`);
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Týden');
-  await says('Tuk', /Průměr všech zapsaných dní je 40 g/);
+  await says('Tuk', /Průměr celých dní je 40 g/);
 });
 
 await test('the arrow goes a quarter back, the weight goes with it', async () => {
@@ -242,6 +287,11 @@ for (const [name, viewport, large, colorScheme] of [
           return names.slice(1).map(({ left }, index) => left - names[index].right);
         }));
         assert.ok(Math.min(...gaps) > 0, `${length}: ${gaps}`);
+        const ends = await other.evaluate(() => [...document.querySelectorAll('.chart-course')].flatMap((chart) => {
+          const [first, last] = [...chart.querySelectorAll('text.chart-name')].slice(-2).map((one) => one.getBoundingClientRect());
+          return first.right < last.left || first.bottom <= last.top + 1 ? [] : [`${first.right} and ${last.left}`];
+        }));
+        assert.deepEqual(ends, [], 'the dates under the weight');
         await shot(`${length === 'Týden' ? 'tyden' : 'ctvrt-roku'}-${name}`, other);
       }
     });

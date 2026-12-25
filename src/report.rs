@@ -5,7 +5,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::Allowance;
-use crate::days::{complete, is_complete, is_finished};
+use crate::days::{complete, is_complete, is_finished, partly};
 use crate::diet::Limits;
 use crate::error::AppError;
 use crate::meal::Clock;
@@ -58,6 +58,8 @@ struct Fat {
     limit: Option<f64>,
     /// Complete days over the limit.
     over: Option<usize>,
+    /// The others that are over it already by what is written.
+    partly_over: Option<usize>,
     average: Option<f64>,
     days: Vec<Day>,
 }
@@ -149,6 +151,10 @@ pub fn report(
             let over = whole
                 .iter()
                 .filter(|day| allowance.fat_of(&day.values) > limit);
+            over.count()
+        }),
+        partly_over: allowance.fat_goal().map(|limit| {
+            let over = partly(&days, today).filter(|day| allowance.fat_of(&day.values) > limit);
             over.count()
         }),
         average: (!whole.is_empty()).then(|| tenths(allowance.fat_of(&sum) / whole.len() as f64)),

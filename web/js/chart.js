@@ -82,7 +82,6 @@ const STEPS = [0.2, 0.5, 1, 2, 5, 10, 20, 50];
 export function course({ label, points, goal, write, ends, picked, pick }) {
   let places = [];
   const paint = (width, height, em) => {
-    const floor = height - em * 1.7;
     const top = em * 0.8;
     const values = points.flatMap(({ value, trend }) => [value, trend]);
     const near = goal && Math.min(...values.map((value) => Math.abs(value - goal.value))) <= 4 ? goal : null;
@@ -95,6 +94,9 @@ export function course({ label, points, goal, write, ends, picked, pick }) {
     const marks = Array.from({ length: Math.round((to - from) / step) + 1 }, (_, index) => from + index * step);
     const left = Math.max(...marks.map((mark) => write(mark).length)) * em * 0.5 + em * 0.6;
     const edge = em * 0.5;
+    // With a large text both ends do not fit beside each other: the first one goes a line higher.
+    const isNarrow = (ends.join('').length + 1) * em * 0.45 > width - left;
+    const floor = height - em * (isNarrow ? 2.9 : 1.7);
     const x = (at) => left + edge + at * (width - left - 2 * edge);
     places = points.map(({ at }) => x(at));
     const chosen = picked();
@@ -106,7 +108,7 @@ export function course({ label, points, goal, write, ends, picked, pick }) {
     parts.push(points.map((_, index) => dot(index, points.length > 20 ? 3.5 : 4.5)),
       svg('polyline', { points: points.map(({ trend }, index) => `${places[index]},${y(trend)}`).join(' '), class: 'chart-trend' }),
       chosen !== null && dot(chosen, 6.5));
-    parts.push(text(left, height - em * 0.3, ends[0], 'start', 'chart-name'), text(width, height - em * 0.3, ends[1], 'end', 'chart-name'));
+    parts.push(text(left, height - em * (isNarrow ? 1.5 : 0.3), ends[0], 'start', 'chart-name'), text(width, height - em * 0.3, ends[1], 'end', 'chart-name'));
     return svg('svg', { width, height, viewBox: `0 0 ${width} ${height}` }, parts);
   };
   const closest = (x) => places.reduce((best, place, index) => (Math.abs(place - x) < Math.abs(places[best] - x) ? index : best), 0);

@@ -145,7 +145,7 @@ async fn a_day_adds_up_in_order_of_time() {
         .get("/api/statistics?from=2026-02-01&to=2026-03-31")
         .await
         .ok();
-    assert_eq!(statistics["average"]["kcal"], 1000.0);
+    assert_eq!(statistics["all"]["average"]["kcal"], 1000.0);
     assert_eq!(statistics["days"].as_array().map(Vec::len), Some(1));
     assert_eq!(
         admin
@@ -603,8 +603,12 @@ async fn unknown_values_are_not_zero() {
         missing,
         [(&json!(1), &json!(250.0)), (&json!(1), &json!(0.0))]
     );
-    // A day without any values does not pull the average down.
-    assert_eq!(statistics["average"]["kcal"], 250.0);
+    // Nobody knows enough about any of them, so there is nothing to average.
+    let all = &statistics["all"];
+    assert_eq!(
+        (&all["written"], &all["complete"], &all["average"]),
+        (&json!(2), &json!(0), &Value::Null)
+    );
 }
 
 #[tokio::test]
@@ -668,7 +672,7 @@ async fn statistics_say_where_the_fat_came_from() {
     let empty = "/api/statistics?from=2025-03-01&to=2025-03-31";
     let empty = admin.get(empty).await.ok();
     assert_eq!(
-        (&empty["fat_sources"], &empty["average"]),
+        (&empty["fat_sources"], &empty["all"]["average"]),
         (&json!([]), &Value::Null)
     );
 }

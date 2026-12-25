@@ -134,8 +134,10 @@ await test('overview: averages without today', async () => {
   await settled();
   const s = await api('GET', `/statistics?from=${day(-29)}&to=${day(-1)}`);
   const x = await text('.overview');
-  assert.match(x, /Průměr všech zapsaných dní bez dneška je/);
-  assert.ok(x.includes(`bez dneška je ${Math.round(s.average.fat_high)} g`));
+  // Of the days with only a lunch nobody knows the rest.
+  assert.equal(s.all.average, null);
+  assert.match(x, /Zapsaný celý není žádný den ze 29, průměr by nic neřekl\. Dnešek se počítá, až skončí\./);
+  assert.doesNotMatch(x, /Průměr|Do limitu se vešel/);
 });
 
 await end();

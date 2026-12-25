@@ -54,6 +54,7 @@ pub mod server;
 mod serving;
 mod sitting;
 mod store;
+mod stretch;
 mod suggestions;
 mod summary;
 mod target;

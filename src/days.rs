@@ -50,6 +50,13 @@ pub fn average(days: &[&DayValues]) -> Option<Values> {
     })
 }
 
+/// Those that are over, but were not written down as a whole: there was more in
+/// them than their values say.
+pub fn partly(days: &[DayValues], today: Date) -> impl Iterator<Item = &DayValues> {
+    days.iter()
+        .filter(move |day| is_finished(day, today) && !is_complete(day, today))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

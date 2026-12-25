@@ -20,6 +20,20 @@ await test('a short diary', async () => {
   await w.wipe();
 });
 
+await test('days with a hole that are over the limit already are said too', async () => {
+  const meal = (offset, time, kind, fat) => w.addEntry(offset, time, kind, 'Jídlo', [item('jídlo', 400, 900, 25, 60, fat)]);
+  await meal(-4, '18:00', 'dinner', 80);
+  await go('/pro-lekare');
+  await reads(/Tuk: průměr nejde říct, žádný den není zapsaný celý\. Už podle zapsaného nad limitem 1 neúplný den\./, '.paper');
+  for (const offset of [-1, -2, -3]) {
+    await meal(offset, '12:00', 'lunch', 20);
+    await meal(offset, '18:00', 'dinner', 20);
+  }
+  await go('/pro-lekare');
+  await reads(/Tuk: průměr celých dnů 40 g, limit 50 g, nad limitem 0 ze 3 celých dnů a k tomu 1 neúplný den\./, '.paper');
+  await w.wipe();
+});
+
 await test('summary, troubles, patterns, fattiest, tables last', async () => {
   await addLongDiary(w);
   await fresh();

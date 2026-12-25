@@ -16,6 +16,7 @@ import { keepingWords } from './keeping.js';
 import { cannotGoLower, needProposal, needWords } from './need.js';
 import { patternWords, strongest } from './patterns.js';
 import { nourishmentCard } from './nourishment.js';
+import { fatAim, fatOf, periodWords } from './period-words.js';
 import { NOTHING_FINISHED, QUARTER, quarterCards } from './quarter.js';
 import { waistPart } from './waist.js';
 import { weekSummary } from './week.js';
@@ -89,59 +90,44 @@ function whenWords({ from, to }) {
   return `asi na období ${from.slice(0, 4) === to.slice(0, 4) ? first.replace(/ \d+$/, '') : first} až ${last}`;
 }
 
-/** The fat of `one` day or average: the upper estimate where a limit is watched. */
-const fatOf = (one, limit) => (limit === null ? one.fat : one.fat_high);
-
-/**
- * How to speak about the days of a period: `aim` is the limit of the diet, or
- * else the target, null without both. More than a target is no fault, so only
- * the limit can be exceeded.
- */
+/** How to speak about one day of a period. */
 function wording({ fat_limit: limit, target }) {
-  const most = limit ?? target?.fat ?? null;
+  const aim = fatAim({ fat_limit: limit, target });
   const isOver = (one) => limit !== null && one.fat_high > limit;
   return {
-    aim: most === null ? null : { value: most, text: `${limit === null ? 'cíl' : 'limit'} ${number(most)}\u00a0g` },
+    aim,
     isOver,
     /** An entry without values makes zeros, which are not known to be true. */
     isKnown: (one) => one !== undefined && (one.kcal > 0 || one.fat_high > 0 || one.missing === 0),
-    /** One day in a line. */
+    /** One day in a line. Of one that is not over everybody knows that there may be more. */
     values: (one) => [
-      `${most === null ? grams(fatOf(one, limit)) : gramsOf(fatOf(one, limit), most)} tuku`,
-      isOver(one) && 'přes limit', kcal(one.kcal), one.missing > 0 && 'něco chybí',
+      `${aim === null ? grams(fatOf(one, limit)) : gramsOf(fatOf(one, limit), aim.value)} tuku`,
+      isOver(one) && 'přes limit', kcal(one.kcal), one.missing > 0 ? 'něco chybí' : one.finished && !one.complete && 'neúplný den',
     ].filter(Boolean).join(', '),
   };
 }
 
+/** One kept by an older version of the app does not say which days are whole, so it is as if it was not there. */
+const rememberedPeriods = () => Object.fromEntries(Object.entries(remembered('overview') ?? {}).filter(([, one]) => !one?.statistics || one.statistics.all));
+
 const TODAY_LATER = 'Dnešek se počítá, až skončí.';
 
 /**
- * What stands over the charts; `week` is the balance when it is shown too.
- * Today is in the charts, but nothing here counts it before it is over.
+ * What stands over the charts of days; `week` is the balance when it is shown
+ * too. Today is in the charts, but nothing here counts it before it is over.
  */
-function periodWords({ days, average, fat_limit: limit, target }, week) {
-  const { aim, isOver, isKnown } = wording({ fat_limit: limit, target });
-  // One kept by an older version of the app does not say it.
-  const finished = days.filter((one) => one.finished !== false);
-  const withToday = finished.length < days.length;
-  if (finished.length === 0) return { fat: withToday ? TODAY_LATER : '', energy: '' };
-  if (!average) return { fat: 'Hodnoty zatím chybí.', energy: '' };
-  const missing = finished.some((one) => one.missing > 0);
-  // One period has one summary: the balance counts only whole days, so an
-  // average of all of them next to it would say something else.
+function wordsOverCharts(statistics, week) {
+  const { days, all } = statistics;
+  const later = days.some((one) => !one.finished) ? TODAY_LATER : '';
+  if (all.written === 0) return { fat: later, stands: '', energy: '' };
+  const words = periodWords(statistics);
+  // One period has one summary: the balance has its averages already.
   const isSummed = (name) => Boolean(week?.low_days === 0 && week[name]);
-  const mean = (text, to) => `Průměr všech zapsaných dní${withToday ? ' bez dneška' : ''} je ${missing ? 'zatím ' : ''}${text}${to ? `, ${to}` : ''}.`;
-  const known = finished.filter(isKnown).length;
-  const over = finished.filter(isOver).length;
-  const overWords = over === 0 ? 'Do limitu se vešel každý den.'
-    : `Přes limit ${over === 1 ? 'byl' : over < 5 ? 'byly' : 'bylo'} ${plural(over, 'den', 'dny', 'dní')} ${outOf(known)}.`;
+  const said = (...sentences) => sentences.filter(Boolean).join(' ');
   return {
-    fat: [
-      !isSummed('fat') && mean(grams(fatOf(average, limit)), aim?.text),
-      limit !== null && overWords,
-      limit !== null && isSummed('fat') && withToday && TODAY_LATER,
-    ].filter(Boolean).join(' '),
-    energy: isSummed('energy') ? '' : mean(kcal(average.kcal), target && `cíl ${kcal(target.kcal)}`),
+    fat: isSummed('fat') ? words.over && said(words.over, later) : said(words.average, words.over),
+    stands: isSummed('fat') ? '' : said(words.stands, later),
+    energy: isSummed('energy') ? '' : words.energy,
   };
 }
 
@@ -162,7 +148,7 @@ export async function overview({ session, signal, part }) {
   let isNourishmentOpen = false;
 
   /** What the server said about each shown period, the latest ones also without a signal. */
-  const known = remembered('overview') ?? {};
+  const known = rememberedPeriods();
   const nameOf = () => (to === today ? `last-${length}` : `${to}-${length}`);
   /** The weight stands for the present, only next to an earlier quarter it is of the same days. */
   const isWeightPast = () => length === QUARTER && to !== today;
@@ -217,7 +203,7 @@ export async function overview({ session, signal, part }) {
   const daily = ({ statistics, week }) => {
     const { days, fat_limit: limit, target, missing: unknown } = statistics;
     const { aim, isOver, isKnown, values } = wording(statistics);
-    const words = periodWords(statistics, week);
+    const words = wordsOverCharts(statistics, week);
     const byDate = new Map(days.map((one) => [one.date, one]));
     const dates = daysFrom(addDays(to, 1 - length), length);
     const column = (value, over) => (date) => {
@@ -250,11 +236,11 @@ export async function overview({ session, signal, part }) {
     const energyAim = target && { value: target.kcal, text: `cíl ${kcal(target.kcal)}` };
     const label = (name, to, said) => `${[`${name} po dnech`, to?.text].filter(Boolean).join(', ')}. ${said}`;
     charts.push(
-      columns({ label: label('Tuk', aim, words.fat), days: dates.map(column((one) => fatOf(one, limit), isOver)), limit: aim, picked, pick }),
+      columns({ label: label('Tuk', aim, `${words.fat} ${words.stands}`.trim()), days: dates.map(column((one) => fatOf(one, limit), isOver)), limit: aim, picked, pick }),
       columns({ label: label('Energie', energyAim, words.energy), days: dates.map(column((one) => one.kcal, () => false)), limit: energyAim, picked, pick }));
     drawChosen();
     return {
-      fat: h('section', {}, h('h2', {}, 'Tuk'), words.fat && h('p', {}, words.fat), charts[0].element, chosen),
+      fat: h('section', {}, h('h2', {}, 'Tuk'), words.fat && h('p', {}, words.fat), words.stands && h('p', { class: 'hint' }, words.stands), charts[0].element, chosen),
       energy: h('section', {}, h('h2', {}, 'Energie'), words.energy && h('p', {}, words.energy), charts[1].element,
         unknown > 0 && h('p', { class: 'hint' }, `Otazník znamená, že u toho dne ${unknown === 1 ? 'chybí hodnoty jednoho jídla' : 'něčemu chybí hodnoty'}.`),
         h('details', {}, h('summary', {}, 'Po dnech slovy'),
@@ -266,12 +252,7 @@ export async function overview({ session, signal, part }) {
     };
   };
 
-  const byWeeks = ({ quarter }) => {
-    const { fat_limit: limit } = quarter;
-    return quarterCards(quarter, {
-      aim: wording(quarter).aim, fatOf: (one) => fatOf(one, limit), picked: () => day, pick: (index) => { day = index; }, open: openWeek,
-    });
-  };
+  const byWeeks = ({ quarter }) => quarterCards(quarter, { picked: () => day, pick: (index) => { day = index; }, open: openWeek });
 
   /** The order is the server's. A fat that is only possible is there too, so the bars are the upper estimate. */
   const sources = (list) => {

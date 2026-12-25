@@ -41,14 +41,16 @@ function summaryPart({ from, to, diary, troubles, patterns, limits, fat, weight 
   const limited = Boolean(limits);
   const count = patterns?.troubles ?? troubles?.length;
   const complete = diary?.complete ?? 0;
-  const { limit, over, average } = fat ?? {};
+  const { limit, over, partly_over: partly, average } = fat ?? {};
+  const above = `nad ${limited ? 'limitem' : 'cílem'}`;
+  const partlyWords = partly > 0 && `${plural(partly, 'neúplný den', 'neúplné dny', 'neúplných dnů')}`;
   const line = (name, text) => h('p', {}, h('strong', {}, `${name}: `), text);
   const [first, last] = [weight?.points[0], weight?.points.at(-1)];
   return h('section', {}, h('h3', {}, 'Souhrn'),
     troubles && line('Potíže', count > 0 ? `${count}krát za ${plural(daysOf(from, to), 'den', 'dny', 'dnů')}.` : 'v\u00a0tomhle období žádné zapsané nejsou.'),
-    fat && line('Tuk', average == null ? 'průměr nejde říct, žádný den není zapsaný celý.'
+    fat && line('Tuk', average == null ? `průměr nejde říct, žádný den není zapsaný celý.${partlyWords ? ` Už podle zapsaného ${above} ${partlyWords}.` : ''}`
       : [`průměr celých dnů ${grams(average)}`, limit != null && `${limited ? 'limit' : 'cíl'} ${grams(limit)}`,
-        over != null && complete > 0 && `nad ${limited ? 'limitem' : 'cílem'} ${over} ${outOf(plural(complete, 'celého dne', 'celých dnů', 'celých dnů'))}`].filter(Boolean).join(', ').concat('.')),
+        over != null && complete > 0 && `${above} ${over} ${outOf(plural(complete, 'celého dne', 'celých dnů', 'celých dnů'))}${partlyWords ? ` a\u00a0k\u00a0tomu ${partlyWords}` : ''}`].filter(Boolean).join(', ').concat('.')),
     first && line('Váha', weight.change != null ? `vyhlazená od ${kilograms(first.trend)} do ${kilograms(last.trend)}, změna ${signed(weight.change)}.` : `jediné vážení, ${kilograms(last.kg)}.`),
     diary && h('p', { class: 'fine' }, `${writtenWords(diary)} Hodnoty jsou odhad${limited ? ', u\u00a0tuku horní' : ''}.`));
 }

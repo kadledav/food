@@ -5,7 +5,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::Allowance;
-use crate::days::{ENOUGH, complete};
+use crate::days::{ENOUGH, complete, partly};
 use crate::diet::{Before, Level, Limits, MealSoFar, verdict};
 use crate::error::AppError;
 use crate::habits::{Habit, habits, key};
@@ -46,6 +46,8 @@ struct FatDays {
     /// Within it.
     days: usize,
     average: f64,
+    /// Days that are not complete, but over it already by what is written.
+    partly_over: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -169,6 +171,9 @@ pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summ
             limit,
             days: count(&|values| allowance.fat_of(values) <= limit),
             average: averages.fat,
+            partly_over: partly(days, today)
+                .filter(|day| allowance.fat_of(&day.values) > limit)
+                .count(),
         });
     let energy = averages.zip(allowance.target).map(|(averages, target)| {
         let (target, little) = (target.kcal, allowance.low_energy());

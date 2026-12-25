@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::added_fat::{self, AddedFatView};
 use crate::allowance::{Allowance, EnergyView, FatView, Left};
-use crate::days::{average, is_finished};
+use crate::days::{is_complete, is_finished};
 use crate::diet::{self, Before, Level, Limits, MealSoFar, Now, Spent, Verdict, verdict};
 use crate::error::AppError;
 use crate::estimate::{Confidence, Label, Task};
@@ -20,6 +20,7 @@ use crate::store::{
     AnalysisView, DayValues, Dish, Entry, FatSource, MAX_ENTRIES_A_DAY, ProposalView, Query,
     STRONGEST, Store, Trouble, When,
 };
+use crate::stretch::Stretch;
 use crate::target::Target;
 use crate::unknown::Unknown;
 
@@ -286,14 +287,14 @@ struct DaySum {
     #[serde(flatten)]
     day: DayValues,
     finished: bool,
+    complete: bool,
 }
 
 #[derive(Debug, Serialize)]
 pub struct Statistics {
-    /// Only days with an entry; the averages are over the finished ones with
-    /// values.
+    /// Only days with an entry.
     days: Vec<DaySum>,
-    average: Option<Values>,
+    all: Stretch,
     /// Entries of the period without values or without a part of them.
     missing: u32,
     fat_sources: Vec<FatSource>,
@@ -612,23 +613,21 @@ pub fn statistics(
     today: Date,
 ) -> Result<Statistics, AppError> {
     let days = store.days(user, from, to)?;
-    let counted = days
-        .iter()
-        .filter(|day| day.known && is_finished(day, today));
-    let average = average(&counted.collect::<Vec<_>>());
     let allowance = Allowance::new(store, user, to)?;
+    let limit = allowance.limits.map(|limits| limits.day);
     Ok(Statistics {
-        average,
+        all: Stretch::new(&days, (from, to), today, limit),
         missing: days.iter().map(|day| day.missing).sum(),
         fat_sources: store.fat_sources(user, from, to)?,
         days: days
             .into_iter()
             .map(|day| DaySum {
                 finished: is_finished(&day, today),
+                complete: is_complete(&day, today),
                 day,
             })
             .collect(),
         target: allowance.target,
-        fat_limit: allowance.limits.map(|limits| limits.day),
+        fat_limit: limit,
     })
 }

@@ -765,7 +765,8 @@ async fn today_is_shown_but_never_averaged() {
     let statistics = shown("statistics", yesterday).await;
     assert_eq!(report["fat"]["average"], 45.0);
     assert_eq!(report["fat"]["over"], 1);
-    assert_eq!(statistics["average"]["fat_high"], 45.0);
+    assert_eq!(statistics["all"]["average"]["fat_high"], 45.0);
+    assert_eq!(statistics["all"]["days"], 9);
     let week = admin.get(&format!("/api/weeks/{today}")).await.ok();
     assert_eq!(
         (&week["days"], &week["fat"]["eaten"]),
@@ -792,7 +793,9 @@ async fn today_is_shown_but_never_averaged() {
         assert_eq!(rows.len(), listed);
 
         let now = shown("statistics", to).await;
-        assert_eq!(now["average"], statistics["average"], "to {to}");
+        for part in ["average", "over", "days", "written", "complete"] {
+            assert_eq!(now["all"][part], statistics["all"][part], "{part} to {to}");
+        }
         let rows = now["days"].as_array().expect("days");
         let finished: Vec<_> = rows.iter().map(|day| day["finished"] == true).collect();
         assert_eq!(finished, (0..listed).map(|n| n < 3).collect::<Vec<_>>());
@@ -880,4 +883,43 @@ async fn a_quarter_is_told_by_weeks_of_whole_days() {
     let eva = world.user(&admin, "eva").await;
     let foreign = eva.get(&format!("/api/quarters/{to}")).await.ok();
     assert_eq!(foreign["all"]["written"], 0);
+}
+
+/// Holes in the diary look like less fat, so they are in no average.
+#[tokio::test]
+async fn unfinished_diaries_do_not_look_better() {
+    let (_world, admin) = World::new().await;
+    set_target(&admin, true).await;
+    let day = |day: i8| Date::constant(2026, 3, day);
+    for n in [2, 3, 4] {
+        eat(&admin, day(n), "08:00", 900.0, 24.0).await;
+        eat(&admin, day(n), "12:00", 900.0, 24.0).await;
+    }
+    eat(&admin, day(5), "08:00", 200.0, 2.0).await;
+    // Only a dinner, over the limit already.
+    eat(&admin, day(6), "18:00", 900.0, 80.0).await;
+
+    let period = "from=2026-03-02&to=2026-03-08";
+    let shown = admin.get(&format!("/api/statistics?{period}")).await.ok();
+    let all = &shown["all"];
+    let told = ["days", "written", "complete", "over"].map(|name| all[name].clone());
+    assert_eq!(json!(told), json!([7, 5, 3, 1]));
+    assert_eq!(all["average"]["fat_high"], 48.0);
+    assert_eq!(all["average"]["kcal"], 1800.0);
+    let days = shown["days"].as_array().expect("days");
+    let whole: Vec<_> = days.iter().map(|day| day["complete"] == true).collect();
+    assert_eq!(whole, [true, true, true, false, false]);
+
+    // The paper and the look back keep to whole days, and say what is known of the others.
+    let report = admin.get(&format!("/api/report?{period}")).await.ok();
+    let fat = &report["fat"];
+    assert_eq!(
+        (&fat["average"], &fat["over"], &fat["partly_over"]),
+        (&json!(48.0), &json!(0), &json!(1))
+    );
+    let summary = admin.get("/api/summary?date=2026-03-09").await.ok();
+    assert_eq!(
+        summary["fat"],
+        json!({ "limit": 50.0, "days": 3, "average": 48.0, "partly_over": 1 })
+    );
 }

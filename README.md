@@ -66,8 +66,8 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
   nabídne, sama je nepoužije. Přehled a mazání je ve Vlastních potravinách.
 - **Nesedlo mi to:** jedno klepnutí u jídla, když po něm bylo špatně. Jak moc, za jak
   dlouho a poznámka jsou nepovinné. Potíže bez jídla se zapisují pod Jinak.
-- **Přehled:** týden a měsíc tuku a energie po dnech, čtvrt roku po týdnech (průměr
-  jen z celých dnů, s počtem, na kolika stojí), bilance celých dní, odkud
+- **Přehled:** týden a měsíc tuku a energie po dnech, čtvrt roku po týdnech, průměry
+  jen z celých dnů a s počtem, na kolika stojí, bilance celých dní, odkud
   byl tuk, váha s vyhlazenou čarou. Odhad, kdy bude cílová váha, je schválně
   široký a ukáže se až po šesti týdnech vážení. Váha se zapisuje tady nebo pod
   Jinak. Pod grafy je ohlédnutí za minulým týdnem: co se povedlo a jedna věc na zkoušku.

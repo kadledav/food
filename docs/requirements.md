@@ -47,8 +47,9 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - P2 Cíl z výšky, váhy, roku narození, pohlaví, aktivity a záměru, ručně přepsatelný.
 - P3 Zápis váhy a graf.
 - P4 Týden a měsíc: průměry a průběh energie a tuku. Čtvrt roku po týdnech: 13 sloupců po sedmi dnech, průměr tuku na den proti limitu a energie proti cíli, váha za stejné dny.
-  - Průměr za čtvrt roku i za každý jeho týden je jen z celých dnů a vždycky je u něj, na kolika dnech stojí. Den bez zápisu nebo neúplný ho nesmí vylepšit. Pod tři celé dny se průměr neříká a sloupec týdne má otazník, bez celého dne sloupec chybí.
-  - Dny přes limit se počítají i z neúplných dnů, a dokud nějaké neúplné jsou, píše se u nich „nejméně“.
+  - Pro týden, měsíc i čtvrt roku platí totéž: průměr je jen z celých dnů a vždycky je u něj, na kolika dnech stojí. Den bez zápisu nebo neúplný ho nesmí vylepšit. Pod tři celé dny se průměr neříká. Ve čtvrt roce má pak sloupec týdne otazník, a bez celého dne chybí.
+  - Dny přes limit se počítají i z neúplných dnů, a dokud nějaké neúplné jsou, píše se u nich „nejméně“. Že se do limitu vešel každý zapsaný den, se řekne, jen když jsou všechny zapsané dny celé.
+  - Neúplný den, který je přes limit už podle zapsaného, je vidět i ve zprávě pro lékaře a ohlédnutí za týdnem pak tuk nechválí.
 - P5 Export vlastních dat za období: CSV pro Excel (den, čas, jídlo, položky, hodnoty) a JSON. Nové sloupce přibývají jen na konci.
 - P6 „Posledních 7 dní“ a „Ohlédnutí za minulým týdnem“ mají u sebe data se dny v týdnu, aby se nepletly: první končí včerejškem, druhé je vždycky od pondělí do neděle.
 - P7 Co se opakuje před potížemi, je pod váhou, když něco vyčnívá, a vede tam řádek nahoře. Jinak je to až dole.
