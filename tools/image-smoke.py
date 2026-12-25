@@ -152,6 +152,8 @@ def check_image(image: str) -> None:
 
 def check_unwritable(image: str) -> None:
     volume = f"{PREFIX}-closed"
+    # Not `ls -la`: its line `..` is about the helper container, a new one each time.
+    look = "find /data -exec stat -c '%A %u:%g %s %y %n' {} +"
     docker("volume", "create", volume)
     try:
         for state, script in {
@@ -159,14 +161,15 @@ def check_unwritable(image: str) -> None:
             "a database of another user": "touch /data/food.sqlite; chmod 600 /data/food.sqlite; chmod 777 /data",
         }.items():
             as_root(volume, script)
-            before = as_root(volume, "ls -lan /data")
+            before = as_root(volume, look)
             refused = docker("run", "--rm", "--pull=never", *HARDENING, "--network", "none", "-v", f"{volume}:/data",
                              image, check=False)
             log = refused.stdout + refused.stderr
             expect(refused.returncode != 0, f"[{state}] the app ends with an error", refused.returncode)
             expect("/data/food.sqlite" in log and "uid 3103 (gid 3103) must be able to write" in log,
                    f"[{state}] the log names the path and the uid", log)
-            expect(as_root(volume, "ls -lan /data") == before, f"[{state}] nothing changed", before)
+            after = as_root(volume, look)
+            expect(after == before, f"[{state}] nothing changed", f"before\n{before}after\n{after}")
     finally:
         docker("volume", "rm", "-f", volume, check=False)
 

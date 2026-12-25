@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { day, until } from '../lib/time.mjs';
 import { item, start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, addMeal, addPhotoEntry, go, goAnew, button, settled } = await start();
+const { page, network, test, end, api, addMeal, addPhotoEntry, go, goAnew, leaveBy, button, settled } = await start();
 
 const field = page.locator('#again-search');
 const meals = page.locator('.again-list').first().locator('li');
@@ -143,6 +143,12 @@ await test('a corrected food is never written as the phone knew it before', asyn
 const sheetText = () => page.locator('dialog.sheet').innerText().then(plainText);
 const input = (name) => page.locator(`main input[id^=${name}]`).first();
 const save = () => button('Uložit', { exact: true });
+/** Opens the found food without a signal. Before the screen says so, its list may be drawn anew right under the finger. */
+async function openAsKnown(name) {
+  await page.getByText(/Hledá se jen v\stom, co telefon zná\./).waitFor();
+  await page.locator('a.again', { hasText: name }).click();
+  await page.getByText(new RegExp(`Hodnoty pro „${name}“ zná telefon k\\s\\d+\\.\\s\\d+\\., novější se teď nepodařilo načíst\\.`)).waitFor();
+}
 /** The phone knows it with 3 g, the diary has `change` now, and it was opened without a signal, which is back. */
 async function openOld(name, change = (entry) => correct(entry, 31, ['fried'])) {
   const entry = await addMeal(name[0].toUpperCase() + name.slice(1), 3, 'lunch', { date: day(-190), items: [item(name, 100, 100, 5, 10, 3)] });
@@ -151,8 +157,7 @@ async function openOld(name, change = (entry) => correct(entry, 31, ['fried'])) 
   await change(entry);
   network.down = true;
   await look(name);
-  await page.locator('a.again', { hasText: name }).click();
-  await page.getByText(new RegExp(`Hodnoty pro „${name}“ zná telefon k\\s\\d+\\.\\s\\d+\\., novější se teď nepodařilo načíst\\.`)).waitFor();
+  await openAsKnown(name);
   assert.ok((await valuesOnPage()).includes('3'));
   network.down = false;
 }
@@ -161,6 +166,33 @@ const stored = (name, expected) => until(async () => {
   const { flags, items } = (await api('GET', `/days/${day()}`)).entries.find((entry) => entry.items.some((one) => one.name === name));
   assert.deepEqual([flags, items[0].grams, items[0].fat], expected);
 });
+
+for (const [what, address, ago] of [['the year', 'eaten', 180], ['the short list', 'recent', 2]]) {
+  await test(`an answer that comes later than a newer one does not take away what is in the list: ${what}`, async () => {
+    const name = `rakytník ${address}`;
+    const pattern = new RegExp(`/api/${address}(\\?|$)`);
+    // It has to be another one than the phone has, so that the server sends it whole.
+    await addMeal(`Před: ${what}`, 5, 'lunch', { date: day(-ago) });
+    await go('/');
+    // What is in both would be found in the other one.
+    if (address === 'recent') network.rule('GET', /\/api\/eaten(\?|$)/, 'cut', Infinity);
+    const slow = network.rule('GET', pattern, 'slow', 1, 2500);
+    const asked = page.waitForRequest((request) => pattern.test(request.url()));
+    await go(`/znovu/${day()}/hledat`);
+    const old = (await asked).response();
+    await until(() => assert.equal(slow.hits, 1));
+    await addMeal('Rakytník', 3, 'lunch', { date: day(-ago), items: [item(name, 100, 100, 5, 10, 3)] });
+    await look(name);
+    await reads(name, /3 g tuku$/);
+    network.down = true;
+    await look(name);
+    await (await old).finished();
+    await settled();
+    await openAsKnown(name);
+    network.down = false;
+    await leaveBy(save());
+  });
+}
 
 await test('an old food is saved only after the person has chosen, never by a second tap', async () => {
   for (const [name, pause] of [['trnkanec', 0], ['trnkáček', 150], ['trnkovník', 400]]) {

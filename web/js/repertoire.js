@@ -17,6 +17,31 @@ let known = null;
 /** {revision, whole, meals, items} of the whole year, `asOf` which day the server confirmed it, null when it was never needed. */
 let year = null;
 
+/**
+ * Keeps the order of answers that may overtake each other: over a weak signal an old one can come
+ * long after a newer one, and would take away what is already in the list. `ask` is called with
+ * the question and returns what to ask with the answer: is it still news? After `forget` nothing
+ * that is on the way is.
+ */
+function inOrder() {
+  let asked = 0;
+  let latest = 0;
+  return {
+    ask: () => {
+      asked += 1;
+      const turn = asked;
+      return () => {
+        if (turn < latest) return false;
+        latest = turn;
+        return true;
+      };
+    },
+    forget: () => { latest = asked + 1; },
+  };
+}
+const lists = inOrder();
+const years = inOrder();
+
 export function recall() {
   year = remembered('eaten');
   known = remembered('repertoire');
@@ -27,20 +52,27 @@ export function recall() {
 export function forget() {
   known = null;
   year = null;
+  lists.forget();
+  years.forget();
 }
 
 export async function loadRepertoire() {
+  const isNews = lists.ask();
   const [meals, { meals: recent, items }, foods] = await Promise.all([api.meals(), api.recent(), api.foods()]);
+  if (!isNews()) return;
   known = { meals, recent, items, foods, asOf: now().date };
   remember('repertoire', known);
 }
 
 /** Makes sure that the year is as the server has it now; only another one is sent. */
 export async function loadYear() {
-  const fresh = await api.eaten(year?.revision);
+  const isNews = years.ask();
+  const before = year;
+  const fresh = await api.eaten(before?.revision);
+  if (!isNews()) return;
   const asOf = now().date;
-  if (!fresh && year.asOf === asOf) return;
-  year = { ...(fresh ?? year), asOf };
+  if (!fresh && year === before && year.asOf === asOf) return;
+  year = { ...(fresh ?? before), asOf };
   remember('eaten', year);
 }
 
