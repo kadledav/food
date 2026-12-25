@@ -15,6 +15,7 @@ use super::keys::{Made, key_taken};
 use super::{AnalysisView, Budget, Food, Input, PhotoView, Restart, Store, Trouble};
 use crate::added_fat::{self, AddedFat, SeenFat};
 use crate::barcode::Barcode;
+use crate::details::Said;
 use crate::error::AppError;
 use crate::estimate::{Confidence, Label, MAX_TITLE_CHARS, MealEstimate, Task};
 use crate::meal::{Clock, Meal};
@@ -156,8 +157,9 @@ struct Part {
     /// If the page said it.
     unit: Option<Unit>,
     flags: Option<Flags>,
-    /// The values are from the page, and so is where they come from.
-    is_claimed: bool,
+    /// What the page said of the details, when the values are from it, and so
+    /// is where they come from.
+    claimed: Option<Said>,
 }
 
 impl Part {
@@ -166,7 +168,7 @@ impl Part {
             unit: Some(item.unit),
             item,
             flags,
-            is_claimed: false,
+            claimed: None,
         }
     }
 }
@@ -724,7 +726,7 @@ impl Store {
                     item,
                     unit: *unit,
                     flags: flags.clone(),
-                    is_claimed: true,
+                    claimed: Some(values.details),
                 })
             }
             Portion::Product(ByCode {
@@ -745,8 +747,9 @@ impl Store {
         let (mut items, mut flags) = (Vec::new(), Vec::new());
         for (part, unit) in parts.into_iter().zip(units) {
             let mut item = part.item;
-            if part.is_claimed {
+            if let Some(said) = part.claimed {
                 item.unit = part.unit.or(unit).unwrap_or_default();
+                item.inherit_unsaid(said, old);
                 // Rounded values of a crumb say too little about where they are
                 // from, so what is only more of it must be found out first.
                 item = match self.another_amount(user, &item, content.portion, old)? {
@@ -1331,7 +1334,7 @@ mod tests {
             fat: 0.0,
             fat_high: None,
             fiber: 1.0,
-            details: Details::UNKNOWN,
+            details: Details::UNKNOWN.into(),
         };
         let salad = MealEstimate {
             title: "Salát".to_owned(),

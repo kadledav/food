@@ -19,7 +19,7 @@ import { helpingName, portionName } from '../portion.js';
 import { nextOffer } from '../offering.js';
 import * as questions from '../questions.js';
 import { discard, isHeld, keepEntry, MEAL_JOBS, onItsWay, queue, tryAgain, unsent } from '../queue.js';
-import { sumOf } from '../nutrients.js';
+import { COUNTED, sumOf } from '../nutrients.js';
 import { nutritionTable } from '../nutrition-table.js';
 import { withJobs } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
@@ -58,6 +58,8 @@ export function day({ date, session, signal }) {
   const top = h('header', { class: 'day-top' });
   const strip = h('nav', { class: 'strip', 'aria-label': 'Poslední dny' });
   const list = h('div', { class: 'meals' });
+  /** Not in the list, which is filled anew: a tap that is just happening would be lost. */
+  const nutrition = h('div', { class: 'under-meals' });
   /** Over the bar, so that it does not move the meals. */
   const justWritten = h('div', { class: 'just-written', role: 'status' });
   const version = h('div', {});
@@ -66,7 +68,7 @@ export function day({ date, session, signal }) {
   const usual = h('div', {});
   const offer = h('div', {});
   const help = h('div', { class: 'help' });
-  const element = h('div', { class: 'day' }, top, strip, version, weights, help, usual, list, offer, justWritten, capturing(date, analyses));
+  const element = h('div', { class: 'day' }, top, strip, version, weights, help, usual, list, nutrition, offer, justWritten, capturing(date, analyses));
 
   /** Questions without an answer and with one that was not looked at yet. */
   const asked = () => (date === today ? [...unsent('question'), ...questions.unseen().map((one) => ({ ...one, isJudged: holds(questions.readAt(one.id), today) }))] : []);
@@ -101,7 +103,7 @@ export function day({ date, session, signal }) {
     fill(help, look && (look === 'whole' ? wholeCall() : foldedCall(() => { isCallOpen = true; draw(); })));
   };
 
-  const nourished = nutritionOf();
+  const nourished = nutritionOf(nutrition);
   let drawn = '';
   /** Leaves the screen alone when nothing changed: a tap may be just happening. */
   const draw = () => {
@@ -148,6 +150,7 @@ export function day({ date, session, signal }) {
     const reading = date === today ? recipeRows() : [];
     const undecided = scanned().map(scannedRow).reverse();
     drawHelp();
+    nourished(present, totals, uncounted);
     fill(list,
       open.length > 0 && h('section', {}, h('h2', {}, 'Můžu tohle?'), h('ul', {}, open)),
       reading.length > 0 && h('section', {}, h('h2', {}, 'Nové recepty'), h('ul', {}, reading)),
@@ -156,7 +159,6 @@ export function day({ date, session, signal }) {
       going.length > 0 && h('section', {}, h('h2', {}, 'Čeká na odeslání'), h('ul', {}, going)),
       present && groups(present, entryRows(entries), countedRows(placed).map((row, index) => ({ ...placed[index].moment, row })), deletedRows(deleted).map((row, index) => ({ ...deleted[index].moment, row }))),
       alone.length > 0 && h('section', {}, h('h2', {}, TROUBLE), h('ul', {}, alone.map((trouble) => troubleRow(trouble, changed)))),
-      present && nourished(present, totals, uncounted),
       present && present.entries.length === 0 && rows.length + placed.length + deleted.length === 0 && h('p', { class: 'empty' }, date === today ? 'Dnes ještě nic zapsaného.' : 'Ten den není nic zapsané.'),
       isFirst() && h('a', { class: 'button', href: '#/cil' }, 'Nastavit cíl'));
   };
@@ -437,20 +439,27 @@ function values({ totals, target, diet }, energy) {
 
 /**
  * All that a label would say about the day, for who wants it: folded, under the
- * meals. The same box stays, so that it is open until it is closed. Returns what
- * draws it: `waiting` are the values of what the day only counts in, `uncounted` as
- * from `uncountedWords`; null for a day of which nothing is known.
+ * meals. The same box stays in `place`, so that it is open until it is closed.
+ * Returns what draws it: `waiting` are the values of what the day only counts in, `uncounted`
+ * as from `uncountedWords`.
  */
-function nutritionOf() {
+function nutritionOf(place) {
   const table = h('div', {});
   const element = h('details', { class: 'day-nutrition' }, h('summary', {}, h('h2', {}, 'Výživové hodnoty dne')), table);
-  return ({ entries, missing, diet }, waiting, uncounted) => {
-    const eaten = [...entries.filter(({ items }) => items.length > 0).map(({ totals }) => totals), ...waiting];
-    if (eaten.length === 0) return null;
-    fill(table, nutritionTable([{ name: 'Celkem', values: sumOf(eaten), limit: diet?.limits.day }], { isPartly: missing > 0 || uncounted?.isMeal }),
+  return (present, waiting, uncounted) => {
+    const { entries = [], missing, diet, totals } = present ?? {};
+    const eaten = [...entries.filter(({ items }) => items.length > 0).map((entry) => entry.totals), ...waiting];
+    if (eaten.length === 0) {
+      fill(place);
+      return;
+    }
+    // What is counted with is the number of the head of the day; it does not have the rest.
+    const values = sumOf(eaten);
+    for (const name of COUNTED) if (values[name] !== null) values[name] = totals[name];
+    fill(table, nutritionTable([{ name: 'Celkem', values, limit: diet?.limits.day }], { isPartly: missing > 0 || uncounted?.isMeal }),
       uncounted && uncountedHere(uncounted),
       h('p', { class: 'hint' }, 'Hodnoty jsou odhad.'));
-    return element;
+    if (element.parentNode !== place) fill(place, element);
   };
 }
 

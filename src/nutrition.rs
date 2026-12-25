@@ -9,7 +9,7 @@ use serde::de::value::Error as WordError;
 use serde::{Deserialize, Serialize};
 
 use crate::barcode::Barcode;
-use crate::details::Details;
+use crate::details::{Details, Said};
 use crate::text::{fits, share_a_word, tidy};
 
 pub const MAX_ITEMS: usize = 30;
@@ -49,7 +49,7 @@ pub struct RawValues {
     #[serde(default)]
     pub fiber: f64,
     #[serde(flatten)]
-    pub details: Details,
+    pub details: Said,
 }
 
 /// What an amount of food is measured in. Nothing converts one to the other:
@@ -158,7 +158,11 @@ impl RawValues {
     /// that nobody can put right.
     pub fn with_possible_details(self, grams: f64) -> Self {
         Self {
-            details: self.details.possible(self.carbs, self.fat, grams),
+            details: self
+                .details
+                .details()
+                .possible(self.carbs, self.fat, grams)
+                .into(),
             ..self
         }
     }
@@ -173,7 +177,7 @@ impl From<&RawValues> for Values {
             fat: raw.fat,
             fat_high: raw.fat_high.unwrap_or(raw.fat).max(raw.fat),
             fiber: raw.fiber,
-            details: raw.details,
+            details: raw.details.details(),
         }
     }
 }
@@ -188,12 +192,19 @@ impl Values {
             ));
         }
         raw.check_weight(grams)?;
-        let details = raw.details.checked(raw.carbs, raw.fat, grams)?;
+        let details = raw.details.details().checked(raw.carbs, raw.fat, grams)?;
         Ok(Self {
             details,
             ..Self::from(raw)
         }
         .rounded())
+    }
+
+    /// These are of 100 g and the one who `said` them left out some details:
+    /// those stay as they are `known`, if they still can be.
+    pub fn keep_unsaid(&mut self, said: Said, known: Details) {
+        let known = known.possible(self.carbs, self.fat, 100.0);
+        self.details = said.with_unsaid(self.details, known);
     }
 
     /// Could food with these values weigh so little?
@@ -217,7 +228,7 @@ impl Values {
             fat: part(self.fat),
             fat_high: Some(part(self.fat_high)),
             fiber: part(self.fiber),
-            details: self.details.times(grams / 100.0),
+            details: self.details.times(grams / 100.0).into(),
         }
     }
 
@@ -327,12 +338,24 @@ impl Item {
     /// Takes over details that are unknown here and known of the same food in
     /// `old`: for the one who was not asked about them.
     pub fn inherit_details(&mut self, old: &[Self]) {
-        let Some(same) = self.as_it_was(old).filter(|same| same.grams > 0.0) else {
-            return;
-        };
+        if let Some(known) = self.known_details(old) {
+            self.values.details = self.values.details.or(known);
+        }
+    }
+
+    /// The same, but only what the page that `said` them left out.
+    pub fn inherit_unsaid(&mut self, said: Said, old: &[Self]) {
+        if let Some(known) = self.known_details(old) {
+            self.values.details = said.with_unsaid(self.values.details, known);
+        }
+    }
+
+    /// What this much of the same food in `old` has of them.
+    fn known_details(&self, old: &[Self]) -> Option<Details> {
+        let same = self.as_it_was(old).filter(|same| same.grams > 0.0)?;
         let known = same.values.details.times(self.grams / same.grams);
         let known = known.possible(self.values.carbs, self.values.fat, self.grams);
-        self.values.details = self.values.details.or(known).rounded();
+        Some(known.rounded())
     }
 
     pub fn per_100(&self) -> Result<Values, String> {
@@ -340,19 +363,31 @@ impl Item {
         Values::checked(&self.values.of_grams(10_000.0 / self.grams), 100.0)
     }
 
-    /// Do both have the same values in a gram? Either may have been multiplied
-    /// and rounded.
-    pub fn is_same_food_as(&self, other: &Self) -> bool {
+    /// Is `a` in this as much in a gram as `b` in `other`? Either may have been
+    /// multiplied and rounded, to `unit`.
+    fn near(&self, other: &Self) -> impl Fn(f64, f64, f64) -> bool + use<> {
         let times = self.grams / other.grams;
-        let near = |a: f64, b: f64, unit: f64| {
+        move |a, b, unit| {
             // The last digit of both, and a little for that of the weight.
             let rounding = unit * (times + 1.0) + b * times * 0.02;
             (a - b * times).abs() <= rounding + 1e-9
-        };
+        }
+    }
+
+    /// Do both have as much fat in a gram, whatever else is in them?
+    pub fn is_as_fat_as(&self, other: &Self) -> bool {
+        let near = self.near(other);
+        near(self.values.fat, other.values.fat, 0.1)
+            && near(self.values.fat_high, other.values.fat_high, 0.1)
+    }
+
+    /// Do both have the same values in a gram?
+    pub fn is_same_food_as(&self, other: &Self) -> bool {
+        let near = self.near(other);
         let grams = self.values.grams().into_iter().zip(other.values.grams());
         near(self.values.kcal, other.values.kcal, 1.0)
             && grams.into_iter().all(|(a, b)| near(a, b, 0.1))
-            && self.values.details.agree_with(other.values.details, near)
+            && self.values.details.agree_with(other.values.details, &near)
     }
 
     /// Is it only another amount of `other`, as anybody counts it from the
@@ -454,7 +489,7 @@ mod tests {
             fat,
             fat_high: None,
             fiber: 0.0,
-            details: Details::UNKNOWN,
+            details: Details::UNKNOWN.into(),
         }
     }
 

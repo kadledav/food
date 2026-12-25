@@ -774,7 +774,7 @@ impl Product {
             fat: part(fat),
             fat_high: values.fat_high.map(part),
             fiber: part(values.fiber.unwrap_or(0.0)),
-            details: values.details().times(amount / 100.0),
+            details: values.details().times(amount / 100.0).into(),
         };
         // The doubts tell of those that cannot be.
         let values = values.with_possible_details(amount);

@@ -743,7 +743,7 @@ mod tests {
                 fat,
                 fat_high: None,
                 fiber: 0.0,
-                details: Details::UNKNOWN,
+                details: Details::UNKNOWN.into(),
             };
             Item::checked(name, grams, &values).expect("an item")
         };

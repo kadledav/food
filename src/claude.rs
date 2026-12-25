@@ -101,8 +101,9 @@ impl Claude {
         let Worker { model, effort } =
             self.presets
                 .worker(&request.models, request.task, request.precise);
-        // An answer has a few hundred tokens for a meal and about 3000 for a
-        // whole menu or a long recipe; the rest is for thinking, which counts in.
+        // An answer has a few hundred tokens for a meal. A whole menu or a long
+        // recipe has about 3000, and up to 1000 more for the details of its
+        // items (30 at most); the rest is for thinking, which counts in.
         // More than 16000 would not come before the timeout anyway.
         let max_tokens = match (request.task, effort) {
             (Task::Meal | Task::Label, Effort::Low | Effort::Medium) => 8_000,

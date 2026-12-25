@@ -137,7 +137,7 @@ await test('remembered: offered at the item, used and refused, never by itself',
     meal: e.meal,
     title: e.title,
     flags: e.flags,
-    items: e.items.map((i) => ({ ...i, fat: 0.2, fat_high: 0.2 })),
+    items: e.items.map((i) => ({ ...i, fat: 0.2, fat_high: 0.2, saturated_fat: null })),
   });
   const f = await analysedAll(await addPhotoEntry({ note: 'x', date: day(), time: '00:03' }));
   const g = await analysedAll(await addPhotoEntry({ note: 'x', date: day(), time: '00:04' }));

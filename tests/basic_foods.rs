@@ -57,7 +57,18 @@ fn hundred_grams_can_have_these_values() {
                 number(&food, "saturated") <= fat + 0.11,
                 "{name}: saturated fat"
             );
+            // Not even coconut has so much; without any other it is a mistake.
+            assert!(
+                fat < 1.0 || number(&food, "saturated") < 0.92 * fat,
+                "{name}: nothing but saturated fat"
+            );
         }
+        // At home it is cooked in salted water, so that would be too little.
+        let says = |words: &[&str]| words.iter().any(|words| food["usda"].contains(words));
+        let is_unsalted = food["kind"] == "usda"
+            && says(&["cooked", "boiled"])
+            && says(&["without salt", "without added salt"]);
+        assert!(!is_unsalted || food["salt"].is_empty(), "{name}: salt");
         for (part, whole) in [("sugars", carbs), ("salt", 100.0)] {
             if !food[part].is_empty() {
                 assert!(

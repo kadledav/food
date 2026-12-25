@@ -14,7 +14,7 @@ const about = (word, text) => (isTiny(text) ? text : `${word}\u00a0${text}`);
 /** What a label rarely says, so it is always counted: the fat without the saturated one. */
 function unsaturated({ fat, saturated_fat: saturated, at_least: partly = [] }, isPartly) {
   if (fat === 0 && !isPartly) return finely(0);
-  if (saturated == null) return UNKNOWN;
+  if (saturated == null || (isPartly && fat <= saturated)) return UNKNOWN;
   const rest = finely(Math.max(0, fat - saturated));
   if (!partly.includes('saturated_fat')) return isPartly ? atLeast(rest) : about('asi', rest);
   // Some of what is not said may be the saturated one.
@@ -37,9 +37,15 @@ const plain = (name, digits) => ({ [name]: value, at_least: partly = [] }, isPar
   return isPartly || partly.includes(name) ? atLeast(text) : text;
 };
 
+function wholeEnergy({ kcal: energy }, isPartly) {
+  if (energy === 0 && isPartly) return UNKNOWN;
+  const joules = kilojoules(energy);
+  return [h('span', {}, `${isPartly ? atLeast(joules) : joules}\u00a0/`), ' ', h('span', {}, kcal(energy))];
+}
+
 /** [name, whether it is a part of the one before, what stands in its cell] */
 const ROWS = [
-  ['Energie', false, ({ kcal: energy }, isPartly) => [h('span', {}, `${isPartly ? atLeast(kilojoules(energy)) : kilojoules(energy)}\u00a0/`), ' ', h('span', {}, kcal(energy))]],
+  ['Energie', false, wholeEnergy],
   ['Tuky', false, wholeFat],
   ['z toho nasycené', true, plain('saturated_fat')],
   ['z toho nenasycené', true, unsaturated],

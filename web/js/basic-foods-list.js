@@ -104,38 +104,38 @@ Dresink caesar|caesar dresink, césar|25|542|2.2|2.8|57.9||0.5|8.8|2.8|3.02||
 Dresink tisíc ostrovů|thousand island|25|379|1.1|13.8|35.1||0.8|5.1||2.41||
 Dresink francouzský|francouzská zálivka|25|419|0.9|16.4|39.1||2.4|6.1||1.65||
 Zálivka s olejem a octem|vinaigrette, zálivka, zálivka na salát|15|449|0|2.5|50.1||0|9.1|2.5|0|-|
-Rýže vařená|rýže, bílá rýže, rýže bílá vařená, dušená rýže, basmati, jasmínová rýže|180|130|2.7|27.8|0.3||0.4|0.1|0.1|0|-|
+Rýže vařená|rýže, bílá rýže, rýže bílá vařená, dušená rýže, basmati, jasmínová rýže|180|130|2.7|27.8|0.3||0.4|0.1|0.1||-|
 Rýže syrová|suchá rýže, rýže neuvařená, syrová rýže basmati|60|365|7.1|78.7|0.7||1.3|0.2|0.1|0.01|-|
-Rýže natural vařená|hnědá rýže, celozrnná rýže, rýže natural|180|123|2.7|24|1||1.6|0.3|0.2|0.01|-|
+Rýže natural vařená|hnědá rýže, celozrnná rýže, rýže natural|180|123|2.7|24|1||1.6|0.3|0.2||-|
 Rýže natural syrová|hnědá rýže suchá|60|367|7.5|72.7|3.2||3.6|0.6|0.7|0.01|-|
-Rýže parboiled vařená|parboiled rýže|180|123|2.9|25.2|0.4||0.9|0.1|0.1|0.01|-|
-Těstoviny vařené|těstoviny, špagety, špagety vařené, makarony, penne, vrtule, kolínka, fusilli|200|158|5.8|29.1|0.9||1.8|0.2|0.6|0|-|
+Rýže parboiled vařená|parboiled rýže|180|123|2.9|25.2|0.4||0.9|0.1|0.1||-|
+Těstoviny vařené|těstoviny, špagety, špagety vařené, makarony, penne, vrtule, kolínka, fusilli|200|158|5.8|29.1|0.9||1.8|0.2|0.6||-|
 Těstoviny suché|těstoviny syrové, špagety suché, makarony suché, těstoviny neuvařené|80|371|13|71.5|1.5||3.2|0.3|2.7|0.01|-|
-Těstoviny celozrnné vařené|celozrnné těstoviny, celozrnné špagety|200|159|5.8|26.9|1.5||4.6|0.2|0.8|0.01|-|
+Těstoviny celozrnné vařené|celozrnné těstoviny, celozrnné špagety|200|159|5.8|26.9|1.5||4.6|0.2|0.8||-|
 Těstoviny celozrnné suché|celozrnné těstoviny syrové|80|362|13.5|63|2.7||10.1|0.4|2.6|0.03|-|
-Vaječné nudle vařené|nudle, široké nudle, fleky vařené, vaječné těstoviny|180|138|4.5|24|2.1||1.2|0.4|0.4|0.01|-|
+Vaječné nudle vařené|nudle, široké nudle, fleky vařené, vaječné těstoviny|180|138|4.5|24|2.1||1.2|0.4|0.4||-|
 Vaječné nudle suché|nudle do polévky, vaječné těstoviny suché|60|384|14.2|68|4.4||3.3|1.2|1.9|0.05|-|
-Rýžové nudle vařené|rýžové nudle|180|108|1.8|23|0.2||1|0|0|0.05|-|
+Rýžové nudle vařené|rýžové nudle|180|108|1.8|23|0.2||1|0|0||-|
 Rýžové nudle suché|rýžové nudle syrové|60|364|6|78.6|0.6||1.6|0.2|0.1|0.46|-|
 Tortellini se sýrem (nevařené)|plněné těstoviny, tortelíny, ravioly|125|307|13.5|45.1|7.2||1.9|3.6|0.9|1.02||
-Kuskus vařený|kuskus, couscous|180|112|3.8|21.8|0.2||1.4|0|0.1|0.01|-|
+Kuskus vařený|kuskus, couscous|180|112|3.8|21.8|0.2||1.4|0|0.1||-|
 Kuskus suchý|kuskus syrový|60|376|12.8|72.4|0.6||5|0.1||0.03|-|
-Bulgur vařený|bulgur|180|83|3.1|14.1|0.2||4.5|0|0.1|0.01|-|
+Bulgur vařený|bulgur|180|83|3.1|14.1|0.2||4.5|0|0.1||-|
 Bulgur suchý|bulgur syrový|60|342|12.3|63.4|1.3||12.5|0.2|0.4|0.04|-|
-Pohanka vařená|pohanka, pohanková kaše|180|92|3.4|17.2|0.6||2.7|0.1|0.9|0.01|-|
+Pohanka vařená|pohanka, pohanková kaše|180|92|3.4|17.2|0.6||2.7|0.1|0.9||-|
 Pohanka suchá|pohanka syrová, pohanka loupaná|60|346|11.7|64.7|2.7||10.3|0.6||0.03|-|
-Jáhly vařené|jáhly, jáhlová kaše, proso|180|119|3.5|22.4|1||1.3|0.2|0.1|0.01|-|
+Jáhly vařené|jáhly, jáhlová kaše, proso|180|119|3.5|22.4|1||1.3|0.2|0.1||-|
 Jáhly suché|jáhly syrové, proso syrové|60|378|11|64.3|4.2||8.5|0.7||0.01|-|
-Quinoa vařená|quinoa, kvinoa, merlík|180|120|4.4|18.5|1.9||2.8|0.2|0.9|0.02|-|
+Quinoa vařená|quinoa, kvinoa, merlík|180|120|4.4|18.5|1.9||2.8|0.2|0.9||-|
 Quinoa suchá|quinoa syrová|60|368|14.1|57.2|6.1||7|0.7||0.01|-|
-Kroupy vařené|kroupy, ječné kroupy, perličky|180|123|2.3|24.4|0.4||3.8|0.1|0.3|0.01|-|
+Kroupy vařené|kroupy, ječné kroupy, perličky|180|123|2.3|24.4|0.4||3.8|0.1|0.3||-|
 Kroupy suché|kroupy syrové, ječné kroupy suché|60|352|9.9|62.1|1.2||15.6|0.2|0.8|0.02|-|
-Špalda vařená|špalda, špaldové kernotto|180|127|5.5|22.5|0.8||3.9|||0.01|-|
+Špalda vařená|špalda, špaldové kernotto|180|127|5.5|22.5|0.8||3.9||||-|
 Špalda suchá|špaldové zrno|60|338|14.6|59.5|2.4||10.7|0.4|6.8|0.02|-|
 Krupice pšeničná suchá|krupice, dětská krupička, krupička|40|360|12.7|68.9|1.1||3.9|0.1||0|-|
 Polenta suchá|kukuřičná krupice, polenta, kukuřičná mouka|50|370|7.1|75.5|1.8||3.9|0.2|1.6|0.02|-|
 Ovesné vločky|vločky, ovesné vločky suché|50|379|13.2|57.6|6.5||10.1|1.1|1|0.01|-|
-Ovesná kaše s vodou|ovesná kaše z vody, vločky vařené|250|71|2.5|10.3|1.5||1.7|0.3|0.3|0.01|-|
+Ovesná kaše s vodou|ovesná kaše z vody, vločky vařené|250|71|2.5|10.3|1.5||1.7|0.3|0.3||-|
 Kukuřičné lupínky|cornflakes, corn flakes, lupínky, cereálie|40|384|5.9|85.3|0.9||2.7|0.2|7.8|1.43|-|
 Otrubové lupínky|celozrnné lupínky, bran flakes|40|328|9.9|62.2|2.1||18.3|0.4|18.6|1.35|-|
 Müsli zapékané|müsli, musli, granola, müsli křupavé, musli zapékané|50|489|13.7|45|24.3||8.9|4|19.8|0.07|-|
@@ -145,17 +145,17 @@ Pufovaná pšenice|pukance pšeničné, burizony pšeničné|20|364|14.7|75.2|1.
 Müsli tyčinka mléčná|cereální tyčinka, müsli tyčinka|25|413|6.5|71.6|11||0.4|9.1|46|0.8|-|
 Pšeničné otruby|otruby|10|216|15.6|21.7|4.2||42.8|0.6|0.4|0.01|-|
 Pšeničné klíčky|obilné klíčky|10|360|23.1|38.6|9.7||13.2|1.7||0.03|-|
-Brambory vařené|brambory, vařené brambory, loupané brambory|200|86|1.7|18.2|0.1||1.8|0|0.9|0.01|-|
-Brambory vařené ve slupce|brambory na loupačku, nové brambory|200|87|1.9|18.3|0.1||1.8|0|0.9|0.01|-|
-Brambory pečené bez tuku||200|93|2.5|18.9|0.1||2.2|0|1.2|0.03|-|
+Brambory vařené|brambory, vařené brambory, loupané brambory|200|86|1.7|18.2|0.1||1.8|0|0.9||-|
+Brambory vařené ve slupce|brambory na loupačku, nové brambory|200|87|1.9|18.3|0.1||1.8|0|0.9||-|
+Brambory pečené bez tuku||200|93|2.5|18.9|0.1||2.2|0|1.2||-|
 Brambory syrové|syrové brambory|200|77|2|15.4|0.1||2.1|0|0.8|0.01|-|
 Bramborová kaše s mlékem a máslem|bramborová kaše, kaše bramborová, brambory šťouchané|250|113|1.9|15.3|4.2||1.5|2.6|1.4|0.79|-|
 Bramborová kaše s mlékem bez másla|bramborová kaše dietní, kaše bez másla|250|83|1.9|16.1|0.6||1.5|0.3|1.5|0.76|-|
 Hranolky smažené|hranolky, hranolky z fritézy, smažené hranolky|150|312|3.4|37.6|14.7||3.8|2.3|0.3|0.53|f|
 Hranolky pečené v troubě|hranolky z trouby, pečené hranolky|150|158|2.8|23.6|5.5||2|0.8|0.4|0.81||
 Bramborák|bramboráky, bramborová placka, cmunda|150|268|6.1|24.5|14.8||3.3|2.5|1.8|1.91|f|
-Batáty pečené|batáty, sladké brambory pečené|180|90|2|17.4|0.1||3.3|0.1|6.5|0.09|-|
-Batáty vařené|sladké brambory vařené|180|76|1.4|15.2|0.1||2.5|0|5.7|0.07|-|
+Batáty pečené|batáty, sladké brambory pečené|180|90|2|17.4|0.1||3.3|0.1|6.5||-|
+Batáty vařené|sladké brambory vařené|180|76|1.4|15.2|0.1||2.5|0|5.7||-|
 Batáty syrové|sladké brambory syrové|180|86|1.6|17.1|0.1||3|0|4.2|0.14|-|
 Rajče|cherry rajčata, rajčata, rajčátko, rajské jablíčko|120|18|0.9|2.7|0.2||1.2|0|2.6|0.01|-|
 Rajčata žlutá|žlutá rajčata|80|15|1|2.3|0.3||0.7|0||0.06|-|
@@ -164,18 +164,18 @@ Okurka loupaná|okurka bez slupky|100|10|0.6|1.5|0.2||0.7|0.1|1.4|0.01|-|
 Paprika červená|paprika, červená paprika|100|26|1|3.9|0.3||2.1|0.1|3.9|0.01||
 Paprika zelená|zelená paprika|100|20|0.9|2.9|0.2||1.7|0.1|2.4|0.01||
 Paprika žlutá|žlutá paprika, kapie|100|27|1|5.4|0.2||0.9|0||0.01||
-Paprika červená vařená|dušená paprika|100|28|0.9|5.5|0.2||1.2|0|4.4|0.01||
+Paprika červená vařená|dušená paprika|100|28|0.9|5.5|0.2||1.2|0|4.4|||
 Mrkev|mrkev syrová, karotka|80|41|0.9|6.8|0.2||2.8|0|4.7|0.17|-|
-Mrkev vařená|vařená mrkev, dušená mrkev, karotka vařená|150|35|0.8|5.2|0.2||3|0|3.5|0.14|-|
+Mrkev vařená|vařená mrkev, dušená mrkev, karotka vařená|150|35|0.8|5.2|0.2||3|0|3.5||-|
 Baby karotka|malé mrkvičky|80|35|0.6|5.3|0.1||2.9|0|4.8|0.2|-|
 Cibule|cibule syrová|50|40|1.1|7.6|0.1||1.7|0|4.2|0.01|b|
-Cibule vařená|dušená cibule|50|44|1.4|8.8|0.2||1.4|0|4.7|0.01|b|
-Cibule restovaná na oleji|smažená cibulka, osmažená cibule, cibulka|30|123|0.9|6.2|10.8||1.7|1.5||0.03|b|
+Cibule vařená|dušená cibule|50|44|1.4|8.8|0.2||1.4|0|4.7||b|
+Cibule restovaná na oleji|smažená cibulka, osmažená cibule, cibulka|30|123|0.9|6.2|10.8||1.7|1.5|||b|
 Jarní cibulka|cibulka jarní, mladá cibulka|20|32|1.8|4.7|0.2||2.6|0|2.3|0.04|b|
 Šalotka|šalotky|30|72|2.5|13.6|0.1||3.2|0|7.9|0.03|b|
 Česnek|stroužek česneku|4|149|6.4|31|0.5||2.1|0.1|1|0.04||
 Pórek|pór|80|61|1.5|12.3|0.3||1.8|0|3.9|0.05|b|
-Pórek vařený|dušený pórek|100|31|0.8|6.6|0.2||1|0|2.1|0.03|b|
+Pórek vařený|dušený pórek|100|31|0.8|6.6|0.2||1|0|2.1||b|
 Hlávkový salát|salát, listový salát, salát hlávkový|60|13|1.4|1.1|0.2||1.1|0|0.9|0.01|-|
 Ledový salát|salát ledový|60|14|0.9|1.8|0.1||1.2|0|1.8|0.03|-|
 Římský salát|salát římský, little gem|60|17|1.2|1.2|0.3||2.1|0|1.2|0.02|-|
@@ -184,73 +184,73 @@ Rukola|roketa|30|25|2.6|2|0.7||1.6|0.1|2|0.07|-|
 Čekanka radicchio|čekanka, radicchio|50|23|1.4|3.6|0.2||0.9|0.1|0.6|0.06|-|
 Endivie|salát endivie|50|17|1.2|0.2|0.2||3.1|0|0.2|0.06|-|
 Zelí bílé|zelí, bílé zelí, hlávkové zelí|100|25|1.3|3.3|0.1||2.5|0|3.2|0.04|b|
-Zelí bílé vařené|vařené zelí|150|23|1.3|3.6|0.1||1.9|0|2.8|0.02|b|
+Zelí bílé vařené|vařené zelí|150|23|1.3|3.6|0.1||1.9|0|2.8||b|
 Zelí červené|červené zelí|100|31|1.4|5.3|0.2||2.1|0|3.8|0.07|b|
-Zelí červené vařené|červené zelí dušené bez tuku|150|29|1.5|4.3|0.1||2.6|0|3.3|0.07|b|
+Zelí červené vařené|červené zelí dušené bez tuku|150|29|1.5|4.3|0.1||2.6|0|3.3||b|
 Kysané zelí|zelí kysané, kyselé zelí|100|19|0.9|1.4|0.1||2.9|0|1.4|1.65|b|
 Čínské zelí|pekingské zelí, zelí čínské|80|16|1.2|2|0.2||1.2|0|1.4|0.02|b|
 Pak choi|bok choy|80|13|1.5|1.2|0.2||1|0|1.2|0.16|b|
 Kimči|kimchi|80|15|1.1|0.8|0.5||1.6|0.1|0.8|1.25|bs|
 Kapusta|kapusta syrová, hlávková kapusta|100|27|2|3|0.1||3.1|0|2.3|0.07|b|
-Kapusta vařená|vařená kapusta|150|24|1.8|2.6|0.1||2.8|0||0.06|b|
-Růžičková kapusta vařená|růžičková kapusta, kapustičky|150|36|2.5|4.5|0.5||2.6|0.1|1.7|0.05|b|
+Kapusta vařená|vařená kapusta|150|24|1.8|2.6|0.1||2.8|0|||b|
+Růžičková kapusta vařená|růžičková kapusta, kapustičky|150|36|2.5|4.5|0.5||2.6|0.1|1.7||b|
 Růžičková kapusta syrová|kapustičky syrové|150|43|3.4|5.1|0.3||3.8|0.1|2.2|0.06|b|
 Kadeřávek|kale, kapusta kadeřavá|50|35|2.9|0.3|1.5||4.1|0.2||0.13|b|
-Kadeřávek vařený|vařený kadeřávek|100|36|2.9|1.3|1.2||4|0.2|1.2|0.04|b|
-Květák vařený|květák, vařený květák|150|23|1.8|1.8|0.5||2.3|0.1|1.8|0.04|b|
+Kadeřávek vařený|vařený kadeřávek|100|36|2.9|1.3|1.2||4|0.2|1.2||b|
+Květák vařený|květák, vařený květák|150|23|1.8|1.8|0.5||2.3|0.1|1.8||b|
 Květák syrový|karfiol|150|25|1.9|3|0.3||2|0.1|1.9|0.07|b|
-Brokolice vařená|brokolice, vařená brokolice|150|35|2.4|3.9|0.4||3.3|0.1|1.4|0.1|b|
+Brokolice vařená|brokolice, vařená brokolice|150|35|2.4|3.9|0.4||3.3|0.1|1.4||b|
 Brokolice syrová|syrová brokolice|150|34|2.8|4|0.4||2.6|0.1|1.7|0.08|b|
 Kedlubna|kedluben, kedlubna syrová|120|27|1.7|2.6|0.1||3.6|0|2.6|0.05|b|
-Kedlubna vařená|dušená kedlubna|120|29|1.8|5.6|0.1||1.1|0|2.8|0.05|b|
+Kedlubna vařená|dušená kedlubna|120|29|1.8|5.6|0.1||1.1|0|2.8||b|
 Ředkvičky|ředkvička, ředkev|60|16|0.7|1.8|0.1||1.6|0|1.8|0.1||
 Celer bulvový|celer, celer kořen|80|42|1.5|7.4|0.3||1.8|0.1|1.6|0.25|-|
-Celer bulvový vařený|vařený celer|100|27|1|4.7|0.2||1.2|||0.15|-|
+Celer bulvový vařený|vařený celer|100|27|1|4.7|0.2||1.2||||-|
 Řapíkatý celer|celer řapíkatý, celer stonky|80|14|0.7|1.4|0.2||1.6|0|1.3|0.2|-|
 Petržel kořen (pastinák)|pastinák, petržel kořen|60|75|1.2|13.1|0.3||4.9|0.1|4.8|0.03|-|
-Pastinák vařený|vařená petržel|100|71|1.3|13.4|0.3||3.6|0.1|4.8|0.03|-|
+Pastinák vařený|vařená petržel|100|71|1.3|13.4|0.3||3.6|0.1|4.8||-|
 Petrželka|petrželová nať, petrželka zelená|5|36|3|3|0.8||3.3|0.1|0.8|0.14|-|
 Pažitka|pažitka čerstvá|5|30|3.3|1.8|0.7||2.5|0.1|1.8|0.01|-|
 Kopr čerstvý|kopr|5|43|3.5|4.9|1.1||2.1|0.1||0.15|-|
 Bazalka čerstvá|bazalka|5|23|3.1|1|0.6||1.6|0|0.3|0.01|-|
 Koriandr čerstvý|koriandr|5|23|2.1|0.9|0.5||2.8|0|0.9|0.12|-|
-Červená řepa vařená|červená řepa, řepa|100|44|1.7|8|0.2||2|0|8|0.19|-|
+Červená řepa vařená|červená řepa, řepa|100|44|1.7|8|0.2||2|0|8||-|
 Červená řepa syrová|řepa syrová|100|43|1.6|6.8|0.2||2.8|0|6.8|0.2|-|
 Červená řepa sterilovaná|nakládaná řepa, řepa ve sklenici|100|65|0.8|15.5|0.1||0.8|0|11.1|0.37|-|
 Špenát listový|čerstvý špenát, baby špenát|50|23|2.9|1.4|0.4||2.2|0.1|0.4|0.2|-|
-Špenát vařený|dušený špenát bez tuku, vařený špenát|150|23|3|1.4|0.3||2.4|0|0.4|0.18|-|
-Špenát mražený vařený|mražený špenát, špenátový protlak|150|34|4|1.1|0.9||3.7|0.2|0.5|0.24|-|
-Mangold vařený|mangold|150|20|1.9|2|0.1||2.1|0|1.1|0.45|-|
+Špenát vařený|dušený špenát bez tuku, vařený špenát|150|23|3|1.4|0.3||2.4|0|0.4||-|
+Špenát mražený vařený|mražený špenát, špenátový protlak|150|34|4|1.1|0.9||3.7|0.2|0.5||-|
+Mangold vařený|mangold|150|20|1.9|2|0.1||2.1|0|1.1||-|
 Cuketa|cuketa syrová|150|17|1.2|2.1|0.3||1|0.1|2.1|0.02|-|
-Cuketa vařená|dušená cuketa|150|15|1.1|1.7|0.4||1|0.1|1.7|0.01|-|
-Lilek vařený|lilek, dušený lilek, baklažán|150|35|0.8|6.2|0.2||2.5|0|3.2|0|-|
+Cuketa vařená|dušená cuketa|150|15|1.1|1.7|0.4||1|0.1|1.7||-|
+Lilek vařený|lilek, dušený lilek, baklažán|150|35|0.8|6.2|0.2||2.5|0|3.2||-|
 Lilek syrový|baklažán syrový|150|25|1|2.9|0.2||3|0||0.01|-|
 Dýně|dýně syrová, hokkaido syrová|150|26|1|6|0.1||0.5|0.1|2.8|0|-|
-Dýně vařená|hokkaido, pečená dýně, dýně hokkaido|150|20|0.7|3.8|0.1||1.1|0|2.1|0|-|
-Kukuřice vařená|kukuřice, vařená kukuřice, klas kukuřice|120|96|3.4|18.6|1.5||2.4|0.2|4.5|0||
+Dýně vařená|hokkaido, pečená dýně, dýně hokkaido|150|20|0.7|3.8|0.1||1.1|0|2.1||-|
+Kukuřice vařená|kukuřice, vařená kukuřice, klas kukuřice|120|96|3.4|18.6|1.5||2.4|0.2|4.5|||
 Kukuřice sterilovaná|kukuřice z konzervy, kukuřice v plechovce|80|67|2.3|12.3|1.2||2|0.2|4.4|0.51||
-Kukuřice mražená vařená|mražená kukuřice|80|81|2.5|16.9|0.7||2.4|0.1|3.1|0||
-Hrášek vařený|hrášek, zelený hrášek, vařený hrášek|100|84|5.4|10.1|0.2||5.5|0|5.9|0.01|b|
-Hrášek mražený vařený|mražený hrášek|100|78|5.2|9.8|0.3||4.5|0|4.4|0.18|b|
+Kukuřice mražená vařená|mražená kukuřice|80|81|2.5|16.9|0.7||2.4|0.1|3.1|||
+Hrášek vařený|hrášek, zelený hrášek, vařený hrášek|100|84|5.4|10.1|0.2||5.5|0|5.9||b|
+Hrášek mražený vařený|mražený hrášek|100|78|5.2|9.8|0.3||4.5|0|4.4||b|
 Hrášek sterilovaný|hrášek z konzervy|100|58|3|7.3|0.5||3.3|0.1|3.2|0.46|b|
 Hrášek syrový|čerstvý hrášek|80|81|5.4|8.8|0.4||5.7|0.1|5.7|0.01|b|
 Hrachové lusky|cukrový hrášek, lusky|80|42|2.8|4.9|0.2||2.6|0|4|0.01|b|
-Zelené fazolky vařené|fazolky, fazolové lusky, zelené fazolky|150|35|1.9|4.7|0.3||3.2|0.1|3.6|0|b|
-Zelené fazolky mražené vařené|mražené fazolky|150|28|1.5|3.5|0.2||3|0|1.9|0|b|
+Zelené fazolky vařené|fazolky, fazolové lusky, zelené fazolky|150|35|1.9|4.7|0.3||3.2|0.1|3.6||b|
+Zelené fazolky mražené vařené|mražené fazolky|150|28|1.5|3.5|0.2||3|0|1.9||b|
 Zelené fazolky sterilované|fazolky z konzervy|100|21|1.1|2.3|0.4||1.9|0.1|1.4|0.67|b|
-Chřest vařený|chřest, vařený chřest|120|22|2.4|2.1|0.2||2|0|1.3|0.04||
+Chřest vařený|chřest, vařený chřest|120|22|2.4|2.1|0.2||2|0|1.3|||
 Chřest syrový|syrový chřest|120|20|2.2|1.8|0.1||2.1|0|1.8|0.01||
-Artyčok vařený|artyčok|120|53|2.9|6.2|0.3||5.7|0.1|1|0.15||
+Artyčok vařený|artyčok|120|53|2.9|6.2|0.3||5.7|0.1|1|||
 Fenykl|fenykl hlíza|100|31|1.2|4.2|0.2||3.1|0.1|3.9|0.13|-|
-Tuřín vařený|tuřín, vodnice|100|30|0.9|5|0.2||1.8|0|4|0.01|b|
+Tuřín vařený|tuřín, vodnice|100|30|0.9|5|0.2||1.8|0|4||b|
 Topinambury|jeruzalémský artyčok|100|73|2|15.8|0||1.6|0|9.6|0.01|b|
 Žampiony|žampiony syrové, houby, pečárky|100|22|3.1|2.3|0.3||1|0.1|2|0.01|-|
-Žampiony vařené|dušené žampiony, dušené houby, vařené houby|100|28|2.2|3.1|0.5||2.2|0.1|2.3|0.01|-|
-Žampiony restované nasucho|opékané žampiony|100|26|3.6|2.2|0.3||1.8|0|0|0.03|-|
+Žampiony vařené|dušené žampiony, dušené houby, vařené houby|100|28|2.2|3.1|0.5||2.2|0.1|2.3||-|
+Žampiony restované nasucho|opékané žampiony|100|26|3.6|2.2|0.3||1.8|0|0||-|
 Žampiony sterilované|žampiony z konzervy|80|25|1.9|2.7|0.3||2.4|0|2.3|1.06|-|
 Hlíva ústřičná|hlíva|100|33|3.3|3.8|0.4||2.3|0.1|1.1|0.04|-|
 Lišky (houby)|lišky|100|32|1.5|3.1|0.5||3.8||1.2|0.02|-|
-Shiitake vařené|shiitake, houževnatec|80|56|1.6|12.3|0.2||2.1|0.1|3.8|0.01|-|
+Shiitake vařené|shiitake, houževnatec|80|56|1.6|12.3|0.2||2.1|0.1|3.8||-|
 Shiitake sušené|sušené houby shiitake|10|296|9.6|63.9|1||11.5|0.2|2.2|0.03|-|
 Zázvor|zázvor čerstvý|5|80|1.8|15.8|0.8||2|0.2|1.7|0.03||
 Chilli paprička|chilli, feferonka, pálivá paprička|10|40|1.9|7.3|0.4||1.5|0|5.3|0.02|s|
@@ -260,28 +260,28 @@ Sušená rajčata v oleji|rajčata sušená v oleji|20|213|5.1|17.5|14.1||5.8|1.
 Rajčata loupaná z konzervy|krájená rajčata, konzervovaná rajčata|200|16|0.8|1.6|0.2||1.9|0||0.29|-|
 Drcená rajčata|rajčata drcená, passata hustá|150|32|1.6|5.4|0.3||1.9|0|4.4|0.47|-|
 Rajčatové pyré|passata, rajčatový protlak řídký, rajská šťáva|100|38|1.6|7.1|0.2||1.9|0|4.8|0.07|-|
-Zeleninová směs mražená vařená|mražená zelenina, zeleninová směs, zelenina vařená|150|65|2.9|8.7|0.1||4.4|0|3.1|0.09|b|
+Zeleninová směs mražená vařená|mražená zelenina, zeleninová směs, zelenina vařená|150|65|2.9|8.7|0.1||4.4|0|3.1||b|
 Mungo klíčky|klíčky, naklíčené mungo|50|30|3|4.1|0.2||1.8|0|4.1|0.01||
 Olivy zelené|olivy|30|145|1|0.5|15.3||3.3|2|0.5|3.89|-|
 Olivy černé|olivy zralé|30|116|0.8|4.4|10.9||1.6|2.3|0|1.84|-|
 Kapary|nakládané kapary|10|23|2.4|1.7|0.9||3.2|0.2|0.4|5.87|-|
 Coleslaw|salát coleslaw, zelný salát s majonézou|150|153|0.9|13|9.9||1.9|1.6|12.2|0.51|b|
-Čočka vařená|čočka, vařená čočka|200|116|9|12.2|0.4||7.9|0.1|1.8|0.01|b|
+Čočka vařená|čočka, vařená čočka|200|116|9|12.2|0.4||7.9|0.1|1.8||b|
 Čočka suchá|čočka syrová|70|352|24.6|52.7|1.1||10.7|0.2|2|0.01|b|
-Fazole červené vařené|fazole, červené fazole, vařené fazole|180|127|8.7|15.4|0.5||7.4|0.1|0.3|0.01|b|
+Fazole červené vařené|fazole, červené fazole, vařené fazole|180|127|8.7|15.4|0.5||7.4|0.1|0.3||b|
 Fazole červené z konzervy|fazole z plechovky, fazole konzervované, fazole sterilované|120|124|8|16|1.1||5.5|0.2|3.8|0.58|b|
-Fazole bílé vařené|bílé fazole|180|139|9.7|18.8|0.3||6.3|0.1|0.3|0.01|b|
+Fazole bílé vařené|bílé fazole|180|139|9.7|18.8|0.3||6.3|0.1|0.3||b|
 Fazole bílé suché|fazole suché, bílé fazole syrové|70|333|23.4|45.1|0.8||15.2|0.2|2.1|0.04|b|
-Fazole černé vařené|černé fazole|180|132|8.9|15|0.5||8.7|0.1|0.3|0|b|
-Fazole strakaté vařené|pinto fazole|180|143|9|17.2|0.7||9|0.1|0.3|0|b|
+Fazole černé vařené|černé fazole|180|132|8.9|15|0.5||8.7|0.1|0.3||b|
+Fazole strakaté vařené|pinto fazole|180|143|9|17.2|0.7||9|0.1|0.3||b|
 Fazole v tomatě|pečené fazole, baked beans|200|119|4.8|19|0.7||4.2|0.1|8.2||b|
-Cizrna vařená|cizrna, vařená cizrna|180|164|8.9|19.8|2.6||7.6|0.3|4.8|0.02|b|
+Cizrna vařená|cizrna, vařená cizrna|180|164|8.9|19.8|2.6||7.6|0.3|4.8||b|
 Cizrna z konzervy|cizrna v plechovce, sterilovaná cizrna|120|139|7|16.1|2.8||6.4|0.2|4|0.61|b|
 Cizrna suchá|cizrna syrová|70|378|20.5|50.8|6||12.2|0.6|10.7|0.06|b|
-Hrách vařený|hrách, půlený hrách vařený|200|118|8.3|12.8|0.4||8.3|0.1|2.9|0.01|b|
+Hrách vařený|hrách, půlený hrách vařený|200|118|8.3|12.8|0.4||8.3|0.1|2.9||b|
 Hrách suchý|hrách syrový, půlený hrách|70|364|23.1|39.4|3.9||22.2|0.4|3.1|0.01|b|
-Mungo fazole vařené|mungo|180|105|7|11.5|0.4||7.6|0.1|2|0.01|b|
-Sójové boby vařené|sója, sójové boby|120|172|18.2|2.4|9||6|1.3||0|b|
+Mungo fazole vařené|mungo|180|105|7|11.5|0.4||7.6|0.1|2||b|
+Sójové boby vařené|sója, sójové boby|120|172|18.2|2.4|9||6|1.3|||b|
 Edamame|zelené sójové boby|120|121|11.9|3.7|5.2||5.2|0.6|2.2|0.01|b|
 Tofu|tofu bílé, tofu natural, sójový sýr|100|144|17.3|0.5|8.7||2.3|1.3||0.04|-|
 Tofu měkké|hedvábné tofu|100|61|7.2|1|3.7||0.2|0.5|0.7|0.02|-|
@@ -551,7 +551,7 @@ Hořká čokoláda (45 až 59 %)|čokoláda na vaření, hořká čokoláda 50 %
 Bílá čokoláda|čokoláda bílá|20|539|5.9|59|32.1||0.2|19.4|59|0.23|-|
 Čokoláda s mandlemi|mléčná čokoláda s ořechy, oříšková čokoláda|20|526|9|47.2|34.4||6.2|17.7|43.9|0.18|-|
 Čokoládová tyčinka s karamelem a oříšky|čokoládová tyčinka, tyčinka čokoládová|50|470|9.5|56.4|21||4.3|4.7|41.4|0.39|-|
-Lískooříškový krém|nutella, čokoládová pomazánka, oříškový krém|20|539|5.4|57|29.7||5.4|28.4|54|0.1|-|
+Lískooříškový krém|nutella, čokoládová pomazánka, oříškový krém|20|539|5.4|57|29.7||5.4||54|0.1|-|
 Kakao (prášek)|kakao neslazené, kakaový prášek, holandské kakao|5|228|19.6|20.9|13.7||37|8.1|1.8|0.05|-|
 Arašídy v čokoládě|buráky v čokoládě, oříšky v čokoládě|30|519|13.1|45|33.5||4.7|14.6|37.6|0.1|-|
 Rozinky v čokoládě|hrozinky v čokoládě|30|390|4.1|65.3|14.8||3.1|10.3|62.2|0.09|-|

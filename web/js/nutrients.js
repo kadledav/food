@@ -23,11 +23,15 @@ export function possible(food, grams) {
   return { ...food, ...Object.fromEntries(details) };
 }
 
+/** Sums of tenths are not exact tenths: as the server rounds them, salt more finely. */
+const PARTS = { kcal: 1, salt: 100 };
+const rounded = (name, value) => Math.round(value * (PARTS[name] ?? 10)) / (PARTS[name] ?? 10);
+
 /** All of `foods` together. "At least nothing" says nothing, so that is unknown too. */
 export function sumOf(foods) {
   const sums = [...COUNTED, ...DETAILS].map((name) => ({
     name,
-    value: foods.reduce((sum, food) => sum + (food[name] ?? 0), 0),
+    value: rounded(name, foods.reduce((sum, food) => sum + (food[name] ?? 0), 0)),
     isWhole: foods.every((food) => food[name] != null && !food.at_least?.includes(name)),
   }));
   return {

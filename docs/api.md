@@ -570,8 +570,9 @@ fat_high?, fiber?, saturated_fat?, sugars?, salt?, flags?, unit?, source?, code?
 or of what a [barcode](#barcodes) stands for, `{code, grams}`. Without
 a `title` the entry is called after its first item.
 
-`saturated_fat`, `sugars` and `salt` may be missing or `null`: then they are unknown. An older page sends none of
-them and is taken as before. None may be negative or more than the food weighs, `saturated_fat` not over `fat` and `sugars` not
+`saturated_fat`, `sugars` and `salt` are unknown when they are `null`, so send `null` for what the user left empty.
+Missing is something else, one by one: an older page does not know them. In a `PUT` a missing one stays as it is known of
+the same item (its name and its values in a gram did not change), for the new amount; anywhere else it is unknown. None may be negative or more than the food weighs, `saturated_fat` not over `fat` and `sugars` not
 over `carbs`, all with half a gram in 100 g for rounding (what is over within that is cut); else `422`.
 
 An item in an answer may have four more fields. They are missing when there is nothing to say:
@@ -648,8 +649,8 @@ and for taking it back when nothing else is in the meal: delete the entry then. 
 
 ### Remembered values
 
-When the user changes the values of an estimated item (not only how much of it there is), the
-server remembers them in 100 g under its name. When a later estimate has an item of the same
+When the user changes the fat of an estimated item (`fat` or `fat_high`, not only how much of the item there is), the
+server remembers all its values in 100 g under its name. A change of anything else is not remembered and leaves what is remembered as it is. When a later estimate has an item of the same
 or nearly the same name (without regard to case, accents, order of words and endings like
 rohlík/rohlíky) and noticeably different values, the entry has a proposal. Numbers belong to the
 name, "Jogurt 0 %" is not "Jogurt 10 %", but an amount does not: "2 rohlíky", "150 g rýže",
@@ -1611,7 +1612,7 @@ unit, codes, flags}`. `flags` is `null` until the user says which apply (`[]`: n
 from its package starts with `null`. `unit`: `per_100` is in 100 `g` or in 100 `ml`. `codes`: the
 barcodes it is found by, at most 20; sent, they replace all it had. A code is checked as in
 [Barcodes](#barcodes), `422` for a wrong one and for one that a shop printed itself. The last three of `per_100` are
-`null` when unknown or not sent, with the same bounds as in an entry.
+`null` when unknown, with the same bounds as in an entry. Not sent in a `PUT`, they stay as they are, if there still can be so much of them.
 
 ### Trend of the weight
 
