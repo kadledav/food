@@ -362,6 +362,8 @@ setInterval(checkDay, DAY_CHECK_MS);
 addEventListener('scroll', () => { if (shownAddress !== null) scrolled.set(shownAddress, scrollY); }, { passive: true });
 history.scrollRestoration = 'manual';
 queue.addEventListener('logout', () => check());
+// Then the buttons for photos have to go.
+document.addEventListener('notallowed', () => { if (session?.analyses.available) check(); });
 queue.addEventListener('spared', ({ detail: { job } }) => notice(`Jídlo ${named(job.what.title)} se mezitím změnilo, proto zůstalo.`));
 // Another tab has logged somebody in or out: they share the login.
 addEventListener('storage', () => { if (session && remembered('session')?.user.id !== session.user.id) check(); });

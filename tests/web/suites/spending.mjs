@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { day } from '../lib/time.mjs';
 import { PASSWORD, item, start } from '../lib/world.mjs';
 
-const { page, network, newPhone, logInFirstTime, test, end, api, addEntry, addPhotoEntry, analysed, settled, go, button, link, dialogButton, text, reads } = await start({ dailyAnalyses: 30 });
+const { page, network, newPhone, logInFirstTime, test, end, api, addEntry, addPhotoEntry, analysed, settled, go, button, link, dialogButton, text, reads, photo, choosePhoto, openWords } = await start({ dailyAnalyses: 30 });
 
 await addEntry(0, '12:00', 'lunch', 'Kuře s rýží', [item('kuře', 300, 500, 40, 50, 8, 10)]);
 await addEntry(-60, '12:00', 'lunch', 'Kuře s rýží', [item('kuře', 300, 500, 40, 50, 8, 10)]);
@@ -123,6 +123,85 @@ await test('without analyses the place of the camera says so, and the rest works
   await page.getByText('AI vypnutá').waitFor();
 });
 
+await test('the buttons for photos go as soon as the server refuses one', async () => {
+  const set = async (limit) => {
+    const { revision } = (await api('GET', '/users')).find(({ name }) => name === 'eva');
+    await api('PUT', '/users/1/daily-analyses', { revision, limit });
+  };
+  await go('/');
+  await button('Můžu tohle?').waitFor();
+  await set(0);
+  // More photos at once: nobody has to wait for tomorrow.
+  await button('Jinak').click();
+  await choosePhoto(await Promise.all([10, 130].map((hue) => photo({ hue }))), page.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Galerie' }));
+  await reads(/tvůj účet vypnuté, zapnout je může správce\. (Jídlo se zapíše|Jídla se zapíšou) bez hodnot/, '.photos');
+  assert.ok(!/Zítra/.test(await text('.photos')));
+  await link('Zahodit').click();
+  await dialogButton('Zahodit').click();
+  await button('Můžu tohle?').waitFor();
+  await openWords('Nové jídlo', 'polévka');
+  await button('Zapsat', { exact: true }).click();
+  await button(/Vyfotit\s*vypnuto/).waitFor();
+  assert.equal(await button('Můžu tohle?').count(), 0);
+  await set(null);
+  await page.reload();
+  await settled();
+  await button('Můžu tohle?').waitFor();
+});
+
+await test('small numbers and sums with an unknown part read well', async () => {
+  const change = async (route) => {
+    const answer = await route.fetch();
+    const use = await answer.json();
+    Object.assign(use, { limit: 1, spent: 1 });
+    Object.assign(use.weeks[0], { requests: 2, unusable: 0, failed: 0, cost: 700, unpriced: 1 });
+    Object.assign(use.months[0], { requests: 3, unusable: 0, failed: 0, cost: 21_000, unpriced: 1 });
+    await route.fulfill({ response: answer, json: use });
+  };
+  await page.route('**/api/usage', change);
+  await go('/ucty');
+  await go('/spotreba');
+  await reads(/Dnes \| 1 z 1 rozboru \| Tento týden \| cena neznámá \| 2 rozbory \| Tento měsíc \| aspoň 0,02 \$ \| 3 rozbory/);
+  await page.unroute('**/api/usage', change);
+  await go('/ucty/2');
+  const limit = page.getByLabel('Rozborů za den');
+  for (const [number, words] of [['1', '1 rozbor'], ['2', '2 rozbory'], ['5', '5 rozborů'], ['', '30 rozborů']]) {
+    await limit.fill(number);
+    await button('Uložit limit').click();
+    await page.getByText(`Limit je ${words} na den.`).waitFor();
+  }
+});
+
+await test('an amount of money stays whole on a small screen with large text', async () => {
+  const before = page.viewportSize();
+  // A tiny sum, one with an unknown part, and a large one.
+  const change = async (route) => {
+    const answer = await route.fetch();
+    const activity = await answer.json();
+    const [first, second] = activity.accounts;
+    Object.assign(first.week, { cost: 700, unpriced: 0 });
+    Object.assign(second.week, { requests: 9, cost: 123_456_000, unpriced: 1 });
+    await route.fulfill({ response: answer, json: activity });
+  };
+  await page.route('**/api/activity', change);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await go('/spotreba');
+  await go('/ucty');
+  await page.evaluate(() => { document.documentElement.style.fontSize = '210%'; });
+  const found = await page.locator('.use .cost').evaluateAll((all) => all.map((cost) => {
+    const node = cost.firstChild;
+    const range = document.createRange();
+    range.setStart(node, node.data.search(/\d/));
+    range.setEnd(node, node.data.length);
+    return [node.data.replaceAll('\u00a0', ' '), new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size];
+  }));
+  assert.deepEqual(found, [['méně než 0,01 $', 1], ['aspoň 123,46 $', 1]]);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.unroute('**/api/activity', change);
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+  await page.setViewportSize(before);
+});
+
 await test('the own limit is valid at once', async () => {
   await go('/ucty/1');
   await page.getByLabel('Rozborů za den').fill('0');
@@ -136,7 +215,7 @@ await test('the own limit is valid at once', async () => {
   await page.getByText('Limit je 30 rozborů na den.').waitFor();
   await page.evaluate(() => { location.hash = '#/'; });
   await button('Můžu tohle?').waitFor();
-  assert.equal((await api('GET', `/days/${day()}`)).entries.length, 4);
+  assert.equal((await api('GET', `/days/${day()}`)).entries.length, 5);
 });
 
 await test('who works for an account: presets, an own choice, a model that is gone', async () => {

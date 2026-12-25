@@ -16,7 +16,7 @@ const hundredths = new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 2, ma
 /** From millionths of a dollar: "1,20 $", and never a zero for something that did cost. */
 export function dollars(millionths) {
   if (millionths === 0) return `0${NBSP}$`;
-  return millionths < 10_000 ? `méně než${NBSP}0,01${NBSP}$` : `${hundredths.format(millionths / 1_000_000)}${NBSP}$`;
+  return millionths < 10_000 ? `méně než 0,01${NBSP}$` : `${hundredths.format(millionths / 1_000_000)}${NBSP}$`;
 }
 const tenths = new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 /** The price of one answer: "0,07 centu", "1,4 centu". */

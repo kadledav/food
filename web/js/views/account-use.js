@@ -43,7 +43,7 @@ export async function accountUse({ id, session, check }) {
       if (value !== null && !(Number.isInteger(value) && value >= 0 && value <= most)) throw new api.ApiError(`Zadej celé číslo 0 až ${most}, nebo pole nech prázdné.`, 422);
       await change({ daily_analyses: value }, (revision) => api.limitAnalyses(id, revision, value),
         value === 0 ? 'Rozbory jsou vypnuté.' : `Limit je ${plural(value ?? usual, 'rozbor', 'rozbory', 'rozborů')} na den.`);
-    } }, field('Rozborů za den', limit, `Prázdné znamená výchozích ${usual}. S\u00a0nulou účet AI nepoužívá a\u00a0zapisuje ručně, kódem nebo z\u00a0vlastních jídel. Platí hned.`));
+    } }, field('Rozborů za den', limit, `Prázdné znamená výchozí limit ${usual}. S\u00a0nulou účet AI nepoužívá a\u00a0zapisuje ručně, kódem nebo z\u00a0vlastních jídel. Platí hned.`));
   };
 
   const modelsForm = () => {
