@@ -262,7 +262,9 @@ export async function product({ key, session, signal }) {
       type: 'button', 'aria-pressed': String(value === wish.amount), 'data-focus': `amount-${value}`, onclick: () => take(value),
     }, h('strong', {}, said(value)), name && h('small', {}, name))));
     // With nothing left the verdict says why.
-    const room = knowsDay(known) ? roundedDown(limit ?? 0) : 0;
+    // How much fits nobody can say when something of the day is not counted.
+    const isPartial = uncountedWords(job().moment.date, key) !== null;
+    const room = knowsDay(known) && !isPartial ? roundedDown(limit ?? 0) : 0;
     const isTooMuch = wish.amount > MOST;
     own.setAttribute('aria-invalid', String(isTooMuch));
     if (isTooMuch) fill(most, h('p', { class: 'error', role: 'alert' }, tooMuch()));

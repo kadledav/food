@@ -58,10 +58,10 @@ const CAUSES = { meal: 'dost\u00a0tuku', meal_so_far: 'dost\u00a0tuku s\u00a0tí
 const why = ({ level, causes, portion }, flags) => shortFitting(portion) || flagWords(flags)
   || (level !== 'ok' && causes.map((cause) => CAUSES[cause]).filter(Boolean).slice(0, 1).map((text) => `, ${text}`).join('')) || '';
 
-/** One line for a menu: how much of it would fit, or what else is wrong. */
+/** One line for a menu: how much of it would fit, unless something is not counted, or what else is wrong. */
 export function shortAdvice({ verdict, flags }, isPartial = false) {
   const level = surely(verdict.level, isPartial);
-  return short(level, ADVICE[level], why(verdict, flags) || (level !== verdict.level && ', něco se nepočítá'));
+  return short(level, ADVICE[level], why(isPartial ? { ...verdict, portion: null } : verdict, flags) || (level !== verdict.level && ', něco se nepočítá'));
 }
 /** The same for a meal that was chosen because all of it fits: one thought, not two against each other. */
 export const fittingAdvice = ({ verdict, flags }) => short(verdict.level, 'Vejde se', why(verdict, flags).replace(/^, /, ', jen pozor: '));

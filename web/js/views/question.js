@@ -112,10 +112,12 @@ export async function question({ name, session, signal }) {
     return { ...dish, ...dish.written, ...(entry && { items: entry.items, date: entry.date }) };
   };
 
+  /** The verdict that says how much of the dish fits, null when nobody knows: also when something of the day is not counted. */
+  const judgedRoom = (dish) => (isConfirmed() && !isPartial(dish) ? dish.verdict : null);
+
   const eat = async (dish) => {
-    const factor = await askPortion('Kolik si dáš?', {
-      about: [h('strong', {}, tied(dish.title)), !spent && dish.verdict && isConfirmed() && fitting(dish.verdict)], fits: isConfirmed() ? dish.verdict?.portion : undefined,
-    });
+    const room = judgedRoom(dish);
+    const factor = await askPortion('Kolik si dáš?', { about: [h('strong', {}, tied(dish.title)), !spent && room && fitting(room)], fits: room?.portion });
     if (factor === null || isEaten(dish) || eating(dish)) return;
     recent.add(dish.position);
     const { position, title, flags, items, totals, verdict } = dish;
@@ -204,7 +206,7 @@ export async function question({ name, session, signal }) {
     const day = present(dish);
     const { limits } = shown.diet;
     const fat = h('strong', {}, `${mostFat(totals, limits.meal)} tuku`);
-    const part = !done && !spent && isConfirmed() && fitting(dish.verdict);
+    const part = !done && !spent && judgedRoom(dish) && fitting(judgedRoom(dish));
     if (!day?.diet) {
       return [
         impact({ limits, eaten: limits.day, left: 0 }, 0, fat, offline ? 'Kolik dnes zbývá, teď zjistit nejde.' : 'Kolik dnes zbývá, se zjišťuje.'),

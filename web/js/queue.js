@@ -323,6 +323,8 @@ export async function dropDraft(draft) {
   forgetLeaving(draft.key);
   await replaceDrafts([draft.key]).catch(() => {});
   if (jobs.get(draft.key) === job) jobs.delete(draft.key);
+  // Until now it was a meal that is not counted.
+  if (job?.wasRefused) tell('change');
 }
 
 function handOver(job) {

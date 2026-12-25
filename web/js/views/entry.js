@@ -202,8 +202,8 @@ export async function entry({ date, id, session, signal }) {
     const possible = shown.items.length > 0 && !diary.isWaiting(shown);
     const { factor } = portionOf(shown);
     const { verdict } = asLeft(shown);
-    // Over the limit of the day it is too late for advice.
-    const hint = possible && verdict && !verdict.alone && day.diet && !balance(day.diet).over && fitting(verdict, factor);
+    // Over the limit of the day it is too late for advice, and with something not counted nobody knows.
+    const hint = possible && verdict && !verdict.alone && day.diet && uncountedWords(date) === null && !balance(day.diet).over && fitting(verdict, factor);
     fill(portions, possible && h('section', {},
       h('h2', {}, 'Kolik z toho bylo'),
       hint && h('p', { class: 'fitting' }, hint),

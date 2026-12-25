@@ -6,7 +6,7 @@ import { fill, h, notice } from '../dom.js';
 import { energyEffect, watched } from '../energy.js';
 import { amount as amountInput, numberOf } from '../form.js';
 import { grams, gramsOf, kcal, named, now, number, plural, roundedDown, tied, typed } from '../format.js';
-import { holds, noJudgement, watchHolding } from '../holding.js';
+import { holds, noJudgement, uncountedWords, watchHolding } from '../holding.js';
 import { balance, eatenFat, impact, status } from '../parts.js';
 import { fatLimits, meetPerson, onDiet } from '../person.js';
 import { isSame, MOST_PORTIONS, ofPortion, portionChoices, portionName } from '../portion.js';
@@ -93,7 +93,9 @@ export async function helping({ id, from, session, signal }) {
   });
   const drawQuantity = () => {
     const answer = judged();
-    const part = answer?.verdict?.portion;
+    // How much fits nobody can say when something of today is not counted.
+    const isPartial = uncountedWords(today()) !== null;
+    const part = isPartial ? null : answer?.verdict?.portion;
     const last = lastPortion(meal);
     const offered = portionChoices(last, part ? part * portion : null);
     // An amount from the time when the pot was weighed: what is going to be written must be seen.
@@ -102,11 +104,11 @@ export async function helping({ id, from, session, signal }) {
       type: 'button', 'aria-label': name, 'aria-pressed': String(isSame(size, portion)), 'data-focus': `helping-${size}`, onclick: () => take(size),
     }, label)));
     if (weight() === null) {
-      fill(room, answer?.verdict && fitting(answer.verdict, portion) && h('p', { class: 'fitting' }, fitting(answer.verdict, portion)));
+      fill(room, !isPartial && answer?.verdict && fitting(answer.verdict, portion) && h('p', { class: 'fitting' }, fitting(answer.verdict, portion)));
       return;
     }
     // The server says how much of such food fits, but nobody can take more than there is.
-    const fits = answer?.most == null ? 0 : roundedDown(answer.most);
+    const fits = isPartial || answer?.most == null ? 0 : roundedDown(answer.most);
     const most = fits < meal.portions * weight() ? fits : 0;
     own.setAttribute('aria-invalid', String(!isEatable()));
     if (!isEatable()) fill(room, h('p', { class: 'error', role: 'alert' }, `Napiš 1 až ${number(Math.min(MOST_GRAMS, MOST_PORTIONS * weight()))}\u00a0g.`));

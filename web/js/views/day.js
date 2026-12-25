@@ -36,6 +36,7 @@ import { correctionOnWay, correctionState } from './correcting.js';
 import { askTrouble, callOnDay, troubleRow, troubleWords } from './feeling.js';
 import { foldedCall, noteBack, noteSeen, noteShown, wholeCall } from './calling.js';
 import { recipeRows, recipesShape } from './recipe.js';
+import { uncountedHere } from './uncounted.js';
 import { usualRow } from './usual.js';
 
 /** After this long the shown day is said to be an older one. */
@@ -108,9 +109,10 @@ export function day({ date, session, signal }) {
     const troubles = unsent('trouble').filter((job) => job.moment.date === date && (job.problem || job.slow));
     const foods = date === today ? unsent('food').filter(({ state, barcode, problem: why, slow }) => state === 'refused' || ((why || slow) && !isShown(barcode, jobs))) : [];
     const waiting = [...left.filter((job) => (job.kind === 'takeback' ? !READ_ONLY.includes(job.what.kind) && !isHeld(job) && (job.problem || job.slow) : job.moment.date === date)), ...elsewhere, ...troubles, ...foods];
+    const uncounted = uncountedWords(date);
     // What each row says about its entry, also when it is only on its way.
     const entries = [...present?.entries ?? []].reverse().map((entry) => ({
-      entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), fat: fatWords(entry), note: wordsOnWay(entry), isJust: isJustCaptured(entry.id), isNoted: isNotedSince(entry.id), product: productIn(entry),
+      entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), fat: fatWords(entry), note: wordsOnWay(entry), isJust: isJustCaptured(entry.id), isNoted: isNotedSince(entry.id), product: productIn(entry), isPartial: uncounted !== null,
     }));
     calling = callOnDay(date, present, today);
     noteShown(calling);
@@ -120,7 +122,7 @@ export function day({ date, session, signal }) {
     const placed = waiting.filter(isPlaced).map(({ key, note, moment, problem: why, slow }) => ({ key, note, moment, problem: why, slow, product: productIn({ key }) }));
     const deleted = left.filter((job) => job.kind === 'takeback' && isHeld(job) && job.what.moment?.date === date).map(({ key, what: { title: name, moment } }) => ({ key, name, moment }));
     const alone = present ? troublesOf(present) : [];
-    const shape = JSON.stringify([shown, alone.map(({ id }) => id), calling, isCallOpen, isRoomKnown(), placed, deleted, entries.map(({ entry, upset, unmarked, correction, fat, note, isJust, isNoted, product }) => [entry.added_fat, upset, unmarked, correction, fat, note, isJust, isNoted, product]), troubles.map(({ key, state, problem: why, slow, about }) => [key, state, why, slow, about]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null]), date === today && recipesShape(), isFirst()]);
+    const shape = JSON.stringify([shown, uncounted, alone.map(({ id }) => id), calling, isCallOpen, isRoomKnown(), placed, deleted, entries.map(({ entry, upset, unmarked, correction, fat, note, isJust, isNoted, product }) => [entry.added_fat, upset, unmarked, correction, fat, note, isJust, isNoted, product]), troubles.map(({ key, state, problem: why, slow, about }) => [key, state, why, slow, about]), foods.map(({ key, state, problem: why, slow, title: name }) => [key, state, why, slow, name]), isLosing(), problem, diary.lastDays(today), jobs.map(({ key, kind, state, problem: why, slow }) => [key, kind, state, why, slow]), asked().map(({ key, state, problem: why, slow, id, analysis, dishes, nothing_left: spent, isJudged }) => [key, state, why, slow, id, analysis, dishes, spent, isJudged]), scanned().map((scan) => [scan.key, scan.state, scan.problem, scan.slow, answerOf(scan), tableState(scan.barcode), scan.typed !== null]), date === today && recipesShape(), isFirst()]);
     if (shape === drawn) return;
     drawn = shape;
     fill(top,
@@ -130,7 +132,8 @@ export function day({ date, session, signal }) {
         h('a', { class: 'icon-button', href: '#/prehled', 'aria-label': 'Přehled' }, icon('chart')),
         h('a', { class: 'icon-button', href: '#/nastaveni', 'aria-label': 'Nastavení' }, icon('settings'))),
       problem && h('p', { class: 'stale', role: 'status' }, icon('missing'), h('span', {}, shown ? `${problem} Tohle je poslední známý stav.` : problem)),
-      present && summary(present, { today: date === today, past: date < today, now: isRoomKnown() ? roomNow(present) : null, partly }));
+      present && summary(present, { today: date === today, past: date < today, now: isRoomKnown() ? roomNow(present, uncounted !== null) : null, partly }),
+      uncounted && uncountedHere(uncounted));
     drawStrip();
     const queued = waiting.filter((job) => !isPlaced(job)).map(({ key, kind, state, slow, tried, code, what, note = what?.note, dish = what?.dish, title: again = what?.title, problem: why, moment = what?.moment, source = null, barcode, about = null }) => ({
       key, kind, state, slow, tried, code, source: source?.item ? source : null, barcode, name: dish?.title ?? again ?? note, moment, said: about && troubleWords({ hours: null, ...about }),
@@ -348,13 +351,14 @@ export function day({ date, session, signal }) {
 
 /**
  * The most that still fits the present meal, null when there is nothing to
- * say: also when nobody knows the values of something eaten at it.
+ * say: also when nobody knows the values of something eaten at it, or
+ * something of the day is not counted (`isPartial`).
  */
-function roomNow({ now: room, meals }) {
+function roomNow({ now: room, meals }, isPartial) {
   if (!room) return null;
   // Nothing is left whatever is missing in the sum.
   if (room.left < 1) return room;
-  return meals.some(({ meal, missing }) => meal === room.meal && missing > 0) ? null : room;
+  return isPartial || meals.some(({ meal, missing }) => meal === room.meal && missing > 0) ? null : room;
 }
 
 /** `when` is {today, past, now, partly}, `now` as in the day, `partly` as from `withJobs`. */
@@ -529,7 +533,7 @@ function countedRow({ key, note, moment, problem, slow, product }) {
 /** The revision of a meal that nobody has changed and the model has not finished. */
 const UNTOUCHED = 1;
 /** The number at the side is what the day is about: fat, or energy without the diet. */
-function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJust, isNoted, product }) {
+function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJust, isNoted, product, isPartial }) {
   const { analysis } = entry;
   const waiting = diary.isWaiting(entry);
   const known = entry.items.length > 0;
@@ -552,7 +556,7 @@ function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJus
       fat && status('sending', fat),
       note && status(note.isRefused ? 'missing' : 'sending', note.isRefused ? `Poznámka se nepřidala. ${note.problem}` : note.problem ?? 'Přidává se poznámka'),
       analysis?.state === 'failed' && status('missing', correctionState(entry) ? 'Oprava se nepovedla' : known ? 'Nový rozbor se nepovedl' : `Bez hodnot, čeká na tebe. ${failureWords(entry)}`.trim()),
-      !waiting && entry.verdict && shortVerdict(entry),
+      !waiting && entry.verdict && shortVerdict(entry, isPartial),
       !waiting && known && entry.unknown?.length > 0 && status('missing', 'Něco v\u00a0tom není započítané'),
       upset && (unmarked ? status('missing', 'Potíže se nezapsaly, otevři jídlo') : status('feeling', 'Nesedlo mi to')),
       analysis?.question && !waiting && h('span', { class: 'meal-question' }, 'Jedna otázka na upřesnění')),

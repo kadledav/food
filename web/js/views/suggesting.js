@@ -95,11 +95,12 @@ export function suggesting({ meal, session, signal }) {
   const kind = h('select', { id: 'suggested-meal' }, MEALS.map(([key, label]) => h('option', { value: key }, label)));
   const body = h('div', { class: 'plain-page-part', role: 'status' });
 
+  const isPartial = () => uncountedWords(session().today) !== null;
   const row = ({ meal_id: own, entry_id: past, title, totals, flags, verdict, why }) => h('li', {}, againRow(
     { source: own === null ? { entry: past } : { meal: own }, title, totals, kind: chosen }, null, () => {},
     {
       more: [
-        verdict && verdict.level !== 'ok' && (uncountedWords(session().today) ? shortAdvice : fittingAdvice)({ verdict, flags }),
+        verdict && verdict.level !== 'ok' && (isPartial() ? shortAdvice({ verdict, flags }, true) : fittingAdvice({ verdict, flags })),
         totals.fiber >= RICH_FIBER && h('small', {}, `${grams(totals.fiber)} vlákniny`),
         why.troubles > 0 && h('small', {}, `${why.troubles}krát po něm byly potíže`),
       ],

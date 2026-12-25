@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 
 import { unknownCode } from '../lib/codes.mjs';
 import { day, until } from '../lib/time.mjs';
-import { item, newKey, start } from '../lib/world.mjs';
+import { BISCUITS, item, newKey, start } from '../lib/world.mjs';
 
 const {
-  page, network, test, end, api, addMeal, fresh, go, button, reads, text, typeCode, ask, settled, choosePhoto, photo, eat, changeProfile,
+  page, network, test, end, api, addMeal, fresh, go, button, reads, text, typeCode, ask, settled, choosePhoto, photo, eat, changeProfile, entries, throwAway,
+  addQuestion, answered, dialogButton,
 } = await start({ beforeEach: 'startOver', analysisDelay: 0.2 });
 
 const LIGHT = '8590000000015';
@@ -224,6 +225,167 @@ await test('the same of a dish that was asked about before anybody watched the f
   await until(async () => assert.deepEqual(await word(), ['Nejisté', 'advice careful']));
   await reads(UNCOUNTED);
   assert.doesNotMatch(await text(), /Tuk se vejde/);
+});
+
+const HERE = /Nepočítá se jídlo, které server odmítl\./;
+const CALM = /V pohodě|Tuk se vejde|teď nejvýš/;
+/** The list of the day: it says once that something is missing, and no row of it calms. */
+const dayIsCareful = async (why = HERE) => {
+  await reads(why, '.day');
+  await until(async () => {
+    const shown = await text('.day');
+    assert.doesNotMatch(shown, CALM);
+    assert.equal(shown.match(/Nepočítá se/g).length, 1);
+  });
+};
+const dayIsCalm = () => until(async () => {
+  const shown = await text('.day');
+  assert.match(shown, /V pohodě/);
+  assert.match(shown, /Tuk se vejde, zkontroluj/);
+  assert.doesNotMatch(shown, /něco se nepočítá|Nepočítá se/);
+});
+/** One that is all right and one that nobody knows the flags of. */
+const eatTwo = async (date = day()) => {
+  await addMeal('Jablko', 1, 'lunch', { date, time: '12:00', flags: [] });
+  await addMeal('Oběd od babičky', 1, 'lunch', { date, time: '12:05' });
+  await fresh();
+};
+
+await test('the list of the day: also while the refused meal is put right, and after a restart', async () => {
+  await eatTwo();
+  await dayIsCalm();
+  await reads(/teď nejvýš/, '.day-top');
+  await refuse(day(-2));
+  await dayIsCalm();
+  await refuse();
+  await dayIsCareful();
+  await reads(/Jablko \| Nejisté, něco se nepočítá/, '.meals');
+  await reads(/Oběd od babičky \| Nejisté, něco se nepočítá/, '.meals');
+  // Of the two that were refused the one of today: now it is only a draft in the form.
+  await page.locator('.meal.queued').filter({ hasNotText: '. 12.' }).filter({ hasNot: page.locator('.meal-side > span') }).getByRole('button', { name: 'Upravit' }).click();
+  await page.locator('.capture').waitFor();
+  await settled();
+  await dayIsCareful();
+  await page.reload();
+  await page.locator('.capture').waitFor();
+  await dayIsCareful();
+  await throwAway();
+  await dayIsCalm();
+});
+
+await test('the list of another day', async () => {
+  await eatTwo(day(-1));
+  await refuse(day(-1));
+  await go(`/den/${day(-1)}`);
+  await dayIsCareful();
+  await go('/');
+  await settled();
+  assert.doesNotMatch(await text('.day-top'), /Nepočítá se/);
+});
+
+await test('the list of the day with a refused product among the scanned codes', async () => {
+  await eatTwo();
+  await refuseProduct(day());
+  await lookAtTheRefused('.advice-word');
+  await go('/');
+  await reads(/Načtené kódy/, '.meals');
+  await dayIsCareful();
+  await page.reload();
+  await reads(/Načtené kódy/, '.meals');
+  await dayIsCareful();
+});
+
+await test('the list of the day with a refused correction', async () => {
+  await eatTwo();
+  const [{ id }] = await entries();
+  network.rule('POST', /^\/api\/entries/, 'refuse', 1);
+  await page.evaluate(async (entry) => { await (await import('/js/queue.js')).send({ kind: 'correct', entry: { id: entry }, sentence: 'bylo to smažené' }); }, id);
+  await dayIsCareful(/Nepočítá se změna jídla, kterou server odmítl\./);
+  await page.reload();
+  await dayIsCareful(/Nepočítá se změna jídla, kterou server odmítl\./);
+});
+
+const NO_ROOM = /[Vv]ejde|Vzít tolik/;
+/** Says how much of it fits until a meal of that day is refused. */
+const losesItsRoom = async (selector, said) => {
+  await reads(said, selector);
+  await refuse(day(-2));
+  await reads(said, selector);
+  await refuse();
+  await reads(UNCOUNTED);
+  await until(async () => assert.doesNotMatch(await text(selector), NO_ROOM));
+};
+
+await test('how much of a product fits: nobody knows', async () => {
+  await typeCode(BISCUITS);
+  await page.locator('.advice-word').waitFor();
+  await page.locator('#product-amount').fill('100');
+  await losesItsRoom('#product-most', /Vejde se nejvýš asi .*Vzít tolik/);
+});
+
+await test('how much of a pot fits: by weight and by portions', async () => {
+  for (const grams of [1600, null]) {
+    const { id } = await api('POST', '/meals', { key: newKey(), title: `Guláš ${grams}`, portions: 4, flags: [], cooked_grams: grams, unknown: [], items: [item('maso', 1000, 2000, 100, 40, 80)] });
+    await fresh();
+    await go(`/moje/${id}/kolik`);
+    await reads(grams ? /Vejde se nejvýš asi .*Vzít tolik/ : /Do limitu se vejd/, '#helping-room');
+    // The part that fits is not offered as a choice either.
+    const parts = () => page.getByRole('group', { name: 'Porce' }).getByRole('button').count();
+    assert.equal(await parts(), 5);
+    await refuse();
+    await reads(UNCOUNTED);
+    await until(async () => assert.doesNotMatch(await text('#helping-room'), NO_ROOM));
+    assert.equal(await parts(), 4);
+    await page.evaluate(async () => { const { discard, unsent } = await import('/js/queue.js'); for (const { key } of unsent('meal')) await discard(key); });
+  }
+});
+
+/** Words whose answer is one dish of which only a part fits: which dish it is depends on their length. */
+const wordsOfHalf = async () => {
+  for (let length = 1; length <= 30; length++) {
+    const { dishes } = await answered((await addQuestion('x'.repeat(length))).id);
+    if (dishes.length === 1 && dishes[0].verdict.portion > 0.2 && dishes[0].verdict.portion < 0.9) return 'x'.repeat(length);
+  }
+  throw new Error('no such dish');
+};
+
+await test('how much of a dish fits: neither at the answer, nor at the choice', async () => {
+  const note = await wordsOfHalf();
+  await fresh();
+  await ask(note);
+  await reads(/Do limitu se vejd/, '.impact ~ .fitting');
+  await button('Dám si tohle').click();
+  await reads(/Do limitu se vejd/, 'dialog:last-of-type');
+  await dialogButton('Zrušit').click();
+  await refuse();
+  await reads(UNCOUNTED);
+  await until(async () => assert.doesNotMatch(await text(), /Do limitu se (ne)?vejd/));
+  await button('Dám si tohle').click();
+  await reads(/Kolik si dáš/, 'dialog:last-of-type');
+  assert.doesNotMatch(await text('dialog:last-of-type'), NO_ROOM);
+  await dialogButton('Zrušit').click();
+});
+
+await test('how much of a dish fits: nor in the row of the question on the day', async () => {
+  const note = await wordsOfHalf();
+  await fresh();
+  // Who does not wait for the answer finds it on the day.
+  await ask(note, { isAwaited: false });
+  await go('/');
+  await reads(/vejd(e|ou)\sse /, 'a[href^="#/dotaz/"] .verdict');
+  await refuse();
+  await reads(HERE, '.day');
+  await until(async () => assert.doesNotMatch(await text('a[href^="#/dotaz/"]'), NO_ROOM));
+});
+
+await test('how much of a meal would have fitted: not at what was eaten', async () => {
+  const { id } = await addMeal('Řízek', 30, 'lunch', { time: '12:00', flags: [] });
+  await fresh();
+  await go(`/zaznam/${day()}/${id}`);
+  await reads(/Do limitu se vejd/);
+  await refuse();
+  await reads(UNCOUNTED);
+  assert.doesNotMatch(await text(), /Do limitu se (ne)?vejd/);
 });
 
 await end();
