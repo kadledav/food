@@ -2,6 +2,8 @@ use axum::body::Body;
 use axum::http::Request;
 use rusqlite::Connection;
 use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
 
 use crate::world::{Answer, PASSWORD, World};
 
@@ -71,6 +73,32 @@ async fn guessing_the_code_is_slowed_down() {
     );
 }
 
+/// What a player asks first. There does not have to be a video, but the session
+/// and the server have to agree about it.
+#[tokio::test]
+async fn a_running_server_sends_the_video_that_the_session_speaks_of() {
+    let (world, admin) = World::new().await;
+    let session = admin.get("/api/session").await.ok();
+    let address = world.listen(food::server::Limits::default()).await;
+    let mut stream = TcpStream::connect(address).await.expect("connected");
+    let asked = "GET /video/napoveda.mp4 HTTP/1.1\r\nHost: test\r\nRange: bytes=0-1\r\nConnection: close\r\n\r\n";
+    stream.write_all(asked.as_bytes()).await.expect("sent");
+    let mut answer = Vec::new();
+    stream.read_to_end(&mut answer).await.expect("an answer");
+    let text = String::from_utf8_lossy(&answer).to_lowercase();
+    assert!(text.contains("media-src 'self'"), "{text}");
+    match session["help_video"].as_u64() {
+        None => assert!(text.starts_with("http/1.1 404"), "{text}"),
+        Some(size) => {
+            assert!(text.starts_with("http/1.1 206"), "{text}");
+            assert!(text.contains("content-type: video/mp4"), "{text}");
+            let piece = format!("content-range: bytes 0-1/{size}\r\n");
+            assert!(text.contains(&piece), "{text}");
+            assert!(answer.ends_with(b"\r\n\r\n\0\0"), "{text}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn logs_in_and_out() {
     let (world, admin) = World::new().await;
@@ -82,8 +110,6 @@ async fn logs_in_and_out() {
         json!({ "available": true, "limit": 30, "spent": 0 })
     );
     assert_eq!(session["product_search"], true);
-    // None is in the repository yet.
-    assert_eq!(session["help_video"], Value::Null);
     // Neither names nor their case tell which accounts exist.
     let unknown = world.log_in("nikdo", PASSWORD).await;
     let wrong = world.log_in("SPRAVA", "jine heslo").await;

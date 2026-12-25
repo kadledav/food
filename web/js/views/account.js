@@ -47,7 +47,7 @@ function byPassword(done) {
     await done();
   } },
   field('Jméno', name),
-  field('Heslo', password));
+  field('Heslo', password, 'Když ho zapomeneš, nové ti nastaví správce.'));
   const second = h('div', { class: 'more-fields' });
 
   /** The name and the password stay in the page, only hidden: they are sent again with the code. */
