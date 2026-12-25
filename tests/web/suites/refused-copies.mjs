@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { day, until } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
-const { page, network, test, end, entries, wipe, settled, go, leaveBy, fresh, button, link, text } = await start({
+const { page, network, test, end, entries, wipe, settled, go, leaveBy, fresh, button, link, dialogButton, text } = await start({
   beforeEach: 'startOver',
 });
 
@@ -110,13 +110,10 @@ await test('a slip in the grams, put right later, changes no value either; saved
   await grams().waitFor();
   await grams().fill('210');
   assert.match(await sum(), /350 kcal, 10 g/);
-  await go('/');
-  if (await page.locator('dialog[open]').count()) {
-    await page.locator('dialog').last().getByRole('button').last().click();
-    // The form goes one step back in the history, which must not meet the start of the next test.
-    await page.locator('.left').waitFor();
-    await settled();
-  }
+  // The form goes one step back in the history, which must not meet the start of the next test.
+  await link('Zpět').click();
+  await leaveBy(dialogButton('Odejít'));
+  await settled();
 });
 
 await test('a refused copy of a deleted meal keeps all that is known', async () => {
