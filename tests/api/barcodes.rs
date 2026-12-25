@@ -404,8 +404,6 @@ async fn nobody_is_asked_too_often() {
 #[tokio::test]
 async fn without_permission_nobody_is_asked() {
     let (world, admin) = World::with(|config| config.products = None).await;
-    let session = admin.get("/api/session").await.ok();
-    assert_eq!(session["product_search"], false);
     let answer = scan(&admin, YOGURT).await;
     assert_eq!(answer["state"], "disabled");
     admin

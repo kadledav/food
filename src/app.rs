@@ -1,6 +1,7 @@
 //! Puts the parts together: the web, the analyst and the cleaning.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
@@ -16,7 +17,6 @@ use crate::config::Config;
 use crate::error::AppError;
 use crate::google::{self, Google};
 use crate::http;
-use crate::lookup::Lookup;
 use crate::open_food_facts::OpenFoodFacts;
 use crate::password;
 use crate::store::{Account, Role, SharedStore, Store};
@@ -57,7 +57,7 @@ impl Service {
         let analyst = Analyst::new(store.clone(), claude.map_err(AppError::Internal)?);
         let (bell, news) = (analyst.bell(), analyst.news());
         let products = config.products.clone().map(OpenFoodFacts::new).transpose();
-        let lookup = Lookup::new(store.clone(), products.map_err(AppError::Internal)?);
+        let products = products.map_err(AppError::Internal)?.map(Arc::new);
         let background = Background {
             analyst,
             cleaning: Cleaning::new(&config.database),
@@ -65,7 +65,7 @@ impl Service {
             time_zone: config.time_zone.clone(),
         };
         Ok(Self {
-            router: http::router(config, store, auth, google, bell, news, lookup),
+            router: http::router(config, store, auth, google, bell, news, products),
             setup_code,
             background,
         })

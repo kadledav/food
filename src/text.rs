@@ -107,6 +107,50 @@ fn stem(word: &str) -> Option<&str> {
     (stem.chars().count() >= MIN_STEM).then_some(stem)
 }
 
+/// Words as people type them to look for something, in small letters: at most
+/// `most` different ones, without single letters, which are in every name.
+pub fn typed_words(text: &str, most: usize) -> Vec<String> {
+    let mut words: Vec<String> = Vec::new();
+    let text = text.to_lowercase();
+    for word in text.split(|letter: char| !letter.is_alphanumeric()) {
+        let is_new = !words.iter().any(|before| before == word);
+        if word.chars().nth(1).is_some() && is_new && words.len() < most {
+            words.push(word.to_owned());
+        }
+    }
+    words
+}
+
+/// Does some word of `text` begin with `word`? Accents and endings do not
+/// matter: "jogurty" is found in "Bílý jogurt" and "párky" in "Párek v těstě".
+pub fn has_word(text: &str, word: &str) -> bool {
+    let word = letters_and_digits(word);
+    let begin = beginning(&word);
+    let plain: Vec<char> = text.to_lowercase().chars().map(without_accent).collect();
+    let mut words = plain.split(|letter| !letter.is_alphanumeric());
+    words.any(|one| {
+        let one: String = one.iter().collect();
+        one.starts_with(&begin) || beginning(&one).starts_with(&begin)
+    })
+}
+
+/// A plain word without the vowels at its end and without the e that comes
+/// and goes, but at least three letters of it.
+fn beginning(word: &str) -> String {
+    let vowels = ['a', 'e', 'i', 'o', 'u', 'y'];
+    let mut letters: Vec<char> = word.chars().collect();
+    while letters.len() > 3 && letters.last().is_some_and(|last| vowels.contains(last)) {
+        letters.pop();
+    }
+    if let [.., before, 'e', 'k' | 'c' | 'v'] = letters[..]
+        && letters.len() > 4
+        && !vowels.contains(&before)
+    {
+        letters.remove(letters.len() - 2);
+    }
+    letters.into_iter().collect()
+}
+
 /// Is a longer word of one name in the other one too? "Smetana do kávy" may be
 /// what "smetana" was before.
 pub fn share_a_word(a: &str, b: &str) -> bool {
@@ -307,6 +351,32 @@ mod tests {
             ("", ""),
         ] {
             assert!(!share_a_word(a, b), "{a}, {b}");
+        }
+    }
+
+    #[test]
+    fn takes_typed_words_apart() {
+        let words = |text| typed_words(text, 3);
+        assert_eq!(words(" Bílý  JOGURT 3,5 % "), ["bílý", "jogurt"]);
+        assert_eq!(words("(cola) OR \"zero\" cola 7up"), ["cola", "or", "zero"]);
+        assert_eq!(words("a b * ~ :"), [""; 0]);
+    }
+
+    #[test]
+    fn finds_words_whatever_their_ending() {
+        for (text, word) in [
+            ("Selský jogurt borůvka", "boruvky"),
+            ("Jahodovy jogurt", "jahodový"),
+            ("Párek v těstě", "párky"),
+            ("Vídeňské párky", "párek"),
+            ("mlekarna-kunin", "Kunín"),
+            ("Sýr 30 %", "syr"),
+            ("7up", "7UP"),
+        ] {
+            assert!(has_word(text, word), "{text}, {word}");
+        }
+        for (text, word) in [("Mleté maso", "mléko"), ("Kakao", "kaše"), ("", "sýr")] {
+            assert!(!has_word(text, word), "{text}, {word}");
         }
     }
 

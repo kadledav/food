@@ -77,8 +77,8 @@ fails for something else, the code is not used up.
 ```
 
 `available: false`: the server has no key, hide everything that asks the model. `product_search: false`: Open
-Food Facts is switched off, say nothing about it. `help_video`: the size of the video of the help in bytes,
-`null` when this version has none, see "The video of the help".
+Food Facts is switched off, say nothing about it and do not offer to look for [products by name](#products-by-name).
+`help_video`: the size of the video of the help in bytes, `null` when this version has none, see "The video of the help".
 
 Where people may log in by Google there is also `"google": "also"`, or `"only"` where passwords are not
 used; without it do not offer it. `"stuck": true` next to `"state": "login"`: only by Google, but no
@@ -954,6 +954,41 @@ written as it is now.
 
 **Correcting a product**: `POST /foods` with the right values and the code. From then on the scan finds
 the own food; entries stay as they were. Deleting that food brings Open Food Facts back.
+
+## Products by name
+
+`POST /products/search` with `{ "text": "hollandia jogurt" }` finds products in Open Food Facts for who has neither
+the package nor its barcode. **Only after a deliberate tap, never while typing**: they allow 10 searches a minute from
+one address and block those who ask more. It is a `POST` so that the words are in no log of addresses.
+
+```json
+{ "state": "found", "message": null,
+  "products": [{ "code": "8590000000015", "name": "Bílý jogurt krémový 3 %, Luční", "quantity": "150 g", "unit": "g",
+                 "per_100": { "kcal": 66, "fat": 3, "fat_high": 3 } }],
+  "credit": { "name": "Open Food Facts", "url": "https://world.openfoodfacts.org",
+              "licence": "ODbL 1.0", "licence_url": "https://opendatacommons.org/licenses/odbl/1-0/" } }
+```
+
+- `text`: at most 80 characters. The first six different words of 2 to 30 letters and digits count, whatever their
+  case, accents and endings. Without such a word it is `422` with a message.
+- `state` is `found`, `not_found`, `unavailable`, `busy` or `disabled`, always with `200` and with the meanings that
+  they have for a [barcode](#barcodes). Without `found` the `products` are empty, `credit` is `null` and `message` is a
+  Czech sentence to be shown. Keep the button after `unavailable` and `busy`, the same question may succeed later.
+- Accents matter to their search, which is why words are also looked for with one or two letters changed. That finds
+  "selský" for "selsky", but short words lose: "cocka" may not find "čočka". The message of `not_found` says so.
+- `products`: at most 20, those sold in the Czech Republic first. Every word is in the name or in the brand. `name` has the
+  brand in it, which their search often knows only without accents. In `per_100` **`null` is unknown, not zero**: mark
+  those without `fat`. `fat_high` is more than `fat` when the fat is doubted, as with a barcode. A `fat` of 0 comes
+  only with the energy, protein and carbohydrates that it was compared with, else it is `null`.
+- `credit` must be on the page with them.
+- They are only for choosing: then ask for [`GET /barcodes/{code}`](#barcodes) and go on as after a scan. Its name and values may
+  differ a little, those are the right ones. That holds for a meal put together by hand too: show the `doubts` of the
+  product at its item, and leave out the amount of prepared food that nobody knows.
+
+All users have 8 searches a minute together and each at most 5 of them, apart from those for barcodes. An answer is
+remembered for a day, "nothing" for 10 minutes, only in memory and for everybody; two people who look for the same at
+once make one question. A search may take up to 15 seconds, usually under one. Only the words go there, only from the
+server; the answer is read up to 128 kB.
 
 ## Own meals and recipes
 

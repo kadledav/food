@@ -15,7 +15,7 @@ import { ANALYSIS_CENTS, monthly, MONTHLY, THOROUGH_CENTS } from '../../../web/j
  * Names that come only with other branches of 0.9.0. As soon as a screen has
  * one, it has to go from here; at the release the list is empty.
  */
-const NOT_YET = ['Hledat výrobky', 'Spotřeba AI'];
+const NOT_YET = ['Spotřeba AI'];
 
 const WEB = path.join(import.meta.dirname, '../../../web/js');
 const spaced = (text) => text.replaceAll('\u00a0', ' ');

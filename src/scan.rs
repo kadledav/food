@@ -11,6 +11,7 @@ use crate::error::AppError;
 use crate::evident;
 use crate::lookup::{Found, Miss};
 use crate::nutrition::{Flags, Item, MAX_GRAMS, Origin, Unit, tenths};
+use crate::open_food_facts::Credit;
 use crate::overview::{Judge, PresentFat};
 use crate::product::{DoubtSaid, Needed, Nutrients, Product, is_called_prepared};
 use crate::store::{FlagsFrom, Food, Store, When};
@@ -69,16 +70,14 @@ struct ProductView {
     /// Does its name hint at flags, so that no other name can rule them out?
     is_open: bool,
     doubts: Vec<DoubtSaid>,
-    credit: Option<Credit>,
+    credit: Option<Fetched>,
 }
 
-/// What the licence of the data wants to be shown with them.
+/// The credit for the values, and how old they are.
 #[derive(Debug, Serialize)]
-struct Credit {
-    name: &'static str,
-    url: String,
-    licence: &'static str,
-    licence_url: &'static str,
+struct Fetched {
+    #[serde(flatten)]
+    credit: Credit,
     fetched: Date,
 }
 
@@ -210,11 +209,8 @@ impl ProductView {
             flags,
             flags_from,
             doubts: product.doubts_said(),
-            credit: Some(Credit {
-                name: "Open Food Facts",
-                url: format!("https://world.openfoodfacts.org/product/{code}"),
-                licence: "ODbL 1.0",
-                licence_url: "https://opendatacommons.org/licenses/odbl/1-0/",
+            credit: Some(Fetched {
+                credit: Credit::of_product(code),
                 fetched,
             }),
             brand: product.brand,

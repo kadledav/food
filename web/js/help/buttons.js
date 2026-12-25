@@ -46,11 +46,11 @@ const WRITING = [
   },
   {
     name: 'Jinak', only: hasAi, also: 'dalsi moznosti nabidka',
-    say: ['Otevře všechno, co jde zapsat i bez nové fotky: *Galerie*, *Napsat*, *Čárový kód*, jídla, která už v deníku byla, váhu a potíže.'],
+    say: ['Otevře všechno, co jde zapsat i bez nové fotky: *Galerie*, *Napsat*, *Hledat*, *Čárový kód*, jídla, která už v deníku byla, váhu a potíže.'],
   },
   {
     name: 'Zapsat jídlo', only: (at) => !at.analyses, also: 'dalsi moznosti nabidka',
-    say: ['Otevře všechno, co jde zapsat: *Čárový kód*, jídla, která už v deníku byla, *Zapsat ručně*, váhu a potíže.'],
+    say: ['Otevře všechno, co jde zapsat: *Hledat*, *Čárový kód*, jídla, která už v deníku byla, *Zapsat ručně*, váhu a potíže.'],
   },
   {
     name: 'Galerie', only: hasAi, also: 'fotky z telefonu vic fotek stara fotka',

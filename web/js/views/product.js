@@ -11,14 +11,14 @@ import { flagsField, flagWordsOf } from '../flags.js';
 import { amount as amountInput, numberOf } from '../form.js';
 import { isAbout, isOfMoment } from '../looking.js';
 import { holds, isStuck, noJudgement, uncountedWords, watchHolding } from '../holding.js';
-import { fullDay, grams, inHundred, kcal, measure, momentOf, now, number, roundedDown, said, tied } from '../format.js';
-import { foodOnWay, isRewritten, itemOf, savePackage } from '../packages.js';
-import { balance, doubtedFat, impact, status } from '../parts.js';
+import { grams, inHundred, kcal, measure, momentOf, now, number, roundedDown, said, tied } from '../format.js';
+import { foodOnWay, isPrepared, isRewritten, isUnmeasured, itemOf, savePackage } from '../packages.js';
+import { balance, creditLine, doubtedFat, doubtsNote, impact, status } from '../parts.js';
 import { fatLimits, meetPerson, onDiet } from '../person.js';
 import { queue, ready, tryAgain } from '../queue.js';
 import { withFood } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
-import { answerOf, forgetScan, isKept, judge, keepAnswer, keepWish, leaveScan, lookAgain, moveScan, reopen, scanName, scanOf, throwScan, toCapture, writeScan } from '../scans.js';
+import { answerOf, forgetScan, isKept, judge, keepAnswer, keepWish, leaveScan, lookAgain, moveScan, reopen, scanName, scanOf, throwScan, toCapture, wayBack, writeScan } from '../scans.js';
 import { followTables, readAgain, readTable, tableState } from '../tables.js';
 import { unsentThumbnail } from '../unsent.js';
 import { advice, adviceAtOnce, againstAtOnce, askingAdvice, isOnlyAsking, leftNow } from '../verdict.js';
@@ -49,11 +49,6 @@ export function gone() {
 
 const tenths = (value) => Math.round(value * 10) / 10;
 
-/** The values are of the food as it is eaten, not of what is in the package. */
-const isPrepared = ({ doubts }) => doubts.some(({ code }) => code === 'prepared');
-/** Prepared food of an unknown portion: any number would be made up. */
-const isUnmeasured = (shown, { from }) => from === 'usual' && isPrepared(shown);
-
 /** [{label, value}] to choose from by one tap, the last amount first. */
 function amountsOf(shown, offered) {
   if (isUnmeasured(shown, offered)) return [];
@@ -67,11 +62,6 @@ function amountsOf(shown, offered) {
   if (all.length === 0) all.push(['', offered.value]);
   return all.filter(([, value], index) => all.findIndex(([, other]) => other === value) === index).map(([label, value]) => ({ label, value }));
 }
-
-/** Who has written the values down, as the licence wants it. */
-const creditLine = ({ name, url, licence, licence_url: terms, fetched }) => h('p', { class: 'hint credit' }, 'Hodnoty z ',
-  h('a', { href: url, target: '_blank', rel: 'noopener' }, name), ', licence ',
-  h('a', { href: terms, target: '_blank', rel: 'noopener' }, licence), `, staženo ${fullDay(fetched)}.`);
 
 export async function product({ key, session, signal }) {
   const { analyses } = session();
@@ -288,9 +278,7 @@ export async function product({ key, session, signal }) {
   const drawVerdict = (known) => {
     const height = verdict.offsetHeight;
     const { product: { doubts }, verdict: judged, diet, energy } = known;
-    const warning = unsaved() || (doubts.length > 0 && !known.unchecked && h('div', { class: 'doubts' },
-      doubts.map(({ message }) => h('p', {}, tied(message))),
-      h('a', { class: 'button', href: packageAddress(key) }, 'Opravit podle obalu')));
+    const warning = unsaved() || (!known.unchecked && doubtsNote(doubts, h('a', { class: 'button', href: packageAddress(key) }, 'Opravit podle obalu')));
     verdict.style.minHeight = '';
     if (!isEatable() || refusal) {
       // None or too much of it says so at the field.
@@ -387,7 +375,7 @@ export async function product({ key, session, signal }) {
         takenOffer(taken, moment, move)));
   };
 
-  const back = () => h('a', { class: 'button', href: homeOf(job()) }, 'Zpět');
+  const back = () => h('a', { class: 'button', href: wayBack(key) ?? homeOf(job()) }, 'Zpět');
   const toPhoto = () => job().small && analyses.available && h('button', { type: 'button', class: 'other', 'data-focus': 'analyse', onclick: analyse }, 'Rozebrat fotku');
   /** After a photo its place is where the photo had "Zapsat", for the finger that is on its way. What comes over it says what it does. */
   const drawBar = (main) => {
@@ -403,14 +391,14 @@ export async function product({ key, session, signal }) {
   const again = (text = 'Zkusit znovu') => h('button', { type: 'button', onclick: () => lookAgain(key) }, text);
 
   /** On its way: nothing is known but the digits. */
-  const drawWaiting = ({ state, problem, slow, kept }) => {
+  const drawWaiting = ({ state, problem, slow, kept, called }) => {
     const isLost = state !== 'refused' && Boolean(problem || slow);
     fill(body,
       state === 'refused' ? status('avoid', problem)
-        : problem ? status('sending', `Čeká na signál.${kept ? ' Kód je uložený, výrobek' : ' Výrobek'} se zjistí sám.`)
+        : problem ? status('sending', `Čeká na signál.${!kept ? ' Výrobek se zjistí sám.' : called ? ' Výrobek je uložený, hodnoty se zjistí samy.' : ' Kód je uložený, výrobek se zjistí sám.'}`)
           : status('waiting', slow ? 'Trvá to déle než obvykle…' : 'Hledá se výrobek…'),
       !kept ? h('p', {}, 'Telefon nemá místo, kód se do něj neuložil. Nech aplikaci otevřenou, nebo jídlo ', h('a', { href: `#/novy/${job().moment.date}` }, 'zapiš hned ručně'), '.')
-        : isLost && h('p', { class: 'hint' }, 'Můžeš to zavřít, kód najdeš na dnešku.'),
+        : isLost && h('p', { class: 'hint' }, `Můžeš to zavřít, ${called ? 'výrobek' : 'kód'} najdeš na dnešku.`),
       (state === 'refused' || problem || slow) && h('div', { class: 'actions' }, state === 'refused'
         ? h('a', { class: 'button', href: `#/novy/${job().moment.date}` }, 'Zapsat ručně')
         : h('button', { type: 'button', onclick: () => tryAgain(key) }, 'Zkusit teď')),

@@ -4,7 +4,7 @@
 import { LIST } from './basic-foods-list.js';
 import { grams, inHundred, kcal } from './format.js';
 import { ofPortion } from './portion.js';
-import { plain, stem, wordsOf } from './words.js';
+import { plain, stem, typedWords, wordsOf } from './words.js';
 
 /** What nobody has to be asked about: the list says that there is nothing of it. */
 const NONE = '-';
@@ -69,6 +69,21 @@ const about = ({ values, isEstimate }) => `základní potravina${isEstimate ? ',
 export const basicOffers = (text) => found(text).slice(0, MOST).map((food) => ({
   from: 'basic', name: food.name, grams: food.usual, ...ofPortion(food.values, food.usual / 100), flags: food.flags, about: about(food),
 }));
+
+/** Words of the names by how they look without accents, the more usual food first. */
+let accents = null;
+/** `text` with the accents that its words have in the list, null when nothing would change: cocka is čočka there. */
+export function withAccents(text) {
+  if (!accents) {
+    accents = new Map();
+    for (const word of all().flatMap(({ names }) => names).flatMap((name) => typedWords(name.written))) {
+      if (!accents.has(plain(word))) accents.set(plain(word), word);
+    }
+  }
+  const words = typedWords(text);
+  const better = words.map((word) => (word === plain(word) ? accents.get(word) ?? word : word));
+  return String(better) === String(words) ? null : better.join(' ');
+}
 
 /**
  * The basic food that an item is, null when it is another one. The diary keeps

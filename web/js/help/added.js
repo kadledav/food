@@ -20,9 +20,17 @@ const NUTRITION = {
     '„Aspoň“ znamená, že u něčeho hodnota chybí a ve skutečnosti je to víc. „Asi“ je u nenasycených tuků, které aplikace dopočítává.'],
 };
 
+const SEARCH = {
+  name: 'Hledat', also: 'najit hledani nazev jmeno jidlo potravina',
+  say: ['Najde jídlo podle názvu, i bez diakritiky. Už při psaní ukazuje tvoje jídla a běžné potraviny, jako rohlík nebo jablko. To funguje i bez signálu.',
+    (at) => at.products && 'Věci z obchodu přidá až *Hledat výrobky*.'],
+  to: [(at) => `#/znovu/${at.today}/hledat`, 'Otevřít hledání'],
+};
+
 const BY_NAME = {
   name: 'Hledat výrobky', only: (at) => at.products, also: 'hledat nazev znacka open food facts jmeno vyrobku',
-  say: ['Najde výrobek podle názvu nebo značky, když nemáš po ruce obal. Napiš, co hledáš, a klepni. Teprve potom se slova pošlou do Open Food Facts, veřejného seznamu výrobků.',
+  say: ['Najde výrobek podle názvu nebo značky, když nemáš po ruce obal. Tlačítko je pod *Hledat* a taky pod *Přidat položku*, když jídlo skládáš ručně. Napiš, co hledáš, a klepni. Teprve potom se slova pošlou do Open Food Facts, veřejného seznamu výrobků.',
+    'Klepnutím se výrobek otevře stejně jako po načtení kódu a řekneš, kolik toho bylo. Když tam tuk nebo energie nejsou, je to u výrobku napsané.',
     (at) => `Potřebuje signál.${at.analyses ? ' Z denního počtu rozborů nic neubere.' : ''}`],
 };
 
@@ -40,6 +48,7 @@ const LIMIT_OF_ACCOUNT = {
 
 /** The items by the group of buttons.js that they belong to. */
 export const ADDED = {
+  zapsat: [SEARCH],
   vyrobek: [BY_NAME],
   jidlo: [NUTRITION],
   nastaveni: [SPENDING, LIMIT_OF_ACCOUNT],

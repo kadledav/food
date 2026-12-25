@@ -16,12 +16,14 @@ import { eatenFat, mostFat } from '../parts.js';
 import { fatLimits, meetPerson, onDiet } from '../person.js';
 import { ofPortion } from '../portion.js';
 import { potField } from '../pot.js';
+import { itemOfProduct } from '../products.js';
 import { dropDraft, keepDraft, leftDraft, ready } from '../queue.js';
 import { isRecipe, learnMeal, loadRepertoire, offered, offers, ownMeal } from '../repertoire.js';
 import { Changed, holds, orGone, pick, saveOver } from '../saved.js';
 import { unknownField, withoutWords } from '../unknowns.js';
 import { whenChoice } from '../when.js';
 import { forgetWritten } from '../written.js';
+import { productSearch } from './products.js';
 import { remembered } from './remembered.js';
 
 /** So long after the last letter it is kept. */
@@ -61,6 +63,7 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
   const cooked = pot && potField(pot, { changed: () => items.redraw(), isRead: pot.isRead });
   const items = itemsField(food.items, {
     offers,
+    productsUnder: (put, signal) => productSearch({ choose: async (product) => put(await itemOfProduct(product)), signal }),
     added: (item) => flags?.add(item.flags),
     isPartly: () => unknown.read().length > 0,
     offer: (item, settle) => remembered({ items: [item], proposals: [{ ...item.better, position: 0 }] }, 0, null, settle),

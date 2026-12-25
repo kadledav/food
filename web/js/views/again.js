@@ -10,9 +10,11 @@ import { helpingName, isSame } from '../portion.js';
 import { fatLimits, meetPerson } from '../person.js';
 import { likely, loadRepertoire, offers, photoOf } from '../repertoire.js';
 import { refreshing } from '../refresh.js';
+import { openedFrom, startScan } from '../scans.js';
 import { changeWhen } from '../when.js';
 import { matches } from '../words.js';
 import { writeAgain } from '../written.js';
+import { productSearch } from './products.js';
 
 /**
  * Writes a meal of the list or what `helpingOf` says, as this `kind` of meal if it has one; on another
@@ -67,13 +69,23 @@ const singleFoods = (foods, date) => h('section', {}, h('h2', {}, 'Jednotlivé p
   h('ul', { class: 'again-list' }, foods.map(({ from, name, about: words }) => h('li', {},
     h('a', { class: 'again', href: `#/novy/${date}/${from}/${encodeURIComponent(name)}` }, h('span', {}, h('strong', {}, name), h('small', {}, words)))))));
 
-export async function again({ date, signal }) {
+/** `wanted` is what to look for, empty for a field that is only ready, null to look at the list. */
+export async function again({ date, wanted = null, rename, signal }) {
   let offline = false;
-  const search = h('input', { type: 'search', id: 'again-search', 'aria-label': 'Hledat jídlo', placeholder: 'Hledat jídlo', autocomplete: 'off', enterkeyhint: 'search' });
+  const search = h('input', { type: 'search', id: 'again-search', 'aria-label': 'Hledat jídlo', placeholder: 'Hledat jídlo', autocomplete: 'off', enterkeyhint: 'search', value: wanted ?? '' });
+  const products = productSearch({ signal, choose: async ({ code, name }) => {
+    // The way back leads to what was found.
+    const back = `#/znovu/${date}/hledat/${encodeURIComponent(search.value.trim())}`;
+    rename(back);
+    const { key } = await startScan({ barcode: code, moment: date === now().date ? now() : { date }, called: name });
+    openedFrom(key, back);
+    location.hash = `#/kod/${key}`;
+  } });
   const list = h('div', {});
   let drawn = '';
   const draw = () => {
     const text = search.value.trim();
+    products.follow(text);
     const all = likely(now().time);
     const found = all.filter(({ title }) => matches(title, text));
     const foods = text ? offers(text) : [];
@@ -104,10 +116,13 @@ export async function again({ date, signal }) {
   }, signal);
   draw();
   load();
+  // Not before the screen is there.
+  if (wanted === '') setTimeout(() => search.focus());
   return h('section', { class: 'plain-page' },
     // Under the list nobody would find it.
-    h('div', { class: 'heading' }, h('h1', {}, 'Znovu'), h('a', { class: 'button link', href: '#/recept/novy' }, 'Nový recept')),
+    h('div', { class: 'heading' }, h('h1', {}, wanted === null ? 'Znovu' : 'Hledat jídlo'), h('a', { class: 'button link', href: '#/recept/novy' }, 'Nový recept')),
     search,
+    products.element,
     list,
     h('p', { class: 'links' },
       h('a', { class: 'button', href: `#/novy/${date}` }, 'Zapsat ručně'),

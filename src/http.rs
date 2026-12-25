@@ -13,6 +13,7 @@ mod large;
 mod meals;
 mod personal;
 mod photos;
+mod products;
 mod queries;
 mod quick;
 mod second_step;
@@ -45,6 +46,8 @@ use crate::error::AppError;
 use crate::google::{BACK, Google};
 use crate::lookup::Lookup;
 use crate::meal::{Clock, Meal};
+use crate::open_food_facts::OpenFoodFacts;
+use crate::product_search::ProductSearch;
 use crate::store::{Budget, Role, Session, SharedStore, When};
 use crowd::Crowd;
 use doubts::Doubts;
@@ -65,6 +68,7 @@ struct App {
     analyst: Bell,
     news: News,
     lookup: Lookup,
+    search: ProductSearch,
     uploads: Uploads,
     waiting: Crowd,
     shortcut_wait: Duration,
@@ -216,15 +220,16 @@ pub fn router(
     google: Option<Google>,
     analyst: Bell,
     news: News,
-    lookup: Lookup,
+    products: Option<Arc<OpenFoodFacts>>,
 ) -> Router {
     let app = Arc::new(App {
+        lookup: Lookup::new(store.clone(), products.clone()),
+        search: ProductSearch::new(products),
         store,
         auth,
         google,
         analyst,
         news,
-        lookup,
         uploads: Uploads::new(),
         waiting: Crowd::new(WAITING_OF_USER, WAITING_OF_ALL),
         shortcut_wait: config.shortcut_wait,
@@ -284,6 +289,7 @@ pub fn router(
             put(personal::change_food).delete(personal::remove_food),
         )
         .route("/barcodes/{code}", get(barcodes::show))
+        .route("/products/search", post(products::search))
         .route("/days/{date}", get(diary::day))
         .route("/weeks/{date}", get(diary::week))
         .route("/statistics", get(diary::statistics))

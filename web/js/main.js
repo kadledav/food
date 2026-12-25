@@ -8,6 +8,7 @@ import { portionName, isSame } from './portion.js';
 import { named, now } from './format.js';
 import { broughtBack, finish, leftScreen } from './google.js';
 import * as person from './person.js';
+import * as products from './products.js';
 import * as questions from './questions.js';
 import { queue, startSending, stopSending } from './queue.js';
 import * as repertoire from './repertoire.js';
@@ -46,6 +47,7 @@ const ROUTES = [
   [/^novy\/(\d{4}-\d\d-\d\d)(?:\/(own|eaten|basic)\/(.+))?$/, ([date, from, name], context) => newEntry({ date, first: from ? { from, name: decodeURIComponent(name) } : null, ...context })],
   [/^oprava\/([\w-]+)$/, ([key], context) => mendEntry({ key, ...context })],
   [/^znovu(?:\/(\d{4}-\d\d-\d\d))?$/, ([date], context) => again({ date: date ?? session.today, ...context })],
+  [/^znovu\/(\d{4}-\d\d-\d\d)\/hledat(?:\/(.+))?$/, ([date, text], context) => again({ date, wanted: decodeURIComponent(text ?? ''), ...context })],
   [/^co-si-dat(?:\/(\w+))?$/, ([meal], context) => suggesting({ meal, ...context })],
   [/^moje\/(\d+)\/kolik(?:\/(novy|co-si-dat|dnes|\d{4}-\d\d-\d\d))?$/, ([id, from], context) => helping({ id: Number(id), from: from ?? null, ...context })],
   [/^recept\/novy$/, (_, context) => newRecipe(context)],
@@ -175,7 +177,14 @@ function route() {
   // does the overview when it is opened for a weight to decide about.
   if (/^(zaznam|dotaz|kod|novy|oprava|moje|recept|potraviny|obal|prehled)\//.test(where)) scrolled.delete(where);
   const [pattern, view] = ROUTES.find(([one]) => one.test(where));
-  return show((signal) => view(where.match(pattern).slice(1), { session: () => session, signal, guard: (ask) => { mayLeave = ask; }, restart: route }), where);
+  return show((signal) => view(where.match(pattern).slice(1), { session: () => session, signal, guard: (ask) => { mayLeave = ask; }, rename, restart: route }), where);
+}
+
+/** The shown screen stays as it is, under the address that leads back to what it shows now. */
+function rename(hash) {
+  history.replaceState(null, '', hash);
+  shownAddress = address();
+  scrolled.set(shownAddress, scrollY);
 }
 
 /** The address has changed: by a link, or by the way back of the browser. */
@@ -198,6 +207,7 @@ function forgetPerson() {
   questions.forget();
   person.forget();
   repertoire.forget();
+  products.forget();
   forgetWritten();
   forgetOthers();
 }
@@ -227,7 +237,8 @@ async function follow(state) {
     await show(() => (state.state === 'setup' ? firstAccount(begin, asked) : login(begin, asked)));
     return;
   }
-  const same = session?.user.id === state.user.id && session.analyses.available === state.analyses.available && session.google === state.google;
+  const same = session?.user.id === state.user.id && session.analyses.available === state.analyses.available && session.google === state.google
+    && session.product_search === state.product_search;
   expired = false;
   told = null;
   // The day of the phone is the one the person lives in; its zone may be

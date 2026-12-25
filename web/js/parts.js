@@ -4,7 +4,7 @@ import { ApiError, photoAddress } from './api.js';
 import { basicSource } from './basic-foods.js';
 import { cancel, h, icon, sheet } from './dom.js';
 import { amount as amountInput, field, form, numberOf } from './form.js';
-import { brief, grams, gramsLeft, kcal, measure, number, plural, range, tied } from './format.js';
+import { brief, fullDay, grams, gramsLeft, kcal, measure, number, plural, range, tied } from './format.js';
 import { MOST_PORTIONS, portionChoices } from './portion.js';
 
 /** A round step that cuts the limit into three to six parts. */
@@ -42,6 +42,9 @@ export function butter({ limits, eaten, left }, slice = 0) {
 
 /** The state of an entry without a verdict, in the same shape. */
 export const status = (name, text) => h('p', { class: `verdict ${name}` }, icon(name), h('span', {}, text));
+
+/** Why the values of a product may be wrong, as the server says it, and what can be done; null when nothing is. */
+export const doubtsNote = (doubts, wayOut = null) => (doubts.length > 0 ? h('div', { class: 'doubts' }, doubts.map(({ message }) => h('p', {}, tied(message))), wayOut) : null);
 
 /** A small picture of an entry, or a mark that it was written. */
 export function thumbnail(entry) {
@@ -96,6 +99,11 @@ export const mostFat = ({ fat, fat_high: high }, limit) => {
 
 /** The same of food with something in it that is in no sum: when it is `incomplete`, no number is the most. */
 export const eatenFat = (totals, incomplete, limit) => (incomplete ? `nejméně ${range(totals.fat, totals.fat_high, limit)}` : mostFat(totals, limit));
+
+/** Whose the values are, as their licence wants it; `fetched` is the day when they came, if it is known. */
+export const creditLine = ({ name, url, licence, licence_url: terms, fetched = null }) => h('p', { class: 'hint credit' }, 'Hodnoty z ',
+  h('a', { href: url, target: '_blank', rel: 'noopener' }, name), ', licence ',
+  h('a', { href: terms, target: '_blank', rel: 'noopener' }, licence), fetched && `, staženo ${fullDay(fetched)}`, '.');
 
 /** What a meal does to the day: a sentence, or its parts, over the butter. */
 export const impact = (diet, fat, ...said) => h('div', { class: 'impact' }, h('p', {}, said), butter(diet, fat));

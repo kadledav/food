@@ -38,6 +38,7 @@ mod patterns;
 mod photo;
 mod present;
 mod product;
+mod product_search;
 mod profile;
 mod recipe;
 mod refusals;

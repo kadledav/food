@@ -19,7 +19,8 @@ export function flagsOfAll(parts) {
  * each tap; with `settled` what was said once can be changed, but not left open
  * again.
  * Returns {element, read, isSaid, add, suggest}: `add` puts in the flags of a food
- * that was added, `suggest` those that follow from the food, as long as the
+ * that was added; when nobody knows them (null), "nothing" said before it does not
+ * hold any more. `suggest` those that follow from the food, as long as the
  * person has not tapped anything: that is what `isSaid` tells.
  */
 export function flagsField(chosen, { changed = () => {}, settled = false } = {}) {
@@ -47,8 +48,9 @@ export function flagsField(chosen, { changed = () => {}, settled = false } = {})
       draw();
     },
     add: (flags) => {
-      if (!flags?.length) return;
-      state = new Set([...(state ?? []), ...flags]);
+      if (flags === null && state?.size === 0) state = null;
+      else if (flags?.length > 0) state = new Set([...(state ?? []), ...flags]);
+      else return;
       draw();
     },
   };

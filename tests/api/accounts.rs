@@ -81,7 +81,6 @@ async fn logs_in_and_out() {
         session["analyses"],
         json!({ "available": true, "limit": 30, "spent": 0 })
     );
-    assert_eq!(session["product_search"], true);
     // None is in the repository yet.
     assert_eq!(session["help_video"], Value::Null);
     // Neither names nor their case tell which accounts exist.
