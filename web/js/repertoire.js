@@ -20,23 +20,29 @@ let year = null;
 /**
  * Keeps the order of answers that may overtake each other: over a weak signal an old one can come
  * long after a newer one, and would take away what is already in the list. `ask` is called with
- * the question and returns what to ask with the answer: is it still news? After `forget` nothing
- * that is on the way is.
+ * the question and returns what to ask with the answer: is it still news? After `outdate` nothing
+ * that is on the way is, and `isAnswered` says whether anything newer has come since.
  */
 function inOrder() {
   let asked = 0;
-  let latest = 0;
+  let oldest = 0;
+  let answered = false;
   return {
     ask: () => {
       asked += 1;
       const turn = asked;
       return () => {
-        if (turn < latest) return false;
-        latest = turn;
+        if (turn < oldest) return false;
+        oldest = turn;
+        answered = true;
         return true;
       };
     },
-    forget: () => { latest = asked + 1; },
+    outdate: () => {
+      oldest = asked + 1;
+      answered = false;
+    },
+    isAnswered: () => answered,
   };
 }
 const lists = inOrder();
@@ -52,14 +58,18 @@ export function recall() {
 export function forget() {
   known = null;
   year = null;
-  lists.forget();
-  years.forget();
+  lists.outdate();
+  years.outdate();
 }
 
 export async function loadRepertoire() {
   const isNews = lists.ask();
   const [meals, { meals: recent, items }, foods] = await Promise.all([api.meals(), api.recent(), api.foods()]);
-  if (!isNews()) return;
+  if (!isNews()) {
+    // From before something was saved here: it is asked for again, else the list would wait for the next time.
+    if (!lists.isAnswered()) await loadRepertoire();
+    return;
+  }
   known = { meals, recent, items, foods, asOf: now().date };
   remember('repertoire', known);
 }
@@ -172,16 +182,21 @@ export const lastPortion = ({ title }) => known?.recent.find((meal) => plain(mea
 export const photoOf = (title) => known?.recent.find((meal) => plain(meal.title) === plain(title))?.photo ?? null;
 
 export const ownMeal = (id) => known?.meals.find((meal) => meal.id === id) ?? null;
-/** Puts in an own meal that was just saved. */
+/** Puts in an own meal that was just saved; what was asked for before that does not know it. */
 export function learnMeal(meal) {
+  // An answer about it may be late too.
+  if (ownMeal(meal.id)?.revision > meal.revision) return;
+  lists.outdate();
   if (!known) return;
   // How often it is eaten when is only in the list of all.
   known = { ...known, meals: [...known.meals.filter(({ id }) => id !== meal.id), { ...ownMeal(meal.id), ...meal }].sort((a, b) => a.title.localeCompare(b.title, 'cs')) };
   remember('repertoire', known);
 }
 export const ownFoods = () => known?.foods ?? [];
-/** Puts in a food that was just saved. */
+/** Puts in a food that was just saved; what was asked for before that does not know it. */
 export function learnFood(food) {
+  if (ownFoods().find(({ id }) => id === food.id)?.revision > food.revision) return;
+  lists.outdate();
   if (!known) return;
   known = { ...known, foods: [...known.foods.filter(({ id }) => id !== food.id), food].sort((a, b) => a.name.localeCompare(b.name, 'cs')) };
   remember('repertoire', known);

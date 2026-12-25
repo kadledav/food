@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 
 import { day, until } from '../lib/time.mjs';
-import { item, start } from '../lib/world.mjs';
+import { item, newKey, start } from '../lib/world.mjs';
 
 const { page, network, test, end, api, addMeal, addPhotoEntry, go, goAnew, leaveBy, button, settled } = await start();
 
@@ -193,6 +193,64 @@ for (const [what, address, ago] of [['the year', 'eaten', 180], ['the short list
     await leaveBy(save());
   });
 }
+
+const addOwn = (title, fat) => api('POST', '/meals', { key: newKey(), title, portions: 1, flags: [], cooked_grams: null, unknown: [], items: [item('kdoule', 300, 400, 5, 60, fat)] });
+
+await test('an own meal corrected here does not go back to what was asked for before that', async () => {
+  const { id } = await addOwn('Kdoulový nákyp', 3);
+  await go('/x');
+  const slow = network.rule('GET', /\/api\/meals$/, 'slow', 1, 3500);
+  const asked = page.waitForRequest((request) => /\/api\/meals$/.test(request.url()));
+  // The day asks for it and nothing on it waits for that.
+  await page.goto(`${network.url}/#/`);
+  const old = (await asked).response();
+  await until(() => assert.equal(slow.hits, 1));
+  await settled();
+  // Nothing newer comes, so from now on the app knows only what the phone has.
+  network.rule('GET', /\/api\/recent$/, 'cut', Infinity);
+  await go(`/moje/${id}`);
+  await button('Hodnoty').click();
+  await page.getByLabel('Tuky (g)').fill('30');
+  await leaveBy(save());
+  await (await old).finished();
+  await settled();
+  await field.fill('kdoulovy');
+  await reads('Kdoulový nákyp', /30 g tuku/);
+  await field.fill('kdoulovy nakyp');
+  await reads('Kdoulový nákyp', /30 g tuku/);
+  network.clear();
+  await go('/');
+  await go(`/znovu/${day()}`);
+  await field.fill('kdoulovy');
+  await reads('Kdoulový nákyp', /30 g tuku/);
+});
+
+await test('what was saved while the list was on its way is asked for again, and an older answer changes nothing', async () => {
+  await go('/x');
+  await addOwn('Kdoule', 1);
+  const { id } = await api('POST', '/foods', { name: 'Tvaroh Kopeček', per_100: { kcal: 90, protein: 10, carbs: 3, fat: 5 } });
+  const slow = network.rule('GET', /\/api\/foods$/, 'slow', 1, 1200);
+  const fats = await page.evaluate(async (id) => {
+    const { forget, learnFood, learnMeal, loadRepertoire, ownFoods, ownMeal } = await import('/js/repertoire.js');
+    const api = await import('/js/api.js');
+    const fat = () => ownFoods().find((food) => food.id === id)?.per_100.fat;
+    // Also when nothing was known before.
+    forget();
+    const loading = loadRepertoire();
+    await new Promise((resolve) => { setTimeout(resolve, 500); });
+    const [food] = (await api.foods()).filter((one) => one.id === id);
+    const saved = await api.changeFood(id, { revision: food.revision, name: food.name, unit: food.unit, flags: food.flags, codes: food.codes, per_100: { ...food.per_100, fat: 50 } });
+    learnFood(saved);
+    await loading;
+    const [meal] = await api.meals();
+    learnMeal({ ...meal, revision: meal.revision + 1, title: 'nové' });
+    learnMeal(meal);
+    return [fat(), ownMeal(meal.id).title];
+  }, id);
+  assert.equal(slow.hits, 1);
+  assert.deepEqual(fats, [50, 'nové']);
+  await go('/');
+});
 
 await test('an old food is saved only after the person has chosen, never by a second tap', async () => {
   for (const [name, pause] of [['trnkanec', 0], ['trnkáček', 150], ['trnkovník', 400]]) {
