@@ -105,6 +105,7 @@ export const SUITES = {
   'looking-in-own-foods': { subjects: ['meals', 'corrections'], seconds: 5 },
   'report-summary': { subjects: ['overview'], seconds: 3 },
   'nutrition-table': { subjects: ['meals', 'days', 'added-fat', 'repeating', 'layout'], seconds: 25 },
+  'writing-by-hand': { subjects: ['meals', 'days'], seconds: 15 },
   'small-things': { subjects: ['layout', 'meals', 'days'], seconds: 7 },
 };
 
@@ -124,7 +125,8 @@ const CHANGES = [
   // The pages.
   [/^web\/js\/(barcode|barcode-worker|scanning|scans|looking|packages|tables|keeping)\.js$|^web\/js\/views\/(scanner|product|package|checking)\.js$/, ['barcodes']],
   [/^web\/js\/(views\/)?products\.js$/, ['barcodes', 'repeating', 'meals']],
-  [/^web\/js\/fitting\.js$/, ['barcodes', 'recipes', 'repeating']],
+  [/^web\/js\/fitting\.js$/, ['barcodes', 'recipes', 'repeating', 'meals']],
+  [/^web\/js\/views\/over-limit\.js$/, ['meals']],
   [/^web\/js\/views\/instead\.js$/, ['barcodes', 'meals']],
   [/^web\/js\/views\/foods\.js$/, ['barcodes', 'meals', 'corrections']],
   [/^web\/js\/questions\.js$|^web\/js\/views\/(question|history)\.js$/, ['questions']],

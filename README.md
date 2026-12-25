@@ -30,7 +30,9 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
 - **Znovu:** pod Jinak jsou jídla, která se v tuhle dobu jedí nejčastěji. Jedno
   klepnutí je zapíše bez modelu, porci jde změnit a zápis vrátit. Z jídla
   v deníku jde udělat vlastní jídlo, zkopírovat ho na jiné dny nebo si nechat
-  zbytek na zítra. Jídlo jde složit i ručně, také z vlastních potravin.
+  zbytek na zítra. Jídlo jde složit i ručně, také z vlastních potravin, rohlík nebo
+  vejce i na kusy. Když je v něm tuku nad limit na jídlo nebo na den, je to napsané
+  už před uložením.
 - **Co si dát:** pod Jinak, a když se něco z obvyklého vejde, i jako řádek pod dnešními
   jídly. Která z častých jídel se celá vejdou do zbytku dneška,
   s tukem a energií, zapsat jde klepnutím. Řekne i to, když se nevejde nic, kolik

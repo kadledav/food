@@ -2,7 +2,7 @@
 // rewritten by hand.
 
 import { ApiError } from './api.js';
-import { basicFood } from './basic-foods.js';
+import { basicFood, pieceOf } from './basic-foods.js';
 import { cancel, fill, h, icon, sheet } from './dom.js';
 import { amount, field, numberOf } from './form.js';
 import { kcal, measure, typed } from './format.js';
@@ -36,6 +36,9 @@ const digitsOf = (name) => (name === 'salt' ? 2 : 1);
 
 /** The same for only some of them, as they were kept. */
 const valuesWritten = (some) => Object.fromEntries(Object.entries(some ?? {}).map(([name, value]) => [name, value ?? (DETAILS.includes(name) ? null : NaN)]));
+
+/** From ten grams up in whole ones: a tenth of a gram there is only from counting. */
+const wholeGrams = (value) => (value >= 10 ? Math.round(value) : value);
 
 let fieldCount = 0;
 /** The same field stands in the page many times. */
@@ -85,6 +88,34 @@ export function valueFields(values, changed = () => {}, doubted = {}) {
     })),
   };
 }
+/** Such parts of a piece are written back when only the grams are known. */
+const HALF = 0.5;
+/**
+ * How many pieces of so many grams, `each` of one: another way to write the grams, which stay what counts. `weigh` gets
+ * the grams of what is typed here, `settle` is called when it is done. `show(size)` says how many pieces the grams are,
+ * nothing when they are no whole pieces nor halves.
+ */
+function piecesField(each, { weigh, settle }) {
+  const count = amount(`item-pieces-${fieldNumber()}`, NaN, { 'aria-label': `Kusy, jeden má ${each}\u00a0g` });
+  let grams = NaN;
+  const show = (size) => {
+    grams = size;
+    const near = Math.round(size / each / HALF) * HALF;
+    const isWhole = near > 0 && Math.abs(wholeGrams(near * each) - wholeGrams(size)) < 0.05;
+    if (count !== document.activeElement) count.value = isWhole ? typed(near) : '';
+  };
+  count.addEventListener('input', () => {
+    const size = wholeGrams(Math.round(numberOf(count) * each * 10) / 10);
+    if (!(size > 0)) return;
+    grams = size;
+    weigh(size);
+  });
+  count.addEventListener('change', settle);
+  // What is no number has changed nothing, so it must not stay next to the grams.
+  count.addEventListener('blur', () => show(grams));
+  return { element: h('span', { class: 'item-pieces' }, count, h('span', { 'aria-hidden': 'true' }, `ks po ${each}\u00a0g`)), show };
+}
+
 /**
  * One food: {element, read, totals, flags, state}; `flags` null when nobody knows them; `item.weight` is what was typed as
  * its grams in a kept one, `item.unknown` the names of values that nobody knows:
@@ -97,8 +128,7 @@ export function valueFields(values, changed = () => {}, doubted = {}) {
  */
 function itemRow(item, { changed, renamed, remove, open }) {
   const name = h('input', { id: `item-name-${fieldNumber()}`, value: item.name, maxlength: 100, autocomplete: 'off', 'aria-label': 'Název' });
-  // From ten grams up in whole ones: a tenth of a gram there is only from counting.
-  const written = item.grams >= 10 ? String(Math.round(item.grams)) : null;
+  const written = item.grams >= 10 ? String(wholeGrams(item.grams)) : null;
   const weight = amount(`item-grams-${fieldNumber()}`, written === null ? item.grams : Number(written), { unit: item.unit === 'ml' ? null : 'g' });
   /** The exact weight, until another one is written. */
   const size = () => (weight.value === written ? item.grams : numberOf(weight));
@@ -178,19 +208,29 @@ function itemRow(item, { changed, renamed, remove, open }) {
     said.textContent = Number.isFinite(energy) && Number.isFinite(fat) ? `${kcal(energy)}, ${mostFat({ fat, fat_high: high })} tuku` : size() > 0 ? 'Doplň hodnoty' : 'Zadej množství';
     changed();
   };
-  weight.addEventListener('input', () => {
+  const weighed = () => {
     typedNow.add('grams');
     values.show(totals());
+    pieces?.show(size());
     draw();
-  });
+  };
+  weight.addEventListener('input', weighed);
   // Not sooner: the first digit is no amount yet.
   weight.addEventListener('change', settle);
-  name.addEventListener('input', renamed);
+  const each = pieceOf(item);
+  const pieces = each === null ? null : piecesField(each, { weigh: (grams) => { weight.value = typed(grams); weighed(); }, settle });
+  pieces?.show(size());
+  name.addEventListener('input', () => {
+    // Of other food nobody knows what one weighs.
+    if (pieces) pieces.element.hidden = isRenamed();
+    renamed();
+  });
   const element = h('li', { class: 'item-edit' },
     h('div', { class: 'item-line' }, name,
       h('button', { type: 'button', class: 'icon-only', 'aria-label': `Odebrat ${item.name || 'položku'}`, onclick: remove }, icon('remove'))),
     h('div', { class: 'item-line' },
       h('span', { class: 'item-grams' }, weight, h('span', { 'aria-hidden': 'true' }, inMillilitres ? 'ml' : 'g')),
+      pieces?.element,
       h('span', { class: 'item-said' }, said, toggle)),
     warning,
     detail);

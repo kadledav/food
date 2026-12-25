@@ -6,11 +6,13 @@ import { isCurrent, isWaiting, knownDay } from './diary.js';
 import { now } from './format.js';
 import { fatLimits } from './person.js';
 import { MEAL_JOBS, unsent, unsentBut, unsettled } from './queue.js';
-import { withJobs } from './reckoning.js';
+import { withJobs, withoutEntry } from './reckoning.js';
 import { kindAt } from './when.js';
 
 /** Less fat than this changes no verdict. */
 const TRIFLE = 1;
+/** As the server keeps them, so that both compare the same numbers. */
+const tenths = (value) => Math.round(value * 10) / 10;
 /**
  * What may be eaten now, null when it is not known or `date` is another day.
  * What waits in this phone is counted in, which the server cannot do.
@@ -28,6 +30,54 @@ export function isTooFat({ fat, fat_high: high }, date) {
   if (!limits) return false;
   const left = leftNow(date);
   return fat > limits.meal || (left != null && high > TRIFLE && fat > left);
+}
+
+/** How far the fat is over the limit of a meal, as the server has it (Fat in diet.rs): 0 not at all, 1 by the upper estimate, 2 likely. */
+const overMeal = ({ fat, fat_high: high }, limits) => (tenths(fat) > limits.meal ? 2 : tenths(high) > limits.meal ? 1 : 0);
+const together = (all) => all.reduce((sum, one) => ({ fat: tenths(sum.fat + (one.fat ?? 0)), fat_high: tenths(sum.fat_high + one.fat_high) }), { fat: 0, fat_high: 0 });
+
+/** Null when nobody has said when it was. */
+const kindOf = ({ time, meal }) => meal || (time ? kindAt(time) : null);
+
+/**
+ * What the day `date` and its meal of this `kind` have already besides the entry `without`:
+ * {day, meal}, null when the phone does not know that day. What waits in this phone is counted in.
+ */
+function besides(date, kind, without) {
+  const known = dayAsLeft(knownDay(date));
+  if (!known?.diet) return null;
+  const own = known.entries.find(({ id }) => id === without);
+  const others = own ? withoutEntry(known, own) : known;
+  const { day } = withJobs(others, unsent(...MEAL_JOBS, 'takeback'));
+  const atMeal = unsent(...MEAL_JOBS).filter(({ moment }) => kindOf(moment) === kind);
+  return {
+    day: day.diet.eaten,
+    meal: together([...day.entries.filter(({ meal }) => meal === kind).map(({ totals }) => totals), ...withJobs(others, atMeal).totals]),
+  };
+}
+
+/**
+ * Which limits food goes over that is written to `moment` {date, time, meal}, whatever day that is; null
+ * when none, or when nobody knows. So null never means that it fits. {level, meal, day}: `meal` is
+ * {fat, fat_high, kind} of what is over the limit of a meal, with a `kind` when that is only together with what was
+ * at that meal, `day` {fat_high, isFirst} of the whole day; each is null when its limit is kept. `without` is the
+ * number of the entry that the food replaces. Without `isDayKnown` the food is taken by itself.
+ * All that the day has at this meal counts, as in `atOnce`.
+ */
+export function overLimits(food, moment, { without = null, isDayKnown = true } = {}) {
+  const limits = fatLimits();
+  if (!limits) return null;
+  const kind = kindOf(moment);
+  const isTrifle = tenths(food.fat_high) <= TRIFLE;
+  const before = isDayKnown && !isTrifle ? besides(moment.date, kind, without) : null;
+  const alone = overMeal(food, limits);
+  const all = before && together([before.meal, food]);
+  const isWorse = all !== null && overMeal(all, limits) > alone;
+  const atMeal = isWorse ? { ...all, kind } : alone > 0 ? { ...together([food]), kind: null } : null;
+  const ofDay = before && tenths(before.day + food.fat_high);
+  const day = before && ofDay > limits.day ? { fat_high: ofDay, isFirst: before.day === 0 } : null;
+  if (!atMeal && !day) return null;
+  return { level: atMeal && overMeal(atMeal, limits) === 2 ? 'avoid' : 'careful', meal: atMeal, day };
 }
 
 /** What surely changes no fat of any day: the values of a food change nothing that is written already, and what was only scanned nobody has eaten yet. */
@@ -51,8 +101,6 @@ const isUnknown = (entry) => isWaiting(entry) || entry.items.length === 0 || ent
 
 /** From how much of the limit a meal is worth a warning, as the server has it. */
 const NEAR = 2 / 3;
-/** As the server keeps them, so that both compare the same numbers. */
-const tenths = (value) => Math.round(value * 10) / 10;
 
 /**
  * What the phone can say at once about food that is eaten at `moment`, null
