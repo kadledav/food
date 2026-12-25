@@ -289,11 +289,11 @@ const FIRST_YEAR: i16 = 2000;
 /// Of one request.
 const MAX_COPIES: usize = 14;
 
-/// What `read_entry` reads, without items.
 /// How many entries single days have.
 const COUNTS: &str = "SELECT date, count(*) FROM entry
      WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date";
 
+/// What `read_entry` reads, without items.
 const ENTRY: &str =
     "id, revision, date, time, meal, title, flags, confidence, label, portion, analysis_id,
         proposals, before_correction, flags_said, unknown, added_fat";
