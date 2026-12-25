@@ -250,10 +250,12 @@ await test('the film of this version plays by pieces, moves where one wants and 
   await until(async () => assert.ok(await words.locator('li').count() > 10));
   assert.match(await words.locator('li').first().innerText(), /vymyšlené/);
 
-  const pieces = [];
-  page.on('response', (answer) => {
-    if (answer.url().endsWith('.mp4')) pieces.push([answer.status(), answer.headers()['content-range']]);
-  });
+  // Whatever the player asks for, the server can give a piece.
+  const piece = await context.request.get(`${network.url}/video/napoveda.mp4`, { headers: { Range: 'bytes=0-1' } });
+  assert.deepEqual([piece.status(), piece.headers()['content-range'], (await piece.body()).length], [206, `bytes 0-1/${bytes}`, 2]);
+
+  const answers = [];
+  page.on('response', (answer) => { if (answer.url().endsWith('.mp4')) answers.push(answer); });
   await player.evaluate((one) => { one.play().catch(() => {}); });
   const refused = page.getByText('Video se nepodařilo přehrát');
   const isPlaying = () => player.evaluate((one) => one.currentTime > 0.2 && !one.paused);
@@ -261,12 +263,23 @@ await test('the film of this version plays by pieces, moves where one wants and 
   const plays = !await refused.isVisible();
   // What an iPhone has. Other systems may have no H.264, and then the page has said so.
   if (engine === 'webkit' && process.platform === 'darwin') assert.ok(plays);
-  assert.ok(pieces.length > 0 && pieces.every(([status, range]) => status === 206 && range.endsWith(`/${bytes}`)), JSON.stringify(pieces));
+  const got = await Promise.all(answers.map(async (answer) => {
+    const { range } = await answer.request().allHeaders();
+    const { 'content-range': part, 'content-length': length } = answer.headers();
+    return { asked: range, status: answer.status(), part, length };
+  }));
+  const isRight = ({ asked, status, part, length }) => (asked
+    ? status === 206 && part.endsWith(`/${bytes}`)
+    : status === 200 && Number(length) === bytes);
+  assert.ok(got.length > 0 && got.every(isRight), JSON.stringify(got));
+  // WebKit on Linux starts with the whole film.
+  if (engine === 'chromium' || process.platform === 'darwin') assert.ok(got.some(({ status }) => status === 206), JSON.stringify(got));
   if (plays) {
     const length = await player.evaluate((one) => one.duration);
     assert.ok(length > 90 && length < 125, String(length));
     await player.evaluate((one) => { one.currentTime = 100; });
-    await until(async () => assert.ok(await player.evaluate((one) => !one.seeking && one.readyState > 2 && one.currentTime > 100.2)));
+    // It plays on from there. Its `readyState` says less: in WebKit on Linux it stays at 2 meanwhile.
+    await until(async () => assert.ok(await player.evaluate((one) => !one.seeking && one.currentTime > 100.2)));
     await player.evaluate((one) => one.pause());
   }
   const kept = await page.evaluate(async () => {
