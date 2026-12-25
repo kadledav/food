@@ -266,9 +266,9 @@ await test('the chosen model is said also in words, with how much dearer it is',
   assert.equal(await recipe.locator('option').count(), 3);
   await recipe.selectOption('claude-sonnet-5-6');
   await page.getByLabel('Recept: úsilí').selectOption('low');
-  await reads(/^Recept.*Sonnet 5\.6, malé úsilí: \| asi 1,4 centu za fotku \| , 20krát víc než „Levný“\.$/, '.worker:has-text("Recept")');
+  await reads(/^Recept.*Sonnet 5\.6, malé úsilí: asi 1,4 centu za fotku, 20krát víc než „Levný“\.$/, '.worker:has-text("Recept")');
   await recipe.selectOption('claude-haiku-5-5');
-  await reads(/Haiku 5\.5, malé úsilí: \| asi 0,07 centu za fotku \| \.$/, '.worker:has-text("Recept")');
+  await reads(/Haiku 5\.5, malé úsilí: asi 0,07 centu za fotku\.$/, '.worker:has-text("Recept")');
 });
 
 await test('after a refusal of one form the other shows what a colleague chose', async () => {

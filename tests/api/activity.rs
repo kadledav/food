@@ -348,7 +348,7 @@ async fn a_limit_of_an_account_is_valid_at_once_and_only_for_it() {
     let session = eva.get("/api/session").await.ok();
     assert_eq!(
         session["analyses"],
-        json!({ "available": true, "limit": 4, "spent": 1 })
+        json!({ "available": true, "limit": 4, "spent": 1, "same_again": [] })
     );
     let eats = (0..8).map(|n| {
         let eva = eva.clone();

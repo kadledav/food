@@ -21,7 +21,7 @@ const costOf = (cost) => (cost === null ? 'cena neznámá' : `asi ${cents(cost)}
 
 /** Two selects for one kind of work; `cheap` is what "Levný" costs there. */
 function workerPart([work, title], { models, efforts }, { model, effort }, cheap) {
-  const about = h('p', { class: 'chosen', id: `chosen-${work}` });
+  const about = h('p', { class: 'worker-cost', id: `cost-of-${work}` });
   // A small screen with large text cuts the selects off, so it is said below too.
   const tell = () => {
     const { cost } = models.find((one) => one.model === which.value);
