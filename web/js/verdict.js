@@ -145,7 +145,7 @@ export const askingAdvice = (isPartial = false) => (isPartial ? inLarge({ level:
   : h('div', { class: 'advice asking' }, h('p', { class: 'advice-word' }, h('strong', {}, FITS))));
 
 const TO_MEAL = {
-  breakfast: 'k\u00a0snídani', morning_snack: 'k\u00a0dopolední svačině', lunch: 'k\u00a0obědu',
+  breakfast: 'ke\u00a0snídani', morning_snack: 'k\u00a0dopolední svačině', lunch: 'k\u00a0obědu',
   afternoon_snack: 'k\u00a0odpolední svačině', dinner: 'k\u00a0večeři', late_snack: 'k\u00a0pozdní svačině',
 };
 /** "k večeři" */
@@ -166,6 +166,20 @@ export function overWords({ food, meal, day }, limits, isPartly = false) {
     day && `${day.isFirst ? '' : 's tím, co už ten den bylo, je to '}${most(food)}${number(day.fat_high)} g tuku, limit na den je ${number(limits.day)} g`,
   ].filter(Boolean).join('; ');
   return whole(`${reason[0].toUpperCase()}${reason.slice(1)}.${isPartly ? ' Hodnoty nejsou úplné, tuku může být víc.' : ''}`);
+}
+/**
+ * What the diary will say of food that is not to blame, {food, before, isNear} by `overLimits`: about it by itself
+ * (Alone in diet.rs) and that the meal was over the limit before. `flags` are null when nobody knows them.
+ */
+export function blamelessVerdict({ food, before, isNear }, limits, flags) {
+  const names = flagNames(Object.keys(FLAGS).filter((flag) => flags?.includes(flag)));
+  const fat = (word) => `${food.fat_high > food.fat ? word : ''}${number(food.fat_high)} g tuku`;
+  const reason = [isNear && `${fat('až ')} z ${number(limits.meal)} g na jídlo`, names.join(', ')].filter(Boolean).join('; ')
+    || (flags === null ? 'zkontroluj, jestli to není smažené nebo ostré' : fat('nejvýš '));
+  const causes = [isNear && 'meal', flags === null && 'unknown_flags', names.length > 0 && 'flags'].filter(Boolean);
+  const alone = { level: causes.length > 0 ? 'careful' : 'ok', reason: `${reason[0].toUpperCase()}${reason.slice(1)}.`, causes };
+  const said = isNear ? 'edge' : names.length > 0 ? 'ungentle' : flags === null ? 'unsure' : 'fine_alone';
+  return fullVerdict({ verdict: { alone, said, meal_so_far: before } }, limits);
 }
 /** The same next to the button, where there is no room for numbers. */
 export const OVER = 'Tuk je nad\u00a0limitem';

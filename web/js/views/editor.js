@@ -60,7 +60,7 @@ function potWords(parts, portions, unknown) {
  */
 export function editor({ heading, food, pot = null, unsaved = false, intro = null, more = null, eaten = null, end = null, back, save, guard }) {
   const title = h('input', { id: 'meal-title', maxlength: 100, autocomplete: 'off', value: food.title, placeholder: 'podle první položky' });
-  const flags = onDiet() || food.flags?.length ? flagsField(food.flags) : null;
+  const flags = onDiet() || food.flags?.length ? flagsField(food.flags, { changed: () => judge() }) : null;
   const about = h('div', { class: 'impact pot-about', role: 'status' });
   const unknown = unknownField(food.unknown ?? [], { complete: (name) => items.complete(name), changed: () => items.redraw() });
   const cooked = pot && potField(pot, { changed: () => items.redraw(), isRead: pot.isRead });
@@ -81,7 +81,7 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
       const all = items.unconfirmed().filter(({ areTheirs }) => !areTheirs);
       olds.hidden = all.length === 0;
       fill(olds, all.map(({ old }) => h('p', { class: 'hint' }, `Hodnoty pro ${named(old.name)} zná telefon k\u00a0${shortDay(old.asOf)}, novější se teď nepodařilo načíst.`)));
-      over?.judge(items.parts(), unknown.read().length > 0);
+      judge();
       if (!cooked) return;
       if (items.isAnother()) cooked.forgetWeight();
       const words = potWords(items.parts(), cooked.portions(), unknown.read());
@@ -89,6 +89,7 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
       fill(about, words);
     },
   });
+  const judge = () => over?.judge(items.parts(), unknown.read().length > 0, flags?.read() ?? null);
   // What is said about when it was, stands there too.
   if (over) more?.addEventListener('input', items.redraw);
   /** The flags that follow from the food: what was said about it before, and what is known about what was added since. */
@@ -208,12 +209,12 @@ export async function newEntry({ date, first, guard, signal, restart }) {
   const left = draft?.content;
   const when = whenChoice(left?.when ?? (date === now().date ? now() : { date }));
 
-  /** Each time that this was sent without an answer: {date, time, title, others}, `others` were in the diary before it. */
+  /** Each time that this was sent without an answer: {date, time, title, others}, `others` were in the diary before it, null when the phone did not know that day. */
   let sent = left?.sent ?? [];
-  /** May this entry be what was sent? Then it must not count twice. */
-  const isOwn = ({ id, date: on, time, title }) => sent.some((one) => one.date === on && one.time === time && one.title === title && !one.others.includes(id));
+  /** Is this entry what was sent? Then it must not count twice. Where nobody can tell it from another meal, it rather does. */
+  const isOwn = ({ id, date: on, time, title }) => sent.some((one) => one.date === on && one.time === time && one.title === title && one.others !== null && !one.others.includes(id));
   const sending = ({ date: on, time, title }) => ({
-    date: on, time, title: title.replace(/\s+/g, ' '), others: (diary.knownDay(on)?.entries ?? []).filter((entry) => !isOwn(entry)).map(({ id }) => id),
+    date: on, time, title: title.replace(/\s+/g, ' '), others: diary.knownDay(on)?.entries.filter((entry) => !isOwn(entry)).map(({ id }) => id) ?? null,
   });
 
   const drop = async () => {

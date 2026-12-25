@@ -88,6 +88,8 @@ export function valueFields(values, changed = () => {}, doubted = {}) {
     })),
   };
 }
+/** The server takes no more of one food. */
+const MOST_GRAMS = 5000;
 /** Such parts of a piece are written back when only the grams are known. */
 const HALF = 0.5;
 /**
@@ -97,6 +99,8 @@ const HALF = 0.5;
  */
 function piecesField(each, { weigh, settle }) {
   const count = amount(`item-pieces-${fieldNumber()}`, NaN, { unit: 'pieces', 'aria-label': `Kusy, jeden má ${each}\u00a0g` });
+  const most = Math.floor(MOST_GRAMS / each);
+  const isAmount = () => numberOf(count) > 0 && numberOf(count) <= most;
   let grams = NaN;
   const show = (size) => {
     grams = size;
@@ -105,6 +109,7 @@ function piecesField(each, { weigh, settle }) {
     if (count !== document.activeElement) count.value = isWhole ? typed(near) : '';
   };
   count.addEventListener('input', () => {
+    if (!isAmount()) return;
     const size = wholeGrams(Math.round(numberOf(count) * each * 10) / 10);
     if (!(size > 0)) return;
     grams = size;
@@ -113,15 +118,15 @@ function piecesField(each, { weigh, settle }) {
   count.addEventListener('change', settle);
   const isEmpty = () => count.value.trim() === '';
   // An empty one only says nothing. What is no amount stays to be put right: the grams do not say it.
-  count.addEventListener('blur', () => { if (isEmpty() || numberOf(count) > 0) show(grams); });
+  count.addEventListener('blur', () => { if (isEmpty() || isAmount()) show(grams); });
   const element = h('span', { class: 'item-pieces' }, count, h('span', { 'aria-hidden': 'true' }, `ks po ${each}\u00a0g`));
   return {
     element,
     show,
     check: (title) => {
-      if (element.hidden || isEmpty() || numberOf(count) > 0) return;
+      if (element.hidden || isEmpty() || isAmount()) return;
       count.focus();
-      throw new ApiError(`${title}: kusy zadej jako číslo větší než nula.`, 422);
+      throw new ApiError(`${title}: ${numberOf(count) > most ? `kusů může být nejvýš ${most}` : 'kusy zadej jako číslo větší než nula'}.`, 422);
     },
   };
 }

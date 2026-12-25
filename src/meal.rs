@@ -116,7 +116,7 @@ impl Meal {
     /// As in "to have something for lunch".
     pub fn czech_for(self) -> &'static str {
         match self {
-            Self::Breakfast => "k snídani",
+            Self::Breakfast => "ke snídani",
             Self::MorningSnack => "k dopolední svačině",
             Self::Lunch => "k obědu",
             Self::AfternoonSnack => "k odpolední svačině",
@@ -148,6 +148,12 @@ mod tests {
         assert!(!Meal::Breakfast.is_like(Meal::MorningSnack));
         assert!(!Meal::Breakfast.is_like(Meal::Dinner));
         assert!(!Meal::Lunch.is_like(Meal::LateSnack));
+    }
+
+    #[test]
+    fn something_is_eaten_for_a_meal() {
+        assert_eq!(Meal::Breakfast.czech_for(), "ke snídani");
+        assert_eq!(Meal::Lunch.czech_for(), "k obědu");
     }
 
     #[test]

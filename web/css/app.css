@@ -479,7 +479,7 @@ button.meal { width: 100%; padding: .75rem 0; border: 0; border-radius: .4rem; b
 
 /* While a number is being typed, only the button that writes it down. */
 .typing :is(.form-bar, .product-bar) { bottom: var(--lift); padding-bottom: .6rem; }
-.typing .product-bar > :not(.primary) { display: none; }
+.typing .product-bar > :not(.primary), .typing .form-bar.tight > .button:not(.primary) { display: none; }
 
 /* ── writing without a photo ──────────────────────────────────────────── */
 

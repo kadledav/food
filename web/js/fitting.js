@@ -12,6 +12,8 @@ import { kindAt, timeOf } from './when.js';
 
 /** Less fat than this changes no verdict. */
 const TRIFLE = 1;
+/** From how much of the limit a meal is worth a warning, as the server has it. */
+const NEAR = 2 / 3;
 /** As the server keeps them, so that both compare the same numbers. */
 const tenths = (value) => Math.round(value * 10) / 10;
 /**
@@ -74,21 +76,29 @@ function besides(moment, isOwn) {
  * whatever day that is; null when none, or when nobody knows. So null never means that it fits.
  * {level, food, meal, day}: `food` is the fat of the parts, `meal` {fat, fat_high, kind} of what is over the limit of a
  * meal, with a `kind` when that is only together with what was at that meal, `day` {fat_high, isFirst} of the whole
- * day; each of these two is null when its limit is kept. `isOwn(entry)` tells the entry that this food already is in
- * the diary. A day that the phone does not know says nothing, then the food is taken by itself.
+ * day; each of these two is null when its limit is kept. When the meal was over its limit already and the food is not to
+ * blame (`is_over_without` in diet.rs), it is {food, before, isNear} instead: `before` {meal, fat_high} was there, `isNear`
+ * says that the food by itself is near the limit.
+ * `limits` are those of the person, null when fat is not watched, `isOwn(entry)` tells the entry that this food already
+ * is in the diary, and with `isPartly` there is more in the food than the parts say, so it is never without blame.
+ * A day that the phone does not know says nothing, then the food is taken by itself.
  * All that the day has at this meal counts, also what was eaten later.
  */
-export function overLimits(parts, moment, isOwn) {
-  const limits = fatLimits();
+export function overLimits(parts, moment, { limits, isOwn, isPartly = false }) {
   if (!limits) return null;
   const food = together(parts);
-  const before = food.fat_high > TRIFLE ? besides(moment, isOwn) : null;
+  const isTrifle = food.fat_high <= TRIFLE;
+  const before = besides(moment, isOwn);
   const alone = overMeal(food, limits);
   const all = before && together([before.meal, food]);
-  const isWorse = all !== null && overMeal(all, limits) > alone;
-  const meal = isWorse ? { ...all, kind: kindOf(moment) } : alone > 0 ? { ...food, kind: null } : null;
   const ofDay = before && tenths(before.day + food.fat_high);
-  const day = before && ofDay > limits.day ? { fat_high: ofDay, isFirst: before.day === 0 } : null;
+  const was = before ? overMeal(before.meal, limits) : 0;
+  if (was > 0 && alone === 0 && !isPartly && (isTrifle || (overMeal(all, limits) === was && (before.day > limits.day || ofDay <= limits.day)))) {
+    return { food, before: { meal: kindOf(moment), fat_high: before.meal.fat_high }, isNear: food.fat_high > limits.meal * NEAR + 1e-6 };
+  }
+  const isWorse = all !== null && !isTrifle && overMeal(all, limits) > alone;
+  const meal = isWorse ? { ...all, kind: kindOf(moment) } : alone > 0 ? { ...food, kind: null } : null;
+  const day = before && !isTrifle && ofDay > limits.day ? { fat_high: ofDay, isFirst: before.day === 0 } : null;
   if (!meal && !day) return null;
   return { level: meal && overMeal(meal, limits) === 2 ? 'avoid' : 'careful', food, meal, day };
 }
@@ -111,9 +121,6 @@ function isWaitingFor(day, own) {
 
 /** Does nobody know yet, or at all, how much fat this entry has? */
 const isUnknown = (entry) => isWaiting(entry) || entry.items.length === 0 || entry.unknown?.length > 0;
-
-/** From how much of the limit a meal is worth a warning, as the server has it. */
-const NEAR = 2 / 3;
 
 /**
  * What the phone can say at once about food that is eaten at `moment`, null

@@ -7,7 +7,7 @@ import { day, until } from '../lib/time.mjs';
 import { item, start } from '../lib/world.mjs';
 
 const {
-  page, network, test, end, addEntry, changeProfile, entries, fresh, go, goAnew, leaveBy, settled, button, dialogButton, text, reads, startOver, online, addPhotoEntry, analysed,
+  page, network, test, end, addEntry, changeProfile, entries, fresh, go, goAnew, leaveBy, settled, button, dialogButton, text, reads, startOver, online, setHidden, addPhotoEntry, analysed,
 } = await start({ beforeEach: 'startOver', analysisDelay: 4 });
 
 const warning = page.locator('.over-limit');
@@ -65,9 +65,10 @@ await test('over the limit of a meal: said while it is typed, the same as in the
 });
 
 await test('it is seen by the button also over the keyboard, and the field is not behind it', async () => {
-  for (const [width, height, keyboard] of [[402, 874, 336], [320, 568, 253]]) {
+  for (const [width, height, keyboard, size] of [[402, 874, 336, 100], [320, 568, 253, 100], [320, 568, 253, 200], [375, 667, 260, 180]]) {
     await page.setViewportSize({ width, height });
     await goAnew(`/novy/${day()}`);
+    await page.evaluate((percent) => { document.documentElement.style.fontSize = `${percent}%`; }, size);
     await addByHand('Klobása', 14);
     await settled();
     assert.equal(await short.isVisible(), false);
@@ -84,7 +85,7 @@ await test('it is seen by the button also over the keyboard, and the field is no
     await settled();
     assert.deepEqual(await button('Uložit').boundingBox(), save, 'the button does not move');
     const [field, bar] = [await grams().boundingBox(), await page.locator('.form-bar').boundingBox()];
-    assert.ok(field.y >= 0 && field.y + field.height <= bar.y, 'the field is behind the bar');
+    assert.ok(field.y >= 0 && field.y + field.height <= bar.y, `${width} px, ${size} %: the field is behind the bar`);
     assert.ok(bar.y + bar.height <= height - keyboard + 1);
     await startOver();
   }
@@ -295,6 +296,53 @@ await test('after a save without a signal every day is still judged, only this v
   await says(/je to 57 g tuku/);
 });
 
+await test('a save to a day that the phone does not know leaves no other meal out', async () => {
+  await addEntry(-3, '12:30', 'lunch', 'Sýr', [item('sýr', 100, 300, 5, 0, 14, 14)]);
+  await goAnew(`/novy/${day()}`);
+  await addByHand('Sýr', 14);
+  await settled();
+  network.down = true;
+  await button('Změnit čas').click();
+  await page.getByLabel('Den').fill(day(-3));
+  await page.getByLabel('Čas').fill('12:30');
+  await button('Uložit', { exact: true }).click();
+  await page.locator('.error').filter({ hasText: /\S/ }).waitFor();
+  network.down = false;
+  await online();
+  await says('S tím, co už bylo k obědu, 28 g tuku, limit na jídlo je 15 g.');
+});
+
+await test('limits changed on another phone hold in the open form', async () => {
+  const backToApp = async () => {
+    await setHidden(true);
+    await setHidden(false);
+  };
+  const diet = (enabled, meal) => changeProfile({ diet: { enabled, limits: { meal, day: 50 } } });
+  await goAnew(`/novy/${day()}`);
+  await addByHand('Sýr', 14);
+  await settled();
+  assert.equal(await said(), '');
+  try {
+    await diet(true, 10);
+    await backToApp();
+    await says('14 g tuku, limit na jídlo je 10 g.');
+    await diet(false, 10);
+    await backToApp();
+    await says('');
+    // The same when the phone has not known about the diet at all.
+    await startOver();
+    await goAnew(`/novy/${day()}`);
+    await addByHand('Sýr', 40);
+    await settled();
+    assert.equal(await said(), '');
+    await diet(true, 12);
+    await backToApp();
+    await says('40 g tuku, limit na jídlo je 12 g.');
+  } finally {
+    await diet(true, 15);
+  }
+});
+
 await test('what comes to the day while the form is open counts too', async () => {
   await goAnew(`/novy/${day()}`);
   await addByHand('Sýr', 10);
@@ -336,46 +384,74 @@ await test('two late snacks, after midnight and before the next one, are two mea
   await says('S tím, co už bylo k pozdní svačině, 19 g tuku, limit na jídlo je 15 g.');
 });
 
+await test('what is not to blame for a meal over the limit is not blamed, in the words of the diary', async () => {
+  await addEntry(0, '12:01', 'lunch', 'Řízek', [item('řízek', 200, 600, 30, 20, 23, 23)]);
+  await goAnew(`/novy/${day()}`);
+  await addByHand('Salát', 2);
+  await says('Nejisté. Zkontroluj, jestli to není smažené nebo ostré. Oběd už předtím byl přes limit: 23 z 15 g.');
+  assert.equal(await short.isVisible(), false);
+  await button('nic z toho').click();
+  await says('Samo v pohodě, 2 g tuku. Oběd ale už předtím byl přes limit: 23 z 15 g.');
+  const words = await said();
+  await grams().fill('1000');
+  await says('20 g tuku, limit na jídlo je 15 g.');
+  await short.waitFor();
+  await grams().fill('100');
+  await says(words);
+  assert.equal(await short.isVisible(), false);
+  await leaveBy(button('Uložit'));
+  const { id } = (await entries()).find(({ title }) => title === 'Salát');
+  assert.equal((await reasonIn(id)).replace(/\u00a0/g, ' ').trim(), words);
+});
+
 await test('the phone and the server have the same rule and the same words', async () => {
   // Always the same days: a small generator of numbers.
   let seed = 7;
   const below = (count) => { seed = (seed * 48271) % 2147483647; return seed % count; };
   const kinds = ['breakfast', 'morning_snack', 'lunch', 'afternoon_snack', 'dinner', 'late_snack'];
   const days = [];
-  for (let back = 1; back <= 60; back += 1) {
+  for (let back = 1; back <= 120; back += 1) {
     const [one, other] = [kinds[below(6)], kinds[below(6)]];
-    const times = [...new Set(Array.from({ length: 1 + below(4) }, () => `${String(below(24)).padStart(2, '0')}:${String(below(60)).padStart(2, '0')}`))].sort();
+    const times = [...new Set(Array.from({ length: 1 + below(5) }, () => `${String(8 + below(12)).padStart(2, '0')}:${String(below(60)).padStart(2, '0')}`))].sort();
     let last = null;
     for (const time of times) {
       const meal = below(4) ? one : other;
-      const parts = Array.from({ length: 1 + below(2) }, () => { const fat = below(1500) / 100; return { fat, fat_high: fat + (below(2) ? 0 : below(900) / 100) }; });
-      const { id } = await addEntry(-back, time, meal, 'Jídlo', parts.map(({ fat, fat_high: high }) => item('jídlo', 300, 400, 5, 5, fat, high)));
-      last = { date: day(-back), id, time, meal, parts };
+      const parts = Array.from({ length: 1 + below(2) }, () => { const fat = below(2) ? below(1500) / 100 : below(500) / 100; return { fat, fat_high: fat + (below(2) ? 0 : below(900) / 100) }; });
+      const flags = [[], null, ['fried', 'spicy']][below(3)];
+      const { id } = await addEntry(-back, time, meal, 'Jídlo', parts.map(({ fat, fat_high: high }) => item('jídlo', 300, 400, 5, 5, fat, high)), flags);
+      last = { date: day(-back), id, time, meal, parts, flags };
     }
     days.push(last);
   }
   await fresh();
   const compared = await page.evaluate(async (all) => {
-    const [diary, { overLimits }, { overWords }, { fatLimits }, { roundedReason }] = await Promise.all(['diary', 'fitting', 'verdict', 'person', 'format'].map((name) => import(`/js/${name}.js`)));
+    const [diary, { fullVerdict }, { fatLimits }, { roundedReason }, { overLimit }] = await Promise.all(['diary', 'verdict', 'person', 'format', 'views/over-limit'].map((name) => import(`/js/${name}.js`)));
     const plain = (words) => words.replaceAll('\u00a0', ' ');
     const result = [];
-    for (const { date, id, time, meal, parts } of all) {
+    for (const { date, id, time, meal, parts, flags } of all) {
       const known = await diary.loadDay(date, date);
-      const { verdict } = known.entries.find((entry) => entry.id === id);
-      const over = overLimits(parts, { date, time, meal }, (entry) => entry.id === id);
+      const entry = known.entries.find((one) => one.id === id);
+      const { verdict } = entry;
+      const leaving = new AbortController();
+      const over = overLimit({ moment: () => ({ date, time, meal }), isOwn: (one) => one.id === id, signal: leaving.signal });
+      over.judge(parts, false, flags);
+      leaving.abort();
+      const [said] = over.element.children;
+      // All of what the diary says, but for flags and what is only near a limit.
       const reasons = verdict.reason.slice(0, -1).split('; ').filter((reason) => reason.includes(', limit na ')).join('; ');
-      result.push([
-        reasons && `${verdict.level}: ${plain(roundedReason(`${reasons[0].toUpperCase()}${reasons.slice(1)}.`))}`,
-        over ? `${over.level}: ${plain(overWords(over, fatLimits()))}` : '',
-      ]);
+      const server = verdict.alone ? `${verdict.alone.level}, not blamed: ${plain(fullVerdict(entry, fatLimits()).textContent)}`
+        : reasons && `${verdict.level}, blamed: ${plain(roundedReason(`${reasons[0].toUpperCase()}${reasons.slice(1)}.`))}`;
+      const level = said && ['ok', 'careful', 'avoid'].find((one) => said.classList.contains(one) || (one === 'careful' && said.classList.contains('asking')));
+      result.push([server, said ? `${level}, ${over.short.hidden ? 'not blamed' : 'blamed'}: ${plain(said.textContent)}` : '']);
     }
     return result;
   }, days);
   assert.deepEqual(compared.map(([, phone]) => phone), compared.map(([server]) => server));
-  for (const words of [/^$/, /^careful: .*limit na jídlo/, /^avoid: /, /S tím, co už bylo k /, /limit na den/]) assert.ok(compared.some(([server]) => words.test(server)), String(words));
+  for (const words of [/^$/, /^careful, blamed: .*limit na jídlo/, /^avoid, blamed: /, /S tím, co už bylo k /, /limit na den/, /^ok, not blamed: Samo v pohodě, .* ale už předtím/,
+    /^careful, not blamed: Nejisté\. /, /not blamed: Nešetrné\. Smažené, ostré\. /, /not blamed: Na hraně\. .* už předtím/]) assert.ok(compared.some(([server]) => words.test(server)), String(words));
   // Every kind of meal by its name.
   const named = await page.evaluate(async (all) => { const { forMeal } = await import('/js/verdict.js'); return all.map(forMeal); }, kinds);
-  assert.deepEqual(named.map((one) => one.replace('\u00a0', ' ')), ['k snídani', 'k dopolední svačině', 'k obědu', 'k odpolední svačině', 'k večeři', 'k pozdní svačině']);
+  assert.deepEqual(named.map((one) => one.replace('\u00a0', ' ')), ['ke snídani', 'k dopolední svačině', 'k obědu', 'k odpolední svačině', 'k večeři', 'k pozdní svačině']);
 });
 
 await test('in pieces: nonsense is refused, not passed over', async () => {
@@ -389,6 +465,13 @@ await test('in pieces: nonsense is refused, not passed over', async () => {
     await reads(/kusy zadej jako číslo větší než nula/, '.form-bar .error');
   }
   assert.equal((await entries()).length, 0);
+  for (const many of ['9999', '1e3', '101']) {
+    await pieces().fill(many);
+    await pieces().blur();
+    assert.equal(await grams().inputValue(), '50');
+    await button('Uložit', { exact: true }).click();
+    await reads(/kusů může být nejvýš 100/, '.form-bar .error');
+  }
   await pieces().fill('2 ks');
   assert.equal(await grams().inputValue(), '100');
   await pieces().fill('0');
