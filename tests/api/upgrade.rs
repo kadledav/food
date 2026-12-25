@@ -438,8 +438,8 @@ async fn what_schema_12_had_stays_and_the_rest_is_unknown() {
         }
         assert_eq!(values.get("at_least"), None);
     }
-    // Another amount of a product is counted from its package, as ever, and that
-    // one knows them.
+    // Another amount of a product is counted from its package, as ever. That one
+    // knows them, but the page says that they are unknown, and that holds.
     let snack = &day["entries"][1];
     let mut items = snack["items"].clone();
     for name in ["grams", "kcal", "protein", "carbs", "fat", "fat_high"] {
@@ -455,11 +455,9 @@ async fn what_schema_12_had_stays_and_the_rest_is_unknown() {
         (&yogurt["grams"], &yogurt["source"]),
         (&json!(75.0), &json!("open_food_facts"))
     );
-    assert!(yogurt["saturated_fat"].is_number(), "{yogurt}");
-    assert_eq!(
-        changed["totals"]["at_least"],
-        json!(["saturated_fat", "sugars", "salt"])
-    );
+    for name in ["saturated_fat", "sugars", "salt"] {
+        assert_eq!(yogurt[name], Value::Null, "{name}");
+    }
 }
 
 /// Every column of every table, before anything is cleaned by its age.

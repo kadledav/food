@@ -64,10 +64,10 @@ impl Store {
         let new: Vec<_> = meal.items.iter().map(|item| (item, None)).collect();
         let old_items = added_fat::others(&old.items);
         let units = Item::units_among(&old_items, &new);
-        for (item, unit) in meal.items.iter_mut().zip(units) {
+        for (place, (item, unit)) in meal.items.iter_mut().zip(units).enumerate() {
             item.unit = unit.unwrap_or_default();
-            item.inherit_source(&old_items);
-            item.inherit_details(&old_items);
+            item.inherit_source(&old_items, place);
+            item.inherit_details(&old_items, place);
         }
         self.set_estimate(old.id, &meal, flags, old.label.as_ref(), fat.as_ref())?;
         let proposals = still_valid(old.proposals.clone(), &old_items, &meal.items);

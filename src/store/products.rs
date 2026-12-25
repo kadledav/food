@@ -7,6 +7,7 @@ use serde::Serialize;
 use super::columns::{ITEM_END, ITEM_START, Json, VALUES, Word, read_item};
 use super::{Food, Store};
 use crate::barcode::Barcode;
+use crate::details::Said;
 use crate::error::AppError;
 use crate::evident;
 use crate::nutrition::{Flags, Item, Origin, Unit};
@@ -224,10 +225,11 @@ impl Store {
     /// amount of one in `old`, or so many portions (`portion`) of what the food
     /// is now: twice as much of a rounded number would be twice as wrong. `None`
     /// when it is not, or when the food has other values than what was eaten.
+    /// The item comes with what was said of its details and with its place.
     pub(super) fn another_amount(
         &self,
         user: i64,
-        item: &Item,
+        (item, said, place): (&Item, Said, usize),
         portion: Option<f64>,
         old: &[Item],
     ) -> Result<Option<Item>, AppError> {
@@ -238,12 +240,15 @@ impl Store {
                 && old.source.is_some()
                 && (is_same || (says_nothing && old.name == item.name))
         };
+        // Of more such the one in the same place goes first.
+        let same_place = old.get(place).filter(is_from);
         let old: Vec<_> = old.iter().filter(is_from).collect();
         // Who changes the values of the same amount means it.
         if old.iter().any(|old| old.grams == item.grams) {
             return Ok(None);
         }
-        let before = old.into_iter().find(|old| item.is_multiple_of(old));
+        let mut before = same_place.into_iter().chain(old);
+        let before = before.find(|old| item.is_multiple_of(old));
         let origin = before.unwrap_or(item);
         let food = match (origin.source, &origin.code) {
             (Some(_), Some(code)) => self.food_by_code(user, code)?,
@@ -267,9 +272,14 @@ impl Store {
         if !before.is_some_and(is_still) && !portion.is_some_and(is_part) {
             return Ok(None);
         }
-        Ok(now(item.grams).map(|exact| Item {
-            name: item.name.clone(),
-            ..exact
+        Ok(now(item.grams).map(|mut exact| {
+            let known = before.map(|before| before.values.details);
+            let details = &mut exact.values.details;
+            *details = said.of_another_amount(item.values.details, known, *details);
+            Item {
+                name: item.name.clone(),
+                ..exact
+            }
         }))
     }
 

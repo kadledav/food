@@ -200,13 +200,6 @@ impl Values {
         .rounded())
     }
 
-    /// These are of 100 g and the one who `said` them left out some details:
-    /// those stay as they are `known`, if they still can be.
-    pub fn keep_unsaid(&mut self, said: Said, known: Details) {
-        let known = known.possible(self.carbs, self.fat, 100.0);
-        self.details = said.with_unsaid(self.details, known);
-    }
-
     /// Could food with these values weigh so little?
     pub fn fit_in(&self, grams: f64) -> bool {
         self.of_grams(100.0).check_weight(grams).is_ok()
@@ -321,15 +314,19 @@ impl Item {
         units
     }
 
-    /// The same food among `old` ones, whatever its amount.
-    fn as_it_was<'a>(&self, old: &'a [Self]) -> Option<&'a Self> {
-        old.iter()
+    /// The same food among `old` ones, whatever its amount. Of more such the one
+    /// in the same `place`.
+    fn as_it_was<'a>(&self, old: &'a [Self], place: usize) -> Option<&'a Self> {
+        old.get(place)
+            .into_iter()
+            .chain(old)
             .find(|old| old.name == self.name && old.unit == self.unit && self.is_surely_as(old))
     }
 
-    /// Without a source takes over the one of the same food in `old`.
-    pub fn inherit_source(&mut self, old: &[Self]) {
-        let same = self.as_it_was(old).filter(|_| self.source.is_none());
+    /// Without a source takes over the one of the same food in `old`; `place` is
+    /// that of this one among the new.
+    pub fn inherit_source(&mut self, old: &[Self], place: usize) {
+        let same = self.as_it_was(old, place).filter(|_| self.source.is_none());
         if let Some(same) = same {
             (self.source, self.code) = (same.source, same.code.clone());
         }
@@ -337,30 +334,59 @@ impl Item {
 
     /// Takes over details that are unknown here and known of the same food in
     /// `old`: for the one who was not asked about them.
-    pub fn inherit_details(&mut self, old: &[Self]) {
-        if let Some(known) = self.known_details(old) {
+    pub fn inherit_details(&mut self, old: &[Self], place: usize) {
+        if let Some(known) = self.known_details(old, place) {
             self.values.details = self.values.details.or(known);
         }
     }
 
     /// The same, but only what the page that `said` them left out.
-    pub fn inherit_unsaid(&mut self, said: Said, old: &[Self]) {
-        if let Some(known) = self.known_details(old) {
+    pub fn inherit_unsaid(&mut self, said: Said, old: &[Self], place: usize) {
+        if let Some(known) = self.known_details(old, place) {
             self.values.details = said.with_unsaid(self.values.details, known);
         }
     }
 
     /// What this much of the same food in `old` has of them.
-    fn known_details(&self, old: &[Self]) -> Option<Details> {
-        let same = self.as_it_was(old).filter(|same| same.grams > 0.0)?;
+    fn known_details(&self, old: &[Self], place: usize) -> Option<Details> {
+        let same = self.as_it_was(old, place).filter(|same| same.grams > 0.0)?;
         let known = same.values.details.times(self.grams / same.grams);
         let known = known.possible(self.values.carbs, self.values.fat, self.grams);
         Some(known.rounded())
     }
 
     pub fn per_100(&self) -> Result<Values, String> {
+        Values::checked(&self.in_100(), 100.0)
+    }
+
+    /// Not rounded, so that this much of them is the same again.
+    pub fn per_100_exactly(&self) -> Values {
+        Values::from(&self.in_100())
+    }
+
+    fn in_100(&self) -> RawValues {
         // `of_grams` divides by a hundred.
-        Values::checked(&self.values.of_grams(10_000.0 / self.grams), 100.0)
+        self.values.of_grams(10_000.0 / self.grams)
+    }
+
+    /// `better` values in 100 g, offered for this when it was `old`: what
+    /// somebody has changed since besides fat and energy stays as it is here.
+    pub fn with_changes_since(&self, old: &Self, better: &Values) -> Values {
+        let (near, now) = (self.near(old), self.per_100_exactly());
+        let pick = |of: fn(&Values) -> f64| {
+            let is_same = near(of(&self.values), of(&old.values), 0.1);
+            of(if is_same { better } else { &now })
+        };
+        let (carbs, fat) = (pick(|values| values.carbs), better.fat);
+        let details = self.values.details;
+        let details = details.changes_in(old.values.details, now.details, better.details, &near);
+        Values {
+            protein: pick(|values| values.protein),
+            carbs,
+            fiber: pick(|values| values.fiber),
+            details: details.possible(carbs, fat, 100.0),
+            ..*better
+        }
     }
 
     /// Is `a` in this as much in a gram as `b` in `other`? Either may have been

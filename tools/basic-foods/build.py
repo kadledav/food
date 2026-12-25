@@ -43,7 +43,7 @@ UNSATURATED = ("1292", "1293")
 # Breakfast cereals, vegetables, legumes, grains and pasta: people cook them in
 # salted water, USDA without salt, whether its description says so or not.
 COOKED_WITH_SALT = {"8", "11", "16", "20"}
-COOKED = re.compile(r"\b(cooked|boiled|baked|sauteed|stir-fried)\b", re.IGNORECASE)
+COOKED = re.compile(r"\b(cooked|boiled|baked|sauteed|stir-fried|frozen, prepared)\b", re.IGNORECASE)
 WITH_SALT = re.compile(r"\b(with salt|salt added in)\b", re.IGNORECASE)
 # Of a milligram of sodium, as labels here count it.
 GRAMS_OF_SALT = 2.5 / 1000

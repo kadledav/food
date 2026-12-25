@@ -236,6 +236,90 @@ async fn another_energy_keeps_a_corrected_fat() {
 }
 
 #[tokio::test]
+async fn a_fat_that_nobody_corrected_is_not_offered() {
+    let (world, admin) = World::new().await;
+    let grams = |fat: f64| {
+        let mut meal = bread("chleby", 300.0);
+        (meal["items"][0]["fat"], meal["items"][0]["fat_high"]) = (json!(fat), json!(fat + 1.0));
+        meal
+    };
+    let mut first = estimate(&world, &admin, "rich-00001", grams(9.0)).await;
+    first["items"][0]["kcal"] = json!(900);
+    change(&admin, &first).await;
+    // Only the energy is known better. The rest is of the new estimate, to a tenth.
+    let next = estimate(&world, &admin, "rich-00002", grams(45.1)).await;
+    let mut better = next["items"][0].clone();
+    better["kcal"] = json!(900.0);
+    assert_eq!(next["proposals"][0]["item"], better);
+    let same = estimate(&world, &admin, "rich-00003", {
+        let mut meal = grams(45.1);
+        meal["items"][0]["kcal"] = json!(900);
+        meal
+    });
+    assert_eq!(same.await["proposals"], json!([]));
+
+    // A corrected fat of a similar name says more than the very name without one.
+    let fat = [("fat", 12), ("fat_high", 12)];
+    corrected(&world, &admin, "rich-00004", 3.0, &fat).await;
+    let next = estimate(&world, &admin, "rich-00005", grams(9.0)).await;
+    let offered = &next["proposals"][0]["item"];
+    assert_eq!(
+        (&offered["name"], &offered["fat"]),
+        (&json!("chleby"), &json!(36.0))
+    );
+}
+
+/// What was put right besides the fat stays right when the fat is accepted.
+#[tokio::test]
+async fn a_proposed_fat_waits_while_the_rest_is_put_right() {
+    let (world, admin) = World::new().await;
+    let fat = [("fat", 12), ("fat_high", 14)];
+    corrected(&world, &admin, "wait-00001", 3.0, &fat).await;
+    let mut entry = estimate(&world, &admin, "wait-00002", bread("chléb", 200.0)).await;
+    for (name, value) in [
+        ("salt", 3.5),
+        ("protein", 20.0),
+        ("fiber", 7.0),
+        ("sugars", 4.0),
+    ] {
+        entry["items"][0][name] = json!(value);
+        entry = change(&admin, &entry).await;
+        let offered = &entry["proposals"][0]["item"];
+        assert_eq!(
+            (&offered["fat"], &offered["fat_high"]),
+            (&json!(24.0), &json!(28.0))
+        );
+        assert_eq!(offered[name], value);
+    }
+    let applied = decide(&admin, &entry, true).await.ok();
+    let item = &applied["items"][0];
+    let values = ["fat", "salt", "protein", "fiber", "sugars", "kcal"].map(|name| &item[name]);
+    assert_eq!(json!(values), json!([24.0, 3.5, 20.0, 7.0, 4.0, 500.0]));
+
+    // Who says the fat or the energy needs no other.
+    for (n, name) in ["fat", "fat_high", "kcal"].into_iter().enumerate() {
+        let mut entry = estimate(
+            &world,
+            &admin,
+            &format!("said-{n:05}"),
+            bread("chléb", 200.0),
+        )
+        .await;
+        assert_ne!(entry["proposals"], json!([]), "{name}");
+        entry["items"][0][name] = json!(if name == "kcal" { 700 } else { 16 });
+        entry["items"][0]["fat_high"] = json!(16);
+        if name == "kcal" {
+            entry["items"][0]["fat_high"] = entry["items"][0]["fat"].clone();
+        }
+        assert_eq!(
+            change(&admin, &entry).await["proposals"],
+            json!([]),
+            "{name}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_proposal_lives_as_long_as_its_item() {
     let (world, admin) = World::new().await;
     let mut first = estimate(&world, &admin, "bread-0001", bread("chléb", 100.0)).await;

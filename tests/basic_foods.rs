@@ -68,7 +68,11 @@ fn hundred_grams_can_have_these_values() {
         let is_unsalted = food["kind"] == "usda"
             && says(&["cooked", "boiled"])
             && says(&["without salt", "without added salt"]);
-        assert!(!is_unsalted || food["salt"].is_empty(), "{name}: salt");
+        let is_ready = food["usda"] == "Edamame, frozen, prepared";
+        assert!(
+            !(is_unsalted || is_ready) || food["salt"].is_empty(),
+            "{name}: salt"
+        );
         for (part, whole) in [("sugars", carbs), ("salt", 100.0)] {
             if !food[part].is_empty() {
                 assert!(

@@ -126,6 +126,58 @@ await test('water and something nobody knows: no zero as if it were the least', 
   await says({ Energie: ['aspoň 188 kJ / 45 kcal'], 'z toho nasycené': ['aspoň 5 g'], 'z toho nenasycené': ['neví se'] });
 });
 
+await test('a range and something nobody knows: never less than the head of the day', async () => {
+  const entry = { date: day(), time: '08:00', meal: 'breakfast', title: 'Guláš s něčím', items: [item('guláš', 300, 600, 30, 20, 45, 60)], unknown: ['něco'] };
+  const { id } = await api('POST', '/entries', { key: newKey(), ...entry });
+  await open({ id });
+  await says({ Tuky: ['aspoň 45 až 60 g'] });
+  await fresh();
+  assert.match(await text('.left'), /Snědeno 60 z 50 g/);
+  await unfold();
+  await says({ Tuky: ['aspoň 45 až 60 g'] });
+
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await settled();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 320), 'it fits the smallest phone');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/den-rozsah-320.png`, fullPage: true });
+  await page.setViewportSize({ width, height });
+
+  // One that only waits in this phone, and its fat may also be none.
+  await api('DELETE', `/entries/${id}`);
+  await fresh();
+  network.down = true;
+  await page.evaluate(async (date) => {
+    const { send } = await import('/js/queue.js');
+    const values = { kcal: 90, protein: 1, carbs: 20, fat: 0, fat_high: 3, fiber: 1 };
+    const food = { title: 'Kaše s něčím', flags: [], unknown: ['něco'], items: [{ name: 'kaše', grams: 100, ...values }] };
+    await send({ kind: 'again', source: {}, title: food.title, totals: values, unknown: food.unknown, food, factor: 1, flags: [], moment: { date, time: '09:00', meal: 'morning_snack' } });
+  }, day());
+  assert.match(await text('.left'), /Snědeno 3 z 50 g/);
+  await unfold();
+  await says({ Tuky: ['aspoň 0 až 3 g'] });
+  network.down = false;
+  await online();
+  await until(async () => assert.equal((await entries()).length, 1));
+  await settled();
+  assert.match(await text('.left'), /Snědeno 3 z 50 g/);
+  await says({ Tuky: ['aspoň 0 až 3 g'] });
+});
+
+await test('a tap is not lost when the day is drawn again under the finger', async () => {
+  const { id, revision, items } = await addEntry(0, '08:00', 'breakfast', 'Chléb', [BREAD]);
+  await fresh();
+  const place = await page.getByText('Výživové hodnoty dne').boundingBox();
+  await page.mouse.move(place.x + place.width / 2, place.y + place.height / 2);
+  await page.mouse.down();
+  // The same height, so the finger is still over it.
+  await api('PUT', `/entries/${id}`, { revision, date: day(), time: '08:00', meal: 'breakfast', title: 'Rohlík', flags: [], items });
+  await online();
+  await page.getByText('Rohlík').first().waitFor();
+  await page.mouse.up();
+  await table().waitFor({ state: 'visible' });
+});
+
 await test('without a signal the added fat and a repeated meal count too, also one kept by an older version', async () => {
   const bread = await addEntry(0, '08:00', 'breakfast', 'Chléb', [BREAD]);
   await fresh();
