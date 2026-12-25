@@ -179,15 +179,16 @@ export function leftNow({ limits, meal_so_far: { missing }, now }, isBound = fal
 /**
  * What was eaten at the same meal before, null when nothing or when the
  * verdict says it. Only the number: what it means for the food says the verdict.
+ * With `isUncounted` something of that meal is in no sum, so it is not the most.
  */
-export function mealSoFar({ meal_so_far: before, alone, causes }) {
+export function mealSoFar({ meal_so_far: before, alone, causes }, isUncounted = false) {
   if (!before) return null;
   // The verdict has its sum then.
   const isSaid = Boolean(alone) || causes.includes('meal_so_far');
   const { meal, fat_high: high, missing } = before;
   const start = toMeal(meal);
   return [
-    high > 0 && !isSaid && `${start} už bylo ${high < 1 ? '' : 'nejvýš '}${grams(high)} tuku.`,
+    high > 0 && !isSaid && `${start} už bylo ${high < 1 || missing > 0 || isUncounted ? '' : 'nejvýš '}${grams(high)} tuku${isUncounted ? ' a\u00a0něco se nepočítá' : ''}.`,
     missing > 0 && `${start} ${withoutValues(missing)} bez úplných hodnot, tuku může být víc.`,
   ].filter(Boolean).join(' ') || null;
 }

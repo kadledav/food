@@ -7,6 +7,7 @@ import { momentOf, now, said } from './format.js';
 import * as person from './person.js';
 import { MEAL_JOBS, onItsWay, queue, unsent, unsettled } from './queue.js';
 import { bounded } from './reckoning.js';
+import { kindAt } from './when.js';
 
 /** Another phone may have written something since. */
 const HOLDS_MS = 60_000;
@@ -47,6 +48,17 @@ export function uncountedWords(date, own = null) {
   if (meals > 1) return { what: 'Nepočítají se jídla, která server odmítl.', way: 'Vyřeš je v\u00a0deníku.', isMeal: true };
   if (meals === 1) return { what: 'Nepočítá se jídlo, které server odmítl.', way: 'Vyřeš ho v\u00a0deníku.', isMeal: true };
   return unsent('correct', 'fat', 'note').some((job) => job.state === 'refused' && changedDay(job) === date) ? { what: 'Nepočítá se změna jídla, kterou server odmítl.', way: 'Vyřeš ji v\u00a0deníku.' } : null;
+}
+
+/**
+ * Does the server not know all that was eaten at `meal` of the day `date`: was
+ * something refused, or does it wait here? `own` as above, `id` is the entry
+ * that it is asked for, whose own changes are said at it.
+ */
+export function isUncountedAt(date, meal, { own = null, id = null } = {}) {
+  const jobs = [...unsettled(date, own), ...unsent(...MEAL_JOBS, 'correct', 'fat', 'note').filter((job) => job.key !== own && changedDay(job) === date)];
+  return jobs.some(({ entry, moment }) => (entry ? entry.id !== id && diary.knownEntry(entry.id)?.meal === meal
+    : (moment?.meal || kindAt(moment?.time || now().time)) === meal));
 }
 
 /** `part`, a day or an answer about the day `date`, with the refused meals of that day: more is not left than its `diet` and `energy` say. */

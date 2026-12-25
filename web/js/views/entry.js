@@ -9,7 +9,7 @@ import { announce, cancel, confirmed, fill, h, notice, sheet } from '../dom.js';
 import { resize, rewrite } from '../eating.js';
 import { grams, inHundred, kcal, mealName, named, said } from '../format.js';
 import { energyEffect, watched } from '../energy.js';
-import { noJudgement, uncountedWords, withUncounted } from '../holding.js';
+import { isUncountedAt, noJudgement, uncountedWords, withUncounted } from '../holding.js';
 import { balance, contents, eatenFat, failureWords, impact, isMeasured, mostFat, status, title } from '../parts.js';
 import { isSame, portionChoices, portionOf, rememberPortion } from '../portion.js';
 import { deleteEntry, queue } from '../queue.js';
@@ -135,6 +135,7 @@ export async function entry({ date, id, session, signal }) {
     const { analysis } = shown;
     const entry = asLeft(shown);
     const known = entry.items.length > 0;
+    const before = entry.verdict && mealSoFar(entry.verdict, isUncountedAt(date, shown.meal, { id }));
     fill(top,
       offline && status('missing', 'Bez signálu. Tohle je poslední známý stav, změny teď uložit nejde.'),
       h('h1', {}, title(shown)),
@@ -152,7 +153,7 @@ export async function entry({ date, id, session, signal }) {
       // With the fat that is only in this phone yet it may be another one.
       entry !== shown && day.diet && status('waiting', noJudgement({ date, offline })),
       entry.verdict && day.diet && [fullVerdict(entry, day.diet.limits, uncountedWords(date) !== null), uncounted(date)],
-      entry.verdict && mealSoFar(entry.verdict) && h('p', { class: 'hint' }, mealSoFar(entry.verdict)),
+      before && h('p', { class: 'hint' }, before),
       withoutWords(shown.unknown) && h('p', { class: 'fitting' }, withoutWords(shown.unknown)));
     const whole = withUncounted(dayAsLeft(day), date);
     fill(effect, known && whole.diet && effectOnDay(entry, whole.diet), known && energyOnDay(entry, whole));
@@ -230,7 +231,7 @@ export async function entry({ date, id, session, signal }) {
   /** What waits in this phone and changes the screen, the added fat and what was refused, to draw it only then. */
   const waitingFat = () => {
     const left = asLeft(shown);
-    return JSON.stringify([left.added_fat, isFatStuck(), left !== shown && noJudgement({ date, offline }), uncountedWords(date)]);
+    return JSON.stringify([left.added_fat, isFatStuck(), left !== shown && noJudgement({ date, offline }), uncountedWords(date), isUncountedAt(date, shown.meal, { id })]);
   };
   let drawnFat = '';
 
