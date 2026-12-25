@@ -37,3 +37,20 @@ await withProposal('accepted: once, also after a lost answer', async ({ api, but
   assert.equal(lost.hits, 1);
   assert.equal((await api('GET', '/profile')).target.kcal, proposal.kcal);
 });
+
+await withProposal('more energy is no more fat: with the diet its limit is told', async ({ api, go, network, page, text }) => {
+  const { profile, revision } = await api('GET', '/profile');
+  await api('PUT', '/profile', { revision, profile: { ...profile, diet: { ...profile.diet, limits: { ...profile.diet.limits, day: 47.5 } } } });
+  for (const by of [150, -150]) {
+    network.rewrite = (path, body) => {
+      if (!path.startsWith('/api/energy')) return null;
+      const { proposal, ...rest } = JSON.parse(body);
+      return JSON.stringify({ ...rest, proposal: { ...proposal, kcal: proposal.present + by } });
+    };
+    await go('/x');
+    await go('/prehled');
+    await page.getByText(/kcal na den místo|kcal na den/).first().waitFor();
+    await until(async () => assert.equal(/Limit tuku zůstává 47,5 g\./.test(await text('.proposal')), by > 0, String(by)));
+  }
+  network.rewrite = null;
+});

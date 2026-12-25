@@ -21,7 +21,7 @@ import { nourishmentCard } from './nourishment.js';
 import { fatAim, fatOf, fewWords, periodWords } from './period-words.js';
 import { NOTHING_FINISHED, QUARTER, quarterCards } from './quarter.js';
 import { waistPart } from './waist.js';
-import { weekSummary } from './week.js';
+import { missingWords, strongerAdvice, weekSummary } from './week.js';
 
 const PERIODS = [[7, 'Týden'], [30, 'Měsíc'], [QUARTER, 'Čtvrt roku']];
 /** The same days as the last quarter. */
@@ -49,14 +49,14 @@ function weightLine(now) {
   return h('p', {}, h('strong', {}, 'Váha '), `${kilograms(trend)}${moved}`);
 }
 
-/** The averages of the last days; `low_days` is what matters more. `weight` is the present one, if any. */
-function weekWords({ days, energy, fat, low_days: low, low_under: least }, weight, onDiet) {
+/** The averages of the last days; `low_days` is what matters more, with the advice `eatMore`. `weight` is the present one, if any. */
+function weekWords({ days, energy, fat, low_days: low, low_under: least }, eatMore, weight, onDiet) {
   if (low > 0) {
-    return [h('p', {}, `Už ${plural(low, 'den', 'dny', 'dní')} po sobě je zapsáno míň než ${kcal(least)}. Možná se jen něco nezapsalo. Jestli ne, klidně si dopřej víc, jídla má být dost.`)];
+    return [h('p', {}, `Už ${plural(low, 'den', 'dny', 'dní')} po sobě je zapsáno míň než ${kcal(least)}. ${missingWords(eatMore)}`)];
   }
   const now = weight && weightLine(weight);
   const few = fewWords(days, 7);
-  if (few) return [now, h('p', { class: 'hint' }, `${few} Celý je den, kdy jsou zapsaná aspoň dvě hlavní jídla, třeba oběd i\u00a0večeře.`)];
+  if (few) return [now, h('p', { class: 'hint' }, `${few} Celý je den, kdy jsou zapsaná aspoň dvě hlavní jídla, třeba oběd i\u00a0večeře, a\u00a0všechno má hodnoty.`)];
   return [
     fat && h('p', {}, h('strong', {}, 'Tuk '), `průměr ${grams(fat.eaten / days)} na den, ${onDiet ? 'limit' : 'cíl'} ${grams(fat.target / days)}`),
     energy && h('p', {}, h('strong', {}, 'Energie '), `průměr ${number(Math.round(energy.eaten / days))}, cíl ${kcal(energy.target / days)}`),
@@ -111,8 +111,9 @@ function wording({ fat_limit: limit, target }) {
   };
 }
 
-/** One kept by an older version of the app does not say which days are whole, so it is as if it was not there. */
-const rememberedPeriods = () => Object.fromEntries(Object.entries(remembered('overview') ?? {}).filter(([, one]) => !one?.statistics || one.statistics.all));
+/** One kept by an older version of the app does not know enough of its whole days, so it is as if it was not there. */
+const rememberedPeriods = () => Object.fromEntries(Object.entries(remembered('overview') ?? {}).filter(([, one]) => (
+  one?.quarter ? one.quarter.all.total !== undefined : !one?.statistics || one.statistics.all)));
 
 const TODAY_LATER = 'Dnešek se počítá, až skončí.';
 
@@ -292,7 +293,7 @@ export async function overview({ session, signal, part }) {
       !shown && !offline && h('p', { class: `hint ${missing ? '' : 'loading'}` }, missing ? 'Tohle období se nepovedlo načíst.' : 'Načítá se…'),
       shown?.week && h('section', { class: 'balance' },
         h('div', { class: 'heading' }, h('h2', {}, 'Posledních 7 dní'), h('span', { class: 'hint' }, periodOfWeek(shown.week.from, shown.week.to))),
-        weekWords(shown.week, known.weight?.now, statistics.fat_limit !== null)),
+        weekWords(shown.week, strongerAdvice(shown.week, known.summary), known.weight?.now, statistics.fat_limit !== null)),
       shown && (isWritten ? parts.fat : h('p', { class: 'empty' }, quarter && to === today ? NOTHING_FINISHED : 'V tomhle období není nic zapsané.')));
     fill(lower, isWritten && parts.energy,
       eaten?.fat_sources.length > 0 && sources(eaten.fat_sources),
@@ -362,8 +363,8 @@ export async function overview({ session, signal, part }) {
 
   /** Does the notice about too little food in the last days hold? */
   const isLittle = () => known['last-7']?.week?.low_days > 0;
-  /** And is it on the screen, over the look back? */
-  const isAdvised = () => isLittle() && nameOf() === 'last-7';
+  /** And is it on the screen over the look back? Then it has the advice for both. */
+  const isSaid = () => isLittle() && nameOf() === 'last-7';
   /** What does not depend on the chosen days: over them and under them. */
   const drawRest = () => {
     const { summary, energy, patterns } = known;
@@ -374,7 +375,7 @@ export async function overview({ session, signal, part }) {
     };
     fill(top, keepingWords(known.keeping, load) ?? needProposal(energy, load),
       patterns && strongest(patterns) && h('p', { class: 'quiet-link' }, h('button', { type: 'button', class: 'link', 'data-focus': 'patterns', onclick: show }, strongest(patterns))));
-    fill(lookBack, weekSummary(summary, { onDiet: onDiet(), isLittle: isLittle(), isAdvised: isAdvised(), isLowest: cannotGoLower(energy) }));
+    fill(lookBack, weekSummary(summary, { onDiet: onDiet(), isLittle: isLittle(), isSaid: isSaid(), isLowest: cannotGoLower(energy) }));
     const isFound = patterns && strongest(patterns) !== null;
     fill(repeats, isFound && repeated);
     fill(end,
@@ -387,13 +388,13 @@ export async function overview({ session, signal, part }) {
   let drawnDoubts = '[]';
   /** Leaves the screen alone when nothing changed: an open list stays open. */
   const draw = () => {
-    const shape = JSON.stringify([length, to, offline, missing, known[nameOf()], known.weight?.now ?? null, isLosing()]);
+    const shape = JSON.stringify([length, to, offline, missing, known[nameOf()], known.weight?.now ?? null, isLosing(), known.summary?.enough && known.summary.eat_more]);
     if (shape !== drawn) {
       drawn = shape;
       drawSwitcher();
       drawBody();
     }
-    const rest = JSON.stringify([known.summary, known.energy, known.keeping, known.patterns, isLosing(), onDiet(), isLittle(), isAdvised()]);
+    const rest = JSON.stringify([known.summary, known.energy, known.keeping, known.patterns, isLosing(), onDiet(), isLittle(), isSaid()]);
     if (rest !== drawnRest) {
       drawnRest = rest;
       drawRest();

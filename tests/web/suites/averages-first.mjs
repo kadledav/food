@@ -64,6 +64,24 @@ await test('the fat is not praised while a day with a hole is over the limit alr
   network.rewrite = null;
 });
 
+await test('nor is the energy, while a day with a hole is over its target', async () => {
+  let over = 0;
+  network.rewrite = (path, body) => {
+    if (!path.startsWith('/api/summary')) return null;
+    const { energy: { partly_over: _, ...energy }, ...summary } = JSON.parse(body);
+    const known = over === null ? {} : { partly_over: over };
+    return JSON.stringify({ ...summary, change: null, complete: 5, energy: { ...energy, days: 5, ...known } });
+  };
+  // A summary kept by an older version does not say it.
+  for (over of [0, 1, null]) {
+    await fresh();
+    await go('/prehled');
+    await reads(/Povedlo se/, '.week');
+    assert.equal(/Energie byla v cíli/.test(await text('.week')), over === 0, String(over));
+  }
+  network.rewrite = null;
+});
+
 await test('opened for the weight it shows the weight, first from the server and then remembered', async () => {
   await onAnotherPhone({ viewport: { width: 402, height: 874 } }, async (other) => {
     const placeOfWeight = () => other.evaluate(() => {

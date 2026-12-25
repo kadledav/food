@@ -4,7 +4,7 @@
 import * as api from '../api.js';
 import { h, notice } from '../dom.js';
 import { kcal, number, plural, shortDay } from '../format.js';
-import { acceptEnergy } from '../person.js';
+import { acceptEnergy, fatLimits } from '../person.js';
 
 /**
  * Why the proposed target is not just the need with the pace. By the word of
@@ -49,10 +49,12 @@ export function needProposal({ proposal, data } = {}, settled) {
     }
   };
   const bound = boundWords(proposal);
+  // More energy is no more fat.
+  const limits = next > present && fatLimits();
   return h('section', { class: 'proposal' },
     h('h2', {}, 'Návrh: jiný cíl energie'),
     h('p', {}, h('strong', {}, `${kcal(next)} na den`), ` místo ${kcal(present)}`),
-    h('p', {}, `Aby váha zůstala stejná, potřebuješ podle zápisů asi ${kcal(need)}.`, bound && ` ${bound}`),
+    h('p', {}, `Aby váha zůstala stejná, potřebuješ podle zápisů asi ${kcal(need)}.`, bound && ` ${bound}`, limits && ` Limit tuku zůstává ${number(limits.day)}\u00a0g.`),
     h('div', { class: 'actions' },
       h('button', { type: 'button', onclick: answer(() => acceptEnergy(next), `Cíl je teď ${kcal(next)} na den.`) }, 'Použít'),
       h('button', { type: 'button', class: 'link', onclick: answer(api.refuseEnergy, 'Cíl zůstává.') }, 'Teď ne')),

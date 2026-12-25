@@ -5,7 +5,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::Allowance;
-use crate::days::{ENOUGH, average, complete, partly_over};
+use crate::days::{ENOUGH, average, complete, partly, partly_over};
 use crate::diet::{Before, Level, Limits, MealSoFar, verdict};
 use crate::error::AppError;
 use crate::habits::{Habit, habits, key};
@@ -15,7 +15,7 @@ use crate::store::{DayValues, Eaten, FatSource, Store};
 use crate::stretch::{Change, Stretch};
 use crate::target::is_over_target;
 use crate::trend::{self, Now};
-use crate::week::{are_many, was_low};
+use crate::week::{EatMore, are_many, eat_more, was_low};
 
 /// What a swap has to be like, compared with the meal it is for.
 const SWAP_FAT: f64 = 0.6;
@@ -31,8 +31,10 @@ pub struct Summary {
     enough: bool,
     /// Complete days with far too little energy; it takes no target to tell.
     low: usize,
-    /// Enough of them to say that the user should eat more.
+    /// Is it worth a word? Then nothing is praised and nothing lighter advised.
     too_little: bool,
+    /// Only with it.
+    eat_more: Option<EatMore>,
     fat: Option<FatDays>,
     energy: Option<EnergyDays>,
     weight: Option<Now>,
@@ -58,6 +60,8 @@ struct EnergyDays {
     /// Neither over it nor far too little.
     days: usize,
     average: f64,
+    /// Days that are not complete, but over it already by what is written.
+    partly_over: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -81,8 +85,9 @@ struct LastWeek {
     from: Date,
     to: Date,
     allowance: Allowance,
-    /// Those with something written, also of the week before.
-    both: Vec<DayValues>,
+    /// Those with something written, from the week before up to the day when it
+    /// is looked back at.
+    written: Vec<DayValues>,
 }
 
 impl LastWeek {
@@ -94,17 +99,23 @@ impl LastWeek {
             from,
             to,
             allowance: Allowance::new(store, user, to)?,
-            both: store.days(user, from.saturating_sub(7.days()), to)?,
+            written: store.days(user, from.saturating_sub(7.days()), date)?,
         })
     }
 
     /// Those of this week.
     fn days(&self) -> &[DayValues] {
-        &self.both[self.both.partition_point(|day| day.date < self.from)..]
+        let both = self.both();
+        &both[both.partition_point(|day| day.date < self.from)..]
+    }
+
+    /// Those of this week and of the one before.
+    fn both(&self) -> &[DayValues] {
+        &self.written[..self.written.partition_point(|day| day.date <= self.to)]
     }
 
     fn change(&self, today: Date) -> Option<Change> {
-        let stretch = |from, to| Stretch::new(&self.both, (from, to), today, &self.allowance);
+        let stretch = |from, to| Stretch::new(self.both(), (from, to), today, &self.allowance);
         let before = |date: Date| date.saturating_sub(7.days());
         let earlier = stretch(before(self.from), before(self.to));
         stretch(self.from, self.to).change_since(&earlier, &self.allowance)
@@ -118,15 +129,21 @@ impl LastWeek {
         low.count()
     }
 
-    /// Is the user to eat more? With many low days, or when the notice about
+    /// Was too little eaten, or written? With many low days, or when the notice about
     /// too little food held on a day of the week.
     fn is_too_little(&self, today: Date) -> bool {
         are_many(self.low_days(today))
-            || was_low(&self.both, self.from, self.allowance.low_energy())
+            || was_low(self.both(), self.from, self.allowance.low_energy())
+    }
+
+    /// The advice is for now, so what was eaten since then counts too.
+    fn eat_more(&self, today: Date) -> Option<EatMore> {
+        self.is_too_little(today)
+            .then(|| eat_more(&self.written, self.from, today, &self.allowance))
     }
 }
 
-/// Does the summary that is shown `today` say to eat more?
+/// Does the summary that is shown `today` say that it was too little?
 pub fn says_too_little(store: &Store, user: i64, today: Date) -> Result<bool, AppError> {
     Ok(LastWeek::new(store, user, today)?.is_too_little(today))
 }
@@ -161,6 +178,9 @@ pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summ
             target,
             days: count(&|values| !is_over_target(values.kcal, target) && values.kcal >= little),
             average: average.kcal,
+            partly_over: partly(days, today)
+                .filter(|day| day.values.kcal > target)
+                .count(),
         }
     });
     let swap = if enough {
@@ -176,6 +196,7 @@ pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summ
         enough,
         low: week.low_days(today),
         too_little: week.is_too_little(today),
+        eat_more: week.eat_more(today),
         fat,
         energy,
         weight: trend::now(store, user, to)?

@@ -97,7 +97,7 @@ await test('for a screen reader: a picture with its words, and all weeks in a li
   const lines = await card('Energie').locator('.again-list > li').allInnerTexts();
   assert.equal(lines.length, 13);
   const plain = lines.map((line) => line.replace(/\u00a0/g, ' ').replace(/\s*\n\s*/g, ' | '));
-  assert.match(plain[4], /průměr 30 g tuku na den a 1 800 kcal, 2 celé dny ze 7$/);
+  assert.match(plain[4], /jen 2 celé dny ze 7, dohromady měly 60 g tuku a 3 600 kcal$/);
   assert.match(plain[6], /nic zapsaného$/);
 });
 

@@ -36,6 +36,12 @@ pub fn complete(days: &[DayValues], today: Date) -> Vec<&DayValues> {
     days.iter().filter(|day| is_complete(day, today)).collect()
 }
 
+/// Of all of them together, `None` without any.
+pub fn total(days: &[&DayValues]) -> Option<Values> {
+    let sum: Values = days.iter().map(|day| day.values).sum();
+    (!days.is_empty()).then(|| sum.rounded())
+}
+
 /// Of one day, `None` without any.
 pub fn average(days: &[&DayValues]) -> Option<Values> {
     let count = days.len() as f64;
@@ -53,7 +59,7 @@ pub fn average(days: &[&DayValues]) -> Option<Values> {
 
 /// Those that are over, but were not written down as a whole: there was more in
 /// them than their values say.
-fn partly(days: &[DayValues], today: Date) -> impl Iterator<Item = &DayValues> {
+pub fn partly(days: &[DayValues], today: Date) -> impl Iterator<Item = &DayValues> {
     days.iter()
         .filter(move |day| is_finished(day, today) && !is_complete(day, today))
 }
@@ -66,6 +72,12 @@ pub fn over<'a>(
     let most = allowance.fat_goal()?;
     let is_over = |day: &&DayValues| allowance.fat_of(&day.values) > most;
     Some(days.into_iter().filter(is_over).count())
+}
+
+/// Over the limit of the diet? Without it nothing is: more than a target is no fault.
+pub fn is_over_limit(day: &DayValues, allowance: &Allowance) -> bool {
+    let limit = allowance.limits.map(|limits| limits.day);
+    limit.is_some_and(|limit| allowance.fat_of(&day.values) > limit)
 }
 
 /// How many are not complete, but `over` already by what is written.

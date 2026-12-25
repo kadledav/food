@@ -6,7 +6,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::Allowance;
-use crate::days::{ENOUGH, average, complete, is_finished, last_finished, over};
+use crate::days::{ENOUGH, average, complete, is_finished, last_finished, over, total};
 use crate::nutrition::{Values, tenths};
 use crate::store::DayValues;
 
@@ -26,6 +26,9 @@ pub struct Stretch {
     /// Of the complete days. The others have less in them than was eaten, so
     /// they would make it look better than it is.
     average: Option<Values>,
+    /// Of the complete days together: what one or two of them had is told
+    /// instead of an average.
+    total: Option<Values>,
 }
 
 /// How the averages differ from those of an earlier stretch.
@@ -58,6 +61,7 @@ impl Stretch {
             enough: whole.len() >= ENOUGH,
             over: allowance.limits.and_then(|_| over(finished(), allowance)),
             average: average(&whole),
+            total: total(&whole),
         }
     }
 
