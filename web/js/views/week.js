@@ -34,17 +34,19 @@ function wentWell({ written, complete, fat, energy, change }, onDiet) {
   ].filter(Boolean).slice(0, 2);
 }
 
-/**
- * What may be said next to too little food. More of it is advised only when
- * the server says that it is right: not after a day over the limit of fat, nor
- * when nobody knows whether it was little.
- */
-export const missingWords = (isMoreRight) => `Možná se jen něco nezapsalo.${isMoreRight === true ? ' Jestli ne, klidně si dopřej víc, jídla má být dost.' : ''}`;
+/** By the word of the server: something lean after a day over the limit of fat. */
+const EAT_MORE = {
+  any: 'klidně si dopřej víc, jídla má být dost',
+  lean: 'je to málo. Přidej něco netučného',
+  unsure: 'je to málo',
+};
+/** What is said next to too little food; without a word of the server, as when kept by an older version, nothing is advised. */
+export const missingWords = (eatMore) => `Možná se jen něco nezapsalo. Jestli ne, ${EAT_MORE[eatMore] ?? EAT_MORE.unsure}.`;
 
 /** A day or two are more likely holes in the diary. `isSaid` says that `missingWords` are on the screen already. */
-function littleWords({ low, too_little: isTooLittle, eat_more: isMoreRight }, isSaid) {
+function littleWords({ low, too_little: isTooLittle, eat_more: eatMore }, isSaid) {
   // It also counts days that are not in `low`, so a small number would mislead.
-  if (isTooLittle) return `${low < 3 ? 'V\u00a0týdnu je' : plural(low, 'den má', 'dny mají', 'dní má')} zapsaného hodně málo jídla.${isSaid ? '' : ` ${missingWords(isMoreRight)}`}`;
+  if (isTooLittle) return `${low < 3 ? 'V\u00a0týdnu je' : plural(low, 'den má', 'dny mají', 'dní má')} zapsaného hodně málo jídla.${isSaid ? '' : ` ${missingWords(eatMore)}`}`;
   return `${plural(low, 'den má', 'dny mají', 'dní má')} zapsáno málo jídla, možná v\u00a0${low === 1 ? 'něm' : 'nich'} něco chybí.`;
 }
 
@@ -73,7 +75,7 @@ function weightLine({ weight }) {
  * Null when nothing was written that week. `isLittle` says that the last days
  * have too little food: then no day is praised, neither for its fat nor for
  * being written, and nothing lighter is advised; with `isSaid` the screen
- * says so already. `isLowest` says that the target
+ * says the same advice already. `isLowest` says that the target
  * of energy cannot go lower and the weight does not either.
  */
 export function weekSummary(summary, { onDiet, isLittle, isSaid, isLowest }) {

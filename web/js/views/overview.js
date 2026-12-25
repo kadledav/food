@@ -48,9 +48,9 @@ function weightLine(now) {
 }
 
 /** The averages of the last days; `low_days` is what matters more. `weight` is the present one, if any. */
-function weekWords({ days, energy, fat, low_days: low, low_under: least, eat_more: isMoreRight }, weight, onDiet) {
+function weekWords({ days, energy, fat, low_days: low, low_under: least, eat_more: eatMore }, weight, onDiet) {
   if (low > 0) {
-    return [h('p', {}, `Už ${plural(low, 'den', 'dny', 'dní')} po sobě je zapsáno míň než ${kcal(least)}. ${missingWords(isMoreRight)}`)];
+    return [h('p', {}, `Už ${plural(low, 'den', 'dny', 'dní')} po sobě je zapsáno míň než ${kcal(least)}. ${missingWords(eatMore)}`)];
   }
   const now = weight && weightLine(weight);
   const few = fewWords(days, 7);
@@ -109,8 +109,9 @@ function wording({ fat_limit: limit, target }) {
   };
 }
 
-/** One kept by an older version of the app does not say which days are whole, so it is as if it was not there. */
-const rememberedPeriods = () => Object.fromEntries(Object.entries(remembered('overview') ?? {}).filter(([, one]) => !one?.statistics || one.statistics.all));
+/** One kept by an older version of the app does not know enough of its whole days, so it is as if it was not there. */
+const rememberedPeriods = () => Object.fromEntries(Object.entries(remembered('overview') ?? {}).filter(([, one]) => (
+  one?.quarter ? one.quarter.all.total !== undefined : !one?.statistics || one.statistics.all)));
 
 const TODAY_LATER = 'Dnešek se počítá, až skončí.';
 
@@ -359,8 +360,8 @@ export async function overview({ session, signal, part }) {
 
   /** Does the notice about too little food in the last days hold? */
   const isLittle = () => known['last-7']?.week?.low_days > 0;
-  /** And is it on the screen, over the look back? */
-  const isLittleShown = () => isLittle() && nameOf() === 'last-7';
+  /** And is it on the screen over the look back, with the same advice as there? */
+  const isSaid = () => isLittle() && nameOf() === 'last-7' && known['last-7'].week.eat_more === known.summary?.eat_more;
   /** What does not depend on the chosen days: over them and under them. */
   const drawRest = () => {
     const { summary, energy, patterns } = known;
@@ -371,7 +372,7 @@ export async function overview({ session, signal, part }) {
     };
     fill(top, keepingWords(known.keeping, load) ?? needProposal(energy, load),
       patterns && strongest(patterns) && h('p', { class: 'quiet-link' }, h('button', { type: 'button', class: 'link', 'data-focus': 'patterns', onclick: show }, strongest(patterns))));
-    fill(lookBack, weekSummary(summary, { onDiet: onDiet(), isLittle: isLittle(), isSaid: isLittleShown(), isLowest: cannotGoLower(energy) }));
+    fill(lookBack, weekSummary(summary, { onDiet: onDiet(), isLittle: isLittle(), isSaid: isSaid(), isLowest: cannotGoLower(energy) }));
     const isFound = patterns && strongest(patterns) !== null;
     fill(repeats, isFound && repeated);
     fill(end,
@@ -390,7 +391,7 @@ export async function overview({ session, signal, part }) {
       drawSwitcher();
       drawBody();
     }
-    const rest = JSON.stringify([known.summary, known.energy, known.keeping, known.patterns, isLosing(), onDiet(), isLittle(), isLittleShown()]);
+    const rest = JSON.stringify([known.summary, known.energy, known.keeping, known.patterns, isLosing(), onDiet(), isLittle(), isSaid()]);
     if (rest !== drawnRest) {
       drawnRest = rest;
       drawRest();

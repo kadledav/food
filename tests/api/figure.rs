@@ -214,20 +214,16 @@ async fn it_is_said_again_only_after_the_weight_came_back() {
     // Under it there is another thing to do, and another one under what is healthy.
     weigh_for(&admin, today, 28, 0, 58.0).await;
     assert_eq!(away().await["advice"], "eat_more");
-    // Not after a day over the limit of fat, there is nothing to do then.
+    // Also after a day over the limit of fat: a weight that goes down is little food.
     change_profile(&admin, json!({ "diet": { "enabled": true } }))
         .await
         .ok();
-    assert_eq!(away().await["advice"], "eat_more");
     let item = json!({ "name": "smažený sýr", "grams": 300, "kcal": 900, "protein": 30, "carbs": 40,
                        "fat": 90, "fat_high": 90, "fiber": 1 });
     let dinner = json!({ "key": "fatty-dinner", "date": today - 1.day(), "time": "18:00",
                          "title": "Smažený sýr", "flags": [], "items": [item] });
     admin.post("/api/entries", dinner).await.ok();
-    assert_eq!(
-        (&away().await["advice"], &away().await["by"]),
-        (&NOTHING, &json!(-2.0))
-    );
+    assert_eq!(away().await["advice"], "eat_more");
     weigh_for(&admin, today, 28, 0, 53.0).await;
     assert_eq!(away().await["advice"], "doctor");
     // Weights of long ago say nothing.

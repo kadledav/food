@@ -25,14 +25,12 @@ export function quarterCards(quarter, { picked, pick, open }) {
   const isOver = ({ average }) => limit !== null && average !== null && average.fat_high > limit;
   /** One week in a line. */
   const values = (week) => {
-    const { days: count, written, complete, enough, over, average } = week;
+    const { days: count, written, complete, enough, over, average, total } = week;
     if (written === 0) return 'nic zapsaného';
-    const eaten = (days) => `${grams(fat(average) * days, aim ? aim.value * days : undefined)} tuku`;
-    const energy = (days) => kcal(average.kcal * days);
     const told = !average ? [`žádný celý den, zapsané ${written} ${outOf(count)}`]
-      : enough ? [`průměr ${eaten(1)} na den${isOver(week) ? ' (přes limit)' : ''} a\u00a0${energy(1)}`, `${wholeDays(complete)} ${outOf(count)}`]
+      : enough ? [`průměr ${grams(fat(average), aim?.value)} tuku na den${isOver(week) ? ' (přes limit)' : ''} a\u00a0${kcal(average.kcal)}`, `${wholeDays(complete)} ${outOf(count)}`]
         // One or two days are no average: what they had, and nothing about the others.
-        : [`jen ${wholeDays(complete)} ${outOf(count)}`, `${complete === 1 ? 'měl' : 'dohromady měly'} ${eaten(complete)} a\u00a0${energy(complete)}`];
+        : [`jen ${wholeDays(complete)} ${outOf(count)}`, `${complete === 1 ? 'měl' : 'dohromady měly'} ${grams(fat(total), aim ? aim.value * complete : undefined)} tuku a\u00a0${kcal(total.kcal)}`];
     return [...told, over > 0 && overDays(week)].filter(Boolean).join(', ');
   };
   const nameOf = ({ from, to }) => period(from, to);

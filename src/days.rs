@@ -36,6 +36,12 @@ pub fn complete(days: &[DayValues], today: Date) -> Vec<&DayValues> {
     days.iter().filter(|day| is_complete(day, today)).collect()
 }
 
+/// Of all of them together, `None` without any.
+pub fn total(days: &[&DayValues]) -> Option<Values> {
+    let sum: Values = days.iter().map(|day| day.values).sum();
+    (!days.is_empty()).then(|| sum.rounded())
+}
+
 /// Of one day, `None` without any.
 pub fn average(days: &[&DayValues]) -> Option<Values> {
     let count = days.len() as f64;

@@ -89,7 +89,7 @@ Druhý cíl vedle tuku, zapíná se záměrem „zhubnout“. Tuk zůstává na 
 - L1 Tempo si člověk vybere: 0,25 nebo 0,5 kg týdně (výchozí 0,25), rychlejší aplikace nenabízí. Energie nikdy neklesne pod bezpečné minimum a tuk se kvůli hubnutí nesnižuje pod nejnižší rozumné množství.
 - L2 Váha jako trend: vyhlazená křivka a změna za týden, ne skok ze dne na den. Cílová váha a odhad, kdy na ni člověk dojde, jako rozmezí.
 - L3 Na obrazovce dne je hned pod tukem „zbývá X kcal“. „Můžu tohle?“ řekne i dopad na energii.
-- L4 Týdenní bilance: vydatnější den se posuzuje v rámci týdne, aplikace nekárá a nevyzývá k hladovění. Příliš málo jídla několik dní po sobě připomene. K tomu, aby si člověk dopřál víc, vybídne jen tehdy, když je z celých dnů jisté, že jídla málo bylo, a žádný zapsaný den toho týdne není nad limitem tuku. Jinak řekne jen to, že se možná něco nezapsalo. Po dni nad limitem nevybízí k jídlu ani zpráva o tom, že držená váha klesla.
+- L4 Týdenní bilance: vydatnější den se posuzuje v rámci týdne, aplikace nekárá a nevyzývá k hladovění. Příliš málo jídla několik dní po sobě připomene. Když je z celých dnů jisté, že jídla málo bylo, vybídne dopřát si víc. Den nad limitem tuku tuhle radu nikdy nebere, jen pak zní na něco netučného. U neúplných dnů řekne jen to, že se možná něco nezapsalo, a jestli ne, že je to málo.
 - L5 Dost bílkovin a vlákniny: při hubnutí vyšší cíl bílkovin podle váhy.
 - L6 „Co si dát“: z vlastních častých jídel ta, která se dnes vejdou do tuku i energie. U těch, která se nevejdou, řekne proč: limit na jídlo, tuk zbývající na den, nebo energie. Bez volání modelu.
 - L7 Skutečná potřeba energie: po třech týdnech zápisů a vážení aplikace navrhne upravený cíl podle toho, co se s váhou opravdu děje. Změnu potvrzuje člověk.

@@ -142,7 +142,7 @@ async fn a_week_counts_only_complete_days() {
     assert_eq!(
         empty,
         json!({ "from": "2026-03-02", "to": "2026-03-08", "days": 0, "energy": null, "fat": null,
-                "low_days": 0, "low_under": 800.0, "eat_more": false })
+                "low_days": 0, "low_under": 800.0, "eat_more": null })
     );
     whole(1, 5000.0).await;
     whole(2, 1700.0).await;
@@ -832,7 +832,7 @@ async fn a_quarter_is_told_by_weeks_of_whole_days() {
     assert_eq!(
         empty["all"],
         json!({ "from": "2025-12-29", "to": "2026-03-29", "days": 91, "written": 0, "complete": 0,
-                "enough": false, "over": 0, "average": null })
+                "enough": false, "over": 0, "average": null, "total": null })
     );
 
     // Three whole days of the last week, and what would make them look better.

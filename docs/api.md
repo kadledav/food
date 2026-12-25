@@ -1270,7 +1270,7 @@ averages as incomplete.
 
 ```json
 { "days": [{ "date": "2026-03-01", "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20, "missing": 1, "finished": true, "complete": false }],
-  "all": { "from": "2026-03-01", "to": "2026-03-07", "days": 7, "written": 1, "complete": 0, "enough": false, "over": 1, "average": null },
+  "all": { "from": "2026-03-01", "to": "2026-03-07", "days": 7, "written": 1, "complete": 0, "enough": false, "over": 1, "average": null, "total": null },
   "missing": 1, "target": null, "fat_limit": 50,
   "fat_sources": [{ "title": "Smažený sýr", "fat": 62, "fat_high": 75, "count": 2, "incomplete": false,
                     "entry": { "id": 31, "date": "2026-03-01" } }] }
@@ -1287,6 +1287,8 @@ averages as incomplete.
   an entry, `complete` are whole.
   - `average` is of the **complete** days only, `null` without one: a day with something missing would
     make it look better than it was. Always say on how many days it stands. `enough`: at least 3 of them.
+  - `total` is of the same days together. Of one or two days say it instead of the average: "jen 2 celé dny ze 7,
+    dohromady měly 60 g tuku".
   - `over`: written days over `fat_limit` by the upper estimate, `null` with the diet off. Days that are not
     complete are there too, as more food would only add to them. The others of them may have been over as
     well: with `written` above `complete` say "nejméně", and never that all days were within the limit.
@@ -1302,7 +1304,7 @@ averages as incomplete.
 { "from": "2026-02-22", "to": "2026-02-28", "days": 5,
   "energy": { "eaten": 9100, "target": 9000, "difference": 100 },
   "fat": { "eaten": 210, "target": 250, "difference": -40 },
-  "low_days": 0, "low_under": 1253, "eat_more": false }
+  "low_days": 0, "low_under": 1253, "eat_more": null }
 ```
 
 - `to` is the asked day, at the latest yesterday: today is not over, so it would look like
@@ -1324,18 +1326,21 @@ averages as incomplete.
 - `low_under`: under how many kcal a day is far too little: two thirds of what the user needs to
   keep the weight, never under 800. A target set by hand does not lower it; it is only used when
   the profile does not tell the need. `800` without both.
-- `eat_more`: is it right to advise more food next to `low_days`? `true` only when no day of the 7, nor today
-  so far, is over the limit of fat (with the diet), and the notice would hold by the complete days within it
-  alone: of a day with only a dinner nobody knows whether it was little. Otherwise say only that something may
-  not be written ("Možná se jen něco nezapsalo."), nothing about eating more.
+- `eat_more`: what to advise next to `low_days`, `null` without them. After "Možná se jen něco nezapsalo." say with
+  - `any`: "Jestli ne, klidně si dopřej víc, jídla má být dost." The notice would hold by the complete days alone, so
+    it is known to be little.
+  - `lean`: "Jestli ne, je to málo. Přidej něco netučného." So it is, but one of the 7 days, or today so far, is over
+    the limit of fat (with the diet). Too much fat never takes the advice away.
+  - `unsure`: "Jestli ne, je to málo." and no advice: of a day with only a dinner nobody knows whether it was little.
 
 ### A quarter by weeks
 
 ```json
 { "from": "2025-12-29", "to": "2026-03-29",
   "all": { "from": "2025-12-29", "to": "2026-03-29", "days": 91, "written": 74, "complete": 62, "enough": true, "over": 9,
-           "average": { "kcal": 1790, "protein": 78, "carbs": 215, "fat": 36, "fat_high": 44, "fiber": 19 } },
-  "weeks": [{ "from": "2025-12-29", "to": "2026-01-04", "days": 7, "written": 2, "complete": 0, "enough": false, "over": 1, "average": null }],
+           "average": { "kcal": 1790, "protein": 78, "carbs": 215, "fat": 36, "fat_high": 44, "fiber": 19 },
+           "total": { "kcal": 110980, "protein": 4836, "carbs": 13330, "fat": 2232, "fat_high": 2728, "fiber": 1178 } },
+  "weeks": [{ "from": "2025-12-29", "to": "2026-01-04", "days": 7, "written": 2, "complete": 0, "enough": false, "over": 1, "average": null, "total": null }],
   "fat_sources": [], "target": null, "fat_limit": 50 }
 ```
 
@@ -1388,7 +1393,7 @@ averages as incomplete.
 `GET /summary`, with `?date=` as of an earlier day. Always from Monday to Sunday:
 
 ```json
-{ "from": "2026-02-23", "to": "2026-03-01", "written": 7, "complete": 7, "enough": true, "low": 0, "too_little": false, "eat_more": false,
+{ "from": "2026-02-23", "to": "2026-03-01", "written": 7, "complete": 7, "enough": true, "low": 0, "too_little": false, "eat_more": null,
   "fat": { "limit": 50, "days": 4, "average": 47.5, "partly_over": 0 },
   "energy": { "target": 1800, "days": 5, "average": 1790, "partly_over": 0 },
   "weight": { "trend": 64.9, "per_week": -0.3 },
@@ -1412,12 +1417,13 @@ averages as incomplete.
   or not, and when the notice about too little food (`low_days` of the last 7 days) held on a day of
   the week. That one also counts days that are not complete or are before the week, so `low` may be
   0 to 2 then: do not say the number under 3. `GET /energy` never proposes less while it is `true`.
-  - `true`: "V týdnu je zapsaného hodně málo jídla. Možná se jen něco nezapsalo.", and only with `eat_more`
-    also "Jestli ne, klidně si dopřej víc, jídla má být dost." `eat_more` is as in the last 7 days, for the
-    days of that week.
+  - `true`: "V týdnu je zapsaného hodně málo jídla. Možná se jen něco nezapsalo." and the
+    sentence of `eat_more`, as in the last 7 days. Here it is `lean` when a day of that week or since then is over
+    the limit of fat.
   - `false` and `low` 1 or 2: no advice, only "2 dny mají zapsaného hodně málo jídla, možná se něco
     nezapsalo."
-  - When `low_days` of the last 7 days stands next to it, say what may be missing and the advice only once.
+  - When `low_days` of the last 7 days stands next to it, say what may be missing and the advice only once,
+    if `eat_more` is the same in both.
 - `enough`: at least 3 complete days. Without them say that there is little to tell; `change`
   and `swap` are `null` then.
 - `weight`: the trend on the last weighing of the week, `null` without one; `per_week` as in the
@@ -1716,9 +1722,7 @@ barcodes it is found by, at most 20; sent, they replace all it had. A code is ch
 - With `kept` the target of energy is what the kept weight needs, not the present one: more weight never gives more food.
   It takes off at most what the pace of 0.25 kg a week does, adds at most 300 kcal, and all the bounds of `target` hold.
 - `away`: the trend is more than 1.5 kg from it, `by` is negative when it is lower. Say it calmly, with only the one thing to
-  do in `advice`: `lose_slowly`, `eat_more`, or `doctor` when the weight is under the healthy range. It is
-  `null` instead of `eat_more` when a day of the last 7 or today is over the limit of fat (with the diet): then say only
-  where the weight went. It stays until the
+  do in `advice`: `lose_slowly`, `eat_more`, or `doctor` when the weight is under the healthy range. It stays until the
   page sends its `date` to `/keeping/told`, then it is quiet until the trend was at most 1 kg away and left again.
 - A trend counts here from three weights over at least a week in the last 28 days, so that one day full of water says
   nothing. Up to the year of the 18th birthday there is neither an offer nor `away`.

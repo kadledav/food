@@ -7,6 +7,9 @@ import { addLongDiary } from '../lib/diary.mjs';
 import { until } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
+/** Of the diet of the long diary. */
+const FAT = /Limit tuku zůstává 50 g\./;
+
 const withProposal = async (title, body) => {
   const world = await start();
   await addLongDiary(world, { hasTroubles: false });
@@ -36,4 +39,19 @@ await withProposal('accepted: once, also after a lost answer', async ({ api, but
   await until(async () => assert.equal(await page.locator('.proposal').count(), 0));
   assert.equal(lost.hits, 1);
   assert.equal((await api('GET', '/profile')).target.kcal, proposal.kcal);
+});
+
+await withProposal('more energy is no more fat: with the diet its limit is told', async ({ go, network, page, text }) => {
+  for (const by of [150, -150]) {
+    network.rewrite = (path, body) => {
+      if (!path.startsWith('/api/energy')) return null;
+      const { proposal, ...rest } = JSON.parse(body);
+      return JSON.stringify({ ...rest, proposal: { ...proposal, kcal: proposal.present + by } });
+    };
+    await go('/x');
+    await go('/prehled');
+    await page.getByText(/kcal na den místo|kcal na den/).first().waitFor();
+    await until(async () => assert.equal(FAT.test(await text('.proposal')), by > 0, String(by)));
+  }
+  network.rewrite = null;
 });

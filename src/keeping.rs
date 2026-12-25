@@ -12,7 +12,6 @@ use crate::profile::Profile;
 use crate::store::{Kept, Store};
 use crate::target::{Goal, lowest_healthy_weight};
 use crate::trend;
-use crate::week::is_fat_over_now;
 
 /// Further than this the weight went away, in kg. An estimate: over the usual
 /// jumps of water, and still little to put right slowly.
@@ -54,8 +53,7 @@ struct Away {
     trend: f64,
     /// Of the last weighing: what is told belongs to it.
     date: Date,
-    /// `None` when more food would be right, but not after so much fat.
-    advice: Option<Advice>,
+    advice: Advice,
 }
 
 /// The one thing to do.
@@ -93,7 +91,7 @@ pub fn keeping(store: &Store, user: i64, today: Date) -> Result<Keeping, AppErro
         Some((date, trend)) => (
             offer(store, user, &profile, trend, today)?,
             match kept {
-                Some(kept) => away(store, user, &profile, kept, (date, trend), today)?,
+                Some(kept) => away(store, user, &profile, kept, date, trend)?,
                 None => None,
             },
         ),
@@ -138,8 +136,8 @@ fn away(
     user: i64,
     profile: &Profile,
     kept: Kept,
-    (date, trend): (Date, f64),
-    today: Date,
+    date: Date,
+    trend: f64,
 ) -> Result<Option<Away>, AppError> {
     let by = tenths(trend - kept.kg);
     if (trend - kept.kg).abs() <= AWAY_KG {
@@ -154,12 +152,11 @@ fn away(
     }
     let least = profile.height_cm.map_or(0.0, lowest_healthy_weight);
     let advice = if by > 0.0 {
-        Some(Advice::LoseSlowly)
+        Advice::LoseSlowly
     } else if trend < least {
-        Some(Advice::Doctor)
+        Advice::Doctor
     } else {
-        // That it was little is known from the weight, the diary only stops it.
-        (!is_fat_over_now(store, user, today)?).then_some(Advice::EatMore)
+        Advice::EatMore
     };
     Ok(Some(Away {
         by,

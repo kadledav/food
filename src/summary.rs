@@ -15,7 +15,7 @@ use crate::store::{DayValues, Eaten, FatSource, Store};
 use crate::stretch::{Change, Stretch};
 use crate::target::is_over_target;
 use crate::trend::{self, Now};
-use crate::week::{are_many, is_more_right, was_low};
+use crate::week::{EatMore, are_many, eat_more, was_low};
 
 /// What a swap has to be like, compared with the meal it is for.
 const SWAP_FAT: f64 = 0.6;
@@ -33,8 +33,8 @@ pub struct Summary {
     low: usize,
     /// Is it worth a word? Then nothing is praised and nothing lighter advised.
     too_little: bool,
-    /// With it: is it right to advise more food?
-    eat_more: bool,
+    /// Only with it.
+    eat_more: Option<EatMore>,
     fat: Option<FatDays>,
     energy: Option<EnergyDays>,
     weight: Option<Now>,
@@ -85,8 +85,9 @@ struct LastWeek {
     from: Date,
     to: Date,
     allowance: Allowance,
-    /// Those with something written, also of the week before.
-    both: Vec<DayValues>,
+    /// Those with something written, from the week before up to the day when it
+    /// is looked back at.
+    written: Vec<DayValues>,
 }
 
 impl LastWeek {
@@ -98,17 +99,23 @@ impl LastWeek {
             from,
             to,
             allowance: Allowance::new(store, user, to)?,
-            both: store.days(user, from.saturating_sub(7.days()), to)?,
+            written: store.days(user, from.saturating_sub(7.days()), date)?,
         })
     }
 
     /// Those of this week.
     fn days(&self) -> &[DayValues] {
-        &self.both[self.both.partition_point(|day| day.date < self.from)..]
+        let both = self.both();
+        &both[both.partition_point(|day| day.date < self.from)..]
+    }
+
+    /// Those of this week and of the one before.
+    fn both(&self) -> &[DayValues] {
+        &self.written[..self.written.partition_point(|day| day.date <= self.to)]
     }
 
     fn change(&self, today: Date) -> Option<Change> {
-        let stretch = |from, to| Stretch::new(&self.both, (from, to), today, &self.allowance);
+        let stretch = |from, to| Stretch::new(self.both(), (from, to), today, &self.allowance);
         let before = |date: Date| date.saturating_sub(7.days());
         let earlier = stretch(before(self.from), before(self.to));
         stretch(self.from, self.to).change_since(&earlier, &self.allowance)
@@ -126,11 +133,13 @@ impl LastWeek {
     /// too little food held on a day of the week.
     fn is_too_little(&self, today: Date) -> bool {
         are_many(self.low_days(today))
-            || was_low(&self.both, self.from, self.allowance.low_energy())
+            || was_low(self.both(), self.from, self.allowance.low_energy())
     }
 
-    fn is_more_right(&self, today: Date) -> bool {
-        self.is_too_little(today) && is_more_right(&self.both, self.from, today, &self.allowance)
+    /// The advice is for now, so what was eaten since then counts too.
+    fn eat_more(&self, today: Date) -> Option<EatMore> {
+        self.is_too_little(today)
+            .then(|| eat_more(&self.written, self.from, today, &self.allowance))
     }
 }
 
@@ -187,7 +196,7 @@ pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summ
         enough,
         low: week.low_days(today),
         too_little: week.is_too_little(today),
-        eat_more: week.is_more_right(today),
+        eat_more: week.eat_more(today),
         fat,
         energy,
         weight: trend::now(store, user, to)?

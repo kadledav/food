@@ -28,8 +28,8 @@ pub struct Week {
     low_days: usize,
     /// Less energy than this is far too little for a day.
     low_under: f64,
-    /// With `low_days`: is it right to advise more food?
-    eat_more: bool,
+    /// Only with `low_days`.
+    eat_more: Option<EatMore>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -80,7 +80,7 @@ pub fn week(store: &Store, user: i64, date: Date, today: Date) -> Result<Week, A
         low_days,
         low_under,
         // The fat of today is eaten already, though the day is not over.
-        eat_more: low_days > 0 && is_more_right(&written, from, today, &allowance),
+        eat_more: (low_days > 0).then(|| eat_more(&written, from, today, &allowance)),
     })
 }
 
@@ -89,31 +89,38 @@ pub fn is_low_now(store: &Store, user: i64, today: Date) -> Result<bool, AppErro
     Ok(week(store, user, today, today)?.low_days > 0)
 }
 
-/// Was too much fat eaten in the last days, today with them? Then nobody is
-/// told to eat more, whatever else speaks for it.
-pub fn is_fat_over_now(store: &Store, user: i64, today: Date) -> Result<bool, AppError> {
-    let from = first_day(last_finished(today));
-    let allowance = Allowance::new(store, user, today)?;
-    let days = store.days(user, from, today)?;
-    Ok(is_any_over_limit(&days, &allowance))
+/// What to say to who had, or wrote, too little food.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EatMore {
+    /// It is known to be little: eat more.
+    Any,
+    /// So it is, but a day was over the limit of fat: more of something lean.
+    /// Too much fat never takes the advice away.
+    Lean,
+    /// Of days that are not complete nobody knows whether it was little.
+    Unsure,
 }
 
-fn is_any_over_limit(days: &[DayValues], allowance: &Allowance) -> bool {
-    days.iter().any(|day| is_over_limit(day, allowance))
-}
-
-/// The one rule for advising more food after a notice about too little of it:
-/// no day from `since` on is over the limit of fat, and the notice would hold
-/// also by the days alone that are complete and within it. Of the others
-/// nobody knows whether it was little. `days` are in their order, some maybe
-/// before `since`: a row may have begun there.
-pub fn is_more_right(days: &[DayValues], since: Date, today: Date, allowance: &Allowance) -> bool {
+/// The one rule for advising more food, where a notice about too little of it
+/// holds since `since`. It is known to be little when the notice would hold by
+/// the complete days alone. `days` are in their order, up to the present one;
+/// some may be before `since`, as a row may have begun there.
+pub fn eat_more(days: &[DayValues], since: Date, today: Date, allowance: &Allowance) -> EatMore {
     let little = allowance.low_energy();
-    let is_sure = |day: &DayValues| is_complete(day, today) && !is_over_limit(day, allowance);
+    let is_low = |day: &DayValues| day.values.kcal < little;
+    let is_whole = |day: &DayValues| is_complete(day, today);
     let asked = &days[days.partition_point(|day| day.date < since)..];
-    let is_low = |day: &&DayValues| is_sure(day) && day.values.kcal < little;
-    !is_any_over_limit(asked, allowance)
-        && (are_many(asked.iter().filter(is_low).count()) || has_row(days, since, little, is_sure))
+    let low = asked.iter().filter(|day| is_whole(day) && is_low(day));
+    let is_known = are_many(low.count()) || has_row(days, since, little, is_whole);
+    // An earlier day only when it may be of the row.
+    let is_fat =
+        |day: &DayValues| is_over_limit(day, allowance) && (day.date >= since || is_low(day));
+    match (is_known, days.iter().any(is_fat)) {
+        (false, _) => EatMore::Unsure,
+        (true, true) => EatMore::Lean,
+        (true, false) => EatMore::Any,
+    }
 }
 
 fn first_day(to: Date) -> Date {
