@@ -238,6 +238,15 @@ async function drop(key) {
   if (jobs.get(key) === job) jobs.delete(key);
 }
 
+/**
+ * Stores what has changed in a job that is stored already. It may be dropped meanwhile, and would be back after the
+ * next start; what has come in its place under the same key stays.
+ */
+async function storeAgain(job) {
+  await storeJob(stored(job)).catch(() => {});
+  if (!jobs.has(job.key)) await forgetJob(job.key).catch(() => {});
+}
+
 const fresh = () => ({ key: newKey(), user, created: Date.now(), problem: null, tried: false, slow: false });
 
 /**
@@ -463,12 +472,12 @@ export const entryOf = (key) => made.get(key) ?? null;
 /**
  * Gives a meal another note before the server has confirmed it, also one that it
  * refused. What is just being sent is not stopped: the note goes after it.
- * Resolves to false when it is not here any more: then it has its entry, see
- * `entryOf`, or it was taken back.
+ * Resolves to false when it is not here any more, or is just being deleted here:
+ * then it has its entry, see `entryOf`, or it was taken back.
  */
 export async function noteMeal(key, note) {
   const job = jobs.get(key);
-  if (job?.kind !== 'meal') return false;
+  if (job?.kind !== 'meal' || made.has(key)) return false;
   Object.assign(job, { note, isNoted: true });
   await keep(job);
   tell('change');
@@ -531,7 +540,7 @@ async function pass(lane, asked = false) {
 async function disown(id) {
   const others = unsent(...MEAL_JOBS);
   for (const job of others) job.others = [...job.others ?? [], id];
-  await Promise.all(others.filter(({ kept }) => kept).map((job) => storeJob(stored(job)).catch(() => {})));
+  await Promise.all(others.filter(({ kept }) => kept).map(storeAgain));
 }
 
 const NO_SIGNAL = 'Čeká na signál, odešle se samo.';
@@ -581,7 +590,7 @@ async function deliver(job) {
     tell('change');
   };
   try {
-    await storeJob(stored(job)).catch(() => {});
+    await storeAgain(job);
     if (stopped) throw new ApiError('Odesílání se přerušilo.');
     const result = await DELIVERIES[job.kind](job, { cancel: canceller.signal, user: job.user });
     // It was taken back meanwhile, so what was made is going to be deleted.
@@ -643,14 +652,14 @@ async function deliver(job) {
     }
     if (cause && !cause.passing) {
       settle('refused', cause.message, cause.code ?? (cause.status === 404 ? 'gone' : null), cause.stored);
-      await storeJob(stored(job)).catch(() => {});
+      await storeAgain(job);
       return 'done';
     }
     settle('waiting', cause ? cause.message : NO_SIGNAL);
     if (job.kind === 'meal' && problem.unreachable && isReached) {
       // The server answers, only this one takes too long: smaller ones may get through meanwhile.
       job.outrun = true;
-      await storeJob(stored(job)).catch(() => {});
+      await storeAgain(job);
       return 'done';
     }
     return problem.unreachable ? 'held' : 'done';
