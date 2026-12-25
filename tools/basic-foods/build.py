@@ -18,6 +18,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 import sys
 import zipfile
 from pathlib import Path
@@ -37,6 +38,13 @@ ENERGY = ("1008", "2048", "2047")
 FIBER = ("1079", "2033")
 SUGARS = ("2000", "1063")
 PROTEIN, FAT, CARBS, ALCOHOL, SATURATED, SODIUM = "1003", "1004", "1005", "1018", "1258", "1093"
+# Monounsaturated and polyunsaturated fat.
+UNSATURATED = ("1292", "1293")
+# Breakfast cereals, vegetables, legumes, grains and pasta: people cook them in
+# salted water, USDA without salt, whether its description says so or not.
+COOKED_WITH_SALT = {"8", "11", "16", "20"}
+COOKED = re.compile(r"\b(cooked|boiled|baked|sauteed|stir-fried)\b", re.IGNORECASE)
+WITH_SALT = re.compile(r"\b(with salt|salt added in)\b", re.IGNORECASE)
 # Of a milligram of sodium, as labels here count it.
 GRAMS_OF_SALT = 2.5 / 1000
 # Dairy and eggs, fats, poultry, sausages, pork, beef, fish, lamb and game:
@@ -123,6 +131,13 @@ def values_of(rows, number, reason=""):
     values["carbs"] = max(values["carbs"] - fiber, 0.0)
     if values["salt"] is not None:
         values["salt"] *= GRAMS_OF_SALT
+    # What is boiled at home is not without salt, and nobody knows how much is there.
+    if row["category"] in COOKED_WITH_SALT and COOKED.search(row["description"]) and not WITH_SALT.search(row["description"]):
+        values["salt"] = None
+    # Every fat has some unsaturated. A row with a zero for all of it does not
+    # know what the fat is made of, so neither is the saturated one true.
+    if values["fat"] >= 1 and all(has.get(name) == 0 for name in UNSATURATED):
+        values["saturated"] = None
     # Of nothing there is no part.
     for part, whole in (("saturated", "fat"), ("sugars", "carbs")):
         if values[part] is None and values[whole] == 0:
