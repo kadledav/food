@@ -92,6 +92,8 @@ export function valueFields(values, changed = () => {}, doubted = {}) {
  * say why its values may be wrong, until the energy and the fat are written by hand. Without
  * `item.grams` the values are of the whole food, whatever it weighs: no
  * weight that is filled in here changes them. `renamed` is called when it gets another name.
+ * With `item.old` its values are those that the phone knew from before, whatever it is called now, until the energy and
+ * the fat are written by hand; `old` gives it back with the names of what was `typed`.
  */
 function itemRow(item, { changed, renamed, remove, open }) {
   const name = h('input', { id: `item-name-${fieldNumber()}`, value: item.name, maxlength: 100, autocomplete: 'off', 'aria-label': 'Název' });
@@ -124,6 +126,13 @@ function itemRow(item, { changed, renamed, remove, open }) {
     for (const [part, name] of PARTS) if (name in fixed && !(part in fixed) && all[part] > all[name]) all[part] = null;
     return all;
   };
+  /** Where the values came from, null when that is no question any more. */
+  let old = item.old ?? null;
+  const typedNow = new Set(old?.typed);
+  const oldNow = () => {
+    if (!old || NEEDED.every((which) => typedNow.has(which))) return null;
+    return { ...old, typed: [...typedNow, ...(name.value.trim() !== old.name && !typedNow.has('name') ? ['name'] : [])] };
+  };
   let doubts = item.doubts ?? [];
   const warning = doubtsNote(doubts);
   const rewritten = new Set();
@@ -135,6 +144,8 @@ function itemRow(item, { changed, renamed, remove, open }) {
   };
   const values = valueFields(item, (which) => {
     rewritten.add(which);
+    typedNow.add(which);
+    if (which === 'fat') typedNow.add('fat_high');
     if (NEEDED.every((name) => rewritten.has(name))) {
       doubts = [];
       warning?.remove();
@@ -166,6 +177,7 @@ function itemRow(item, { changed, renamed, remove, open }) {
     changed();
   };
   weight.addEventListener('input', () => {
+    typedNow.add('grams');
     values.show(totals());
     draw();
   });
@@ -189,10 +201,13 @@ function itemRow(item, { changed, renamed, remove, open }) {
     flags,
     isRenamed,
     name: () => name.value.trim(),
+    size,
+    old: oldNow,
+    confirm: () => { old = null; },
     /** As it is written, to go on with later. */
     state: () => ({
       name: name.value, ...base.values, grams: base.grams, weight: weight.value, food_id: food, flags: flags(), ...origin, ...added(),
-      ...(item.better && { better: item.better }), ...(doubts.length > 0 && { doubts }),
+      ...(item.better && { better: item.better }), ...(oldNow() && { old: oldNow() }), ...(doubts.length > 0 && { doubts }),
       ...(Object.keys(fixed).length > 0 && { fixed }),
       ...(item.unknown && { unknown: item.unknown.filter((name) => !Number.isFinite({ ...base.values, ...fixed }[name])) }),
     }),
@@ -229,7 +244,7 @@ function itemRow(item, { changed, renamed, remove, open }) {
  * gets what is typed, `pick` takes a food as from `offers`, and `signal` ends with the sheet.
  * One with `better` has better values than its own to be offered: `offer(item,
  * settle)` draws that. Returns {element, read, state, names, flags, changed, isAnother,
- * choose, complete, put, redraw, parts}, `state` gives `items` for later.
+ * choose, complete, put, redraw, parts, unconfirmed}, `state` gives `items` for later.
  */
 export function itemsField(items, { offers, added, redrawn = () => {}, isPartly = () => false, offer = null, productsUnder = () => null }) {
   const list = h('ul', { class: 'items-edit' });
@@ -357,6 +372,20 @@ export function itemsField(items, { offers, added, redrawn = () => {}, isPartly 
     complete,
     put,
     redraw: draw,
+    /**
+     * Those with values that the phone knew from before: [{old, here, settle}]. `here` is what it is now;
+     * `settle` gets the values of the diary to be used instead, or null to leave it as it is.
+     */
+    unconfirmed: () => rows.filter((row) => row.old()).map((row) => ({
+      old: row.old(),
+      here: { grams: row.size(), unit: row.old().unit, ...row.totals() },
+      settle: (fresh) => {
+        touched = true;
+        if (fresh) added(add({ ...fresh, name: row.name(), ...(row.old().typed.includes('grams') && { weight: row.state().weight }) }, false, row).flags());
+        else row.confirm();
+        draw();
+      },
+    })),
     /** What each one has: [{name, …values}], NaN for what is not filled in. */
     parts: () => rows.map((row) => ({ name: row.name(), ...row.totals() })),
   };

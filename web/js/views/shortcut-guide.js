@@ -131,7 +131,7 @@ const reminder = () => folded('Připomínka zapsat jídlo',
   say('Oběd deník postrádá od 15:00, večeři od 20:00. Snídani a svačiny nehlídá.'),
   say('V den, kdy není zapsané vůbec nic, se neozve.'),
   say('Ozve se taky, když klíč přestane platit nebo deník zkratku odmítne z jiného důvodu.'),
-  say('Jednou ji spusť hned a všechno povol. Když nic nechybí, neukáže se nic. Že se k deníku dostala, poznáš nahoře na téhle stránce: u klíče je, kdy byl naposledy použitý.'));
+  say('Jednou ji spusť hned a všechno povol. Když nic nechybí, nemá se ukázat nic, na telefonu to ale ještě nikdo nevyzkoušel. Že se k deníku dostala, poznáš nahoře na téhle stránce: u klíče je, kdy byl naposledy použitý.'));
 
 const troubles = (hasPasswords) => folded('Když to nefunguje',
   points(

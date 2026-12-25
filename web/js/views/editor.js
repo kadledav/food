@@ -7,7 +7,7 @@ import * as api from '../api.js';
 import * as diary from '../diary.js';
 import { confirmed, fill, h, notice, onLeaving } from '../dom.js';
 import { asStored, rewrite } from '../eating.js';
-import { flagsField, flagsOfAll, flagWordsOf } from '../flags.js';
+import { flagsField, flagsOfAll } from '../flags.js';
 import { field, form } from '../form.js';
 import { kcal, named, now, onDay, shortDay } from '../format.js';
 import { itemsField } from '../items.js';
@@ -19,11 +19,12 @@ import { ofPortion } from '../portion.js';
 import { potField } from '../pot.js';
 import { itemOfProduct } from '../products.js';
 import { dropDraft, keepDraft, leftDraft, ready } from '../queue.js';
-import { checkOld, isRecipe, learnMeal, loadRepertoire, offered, offers, ownMeal } from '../repertoire.js';
+import { isRecipe, learnMeal, loadRepertoire, offered, offers, ownMeal } from '../repertoire.js';
 import { Changed, holds, orGone, pick, saveOver } from '../saved.js';
 import { unknownField, withoutWords } from '../unknowns.js';
 import { whenChoice } from '../when.js';
 import { forgetWritten } from '../written.js';
+import { settledOld } from './old-values.js';
 import { productSearch } from './products.js';
 import { remembered } from './remembered.js';
 
@@ -62,6 +63,8 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
   const about = h('div', { class: 'impact pot-about', role: 'status' });
   const unknown = unknownField(food.unknown ?? [], { complete: (name) => items.complete(name), changed: () => items.redraw() });
   const cooked = pot && potField(pot, { changed: () => items.redraw(), isRead: pot.isRead });
+  /** From when the values are that the phone knew from before. */
+  const olds = h('div', { hidden: true });
   const items = itemsField(food.items, {
     offers,
     productsUnder: (put, signal) => productSearch({ choose: async (product) => put(await itemOfProduct(product)), signal }),
@@ -73,6 +76,9 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
     offer: (item, settle) => remembered({ items: [item], proposals: [{ ...item.better, position: 0 }] }, 0, null, settle),
     redrawn: () => {
       flags?.suggest(following());
+      const all = items.unconfirmed();
+      olds.hidden = all.length === 0;
+      fill(olds, all.map(({ old }) => h('p', { class: 'hint' }, `Hodnoty pro ${named(old.name)} zná telefon k\u00a0${shortDay(old.asOf)}, novější se teď nepodařilo načíst.`)));
       if (!cooked) return;
       if (items.isAnother()) cooked.forgetWeight();
       const words = potWords(items.parts(), cooked.portions(), unknown.read());
@@ -89,6 +95,9 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
   guard(async () => (!unsaved && !items.changed() && state() === before)
     || confirmed('Odejít bez uložení?', 'Změny ještě nejsou uložené.', 'Odejít', 'Zůstat'));
   const element = form({ button: 'Uložit', busy: 'Ukládám…', back: h('a', { class: 'button', href: back }, 'Zpět'), onsubmit: async () => {
+    // First what is missing, then what is to be asked about.
+    items.read();
+    if (!await settledOld(items.unconfirmed(), { areFlagsSaid: flags?.isSaid() ?? false, isHere: () => element.isConnected })) return;
     const consists = items.read();
     const address = await save({
       title: title.value.trim() || items.names()[0], flags: flagsSaid(), items: consists, unknown: unknown.read(), ...cooked?.read(),
@@ -108,7 +117,7 @@ export function editor({ heading, food, pot = null, unsaved = false, intro = nul
     choose: items.choose,
     put: items.put,
     content: () => ({ title: title.value, flags: flagsSaid(), items: items.state(), unknown: unknown.read(), ...cooked?.state() }),
-    element: h('section', { class: 'plain-page' }, h('h1', {}, heading), intro, pot && about, element, end),
+    element: h('section', { class: 'plain-page' }, h('h1', {}, heading), intro, olds, pot && about, element, end),
   };
 }
 
@@ -179,18 +188,6 @@ export async function editEntry({ date, id, session, guard }) {
 }
 
 /**
- * Why a food that the phone knew from before is not saved right away, null when it is as in the
- * diary. Said once: then the person has seen it.
- */
-async function whyNotOld(old) {
-  const { changed, now: fresh } = await checkOld(old);
-  if (!changed) return null;
-  if (!fresh) return `${named(old.name)} už v\u00a0deníku není. Jestli to tak má být, ulož jídlo ještě jednou.`;
-  const flags = onDiet() && fresh.flags ? ` ${flagWordsOf(fresh.flags)}.` : '';
-  return `V\u00a0deníku má ${named(old.name)} teď jiné hodnoty: ${fresh.about}.${flags} Oprav je tady, nebo ulož jídlo ještě jednou tak, jak je.`;
-}
-
-/**
  * A meal written by hand, without the model. What is filled in is kept in the
  * phone all the time. `first` {from, name} is a single food of `offers` to begin with, null for none.
  */
@@ -201,8 +198,6 @@ export async function newEntry({ date, first, guard, signal, restart }) {
   // Who has gone on meanwhile must not get the sheet of this screen, nor its address, over another one.
   if (signal.aborted) return null;
   const left = draft?.content;
-  /** Food in it that the server has not confirmed yet. */
-  let olds = [...left?.olds ?? [], ...begun?.isOld ? [begun] : []];
   const when = whenChoice(left?.when ?? (date === now().date ? now() : { date }));
 
   const drop = async () => {
@@ -219,11 +214,8 @@ export async function newEntry({ date, first, guard, signal, restart }) {
 
   const screen = editor({
     heading: 'Zapsat ručně',
-    intro: [
-      (left?.title.trim() || left?.items.length > 0) && h('p', { class: 'resumed' }, 'Pokračuješ v rozepsaném jídle.',
-        h('button', { type: 'button', class: 'link', onclick: startOver }, 'Začít znovu')),
-      ...olds.map(({ name, asOf }) => h('p', { class: 'hint' }, `Hodnoty pro ${named(name)} zná telefon k\u00a0${shortDay(asOf)}, novější se teď nepodařilo načíst.`)),
-    ],
+    intro: (left?.title.trim() || left?.items.length > 0) && h('p', { class: 'resumed' }, 'Pokračuješ v rozepsaném jídle.',
+      h('button', { type: 'button', class: 'link', onclick: startOver }, 'Začít znovu')),
     food: left ?? { title: '', flags: null, items: [] },
     unsaved: left !== undefined,
     more: when.element,
@@ -235,11 +227,6 @@ export async function newEntry({ date, first, guard, signal, restart }) {
     })),
     save: async (food) => {
       const wanted = { ...when.read(), ...food };
-      for (const old of [...olds]) {
-        const refusal = food.items.some(({ name }) => name === old.name) ? await whyNotOld(old) : null;
-        olds = olds.filter((one) => one !== old);
-        if (refusal) throw new api.ApiError(refusal, 409);
-      }
       // The key of the draft goes along, so it is written once also after a reload.
       await written.now();
       let entry = await api.addEntry({ key: draft.key, ...wanted });
@@ -252,7 +239,7 @@ export async function newEntry({ date, first, guard, signal, restart }) {
       return dayAddress(entry.date);
     },
   });
-  const written = keepWritten(screen, () => ({ ...screen.content(), when: when.state(), olds }), async (content) => {
+  const written = keepWritten(screen, () => ({ ...screen.content(), when: when.state() }), async (content) => {
     draft = await keepDraft({ kind: 'hand', content }, draft);
   }, signal);
   // Loading the page again must not put it in once more.

@@ -17,9 +17,9 @@ const row = (name) => page.locator('.again-list li', { has: page.getByText(name,
 const reads = (name, words) => until(async () => assert.match(plainText(await row(name).innerText()), words));
 const look = async (text) => { await go('/'); await go(`/znovu/${day()}/hledat`); await field.fill(text); };
 /** Written with the same day and time, as a correction from elsewhere does it. */
-const correct = (entry, fat, flags) => api('PUT', `/entries/${entry.id}`, {
+const correct = (entry, fat, flags, others = {}) => api('PUT', `/entries/${entry.id}`, {
   revision: entry.revision, date: entry.date, time: entry.time, meal: entry.meal, title: entry.title, flags,
-  items: entry.items.map(({ name, grams, kcal, protein, carbs }) => ({ name, grams, kcal, protein, carbs, fat })),
+  items: entry.items.map(({ name, grams, kcal, protein, carbs, fiber }) => ({ name, grams, kcal, protein, carbs, fiber, fat, ...others })),
 });
 const valuesOnPage = () => page.locator('main input').evaluateAll((all) => all.map(({ value }) => value));
 const writtenToday = async (title) => (await api('GET', `/days/${day()}`)).entries.find((entry) => entry.title === title);
@@ -140,23 +140,93 @@ await test('a corrected food is never written as the phone knew it before', asyn
   });
 });
 
-await test('without a signal the food opens with its date and is checked before it is saved', async () => {
-  const old = await addMeal('Trnkanec', 3, 'lunch', { date: day(-190), items: [item('trnkanec', 100, 100, 5, 10, 3)] });
-  await look('trnkanec');
-  await reads('trnkanec', /3 g tuku$/);
-  await correct(old, 31, ['fried']);
+const sheetText = () => page.locator('dialog.sheet').innerText().then(plainText);
+const input = (name) => page.locator(`main input[id^=${name}]`).first();
+const save = () => button('Uložit', { exact: true });
+/** The phone knows it with 3 g, the diary has `change` now, and it was opened without a signal, which is back. */
+async function openOld(name, change = (entry) => correct(entry, 31, ['fried'])) {
+  const entry = await addMeal(name[0].toUpperCase() + name.slice(1), 3, 'lunch', { date: day(-190), items: [item(name, 100, 100, 5, 10, 3)] });
+  await look(name);
+  await reads(name, /3 g tuku$/);
+  await change(entry);
   network.down = true;
-  await look('trnkanec');
-  await page.locator('a.again', { hasText: 'trnkanec' }).click();
-  await page.getByText(/Hodnoty pro „trnkanec“ zná telefon k\s\d+\.\s\d+\., novější se teď nepodařilo načíst\./).waitFor();
+  await look(name);
+  await page.locator('a.again', { hasText: name }).click();
+  await page.getByText(new RegExp(`Hodnoty pro „${name}“ zná telefon k\\s\\d+\\.\\s\\d+\\., novější se teď nepodařilo načíst\\.`)).waitFor();
   assert.ok((await valuesOnPage()).includes('3'));
   network.down = false;
-  await button('Uložit').click();
-  await page.getByText(/V\sdeníku má „trnkanec“ teď jiné hodnoty: 100\sg, 100\skcal, 31\sg tuku\./).waitFor();
-  assert.equal(await writtenToday('trnkanec'), undefined);
-  // The person has seen it and may still want it as it is.
-  await button('Uložit').click();
-  await until(async () => assert.equal((await writtenToday('trnkanec')).items[0].fat, 3));
+}
+const isAsked = () => page.getByRole('heading', { name: /V\sdeníku jsou jiné hodnoty/ }).waitFor();
+const stored = (name, expected) => until(async () => {
+  const { flags, items } = (await api('GET', `/days/${day()}`)).entries.find((entry) => entry.items.some((one) => one.name === name));
+  assert.deepEqual([flags, items[0].grams, items[0].fat], expected);
+});
+
+await test('an old food is saved only after the person has chosen, never by a second tap', async () => {
+  for (const [name, pause] of [['trnkanec', 0], ['trnkáček', 150], ['trnkovník', 400]]) {
+    await openOld(name);
+    const box = await save().boundingBox();
+    const tap = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await tap();
+    await page.waitForTimeout(pause);
+    await tap();
+    await isAsked();
+    assert.match(await sheetText(), new RegExp(`„${name}“ má v deníku teď 100 g, 100 kcal, 31 g tuku\\. Je v tom smažené\\.\\s+Tady je 100 g, 100 kcal, 3 g tuku\\.`));
+    assert.equal(await writtenToday(name), undefined, `${pause} ms apart`);
+    await button('Vzít hodnoty z deníku').click();
+    await stored(name, [['fried'], 100, 31]);
+  }
+});
+
+await test('who wants neither goes on writing, and may keep the own values', async () => {
+  await openOld('bezinkovec', (entry) => correct(entry, 31, [], { protein: 9 }));
+  await save().click();
+  await isAsked();
+  await button('Zrušit').click();
+  await input('item-grams').fill('200');
+  await save().click();
+  await isAsked();
+  assert.match(await sheetText(), /Tady je 200 g, 200 kcal, 6 g tuku\. Liší se bílkoviny\.\s+Hodnoty z deníku se přepočítají na tvoje množství\./);
+  await button('Nechat moje').click();
+  await stored('bezinkovec', [null, 200, 6]);
+});
+
+await test('another name does not hide where the values are from, not even after a reload', async () => {
+  await openOld('cibulovník');
+  await input('item-name').fill('cibulovník domácí');
+  await input('item-grams').fill('200');
+  await page.waitForTimeout(500);
+  await goAnew(`/novy/${day()}`);
+  await save().click();
+  await isAsked();
+  assert.equal(await writtenToday('cibulovník domácí'), undefined);
+  await button('Vzít hodnoty z deníku').click();
+  await stored('cibulovník domácí', [['fried'], 200, 62]);
+});
+
+await test('nobody is asked about what is as in the diary or was typed', async () => {
+  await openOld('hrachovník', (entry) => correct(entry, 30, ['fried']));
+  await page.getByRole('button', { name: 'Hodnoty' }).click();
+  await input('value-fat').fill('30');
+  await save().click();
+  await until(async () => assert.equal((await writtenToday('hrachovník')).items[0].fat, 30));
+  await openOld('hrachovák', async () => {});
+  await input('item-grams').fill('150');
+  await save().click();
+  await stored('hrachovák', [null, 150, 4.5]);
+});
+
+await test('the short list says from when it is when the server is slow', async () => {
+  const entry = await addMeal('Fazolník', 3, 'lunch', { date: day(-5), items: [item('fazolník', 100, 100, 5, 10, 3)] });
+  await look('fazolnik');
+  await reads('Fazolník', /3 g tuku, 100 kcal$/);
+  await go('/');
+  await correct(entry, 30, ['fried']);
+  network.rule('GET', /\/api\/recent/, 'slow', 1, 2500);
+  await go(`/znovu/${day()}/hledat`);
+  await field.fill('fazolnik');
+  await reads('Fazolník', /3 g tuku, 100 kcal\s*hodnoty k \d+\. \d+\./);
+  await reads('Fazolník', /30 g tuku, víc než limit na jídlo, 100 kcal$|30 g tuku, 100 kcal$/);
 });
 
 await test('a year that does not come is no lost signal', async () => {

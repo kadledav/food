@@ -5,8 +5,9 @@
 import * as api from './api.js';
 import { basicFood, basicOffers } from './basic-foods.js';
 import { remember, remembered } from './device.js';
-import { inHundred, kcal, measure, now } from './format.js';
-import { mostFat } from './parts.js';
+import { inHundred, kcal, now } from './format.js';
+import { COUNTED, DETAILS, nutrientsOf } from './nutrients.js';
+import { amountWords } from './parts.js';
 import { ofPortion, scaled } from './portion.js';
 import { kindAt } from './when.js';
 import { matches, plain } from './words.js';
@@ -157,7 +158,7 @@ export function learnFood(food) {
 export const lastAmount = (barcode, unit) => known?.items.find(({ code, unit: its = 'g' }) => code === barcode && its === unit)?.grams ?? null;
 
 /** An item of the diary as it is offered, `copy` is what it is known from. */
-const eatenOffer = (item, copy) => ({ ...item, from: 'eaten', asOf: copy.asOf, ofYear: copy === year, about: `${measure(item)}, ${kcal(item.kcal)}, ${mostFat(item)} tuku` });
+const eatenOffer = (item, copy) => ({ ...item, from: 'eaten', asOf: copy.asOf, ofYear: copy === year, about: amountWords(item) });
 
 /**
  * The person's single foods, own ones first, then these `eaten` ones. Two whose names differ only in
@@ -195,7 +196,7 @@ const isPassing = (problem) => problem instanceof api.ApiError && problem.passin
 /**
  * The one of them that was chosen on another screen, undefined when it is not here any more. `prepared`
  * is a promise of the short lists. What was eaten is asked for by itself, because the phone may
- * have it from before a correction; only without an answer it is that copy, with `isOld`, to be checked with `checkOld`.
+ * have it from before a correction; only without an answer it is that copy, and then `old` says so: what `checkOld` takes, as in `itemsField`.
  */
 export async function offered(from, name, prepared) {
   if (from !== 'eaten') {
@@ -208,16 +209,31 @@ export async function offered(from, name, prepared) {
     return item ? eatenOffer(item, { asOf: now().date }) : undefined;
   } catch (problem) {
     if (!isPassing(problem)) throw problem;
-    return old && { ...old, isOld: true };
+    return old && { ...old, old };
   }
 }
 
-const WORTH = ['grams', 'unit', 'kcal', 'protein', 'carbs', 'fat', 'fat_high', 'fiber', 'flags'];
-/** What the diary has now under the name of this `old` one: {changed, now}, `now` null when it is not there any more. */
-export async function checkOld(old) {
+const WORTH = [...COUNTED, ...DETAILS];
+/** Both are rounded, so what was counted for another amount is never quite the same. NaN and null: nobody knows. */
+const isNear = (one, other, share) => (share === 1 || !Number.isFinite(one) || !Number.isFinite(other) ? one === other || !(Number.isFinite(one) || Number.isFinite(other))
+  : Math.abs(one - other * share) <= 0.1 * Math.max(1, share) + 0.01 * Math.abs(one));
+
+/**
+ * What the diary has now under the name of this `old` food: {changed, now, differs}, `now` null when it is not
+ * there any more, `differs` the names of values that are others. `here` is what it is like in the form; what the person has written there, `old.typed`,
+ * is theirs and is no reason to ask.
+ */
+export async function checkOld(old, here) {
   const { item } = await api.eatenItem(old.name);
-  return {
-    changed: item === null || WORTH.some((key) => JSON.stringify(item[key]) !== JSON.stringify(old[key])),
-    now: item && eatenOffer(item, { asOf: now().date }),
-  };
+  if (!item) return { changed: true, now: null, differs: [] };
+  const known = nutrientsOf(item);
+  const typed = new Set(old.typed);
+  const share = here.grams / item.grams;
+  // Under another name or with other values nobody takes the flags from it.
+  const hasFlags = !typed.has('flags') && !typed.has('name') && WORTH.every((key) => !typed.has(key));
+  const differs = WORTH.filter((key) => !typed.has(key) && !isNear(here[key], known[key], share));
+  const changed = (item.unit ?? 'g') !== (old.unit ?? 'g') || (!typed.has('grams') && share !== 1)
+    || differs.length > 0
+    || (hasFlags && JSON.stringify(item.flags) !== JSON.stringify(old.flags));
+  return { changed, differs, now: eatenOffer(item, { asOf: now().date }) };
 }

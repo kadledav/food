@@ -71,13 +71,18 @@ const singleFoods = (foods, date, isOld) => h('section', {}, h('h2', {}, 'Jednot
   h('ul', { class: 'again-list' }, foods.map((food) => h('li', {},
     h('a', { class: 'again', href: `#/novy/${date}/${food.from}/${encodeURIComponent(food.name)}` }, h('span', {}, h('strong', {}, food.name), h('small', {}, food.about), isOld(food) && asOfWords(food)))))));
 
+/** Without an answer for so long, what is shown says from when it is: sooner it would only flicker. */
+const SOON_MS = 400;
+
 /** `wanted` is what to look for, empty for a field that is only ready, null to look at the list. */
 export async function again({ date, wanted = null, rename, signal }) {
   let offline = false;
   /** Of the last year: `waiting` before the first answer, `known` as the server has it, or `failed`. */
   let year = 'waiting';
+  /** Of the list: `waiting` for the first answer, `late` when it takes long, or `known`. */
+  let latest = 'waiting';
   /** May the phone have it from before a change? */
-  const isOld = ({ ofYear }) => offline || (ofYear && year !== 'known');
+  const isOld = ({ ofYear }) => offline || latest === 'late' || (ofYear && year !== 'known');
   const search = h('input', { type: 'search', id: 'again-search', 'aria-label': 'Hledat jídlo', placeholder: 'Hledat jídlo', autocomplete: 'off', enterkeyhint: 'search', value: wanted ?? '' });
   const isSearching = () => wanted !== null || search.value.trim() !== '';
   const products = productSearch({ signal, changed: () => draw(), choose: async ({ code, name }) => {
@@ -110,7 +115,7 @@ export async function again({ date, wanted = null, rename, signal }) {
     const foods = text ? offers(text, { ofYear: true }) : [];
     const others = products.state();
     const nothing = text ? nothingFound(others) : 'Až něco zapíšeš, najdeš to tady a příště to zapíšeš jedním klepnutím.';
-    const shape = JSON.stringify([found, foods, offline, year, nothing, fatLimits(), others]);
+    const shape = JSON.stringify([found, foods, offline, latest, year, nothing, fatLimits(), others]);
     if (shape === drawn) return;
     drawn = shape;
     fill(list,
@@ -136,6 +141,7 @@ export async function again({ date, wanted = null, rename, signal }) {
   };
   const load = refreshing(async () => {
     offline = !await answered(() => Promise.all([loadRepertoire(), meetPerson()]));
+    if (!offline) latest = 'known';
     if (signal.aborted) return 'settled';
     draw();
     // Who only looks at the list does not need it. It is large, so without it the signal may still be there.
@@ -154,6 +160,11 @@ export async function again({ date, wanted = null, rename, signal }) {
   });
   draw();
   load();
+  setTimeout(() => {
+    if (latest !== 'waiting' || signal.aborted) return;
+    latest = 'late';
+    draw();
+  }, SOON_MS);
   // Not before the screen is there.
   if (wanted === '') setTimeout(() => search.focus());
   return h('section', { class: 'plain-page' },
