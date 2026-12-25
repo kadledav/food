@@ -5,13 +5,14 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::Allowance;
-use crate::days::{ENOUGH, complete, partly};
+use crate::days::{ENOUGH, average, complete, partly_over};
 use crate::diet::{Before, Level, Limits, MealSoFar, verdict};
 use crate::error::AppError;
 use crate::habits::{Habit, habits, key};
 use crate::meal::Meal;
 use crate::nutrition::{Values, tenths};
 use crate::store::{DayValues, Eaten, FatSource, Store};
+use crate::stretch::{Change, Stretch};
 use crate::target::is_over_target;
 use crate::trend::{self, Now};
 use crate::week::{are_many, was_low};
@@ -36,6 +37,7 @@ pub struct Summary {
     energy: Option<EnergyDays>,
     weight: Option<Now>,
     fat_sources: Vec<FatSource>,
+    /// Since the week before.
     change: Option<Change>,
     swap: Option<Swap>,
 }
@@ -58,13 +60,6 @@ struct EnergyDays {
     average: f64,
 }
 
-/// Of the averages, against the week before.
-#[derive(Debug, Serialize)]
-struct Change {
-    fat: f64,
-    energy: f64,
-}
-
 #[derive(Debug, Serialize)]
 struct Swap {
     meal: Meal,
@@ -79,23 +74,6 @@ struct Food {
     title: String,
     fat: f64,
     kcal: f64,
-}
-
-/// Averages of the complete days.
-struct Averages {
-    fat: f64,
-    kcal: f64,
-}
-
-impl Averages {
-    fn new(days: &[&DayValues], allowance: &Allowance) -> Option<Self> {
-        let count = days.len() as f64;
-        let sum: Values = days.iter().map(|day| day.values).sum();
-        (!days.is_empty()).then(|| Self {
-            fat: tenths(allowance.fat_of(&sum) / count),
-            kcal: (sum.kcal / count).round(),
-        })
-    }
 }
 
 /// The last week that was over on a day.
@@ -120,16 +98,22 @@ impl LastWeek {
         })
     }
 
-    /// The week before and this one.
-    fn weeks(&self) -> (&[DayValues], &[DayValues]) {
-        let first = self.both.partition_point(|day| day.date < self.from);
-        self.both.split_at(first)
+    /// Those of this week.
+    fn days(&self) -> &[DayValues] {
+        &self.both[self.both.partition_point(|day| day.date < self.from)..]
+    }
+
+    fn change(&self, today: Date) -> Option<Change> {
+        let stretch = |from, to| Stretch::new(&self.both, (from, to), today, &self.allowance);
+        let before = |date: Date| date.saturating_sub(7.days());
+        let earlier = stretch(before(self.from), before(self.to));
+        stretch(self.from, self.to).change_since(&earlier, &self.allowance)
     }
 
     /// How many complete days had far too little energy.
     fn low_days(&self, today: Date) -> usize {
         let little = self.allowance.low_energy();
-        let whole = complete(self.weeks().1, today);
+        let whole = complete(self.days(), today);
         let low = whole.iter().filter(|day| day.values.kcal < little);
         low.count()
     }
@@ -149,7 +133,7 @@ pub fn says_too_little(store: &Store, user: i64, today: Date) -> Result<bool, Ap
 
 pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summary, AppError> {
     let week = LastWeek::new(store, user, date.min(today))?;
-    let (earlier, days) = week.weeks();
+    let days = week.days();
     let LastWeek {
         from,
         to,
@@ -157,35 +141,27 @@ pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summ
         ..
     } = week;
     let whole = complete(days, today);
-    let averages = Averages::new(&whole, allowance);
+    let average = average(&whole);
     let enough = whole.len() >= ENOUGH;
-    let earlier = Some(complete(earlier, today)).filter(|days| enough && days.len() >= ENOUGH);
-    let earlier = earlier.and_then(|days| Averages::new(&days, allowance));
 
     let count =
         |good: &dyn Fn(&Values) -> bool| whole.iter().filter(|day| good(&day.values)).count();
-    let averages = averages.as_ref();
-    let fat = averages
+    let fat = average
         .zip(allowance.fat_goal())
-        .map(|(averages, limit)| FatDays {
+        .zip(partly_over(days, today, allowance))
+        .map(|((average, limit), partly_over)| FatDays {
             limit,
             days: count(&|values| allowance.fat_of(values) <= limit),
-            average: averages.fat,
-            partly_over: partly(days, today)
-                .filter(|day| allowance.fat_of(&day.values) > limit)
-                .count(),
+            average: allowance.fat_of(&average),
+            partly_over,
         });
-    let energy = averages.zip(allowance.target).map(|(averages, target)| {
+    let energy = average.zip(allowance.target).map(|(average, target)| {
         let (target, little) = (target.kcal, allowance.low_energy());
         EnergyDays {
             target,
             days: count(&|values| !is_over_target(values.kcal, target) && values.kcal >= little),
-            average: averages.kcal,
+            average: average.kcal,
         }
-    });
-    let change = averages.zip(earlier).map(|(now, before)| Change {
-        fat: tenths(now.fat - before.fat),
-        energy: now.kcal - before.kcal,
     });
     let swap = if enough {
         swap(store, user, (from, to), today, allowance)?
@@ -206,7 +182,7 @@ pub fn summary(store: &Store, user: i64, date: Date, today: Date) -> Result<Summ
             .filter(|(date, _)| *date >= from)
             .map(|(_, now)| now),
         fat_sources: store.fat_sources(user, from, to)?,
-        change,
+        change: week.change(today),
         swap,
     })
 }

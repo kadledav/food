@@ -159,19 +159,26 @@ async fn a_week_counts_only_complete_days() {
         (&json!(2), &Value::Null)
     );
     set_target(&admin, false).await;
+    let few = week("2026-03-08").await;
+    assert_eq!(
+        (&few["days"], &few["energy"], &few["fat"]),
+        (&json!(2), &Value::Null, &Value::Null),
+        "two days say nothing about a week"
+    );
+    whole(6, 1000.0).await;
     let shown = week("2026-03-08").await;
     assert_eq!(
         shown["energy"],
-        json!({ "eaten": 4300.0, "target": 3600.0, "difference": 700.0 })
+        json!({ "eaten": 5300.0, "target": 5400.0, "difference": -100.0 })
     );
     assert_eq!(
         shown["fat"],
-        json!({ "eaten": 80.0, "target": 120.0, "difference": -40.0 })
+        json!({ "eaten": 120.0, "target": 180.0, "difference": -60.0 })
     );
     set_target(&admin, true).await;
-    assert_eq!(week("2026-03-08").await["fat"]["target"], 100.0);
+    assert_eq!(week("2026-03-08").await["fat"]["target"], 150.0);
 
-    for day in [6, 7, 8] {
+    for day in [7, 8] {
         whole(day, 1000.0).await;
     }
     let low = week("2026-03-08").await;

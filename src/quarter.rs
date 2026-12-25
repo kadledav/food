@@ -34,7 +34,7 @@ pub fn quarter(store: &Store, user: i64, date: Date, today: Date) -> Result<Quar
     let allowance = Allowance::new(store, user, to)?;
     let limit = allowance.limits.map(|limits| limits.day);
     let written = store.days(user, from, to)?;
-    let stretch = |from, to| Stretch::new(&written, (from, to), today, limit);
+    let stretch = |from, to| Stretch::new(&written, (from, to), today, &allowance);
     let weeks = (0..WEEKS).map(|week| {
         let first = from.saturating_add((week * DAYS_OF_WEEK).days());
         stretch(first, first.saturating_add((DAYS_OF_WEEK - 1).days()))
