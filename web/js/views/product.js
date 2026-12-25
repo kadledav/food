@@ -12,6 +12,7 @@ import { amount as amountInput, numberOf } from '../form.js';
 import { isAbout, isOfMoment } from '../looking.js';
 import { holds, isStuck, noJudgement, uncountedWords, watchHolding } from '../holding.js';
 import { fullDay, grams, inHundred, kcal, measure, momentOf, now, number, roundedDown, said, tied } from '../format.js';
+import { detailsOf, possible } from '../nutrients.js';
 import { foodOnWay, isRewritten, itemOf, savePackage } from '../packages.js';
 import { balance, doubtedFat, impact, status } from '../parts.js';
 import { fatLimits, meetPerson, onDiet } from '../person.js';
@@ -146,7 +147,7 @@ export async function product({ key, session, signal }) {
       const { job: left, safe } = await savePackage(barcode, {
         stored: food,
         // Only what a person has said stays; what is evident is told anew each time.
-        content: { name, unit, flags: wish?.flags ?? (from === 'product' ? null : known) ?? null, per_100: { kcal: energy, protein, carbs, fat, fat_high: fat, fiber: fiber ?? 0 }, codes: [...new Set([...food?.codes ?? [], barcode])] },
+        content: { name, unit, flags: wish?.flags ?? (from === 'product' ? null : known) ?? null, per_100: { ...detailsOf(possible(values, 100)), kcal: energy, protein, carbs, fat, fat_high: fat, fiber: fiber ?? 0 }, codes: [...new Set([...food?.codes ?? [], barcode])] },
       });
       if (!safe) notice(NO_ROOM);
       return left?.state !== 'refused';

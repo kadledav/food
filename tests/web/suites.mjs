@@ -93,6 +93,7 @@ export const SUITES = {
   'correcting-in-one-sheet': { subjects: ['corrections', 'meals'], seconds: 8 },
   'deleted-with-a-way-back': { subjects: ['meals', 'days'], seconds: 60 },
   'report-summary': { subjects: ['overview'], seconds: 3 },
+  'nutrition-table': { subjects: ['meals', 'days', 'added-fat', 'repeating', 'layout'], seconds: 25 },
   'small-things': { subjects: ['layout', 'meals', 'days'], seconds: 7 },
 };
 
@@ -129,6 +130,7 @@ const CHANGES = [
   [/^web\/js\/(recipes|pot|unknowns)\.js$|^web\/js\/views\/(recipe|helping)\.js$/, ['recipes', 'meals', 'repeating']],
   [/^web\/js\/views\/editor\.js$|^web\/js\/(items|mending)\.js$/, ['meals', 'barcodes', 'repeating', 'recipes']],
   [/^web\/js\/views\/(account|accounts|settings|export|second-step|google)\.js$|^web\/js\/(one-time|proof|google)\.js$/, ['people', 'layout', 'meals', 'goal']],
+  [/^web\/js\/nutrition-table\.js$/, ['meals', 'days', 'questions', 'layout']],
   [/^web\/js\/(added-fat|fat-item)\.js$|^web\/js\/views\/added-fat\.js$/, ['added-fat']],
   [/^web\/js\/clipboard\.js$|^web\/js\/views\/(shortcuts|shortcut-guide)\.js$/, ['shortcuts', 'people']],
   [/^web\/js\/version\.js$|^web\/sw\.js$/, ['version', 'repeating', 'questions']],

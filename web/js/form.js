@@ -82,9 +82,9 @@ const UNIT_CHARS = 10;
  * one of those in `parsed`, the number may be pasted or dictated with it. It is
  * a function when it is not known yet.
  */
-export function amount(id, value, { unit = null, maxlength = 7, ...attrs } = {}) {
+export function amount(id, value, { unit = null, maxlength = 7, digits = 1, ...attrs } = {}) {
   const input = h('input', {
-    id, inputmode: 'decimal', maxlength: unit === null ? maxlength : maxlength + UNIT_CHARS, autocomplete: 'off', value: Number.isFinite(value) ? typed(value) : '', ...attrs,
+    id, inputmode: 'decimal', maxlength: unit === null ? maxlength : maxlength + UNIT_CHARS, autocomplete: 'off', value: Number.isFinite(value) ? typed(value, digits) : '', ...attrs,
   });
   kinds.set(input, { unit, longest: maxlength });
   rewrites(input);

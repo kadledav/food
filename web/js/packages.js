@@ -4,6 +4,7 @@
 
 import { remember, remembered } from './device.js';
 import { flagsRead } from './flags.js';
+import { nutrientsOf, possible } from './nutrients.js';
 import { queue, revise, send, unsent } from './queue.js';
 import { lastAmount, learnFood, ownFoods } from './repertoire.js';
 import { forgetTable, tableState } from './tables.js';
@@ -45,9 +46,12 @@ export const nameOf = (barcode) => known(barcode)?.name ?? remembered('products'
 export function itemOf({ name, unit, source, code, per_100: values }, amount) {
   const share = (value) => ((value ?? 0) * amount) / 100;
   const { kcal, protein, carbs, fat, fat_high: high, fiber } = values;
+  const known = (value) => (value === null ? null : share(value));
+  const { saturated_fat: saturated, sugars, salt } = nutrientsOf(possible(values, 100));
   return {
     name, grams: amount, unit, source, code,
     kcal: share(kcal), protein: share(protein), carbs: share(carbs), fat: share(fat), fat_high: share(high ?? fat), fiber: share(fiber),
+    saturated_fat: known(saturated), sugars: known(sugars), salt: known(salt),
   };
 }
 
@@ -108,8 +112,7 @@ export async function savePackage(barcode, { stored, content }) {
   await forgetTable(barcode);
   for (const meal of unsent('again').filter(({ source }) => source?.item?.own && source.item.code === barcode)) {
     const item = ownItem(content, barcode, meal.source.item.grams);
-    const { kcal, protein, carbs, fat, fat_high, fiber } = item;
-    await revise(meal.key, { source: { item }, title: content.name, totals: { kcal, protein, carbs, fat, fat_high, fiber }, ...(content.flags && { flags: content.flags }) });
+    await revise(meal.key, { source: { item }, title: content.name, totals: nutrientsOf(item), ...(content.flags && { flags: content.flags }) });
   }
   return { job: await settled(key), safe };
 }

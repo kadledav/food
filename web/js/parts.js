@@ -4,8 +4,9 @@ import { ApiError, photoAddress } from './api.js';
 import { basicSource } from './basic-foods.js';
 import { cancel, h, icon, sheet } from './dom.js';
 import { amount as amountInput, field, form, numberOf } from './form.js';
-import { brief, grams, gramsLeft, kcal, measure, number, plural, range, tied } from './format.js';
-import { MOST_PORTIONS, portionChoices } from './portion.js';
+import { brief, grams, gramsLeft, inHundred, kcal, measure, number, plural, range, tied } from './format.js';
+import { nutritionTable } from './nutrition-table.js';
+import { MOST_PORTIONS, ofPortion, portionChoices } from './portion.js';
 
 /** A round step that cuts the limit into three to six parts. */
 const step = (limit) => [1, 2, 5, 10, 20, 25, 50, 100].find((size) => limit / size <= 6) ?? 100;
@@ -131,14 +132,20 @@ const SOURCES = { open_food_facts: 'Open\u00a0Food\u00a0Facts', own_food: 'vlast
 /** Is everything in it known from packages? */
 export const isMeasured = ({ items }) => items.length > 0 && items.every(({ source }) => source in SOURCES);
 
+/** How much all of it is, as an item; null when nobody knows, or when it is grams and millilitres. */
+function weightOf(items) {
+  const sum = items.reduce((grams, item) => grams + item.grams, 0);
+  return sum > 0 && items.every(({ grams, unit }) => grams > 0 && (unit ?? 'g') === (items[0].unit ?? 'g')) ? { grams: sum, unit: items[0].unit } : null;
+}
+
 /**
  * What a meal consists of and its values; `change` leads to where they are
  * changed, `under(position)` may add something to an item.
  */
 export function contents({ items, totals, unknown = [] }, limits, hint, change = null, under = () => null) {
   // Nothing may look as if it were all.
-  const least = unknown.length > 0 ? 'nejméně ' : '';
-  const value = (label, text) => h('div', {}, h('dt', {}, label), h('dd', {}, text));
+  const isPartly = unknown.length > 0;
+  const weighed = isPartly ? null : weightOf(items);
   return h('section', {},
     h('div', { class: 'heading' }, h('h2', {}, 'Z čeho se to skládá'), change && h('a', { class: 'button link', href: change }, 'Upravit')),
     h('ul', { class: 'items' }, items.map((item, position) => h('li', {},
@@ -146,11 +153,7 @@ export function contents({ items, totals, unknown = [] }, limits, hint, change =
       h('span', { class: 'items-fat' }, fatRange(item, limits), h('small', {}, 'tuku')),
       under(position))),
     unknown.map((name) => h('li', {}, h('span', {}, h('strong', {}, name), h('small', {}, 'neví se, kolik má tuku a energie')), h('span', { class: 'items-fat' }, '?')))),
-    h('dl', { class: 'values' },
-      value('Energie', `${least}${kcal(totals.kcal)}`),
-      value('Tuky', `${least}${fatRange(totals, limits)}`),
-      value('Bílkoviny', grams(totals.protein)),
-      value('Sacharidy', grams(totals.carbs)),
-      value('Vláknina', grams(totals.fiber))),
+    nutritionTable([{ name: weighed ? `Celkem ${measure(weighed)}` : 'Celkem', values: totals, limit: limits?.meal },
+      ...(weighed ? [{ name: inHundred(weighed.unit).replace('ve', 'Ve'), values: ofPortion(totals, 100 / weighed.grams) }] : [])], { caption: 'Výživové hodnoty', isPartly }),
     h('p', { class: 'hint' }, hint));
 }

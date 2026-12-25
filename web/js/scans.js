@@ -4,6 +4,7 @@
 
 import { printed } from './format.js';
 import { lookUp } from './looking.js';
+import { nutrientsOf } from './nutrients.js';
 import { isRewritten, ownAnswer } from './packages.js';
 import { amend, answered, bringBack, discard, keepDraft, queue, replaceMeal, revise, send, unsent } from './queue.js';
 import { forgetTable, tableState } from './tables.js';
@@ -68,8 +69,7 @@ export const moveScan = ({ key, state }, moment) => (state === 'answered' ? amen
  * Taken back, the photo it came from is there again. Resolves as `writeAgain`.
  */
 export async function writeScan(job, { item, flags, moment }) {
-  const { kcal, protein, carbs, fat, fat_high, fiber } = item;
-  const safe = await writeAgain({ source: { item }, title: item.name, totals: { kcal, protein, carbs, fat, fat_high, fiber }, flags, moment }, job, job.small ? () => photographed({ ...job, moment }) : undefined);
+  const safe = await writeAgain({ source: { item }, title: item.name, totals: nutrientsOf(item), flags, moment }, job, job.small ? () => photographed({ ...job, moment }) : undefined);
   // Only now, so that who leaves the product still has the photo.
   if (job.replaces) await replaceMeal(job.replaces);
   return safe;

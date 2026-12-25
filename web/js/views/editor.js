@@ -12,6 +12,7 @@ import { field, form } from '../form.js';
 import { kcal, named, now, onDay } from '../format.js';
 import { itemsField } from '../items.js';
 import { mealToMend, sendMended } from '../mending.js';
+import { sumOf } from '../nutrients.js';
 import { eatenFat, mostFat } from '../parts.js';
 import { fatLimits, meetPerson, onDiet } from '../person.js';
 import { ofPortion } from '../portion.js';
@@ -234,7 +235,7 @@ export async function newEntry({ date, first, guard, signal, restart }) {
 
 /** What the server knows about its sum, null when that is not known here. */
 const totalsOf = (items) => (items.every((item) => item.fat_high !== undefined)
-  ? Object.fromEntries(['kcal', 'protein', 'carbs', 'fat', 'fat_high', 'fiber'].map((name) => [name, items.reduce((sum, item) => sum + item[name], 0)])) : null);
+  ? sumOf(items) : null);
 
 /** A meal that the server did not take as it was. Until it is saved it stays as it is. */
 export async function mendEntry({ key, guard }) {

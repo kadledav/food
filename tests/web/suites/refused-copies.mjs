@@ -150,7 +150,7 @@ await test('a refused copy of a deleted meal keeps all that is known', async () 
       await page.locator('.items-edit .pair input').evaluateAll((l) => l.map((i) => [i.id.split('-')[1], i.value])),
     );
     network.clear();
-    if (known) assert.deepEqual(v, { kcal: '320', fat: '9', protein: '12', carbs: '41', fiber: '6' });
+    if (known) assert.deepEqual(v, { kcal: '320', fat: '9', protein: '12', carbs: '41', fiber: '6', saturated_fat: '', sugars: '', salt: '' });
     else {
       assert.equal(v.protein, '');
       assert.equal(v.carbs, '');
@@ -159,7 +159,7 @@ await test('a refused copy of a deleted meal keeps all that is known', async () 
       await page.getByText(/gramy zadej/).waitFor();
       await page.locator('[id^=item-grams-]').fill('300');
       await button('Uložit').click();
-      await page.getByText(/bílkoviny zadej/).waitFor();
+      await page.getByText(/sacharidy zadej/).waitFor();
       assert.equal((await entries()).length, 0);
       for (const n of ['protein', 'carbs', 'fiber']) await page.locator(`[id^=value-${n}-]`).fill('7');
     }

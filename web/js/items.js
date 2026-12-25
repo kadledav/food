@@ -6,21 +6,33 @@ import { basicFood } from './basic-foods.js';
 import { cancel, fill, h, icon, sheet } from './dom.js';
 import { amount, field, numberOf } from './form.js';
 import { kcal, measure, typed } from './format.js';
+import { DETAILS, detailsOf } from './nutrients.js';
 import { eatenFat, mostFat } from './parts.js';
 
+/** In the order of a label. */
 const VALUES = [
   ['kcal', 'Energie (kcal)', 'energii'],
   ['fat', 'Tuky (g)', 'tuky'],
-  ['protein', 'Bílkoviny (g)', 'bílkoviny'],
+  ['saturated_fat', 'Z toho nasycené (g)', 'nasycené tuky'],
   ['carbs', 'Sacharidy (g)', 'sacharidy'],
+  ['sugars', 'Z toho cukry (g)', 'cukry'],
   ['fiber', 'Vláknina (g)', 'vlákninu'],
+  ['protein', 'Bílkoviny (g)', 'bílkoviny'],
+  ['salt', 'Sůl (g)', 'sůl'],
 ];
+/** [a detail, what it is a part of] */
+const PARTS = [['saturated_fat', 'fat'], ['sugars', 'carbs']];
 /** Without these a value would be only a guess. */
 const NEEDED = ['kcal', 'fat'];
 
-/** NaN for what is not filled in. */
-const valuesOf = ({ kcal: energy, protein, carbs, fat, fat_high: high, fiber }) => Object.fromEntries(
-  Object.entries({ kcal: energy, protein, carbs, fat, fat_high: high ?? fat, fiber }).map(([name, value]) => [name, value ?? NaN]));
+/** NaN for what is not filled in, null for a detail that nobody knows. */
+const valuesOf = ({ kcal: energy, protein, carbs, fat, fat_high: high, fiber, ...others }) => ({
+  ...Object.fromEntries(Object.entries({ kcal: energy, protein, carbs, fat, fat_high: high ?? fat, fiber }).map(([name, value]) => [name, value ?? NaN])),
+  ...detailsOf(others),
+});
+
+/** Salt is as fine as on a label. */
+const digitsOf = (name) => (name === 'salt' ? 2 : 1);
 
 let fieldCount = 0;
 /** The same field stands in the page many times. */
@@ -28,28 +40,41 @@ const fieldNumber = () => { fieldCount += 1; return fieldCount; };
 
 /**
  * Fields for the values, of a portion or of 100 g. `changed` gets the name of
- * the one. `doubted` {name: hint} are those that nobody may take as they are:
+ * the one. The details of a label may stay empty: then they are null. `doubted` {name: hint} are those that nobody may take as they are:
  * they start empty and have to be filled in.
  */
 export function valueFields(values, changed = () => {}, doubted = {}) {
-  const inputs = Object.fromEntries(VALUES.map(([name]) => [name, amount(null, name in doubted ? NaN : values[name], { unit: name === 'kcal' ? 'kcal' : 'g' })]));
-  const get = (name) => (inputs[name].value.trim() === '' && !NEEDED.includes(name) && !(name in doubted) ? 0 : numberOf(inputs[name]));
-  for (const [name] of VALUES) inputs[name].addEventListener('input', () => changed(name));
+  const inputs = Object.fromEntries(VALUES.map(([name]) => [name, amount(null, name in doubted ? NaN : values[name], {
+    unit: name === 'kcal' ? 'kcal' : 'g', digits: digitsOf(name), ...(DETAILS.includes(name) && { placeholder: 'neví se' }),
+  })]));
+  const get = (name) => (inputs[name].value.trim() !== '' || NEEDED.includes(name) || name in doubted ? numberOf(inputs[name]) : DETAILS.includes(name) ? null : 0);
+  /** What the person has written themselves. */
+  const written = new Set();
+  for (const [name] of VALUES) inputs[name].addEventListener('input', () => {
+    written.add(name);
+    changed(name);
+  });
+  // Who writes less fat than was the saturated one, need not put that right too: it was said about something else.
+  for (const [part, name] of PARTS) inputs[name].addEventListener('change', () => {
+    if (written.has(part) || !(get(part) > get(name))) return;
+    inputs[part].value = '';
+    changed(part);
+  });
   return {
-    element: h('div', { class: 'pair' }, VALUES.map(([name, label]) => {
+    element: h('div', { class: 'pair food-values' }, VALUES.map(([name, label]) => {
       inputs[name].id = `value-${name}-${fieldNumber()}`;
       return field(label, inputs[name], doubted[name]);
     })),
-    show: (fresh) => { for (const [name] of VALUES) if (inputs[name] !== document.activeElement) inputs[name].value = Number.isFinite(fresh[name]) ? typed(fresh[name]) : ''; },
-    /** What one of them says now, NaN when it is no number. */
+    show: (fresh) => { for (const [name] of VALUES) if (inputs[name] !== document.activeElement) inputs[name].value = Number.isFinite(fresh[name]) ? typed(fresh[name], digitsOf(name)) : ''; },
+    /** What one of them says now, NaN when it is no number, null when nobody knows a detail. */
     get,
     /** {name: text} as they are typed, to be put back later. */
     typed: () => Object.fromEntries(VALUES.map(([name]) => [name, inputs[name].value])),
-    retype: (texts) => { for (const [name] of VALUES) inputs[name].value = texts[name]; },
+    retype: (texts) => { for (const [name] of VALUES) inputs[name].value = texts[name] ?? ''; },
     /** Throws an ApiError when one of them makes no sense. */
     read: (whose) => Object.fromEntries(VALUES.map(([name, , said]) => {
       const value = get(name);
-      if (!(value >= 0)) {
+      if (value !== null && !(value >= 0)) {
         inputs[name].focus();
         throw new ApiError(`${whose}: ${said} zadej jako číslo.`, 422);
       }
@@ -87,7 +112,7 @@ function itemRow(item, { changed, remove, open }) {
 
   const totals = () => {
     const share = base.grams === null ? 1 : size() / base.grams;
-    return Object.fromEntries(Object.entries(base.values).map(([key, value]) => [key, value * share]));
+    return Object.fromEntries(Object.entries(base.values).map(([key, value]) => [key, value === null ? null : value * share]));
   };
   const values = valueFields(item, (which) => {
     const fresh = { ...totals(), [which]: values.get(which) };

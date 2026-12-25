@@ -3,6 +3,7 @@
 
 import * as api from './api.js';
 import * as diary from './diary.js';
+import { detailsOf } from './nutrients.js';
 import { portionOf, scaled } from './portion.js';
 import { keepDraft, MEAL_JOBS, revise, unsent } from './queue.js';
 import { ownMeal } from './repertoire.js';
@@ -15,10 +16,10 @@ export async function backToForm(key) {
   if (job) await keepDraft({ moment: job.moment ?? {}, problem: null, code: null, tried: false, wasRefused: job.kind === 'meal' }, job);
 }
 
-/** A sum as one item: {values, unknown}, `unknown` are the names of those that it does not say. */
-function summed({ kcal, protein, carbs, fat_high: high, fat = high, fiber }) {
+/** A sum as one item: {values, unknown}, `unknown` are the names of those that it does not say and has to. */
+function summed({ kcal, protein, carbs, fat_high: high, fat = high, fiber, ...others }) {
   const values = { kcal, protein, carbs, fat, fat_high: high, fiber };
-  return { ...values, unknown: Object.keys(values).filter((name) => values[name] == null) };
+  return { ...values, ...detailsOf(others), unknown: Object.keys(values).filter((name) => values[name] == null) };
 }
 
 /** The address of the screen where a meal without a form of its own is put right. */

@@ -2,6 +2,7 @@
 // What waits in this phone counts at once; the verdict only the server says.
 
 import { fatItem } from './fat-item.js';
+import { COUNTED, sumOf } from './nutrients.js';
 import * as queued from './queue.js';
 import { withChanged } from './reckoning.js';
 
@@ -21,9 +22,10 @@ export function asLeft(entry) {
   const others = entry.items.filter(({ added }) => !added);
   const before = entry.items.find(({ added }) => added);
   const after = job.grams === null ? null : fatItem(job.grams, entry.portion);
-  const totals = Object.fromEntries(Object.entries(entry.totals).map(([name, value]) => [name, tenths(value - (before?.[name] ?? 0) + (after?.[name] ?? 0))]));
+  const items = after ? [...others, after] : others;
+  const counted = COUNTED.map((name) => [name, tenths(entry.totals[name] - (before?.[name] ?? 0) + (after?.[name] ?? 0))]);
   return {
-    ...entry, totals, verdict: null, items: after ? [...others, after] : others,
+    ...entry, totals: { ...sumOf(items), ...Object.fromEntries(counted) }, verdict: null, items,
     added_fat: after && { position: others.length, grams: job.grams },
   };
 }
