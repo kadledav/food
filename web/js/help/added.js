@@ -12,7 +12,7 @@ export const SEARCHED_WORDS = 'Když klepneš na *Hledat výrobky*, pošle slova
 export const MORE_VALUES = 'k tomu nasycené tuky, cukry a sůl, když se to dá poznat';
 
 /** What the administrator sees of the others, for the part about it. */
-export const seenByAdmin = (at) => `U každého účtu vidí, kdy byl naposledy použitý a kolik dní a jídel je v něm zapsaných${at.analyses ? ', a taky kolik bylo rozborů a asi za kolik' : ''}. Co kdo jedl, nikde nevidí.`;
+export const seenByAdmin = (at) => `U každého účtu vidí, který den byl naposledy použitý a kolik dní a jídel je v něm zapsaných${at.analyses || at.isOff ? ', a taky kolik bylo rozborů a asi za kolik' : ''}. Co kdo jedl, mezi tím není.`;
 
 const NUTRITION = {
   name: 'Výživové hodnoty', also: 'tabulka den dne jidlo soucet kj kcal kalorie nasycene nenasycene cukry vlaknina bilkoviny sul ziviny energie',
@@ -37,14 +37,14 @@ const BY_NAME = {
 };
 
 const SPENDING = {
-  name: 'Spotřeba AI', only: (at) => at.analyses, also: 'cena penize kolik stoji pocet rozboru utrata tokeny',
-  say: ['Kolik rozborů už máš za sebou a kolik asi stály. Cena je přibližná.',
-    (at) => at.admin && 'Správce tu má i ostatní účty: poslední použití, počet dní a jídel, počet rozborů a cenu. Co kdo jedl, nevidí.'],
+  name: 'Spotřeba AI', only: (at) => at.analyses || at.isOff, also: 'cena penize kolik stoji pocet rozboru utrata tokeny',
+  say: ['Kolik tvých rozborů bylo dnes, tento týden a měsíc a kolik asi stály, i zpátky po týdnech a měsících. Cena je odhad.',
+    (at) => at.admin && 'Jsou tu jen tvoje čísla. Ostatní účty jsou pod *Spravovat účty*.'],
 };
 
 const LIMIT_OF_ACCOUNT = {
-  title: 'Denní počet rozborů pro účet', only: (at) => at.admin && at.analyses, also: 'limit ai spravce omezit vypnout',
-  say: ['Jen pro správce, u každého účtu zvlášť. Prázdné pole znamená počet nastavený pro celý server, nula rozbory vypne.',
+  title: 'Denní počet rozborů pro účet', only: (at) => at.admin && (at.analyses || at.isOff), also: 'limit ai spravce omezit vypnout',
+  say: ['Jen pro správce. V *Spravovat účty* klepni na účet. Prázdné pole znamená počet nastavený pro celý server, nula rozbory vypne.',
     'I bez rozborů jde zapisovat ručně, čárovým kódem a z jídel, která už v deníku byla.'],
 };
 

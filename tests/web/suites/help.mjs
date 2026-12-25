@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { until } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
-const { page, context, network, test, end, changeProfile, go, goAnew, fresh, button, link, text, reads, settled, onAnotherPhone } = await start({
+const { page, context, network, test, end, changeProfile, go, goAnew, fresh, button, link, text, reads, settled, onAnotherPhone, newPhone } = await start({
   serviceWorkers: 'allow',
   beforeEach: async () => {
     network.rewrite = null;
@@ -66,6 +66,20 @@ await test('the search does not need diacritics and gives the named item first',
   await page.getByRole('heading', { name: 'Začni tady' }).waitFor();
 });
 
+await test('the words that people look for lead to the answer', async () => {
+  await goAnew('/napoveda');
+  for (const [typed, found] of [['plocha', 'Dát aplikaci na plochu'], ['instalace', 'Dát aplikaci na plochu'], ['zapomenuté heslo', 'Změnit heslo'], ['základní potraviny', 'Telefon sám']]) {
+    await search.fill(typed);
+    await until(async () => assert.equal(await page.locator('.help-page summary:visible').first().innerText(), found, typed));
+  }
+});
+
+await test('a refused meal: the fat only with the diet', async () => {
+  assert.match(await helpWith((state) => state), /nepočítá se, takže ve skutečnosti zbývá míň tuku, než vidíš\./);
+  await changeProfile({ diet: { enabled: false, limits: { meal: 15, day: 50 } } });
+  assert.match(await helpWith((state) => state), /takže součet dne je ve skutečnosti vyšší, než vidíš\./);
+});
+
 await test('the way back leads to what was read', async () => {
   await goAnew('/napoveda');
   await item('Znovu').locator('summary').click();
@@ -106,6 +120,13 @@ await test('it opens without a signal', async () => {
   await reads(/Výživové hodnoty/);
 });
 
+/** A heading that nothing stands under. */
+const noEmptyGroup = async () => {
+  const empty = await page.locator('.help-page section.panel').evaluateAll((all) => all.filter((one) => one.children.length < 2).map((one) => one.textContent));
+  assert.deepEqual(empty, []);
+  assert.equal(await page.getByRole('heading', { name: 'Zeptat se před jídlem' }).count(), 0);
+};
+
 await test('nothing about what is off or belongs to somebody else', async () => {
   const person = (state) => ({ ...state, user: { ...state.user, role: 'user' } });
   const session = await helpWith(person);
@@ -115,8 +136,12 @@ await test('nothing about what is off or belongs to somebody else', async () => 
   // The table ends at the limit of the person.
   await helpWith((state) => ({ ...person(state), analyses: { ...state.analyses, limit: 7 } }));
   assert.deepEqual(await page.locator('.spending tbody th').evaluateAll((all) => all.map((one) => one.firstChild.data)), ['3', '5', '7']);
-  await helpWith((state) => ({ ...person(state), analyses: { ...state.analyses, limit: 0 } }));
+  // An administrator has set it to none.
+  const switchedOff = await helpWith((state) => ({ ...person(state), analyses: { ...state.analyses, limit: 0 } }));
   assert.equal(await page.locator('.spending').count(), 0);
+  assert.match(switchedOff, /má tvůj účet vypnuté/);
+  assert.doesNotMatch(switchedOff, /Claude|Můžu tohle|Jinak/);
+  await noEmptyGroup();
 
   const withoutProducts = await helpWith((state) => ({ ...person(state), product_search: false }));
   assert.doesNotMatch(withoutProducts, /Open Food Facts|Hledat výrobky|Dotazy na internet/);
@@ -124,9 +149,15 @@ await test('nothing about what is off or belongs to somebody else', async () => 
   const withoutAi = await helpWith((state) => ({ ...person(state), analyses: { ...state.analyses, available: false } }));
   assert.doesNotMatch(withoutAi, /Claude|Vyfotit jídlo|Zkusit přesněji|Můžu tohle|Jinak|rozbor/);
   assert.match(withoutAi, /Zapsat jídlo/);
+  assert.doesNotMatch(withoutAi, /má tvůj účet vypnuté/);
+  await noEmptyGroup();
 
   const ofAdmin = await helpWith((state) => ({ ...state, google: 'also', user: { ...state.user, role: 'admin' } }));
   assert.match(ofAdmin, /Spravovat účty.*účet Googlu/s);
+  assert.match(ofAdmin, /může účtu nastavit nové heslo nebo přihlášení přes Google/);
+  assert.match(session, /může účtu nastavit nové heslo a pak se do něj dostat/);
+  const onlyGoogle = await helpWith((state) => ({ ...person(state), google: 'only' }));
+  assert.match(onlyGoogle, /může účtu nastavit přihlášení přes Google a pak/);
 
   await changeProfile({ diet: { enabled: false, limits: { meal: 15, day: 50 } } });
   const withoutDiet = await helpWith((state) => state);
@@ -145,6 +176,19 @@ await test('the film: only where there is one, and nothing of it before it is pl
   await context.setOffline(true);
   await page.evaluate(() => dispatchEvent(new Event('offline')));
   await reads(/Bez signálu se video nepřehraje\./);
+});
+
+await test('the login says who gives a new password, where there are passwords', async () => {
+  const phone = await newPhone();
+  const other = await phone.newPage();
+  for (const [google, count] of [[undefined, 1], ['also', 1], ['only', 0]]) {
+    network.rewrite = (path, body) => (path.startsWith('/api/session') ? JSON.stringify({ ...JSON.parse(body), google }) : null);
+    await other.goto('about:blank');
+    await other.goto(network.url);
+    await other.getByRole('button', { name: /^Přihlásit/ }).first().waitFor();
+    assert.equal(await other.getByText('Když ho zapomeneš, nové ti nastaví správce.').count(), count, String(google));
+  }
+  await phone.close();
 });
 
 await test('nothing sticks out at 320 px, with the text twice as large', async () => {

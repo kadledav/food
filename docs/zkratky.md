@@ -24,8 +24,8 @@ Zkratka se neumí přihlásit heslem, místo něj má osobní klíč.
 3. Adresu deníku zkopíruješ tamtéž z kroku 1 v návodu. Je bez lomítka na konci:
    `https://food.example.com`
 
-Klíčem jde jen zapsat jídlo a váhu, zeptat se a zjistit, kolik dnes zbývá. Deník s ním
-nikdo nepřečte. I tak ho nikomu neposílej, a **neposílej ani hotovou zkratku**, klíč je
+Klíčem jde jen zapsat jídlo a váhu, zeptat se a zjistit dnešní součet a kolik zbývá.
+Jednotlivá jídla s ním nikdo nepřečte. I tak ho nikomu neposílej, a **neposílej ani hotovou zkratku**, klíč je
 uvnitř.
 
 ## 2. Jak se zkratka staví

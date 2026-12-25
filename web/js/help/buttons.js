@@ -7,7 +7,7 @@
 // the link, `only` says for whom the item is, and `also` are other words that
 // somebody may look for.
 //
-// All of it may depend on `at`: {analyses, limit, products, google, diet, admin},
+// All of it may depend on `at`: {analyses, isOff, limit, products, google, diet, admin},
 // see `present` in views/help.js.
 
 const hasAi = (at) => at.analyses;
@@ -81,9 +81,10 @@ const ASKING = [
   },
   {
     title: 'V pohodě, Opatrně, Radši ne', only: (at) => at.analyses && at.diet, also: 'barvy slova verdikt cervena oranzova',
-    say: ['*V pohodě*: tuk se vejde a nic jiného proti jídlu nemluví.',
-      '*Opatrně*: možná je v tom víc tuku, než se vejde, nebo je to smažené, smetanové, ostré, nadýmavé, z tučného masa nebo s alkoholem. Stojí tu i tehdy, když se o jídle něco neví.',
-      '*Radši ne*: tuku je nejspíš víc, než je tvůj limit na jídlo nebo než dnes zbývá.'],
+    say: ['*V pohodě*: tuk se s rezervou vejde a nic jiného proti jídlu nemluví.',
+      '*Opatrně*: tuk je blízko limitu na jedno jídlo a možná i přes něj, nebo je ho víc, než dnes zbývá.',
+      '*Opatrně* je i jídlo smažené, smetanové, ostré, nadýmavé, z tučného masa nebo s alkoholem, a taky když se o něm něco neví.',
+      '*Radši ne*: tuku je nejspíš víc než tvůj limit na jedno jídlo, i s tím, co už k němu bylo.'],
   },
   {
     name: 'Dám si tohle', only: hasAi, also: 'zapsat z dotazu',
@@ -208,12 +209,12 @@ const DAY = [
     title: 'Slova u jídel v deníku', only: onDiet, also: 'barvy verdikt moc tuku na hrane nesetrne nejiste cervena',
     say: ['Po jídle už aplikace neradí, jen řekne, jaké bylo.',
       '*V pohodě*: tuk se vešel a nic proti jídlu nemluví.',
-      '*Tuk se vejde*: tuk sedí, ale nikdo neřekl, jestli to nebylo smažené.',
-      '*Na hraně*: možná to bylo přes limit.',
-      '*Moc tuku*: nejspíš to bylo přes limit.',
+      '*Tuk se vejde*: tuk sedí, ale nikdo neřekl, jestli to nebylo smažené nebo ostré.',
+      '*Na hraně*: tuk byl blízko limitu na jedno jídlo a možná i přes něj, nebo přes limit na den.',
+      '*Moc tuku*: tuku bylo nejspíš víc než limit na jedno jídlo, i s tím, co už k němu bylo.',
       '*Nešetrné*: tuk se vejde, ale je to třeba smažené nebo ostré.',
-      '*Nejisté*: část jídla nemá hodnoty.',
-      '*Samo v pohodě*: jídlo je lehké, limit překročilo už to, co bylo před ním.'],
+      '*Nejisté*: část jídla nemá hodnoty, nebo můžou být špatně.',
+      '*Samo v pohodě*: tohle samo je v pořádku, limit na jedno jídlo překročilo už to, co bylo před ním.'],
   },
   {
     title: 'Proužek dnů', also: 'kalendar vcera starsi historie sloupce',
@@ -226,7 +227,8 @@ const DAY = [
   },
   {
     name: 'Nezapsalo se', also: 'chyba odmitnuto server',
-    say: ['Něco server nepřijal a u jídla je napsané proč. Dokud to neopravíš nebo nezahodíš, do součtu to nepatří.'],
+    say: [(at) => `Něco server nepřijal a u jídla je napsané proč. Dokud ho neopravíš, nepočítá se, takže ${at.diet ? 've skutečnosti zbývá míň tuku' : 'součet dne je ve skutečnosti vyšší'}, než vidíš.`,
+      'Klepni na *Upravit*, nebo na *Smazat*.'],
   },
   {
     name: 'Načtené kódy', also: 'rozdelane nedokoncene vyrobek',
@@ -279,6 +281,10 @@ const OVERVIEW = [
 
 const SETTINGS = [
   {
+    title: 'Dát aplikaci na plochu', also: 'instalace instalovat nainstalovat ikona safari',
+    say: ['V Safari klepni na Sdílet a potom na „Přidat na plochu“. Aplikace má pak vlastní ikonu a otevírá se na celou obrazovku.'],
+  },
+  {
     name: 'Hlídat tuk', also: 'dieta limit zlucnik na den na jidlo vypnout',
     say: ['Zapne a vypne dietu. Limit na jedno jídlo a na celý den nastav podle toho, co ti řekl lékař.'],
     to: ['#/nastaveni', 'Otevřít nastavení'],
@@ -295,7 +301,7 @@ const SETTINGS = [
   {
     name: 'Rychlý zápis z iPhonu', also: 'zkratky zkratka klic sdilet siri akcni tlacitko navod',
     say: ['Jídlo zapíšeš z fotoaparátu nebo ze Sdílet, aniž aplikaci otevřeš. Nastavuje se jednou v aplikaci Zkratky v iPhonu, *Klíč a návod* tě provede.',
-      'Klíč umí jen zapsat jídlo nebo váhu a zeptat se. Deník s ním nikdo nepřečte.'],
+      'Klíč umí zapsat jídlo nebo váhu, zeptat se a říct dnešní součet. Jednotlivá jídla s ním nikdo nepřečte.'],
     to: ['#/zkratky', 'Otevřít klíč a návod'],
   },
   {

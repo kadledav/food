@@ -28,6 +28,6 @@ export const MONTHLY = {
     'Jako fotka se počítá i *Můžu tohle?*, oprava větou, recept, jídelní lístek a tabulka z obalu. Dlouhý recept nebo lístek stojí víc.',
     `*Zkusit přesněji* je dražší: ${THOROUGH_A_MONTH}× za měsíc přidá asi ${dollars(THOROUGH_A_MONTH * THOROUGH_CENTS)}.`,
     'Nic nestojí *Zapsat ručně*, *Čárový kód*, hledání, tvoje jídla ani *Znovu*.',
-    'Skutečná částka je v Nastavení pod *Spotřeba AI*. Platí ten, čí klíč server používá. Měsíční strop si nastaví v Claude Console.',
+    'Kolik to bylo doopravdy, odhaduje v Nastavení *Spotřeba AI*. Přesnou částku zná Claude Console, kde jde nastavit i měsíční strop. Platí ten, čí klíč server používá.',
   ],
 };

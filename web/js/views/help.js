@@ -15,9 +15,12 @@ const BUTTONS = 'Co dělá které tlačítko';
 const INSIDE = 'Jak to funguje uvnitř';
 const VIDEO = '/video/napoveda';
 
-/** What the help goes by. What an older server did not say counts as being there. */
-const present = ({ today, user, analyses, google, product_search: products }) => ({
-  today, google, products: products !== false, analyses: analyses.available, limit: analyses.limit, diet: onDiet(), admin: user.role === 'admin',
+/**
+ * What the help goes by. What an older server did not say counts as being there.
+ * `isOff`: the server could analyse, but this account may have no analysis.
+ */
+const present = ({ today, user, analyses: { available, limit, isOff = available && limit === 0 }, google, product_search: products }) => ({
+  today, google, products: products !== false, analyses: available && limit > 0, isOff, limit, diet: onDiet(), admin: user.role === 'admin',
 });
 
 /** Something of the content, for those that it depends on. */
@@ -34,8 +37,8 @@ const buttonBody = ({ say, to }, at) => [
   to && h('p', {}, h('a', { class: 'button', href: said(to[0], at) }, to[1])),
 ];
 
-/** What a month costs by the number of photos; nothing for an account that has none. */
-const spending = ({ title, about, say }, { limit }) => limit > 0 && h('details', { class: 'spending' }, h('summary', {}, title),
+/** What a month costs by the number of photos. */
+const spending = ({ title, about, say }, { limit }) => h('details', { class: 'spending' }, h('summary', {}, title),
   h('p', {}, tied(about)),
   h('table', {},
     h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Fotek denně'), h('th', { scope: 'col' }, 'Za měsíc'))),
@@ -62,7 +65,7 @@ function chapters(at) {
     name: `${item.name ?? item.title} ${item.also}`, text: all(item.say, at).join(' '),
   });
   return {
-    groups: GROUPS.map(({ id, title, items }) => ({ title, items: forWhom([...items, ...(ADDED[id] ?? [])], at).map(button) })),
+    groups: GROUPS.map(({ id, title, items }) => ({ title, items: forWhom([...items, ...(ADDED[id] ?? [])], at).map(button) })).filter(({ items }) => items.length > 0),
     sources: forWhom(SOURCES, at).map((source) => ({
       id: source.id, title: source.title, body: () => sourceBody(source, at),
       name: `${source.title} ${source.also}`, text: [source.about, ...all(source.does, at), ...all(source.sent, at), said(source.never, at) || '', ...(source.monthly ? [source.monthly.title, source.monthly.about, ...source.monthly.say] : [])].join(' '),
