@@ -151,6 +151,9 @@ await test('every waiting meal says why and can be taken back', async () => {
   assert(!(await entries()).some((e) => e.analysis.note === 'dva'));
 });
 
+/** The words that the server has for the meal, whether they came before its analysis or after it. */
+const saidOf = async (id) => (({ note, correction }) => correction ?? note)((await entries()).find((e) => e.id === id).analysis);
+
 await test('a note added to a fresh meal is not lost by one tap', async () => {
   await choosePhoto(await photo(), 'Vyfotit');
   const row = page.locator('.counting');
@@ -159,7 +162,9 @@ await test('a note added to a fresh meal is not lost by one tap', async () => {
   await button('Přidat poznámku').click();
   await page.locator('#later-note').fill('jen půlka');
   await button('Uložit', { exact: true }).click();
-  await button('Změnit poznámku').waitFor();
+  // The row says so only until the meal is counted.
+  const [{ id }] = await entries();
+  await untilTrue(async () => await saidOf(id) === 'jen půlka');
   await settled();
   assert.equal(await button('Vrátit').count(), 0);
   // Deleting is on its screen, with a way back.
@@ -168,6 +173,49 @@ await test('a note added to a fresh meal is not lost by one tap', async () => {
   await button('Vrátit').click();
   await settled();
   assert.equal((await entries()).length, 1);
+});
+
+await test('a note saved just when the phone is done with the meal gets to its entry', async () => {
+  // Another meal still waits in the phone, and what is written into it takes long.
+  const refused = network.rule('POST', /entries.analyse/, 'refuse', 1);
+  await choosePhoto(await photo(), 'Vyfotit');
+  await page.getByText('Tohle server nevezme.').waitFor();
+  assert.equal(refused.hits, 1);
+  await page.evaluate(() => {
+    const { put } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.put = function slowly(job) {
+      const request = put.call(this, job);
+      if (job.others?.length) {
+        globalThis.isWritingSlowly = true;
+        const until = Date.now() + 1500;
+        const goOn = () => { if (Date.now() < until) this.count().onsuccess = goOn; };
+        goOn();
+      }
+      return request;
+    };
+  });
+  network.rule('POST', /entries.analyse/, 'slow', 1, 1200);
+  await choosePhoto(await photo(), 'Vyfotit');
+  await page.locator('.counting').getByRole('button', { name: 'Přidat poznámku' }).click();
+  await page.locator('#later-note').fill('jen půlka');
+  await page.waitForFunction(() => globalThis.isWritingSlowly);
+  await button('Uložit', { exact: true }).click();
+  await noDialog();
+  const [{ id }] = await entries();
+  await untilTrue(async () => await saidOf(id) === 'jen půlka');
+});
+
+await test('a note written while the server refuses the meal stays with it', async () => {
+  network.rule('POST', /entries.analyse/, 'hold', 1);
+  await choosePhoto(await photo(), 'Vyfotit');
+  await page.locator('.counting').getByRole('button', { name: 'Přidat poznámku' }).click();
+  await page.locator('#later-note').fill('jen půlka');
+  network.rule('POST', /entries.analyse/, 'refuse', 1);
+  await page.evaluate(async () => { const { tryAgain, unsent } = await import('/js/queue.js'); await tryAgain(unsent('meal')[0].key); });
+  await page.waitForFunction(async () => (await import('/js/queue.js')).unsent('meal')[0]?.state === 'refused');
+  await button('Uložit', { exact: true }).click();
+  await noDialog();
+  assert.deepEqual((await drafts()).map(({ note }) => note), ['jen půlka']);
 });
 
 await test('a small barcode on the photo: written at once, and the product is offered instead', async () => {
