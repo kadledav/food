@@ -241,4 +241,21 @@ await test('better values from an own food, another reading, throwing it away', 
   assert.doesNotMatch(await text(), /Nové recepty/);
 });
 
+await test('an ingredient with another name is not calmed by leaving its values as they are', async () => {
+  await api('POST', '/foods', { name: 'rýže', per_100: { kcal: 300, protein: 6, carbs: 60, fat: 5, fat_high: 5, fiber: 1 }, flags: [], codes: [] });
+  await readText('pro 2: 300 g cibule, 100 g rýže');
+  const none = button('nic z toho');
+  const isSaid = (said) => until(async () => assert.equal(await none.getAttribute('aria-pressed'), String(said)));
+  await reads(/Tvoje potravina „rýže“/);
+  await isSaid(true);
+  await page.getByLabel('Název', { exact: true }).last().fill('slanina');
+  await isSaid(false);
+  await button('Nechat').click();
+  await settled();
+  await isSaid(false);
+  await button('Uložit').click();
+  await isSaved();
+  assert.deepEqual((await meals()).map(({ flags, items }) => [flags, items[1].name]), [[null, 'slanina']]);
+});
+
 await end();

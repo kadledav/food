@@ -122,6 +122,21 @@ await test('values written before the amount stay as they were written', async (
   assert.deepEqual([item.grams, item.kcal, item.fat, item.protein, item.carbs], [60, 50, 8, 2, 5.7]);
 });
 
+await test('after a reload they follow the amount as the others do', async () => {
+  await goAnew(`/novy/${day()}`);
+  await choose('kakao', 'Kakao, Kakaovka');
+  await button('Hodnoty').click();
+  await page.getByLabel('Tuky (g)').fill('4');
+  // The person is still in the field.
+  await weight.pressSequentially('30');
+  await page.waitForTimeout(600);
+  await page.reload();
+  await row.waitFor();
+  await weight.fill('60');
+  await button('Hodnoty').click();
+  assert.deepEqual([await page.getByLabel('Tuky (g)').inputValue(), await page.getByLabel('Bílkoviny (g)').inputValue()], ['8', '2']);
+});
+
 await test('what nobody knows stays unknown in what is half written', async () => {
   await page.route('**/api/barcodes/**', async (route) => {
     const response = await route.fetch();
