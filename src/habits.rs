@@ -23,7 +23,8 @@ const RECENT: u32 = 30;
 /// The same for finding them by name: a whole year, also a leap one.
 const FOUND_DAYS: i32 = 366;
 /// More different ones than a year has for nearly everybody: five new ones each
-/// day. It only keeps the answer from growing without an end.
+/// day. It only keeps the answer from growing without an end, and whoever has
+/// more is told.
 const FOUND: u32 = 2000;
 /// What is offered with one tap was eaten at that kind of meal at least so many
 /// times in so many days up to today.
@@ -68,6 +69,15 @@ type Kinds = BTreeMap<Meal, u32>;
 pub struct Again {
     items: Vec<RecentItem>,
     meals: Vec<PastMeal>,
+}
+
+/// All that may be found by its name.
+#[derive(Debug, Serialize)]
+pub struct Year {
+    /// Is it really all, not only what was eaten most often?
+    whole: bool,
+    #[serde(flatten)]
+    eaten: Again,
 }
 
 /// As it was the last time.
@@ -312,9 +322,25 @@ pub fn recent(store: &Store, user: i64, today: Date) -> Result<Again, AppError> 
     again(store, user, today, (DAYS, RECENT))
 }
 
-/// All that may be found by its name.
-pub fn eaten(store: &Store, user: i64, today: Date) -> Result<Again, AppError> {
-    again(store, user, today, (FOUND_DAYS, FOUND))
+pub fn year(store: &Store, user: i64, today: Date) -> Result<Year, AppError> {
+    // One more says whether there are more.
+    let mut eaten = again(store, user, today, (FOUND_DAYS, FOUND + 1))?;
+    let most = FOUND as usize;
+    let whole = eaten.items.len() <= most && eaten.meals.len() <= most;
+    eaten.items.truncate(most);
+    eaten.meals.truncate(most);
+    Ok(Year { whole, eaten })
+}
+
+/// The item of exactly this name as it was eaten the last time in that year.
+pub fn eaten_item(
+    store: &Store,
+    user: i64,
+    today: Date,
+    name: &str,
+) -> Result<Option<RecentItem>, AppError> {
+    let (from, to) = window(store, user, today, FOUND_DAYS)?;
+    Ok(store.recent_items(user, from, to, 1, Some(name))?.pop())
 }
 
 /// From what is eaten most often; of the same count the latest first.
@@ -345,7 +371,7 @@ fn again(
         })
     });
     Ok(Again {
-        items: store.recent_items(user, from, to, most)?,
+        items: store.recent_items(user, from, to, most, None)?,
         meals: meals.collect::<Result<_, AppError>>()?,
     })
 }

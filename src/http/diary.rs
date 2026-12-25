@@ -5,22 +5,24 @@ use std::task::{Context, Poll, ready};
 
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, State};
-use axum::http::header;
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use hyper::body::{Body as HttpBody, Frame};
 use jiff::civil::Date;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tokio::task::yield_now;
 
 use super::{Answer, Me, Moment, Period, Shared};
 use crate::error::AppError;
 use crate::export::{Export, Format};
-use crate::habits::{self, Again};
+use crate::habits::{self, Again, Year};
 use crate::meal::Meal;
 use crate::nourishment::{self, Advised};
 use crate::overview::{self, DayView, Statistics};
 use crate::report::{self, Report};
+use crate::store::RecentItem;
 use crate::suggestions::{self, Suggestions};
 use crate::summary::{self, Summary};
 use crate::week::{self, Week};
@@ -73,9 +75,52 @@ pub async fn recent(State(app): Shared, Extension(me): Me) -> Answer<Again> {
     Ok(Json(habits::recent(&store, me.account.id, app.today())?))
 }
 
-pub async fn eaten(State(app): Shared, Extension(me): Me) -> Answer<Again> {
+#[derive(Deserialize)]
+pub struct Known {
+    /// The revision that the phone has.
+    known: Option<String>,
+}
+
+#[derive(Serialize)]
+struct Revised {
+    revision: String,
+    #[serde(flatten)]
+    year: Year,
+}
+
+/// Large, so it is sent only to who does not have the same already.
+pub async fn eaten(
+    State(app): Shared,
+    Extension(me): Me,
+    Query(Known { known }): Query<Known>,
+) -> Result<Response, AppError> {
+    let year = habits::year(&*app.store.lock()?, me.account.id, app.today())?;
+    let content = serde_json::to_vec(&year).map_err(AppError::internal)?;
+    let revision = hex::encode(&Sha256::digest(content)[..16]);
+    if known.is_some_and(|known| known == revision) {
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    }
+    Ok(Json(Revised { revision, year }).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct Named {
+    name: String,
+}
+
+#[derive(Serialize)]
+pub struct Found {
+    item: Option<RecentItem>,
+}
+
+pub async fn eaten_item(
+    State(app): Shared,
+    Extension(me): Me,
+    Query(Named { name }): Query<Named>,
+) -> Answer<Found> {
     let store = app.store.lock()?;
-    Ok(Json(habits::eaten(&store, me.account.id, app.today())?))
+    let item = habits::eaten_item(&store, me.account.id, app.today(), &name)?;
+    Ok(Json(Found { item }))
 }
 
 #[derive(Deserialize)]

@@ -1208,7 +1208,8 @@ draft is open again. A draft is deleted with its photo after 30 days, saved or n
 | `GET /suggestions?meal=` | what to eat now, see below |
 | `GET /report?from=&to=` | everything for a printed report, at most 92 days, see below |
 | `GET /recent` | `{items, meals}`, see below |
-| `GET /eaten` | the same of the whole last year, to be found by name |
+| `GET /eaten?known=` | the same of the whole last year, to be found by name |
+| `GET /eaten/item?name=` | `{item}`: of `/eaten` the one of exactly this name, or `null` |
 | `GET /export/csv?from=&to=`, `GET /export/json?from=&to=` | a file to download, use a plain link |
 
 `target` = `{kcal, protein, carbs, fat, fiber, bounds}` or `null` when the profile is not
@@ -1509,12 +1510,17 @@ Meals of nearly the same title ("rohlík", "2 rohlíky") are one, as it was the 
 troubles came after at least a half of all the times: there it may be offered to be written with one tap. The
 person still has to tap, and with something unknown in it or with more fat than is left sees the verdict first.
 
+An `item` has the values it was eaten with the last time, by the day and time of the meal, not by
+when it was written. Two names that differ only in case or accents are two items.
+
 An item can be put into `items` of a new entry as it is, with its `flags`. A meal is
 written again with `POST /entries/{entry_id}/copy`, which keeps its flags.
 
-`/eaten` has the same shape for looking for something by its name: up to 2000 different items and meals of the last 366
-days up to the last entry, each as it was the last time. It may have hundreds of kB, so ask only when somebody looks for
-something, not to show a list. Nothing deleted is there, nor an entry whose estimate failed.
+`/eaten` has the same shape for looking for something by its name: up to 2000 different items and 2000 meals of the last 366
+days up to the last entry, each as it was the last time; `whole` is `false` when there are more and only the most often
+eaten ones are here. It may have hundreds of kB, so ask only when somebody looks for something, not to show a list, and
+send its `revision` as `known` the next time: the answer is `204` while nothing has changed. Before an item from an older
+answer is written, ask for it with `/eaten/item`: it may have been corrected since. Nothing deleted is there, nor an entry whose estimate failed.
 
 ## Profile, weights, own foods
 

@@ -318,6 +318,7 @@ pub fn router(
         .route("/nourishment", get(diary::nourishment))
         .route("/recent", get(diary::recent))
         .route("/eaten", get(diary::eaten))
+        .route("/eaten/item", get(diary::eaten_item))
         .route("/export/{format}", get(diary::export))
         .route("/entries", post(entries::add))
         .route("/entries/analyse", post(entries::add_to_analyse))

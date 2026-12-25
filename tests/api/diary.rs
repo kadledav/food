@@ -191,7 +191,7 @@ async fn unknown_flags_are_known_to_be_unknown() {
         (&again["flags"], level),
         (&json!(["alcohol"]), json!("careful"))
     );
-    let copy = json!({ "key": "flags-0005", "date": "2026-03-01", "time": "13:00" });
+    let copy = json!({ "key": "flags-0005", "date": "2026-03-01", "time": "11:00" });
     let copy = admin
         .post(&format!("/api/entries/{}/copy", entry["id"]), copy)
         .await
@@ -367,8 +367,93 @@ async fn what_was_eaten_long_ago_is_still_known() {
     assert!(!recent.to_string().contains("losos"));
     // Nobody else sees any of it.
     let eva = world.user(&admin, "eva").await;
-    let nothing = json!({ "items": [], "meals": [] });
-    assert_eq!(eva.get("/api/eaten").await.ok(), nothing);
+    let nothing = eva.get("/api/eaten").await.ok();
+    assert_eq!(
+        (&nothing["items"], &nothing["meals"]),
+        (&json!([]), &json!([]))
+    );
+    assert_eq!(
+        eva.get("/api/eaten/item?name=gul%C3%A1%C5%A1").await.ok(),
+        json!({ "item": null })
+    );
+}
+
+/// What was typed in later is not what was eaten later.
+#[tokio::test]
+async fn the_last_values_are_those_eaten_last() {
+    let (_world, admin) = World::new().await;
+    let today = admin.get("/api/session").await.ok()["today"].clone();
+    let today: Date = today.as_str().expect("a date").parse().expect("a date");
+    for (n, (name, days, time, fat)) in [
+        ("sýr", 2, "18:00", 20.0),
+        ("sýr", 2, "08:00", 9.0),
+        ("sýr", 50, "19:00", 5.0),
+        ("jogurt bílý", 60, "12:00", 3.0),
+        ("jogurt bílý", 61, "12:00", 3.0),
+        ("Jogurt bílý", 1, "12:00", 10.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let day = today.checked_sub(days.days()).expect("a date").to_string();
+        let items = json!([item(name, 100.0, 100.0, fat)]);
+        write(&admin, &format!("eaten-last-{n}"), &day, time, items).await;
+    }
+    for path in ["/api/recent", "/api/eaten"] {
+        let known = admin.get(path).await.ok();
+        let fat = |name: &str| {
+            let items = known["items"].as_array().expect("a list");
+            let item = items.iter().find(|item| item["name"] == name);
+            item.expect("the item")["fat"].clone()
+        };
+        assert_eq!(fat("sýr"), 20.0, "{path}");
+        // Names that are nearly the same are no reason to hide one of them.
+        assert_eq!(
+            (fat("jogurt bílý"), fat("Jogurt bílý")),
+            (json!(3.0), json!(10.0))
+        );
+    }
+    let one = admin.get("/api/eaten/item?name=s%C3%BDr").await.ok();
+    assert_eq!(
+        (&one["item"]["fat"], &one["item"]["count"]),
+        (&json!(20.0), &json!(3))
+    );
+}
+
+/// The whole year goes over the network only when it is another than the phone has.
+#[tokio::test]
+async fn a_known_year_is_not_sent_again() {
+    let (_world, admin) = World::new().await;
+    let entry = write(
+        &admin,
+        "year-00001",
+        "2026-03-01",
+        "12:00",
+        json!([item("guláš", 100.0, 100.0, 3.0)]),
+    )
+    .await;
+    let year = admin.get("/api/eaten").await.ok();
+    assert_eq!(year["whole"], true);
+    let again = format!(
+        "/api/eaten?known={}",
+        year["revision"].as_str().expect("a revision")
+    );
+    assert_eq!(admin.get(&again).await.status, 204);
+    let mut changed = entry.clone();
+    changed["items"][0]["fat"] = json!(30);
+    changed["items"][0]["fat_high"] = json!(30);
+    let content = json!({ "revision": entry["revision"], "date": entry["date"], "time": entry["time"], "meal": entry["meal"],
+        "title": entry["title"], "flags": ["fried"], "items": changed["items"] });
+    admin
+        .put(&format!("/api/entries/{}", entry["id"]), content)
+        .await
+        .ok();
+    let now = admin.get(&again).await.ok();
+    assert_eq!(
+        (&now["items"][0]["fat"], &now["items"][0]["flags"]),
+        (&json!(30.0), &json!(["fried"]))
+    );
+    assert_ne!(now["revision"], year["revision"]);
 }
 
 #[tokio::test]

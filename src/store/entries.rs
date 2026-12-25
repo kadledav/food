@@ -1269,29 +1269,33 @@ impl Store {
     }
 
     /// What was eaten most often in these days, of the same count the latest
-    /// first.
+    /// first, each with the values it was eaten with the last time. With a
+    /// `name` only that one.
     pub fn recent_items(
         &self,
         user: i64,
         from: Date,
         to: Date,
         limit: u32,
+        name: Option<&str>,
     ) -> Result<Vec<RecentItem>, AppError> {
         // With max() SQLite takes the other columns from the row it is in.
         Ok(self
             .db
             .prepare_cached(&format!(
                 "SELECT {ITEM_START}, {VALUES}, {ITEM_END}, count, flags,
-                    (SELECT count(*) FROM item WHERE entry_id = last)
+                    (SELECT count(*) FROM item WHERE entry_id = eaten.entry_id)
                  FROM (
-                    SELECT item.*, flags, max(entry_id) AS last, position AS place,
-                        count(DISTINCT entry_id) AS count
+                    SELECT item.*, flags, position AS place, count(DISTINCT entry_id) AS count,
+                        max(date || time || printf('%019d', entry_id)) AS last
                     FROM item JOIN entry ON id = entry_id
-                    WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND NOT added GROUP BY name
+                    WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 AND NOT added
+                        AND (?5 IS NULL OR name = ?5)
+                    GROUP BY name
                     ORDER BY count DESC, last DESC, place LIMIT ?4
-                 ) ORDER BY count DESC, last DESC, place"
+                 ) AS eaten ORDER BY count DESC, last DESC, place"
             ))?
-            .query_map(params![user, Word(from), Word(to), limit], |row| {
+            .query_map(params![user, Word(from), Word(to), limit, name], |row| {
                 let flags = row.get::<_, Json<Option<Flags>>>(ITEM_COLUMNS + 1)?.0;
                 let alone = row.get::<_, i64>(ITEM_COLUMNS + 2)? == 1;
                 Ok(RecentItem {
