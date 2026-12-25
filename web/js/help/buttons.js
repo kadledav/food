@@ -201,7 +201,7 @@ const DAY = [
   {
     title: 'Velké číslo nahoře', also: 'zbyva tuku zbytek dne limit kostka masla snedeno',
     say: [(at) => (at.diet ? 'Kolik gramů tuku dnes ještě zbývá. Pod ním je totéž nakreslené jako kostka másla, ze které ubývá.' : 'Kolik energie dnes už je v deníku, nebo kolik jí ještě zbývá, když je cílem zhubnout.'),
-      (at) => at.diet && 'Počítá se s tím vyšším, opatrným odhadem. Když u některého jídla hodnoty chybí, stojí u čísla „nejvýš“.',
+      (at) => at.diet && 'Počítá se s tím vyšším, opatrným odhadem. Když u některého jídla hodnoty chybí, nebo ho server nepřijal, stojí u čísla „nejvýš“.',
       (at) => at.diet && 'Vedle bývá „teď nejvýš“: kolik se ještě vejde do jídla, které je teď na řadě.'],
     to: ['#/', 'Otevřít dnešek'],
   },

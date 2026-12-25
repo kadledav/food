@@ -5,7 +5,7 @@ import { dayAddress } from '../address.js';
 import { ApiError } from '../api.js';
 import * as diary from '../diary.js';
 import { energyLine, watched } from '../energy.js';
-import { holds, uncountedWords, watchHolding } from '../holding.js';
+import { holds, uncountedWords, watchHolding, withUncounted } from '../holding.js';
 import { answerOf, scanName, scans } from '../scans.js';
 import { followRecipes } from '../recipes.js';
 import { followTables, tableState } from '../tables.js';
@@ -370,13 +370,15 @@ function roomNow({ now: room, meals }, isPartial) {
 /** `when` is {today, past, now, partly}, `now` as in the day, `partly` as from `withJobs`. */
 function summary(day, when) {
   const { missing } = day;
+  // What was refused is in no sum either, but no values of it are coming.
+  const known = withUncounted(day, day.date);
   const failed = day.entries.filter((entry) => entry.items.length === 0 && !diary.isWaiting(entry));
   const partly = day.entries.filter((entry) => entry.items.length > 0 && entry.unknown?.length > 0).length + when.partly;
   const lacking = [...failed.map(emptyMeal), partly > 0 && h('p', { class: 'incomplete' }, icon('missing'), h('span', {}, partlyWords(partly)))];
-  const energy = watched(day);
+  const energy = watched(known);
   const counting = countingWords(missing - failed.length - partly);
   return [
-    day.diet ? fatLeft({ ...day.diet, missing }, when, counting) : energy ? energyLeft(energy, day.totals, when, counting) : energyFirst(day, counting),
+    day.diet ? fatLeft(known.diet, when, counting) : energy ? energyLeft(energy, day.totals, when, counting) : energyFirst(day, counting),
     day.diet && energy && energyLine(energy, when),
     lacking,
     values(day, day.diet && !energy),

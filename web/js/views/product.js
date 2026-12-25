@@ -10,7 +10,7 @@ import { atOnce, byItselfAtOnce } from '../fitting.js';
 import { flagsField, flagWordsOf } from '../flags.js';
 import { amount as amountInput, numberOf } from '../form.js';
 import { isAbout, isOfMoment } from '../looking.js';
-import { holds, isStuck, noJudgement, uncountedWords, watchHolding } from '../holding.js';
+import { holds, isStuck, noJudgement, uncountedWords, watchHolding, withUncounted } from '../holding.js';
 import { grams, inHundred, kcal, measure, momentOf, now, number, roundedDown, said, tied } from '../format.js';
 import { detailsOf, possible } from '../nutrients.js';
 import { foodOnWay, isPrepared, isRewritten, isUnmeasured, itemOf, savePackage } from '../packages.js';
@@ -303,6 +303,7 @@ export async function product({ key, session, signal }) {
     // The question stands right under what it is about, and stays there.
     if (isAsking && !flagsPart.hidden && flagsPart.previousElementSibling !== verdict) verdict.after(flagsPart);
     const partial = uncounted(job().moment.date, key);
+    const left = isJudged && judged && leftNow(diet, uncountedWords(job().moment.date, key)?.isMeal);
     // What is sure without the day is said at once, but it never calms.
     const itself = known.unchecked && isToJudge(known) && byItselfAtOnce(eaten);
     fill(verdict,
@@ -312,13 +313,13 @@ export async function product({ key, session, signal }) {
           : isJudged && judged ? advice({ verdict: judged }, Boolean(partial)) : h('div', { class: 'advice' }, status('waiting', known.unchecked ? 'Posoudí se, až hodnoty potvrdíš.' : noJudgement({ at: known.asked?.at, date: job().moment.date, offline: isOffline(known) }))),
       partial,
       warning,
-      isJudged && judged && leftNow(diet) && h('p', { class: 'fitting' }, leftNow(diet)));
+      left && h('p', { class: 'fitting' }, left));
     // What is left of another day, or was left some time ago, says nothing.
     if (!knowsDay(known)) {
       fill(effect, values());
       return;
     }
-    const after = withFood({ totals: {}, meals: [], diet, energy }, { totals: eaten });
+    const after = withUncounted(withFood({ totals: {}, meals: [], diet, energy }, { totals: eaten }), job().moment.date, key);
     const { over, text, bound } = balance(after.diet);
     const today = job().moment.date === now().date;
     const rest = over ? `${today ? 'pak budeš dnes' : 'ten den to pak je'} ${bound}${text} přes limit` : `pak ${today ? 'dnes' : 'ten den'} zbude ${bound}${text}`;

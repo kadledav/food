@@ -116,6 +116,7 @@ function look(meal) {
     const verdict = answer && holds(at, date) ? answer.verdict : null;
     const left = verdict && answer.after.fat;
     const partial = uncountedWords(date);
+    const most = answer?.verdict && leftNow(answer.diet, partial?.isMeal);
     fill(body,
       verdict ? (isOnlyAsking(verdict) ? askingAdvice(partial !== null) : advice(answer, partial !== null))
         : h('div', { class: 'advice' }, status('waiting', noJudgement({ at: undefined, date, offline }))),
@@ -123,8 +124,8 @@ function look(meal) {
       partial && status('missing', partial.what),
       h('p', {}, h('strong', {}, about(meal))),
       answer && withoutWords(answer.unknown) && h('p', {}, withoutWords(answer.unknown)),
-      verdict && leftNow(answer.diet) && h('p', {}, leftNow(answer.diet)),
-      left > 0 && h('p', {}, `Pak dnes zbude ${answer.unknown.length > 0 || answer.diet.missing > 0 ? 'nejvýš ' : ''}${gramsLeft(left)} tuku.`));
+      verdict && most && h('p', {}, most),
+      left > 0 && h('p', {}, `Pak dnes zbude ${left >= 1 && (answer.unknown.length > 0 || answer.diet.missing > 0 || partial?.isMeal) ? 'nejvýš ' : ''}${gramsLeft(left)} tuku.`));
   };
   draw();
   judge(meal).then((found) => { answer = found; draw(); }).catch((problem) => {

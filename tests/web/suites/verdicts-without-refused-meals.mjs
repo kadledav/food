@@ -4,12 +4,12 @@
 import assert from 'node:assert/strict';
 
 import { unknownCode } from '../lib/codes.mjs';
-import { day, until } from '../lib/time.mjs';
+import { day, sleep, until } from '../lib/time.mjs';
 import { BISCUITS, item, newKey, start } from '../lib/world.mjs';
 
 const {
   page, network, test, end, api, addMeal, fresh, go, button, reads, text, typeCode, ask, settled, choosePhoto, photo, eat, changeProfile, entries, throwAway,
-  addQuestion, answered, dialogButton,
+  addQuestion, answered, dialogButton, formButton, startOver,
 } = await start({ beforeEach: 'startOver', analysisDelay: 0.2 });
 
 const LIGHT = '8590000000015';
@@ -263,6 +263,9 @@ const eatTwo = async (date = day()) => {
   await fresh();
 };
 
+/** Those of other days say their day. */
+const queuedToday = () => page.locator('.meal.queued').filter({ hasNot: page.locator('.meal-side > span') });
+
 await test('the list of the day: also while the refused meal is put right, and after a restart', async () => {
   await eatTwo();
   await dayIsCalm();
@@ -274,7 +277,7 @@ await test('the list of the day: also while the refused meal is put right, and a
   await reads(/Jablko \| Nejisté, něco se nepočítá/, '.meals');
   await reads(/Oběd od babičky \| Nejisté, něco se nepočítá/, '.meals');
   // Of the two that were refused the one of today: now it is only a draft in the form.
-  await page.locator('.meal.queued').filter({ hasNotText: '. 12.' }).filter({ hasNot: page.locator('.meal-side > span') }).getByRole('button', { name: 'Upravit' }).click();
+  await queuedToday().getByRole('button', { name: 'Upravit' }).click();
   await page.locator('.capture').waitFor();
   await settled();
   await dayIsCareful();
@@ -398,6 +401,143 @@ await test('how much of a meal would have fitted: not at what was eaten', async 
   await refuse();
   await reads(UNCOUNTED);
   assert.doesNotMatch(await text(), /Do limitu se (ne)?vejd/);
+});
+
+await test('a refused meal whose words are rubbed out is still not counted, also when they are written anew', async () => {
+  await eatTwo();
+  await refuse();
+  await queuedToday().getByRole('button', { name: 'Upravit' }).click();
+  const note = page.locator('.capture #note');
+  await note.fill('');
+  await settled();
+  // Longer than it takes to keep what is written.
+  await sleep(700);
+  await dayIsCareful();
+  await note.fill('tvarohový koláč');
+  await sleep(700);
+  await dayIsCareful();
+  await page.reload();
+  await note.waitFor();
+  assert.equal(await note.inputValue(), 'tvarohový koláč');
+  await dayIsCareful();
+  await note.fill('');
+  await sleep(700);
+  await page.reload();
+  await note.waitFor();
+  await dayIsCareful();
+  // With nothing written there is nothing to ask about.
+  await formButton('Zrušit').click();
+  await dayIsCalm();
+});
+
+await test('a refused meal moved to today by its form: today is not whole at once', async () => {
+  await eatTwo();
+  await refuse(day(-1));
+  await dayIsCalm();
+  await page.locator('.meal.queued').first().getByRole('button', { name: 'Upravit' }).click();
+  await page.locator('.capture').waitFor();
+  await dayIsCalm();
+  await page.locator('#when-date').fill(day());
+  await dayIsCareful();
+  await page.locator('#when-date').fill(day(-1));
+  await dayIsCalm();
+});
+
+/** Whether it says that this much is left, or that it is the most: only a meal of that day which was refused changes that. */
+const becomesTheMost = async (selector, ...said) => {
+  const says = (word) => until(async () => {
+    const shown = await text(selector);
+    for (const [before, after] of said) assert.ok(shown.includes(`${before} ${word}${after}`), `no "${before} ${word}${after}" in: ${shown}`);
+  });
+  await refuse(day(-2));
+  await says('');
+  await refuse();
+  await says('nejvýš ');
+};
+/** So much that less is left of the day than what a meal may have. */
+const eatMost = () => addMeal('Řízek', 40, 'breakfast', { time: '08:00', flags: [] });
+
+await test('what is left of the day is the most, with a refused meal', async () => {
+  const { profile } = await api('GET', '/profile');
+  await changeProfile({ goal: 'lose', manual: { kcal: 1800 } });
+  await eatMost();
+  await fresh();
+  await becomesTheMost('.left', ['Zbývá', '| 10']);
+  assert.match(await text('.left-energy'), /^Zbývá nejvýš \| 1 400|^Zbývá nejvýš 1 400/);
+  await changeProfile({ diet: { enabled: false } });
+  await page.reload();
+  await reads(/Zbývá nejvýš/, '.left');
+  await changeProfile(profile);
+});
+
+await test('what is left after a product and at the meal', async () => {
+  await eatMost();
+  await fresh();
+  await typeCode(LIGHT);
+  await page.locator('.advice-word').waitFor();
+  await becomesTheMost('.product', ['Na oběd zbývá', '10 g'], ['pak dnes zbude', '']);
+});
+
+await test('what is left after a helping from a pot', async () => {
+  const { id } = await api('POST', '/meals', { key: newKey(), title: 'Polévka', portions: 4, flags: [], cooked_grams: null, unknown: [], items: [item('zelenina', 400, 200, 8, 40, 16)] });
+  await eatMost();
+  await fresh();
+  await go(`/moje/${id}/kolik`);
+  await page.locator('.advice-word').waitFor();
+  await becomesTheMost('#screen', ['Na oběd zbývá', '10 g'], ['pak dnes zbude', '6 g']);
+});
+
+await test('what is left after a dish, before and after it is eaten, and over a menu', async () => {
+  await eatMost();
+  await fresh();
+  await ask('misa ovoce na svaci');
+  await becomesTheMost('#screen', ['Na oběd zbývá', '10 g'], ['pak dnes zbude', '9 g']);
+  await eat('celá porce');
+  await reads(/dnes zbývá nejvýš 9 g/);
+  await startOver();
+  await ask('listek');
+  await becomesTheMost('.answer-top', ['Dnes zbývá', '50 g']);
+});
+
+await test('what is left after what was eaten', async () => {
+  const { id } = await eatMost();
+  await fresh();
+  await go(`/zaznam/${day()}/${id}`);
+  await becomesTheMost('.impact', ['pak dnes zbývá', '10 g']);
+});
+
+await test('what is left for the next meal', async () => {
+  for (const back of [-1, -2, -3]) {
+    await addMeal('Rýže', 1, 'lunch', { date: day(back), time: '12:00', flags: [] });
+    await addMeal('Smažený sýr', 30, 'lunch', { date: day(back), time: '12:10' });
+  }
+  await eatMost();
+  await fresh();
+  await go('/co-si-dat');
+  await reads(/zbývá jen 10 g/);
+  await reads(/Dnes zbývá 10 g/);
+  await refuse(day(-2));
+  await reads(/zbývá jen 10 g/);
+  await refuse();
+  await reads(/Dnes zbývá nejvýš 10 g/);
+  assert.match(await text(), /na dnešek zbývá nejvýš 10 g/);
+});
+
+await test('what is left after the usual meal, and before it', async () => {
+  // It is shown before it is written when it is too fat for a meal, or for what is left of the day.
+  for (const [fat, eaten, said] of [[20, false, ['Pak dnes zbude', '30 g']], [12, true, ['Na oběd zbývá', '10 g']]]) {
+    await startOver();
+    for (const back of [-1, -2, -3, -4]) await addMeal('Těstoviny', fat, 'lunch', { date: day(back), time: '12:10', flags: [] });
+    if (eaten) await eatMost();
+    await fresh();
+    for (const [date, word] of [[day(-2), ''], [day(), 'nejvýš ']]) {
+      await refuse(date);
+      await button('Ukázat Těstoviny').click();
+      await reads(new RegExp(`${said[0]} ${word}${said[1]}`), 'dialog:last-of-type');
+      await dialogButton('Zrušit').click();
+    }
+    await page.evaluate(async () => { const { discard, unsent } = await import('/js/queue.js'); for (const { key } of unsent('meal')) await discard(key); });
+  }
 });
 
 await end();
