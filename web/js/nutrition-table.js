@@ -24,11 +24,12 @@ function unsaturated({ fat, saturated_fat: saturated, at_least: partly = [] }, i
 /** As the limit is told elsewhere: whole grams that stay on its side. */
 const ofFat = (value, limit) => (value < 10 ? finely(value) : grams(value, limit));
 function wholeFat({ fat, fat_high: high }, isPartly, limit) {
-  if (isPartly) return fat > 0 ? atLeast(ofFat(fat, limit)) : UNKNOWN;
   const [likely, most] = [ofFat(fat, limit), ofFat(high, limit)];
-  if (high <= fat || most === likely) return likely;
-  // The same range as at the food over it, only finer.
-  return fat === 0 || isTiny(likely) ? `do\u00a0${most}` : `${likely.replace(/\u00a0g$/, '')} až ${most}`;
+  if (high <= fat || most === likely) return isPartly ? (high > 0 ? atLeast(likely) : UNKNOWN) : likely;
+  // The same range as at the food over it, only finer. Its upper end is what the head of the day counts with.
+  const isFromNothing = fat === 0 || isTiny(likely);
+  if (isPartly) return isTiny(most) ? UNKNOWN : `aspoň\u00a0${isFromNothing ? 0 : likely.replace(/\u00a0g$/, '')} až ${most}`;
+  return isFromNothing ? `do\u00a0${most}` : `${likely.replace(/\u00a0g$/, '')} až ${most}`;
 }
 
 const plain = (name, digits) => ({ [name]: value, at_least: partly = [] }, isPartly) => {
