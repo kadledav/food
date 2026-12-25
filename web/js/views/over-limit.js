@@ -15,10 +15,15 @@ const PAUSE_MS = 900;
 /** So long after another day was chosen it is asked for: the keys of a date go over many. */
 const DAY_MS = 300;
 
-/** The limits that the server told the last, with the profile or with a day: another phone may have changed them since the other one. */
+/**
+ * The limits that the server told the last, with the profile or with a day: another phone may have changed them since
+ * the other one. When both are only remembered, nobody knows which is newer, so the stricter of each holds.
+ */
 function newestLimits() {
-  const told = diary.limitsTold();
-  return told && told.at >= learntAt() ? told.limits : fatLimits();
+  const [told, own] = [diary.limitsTold(), fatLimits()];
+  if (!told || told.at < learntAt()) return own;
+  if (told.at > learntAt() || !own) return told.limits;
+  return told.limits ? { meal: Math.min(told.limits.meal, own.meal), day: Math.min(told.limits.day, own.day) } : own;
 }
 
 /** Reads the day `date` now and as often as any screen does, until `signal`; `came` gets each answer. */

@@ -470,6 +470,45 @@ await test('without a signal the limits are those that the phone was told last',
   }
 });
 
+await test('after a start without a signal the stricter of the remembered limits hold', async () => {
+  const diet = (meal, most, enabled = true) => ({ diet: { enabled, limits: { meal, day: most } } });
+  const here = (change) => page.evaluate(async (changes) => { await (await import('/js/person.js')).changePerson(changes); }, change);
+  const elsewhere = async (change) => {
+    await changeProfile(change);
+    await online();
+    await settled();
+  };
+  try {
+    for (const [first, change, next, fat, words] of [
+      // The profile is the newer one, or the day is, or nobody can tell which.
+      [diet(15, 50), here, diet(5, 50), 9, '9 g tuku, limit na jídlo je 5 g.'],
+      [diet(15, 50), elsewhere, diet(5, 50), 9, '9 g tuku, limit na jídlo je 5 g.'],
+      [diet(5, 50), here, diet(8, 8), 9, '9 g tuku, limit na jídlo je 5 g; 9 g tuku, limit na den je 8 g.'],
+      [diet(15, 50), here, diet(15, 50, false), 20, '20 g tuku, limit na jídlo je 15 g.'],
+      [diet(15, 50), elsewhere, diet(15, 50, false), 20, '20 g tuku, limit na jídlo je 15 g.'],
+    ]) {
+      await startOver();
+      await changeProfile(first);
+      await fresh();
+      await change(next);
+      await page.goto('about:blank');
+      network.down = true;
+      await page.goto(`${network.url}/#/novy/${today}`);
+      await page.locator('#add-search').waitFor();
+      await addByHand('Sýr', fat);
+      await says(words);
+      // What the server says then holds, also when it is milder.
+      network.down = false;
+      await online();
+      const { enabled, limits } = next.diet;
+      await says(!enabled || fat <= Math.min(limits.meal, limits.day) ? '' : /limit na/);
+    }
+  } finally {
+    network.down = false;
+    await changeProfile(diet(15, 50));
+  }
+});
+
 await test('the phone and the server have the same rule and the same words', async () => {
   // Always the same days: a small generator of numbers.
   let seed = 7;

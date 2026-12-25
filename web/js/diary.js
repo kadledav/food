@@ -31,7 +31,7 @@ function noteChange() {
 
 /** An older day says nothing sure: another phone may have written something since. */
 const CURRENT_MS = 35_000;
-/** The limits of fat that came with the last answer: {at, limits}, null before the first one; `at` is when it was asked for. */
+/** The limits of fat that came with the last answer: {at, limits}, null before the first one; `at` is when it was asked for, -Infinity when it is only remembered. */
 let told = null;
 export const limitsTold = () => told;
 /** When each day was asked for the last time, of those that came. */
@@ -52,8 +52,7 @@ export function recall() {
   // One kept by an older version of the app may lack something.
   if (last?.meals) {
     keepDay(last);
-    // Nobody knows when that was, only that it was before this page.
-    told = { at: 0, limits: last.diet?.limits ?? null };
+    told = { at: -Infinity, limits: last.diet?.limits ?? null };
   }
   strip = remembered('strip');
 }
