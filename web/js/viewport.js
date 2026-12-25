@@ -69,8 +69,9 @@ function tellBar(bar) {
   for (const one of away) one.hidden = false;
   bar?.classList.remove('tight');
   bar?.classList.toggle('tight', bar.offsetHeight > innerHeight * MOST_COVERED);
-  for (const one of away) one.hidden = true;
+  // The page keeps the room for it all the time: a shorter one would jump when it is scrolled to its end.
   document.documentElement.style.setProperty('--bar', `${bar?.offsetHeight ?? 0}px`);
+  for (const one of away) one.hidden = true;
 }
 /** In the next frame: a bar that changes while it is being measured is an error of the page. */
 const covering = new ResizeObserver(([{ target }]) => requestAnimationFrame(() => {
