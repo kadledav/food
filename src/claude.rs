@@ -97,8 +97,9 @@ impl Claude {
         } else {
             BetaEffortLevel::Medium
         };
-        // An answer has a few hundred tokens for a meal and about 3000 for a
-        // whole menu or a long recipe; the rest is for thinking, which counts in.
+        // An answer has a few hundred tokens for a meal. A whole menu or a long
+        // recipe has about 3000, and up to 1000 more for the details of its
+        // items (30 at most); the rest is for thinking, which counts in.
         let max_tokens = match request.task {
             Task::Meal | Task::Label => 8_000,
             Task::Dishes | Task::Recipe => 16_000,
