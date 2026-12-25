@@ -193,18 +193,34 @@ await test('a fatty day after a week of little food: the look back advises somet
   assert.match(await card('Ohlédnutí za minulým týdnem'), LEAN);
 });
 
-await test('the look back is silent only when the balance over it says the same', async () => {
+await test('the week has one advice, the stronger of the two, and says it once', async () => {
+  const count = (words) => words.split('Možná se jen něco nezapsalo').length - 1;
+  // A fatty Monday of the last week, out of the last 7 days, and little food ever since.
   await empty();
-  for (const n of [0, 1, 2]) await little(sunday + n);
-  network.rewrite = (path, body) => (path.startsWith('/api/weeks') ? JSON.stringify({ ...JSON.parse(body), low_days: 3, eat_more: 'unsure' }) : null);
+  await whole(sunday + 6, 80);
+  for (let ago = sunday + 5; ago >= 1; ago--) await little(ago);
   await show();
-  assert.match(await card('Posledních 7 dní'), LITTLE);
-  assert.match(await card('Ohlédnutí za minulým týdnem'), MORE);
-  network.rewrite = (path, body) => (path.startsWith('/api/weeks') ? JSON.stringify({ ...JSON.parse(body), low_days: 3, eat_more: 'any' }) : null);
-  await show();
+  assert.match(await card('Posledních 7 dní'), LEAN);
+  assert.match(lines(await card('Ohlédnutí za minulým týdnem')), /zapsaného hodně málo jídla\.$/);
+  assert.equal(count(plain(await page.locator('.overview').innerText())), 1);
+  await show('Měsíc');
+  assert.match(await card('Ohlédnutí za minulým týdnem'), LEAN);
+  // Whichever of the two has it.
+  let words = [];
+  network.rewrite = (path, body) => {
+    const said = { '/api/weeks': { low_days: 3, eat_more: words[0] }, '/api/summary': { eat_more: words[1] } };
+    const found = Object.keys(said).find((one) => path.startsWith(one));
+    return found ? JSON.stringify({ ...JSON.parse(body), ...said[found] }) : null;
+  };
+  for (const [now, then, expected] of [
+    ['unsure', 'any', MORE], ['any', 'unsure', MORE], ['lean', 'any', LEAN], ['unsure', 'lean', LEAN], ['unsure', 'unsure', LITTLE],
+  ]) {
+    words = [now, then];
+    await show();
+    assert.match(await card('Posledních 7 dní'), expected, `${words}`);
+    assert.equal(count(plain(await page.locator('.overview').innerText())), 1, `${words}`);
+  }
   network.rewrite = null;
-  assert.match(await card('Posledních 7 dní'), MORE);
-  assert.match(lines(await card('Ohlédnutí za minulým týdnem')), /3 dny mají zapsaného hodně málo jídla\.$/);
 });
 
 await test('whole lean days with little food: the advice is there', async () => {

@@ -40,6 +40,10 @@ const EAT_MORE = {
   lean: 'je to málo. Přidej něco netučného',
   unsure: 'je to málo',
 };
+/** From the strongest one. */
+const STRENGTH = ['lean', 'any', 'unsure'];
+/** The one advice of a screen with both the balance of the last days and the look back at the last week. */
+export const strongerAdvice = (week, summary) => STRENGTH.find((one) => one === week.eat_more || (summary?.enough && one === summary.eat_more));
 /** What is said next to too little food; without a word of the server, as when kept by an older version, nothing is advised. */
 export const missingWords = (eatMore) => `Možná se jen něco nezapsalo. Jestli ne, ${EAT_MORE[eatMore] ?? EAT_MORE.unsure}.`;
 
@@ -74,8 +78,8 @@ function weightLine({ weight }) {
 /**
  * Null when nothing was written that week. `isLittle` says that the last days
  * have too little food: then no day is praised, neither for its fat nor for
- * being written, and nothing lighter is advised; with `isSaid` the screen
- * says the same advice already. `isLowest` says that the target
+ * being written, and nothing lighter is advised; with `isSaid` the balance
+ * over it says the advice for both. `isLowest` says that the target
  * of energy cannot go lower and the weight does not either.
  */
 export function weekSummary(summary, { onDiet, isLittle, isSaid, isLowest }) {

@@ -3,7 +3,7 @@
 
 import * as api from '../api.js';
 import { h, notice } from '../dom.js';
-import { grams, kcal, number, plural, shortDay } from '../format.js';
+import { kcal, number, plural, shortDay } from '../format.js';
 import { acceptEnergy, fatLimits } from '../person.js';
 
 /**
@@ -54,7 +54,7 @@ export function needProposal({ proposal, data } = {}, settled) {
   return h('section', { class: 'proposal' },
     h('h2', {}, 'Návrh: jiný cíl energie'),
     h('p', {}, h('strong', {}, `${kcal(next)} na den`), ` místo ${kcal(present)}`),
-    h('p', {}, `Aby váha zůstala stejná, potřebuješ podle zápisů asi ${kcal(need)}.`, bound && ` ${bound}`, limits && ` Limit tuku zůstává ${grams(limits.day)}.`),
+    h('p', {}, `Aby váha zůstala stejná, potřebuješ podle zápisů asi ${kcal(need)}.`, bound && ` ${bound}`, limits && ` Limit tuku zůstává ${number(limits.day)}\u00a0g.`),
     h('div', { class: 'actions' },
       h('button', { type: 'button', onclick: answer(() => acceptEnergy(next), `Cíl je teď ${kcal(next)} na den.`) }, 'Použít'),
       h('button', { type: 'button', class: 'link', onclick: answer(api.refuseEnergy, 'Cíl zůstává.') }, 'Teď ne')),

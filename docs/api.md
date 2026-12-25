@@ -1418,12 +1418,12 @@ averages as incomplete.
   the week. That one also counts days that are not complete or are before the week, so `low` may be
   0 to 2 then: do not say the number under 3. `GET /energy` never proposes less while it is `true`.
   - `true`: "V týdnu je zapsaného hodně málo jídla. Možná se jen něco nezapsalo." and the
-    sentence of `eat_more`, as in the last 7 days. Here it is `lean` when a day of that week or since then is over
-    the limit of fat.
+    sentence of `eat_more`, as in the last 7 days. The days since that week count as well: complete ones with
+    too little food help to know that it was little, and with one over the limit of fat it is `lean`.
   - `false` and `low` 1 or 2: no advice, only "2 dny mají zapsaného hodně málo jídla, možná se něco
     nezapsalo."
   - When `low_days` of the last 7 days stands next to it, say what may be missing and the advice only once,
-    if `eat_more` is the same in both.
+    with the stronger `eat_more` of the two: `lean`, then `any`, then `unsure`.
 - `enough`: at least 3 complete days. Without them say that there is little to tell; `change`
   and `swap` are `null` then.
 - `weight`: the trend on the last weighing of the week, `null` without one; `per_week` as in the
