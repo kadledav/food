@@ -9,6 +9,9 @@ const days = (count) => plural(count, 'den', 'dny', 'dní');
 /** So many whole days are not `enough` for the server. */
 const FEW = ['Zapsaný celý není žádný den', 'Zapsaný celý je jen 1\u00a0den', 'Zapsané celé jsou jen 2\u00a0dny'];
 
+/** That so many `complete` days out of `count` are too few for an average, empty when they are enough. */
+export const fewWords = (complete, count) => (complete < FEW.length ? `${FEW[complete]} ${outOf(count)}, průměr by nic neřekl.` : '');
+
 /** The fat of `one` day or average: the upper estimate where a limit is watched. */
 export const fatOf = (one, limit) => (limit === null ? one.fat : one.fat_high);
 
@@ -22,12 +25,19 @@ export function fatAim({ fat_limit: limit, target }) {
   return most === null ? null : { value: most, text: `${limit === null ? 'cíl' : 'limit'} ${number(most)}\u00a0g` };
 }
 
-function overWords({ written, complete, over }) {
-  // Of a day with something missing nobody knows whether it was within the limit.
-  const isUnsure = written > complete;
-  if (over > 0) return `Přes limit ${over === 1 ? 'byl' : over < 5 ? 'byly' : 'bylo'} ${isUnsure ? 'nejméně ' : ''}${days(over)} ${outOf(written)} zapsaných.`;
+/** Of a day with something missing nobody knows whether it was within the limit. */
+const isUnsure = ({ written, complete }) => written > complete;
+
+/** How many days were over the limit, in one week of many. */
+export const overDays = (week) => (isUnsure(week) && week.written > 1
+  ? `přes limit nejméně ${days(week.over)} ${outOf(week.written)} zapsaných` : `přes limit ${days(week.over)}`);
+
+function overWords(all) {
+  const { written, complete, over } = all;
+  if (over > 0 && written === 1) return 'Přes limit byl jediný zapsaný den.';
+  if (over > 0) return `Přes limit ${over === 1 ? 'byl' : over < 5 ? 'byly' : 'bylo'} ${isUnsure(all) ? 'nejméně ' : ''}${days(over)} ${outOf(written)} zapsaných.`;
   if (complete === 0) return '';
-  return isUnsure ? 'Do limitu se vešel každý celý den, u\u00a0neúplných se to neví.' : 'Do limitu se vešel každý zapsaný den.';
+  return isUnsure(all) ? 'Do limitu se vešel každý celý den, u\u00a0neúplných se to neví.' : 'Do limitu se vešel každý zapsaný den.';
 }
 
 /**
@@ -41,7 +51,7 @@ export function periodWords({ all, fat_limit: limit, target }) {
     average: enough ? `Průměr celých dní je ${grams(fatOf(average, limit), aim?.value)} na den${aim ? `, ${aim.text}` : ''}.` : '',
     over: limit === null ? '' : overWords(all),
     stands: enough ? `Průměr stojí na ${complete} celých dnech ${outOf(count)}. Dny bez zápisu a\u00a0neúplné v\u00a0něm nejsou.`
-      : `${FEW[complete]} ${outOf(count)}, průměr by nic neřekl.`,
+      : fewWords(complete, count),
     energy: enough ? `Průměr ${complete} celých dní je ${kcal(average.kcal)} na den${target ? `, cíl ${kcal(target.kcal)}` : ''}.` : '',
   };
 }

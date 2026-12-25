@@ -5,7 +5,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::Allowance;
-use crate::days::{complete, last_finished};
+use crate::days::{ENOUGH, complete, last_finished};
 use crate::error::AppError;
 use crate::nutrition::{Values, tenths};
 use crate::store::{DayValues, Store};
@@ -20,6 +20,7 @@ pub struct Week {
     to: Date,
     /// How many days count.
     days: usize,
+    /// Both only when enough of them do: one or two say nothing about a week.
     energy: Option<Balance>,
     fat: Option<Balance>,
     /// How many of the last days in a row had far too little energy, whether
@@ -66,11 +67,11 @@ pub fn week(store: &Store, user: i64, date: Date, today: Date) -> Result<Week, A
         days: count,
         energy: allowance
             .target
-            .filter(|_| count > 0)
+            .filter(|_| count >= ENOUGH)
             .map(|target| Balance::new(sum.kcal, of_all(target.kcal))),
         fat: allowance
             .fat_goal()
-            .filter(|_| count > 0)
+            .filter(|_| count >= ENOUGH)
             .map(|a_day| Balance::new(allowance.fat_of(&sum), of_all(a_day))),
         low_days: low_days(&days, low_under),
         low_under,

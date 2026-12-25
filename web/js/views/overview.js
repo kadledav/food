@@ -16,7 +16,7 @@ import { keepingWords } from './keeping.js';
 import { cannotGoLower, needProposal, needWords } from './need.js';
 import { patternWords, strongest } from './patterns.js';
 import { nourishmentCard } from './nourishment.js';
-import { fatAim, fatOf, periodWords } from './period-words.js';
+import { fatAim, fatOf, fewWords, periodWords } from './period-words.js';
 import { NOTHING_FINISHED, QUARTER, quarterCards } from './quarter.js';
 import { waistPart } from './waist.js';
 import { weekSummary } from './week.js';
@@ -38,7 +38,8 @@ const FIRST_SOURCES = 3;
 
 const daysFrom = (from, count) => Array.from({ length: count }, (_, index) => addDays(from, index));
 
-const COUNTS = ['Jeden celý den', 'Dva celé dny', 'Tři celé dny', 'Čtyři celé dny', 'Pět celých dní', 'Šest celých dní', 'Sedm celých dní'];
+/** Of so many whole days are the averages of the balance. */
+const COUNTS = { 3: 'Tři celé dny', 4: 'Čtyři celé dny', 5: 'Pět celých dní', 6: 'Šest celých dní', 7: 'Sedm celých dní' };
 /** What the weight is now and where it goes, in one line. */
 function weightLine(now) {
   const { trend, per_week: change } = now;
@@ -52,12 +53,13 @@ function weekWords({ days, energy, fat, low_days: low, low_under: least }, weigh
     return [h('p', {}, `Už ${plural(low, 'den', 'dny', 'dní')} po sobě je zapsáno míň než ${kcal(least)}. Možná se jen něco nezapsalo. Jestli ne, klidně si dopřej víc, jídla má být dost.`)];
   }
   const now = weight && weightLine(weight);
-  if (days === 0) return [now, h('p', { class: 'hint' }, 'Souhrn jídla se ukáže, až bude některý den zapsaný celý, aspoň dvě hlavní jídla, třeba oběd i\u00a0večeře.')];
+  const few = fewWords(days, 7);
+  if (few) return [now, h('p', { class: 'hint' }, `${few} Celý je den, kdy jsou zapsaná aspoň dvě hlavní jídla, třeba oběd i\u00a0večeře.`)];
   return [
     fat && h('p', {}, h('strong', {}, 'Tuk '), `průměr ${grams(fat.eaten / days)} na den, ${onDiet ? 'limit' : 'cíl'} ${grams(fat.target / days)}`),
     energy && h('p', {}, h('strong', {}, 'Energie '), `průměr ${number(Math.round(energy.eaten / days))}, cíl ${kcal(energy.target / days)}`),
     now,
-    h('p', { class: 'hint' }, `${COUNTS[days - 1]}, bez dneška.`),
+    h('p', { class: 'hint' }, `${COUNTS[days]}, bez dneška.`),
   ];
 }
 
@@ -121,12 +123,15 @@ function wordsOverCharts(statistics, week) {
   const later = days.some((one) => !one.finished) ? TODAY_LATER : '';
   if (all.written === 0) return { fat: later, stands: '', energy: '' };
   const words = periodWords(statistics);
-  // One period has one summary: the balance has its averages already.
+  // One period has one summary: the balance has its averages already, or says
+  // that the whole days are too few for one.
   const isSummed = (name) => Boolean(week?.low_days === 0 && week[name]);
+  const isFew = week?.low_days === 0 && fewWords(week.days, 7) !== '';
   const said = (...sentences) => sentences.filter(Boolean).join(' ');
+  const isSaid = isSummed('fat') || (isFew && words.over !== '');
   return {
-    fat: isSummed('fat') ? words.over && said(words.over, later) : said(words.average, words.over),
-    stands: isSummed('fat') ? '' : said(words.stands, later),
+    fat: isSaid ? words.over && said(words.over, later) : said(words.average, words.over),
+    stands: isSaid ? '' : said(words.stands, later),
     energy: isSummed('energy') ? '' : words.energy,
   };
 }

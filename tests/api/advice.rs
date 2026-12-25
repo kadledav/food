@@ -242,6 +242,8 @@ async fn the_last_week_is_summed_up() {
         eat(&admin, day(n), "12:00", "Těstoviny", 900.0, 10.0).await;
         eat(&admin, day(n), "18:00", dinner, kcal, fat).await;
     }
+    let whole = admin.get(path).await.ok();
+    assert_eq!(whole["change"], json!({ "fat": 0.0, "energy": 125.0 }));
     // One meal is not a whole day, and Monday is another week.
     eat(&admin, day(4), "12:00", "Těstoviny", 900.0, 10.0).await;
     eat(&admin, day(7), "12:00", "Husa", 900.0, 90.0).await;
@@ -263,7 +265,11 @@ async fn the_last_week_is_summed_up() {
         json!({ "target": 1800.0, "days": 2, "average": 1825.0 }),
         "1900 and 2000 are over by more than 5 %"
     );
-    assert_eq!(shown["change"], json!({ "fat": 0.0, "energy": 125.0 }));
+    assert_eq!(
+        shown["change"],
+        Value::Null,
+        "nobody knows the rest of a day"
+    );
     assert_eq!(shown["fat_sources"][0]["title"], "Smažený sýr");
     assert_eq!(
         shown["fat_sources"][0]["entry"]["date"],
@@ -279,6 +285,40 @@ async fn the_last_week_is_summed_up() {
     );
     assert_eq!(swap["to"]["title"], "Těstoviny");
     assert_eq!(eva.get(path).await.ok()["written"], 0);
+}
+
+#[tokio::test]
+async fn weeks_are_compared_only_when_all_their_days_are_whole() {
+    let (world, admin) = World::new().await;
+    let monday: Date = "2026-03-02".parse().expect("a Monday");
+    let day = |n: i32| monday.checked_add(n.days()).expect("a date");
+    // Only a dinner: over the limit already, or nobody knows whether.
+    for (name, unfinished, over, change) in [
+        ("eva", None, 0, json!({ "fat": -10.0, "energy": 0.0 })),
+        ("ota", Some((3, 95.0)), 1, Value::Null),
+        ("iva", Some((3, 20.0)), 0, Value::Null),
+        ("jan", Some((-3, 95.0)), 0, Value::Null),
+        ("jin", Some((-3, 20.0)), 0, Value::Null),
+    ] {
+        let user = world.user(&admin, name).await;
+        set_target(&user).await;
+        for (days, fat) in [(-7..-3, 20.0), (0..3, 15.0)] {
+            for n in days {
+                eat(&user, day(n), "12:00", "Těstoviny", 900.0, fat).await;
+                eat(&user, day(n), "18:00", "Rizoto", 900.0, fat).await;
+            }
+        }
+        if let Some((n, fat)) = unfinished {
+            eat(&user, day(n), "18:00", "Smažený sýr", 900.0, fat).await;
+        }
+        let shown = user.get("/api/summary?date=2026-03-11").await.ok();
+        assert_eq!(
+            (&shown["enough"], &shown["fat"]["partly_over"]),
+            (&json!(true), &json!(over)),
+            "{name}"
+        );
+        assert_eq!(shown["change"], change, "{name}");
+    }
 }
 
 #[tokio::test]

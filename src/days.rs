@@ -4,6 +4,7 @@
 use jiff::ToSpan;
 use jiff::civil::Date;
 
+use crate::allowance::Allowance;
 use crate::nutrition::{Values, tenths};
 use crate::store::DayValues;
 
@@ -52,9 +53,24 @@ pub fn average(days: &[&DayValues]) -> Option<Values> {
 
 /// Those that are over, but were not written down as a whole: there was more in
 /// them than their values say.
-pub fn partly(days: &[DayValues], today: Date) -> impl Iterator<Item = &DayValues> {
+fn partly(days: &[DayValues], today: Date) -> impl Iterator<Item = &DayValues> {
     days.iter()
         .filter(move |day| is_finished(day, today) && !is_complete(day, today))
+}
+
+/// How many of them had more fat than the most for a day, `None` without one.
+pub fn over<'a>(
+    days: impl IntoIterator<Item = &'a DayValues>,
+    allowance: &Allowance,
+) -> Option<usize> {
+    let most = allowance.fat_goal()?;
+    let is_over = |day: &&DayValues| allowance.fat_of(&day.values) > most;
+    Some(days.into_iter().filter(is_over).count())
+}
+
+/// How many are not complete, but `over` already by what is written.
+pub fn partly_over(days: &[DayValues], today: Date, allowance: &Allowance) -> Option<usize> {
+    over(partly(days, today), allowance)
 }
 
 #[cfg(test)]

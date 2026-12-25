@@ -616,7 +616,7 @@ pub fn statistics(
     let allowance = Allowance::new(store, user, to)?;
     let limit = allowance.limits.map(|limits| limits.day);
     Ok(Statistics {
-        all: Stretch::new(&days, (from, to), today, limit),
+        all: Stretch::new(&days, (from, to), today, &allowance),
         missing: days.iter().map(|day| day.missing).sum(),
         fat_sources: store.fat_sources(user, from, to)?,
         days: days

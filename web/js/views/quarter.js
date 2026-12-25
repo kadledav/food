@@ -3,13 +3,12 @@
 import { columns } from '../chart.js';
 import { fill, h } from '../dom.js';
 import { dayMonth, grams, kcal, outOf, period, plural } from '../format.js';
-import { fatAim, fatOf, periodWords } from './period-words.js';
+import { fatAim, fatOf, overDays, periodWords } from './period-words.js';
 
 export const QUARTER = 91;
 /** Instead of the cards: a quarter does not say whether there is something today. */
 export const NOTHING_FINISHED = 'Zatím tu není žádný zapsaný den, který už skončil. Dnešek se počítá, až skončí.';
 
-const days = (count) => plural(count, 'den', 'dny', 'dní');
 const wholeDays = (count) => plural(count, 'celý den', 'celé dny', 'celých dní');
 
 /**
@@ -31,7 +30,7 @@ export function quarterCards(quarter, { picked, pick, open }) {
     return [
       average && `průměr ${grams(fat(average), aim?.value)} tuku na den${isOver(week) ? ' (přes limit)' : ''} a\u00a0${kcal(average.kcal)}`,
       average ? `${wholeDays(complete)} ${outOf(count)}` : `žádný celý den, zapsané ${written} ${outOf(count)}`,
-      over > 0 && `přes limit ${days(over)}`,
+      over > 0 && overDays(week),
     ].filter(Boolean).join(', ');
   };
   const nameOf = ({ from, to }) => period(from, to);

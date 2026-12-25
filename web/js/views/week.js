@@ -19,12 +19,15 @@ const writtenDays = (count) => (count >= 2 && count <= 4 ? `Zapsané jsou ${coun
 /** Fewer days are nothing that went well. */
 const isMost = (days, complete) => days * 2 > complete;
 
-/** At most two sentences. */
+/**
+ * At most two sentences. The fat went well only when it is known that no day
+ * with a hole was over already; a summary kept by an older version does not say it.
+ */
 function wentWell({ written, complete, fat, energy, change }, onDiet) {
+  const isFatKnown = fat?.partly_over === 0;
   return [
-    // A day with a hole may be over the limit already.
-    isMost(fat?.days ?? 0, complete) && !(fat.partly_over > 0) && `Tuk se vešel do ${onDiet ? 'limitu' : 'cíle'} ${ofDays(fat.days, complete)}.`,
-    onDiet && change?.fat <= -NOTABLE_FAT && `Na den bylo v\u00a0průměru o\u00a0${grams(-change.fat)} tuku míň než týden předtím.`,
+    isFatKnown && isMost(fat.days, complete) && `Tuk se vešel do ${onDiet ? 'limitu' : 'cíle'} ${ofDays(fat.days, complete)}.`,
+    isFatKnown && onDiet && change?.fat <= -NOTABLE_FAT && `Na den bylo v\u00a0průměru o\u00a0${grams(-change.fat)} tuku míň než týden předtím.`,
     isLosing() && isMost(energy?.days ?? 0, complete) && `Energie byla v\u00a0cíli ${ofDays(energy.days, complete)}.`,
     `${written === 7 ? 'Zapsané jsou všechny dny' : writtenDays(written)}, je z\u00a0čeho vycházet.`,
   ].filter(Boolean).slice(0, 2);

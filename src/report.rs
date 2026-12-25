@@ -5,7 +5,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::allowance::Allowance;
-use crate::days::{complete, is_complete, is_finished, partly};
+use crate::days::{complete, is_complete, is_finished, over, partly_over};
 use crate::diet::Limits;
 use crate::error::AppError;
 use crate::meal::Clock;
@@ -147,16 +147,8 @@ pub fn report(
     let sum: Values = whole.iter().map(|day| day.values).sum();
     let fat = Fat {
         limit: allowance.fat_goal(),
-        over: allowance.fat_goal().map(|limit| {
-            let over = whole
-                .iter()
-                .filter(|day| allowance.fat_of(&day.values) > limit);
-            over.count()
-        }),
-        partly_over: allowance.fat_goal().map(|limit| {
-            let over = partly(&days, today).filter(|day| allowance.fat_of(&day.values) > limit);
-            over.count()
-        }),
+        over: over(whole.iter().copied(), &allowance),
+        partly_over: partly_over(&days, today, &allowance),
         average: (!whole.is_empty()).then(|| tenths(allowance.fat_of(&sum) / whole.len() as f64)),
         days: days
             .iter()
