@@ -36,7 +36,7 @@ import { kindAt } from '../when.js';
 import { forgetCaptured, forgetWritten, isJustCaptured, isNotedSince, lastWritten, productIn, setPortion, takeBack } from '../written.js';
 import { capturing, continueDraft } from './capturing.js';
 import { productInstead } from './instead.js';
-import { askNote, noteIn, noteOnWay, undoEntry, undoJob } from './noting.js';
+import { askNote, noteButton, noteOnWay, noteStatus, undoEntry, undoJob, wordsAbout } from './noting.js';
 import { correctionOnWay, correctionState } from './correcting.js';
 import { askTrouble, callOnDay, troubleRow, troubleWords } from './feeling.js';
 import { foldedCall, noteBack, noteSeen, noteShown, wholeCall } from './calling.js';
@@ -123,7 +123,7 @@ export function day({ date, session, signal }) {
     const uncounted = uncountedWords(date);
     // What each row says about its entry, also when it is only on its way.
     const entries = [...present?.entries ?? []].reverse().map((entry) => ({
-      entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), fat: fatWords(entry), note: wordsOnWay(entry), isJust: isJustCaptured(entry.id), isNoted: isNotedSince(entry.id), product: productIn(entry), isPartial: uncounted !== null, isOff: analyses.isOff,
+      entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), fat: fatWords(entry), note: noteOnWay(entry), isJust: isJustCaptured(entry.id), isNoted: isNotedSince(entry.id), product: productIn(entry), isPartial: uncounted !== null, isOff: analyses.isOff,
     }));
     for (const { entry } of entries) tellRefused('entry', entry);
     calling = callOnDay(date, present, today);
@@ -527,12 +527,6 @@ function groups(day, rows, waiting, deleted) {
   });
 }
 
-/** The note that is on its way to an entry: {key, text, problem, isRefused}, null without one. */
-function wordsOnWay(entry) {
-  const job = noteOnWay(entry);
-  return job && { key: job.key, text: job.note, problem: job.problem, isRefused: job.state === 'refused' };
-}
-
 /**
  * A meal whose values are being found out. It looks the same from the tap on:
  * in the phone, on the way, waiting for the model and during its work.
@@ -584,11 +578,11 @@ function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJus
   const { analysis } = entry;
   const waiting = diary.isWaiting(entry);
   const known = entry.items.length > 0;
-  const words = note?.text ?? (known ? noteIn(entry) : analysis?.note);
   // With a note added since it is no slip any more: deleting is on its screen, with a way back.
   const undo = !note && !isNoted && (() => undoEntry(entry, title(entry)));
   const instead = product && productInstead(product, { title: title(entry), moment: { date: entry.date, time: entry.time, meal: entry.meal } });
   if (waiting && !known) {
+    const words = wordsAbout(entry);
     return countingRow({
       about: { id: entry.id }, name: analysis.photo ? '' : brief(words), note: analysis.photo ? words : '', picture: thumbnail(entry), time: entry.time,
       href: `#/zaznam/${entry.date}/${entry.id}`, undo: entry.revision === UNTOUCHED && undo, instead,
@@ -601,7 +595,7 @@ function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJus
       waiting && status('waiting', correctionState(entry) ? 'Opravuje se' : known ? 'Počítá se znovu' : 'Čeká se na hodnoty'),
       correction && status('sending', correction),
       fat && status('sending', fat),
-      note && status(note.isRefused ? 'missing' : 'sending', note.isRefused ? `Poznámka se nepřidala. ${note.problem}` : note.problem ?? 'Přidává se poznámka'),
+      note && noteStatus(note),
       analysis?.state === 'failed' && status('missing', correctionState(entry) ? 'Oprava se nepovedla' : known ? 'Nový rozbor se nepovedl' : `Bez hodnot, čeká na tebe. ${failureWords(entry, { isOff })}`.trim()),
       !waiting && entry.verdict && shortVerdict(entry, isPartial),
       !waiting && known && entry.unknown?.length > 0 && status('missing', 'Něco v\u00a0tom není započítané'),
@@ -614,7 +608,7 @@ function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJus
   // It has just come, so what could be done with it a moment ago still can be.
   // A note that was refused waits for the person, however long.
   (isJust || note?.isRefused) && h('p', { class: 'meal-actions' },
-    h('button', { type: 'button', class: 'link', 'data-focus': `note-${entry.id}`, onclick: () => askNote({ id: entry.id, note: words || undefined, entry: known ? entry : null }) }, words ? 'Změnit poznámku' : 'Přidat poznámku'),
+    noteButton(entry, { class: 'link' }),
     note?.isRefused && h('button', { type: 'button', class: 'link', onclick: () => discard(note.key) }, 'Zahodit'),
     isJust && instead,
     isJust && undo && h('button', { type: 'button', class: 'link', 'data-focus': `undo-${entry.id}`, onclick: undo }, 'Vrátit')));

@@ -38,8 +38,8 @@ const WRITING = [
   },
   {
     name: 'Přidat poznámku', only: hasAi, also: 'popis popisek doplnit zmenit rozpoznat znovu spatne jidlo',
-    say: ['Je u jídla hned po vyfocení. Napiš, co to je nebo co z fotky není vidět, třeba „kuřecí, smažené na oleji“. Když už u jídla hodnoty jsou, rozpozná se znovu z fotky a poznámky a výsledek nahradí to, co tam bylo. Vrátit to jde po otevření jídla.',
-      'Hodnoty, které už jsou upravené, poznámka jen opraví. *Rozpoznat znovu* je udělá celé od začátku.'],
+    say: ['Je u jídla hned po vyfocení a kdykoli potom na jeho obrazovce nahoře, i ve starších dnech. Napiš, co to je nebo co z fotky není vidět, třeba „kuřecí, smažené na oleji“. Když už u jídla hodnoty jsou, rozpozná se znovu z fotky a poznámky a výsledek nahradí to, co tam bylo. Vrátit to jde po otevření jídla.',
+      'Hodnoty, které už jsou upravené, poznámka jen opraví. *Rozpoznat znovu* je udělá celé od začátku. Na obrazovce takového jídla je místo poznámky *Opravit*.'],
   },
   {
     name: 'Vrátit', also: 'zpet omyl smazat',
@@ -177,11 +177,11 @@ const MEAL = [
   },
   {
     name: 'Opravit', also: 'spatne nesedi zmenit upravit chyba',
-    say: [(at) => (at.analyses ? 'Dole u jídla. Nabídne tři cesty: větou, po položkách, nebo nový rozbor.' : 'Dole u jídla. Otevře složení, kde jde změnit položky, gramy i hodnoty.')],
+    say: [(at) => (at.analyses ? 'Dole u jídla. Když je to něco jiného, začni poznámkou, jídlo se rozpozná znovu. Drobnost změníš větou nebo po položkách. Je tu i nový rozbor.' : 'Dole u jídla. Otevře složení, kde jde změnit položky, gramy i hodnoty.')],
   },
   {
     name: 'Opravit větou', only: hasAi, also: 'bylo to na masle veta oprava',
-    say: ['Nejkratší oprava. Napiš, co je jinak, třeba „bez omáčky“ nebo „rýže byla jen polovina“. Pomůže i „není to ryba, je to kuře“. Změní se jen to, co věta říká, a *Vrátit* opravu zruší.'],
+    say: ['Pro drobnou změnu. Napiš, co je jinak, třeba „bez omáčky“ nebo „rýže byla jen polovina“. Změní se jen to, co věta říká, a *Vrátit* opravu zruší. Když je to úplně jiné jídlo, použij radši *Přidat poznámku*.'],
   },
   {
     name: 'Upravit složení', only: hasAi, also: 'polozky gramy rucne odebrat pridat',

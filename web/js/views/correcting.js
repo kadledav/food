@@ -85,8 +85,11 @@ export function correcting({ stopped, refused, again }) {
 
   /** The sentence that did not work out, to be put right. */
   const triedBefore = () => correctionOf(shown)?.sentence ?? (correctionState(shown) === 'failed' ? shown.analysis.correction : '');
-  /** The form for the sentence, `done` is called once it is handed over. Returns {element, isWritten}. */
-  const writing = (done) => {
+  /**
+   * The form for the sentence, `done` is called once it is handed over. It
+   * `isAside` where another way comes first. Returns {element, isWritten}.
+   */
+  const writing = (done, { isAside }) => {
     // The job that the server did not take, if any.
     const last = correctionOf(shown);
     const before = triedBefore();
@@ -106,7 +109,7 @@ export function correcting({ stopped, refused, again }) {
     };
     return {
       element: h('section', {}, last && status('missing', last.problem),
-        form({ button: 'Opravit větou', onsubmit: submit }, field('Napiš, co je jinak', text, 'Zbytek zůstane. Opravu jde vzít zpátky.'))),
+        form({ button: 'Opravit větou', onsubmit: submit, quiet: isAside }, field(isAside ? 'Drobná změna? Napiš, co je jinak' : 'Napiš, co je jinak', text, `${isAside ? 'Jídlo zůstane, změní se jen to, co napíšeš.' : 'Zbytek zůstane.'} Opravu jde vzít zpátky.`))),
       isWritten: () => text.value.trim() !== before,
     };
   };

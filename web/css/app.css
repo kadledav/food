@@ -346,6 +346,11 @@ li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }
 .entry .verdict .icon { width: 1.4rem; height: 1.4rem; }
 .entry-when { display: flex; align-items: center; justify-content: space-between; gap: .5rem; color: var(--muted); }
 .fitting { font-weight: 600; }
+.entry-note { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; overflow-wrap: anywhere; }
+.entry-note > .actions { align-items: center; }
+.entry-note:empty { display: none; }
+.note-way { display: grid; grid-template-columns: minmax(0, 1fr); gap: .3rem; }
+.note-way > button { margin-top: .4rem; }
 /* Tall for the finger, although it stands in a sentence: this moves no line. */
 .uncounted a { padding-block: .75rem; }
 .impact { display: grid; gap: .5rem; padding: 1rem; border-radius: 1.25rem; background: var(--panel); }

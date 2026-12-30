@@ -23,6 +23,7 @@ import { changeWhen } from '../when.js';
 import { addedFat } from './added-fat.js';
 import { cameLate, corrected, correcting, correctionOnWay, correctionState, forgetCorrection, LATE, mayCome } from './correcting.js';
 import { feeling } from './feeling.js';
+import { isNoteBest, noteLine, noteOnWay, noteWay } from './noting.js';
 import { remembered } from './remembered.js';
 import { reusing } from './reusing.js';
 import { uncounted } from './uncounted.js';
@@ -49,6 +50,8 @@ export async function entry({ date, id, session, signal }) {
 
   const photo = h('div', { class: 'entry-photo' });
   const top = h('div', {});
+  /** The note, in the middle of what is on the top. */
+  const noted = h('div', { class: 'entry-note' });
   const question = h('div', {});
   const portions = h('div', {});
   const added = addedFat();
@@ -123,7 +126,7 @@ export async function entry({ date, id, session, signal }) {
   const remove = async () => {
     const { revision, time, meal } = shown;
     // What still changes by itself is not a change of somebody else.
-    const isStill = !diary.isWaiting(shown) && correctionOnWay(shown) === null && !isFatUnsent(shown);
+    const isStill = !diary.isWaiting(shown) && correctionOnWay(shown) === null && noteOnWay(shown) === null && !isFatUnsent(shown);
     const isSafe = await deleteEntry({ id, revision: isStill ? revision : null }, { kind: 'meal', title: title(shown), moment: { date, time, meal } });
     // The way back does not lead to what is gone, on the day it can be undone.
     location.replace(dayAddress(date));
@@ -140,7 +143,7 @@ export async function entry({ date, id, session, signal }) {
     const entry = asLeft(shown);
     const known = entry.items.length > 0;
     const before = entry.verdict && mealSoFar(entry.verdict, isUncountedAt(date, shown.meal, { id }));
-    told.say(offline && `Bez signálu. Tohle je poslední známý stav. ${known && !diary.isWaiting(shown) ? `Tuk navíc${analyses.available ? ', oprava větou' : ''} a\u00a0potíže` : 'Potíže'} se odešlou samy, ostatní úpravy teď uložit nejde.`);
+    told.say(offline && `Bez signálu. Tohle je poslední známý stav. ${known && !diary.isWaiting(shown) ? `Tuk navíc${analyses.available ? ', poznámka, oprava větou' : ''} a\u00a0potíže` : 'Potíže'} se odešlou samy, ostatní úpravy teď uložit nejde.`);
     fill(top,
       h('h1', {}, title(shown)),
       h('p', { class: 'entry-when' },
@@ -154,6 +157,7 @@ export async function entry({ date, id, session, signal }) {
       shown.before_correction?.fat_twice && entry.added_fat && !diary.isWaiting(shown) && h('p', { class: 'day-line fat-twice' }, `Tuk navíc ${grams(entry.added_fat.grams)} zůstal.`,
         h('button', { type: 'button', class: 'link', 'data-focus': 'fat-twice', 'aria-label': 'Odebrat tuk navíc', onclick: () => setFat(shown, null) }, 'Odebrat?')),
       analysis?.state === 'failed' && !known && h('a', { class: 'button', href: `${here}/upravit` }, 'Zapsat hodnoty ručně'),
+      noted,
       // With the fat that is only in this phone yet it may be another one.
       entry !== shown && day.diet && status('waiting', noJudgement({ date, offline })),
       entry.verdict && day.diet && [fullVerdict(entry, day.diet.limits, uncountedWords(date) !== null), uncounted(date)],
@@ -228,8 +232,10 @@ export async function entry({ date, id, session, signal }) {
     // The server takes no answer while the model works.
     (position) => !diary.isWaiting(shown) && remembered(shown, position, day.diet?.limits, (apply) => change(() => api.settleProposal(id, { revision: shown.revision, position, apply })))));
 
+  /** The server takes one change after another, and the later one would be about something else. */
+  const isTextOnWay = () => correctionOnWay(shown) !== null || noteOnWay(shown)?.isRefused === false;
   const drawAdded = () => {
-    const isPossible = shown.items.length > 0 && !diary.isWaiting(shown) && correctionOnWay(shown) === null;
+    const isPossible = shown.items.length > 0 && !diary.isWaiting(shown) && !isTextOnWay();
     added.update(isPossible ? shown : null, asLeft(shown));
   };
   /** What waits in this phone and changes the screen, the added fat and what was refused, to draw it only then. */
@@ -252,15 +258,30 @@ export async function entry({ date, id, session, signal }) {
   };
   const drawAgain = () => again.update(shown.items.length === 0 ? repeatable() : null);
 
-  /** All ways to put the values right, from the shortest one. */
+  /** A meal without values that failed has its note in the form to try it again. */
+  const isNoteOffered = () => analyses.available && isNoteBest(shown) && correctionOnWay(shown) === null && !isFatStuck()
+    && (diary.isWaiting(shown) ? !correctionState(shown) : shown.items.length > 0);
+  const drawNote = () => {
+    const isFailed = shown.analysis?.state === 'failed' && !correctionState(shown);
+    fill(noted, noteLine(shown, { isOffered: isNoteOffered(), retry: isFailed && repeatable() && (() => analyse({ precise: shown.analysis.precise })) }));
+  };
+
+  /** All ways to put the values right: for another food first, then for a small change. */
   const mend = () => {
     let sentence = null;
+    const mayLeave = () => !sentence?.isWritten() || confirmed('Zahodit opravu?', 'Jídlo zůstane, jak je.', 'Zahodit', 'Nechat');
     return sheet('Opravit', (close, leave) => {
       const closeUp = () => {
         close();
         scrollTo({ top: 0, behavior: 'instant' });
       };
-      sentence = analyses.available ? correction.writing(closeUp) : null;
+      const isAside = isNoteOffered();
+      const leaveFor = async () => {
+        const isLeft = await mayLeave();
+        if (isLeft) close();
+        return isLeft;
+      };
+      sentence = analyses.available ? correction.writing(closeUp, { isAside }) : null;
       const anew = repeating(async (request) => {
         await analyse(request);
         closeUp();
@@ -272,15 +293,16 @@ export async function entry({ date, id, session, signal }) {
         anew.element.querySelector('textarea').focus();
       } }, 'Nový rozbor');
       return [
+        isAside && noteWay(shown, leaveFor),
         sentence?.element,
         h('a', { class: 'button', href: `${here}/upravit` }, 'Upravit složení'),
         opener,
         cancel(leave),
       ].filter(Boolean);
-    }, { mayLeave: () => !sentence?.isWritten() || confirmed('Zahodit opravu?', 'Jídlo zůstane, jak je.', 'Zahodit', 'Nechat') });
+    }, { mayLeave });
   };
   const drawBar = () => {
-    const possible = shown.items.length > 0 && !diary.isWaiting(shown) && correctionOnWay(shown) === null && !isFatStuck();
+    const possible = shown.items.length > 0 && !diary.isWaiting(shown) && !isTextOnWay() && !isFatStuck();
     fill(bar, told.element, h('a', { class: 'button', href: dayAddress(date), 'data-focus': 'back' }, 'Zpět'),
       possible && (analyses.available ? h('button', { type: 'button', class: 'primary', 'data-focus': 'mend', onclick: mend }, 'Opravit')
         : h('a', { class: 'button primary', href: `${here}/upravit`, 'data-focus': 'mend' }, 'Opravit')));
@@ -301,6 +323,7 @@ export async function entry({ date, id, session, signal }) {
       }));
     }
     drawTop();
+    drawNote();
     drawQuestion();
     drawPortions();
     drawAdded();
@@ -358,6 +381,7 @@ export async function entry({ date, id, session, signal }) {
     drawAdded();
     felt.update(shown);
     drawCorrection();
+    drawNote();
     drawBar();
   }, { signal });
   queue.addEventListener('sent', ({ detail: { job } }) => {

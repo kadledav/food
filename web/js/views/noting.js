@@ -2,8 +2,10 @@
 // same in the phone, on the way, before its analysis, during it and after it.
 // What it leads to the server says in `on_note` of the entry.
 
+import { isWaiting } from '../diary.js';
 import { cancel, confirmed, h, notice, sheet } from '../dom.js';
 import { form } from '../form.js';
+import { status } from '../parts.js';
 import { bringBack, deleteEntry, discard, entryOf, MEAL_JOBS, noteMeal, send, unsent } from '../queue.js';
 import { forgetCaptured, noteAdded, noteThrown } from '../written.js';
 
@@ -17,13 +19,20 @@ const effectOf = ({ on_note: leads, analysis }) => ({
   either: 'Hodnoty jsou upravené, proto se změní jen to, co napíšeš, a\u00a0zbytek zůstane.',
   correction: 'Změní se jen to, co napíšeš, zbytek zůstane.',
 })[leads];
-const WAY_BACK = 'Vrátit to jde po otevření jídla.';
+const WAY_BACK = 'Vrátit to jde na obrazovce jídla.';
 /** The note that a new one would replace; a correction is only about what is different. */
-export const noteIn = ({ on_note: leads, analysis }) => (leads === 'estimate' ? analysis.note : '');
+const noteIn = ({ items, on_note: leads, analysis }) => (items.length === 0 || leads === 'estimate' ? analysis?.note : '');
 
 const noteOf = (id) => unsent('note').find(({ entry }) => entry.id === id);
-/** The words for the entry that have not got to it yet, null when there are none. */
-export const noteOnWay = ({ id }) => noteOf(id) ?? null;
+/** The words for the entry that have not got to it yet, {key, text, problem, isRefused}; null when there are none. */
+export function noteOnWay({ id }) {
+  const job = noteOf(id);
+  return job ? { key: job.key, text: job.note, problem: job.problem, isRefused: job.state === 'refused' } : null;
+}
+/** What the person has said about the meal so far, wherever it is, to be changed. */
+export const wordsAbout = (entry) => noteOnWay(entry)?.text ?? noteIn(entry);
+/** What becomes of words on their way, in one line. */
+export const noteStatus = ({ problem, isRefused }) => status(isRefused ? 'missing' : 'sending', isRefused ? `Poznámka se nepřidala. ${problem}` : problem ?? 'Přidává se poznámka');
 
 /** `key` is of the job when the server did not have the meal yet, `id` of the entry when it did; it may have got there since. */
 async function save({ key, id: known }, note, anew) {
@@ -61,6 +70,39 @@ export async function askNote({ key = null, id = null, note: known = '', entry =
       cancel(leave),
     ].filter(Boolean);
   }, { mayLeave: () => text.value.trim() === known || confirmed('Zahodit poznámku?', 'Jídlo zůstane zapsané bez ní.', 'Zahodit', 'Nechat') });
+}
+
+/** Asks for the note of an entry that is shown. */
+const askAbout = (entry) => askNote({ id: entry.id, note: wordsAbout(entry) || undefined, entry: entry.items.length > 0 ? entry : null });
+/** The way to its note, called by what there is already. */
+export const noteButton = (entry, look = {}) => h('button', { type: 'button', 'data-focus': `note-${entry.id}`, onclick: () => askAbout(entry), ...look }, wordsAbout(entry) ? 'Změnit poznámku' : 'Přidat poznámku');
+
+/** Would the meal be recognised anew by a note, so that it is the way to put a wrong one right? */
+export const isNoteBest = ({ on_note: leads }) => leads === 'estimate';
+
+/** The same way among others; `leave` closes them first and says whether it did. */
+export const noteWay = (entry, leave) => h('section', { class: 'note-way' },
+  h('h3', {}, 'Je to něco jiného?'),
+  h('p', { class: 'hint' }, effectOf(entry)),
+  noteButton(entry, { class: 'primary', onclick: async () => { if (await leave()) await askAbout(entry); } }));
+
+/**
+ * The note on the screen of the meal: what becomes of the one on its way, and
+ * the way to write one when it `isOffered`. `retry` asks again with the same
+ * one after a failure, null when there is none. Null when there is nothing to show.
+ */
+export function noteLine(entry, { isOffered, retry }) {
+  const note = noteOnWay(entry);
+  if (!note && !isOffered) return null;
+  return [
+    note && h('p', {}, note.text),
+    note && noteStatus(note),
+    h('p', { class: 'actions' },
+      !note && !isWaiting(entry) && h('span', {}, 'Není to ono?'),
+      noteButton(entry),
+      !note && retry && h('button', { type: 'button', 'data-focus': 'again', onclick: retry }, 'Zkusit znovu'),
+      note?.isRefused && h('button', { type: 'button', class: 'link', onclick: () => discard(note.key) }, 'Zahodit')),
+  ];
 }
 
 /** Takes back the meal of a job. One that has never left the phone can still be brought back. */
