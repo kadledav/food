@@ -279,20 +279,26 @@ await test('a lost answer leaves no key that nobody has seen', async () => {
   assert.equal(await page.locator('.own-keys li').count(), 2);
 });
 
-await test('a request that the browser sends twice makes one key, and one from another phone stays', async () => {
+await test('a request that the browser sends twice makes one key, and those of other pages stay', async () => {
   await forgetKeys();
   await goAnew('/zkratky');
   // The same name, and this page does not know about it yet.
   await api('POST', '/shortcut-keys', { name: 'Telefon' });
   network.rule('POST', /shortcut-keys/, 'slow', 1, 600);
+  const asked = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/shortcut-keys'));
   await button('Vytvořit klíč').click();
+  const wanted = (await asked).postDataJSON();
   await until(async () => assert.equal((await keys()).length, 2));
   // As if the first try had got to the server too.
-  await api('POST', '/shortcut-keys', { name: 'Telefon' });
+  const twice = await api('POST', '/shortcut-keys', wanted);
+  // At the same time another page shows its key of the same name.
+  const other = await api('POST', '/shortcut-keys', { name: 'Telefon', attempt: 'another-page-0001' });
   await secret.waitFor();
-  await until(async () => assert.equal((await keys()).length, 2));
+  await until(async () => assert.equal((await keys()).length, 3));
   await settled();
-  assert.equal(await page.locator('.own-keys li').count(), 2);
+  assert.equal(await page.locator('.own-keys li').count(), 3);
+  assert.equal((await today(other.secret)).ok, true, 'it stays');
+  assert.equal((await today(twice.secret)).ok, false, 'nobody has seen it');
   assert.equal((await today(await secret.textContent())).ok, true);
 });
 

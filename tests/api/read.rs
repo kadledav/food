@@ -183,6 +183,25 @@ async fn a_phone_left_open_makes_no_key() {
     program.get(MARCH).await.ok();
 }
 
+/// So that a page finds what its own request has made when the answer got lost.
+#[tokio::test]
+async fn a_key_says_by_which_attempt_it_was_made() {
+    let (_world, admin) = World::new().await;
+    let attempt = "0b0e8c0e-1111-4222-8333-444455556666";
+    for path in ["/api/reading-keys", "/api/shortcut-keys"] {
+        let made = admin.post(path, wanted(json!({ "attempt": attempt })));
+        assert_eq!(made.await.ok()["attempt"], attempt);
+        admin.post(path, wanted(json!({}))).await.ok();
+        let list = admin.get(path).await.ok();
+        assert_eq!(list[0]["attempt"], attempt);
+        assert_eq!(list[1]["attempt"], Value::Null);
+        for wrong in ["", "short", "with a space", &"a".repeat(65)] {
+            let answer = admin.post(path, wanted(json!({ "attempt": wrong }))).await;
+            assert_eq!(answer.status, 422, "{wrong}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn three_keys_are_the_most_and_an_ended_one_makes_room() {
     let (world, admin) = World::new().await;
@@ -560,6 +579,54 @@ async fn the_first_and_the_last_answer_stay_as_the_model_gave_them() {
 }
 
 #[tokio::test]
+async fn an_answer_that_comes_too_late_for_the_entry_is_kept() {
+    let (world, admin) = World::new().await;
+    let program = program(&world, &admin).await;
+    let titles = async || {
+        let estimate = program.march().await.remove(0)["estimate"].clone();
+        ["first_answer", "last_answer"].map(|name| estimate[name]["title"].clone())
+    };
+    next_answer(&world, "claude-haiku-5-5", "Polévka");
+    world.fake.close();
+    let meta = json!({ "key": "photo-0001", "note": "polévka", "date": "2026-03-10",
+                       "time": "12:00" });
+    let photo = jpeg("", 1000);
+    let photo = Some((photo.as_slice(), photo.as_slice()));
+    let sent = admin
+        .upload("/api/entries/analyse", &meta, photo)
+        .await
+        .ok();
+    world.fake.received(1).await;
+    // The person does not wait for it.
+    let path = format!("/api/entries/{}", sent["id"]);
+    let mut entry = admin.get(&path).await.ok();
+    entry["title"] = json!("Guláš");
+    entry["items"] = json!([item("guláš", 300.0, 500.0, 30.0)]);
+    let by_hand = admin.put(&path, entry).await.ok();
+    assert_eq!(titles().await, [Value::Null, Value::Null]);
+    world.fake.open();
+    let kept = async {
+        while titles().await[0].is_null() {
+            sleep(Duration::from_millis(100)).await;
+        }
+    };
+    timeout(Duration::from_secs(5), kept).await.expect("kept");
+    assert_eq!(titles().await, [json!("Polévka"), Value::Null]);
+    assert_eq!(
+        admin.get(&path).await.ok(),
+        by_hand,
+        "as the person left it"
+    );
+
+    // So a later one is not the first.
+    next_answer(&world, "claude-haiku-5-5", "Boršč");
+    let again = json!({ "revision": by_hand["revision"] });
+    admin.post(&format!("{path}/analyse"), again).await.ok();
+    admin.finished("entries", &by_hand["id"]).await;
+    assert_eq!(titles().await, [json!("Polévka"), json!("Boršč")]);
+}
+
+#[tokio::test]
 async fn a_proposal_changes_the_entry_and_not_the_answer() {
     let (world, admin) = World::new().await;
     let per_100 = json!({ "kcal": 90, "protein": 2, "carbs": 6, "fat": 9, "fiber": 1 });
@@ -852,6 +919,59 @@ async fn large_pages_that_nobody_reads_take_one_place() {
     let read = timeout(Duration::from_secs(20), second.read_to_end(&mut whole));
     read.await.expect("in time").expect("an answer");
     assert!(whole.len() > 20 * 500_000);
+}
+
+/// It waits for the place of an answer that nobody reads, and meanwhile the key
+/// is deleted or the account blocked.
+#[tokio::test]
+async fn a_key_that_ends_while_its_request_waits_gets_nothing() {
+    for is_blocked in [false, true] {
+        let (world, admin) = World::new().await;
+        let eva = world.user(&admin, "eva").await;
+        fill(&world, 20);
+        let long = "UPDATE entry SET user_id = 2, title = printf('%.500000c', 'x')";
+        database(&world).execute(long, []).expect("long titles");
+        let program = program(&world, &eva).await;
+        let limits = food::server::Limits {
+            stall: Duration::from_millis(500),
+            ..food::server::Limits::default()
+        };
+        let address = world.listen(limits).await;
+        let ask = async || {
+            let mut stream = TcpStream::connect(address).await.expect("connected");
+            let head = format!(
+                "GET {MARCH} HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\
+                 Authorization: Bearer {}\r\n\r\n",
+                program.secret
+            );
+            stream.write_all(head.as_bytes()).await.expect("asked");
+            stream
+        };
+        let mut unread = ask().await;
+        unread.read_exact(&mut [0; 1]).await.expect("an answer");
+        let mut waiting = ask().await;
+        let soon = Duration::from_millis(100);
+        let early = timeout(soon, waiting.read_exact(&mut [0; 1])).await;
+        assert!(early.is_err(), "it waits");
+        if is_blocked {
+            let accounts = admin.get("/api/users").await.ok();
+            let mut accounts = accounts.as_array().expect("accounts").iter();
+            let account = accounts.find(|account| account["id"] == 2);
+            let mut account = account.expect("eva").clone();
+            account["blocked"] = json!(true);
+            admin.put("/api/users/2", account).await.ok();
+        } else {
+            let id = eva.get("/api/reading-keys").await.ok()[0]["id"].clone();
+            let path = format!("/api/reading-keys/{id}");
+            assert_eq!(eva.delete(&path).await.status, 204);
+        }
+        let mut whole = Vec::new();
+        let read = timeout(Duration::from_secs(20), waiting.read_to_end(&mut whole));
+        read.await.expect("in time").expect("an answer");
+        let answer = String::from_utf8_lossy(&whole);
+        assert!(answer.starts_with("HTTP/1.1 401"), "{:.100}", answer);
+        assert!(!answer.contains("xxxx"));
+    }
 }
 
 #[tokio::test]

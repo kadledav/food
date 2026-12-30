@@ -57,7 +57,7 @@ pub use keepings::Kept;
 pub use known::Known;
 pub use meals::{Helping, NewMeal, OwnMeal, YieldChange};
 pub use model_calls::{CallResult, Calls, EndedCall, kept_from};
-pub use personal_keys::{KeyHolder, KeyKind, PersonalKey};
+pub use personal_keys::{KeyHolder, KeyKind, NewPersonalKey, PersonalKey};
 pub use photos::PhotoView;
 pub use products::{FlagsFrom, StoredProduct};
 pub use profiles::Weight;

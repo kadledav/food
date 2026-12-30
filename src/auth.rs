@@ -21,7 +21,7 @@ use crate::text::{fits, tidy};
 use crate::throttle::{Source, Throttle};
 
 pub use google::{checked_email, replace as replace_google};
-pub use keys::NewKey;
+pub use keys::{NewKey, WantedKey};
 pub use proof::Proof;
 pub use second_step::{RecoveryCodes, State as SecondStepState};
 

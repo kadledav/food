@@ -156,13 +156,13 @@ export const resetPassword = (id, password, proof) => call('PUT', `/users/${id}/
 /** Keys for shortcuts of an iPhone, as {id, name, created, used}. */
 export const shortcutKeys = () => call('GET', '/shortcut-keys');
 /** The only answer that has also the `secret` of the key. */
-export const addShortcutKey = (name) => call('POST', '/shortcut-keys', { name });
+export const addShortcutKey = (wanted) => call('POST', '/shortcut-keys', wanted);
 export const removeShortcutKey = (id) => call('DELETE', `/shortcut-keys/${id}`);
 
 /** Keys with which a program reads the meals, as those for shortcuts and `ends`. */
 export const readingKeys = () => call('GET', '/reading-keys');
 /** The answer is the only one that has the `secret`. `given` is {days, proof}. */
-export const addReadingKey = (name, given) => call('POST', '/reading-keys', { name, ...given });
+export const addReadingKey = (wanted) => call('POST', '/reading-keys', wanted);
 export const removeReadingKey = (id) => call('DELETE', `/reading-keys/${id}`);
 
 export const profile = () => call('GET', '/profile');

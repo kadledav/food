@@ -41,12 +41,18 @@ pub fn key_taken() -> AppError {
     AppError::conflict("Tenhle klíč už patří něčemu jinému.")
 }
 
+/// Is it such as our pages make for their requests?
+pub fn check_request_key(key: &str) -> Result<(), AppError> {
+    let valid = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
+    if !(8..=MAX_KEY_BYTES).contains(&key.len()) || !key.bytes().all(valid) {
+        return Err(AppError::invalid("Požadavek nemá platný klíč."));
+    }
+    Ok(())
+}
+
 impl Store {
     fn fate(&self, user: i64, key: &str) -> Result<Fate, AppError> {
-        let valid = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
-        if !(8..=MAX_KEY_BYTES).contains(&key.len()) || !key.bytes().all(valid) {
-            return Err(AppError::invalid("Požadavek nemá platný klíč."));
-        }
+        check_request_key(key)?;
         let made = self
             .db
             .prepare_cached(

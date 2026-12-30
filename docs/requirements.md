@@ -158,7 +158,7 @@ Aby šel vlastní deník i s fotkami dát programu na vlastním počítači, tř
 - C4 Přečte zapsaná jídla s hodnotami, poznámkou, fotkami a vším, co je o rozboru uložené: přesnější model ano nebo ne, jistota, otázka a odpověď, chyba, poslední oprava větou a co bylo před ní. K tomu první a poslední odpověď modelu tak, jak přišla (který model, název, položky, jistota), i když ji pak někdo změnil rukou, větou nebo návrhem. U jídel z doby před touhle verzí zůstane neznámá. Smaže se s jídlem, na stránkách ani v exportech není. Zásah rukou řekne jen tam, kde je jistý.
 - C5 Nepřečte váhu, pas, potíže, profil ani nic dalšího o zdraví. Obrazovka říká, co klíč přečte, co ne a že to přečte každý, kdo ho má.
 - C6 Limit je na počet dotazů za minutu a na špatné klíče, ty jsou v logu jako neúspěšné přihlášení. Klíč není v žádné adrese ani logu.
-- C7 `tools/download-diary.py` stáhne jídla a fotky do složky, kterou člověk zadá. Složka je jen pro něj a nepatří do žádného repozitáře.
+- C7 `tools/download-diary.py` stáhne jídla a fotky do složky, kterou člověk zadá. Naváže i s novým klíčem, ale do jedné složky jen jeden účet. Složka je jen pro něj a nepatří do žádného repozitáře.
 
 ## Udržet váhu a pas (V)
 

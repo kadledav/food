@@ -356,12 +356,15 @@ uses one. How to make the shortcuts is in [zkratky.md](zkratky.md) (Czech), and
 
 | Request (logged in) | Body | Answer |
 |---|---|---|
-| `GET /shortcut-keys` | | `[{id, name, created, used}]`, the oldest first |
-| `POST /shortcut-keys` | `{name}`, 1 to 40 characters | `{id, name, created, used, secret}`; `422` for a sixth key |
+| `GET /shortcut-keys` | | `[{id, name, created, used, attempt}]`, the oldest first |
+| `POST /shortcut-keys` | `{name, attempt?}`, a name of 1 to 40 characters | `{id, name, created, used, attempt, secret}`; `422` for a sixth key |
 | `DELETE /shortcut-keys/{id}` | | `204`, the key stops working at once; `404` when it is not there |
 
 - `secret` is 64 letters and digits. It is only in this answer, the server keeps its digest: show it
   once with a button to copy it. When the answer got lost, delete the key and make another one.
+- `attempt` is a new random text of the page for each request, 8 to 64 letters, digits and hyphens. The list says
+  it, so the page knows which keys its own lost request has made. Never decide that by the name: another page may
+  just be showing a key of the same one.
 - `created` and `used` are seconds since 1970. `used` is `null` until the first request with the
   key came, and later up to a minute behind. To say "it works", ask for the list until `used` of
   the new key is not `null`.
@@ -456,8 +459,8 @@ the password. `tools/download-diary.py` does it. The page manages the keys.
 
 | Request (logged in) | Body | Answer |
 |---|---|---|
-| `GET /reading-keys` | | `[{id, name, created, used, ends}]`, the oldest first, also those that have ended |
-| `POST /reading-keys` | `{name, days?, proof}` | the same of the new one with `secret`; `422` for a fourth key |
+| `GET /reading-keys` | | `[{id, name, created, used, ends, attempt}]`, the oldest first, also those that have ended |
+| `POST /reading-keys` | `{name, attempt?, days?, proof}` | the same of the new one with `secret`; `422` for a fourth key |
 | `DELETE /reading-keys/{id}` | | `204`, the key stops working at once; `404` when it is not there |
 
 - `name` has 1 to 40 characters, `days` is 1 to 90, 30 when it is missing. `ends` is in seconds since 1970 as `created`
@@ -474,9 +477,10 @@ neither, and this key does nothing anywhere else. Only `GET`: other methods, als
 
 | Request | Answer |
 |---|---|
-| `GET /read/entries?from=&to=&after=` | `{open_food_facts, entries, next}`: at most 20 entries of at most 366 days, the oldest first |
+| `GET /read/entries?from=&to=&after=` | `{account, open_food_facts, entries, next}`: at most 20 entries of at most 366 days, the oldest first |
 | `GET /read/photos/{id}/{size}/{version}` | a JPEG, `size` is `large` or `small`; `404` when it is not there or is not of this account |
 
+`account` is a number that stays the same with every key of the account, so that a program does not mix two diaries.
 While `next` is not `null`, ask for the same days with `after` = `next`. It is a place in time, so nothing is read
 twice or left out when an entry is deleted meanwhile. `open_food_facts` is the credit that their licence wants
 wherever their values go.
@@ -507,7 +511,8 @@ Two answers of the model are kept as the app read them, before a change by hand,
 `correction` is `true` when the model was asked to change the entry by a sentence, so it saw no photo and its answer is
 no estimate of its own; `false` when it estimated from the photo, the note and the answer to its question. To judge the recognition, compare
 `items` of an answer with `correction: false` with the `items` of the entry. `model` is the name by which the model
-answered. A run that failed is no answer and changes neither. Taking a correction back does not either.
+answered. They are in the order in which they were asked for. An answer that came after the entry was changed by hand
+is kept too, the entry then stays as the person left it. A run that failed is no answer and changes neither. Taking a correction back does not either.
 
 Weights, waists, troubles, the profile, limits and verdicts are left out on purpose. A `note`
 may still say anything, it is what the person wrote.

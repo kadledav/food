@@ -22,6 +22,8 @@ const PAGE: u32 = 20;
 
 #[derive(Serialize)]
 pub struct Page {
+    /// Whose entries they are: stays the same with every key of the account.
+    account: i64,
     /// Of some of the values.
     open_food_facts: &'static str,
     entries: Vec<Read>,
@@ -102,6 +104,7 @@ impl Page {
         let entries = store.entries(user, from, to, after, PAGE)?;
         let is_full = entries.len() == PAGE as usize;
         Ok(Self {
+            account: user,
             open_food_facts: CREDIT,
             next: entries.last().filter(|_| is_full).map(EntryPlace::from),
             entries: entries

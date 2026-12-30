@@ -5,6 +5,7 @@ use rusqlite::{OptionalExtension, Row, params};
 use serde::Serialize;
 
 use super::Store;
+use super::keys::check_request_key;
 use crate::error::AppError;
 
 /// The time of the last use is written at most this often, in seconds: reading
@@ -50,6 +51,16 @@ pub struct PersonalKey {
     /// Missing when it never ends by itself.
     #[serde(skip_serializing_if = "Option::is_none")]
     ends: Option<i64>,
+    /// By which request of the page it was made, when that said so.
+    attempt: Option<String>,
+}
+
+/// A key to be made.
+pub struct NewPersonalKey<'a> {
+    pub name: &'a str,
+    pub digest: &'a str,
+    pub ends: Option<i64>,
+    pub attempt: Option<&'a str>,
 }
 
 /// Whom a valid key belongs to, and which one it is.
@@ -60,7 +71,7 @@ pub struct KeyHolder {
     key: i64,
 }
 
-const KEY: &str = "id, name, created, used, ends";
+const KEY: &str = "id, name, created, used, ends, attempt";
 const VALID: &str = "(ends IS NULL OR ends > ?2)";
 
 fn read_key(row: &Row<'_>) -> rusqlite::Result<PersonalKey> {
@@ -70,6 +81,7 @@ fn read_key(row: &Row<'_>) -> rusqlite::Result<PersonalKey> {
         created: row.get(2)?,
         used: row.get(3)?,
         ends: row.get(4)?,
+        attempt: row.get(5)?,
     })
 }
 
@@ -91,11 +103,10 @@ impl Store {
         &self,
         kind: KeyKind,
         user: i64,
-        name: &str,
-        digest: &str,
-        ends: Option<i64>,
+        new: &NewPersonalKey<'_>,
         now: i64,
     ) -> Result<PersonalKey, AppError> {
+        new.attempt.map(check_request_key).transpose()?;
         let (table, most) = (kind.table(), kind.most());
         self.db.execute(
             &format!("DELETE FROM {table} WHERE user_id = ?1 AND NOT {VALID}"),
@@ -104,12 +115,12 @@ impl Store {
         self.db
             .query_row(
                 &format!(
-                    "INSERT INTO {table} (user_id, name, digest, created, ends)
-                     SELECT ?1, ?2, ?3, ?4, ?5
+                    "INSERT INTO {table} (user_id, name, digest, created, ends, attempt)
+                     SELECT ?1, ?2, ?3, ?4, ?5, ?7
                      WHERE (SELECT count(*) FROM {table} WHERE user_id = ?1) < ?6
                      RETURNING {KEY}"
                 ),
-                params![user, name, digest, now, ends, most],
+                params![user, new.name, new.digest, now, new.ends, most, new.attempt],
                 read_key,
             )
             .optional()?

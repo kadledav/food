@@ -3,13 +3,21 @@
 
 use super::{Auth, Proof, check_session, checked_name, digest, random_hex};
 use crate::error::AppError;
-use crate::store::{KeyHolder, KeyKind, PersonalKey, Session, Store};
+use crate::store::{KeyHolder, KeyKind, NewPersonalKey, PersonalKey, Session, Store};
 use crate::throttle::Source;
 
 const DAY: i64 = 24 * 3600;
 /// How long a key for reading holds when nobody says, and at most.
 const USUAL_DAYS: u32 = 30;
 const MOST_DAYS: u32 = 90;
+
+/// What any key is asked for with.
+#[derive(Clone, Copy)]
+pub struct WantedKey<'a> {
+    pub name: &'a str,
+    /// By which request, for the page to find it again.
+    pub attempt: Option<&'a str>,
+}
 
 /// A key right after it was made. No `Debug`, and nothing keeps the secret.
 pub struct NewKey {
@@ -23,12 +31,18 @@ impl NewKey {
         store: &Store,
         kind: KeyKind,
         user: i64,
-        name: &str,
+        wanted: WantedKey<'_>,
         ends: Option<i64>,
         now: i64,
     ) -> Result<Self, AppError> {
         let secret = random_hex::<32>()?;
-        let key = store.add_personal_key(kind, user, name, &digest(&secret), ends, now)?;
+        let new = NewPersonalKey {
+            name: wanted.name,
+            digest: &digest(&secret),
+            ends,
+            attempt: wanted.attempt,
+        };
+        let key = store.add_personal_key(kind, user, &new, now)?;
         Ok(Self { key, secret })
     }
 }
@@ -38,10 +52,11 @@ impl Auth {
     pub fn add_shortcut_key(
         &self,
         session: &Session,
-        name: &str,
+        wanted: WantedKey<'_>,
         now: i64,
     ) -> Result<NewKey, AppError> {
-        let name = checked_name("Název", name)?;
+        let name = &checked_name("Název", wanted.name)?;
+        let wanted = WantedKey { name, ..wanted };
         self.store.lock()?.atomically(|store| {
             // The key must not outlive a change of the password that came
             // while this request was on its way.
@@ -50,7 +65,7 @@ impl Auth {
                 store,
                 KeyKind::Shortcut,
                 session.account.id,
-                &name,
+                wanted,
                 None,
                 now,
             )
@@ -62,12 +77,13 @@ impl Auth {
     pub async fn add_reading_key(
         &self,
         session: &Session,
-        name: &str,
+        wanted: WantedKey<'_>,
         days: Option<u32>,
         proof: Option<&Proof>,
         now: i64,
     ) -> Result<NewKey, AppError> {
-        let name = checked_name("Název", name)?;
+        let name = &checked_name("Název", wanted.name)?;
+        let wanted = WantedKey { name, ..wanted };
         let days = days.unwrap_or(USUAL_DAYS);
         if !(1..=MOST_DAYS).contains(&days) {
             return Err(AppError::invalid(format!(
@@ -78,7 +94,7 @@ impl Auth {
         let (user, ends) = (session.account.id, now + i64::from(days) * DAY);
         let made = self
             .proved(session, proof, now, |store| {
-                NewKey::make(store, KeyKind::Reading, user, &name, Some(ends), now)
+                NewKey::make(store, KeyKind::Reading, user, wanted, Some(ends), now)
             })
             .await?;
         // Without its name, which is a text of the person.

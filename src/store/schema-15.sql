@@ -5,6 +5,9 @@
 -- In both kinds, so that one code looks after them. A key of a shortcut never
 -- ends by itself: NULL.
 ALTER TABLE shortcut_key ADD COLUMN ends INTEGER;
+-- A random text of the page that asked for the key: by it the page finds what
+-- its own request has made when the answer got lost. NULL is unknown.
+ALTER TABLE shortcut_key ADD COLUMN attempt TEXT;
 
 CREATE TABLE reading_key (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -16,7 +19,8 @@ CREATE TABLE reading_key (
     created INTEGER NOT NULL,
     used INTEGER,
     -- From then on it opens nothing. There is none without an end.
-    ends INTEGER NOT NULL
+    ends INTEGER NOT NULL,
+    attempt TEXT
 ) STRICT;
 CREATE INDEX reading_key_user ON reading_key (user_id);
 
@@ -25,7 +29,9 @@ CREATE INDEX reading_key_user ON reading_key (user_id);
 -- so that nothing that shows a day reads it.
 CREATE TABLE model_answer (
     analysis_id INTEGER NOT NULL REFERENCES analysis (id) ON DELETE CASCADE,
-    place TEXT NOT NULL CHECK (place IN ('first', 'last')),
+    -- Of the analysis: they are in the order in which they were asked for,
+    -- whichever came sooner.
+    attempt INTEGER NOT NULL,
     -- NULL when it did not say which one it was.
     model TEXT,
     -- Was it asked to change the entry by a sentence, not to estimate a meal?
@@ -34,7 +40,7 @@ CREATE TABLE model_answer (
     confidence TEXT NOT NULL,
     -- JSON: a list of them.
     items TEXT NOT NULL,
-    PRIMARY KEY (analysis_id, place)
+    PRIMARY KEY (analysis_id, attempt)
 ) STRICT, WITHOUT ROWID;
 -- Was every answer kept since the first one? Not of what was answered before
 -- this version: an answer to it now is the last one, and the first is unknown.

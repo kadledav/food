@@ -7,7 +7,7 @@ use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 
 use super::{Answer, App, Body, Me, Shared, now};
-use crate::auth::{NewKey, Proof};
+use crate::auth::{NewKey, Proof, WantedKey};
 use crate::error::AppError;
 use crate::store::{KeyKind, PersonalKey, Session};
 
@@ -47,6 +47,7 @@ pub async fn shortcuts(State(app): Shared, Extension(me): Me) -> Keys {
 #[derive(Deserialize)]
 pub struct ForShortcut {
     name: String,
+    attempt: Option<String>,
 }
 
 pub async fn add_shortcut(
@@ -54,7 +55,11 @@ pub async fn add_shortcut(
     Extension(me): Me,
     Body(new): Body<ForShortcut>,
 ) -> Answer<Made> {
-    let made = app.auth.add_shortcut_key(&me, &new.name, now())?;
+    let wanted = WantedKey {
+        name: &new.name,
+        attempt: new.attempt.as_deref(),
+    };
+    let made = app.auth.add_shortcut_key(&me, wanted, now())?;
     Ok(Json(made.into()))
 }
 
@@ -75,6 +80,7 @@ pub async fn readings(State(app): Shared, Extension(me): Me) -> Keys {
 #[derive(Deserialize)]
 pub struct ForReading {
     name: String,
+    attempt: Option<String>,
     /// How long it holds.
     days: Option<u32>,
     proof: Option<Proof>,
@@ -85,10 +91,13 @@ pub async fn add_reading(
     Extension(me): Me,
     Body(new): Body<ForReading>,
 ) -> Answer<Made> {
-    let ForReading { name, days, proof } = new;
+    let wanted = WantedKey {
+        name: &new.name,
+        attempt: new.attempt.as_deref(),
+    };
     let made = app
         .auth
-        .add_reading_key(&me, &name, days, proof.as_ref(), now())
+        .add_reading_key(&me, wanted, new.days, new.proof.as_ref(), now())
         .await?;
     Ok(Json(made.into()))
 }

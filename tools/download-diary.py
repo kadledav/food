@@ -7,8 +7,9 @@
 
 The folder gets entries.json, a list as the server gives it (docs/api.md, "Reading
 with a key"), and photos/. Each entry has also `photo_files`, where its photos are.
-What was interrupted goes on where it ended when it is run again; photos that are
-there already are not downloaded again, and entries.json is always a whole one.
+What was interrupted goes on where it ended when it is run again, also with a new
+key; photos that are there already are not downloaded again, and entries.json is
+always a whole one. A folder is of one account: another needs its own.
 
 THE FOLDER HOLDS PERSONAL DATA. Keep it out of any repository, of folders that
 are shared and of the cloud, and delete it when it is not needed. It is made for
@@ -35,6 +36,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from typing import NoReturn
 
 KEY = "FOOD_READING_KEY"
 LOCAL = {"localhost", "127.0.0.1", "::1"}
@@ -42,9 +44,10 @@ LOCAL = {"localhost", "127.0.0.1", "::1"}
 MOST_DAYS = 366
 FIRST_DAY = datetime.date(2000, 1, 1)
 TIMEOUT = 60
-# The server allows so many requests in a minute; then it is asked again after a while.
-PAUSE, TRIES = 15, 8
+# Before the next tries: the server allows only so many requests in a minute.
+PAUSES = (1, 2, 5, 15, 15, 15, 15)
 MOST_BYTES = 64 * 1024 * 1024
+IGNORED = ".gitignore"
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -58,14 +61,71 @@ class Gone(Exception):
     """There is no such photo any more."""
 
 
+def senseless(what: str) -> NoReturn:
+    """`what` is only our own words: nothing that a server says is printed as it is."""
+    sys.exit(f"This is no answer of the app ({what}). "
+             "Is it its address, and does it have Přístup ke čtení in its settings?")
+
+
+def printable(error: Exception) -> str:
+    """What happened, without anything that would command the terminal."""
+    text = str(error) or type(error).__name__
+    return "".join(sign if sign.isprintable() else "?" for sign in text[:200])
+
+
+class Page:
+    """Entries as the server gives them; what is used of them here has its shape."""
+
+    def __init__(self, data: bytes):
+        try:
+            page = json.loads(data)
+        except (ValueError, RecursionError):
+            senseless("no JSON")
+        if not isinstance(page, dict) or type(page.get("account")) is not int:
+            senseless("it does not say whose diary it is")
+        self.account: int = page["account"]
+        self.next: str | None = page.get("next")
+        if self.next is not None and not (isinstance(self.next, str) and re.fullmatch(r"[0-9:,-]{1,60}", self.next)):
+            senseless("a strange place of the next page")
+        self.entries: list[dict] = page.get("entries")
+        if not isinstance(self.entries, list) or not all(map(self._is_entry, self.entries)):
+            senseless("a strange entry")
+
+    @classmethod
+    def _is_entry(cls, entry) -> bool:
+        if not isinstance(entry, dict) or "estimate" not in entry:
+            return False
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", str(entry.get("date"))):
+            return False
+        estimate = entry["estimate"]
+        if estimate is None:
+            return True
+        photos = estimate.get("photos") if isinstance(estimate, dict) else None
+        return isinstance(photos, list) and all(map(cls._is_photo, photos))
+
+    @staticmethod
+    def _is_photo(photo) -> bool:
+        """They become names of files."""
+        return (isinstance(photo, dict)
+                and type(photo.get("id")) is int and photo["id"] >= 0
+                and isinstance(photo.get("version"), str)
+                and re.fullmatch(r"[0-9A-Za-z]{1,64}", photo["version"]) is not None
+                and isinstance(photo.get("large"), bool))
+
+
 class Server:
     def __init__(self, url: str, key: str):
-        parts = urllib.parse.urlsplit(url)
+        wrong = "Give only the address of the app, like https://food.example.com."
+        try:
+            parts = urllib.parse.urlsplit(url)
+            _ = parts.port
+        except ValueError:
+            sys.exit(wrong)
         is_local = parts.hostname in LOCAL
         if parts.scheme != "https" and not (parts.scheme == "http" and is_local):
             sys.exit("The address must begin with https://, the key and the diary go there.")
         if not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
-            sys.exit("Give only the address of the app, like https://food.example.com.")
+            sys.exit(wrong)
         self.url = f"{parts.scheme}://{parts.netloc}{parts.path.rstrip('/')}"
         self._key = key
         # A proxy would read what goes to this computer without encryption.
@@ -75,13 +135,17 @@ class Server:
     def get(self, path: str) -> bytes:
         request = urllib.request.Request(f"{self.url}/api/read/{path}", headers={
             "Authorization": f"Bearer {self._key}", "User-Agent": "food download-diary.py"})
-        for left in reversed(range(TRIES)):
+        for pause in (*PAUSES, None):
             try:
                 with self._opener.open(request, timeout=TIMEOUT) as answer:
+                    # Reading only ends when the connection does, also too early.
+                    length, is_chunked = answer.length, answer.chunked
                     data = answer.read(MOST_BYTES + 1)
                     if len(data) > MOST_BYTES:
                         sys.exit("The server sends more than a diary may have.")
-                    return data
+                    if len(data) == length or is_chunked:
+                        return data
+                problem = "the answer did not come whole"
             except urllib.error.HTTPError as error:
                 with error:
                     status = error.code
@@ -92,12 +156,23 @@ class Server:
                 if status != 429 and status < 500:
                     sys.exit(f"The server refused it with the status {status}. Is it the address of the app?")
                 problem = f"status {status}"
-            except (OSError, http.client.HTTPException) as error:
-                problem = str(error) or type(error).__name__
-            if left:
-                print(f"  {problem}, trying again in {PAUSE} s", file=sys.stderr)
-                time.sleep(PAUSE)
+            except (OSError, http.client.HTTPException, ValueError) as error:
+                problem = printable(error)
+            if pause:
+                print(f"  {problem}, trying again in {pause} s", file=sys.stderr)
+                time.sleep(pause)
         sys.exit(f"No answer ({problem}). Run it again later, it goes on where it ended.")
+
+    def page(self, start: datetime.date, end: datetime.date, after: str | None = None) -> Page:
+        query = {"from": start, "to": end} | ({"after": after} if after else {})
+        try:
+            return Page(self.get(f"entries?{urllib.parse.urlencode(query)}"))
+        except Gone:
+            senseless("status 404")
+
+    def account(self) -> int:
+        """Whose diary the key opens."""
+        return self.page(FIRST_DAY, FIRST_DAY).account
 
 
 def key_of(file: Path | None) -> str:
@@ -125,16 +200,18 @@ def prepared(folder: Path) -> Path:
     for above in (folder, *folder.parents):
         if (above / ".git").exists():
             sys.exit(f"{above} is a git repository, and a diary must stay out of any. Choose another folder.")
+    if not folder.parent.is_dir():
+        sys.exit(f"There is no folder {folder.parent} to make it in.")
     if not folder.exists():
         folder.mkdir(mode=0o700)
     elif not folder.is_dir():
         sys.exit(f"{folder} is no folder.")
     elif folder.stat().st_mode & 0o077:
         sys.exit(f"Others can get into {folder}. Make it yours only: chmod 700, or choose a new folder.")
-    elif any(folder.iterdir()) and not (folder / Diary.MARK).exists():
+    elif {file.name for file in folder.iterdir()} - {IGNORED} and not (folder / Diary.MARK).exists():
         sys.exit(f"There is something else in {folder}. Choose a new folder.")
     # Should somebody make a repository of it one day.
-    (folder / ".gitignore").write_text("*\n")
+    (folder / IGNORED).write_text("*\n")
     return folder
 
 
@@ -150,24 +227,36 @@ class Diary:
 
     MARK = "progress.json"
 
-    def __init__(self, folder: Path, wanted: dict):
+    def __init__(self, folder: Path, account: int, wanted: dict):
         self.folder = folder
         self.progress = folder / self.MARK
         self.collected = folder / "entries.part.jsonl"
         self.photos = folder / "photos"
+        stored = self._stored()
+        if stored and stored["account"] != account:
+            sys.exit(f"In {folder} is the diary of another account. Choose another folder for this one.")
         self.photos.mkdir(mode=0o700, exist_ok=True)
-        try:
-            stored = json.loads(self.progress.read_text())
-        except (OSError, ValueError):
-            stored = {}
-        if stored.get("wanted") == wanted and not stored.get("done") and self.collected.exists():
+        if stored and stored["wanted"] == wanted and not stored["done"] and self.collected.exists():
             self.state = stored
             # Of a page that was not written whole.
             os.truncate(self.collected, stored["bytes"])
         else:
-            self.state = {"wanted": wanted, "done": False, "from": wanted["from"], "after": None, "bytes": 0}
+            self.state = {"account": account, "wanted": wanted, "done": False,
+                          "from": wanted["from"], "after": None, "bytes": 0}
             self.collected.write_bytes(b"")
             self._save()
+
+    def _stored(self) -> dict | None:
+        """How far it was; `None` in a new folder."""
+        if not self.progress.exists():
+            return None
+        try:
+            stored = json.loads(self.progress.read_text())
+            if stored.keys() >= {"account", "wanted", "done", "from", "after", "bytes"}:
+                return stored
+        except (ValueError, AttributeError):
+            pass
+        sys.exit(f"{self.progress} is damaged, so nobody knows whose diary it is. Choose a new folder.")
 
     def _save(self) -> None:
         replace(self.progress, json.dumps(self.state).encode())
@@ -176,7 +265,7 @@ class Diary:
         """A page, and where the next one begins."""
         with open(self.collected, "ab") as file:
             for entry in entries:
-                file.write(json.dumps(entry, ensure_ascii=False).encode() + b"\n")
+                file.write(json.dumps(entry, ensure_ascii=False).encode(errors="replace") + b"\n")
             file.flush()
             os.fsync(file.fileno())
             self.state["bytes"] = file.tell()
@@ -200,9 +289,7 @@ class Diary:
 
     def photo(self, server: Server, photo: dict) -> str | None:
         """The large one, or the small one when that is all that is left."""
-        number, version = int(photo["id"]), str(photo["version"])
-        if not re.fullmatch(r"[0-9A-Za-z]{1,64}", version):
-            sys.exit("The server names a photo in a strange way.")
+        number, version = photo["id"], photo["version"]
         for size in ("large", "small"):
             file = self.photos / f"{number}-{version}-{size}.jpg"
             # A large one from before is worth more than what the server has now.
@@ -238,28 +325,28 @@ def main() -> int:
     os.umask(0o077)
     server = Server(args.url, key_of(args.key_file))
     folder = prepared(args.folder)
-    diary = Diary(folder, {"url": server.url} | wanted)
+    diary = Diary(folder, server.account(), {"url": server.url} | wanted)
     if diary.state["bytes"]:
         print("going on where it ended")
     start, after, missing = day(diary.state["from"]), diary.state["after"], 0
+    seen = {after}
     while start <= args.last:
         end = min(start + datetime.timedelta(days=MOST_DAYS - 1), args.last)
-        query = {"from": start, "to": end} | ({"after": after} if after else {})
-        try:
-            page = json.loads(server.get(f"entries?{urllib.parse.urlencode(query)}"))
-            entries, after = page["entries"], page["next"]
-        except (Gone, ValueError, KeyError, TypeError):
-            sys.exit("This is no answer of the app. Is it its address, and does it have Přístup ke čtení in its settings?")
-        for entry in entries:
+        page = server.page(start, end, after)
+        after = page.next
+        if after is None:
+            start = end + datetime.timedelta(days=1)
+        elif after in seen:
+            senseless("always the same page")
+        seen.add(after)
+        for entry in page.entries:
             photos = (entry["estimate"] or {}).get("photos", [])
             files = [diary.photo(server, photo) for photo in photos]
             missing += files.count(None)
             entry["photo_files"] = files
-        if after is None:
-            start = end + datetime.timedelta(days=1)
-        diary.add(entries, str(start), after)
-        if entries:
-            print(f"  up to {entries[-1]['date']}")
+        diary.add(page.entries, str(start), after)
+        if page.entries:
+            print(f"  up to {page.entries[-1]['date']}")
     count = diary.finish()
     print(f"{count} entries in {folder / 'entries.json'}" + (f", {missing} photos are gone" if missing else ""))
     print("These are personal data: keep the folder out of any repository, and delete it when it is not needed.")
@@ -271,3 +358,5 @@ if __name__ == "__main__":
         sys.exit(main())
     except KeyboardInterrupt:
         sys.exit("\nInterrupted. Run it again, it goes on where it ended.")
+    except OSError as error:
+        sys.exit(f"The folder cannot be used: {printable(error)}")

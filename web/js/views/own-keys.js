@@ -7,6 +7,7 @@ import { copyText } from '../clipboard.js';
 import { confirmed, fill, h, notice } from '../dom.js';
 import { field, form } from '../form.js';
 import { momentOf, named, now, said } from '../format.js';
+import { newKey } from '../key.js';
 
 const when = (seconds) => said(momentOf(seconds * 1000), now().date);
 export const usedWords = ({ created, used }) => (used === null ? `Nepoužitý, vytvořený ${when(created)}` : `Naposledy použitý ${when(used)}`);
@@ -26,7 +27,7 @@ const NOTHING_MORE = () => ({ fields: [], given: () => ({}) });
 /**
  * `guard` takes what to ask before the screen is left, null for nothing.
  *
- *   calls     {all, add, remove} of the API; `add` takes the name and what `given` says
+ *   calls     {all, add, remove} of the API; `add` takes {name, attempt} and what `given` says
  *   name      how the first key is called
  *   words     {place, secret, revoking}: whom a name is to say, a warning under
  *             the secret, and what happens when a key is revoked
@@ -97,25 +98,24 @@ export async function ownKeys({
   };
 
   /**
-   * The last try, {name, known}: its answer may have got lost, or the browser
-   * may have sent it twice. Nobody has ever seen a key made so.
+   * The last try, {attempt, made}: its answer may have got lost, or the browser
+   * may have sent it twice. Nobody has ever seen a key made so, but for `made`.
    */
   let tried = null;
-  /** Revokes such keys and reads the list. `known` are the ids from just before the try. */
-  const sweep = async ({ name, known }) => {
+  /** Revokes such keys, only those of this very try, and reads the list. */
+  const sweep = async ({ attempt, made }) => {
     for (const key of await calls.all()) {
-      if (!known.has(key.id) && key.name === name && key.used === null) await calls.remove(key.id);
+      if (key.attempt === attempt && key.id !== made) await calls.remove(key.id);
     }
     tried = null;
     await load();
   };
   const make = async (name, given) => {
     if (tried) await sweep(tried);
-    const known = new Set((await calls.all()).map(({ id }) => id));
-    tried = { name, known };
+    tried = { attempt: newKey(), made: null };
     try {
-      const made = await calls.add(name, given);
-      known.add(made.id);
+      const made = await calls.add({ ...given, name, attempt: tried.attempt });
+      tried.made = made.id;
       return made;
     } catch (problem) {
       // A code that was used already may be of the first of two such requests.
@@ -123,7 +123,7 @@ export async function ownKeys({
       throw problem;
     }
   };
-  const newKey = () => {
+  const newForm = () => {
     const { instead = null, fields, given } = more();
     if (instead) return instead;
     const name = h('input', { id: 'key-name', required: true, maxlength: 40, autocomplete: 'off', value: freeName(base, keys) });
@@ -174,7 +174,7 @@ export async function ownKeys({
   }
   /** Not with the list: a name that is being typed stays. */
   function drawMaking(open = false) {
-    fill(making, keys.length === 0 ? newKey() : h('details', { open }, h('summary', {}, 'Další klíč'), newKey()));
+    fill(making, keys.length === 0 ? newForm() : h('details', { open }, h('summary', {}, 'Další klíč'), newForm()));
   }
   drawList();
   drawMaking();

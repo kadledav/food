@@ -102,8 +102,10 @@ pub struct Next {
 /// Says which request an answer belongs to.
 #[derive(Debug, Clone, Copy)]
 pub struct JobId {
-    id: i64,
-    attempt: i64,
+    pub(super) id: i64,
+    pub(super) attempt: i64,
+    /// Of an entry by a sentence.
+    pub(super) is_correction: bool,
     /// Where to write what it cost; `None` when nobody is asked.
     pub call: Option<CallId>,
 }
@@ -493,6 +495,7 @@ impl Store {
                         id: JobId {
                             id: row.get(0)?,
                             attempt: row.get(1)?,
+                            is_correction: row.get::<_, Option<String>>(8)?.is_some(),
                             call: None,
                         },
                         request: Request {
@@ -537,8 +540,8 @@ impl Store {
         Ok(Some(job))
     }
 
-    /// Stores the answer, unless the user deleted or changed the entry
-    /// meanwhile. Returns whether it was stored. After an error nothing was,
+    /// Stores the answer. When the user deleted or changed the entry meanwhile,
+    /// it changes nothing and is only kept as what the model said. Returns whether it was stored. After an error nothing was,
     /// and it can be tried again. The call is to be ended before: that says
     /// which model it was.
     pub fn finish_job(
@@ -556,20 +559,20 @@ impl Store {
                 .query_row(
                     "UPDATE analysis SET state = ?3, failure = ?4
                      WHERE id = ?1 AND attempt = ?2 AND state = 'running'
-                     RETURNING user_id, correction IS NOT NULL",
+                     RETURNING user_id",
                     params![id.id, id.attempt, Word(state), failure],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    |row| row.get(0),
                 )
                 .optional()?;
-            let Some((user, is_correction)) = waiting else {
-                return Ok(false);
-            };
             // Here all answers pass, whatever they were asked for.
             if let Ok(Estimate::Meal(meal)) = outcome {
-                store.keep_answer(id.id, id.call, is_correction, meal)?;
+                store.keep_answer(id, meal)?;
             }
+            let Some(user) = waiting else {
+                return Ok(false);
+            };
             match outcome {
-                Ok(Estimate::Meal(meal)) if is_correction => store.amend_entry(id.id, meal)?,
+                Ok(Estimate::Meal(meal)) if id.is_correction => store.amend_entry(id.id, meal)?,
                 Ok(Estimate::Meal(meal)) => {
                     // One question at most.
                     store.db.execute(

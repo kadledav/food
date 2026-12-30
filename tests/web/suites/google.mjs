@@ -297,6 +297,7 @@ await test('it is taken away with the password', async () => {
   await isIn(other);
   await go('/google');
   await page.locator('summary', { hasText: 'Odpojit Google' }).click();
+  await reads(/klíče pro Zkratky v iPhonu i ke čtení se zruší\./);
   await page.getByLabel('Heslo', { exact: true }).fill(PASSWORD);
   await button('Odpojit', { exact: true }).click();
   await reads(/Nepřipojený\./);

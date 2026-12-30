@@ -43,7 +43,7 @@ export async function google({ session }) {
       h('p', { class: 'hint' }, 'Při přihlášení přes Google se aplikace neptá na heslo ani na svůj druhý krok, to hlídá Google.')),
     !isOnly && h('section', { class: 'panel' },
       h('details', {}, h('summary', {}, 'Odpojit Google'),
-        h('p', { class: 'hint' }, 'Pak se přihlásíš jen heslem. Ostatní zařízení se odhlásí a\u00a0klíče pro Zkratky v\u00a0iPhonu se zruší.'),
+        h('p', { class: 'hint' }, 'Pak se přihlásíš jen heslem. Ostatní zařízení se odhlásí a\u00a0klíče pro Zkratky v\u00a0iPhonu i\u00a0ke čtení se zruší.'),
         proving('google-unlink', { button: 'Odpojit', quiet: true }, async (proof) => {
           await api.unlinkGoogle(proof);
           notice('Google je odpojený.');
