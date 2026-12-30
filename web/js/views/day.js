@@ -36,7 +36,7 @@ import { kindAt } from '../when.js';
 import { forgetCaptured, forgetWritten, isJustCaptured, isNotedSince, lastWritten, productIn, setPortion, takeBack } from '../written.js';
 import { capturing, continueDraft } from './capturing.js';
 import { productInstead } from './instead.js';
-import { askNote, noteOnWay, undoEntry, undoJob } from './noting.js';
+import { askNote, noteIn, noteOnWay, undoEntry, undoJob } from './noting.js';
 import { correctionOnWay, correctionState } from './correcting.js';
 import { askTrouble, callOnDay, troubleRow, troubleWords } from './feeling.js';
 import { foldedCall, noteBack, noteSeen, noteShown, wholeCall } from './calling.js';
@@ -584,11 +584,11 @@ function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJus
   const { analysis } = entry;
   const waiting = diary.isWaiting(entry);
   const known = entry.items.length > 0;
+  const words = note?.text ?? (known ? noteIn(entry) : analysis?.note);
   // With a note added since it is no slip any more: deleting is on its screen, with a way back.
   const undo = !note && !isNoted && (() => undoEntry(entry, title(entry)));
   const instead = product && productInstead(product, { title: title(entry), moment: { date: entry.date, time: entry.time, meal: entry.meal } });
   if (waiting && !known) {
-    const words = note?.text ?? analysis.note;
     return countingRow({
       about: { id: entry.id }, name: analysis.photo ? '' : brief(words), note: analysis.photo ? words : '', picture: thumbnail(entry), time: entry.time,
       href: `#/zaznam/${entry.date}/${entry.id}`, undo: entry.revision === UNTOUCHED && undo, instead,
@@ -614,7 +614,7 @@ function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJus
   // It has just come, so what could be done with it a moment ago still can be.
   // A note that was refused waits for the person, however long.
   (isJust || note?.isRefused) && h('p', { class: 'meal-actions' },
-    h('button', { type: 'button', class: 'link', 'data-focus': `note-${entry.id}`, onclick: () => askNote({ id: entry.id, note: note?.text }) }, note ? 'Změnit poznámku' : 'Přidat poznámku'),
+    h('button', { type: 'button', class: 'link', 'data-focus': `note-${entry.id}`, onclick: () => askNote({ id: entry.id, note: words || undefined, entry: known ? entry : null }) }, words ? 'Změnit poznámku' : 'Přidat poznámku'),
     note?.isRefused && h('button', { type: 'button', class: 'link', onclick: () => discard(note.key) }, 'Zahodit'),
     isJust && instead,
     isJust && undo && h('button', { type: 'button', class: 'link', 'data-focus': `undo-${entry.id}`, onclick: undo }, 'Vrátit')));

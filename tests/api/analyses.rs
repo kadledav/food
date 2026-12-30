@@ -792,11 +792,11 @@ async fn a_note_in_time_is_a_part_of_the_one_analysis() {
         sent.contains("jen půlka") && !sent.contains("celá"),
         "{sent}"
     );
-    assert_eq!(admin.post(&path, note("pozdě")).await.status, 409);
-    let by_hand = json!({ "key": "by-hand-01", "items": [item("chléb", 60.0, 150.0, 1.0)] });
-    let by_hand = admin.post("/api/entries", by_hand).await.ok();
-    let path = format!("/api/entries/{}/note", by_hand["id"]);
-    assert_eq!(admin.post(&path, note("na másle")).await.status, 409);
+    // Later it is another analysis, see `notes`.
+    let later = admin.post(&path, note("celá porce")).await.ok();
+    assert_ne!(later["analysis"]["state"], "done");
+    admin.finished("entries", id).await;
+    assert_eq!(world.fake.requests().len(), 4);
 }
 
 #[tokio::test]

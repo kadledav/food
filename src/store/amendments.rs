@@ -1,4 +1,5 @@
-//! Corrections of an entry by a sentence, and the way back from the last one.
+//! Corrections of an entry by a sentence, and the way back from the last one or
+//! from a new estimate.
 
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -6,13 +7,14 @@ use serde::{Deserialize, Serialize};
 use super::Store;
 use super::columns::{Json, Word};
 use super::corrections::{Proposal, still_valid};
+use super::entries::Entry;
 use crate::added_fat::{self, AddedFat};
 use crate::error::AppError;
-use crate::estimate::{Amendment, Confidence, MealEstimate, Question};
+use crate::estimate::{Amendment, Confidence, Label, MealEstimate, Question};
 use crate::nutrition::{Flags, Item};
 use crate::unknown::Unknown;
 
-/// What a correction replaced.
+/// What a correction or a new estimate replaced.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct BeforeCorrection {
     pub title: String,
@@ -29,9 +31,32 @@ pub struct BeforeCorrection {
     proposals: Vec<Proposal>,
     /// Of the estimate, when it was not answered.
     question: Option<Question>,
+    /// Was it a new estimate? Older versions stored only corrections.
+    #[serde(default)]
+    pub anew: bool,
+    /// Only for a new estimate: a correction leaves it.
+    #[serde(default)]
+    label: Option<Label>,
 }
 
 impl BeforeCorrection {
+    fn of(entry: Entry, anew: bool) -> Self {
+        Self {
+            title: entry.title,
+            items: entry.items,
+            flags: entry.flags,
+            flags_said: entry.flags_said,
+            unknown: entry.unknown,
+            added_fat: entry.added_fat,
+            confidence: entry.confidence,
+            portion: entry.portion,
+            proposals: entry.proposals,
+            question: entry.analysis.and_then(|analysis| analysis.question),
+            anew,
+            label: entry.label.filter(|_| anew),
+        }
+    }
+
     /// What was refused is not offered again when the correction is undone.
     pub fn refuse(&mut self, refused: &Proposal) {
         self.proposals.retain(|proposal| proposal != refused);
@@ -73,20 +98,18 @@ impl Store {
         let proposals = still_valid(old.proposals.clone(), &old_items, &meal.items);
         self.set_proposals(old.id, &proposals)?;
         self.set_unknown(old.id, &old.unknown.after(&old_items, &meal.items))?;
-        let before = BeforeCorrection {
-            title: old.title,
-            items: old.items,
-            flags: old.flags,
-            flags_said: old.flags_said,
-            unknown: old.unknown,
-            added_fat: old.added_fat,
-            confidence: old.confidence,
-            portion: old.portion,
-            proposals: old.proposals,
-            question: old.analysis.and_then(|analysis| analysis.question),
-        };
-        self.set_before_correction(old.id, Some(&before))?;
+        self.offer_way_back(old, false)?;
         self.drop_question(analysis)
+    }
+
+    /// The entry was just filled anew and `old` is what it was before.
+    pub(super) fn offer_way_back(&self, old: Entry, anew: bool) -> Result<(), AppError> {
+        // A meal without values is nothing to go back to.
+        if old.items.is_empty() {
+            return Ok(());
+        }
+        let id = old.id;
+        self.set_before_correction(id, Some(&BeforeCorrection::of(old, anew)))
     }
 
     pub(super) fn set_before_correction(
@@ -101,7 +124,8 @@ impl Store {
         Ok(())
     }
 
-    /// Takes the last correction back. To be run atomically.
+    /// Takes the last correction or the last new estimate back. The note stays:
+    /// it is what the user says about the food. To be run atomically.
     pub fn undo_correction(&self, user: i64, id: i64, revision: i64) -> Result<(), AppError> {
         self.touch_entry(user, id, revision)?;
         let entry = self.entry(user, id)?;
@@ -122,12 +146,15 @@ impl Store {
             ],
             |row| row.get(0),
         )?;
+        if before.anew {
+            self.set_label(id, before.label.as_ref())?;
+        }
         self.set_flags_said(id, before.flags_said)?;
         self.set_items(id, &before.items)?;
         self.set_unknown(id, &before.unknown)?;
         self.set_added_fat(id, before.added_fat.as_ref())?;
         self.set_portion(id, before.portion)?;
         self.set_proposals(id, &before.proposals)?;
-        self.forget_correction(analysis, before.question.as_ref())
+        self.forget_run(analysis, before.question.as_ref())
     }
 }

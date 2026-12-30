@@ -12,7 +12,7 @@ use crate::error::AppError;
 use crate::estimate::Task;
 use crate::meal::{Clock, Meal};
 use crate::overview::{self, EntryView};
-use crate::store::{Content, Days, Input, LabelDecision, Restart, Store, When};
+use crate::store::{Content, Days, Input, LabelDecision, Note, Restart, Store, When};
 
 /// Runs a change of an entry and shows the entry as it is then.
 pub(super) fn changed(
@@ -139,11 +139,6 @@ pub async fn remove(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize)]
-pub struct Note {
-    note: String,
-}
-
 pub async fn note(
     State(app): Shared,
     Extension(me): Me,
@@ -151,10 +146,13 @@ pub async fn note(
     Body(new): Body<Note>,
 ) -> Answer<EntryView> {
     let user = me.account.id;
-    changed(&app, user, |store| {
-        store.note_entry(user, id, &new.note)?;
+    let budget = app.check_analyses().map(|()| app.budget());
+    let answer = changed(&app, user, |store| {
+        store.note_entry(user, id, &new, budget, now())?;
         Ok(id)
-    })
+    });
+    app.analyst.ring();
+    answer
 }
 
 pub async fn copy(

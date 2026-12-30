@@ -92,7 +92,7 @@ await test('a note while the photo is being sent', async () => {
   assert.ok(e.items.length > 0);
 });
 
-await test('a note while the model works becomes a correction', async () => {
+await test('a note while the model works starts a new analysis when it ends', async () => {
   await fresh();
   await shoot();
   await until(async () => assert.equal((await entries())[0]?.analysis.state, 'running'));
@@ -100,14 +100,14 @@ await test('a note while the model works becomes a correction', async () => {
   await page.locator('#later-note').fill('snědl jsem půl');
   await dialogButton('Uložit').click();
   await reads(/snědl jsem půl/);
-  await until(async () => { const x = (await entries())[0]; assert.equal(x.analysis.correction, 'snědl jsem půl'); assert.equal(x.analysis.state, 'done'); }, 20000);
+  await until(async () => { const x = (await entries())[0]; assert.equal(x.analysis.note, 'snědl jsem půl'); assert.equal(x.analysis.state, 'done'); }, 20000);
   await until(async () => assert.deepEqual(await queued(), []));
   await settled();
   // Also when it is done already.
   await button(/poznámku/).click();
   await page.locator('#later-note').fill('bez omáčky');
   await dialogButton('Uložit').click();
-  await until(async () => { const x = (await entries())[0]; assert.equal(x.analysis.correction, 'bez omáčky'); assert.equal(x.analysis.state, 'done'); }, 20000);
+  await until(async () => { const x = (await entries())[0]; assert.equal(x.analysis.note, 'bez omáčky'); assert.equal(x.analysis.state, 'done'); }, 20000);
 });
 
 await test('a note with lost answers is added once', async () => {
@@ -116,12 +116,13 @@ await test('a note with lost answers is added once', async () => {
   const e = await analysed();
   await settled();
   const before = await paid();
-  network.rule('POST', /entries\/\d+\/analyse/, 'lose', 1);
+  const lost = network.rule('POST', /entries\/\d+\/note/, 'lose', 1);
   await button('Přidat poznámku').click();
   await page.locator('#later-note').fill('na másle');
   await dialogButton('Uložit').click();
-  await until(async () => { const x = (await entries())[0]; assert.equal(x.analysis.correction, 'na másle'); assert.equal(x.analysis.state, 'done'); }, 20000);
+  await until(async () => { const x = (await entries())[0]; assert.equal(x.analysis.note, 'na másle'); assert.equal(x.analysis.state, 'done'); }, 20000);
   await until(async () => assert.deepEqual(await queued(), []), 20000);
+  assert.equal(lost.hits, 1);
   assert.equal(await paid(), before + 1);
   assert.equal((await entries())[0].id, e.id);
 });

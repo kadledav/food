@@ -4,33 +4,29 @@
 import * as api from './api.js';
 import { fatItem } from './fat-item.js';
 import { portionOf, rememberPortion } from './portion.js';
-import { holds, orGone, tidy } from './saved.js';
+import { holds, orGone } from './saved.js';
 
 /** Between two looks whether the model is ready with a meal, and for how long to look. */
 const LOOK_MS = 1000;
 const PATIENCE_MS = 25_000;
 
 /**
- * Says more about a meal that was given to the model: a part of the one
- * analysis when that still waits for its turn, else a correction by the same
- * words as soon as it has ended. Resolves to the entry, undefined when it is
- * not there any more.
+ * Says more about a meal that was given to the model, as soon as it does not
+ * work on it. What the note leads to decides the server: a part of the one
+ * analysis that still waits for its turn, a new one, or a correction. With
+ * `anew` it is a new one also when the person has changed the values. Resolves
+ * to the entry, undefined when it is not there any more.
  */
-export async function addNote({ entry: { id }, note }, sending) {
-  const words = tidy(note);
+export async function addNote({ entry: { id }, note, anew = false }, sending) {
   const until = Date.now() + PATIENCE_MS;
   while (Date.now() < until) {
     const present = await api.entry(id, sending).catch(orGone);
-    const { state, note: known, correction } = present?.analysis ?? {};
-    if (!present || known === words || correction === words) return present;
-    const { revision, items } = present;
-    const step = state === 'running' || (state === 'pending' && correction) ? null
-      : state === 'pending' ? api.noteEntry(id, words, sending)
-        : api.analyseAgain(id, state === 'failed' && items.length === 0 ? { revision, note: words } : { revision, correction: words }, sending);
-    if (!step) await new Promise((resolve) => { setTimeout(resolve, LOOK_MS); });
+    if (!present) return present;
+    const { state, correction } = present.analysis ?? {};
+    if (state === 'running' || (state === 'pending' && correction)) await new Promise((resolve) => { setTimeout(resolve, LOOK_MS); });
     else {
-      // It has just moved on, so what to do is another thing now.
-      const noted = await step.catch((problem) => { if (!(problem instanceof api.Conflict)) throw problem; });
+      // It may have just moved on, then it is worth waiting for again.
+      const noted = await api.noteEntry(id, { note, anew }, sending).catch((problem) => { if (!(problem instanceof api.Conflict)) throw problem; });
       if (noted) return noted;
     }
   }
@@ -80,7 +76,7 @@ export async function addFat({ entry: { id }, grams }, sending) {
 }
 
 /**
- * Takes back the last correction of the entry as it was shown. When the answer
+ * Takes back the last correction or new estimate of the entry as it was shown. When the answer
  * got lost, the entry itself tells whether it is done. Resolves to its new state.
  */
 export async function takeCorrectionBack({ id, revision, before_correction: before }) {

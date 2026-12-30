@@ -19,6 +19,7 @@ mod large;
 mod meals;
 mod models;
 mod more_photos;
+mod notes;
 mod nourishment;
 mod product_search;
 mod products;

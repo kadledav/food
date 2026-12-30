@@ -37,8 +37,9 @@ const WRITING = [
     to: ['#/', 'Otevřít dnešek'],
   },
   {
-    name: 'Přidat poznámku', only: hasAi, also: 'popis doplnit',
-    say: ['Je u jídla hned po vyfocení. Napiš, co z fotky není vidět, třeba „smažené na oleji“. Když už rozbor běží, poznámka se k jídlu použije jako oprava.'],
+    name: 'Přidat poznámku', only: hasAi, also: 'popis popisek doplnit zmenit rozpoznat znovu spatne jidlo',
+    say: ['Je u jídla hned po vyfocení. Napiš, co to je nebo co z fotky není vidět, třeba „kuřecí, smažené na oleji“. Když už u jídla hodnoty jsou, rozpozná se znovu z fotky a poznámky a výsledek nahradí to, co tam bylo. Vrátit to jde po otevření jídla.',
+      'Hodnoty, které už jsou upravené, poznámka jen opraví. *Rozpoznat znovu* je udělá celé od začátku.'],
   },
   {
     name: 'Vrátit', also: 'zpet omyl smazat',
@@ -180,7 +181,7 @@ const MEAL = [
   },
   {
     name: 'Opravit větou', only: hasAi, also: 'bylo to na masle veta oprava',
-    say: ['Nejkratší oprava. Napiš, co je jinak, třeba „bez omáčky“ nebo „rýže byla jen polovina“. Změní se jen to, co věta říká, a *Vrátit* opravu zruší.'],
+    say: ['Nejkratší oprava. Napiš, co je jinak, třeba „bez omáčky“ nebo „rýže byla jen polovina“. Pomůže i „není to ryba, je to kuře“. Změní se jen to, co věta říká, a *Vrátit* opravu zruší.'],
   },
   {
     name: 'Upravit složení', only: hasAi, also: 'polozky gramy rucne odebrat pridat',
@@ -190,7 +191,7 @@ const MEAL = [
     name: 'Zkusit přesněji', only: hasAi, also: 'novy rozbor lepsi odhad znovu',
     say: [(at) => (at.thorough ? `Podívá se na totéž ještě jednou, ${at.thorough === 'model' ? 'obvykle silnějším modelem' : 'obvykle důkladněji'}. Může to trvat déle a stát víc a ubere to jeden rozbor z denního počtu.`
       : 'Zkusí totéž ještě jednou. Výsledek může být trochu jiný, přesnější být nemusí. Ubere to jeden rozbor z denního počtu.'),
-      'U jídla je pod *Opravit* a *Nový rozbor*, u dotazu dole pod odpovědí. Nový rozbor nahradí i tvoje opravy.'],
+      'U jídla je pod *Opravit* a *Nový rozbor*, u dotazu dole pod odpovědí. Nový rozbor nahradí i tvoje opravy, *Vrátit* je přinese zpátky.'],
   },
   {
     title: 'Stejné jídlo příště bez focení', also: 'kopie kopirovat zitra zbytek opakovat ulozit',

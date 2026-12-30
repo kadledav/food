@@ -129,7 +129,7 @@ pub struct AnalysisView {
 
 impl AnalysisView {
     /// Is there anything to estimate from again?
-    fn check_input(&self) -> Result<(), AppError> {
+    pub(super) fn check_input(&self) -> Result<(), AppError> {
         match &self.photo {
             Some(photo) if !photo.large => Err(AppError::invalid(
                 "Původní fotka už je smazaná, hodnoty jde jen opravit.",
@@ -143,6 +143,11 @@ impl AnalysisView {
 
     pub fn failure(&self) -> Option<Failure> {
         self.failure.as_ref().map(|failure| failure.code)
+    }
+
+    /// Has a sentence made the values what they are, or is it just doing so?
+    pub(super) fn has_corrected(&self) -> bool {
+        self.correction.is_some() && self.state != State::Failed
     }
 
     /// Will there be another estimate?
@@ -316,8 +321,7 @@ impl Store {
         let (asked, answer) = answered.unzip();
         self.db.execute(
             "UPDATE analysis SET state = 'pending', attempt = attempt + 1, precise = ?2,
-                failure = NULL, question = CASE WHEN ?7 IS NULL THEN NULL ELSE question END,
-                queued = ?3, asked = coalesce(?4, asked), answer = coalesce(?5, answer), note = ?6,
+                failure = NULL, queued = ?3, asked = coalesce(?4, asked), answer = coalesce(?5, answer), note = ?6,
                 correction = ?7
              WHERE id = ?1",
             params![id, precise, now, asked, answer, note, correction],
@@ -347,15 +351,14 @@ impl Store {
         Ok(())
     }
 
-    /// The correction was taken back, so the question before it is open again.
-    pub(super) fn forget_correction(
-        &self,
-        id: i64,
-        question: Option<&Question>,
-    ) -> Result<(), AppError> {
+    /// The last run was taken back, so the question before it is open again.
+    pub(super) fn forget_run(&self, id: i64, question: Option<&Question>) -> Result<(), AppError> {
         self.settle_analysis(id)?;
         self.db.execute(
-            "UPDATE analysis SET correction = NULL, question = ?2 WHERE id = ?1",
+            "UPDATE analysis SET correction = NULL, question = ?2,
+                asked = CASE WHEN ?2 IS NULL THEN asked END,
+                answer = CASE WHEN ?2 IS NULL THEN answer END
+             WHERE id = ?1",
             params![id, question.map(Json)],
         )?;
         Ok(())
@@ -412,7 +415,7 @@ impl Store {
                     question: row
                         .get::<_, Option<Json<_>>>(4)?
                         .map(|Json(question)| question)
-                        // It waits for the end of a correction.
+                        // It is of the values, and waits with them for the end.
                         .filter(|_| matches!(state, State::Done | State::Failed)),
                     answer: row.get(5)?,
                     correction,
@@ -558,12 +561,13 @@ impl Store {
             match outcome {
                 Ok(Estimate::Meal(meal)) if is_correction => store.amend_entry(id.id, meal)?,
                 Ok(Estimate::Meal(meal)) => {
+                    store.fill_entry(user, id.id, meal)?;
                     // One question at most.
                     store.db.execute(
-                        "UPDATE analysis SET question = ?2 WHERE id = ?1 AND answer IS NULL",
+                        "UPDATE analysis SET question = CASE WHEN answer IS NULL THEN ?2 END
+                         WHERE id = ?1",
                         params![id.id, meal.question.as_ref().map(Json)],
                     )?;
-                    store.fill_entry(user, id.id, meal)?;
                 }
                 Ok(Estimate::Dishes(dishes)) => store.fill_query(id.id, dishes, None)?,
                 Ok(Estimate::Label(label)) => store.fill_query(id.id, &[], Some(label))?,

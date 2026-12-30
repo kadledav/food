@@ -17,8 +17,8 @@ use crate::nutrition::{Flags, Item, Unit, Values, tenths, total};
 use crate::product::{DoubtSaid, Needed, Nutrients, Product};
 use crate::sitting::{Sittings, Today};
 use crate::store::{
-    AnalysisView, DayValues, Dish, Entry, FatSource, MAX_ENTRIES_A_DAY, ProposalView, Query,
-    STRONGEST, Store, Trouble, When,
+    AnalysisView, DayValues, Dish, Entry, FatSource, MAX_ENTRIES_A_DAY, OnNote, ProposalView,
+    Query, STRONGEST, Store, Trouble, When,
 };
 use crate::stretch::Stretch;
 use crate::target::Target;
@@ -51,6 +51,7 @@ pub struct EntryView {
     trouble: Option<Trouble>,
     proposals: Vec<ProposalView>,
     before_correction: Option<OldMeal>,
+    on_note: OnNote,
     added_fat: Option<AddedFatView>,
 }
 
@@ -96,13 +97,16 @@ impl EntryView {
     }
 }
 
-/// What the last correction by a sentence can be taken back to.
+/// What the last correction by a sentence or the last new estimate can be taken
+/// back to.
 #[derive(Debug, Serialize)]
 struct OldMeal {
     title: String,
     totals: Values,
-    /// Has the correction brought fat, and the added one is there too?
+    /// Has it brought fat, and the added one is there too?
     fat_twice: bool,
+    /// Was it a new estimate, not a correction?
+    anew: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -417,9 +421,11 @@ fn view(entry: Entry, limits: Option<Limits>, before: &Before) -> EntryView {
     let proposals = proposals.filter_map(|proposal| proposal.view(&entry.items));
     EntryView {
         proposals: proposals.collect(),
+        on_note: entry.on_note(),
         before_correction: entry.before_correction.map(|before| OldMeal {
             totals: total(&before.items),
             fat_twice: added_fat::is_twice(&before.items, &entry.items),
+            anew: before.anew,
             title: before.title,
         }),
         added_fat: fat.map(|(position, fat)| fat.view(position)),

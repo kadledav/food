@@ -105,7 +105,7 @@ export const ANSWERS = [
     title: 'Kolik rozborů je na den', only: (at) => at.analyses, also: 'limit vycerpany pocet dotazu ai',
     say: [(at) => `Teď ${analysesOf(at.limit)} na den.`,
       'Jeden ubere každé jídlo z fotky nebo popisu, i když má víc fotek, *Můžu tohle?*, oprava větou, odpověď na otázku, recept i tabulka z obalu.',
-      'Další ubere *Zkusit přesněji*, *Zkusit znovu* a poznámka přidaná, až když rozbor začal. Počítá se i ten, který se nepovedl.',
+      'Další ubere *Zkusit přesněji*, *Zkusit znovu* a poznámka přidaná nebo změněná, až když rozbor začal: jídlo se podle ní rozpozná znovu. Počítá se i ten, který se nepovedl.',
       'Nic neubere čárový kód, *Znovu*, *Zapsat ručně*, změna porce, *Tuk navíc* ani *Dám si tohle*.',
       'Když dojdou, jídlo v deníku zůstane bez hodnot. Rozbor jde spustit druhý den, nebo hodnoty zapíšeš ručně.',
       'Ten, kdo aplikaci provozuje, může mít i měsíční limit útraty. Když se vyčerpá, rozbory nejdou nikomu, dokud se neuvolní.'],

@@ -198,13 +198,16 @@ pub struct Entry {
     pub items: Vec<Item>,
     /// What else was in it, with values that nobody knows.
     pub unknown: Unknown,
+    /// Of the model in the values as it found them or as it corrected them,
+    /// `None` once the user has changed them.
     pub confidence: Option<Confidence>,
     pub label: Option<Label>,
     /// `None` for an entry made by hand.
     pub analysis: Option<AnalysisView>,
     pub trouble: Option<Trouble>,
     pub proposals: Vec<Proposal>,
-    /// Until it is changed in another way.
+    /// Before its last correction or new estimate, until it is changed in
+    /// another way.
     pub before_correction: Option<BeforeCorrection>,
     /// It has an item of its own, the last one.
     pub added_fat: Option<AddedFat>,
@@ -353,6 +356,21 @@ pub(super) fn checked_title(title: &str, items: &[Item]) -> Result<String, AppEr
         Some(first) if title.is_empty() => first.name.clone(),
         _ => title,
     })
+}
+
+/// Are `new` items the `old` ones, only so many `times` as much of each?
+fn is_helping_of(old: &[Item], new: &[Item], times: f64) -> bool {
+    if times == 1.0 {
+        return new == old;
+    }
+    // Both weights are rounded to tenths.
+    let rounding = 0.05 * (1.0 + times) + 1e-9;
+    let is_so_much = |(new, old): (&Item, &Item)| {
+        (&new.name, new.unit) == (&old.name, old.unit)
+            && (new.grams - old.grams * times).abs() <= rounding
+            && new.is_same_food_as(old)
+    };
+    new.len() == old.len() && new.iter().zip(old).all(is_so_much)
 }
 
 fn names_bytes(items: &[Item], unknown: &Unknown) -> usize {
@@ -639,6 +657,21 @@ impl Store {
         Ok(())
     }
 
+    pub(super) fn set_label(&self, entry: i64, label: Option<&Label>) -> Result<(), AppError> {
+        self.db.execute(
+            "UPDATE entry SET label = ?2 WHERE id = ?1",
+            params![entry, label.map(Json)],
+        )?;
+        Ok(())
+    }
+
+    /// The values are not only the model's any more.
+    fn forget_confidence(&self, entry: i64) -> Result<(), AppError> {
+        self.db
+            .execute("UPDATE entry SET confidence = NULL WHERE id = ?1", [entry])?;
+        Ok(())
+    }
+
     pub(super) fn set_unknown(&self, entry: i64, unknown: &Unknown) -> Result<(), AppError> {
         self.db.execute(
             "UPDATE entry SET unknown = ?2 WHERE id = ?1",
@@ -874,6 +907,10 @@ impl Store {
             "UPDATE entry SET title = ?2, flags = ?3, before_correction = NULL WHERE id = ?1",
             params![id, new.title, Json(&new.flags)],
         )?;
+        let times = portion / stored.portion;
+        if new.title != stored.title || !is_helping_of(&old_items, &new_items, times) {
+            self.forget_confidence(id)?;
+        }
         // A page sends back what it showed, which is no answer of the user.
         let as_shown = content.flags == stored.flags;
         let said = content.flags.is_some() && (!as_shown || stored.flags_said);
@@ -935,29 +972,15 @@ impl Store {
                 analysis
             }
         };
-        if restart.correction.is_some() && self.entry(user, id)?.items.is_empty() {
+        let entry = self.entry(user, id)?;
+        if restart.correction.is_some() && entry.items.is_empty() {
             return Err(AppError::invalid("Tenhle záznam ještě nemá hodnoty."));
         }
+        // The next run forgets the sentence, but its values may stay or come back.
+        if entry.analysis.is_some_and(|last| last.has_corrected()) {
+            self.forget_confidence(id)?;
+        }
         self.restart_analysis(user, analysis, restart, budget, now)
-    }
-
-    /// Tells the model more about an entry before it begins with it.
-    pub fn note_entry(&self, user: i64, id: i64, note: &str) -> Result<(), AppError> {
-        let analysis: Option<i64> = self
-            .db
-            .query_row(
-                "UPDATE entry SET revision = revision + 1 WHERE id = ?1 AND user_id = ?2
-                 RETURNING analysis_id",
-                [id, user],
-                |row| row.get(0),
-            )
-            .optional()?
-            .ok_or(AppError::NotFound)?;
-        let noted = match analysis {
-            Some(analysis) => self.change_note(analysis, note)?,
-            None => None,
-        };
-        noted.ok_or_else(|| AppError::conflict("Rozbor už začal."))
     }
 
     pub fn skip_question(&self, user: i64, id: i64, revision: i64) -> Result<(), AppError> {
@@ -977,8 +1000,7 @@ impl Store {
     ) -> Result<Option<Food>, AppError> {
         self.touch_entry(user, id, revision)?;
         let label = self.entry(user, id)?.label.ok_or_else(AppError::stale)?;
-        self.db
-            .execute("UPDATE entry SET label = NULL WHERE id = ?1", [id])?;
+        self.set_label(id, None)?;
         let save = || self.save_label(user, &label, decision.unit, decision.code.as_deref());
         decision.save.then(save).transpose()
     }
@@ -1023,6 +1045,7 @@ impl Store {
         if let Some((stored, better)) = items.get_mut(position).zip(item.filter(|_| apply)) {
             *stored = better;
             self.set_items(id, &items)?;
+            self.forget_confidence(id)?;
             before_correction = None;
         } else if let Some(before) = &mut before_correction {
             before.refuse(&proposal);
@@ -1083,13 +1106,15 @@ impl Store {
         meal: &MealEstimate,
     ) -> Result<(), AppError> {
         // What the user added is in the meal whatever a new estimate says.
-        let Entry { id, added_fat, .. } = self.entry_of_analysis(analysis)?;
+        let old = self.entry_of_analysis(analysis)?;
+        let (id, fat) = (old.id, old.added_fat.as_ref());
         let flags = meal.flags.as_ref();
-        self.set_estimate(id, meal, flags, meal.label.as_ref(), added_fat.as_ref())?;
-        self.set_proposals(id, &self.proposals_for(user, &meal.items)?)
+        self.set_estimate(id, meal, flags, meal.label.as_ref(), fat)?;
+        self.set_proposals(id, &self.proposals_for(user, &meal.items)?)?;
+        self.offer_way_back(old, true)
     }
 
-    /// The entry is another one then, so there is nothing to go back to.
+    /// The entry is another one then, and what there was to go back to is gone.
     pub(super) fn set_estimate(
         &self,
         id: i64,

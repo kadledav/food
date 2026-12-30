@@ -264,7 +264,7 @@ export async function entry({ date, id, session, signal }) {
       const anew = repeating(async (request) => {
         await analyse(request);
         closeUp();
-      }, { title: 'Nový rozbor', hint: 'Důkladnější rozbor začne znovu od začátku a nahradí i tvoje opravy.', plainHint: 'Nový rozbor začne znovu od začátku a\u00a0nahradí i\u00a0tvoje opravy, přesnější být nemusí.', isThorough });
+      }, { title: 'Nový rozbor', hint: 'Důkladnější rozbor začne znovu od začátku a nahradí i tvoje opravy. Jde vzít zpátky.', plainHint: 'Nový rozbor začne znovu od začátku a\u00a0nahradí i\u00a0tvoje opravy, přesnější být nemusí. Jde vzít zpátky.', isThorough });
       const analysis = repeatable();
       const opener = analysis && h('button', { type: 'button', onclick: () => {
         opener.replaceWith(anew.element);
@@ -333,13 +333,13 @@ export async function entry({ date, id, session, signal }) {
       return 'settled';
     }
     if (JSON.stringify(fresh) !== JSON.stringify(shown) || !top.hasChildNodes()) {
-      const wasCorrected = (diary.isWaiting(shown) && correctionState(shown)) || (cameLate(fresh) && !cameLate(shown));
+      const wasChanged = (diary.isWaiting(shown) && shown.items.length > 0) || (cameLate(fresh) && !cameLate(shown));
       shown = fresh;
       draw();
-      if (wasCorrected && !diary.isWaiting(shown)) {
+      if (wasChanged && !diary.isWaiting(shown)) {
         // Who has cancelled it stands lower on the page and does not expect it.
         const say = cameLate(shown) ? notice : announce;
-        say(shown.analysis?.failure?.message ?? `${cameLate(shown) ? LATE : 'Opraveno.'} Teď ${mostFat(shown.totals)} tuku, ${kcal(shown.totals.kcal)}.`);
+        say(shown.analysis?.failure?.message ?? `${cameLate(shown) ? LATE : correctionState(shown) ? 'Opraveno.' : 'Rozpoznáno znovu.'} Teď ${mostFat(shown.totals)} tuku, ${kcal(shown.totals.kcal)}.`);
       }
     } else {
       drawTop();

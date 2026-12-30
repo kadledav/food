@@ -74,6 +74,19 @@ that item from the table, for the amount that was eaten. `items` still has all t
 A package is no more food than what was eaten of it.
 - A photo of an empty plate or of what was left is not another food: leave it out.";
 
+/// Only for a photo of a meal with a note: one without is asked about as ever.
+const NOTED: &str = "
+
+The user was there and knows what the food is, you only see the photo. So the `note` is right also \
+about what the food or a part of it is, even when the photo looks like something else:
+
+- Estimate the food that the note names, never the one you would have taken it for. Take only its \
+amount from the photo, unless the note says that too.
+- The food of the note stands in the place of what it looks like. Never put both in `items`, and \
+nothing that is there only because of your first impression. `title` names the food of the note.
+- What the note does not speak about is as you see it: a note about one part (\"bez omáčky\", \
+\"kuřecí\") does not mean that the other parts are not there.";
+
 const HAND: &str = "\
 - If a hand is in the photo and `hand_length_cm` is given, use the hand as the scale.
 ";
@@ -170,6 +183,10 @@ one sentence about what is wrong with it. Return the whole meal as it should be:
 - Change only what `correction` says and what follows from it, for example the fat and the energy \
 of an item that was fried in butter. If butter, a sauce or something else is missing, add it to \
 the item it belongs to or as a new item.
+- If `correction` says what the food or an item really is (\"není to ryba, je to kuře\", or only \
+\"je to kuřecí s rýží\"), the right food takes the place of the wrong one: leave the wrong item out \
+and estimate the right one as that food, for about the same amount unless the sentence says another. \
+Never keep both. What is right already is not added a second time.
 - Copy every other item exactly: the same name, grams and values. Do not estimate them again, even \
 if you would have estimated them otherwise.
 - If the user ate only a part or more than one portion, multiply `grams` and all values of the \
@@ -195,13 +212,26 @@ pub fn system(request: &Request) -> String {
         Task::Label => return [LABEL, INPUT_IS_DATA, LABEL_RULES].concat(),
     };
     let photos = if request.photos.len() > 1 { PHOTOS } else { "" };
+    let is_noted = request.task == Task::Meal && !request.photos.is_empty();
+    let is_noted = is_noted && request.amendment.is_none() && !request.note.is_empty();
+    let noted = if is_noted { NOTED } else { "" };
     let flags = if request.diet { FLAGS } else { "" };
     let rules: &[&str] = match request.task {
         Task::Recipe => &[FAT, DETAILS, LEAN, SOURCES],
         _ => &[SERVED, FAT, DETAILS, SIZES, LEAN, HAND, SOURCES],
     };
     let rules = rules.concat();
-    [FOOD, INPUT_IS_DATA, RULES, &rules, task, photos, flags].concat()
+    [
+        FOOD,
+        INPUT_IS_DATA,
+        RULES,
+        &rules,
+        task,
+        photos,
+        noted,
+        flags,
+    ]
+    .concat()
 }
 
 /// The user's words travel as JSON strings: nothing in them can end the data.
@@ -470,6 +500,25 @@ mod tests {
     }
 
     #[test]
+    fn a_note_is_believed_about_what_the_food_is() {
+        let meal = |photos: usize, note: &str| Request {
+            photos: vec![vec![0xff]; photos],
+            ..request(note)
+        };
+        let told = system(&meal(1, "kuřecí s rýží"));
+        for rule in ["is right also about what the food", "Never put both"] {
+            assert!(told.contains(rule), "{rule}");
+        }
+        // Without a note, or without a photo that could say something else, all is as it was.
+        assert_eq!(system(&meal(1, "")), system(&meal(0, "kuřecí s rýží")));
+        let dishes = Request {
+            task: Task::Dishes,
+            ..meal(1, "kuřecí s rýží")
+        };
+        assert!(!system(&dishes).contains("Never put both"));
+    }
+
+    #[test]
     fn a_recipe_is_about_the_whole_pot() {
         let recipe = Request {
             task: Task::Recipe,
@@ -540,6 +589,8 @@ mod tests {
         );
         let schema = schema(&correction).to_string();
         assert!(!schema.contains("question") && !schema.contains("label"));
-        assert!(system(&correction).contains("`correction`"));
+        let told = system(&correction);
+        assert!(told.contains("the right food takes the place of the wrong one"));
+        assert!(!told.contains("`note` is right"), "{told}");
     }
 }

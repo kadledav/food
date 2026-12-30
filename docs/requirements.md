@@ -18,7 +18,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 
 ## Zápis jídla (Z)
 
-- Z1 Fotka z telefonu (foťák nebo galerie), zmenšená už v telefonu na 1280 px a zbavená metadat, k ní nepovinná poznámka o jedné až dvou větách.
+- Z1 Fotka z telefonu (foťák nebo galerie), zmenšená už v telefonu na 1280 px a zbavená metadat, k ní nepovinná poznámka o jedné až dvou větách. Poznámka přidaná nebo změněná až po rozboru jídlo rozpozná znovu z fotky (u jídla z textu z nového textu) a výsledek nahradí to, co bylo nalezené, protože špatně poznané jídlo by oprava jen doplnila. O tom, co jídlo je, platí poznámka víc než fotka. Hodnoty, které už člověk změnil (ručně, větou, porcí, přijatým návrhem, tukem navíc), poznámka jen opraví, ať se o nic nepřijde bez řečení; ve stejném okně je k tomu „Rozpoznat znovu“, které začne od začátku. Bez velké fotky zůstává oprava. Obojí jde vzít jednou zpátky, stojí jeden rozbor z denního limitu, a když se nepovede, platí původní hodnoty. Když je limit vyčerpaný, aplikace to řekne a poznámka zůstane v telefonu. Rozhoduje server na jednom místě (`src/store/notes.rs`).
 - Z2 Totéž jen textem, bez fotky („dva rohlíky s máslem“).
 - Z3 Výsledek: položky s názvem, gramy, energií, bílkovinami, sacharidy, tuky a vlákninou, u tuku i horní odhad. Nasycené tuky, cukry a sůl jen když jsou známé (M8). Uložený záznam je hned v jídelníčku, opravuje se jedním klepnutím.
 - Z4 Rozbor běží na serveru na pozadí. Zamčený telefon, výpadek sítě ani restart serveru nesmí jídlo ztratit ani poslat dvakrát.
@@ -111,7 +111,7 @@ Zdroje k L10 až L14 (čteno 24. 12. 2026), aplikace z nich neodvozuje, co člov
 
 - M1 „Moje jídlo“: jídlo z deníku si jde uložit a příště zapsat jedním klepnutím, i po částech („zbylo na zítra“). Kopie i na víc dní najednou.
 - M2 Pamatuje si opravy: opravené hodnoty stejného jídla nabídne příště server. Model nic navíc nedostává, každý rozbor zůstává samostatný.
-- M3 Oprava jednou větou („bylo to na másle, snědl jsem půl“) u zapsaného jídla, nepovinná.
+- M3 Oprava jednou větou („bylo to na másle, snědl jsem půl“) u zapsaného jídla, nepovinná. Je na malé změny a zbytek nechá být. Když věta říká, co něco doopravdy je, správné jídlo nahradí to špatné, nezůstanou obě.
 - M4 Podezřelá jídla k potížím (L9): co se opakuje, s počtem případů a bez tvrzení o diagnóze.
 - M5 Tisknutelná zpráva pro lékaře: tuk, váha a potíže za zvolené období.
 - M6 Připomínka: nejvýš jedna denně, vypnutá, dokud ji člověk nezapne, jen u ikony na ploše.
