@@ -35,6 +35,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import NoReturn
 
@@ -71,6 +72,18 @@ def printable(error: Exception) -> str:
     """What happened, without anything that would command the terminal."""
     text = str(error) or type(error).__name__
     return "".join(sign if sign.isprintable() else "?" for sign in text[:200])
+
+
+def is_whole_json(data: bytes) -> bool:
+    try:
+        json.loads(data)
+    except (ValueError, RecursionError):
+        return False
+    return True
+
+
+def is_whole_photo(data: bytes) -> bool:
+    return data.startswith(b"\xff\xd8") and data.endswith(b"\xff\xd9")
 
 
 class Page:
@@ -132,7 +145,8 @@ class Server:
         proxy = [urllib.request.ProxyHandler({})] if is_local else []
         self._opener = urllib.request.build_opener(NoRedirect, *proxy)
 
-    def get(self, path: str) -> bytes:
+    def get(self, path: str, is_whole: Callable[[bytes], bool]) -> bytes:
+        """`is_whole` is asked when nothing else says whether all of the answer came."""
         request = urllib.request.Request(f"{self.url}/api/read/{path}", headers={
             "Authorization": f"Bearer {self._key}", "User-Agent": "food download-diary.py"})
         for pause in (*PAUSES, None):
@@ -143,9 +157,11 @@ class Server:
                     data = answer.read(MOST_BYTES + 1)
                     if len(data) > MOST_BYTES:
                         sys.exit("The server sends more than a diary may have.")
-                    if len(data) == length or is_chunked:
+                    if len(data) == length or is_chunked or length is None and is_whole(data):
                         return data
                 problem = "the answer did not come whole"
+                if length is None:
+                    problem += ", and a proxy hides how long it is"
             except urllib.error.HTTPError as error:
                 with error:
                     status = error.code
@@ -166,7 +182,7 @@ class Server:
     def page(self, start: datetime.date, end: datetime.date, after: str | None = None) -> Page:
         query = {"from": start, "to": end} | ({"after": after} if after else {})
         try:
-            return Page(self.get(f"entries?{urllib.parse.urlencode(query)}"))
+            return Page(self.get(f"entries?{urllib.parse.urlencode(query)}", is_whole_json))
         except Gone:
             senseless("status 404")
 
@@ -297,9 +313,12 @@ class Diary:
                 if size == "large" and not photo["large"]:
                     continue
                 try:
-                    replace(file, server.get(f"photos/{number}/{size}/{version}"))
+                    data = server.get(f"photos/{number}/{size}/{version}", is_whole_photo)
                 except Gone:
                     continue
+                if not data.startswith(b"\xff\xd8"):
+                    senseless("something else than a photo")
+                replace(file, data)
             return str(file.relative_to(self.folder))
         return None
 

@@ -230,3 +230,4 @@ Návrh:
 - 0.10.0: čtvrt roku po týdnech a průměry jen z celých dnů.
 - 0.11.0: varování na tuk před uložením ručně složeného jídla (D10), kusy u základních potravin (Z14).
 - 0.11.1: poznámka se neztratí při odesílání jídla, opravená nebo smazaná vlastní potravina platí hned, řádky se při výpadku signálu neposunou, rada jíst víc mluví po tučných dnech o netučném jídle.
+- 0.12.0: klíč, se kterým si program na vlastním počítači přečte jídla a fotky svého účtu, a nástroj na jejich stažení (C), první a poslední odpověď modelu zůstává uložená tak, jak přišla.
