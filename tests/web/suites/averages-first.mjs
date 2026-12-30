@@ -39,7 +39,7 @@ await test('what holds on fewer than a half of the days did not go well', async 
   network.rewrite = (path, body) => {
     if (!path.startsWith('/api/summary')) return null;
     const summary = JSON.parse(body);
-    return JSON.stringify({ ...summary, complete: 7, fat: { ...summary.fat, days: 7 }, energy: { ...summary.energy, days } });
+    return JSON.stringify({ ...summary, complete: 7, fat: { ...summary.fat, days: 7, partly_over: 0 }, energy: { ...summary.energy, days, partly_over: 0 } });
   };
   for (days of [3, 4]) {
     await fresh();
