@@ -210,7 +210,6 @@ async fn answer(claude: Option<Arc<Claude>>, job: Job, time_zone: TimeZone) -> A
         (Err(_), Some(paid)) => CallResult::Unusable(paid),
     };
     Answer {
-        id: job.id,
         outcome: reply.outcome,
         call: job.id.call.map(|id| EndedCall {
             id,
@@ -218,6 +217,7 @@ async fn answer(claude: Option<Arc<Claude>>, job: Job, time_zone: TimeZone) -> A
             ended: now.as_second(),
             day: now.to_zoned(time_zone).date(),
         }),
+        id: job.id,
     }
 }
 
@@ -229,7 +229,7 @@ impl Answer {
         if let Some(call) = &self.call {
             store.end_model_call(call)?;
         }
-        store.finish_job(self.id, &self.outcome)
+        store.finish_job(&self.id, &self.outcome)
     }
 }
 

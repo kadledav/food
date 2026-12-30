@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { CLIENT_ID, CLIENT_SECRET } from './google.mjs';
+import { moveBack } from './older-database.mjs';
 import { until, zone } from './time.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
@@ -54,10 +55,11 @@ const fake = (name, delay) => launch(
 export async function startServers({ analysisDelay, dailyAnalyses = 500, productsAreOn, google = null, login = 'password' }) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'food-web-'));
   const [claude, products] = await Promise.all([fake('fake-claude.py', analysisDelay), fake('fake-products.py', 0.2)]);
+  const database = path.join(folder, 'test.sqlite');
   const env = {
     PATH: process.env.PATH,
     NO_COLOR: '1',
-    FOOD_DB: path.join(folder, 'test.sqlite'),
+    FOOD_DB: database,
     FOOD_LISTEN: '127.0.0.1:0',
     FOOD_TIMEZONE: zone,
     FOOD_DAILY_ANALYSES: String(dailyAnalyses),
@@ -77,6 +79,12 @@ export async function startServers({ analysisDelay, dailyAnalyses = 500, product
     restart: async (more) => {
       await app.stop();
       app = await run({ FOOD_LISTEN: `127.0.0.1:${app.port}`, ...more });
+    },
+    /** The app ends and starts again over what an older version has left: a database with this schema. */
+    upgradeFrom: async (version) => {
+      await app.stop();
+      moveBack(database, version);
+      app = await run({ FOOD_LISTEN: `127.0.0.1:${app.port}` });
     },
     stop: async () => {
       await Promise.all([app, claude, products].map((program) => program.stop()));

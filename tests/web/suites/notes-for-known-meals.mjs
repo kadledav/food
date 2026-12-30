@@ -6,7 +6,7 @@ import { day, sleep, until, untilTrue } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
 const w = await start({ beforeEach: 'startOver', analysisDelay: 1 });
-const { page, network, test, end, api, entries, analysed, settled, fresh, button, dialogButton, noDialog, text, reads, choosePhoto, photo, go, addPhotoEntry, onAnotherPhone } = w;
+const { page, network, servers, test, end, api, entries, analysed, settled, fresh, button, dialogButton, noDialog, text, reads, choosePhoto, photo, go, addPhotoEntry, onAnotherPhone } = w;
 const paid = async () => (await api('GET', '/session')).analyses.spent;
 const field = () => page.locator('#later-note');
 /** The fake Claude finds this in a photo without a note, and by the words the other one. */
@@ -405,6 +405,24 @@ await test('values that may have been changed in an older version: it says so', 
   };
   assert.match(await said(entry.analysis), /nahradí to, co je tu teď, i tvoje úpravy, jestli tu nějaké jsou\. Vrátit to jde/);
   assert.match(await said({ ...entry.analysis, photo: null }), /jen podle toho, co tu bude napsané, a nahradí ty, co jsou tu teď, i tvoje úpravy/);
+});
+
+await test('a meal of an older version, which may have been changed there', async () => {
+  const { id, revision, date, meal, title, flags, items } = await openPast();
+  await api('PUT', `/entries/${id}`, { revision, date, time: '12:10', meal, title, flags, items });
+  // Schema 15 did not say what has changed in it.
+  await servers.upgradeFrom(15);
+  assert.equal((await past()).on_note, 'unsure');
+  await fresh();
+  await go(`/zaznam/${PAST}/${id}`);
+  await openNote('Přidat poznámku');
+  await reads(/nahradí to, co je tu teď, i tvoje úpravy, jestli tu nějaké jsou\. Vrátit to jde/, 'dialog');
+  await save(WORDS);
+  const { on_note } = await pastDone(WORDS);
+  assert.equal(on_note, 'estimate');
+  await reads(new RegExp(RIGHT), 'h1');
+  await page.locator('.written').getByRole('button', { name: 'Vrátit' }).click();
+  await until(async () => assert.deepEqual([(await past()).title, (await past()).on_note], [WRONG, 'unsure']));
 });
 
 await end();

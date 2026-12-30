@@ -5,6 +5,7 @@
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
+use super::by_hand::Whose;
 use super::keys::check_request_key;
 use super::{AnalysisView, Budget, Entry, Restart, State, Store};
 use crate::error::AppError;
@@ -64,10 +65,10 @@ impl Entry {
         if is_corrected_now || self.portion != 1.0 || self.added_fat.is_some() {
             return OnNote::Either;
         }
-        match self.as_found {
-            Some(true) => OnNote::Estimate,
+        match self.whose {
+            Some(Whose::Found) => OnNote::Estimate,
             None => OnNote::Unsure,
-            Some(false) => OnNote::Either,
+            Some(Whose::Corrected | Whose::ByHand | Whose::Changed) => OnNote::Either,
         }
     }
 

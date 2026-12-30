@@ -19,6 +19,9 @@ pub struct ModelAnswer {
     model: Option<String>,
     /// Was it to change the entry by a sentence of the user?
     correction: bool,
+    /// What it was asked with: the sentence of a correction, else the note. `None`
+    /// for an answer from before this was kept.
+    note: Option<String>,
     title: String,
     confidence: Confidence,
     items: Vec<Item>,
@@ -29,9 +32,10 @@ impl ModelAnswer {
         Ok(Self {
             model: row.get(1)?,
             correction: row.get(2)?,
-            title: row.get(3)?,
-            confidence: row.get::<_, Word<_>>(4)?.0,
-            items: row.get::<_, Json<_>>(5)?.0,
+            note: row.get(3)?,
+            title: row.get(4)?,
+            confidence: row.get::<_, Word<_>>(5)?.0,
+            items: row.get::<_, Json<_>>(6)?.0,
         })
     }
 }
@@ -48,17 +52,18 @@ pub struct ModelAnswers {
 impl Store {
     /// Keeps an answer about a meal, and of all of them only the first and the
     /// last one that was asked for. Nothing is kept once the analysis is gone.
-    pub(super) fn keep_answer(&self, id: JobId, meal: &MealEstimate) -> Result<(), AppError> {
+    pub(super) fn keep_answer(&self, id: &JobId, meal: &MealEstimate) -> Result<(), AppError> {
         let model = id.call.map(|call| self.model_of_call(call)).transpose()?;
         self.db.execute(
             "INSERT OR REPLACE INTO model_answer
-                (analysis_id, attempt, model, correction, title, confidence, items)
-             SELECT id, ?2, ?3, ?4, ?5, ?6, ?7 FROM analysis WHERE id = ?1",
+                (analysis_id, attempt, model, correction, note, title, confidence, items)
+             SELECT id, ?2, ?3, ?4, ?5, ?6, ?7, ?8 FROM analysis WHERE id = ?1",
             params![
                 id.id,
                 id.attempt,
                 model.flatten(),
                 id.is_correction,
+                id.words,
                 meal.title,
                 Word(meal.confidence),
                 Json(&meal.items)
@@ -77,7 +82,7 @@ impl Store {
     /// What the model said about this entry of the user.
     pub fn model_answers(&self, user: i64, entry: i64) -> Result<ModelAnswers, AppError> {
         let mut found = self.db.prepare_cached(
-            "SELECT answers_kept, model, model_answer.correction, model_answer.title,
+            "SELECT answers_kept, model, model_answer.correction, model_answer.note, model_answer.title,
                 model_answer.confidence, items
              FROM entry JOIN model_answer USING (analysis_id)
                 JOIN analysis ON analysis.id = analysis_id
@@ -130,10 +135,11 @@ mod tests {
                     id: 1,
                     attempt,
                     is_correction: false,
+                    words: String::new(),
                     call: None,
                 };
                 store
-                    .keep_answer(id, &meal(&attempt.to_string()))
+                    .keep_answer(&id, &meal(&attempt.to_string()))
                     .expect("kept");
             }
             let ModelAnswers { first, last } = store.model_answers(user, 1).expect("answers");

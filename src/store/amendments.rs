@@ -5,6 +5,7 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
 use super::Store;
+use super::by_hand::Whose;
 use super::columns::{Json, Word};
 use super::corrections::{Proposal, still_valid};
 use super::entries::Entry;
@@ -43,7 +44,7 @@ pub struct BeforeCorrection {
     note: Option<String>,
     /// As in the entry. Older versions did not know.
     #[serde(default)]
-    as_found: Option<bool>,
+    whose: Option<Whose>,
 }
 
 impl BeforeCorrection {
@@ -66,7 +67,7 @@ impl BeforeCorrection {
             anew,
             label: entry.label.filter(|_| anew),
             note: note.filter(|_| anew),
-            as_found: entry.as_found,
+            whose: entry.whose,
         }
     }
 
@@ -108,7 +109,8 @@ impl Store {
             item.inherit_details(&old_items, place);
         }
         self.set_estimate(old.id, &meal, flags, old.label.as_ref(), fat.as_ref())?;
-        self.set_as_found(old.id, Some(false))?;
+        let has_lost_fat = old.added_fat.is_some() && fat.is_none();
+        self.set_whose(old.id, Some(old.whose_after_sentence(has_lost_fat)))?;
         let proposals = still_valid(old.proposals.clone(), &old_items, &meal.items);
         self.set_proposals(old.id, &proposals)?;
         self.set_unknown(old.id, &old.unknown.after(&old_items, &meal.items))?;
@@ -166,7 +168,7 @@ impl Store {
         if let Some(note) = &before.note {
             self.bring_note_back(analysis, note)?;
         }
-        self.set_as_found(id, before.as_found)?;
+        self.set_whose(id, before.whose)?;
         self.set_flags_said(id, before.flags_said)?;
         self.set_items(id, &before.items)?;
         self.set_unknown(id, &before.unknown)?;

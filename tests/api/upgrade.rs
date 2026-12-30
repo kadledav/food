@@ -746,23 +746,48 @@ async fn a_failed_update_changes_nothing() {
 /// counts as one, and what shows nothing is left open.
 #[tokio::test]
 async fn whose_the_old_values_are_is_told_by_what_is_left_of_it() {
-    // State, attempt, correction, revision, other columns of the entry, and what
-    // a note leads to.
-    const OLD: [(&str, u32, &str, u32, &str, &str); 11] = [
-        ("done", 1, "NULL", 2, "portion = 1", "estimate"),
+    // State, attempt, correction, revision, other columns of the entry, what
+    // a note leads to, and whether it was changed by hand.
+    type Old = (
+        &'static str,
+        u32,
+        &'static str,
+        u32,
+        &'static str,
+        &'static str,
+        Option<bool>,
+    );
+    const OLD: [Old; 12] = [
+        ("done", 1, "NULL", 2, "portion = 1", "estimate", Some(false)),
         // Moved to another day, or with values of an own food.
-        ("done", 1, "NULL", 3, "portion = 1", "unsure"),
+        ("done", 1, "NULL", 3, "portion = 1", "unsure", None),
         // Estimated twice; or once, changed and moved.
-        ("done", 2, "NULL", 4, "portion = 1", "unsure"),
+        ("done", 2, "NULL", 4, "portion = 1", "unsure", None),
         // A new estimate that failed says nothing about a change.
-        ("failed", 2, "NULL", 3, "portion = 1", "unsure"),
+        ("failed", 2, "NULL", 3, "portion = 1", "unsure", None),
         // Changed by hand.
-        ("done", 2, "NULL", 3, "portion = 1", "either"),
-        ("failed", 3, "NULL", 4, "portion = 1", "either"),
-        ("done", 1, "NULL", 3, "portion = 0.5", "either"),
-        ("done", 1, "NULL", 3, "flags_said = 1", "either"),
-        ("done", 2, "NULL", 3, "confidence = NULL", "either"),
-        ("done", 2, "'na másle'", 4, "portion = 1", "either"),
+        ("done", 2, "NULL", 3, "portion = 1", "either", None),
+        ("failed", 3, "NULL", 4, "portion = 1", "either", None),
+        ("done", 1, "NULL", 3, "portion = 0.5", "either", Some(true)),
+        ("done", 1, "NULL", 3, "flags_said = 1", "either", None),
+        (
+            "done",
+            2,
+            "NULL",
+            3,
+            "confidence = NULL",
+            "either",
+            Some(true),
+        ),
+        (
+            "done",
+            2,
+            "'na másle'",
+            4,
+            "portion = 1",
+            "either",
+            Some(true),
+        ),
         (
             "failed",
             3,
@@ -770,6 +795,16 @@ async fn whose_the_old_values_are_is_told_by_what_is_left_of_it() {
             5,
             "before_correction = '{\"title\":\"Oběd\",\"items\":[],\"flags\":[],\"confidence\":\"low\",\"portion\":1.0,\"proposals\":[],\"question\":null}'",
             "either",
+            None,
+        ),
+        (
+            "done",
+            2,
+            "'na másle'",
+            4,
+            "before_correction = '{\"title\":\"Oběd\",\"items\":[],\"flags\":[],\"confidence\":\"low\",\"portion\":1.0,\"proposals\":[],\"question\":null}'",
+            "either",
+            Some(false),
         ),
     ];
     for from in [14, 15] {
@@ -777,7 +812,7 @@ async fn whose_the_old_values_are_is_told_by_what_is_left_of_it() {
             let database = Connection::open(path).expect("a database");
             database.execute_batch(SCHEMA_4).expect("the dump");
             move_on(&database, from);
-            for (id, (state, attempt, correction, revision, other, _)) in (901..).zip(OLD) {
+            for (id, (state, attempt, correction, revision, other, ..)) in (901..).zip(OLD) {
                 database
                     .execute_batch(&format!(
                         "INSERT INTO analysis
@@ -795,14 +830,33 @@ async fn whose_the_old_values_are_is_told_by_what_is_left_of_it() {
                     ))
                     .expect("an entry");
             }
+            if from == 15 {
+                let answer =
+                    "INSERT INTO model_answer VALUES (902, 1, NULL, 0, 'Oběd', 'low', '[]')";
+                database.execute_batch(answer).expect("an answer");
+            }
         };
         let world = World::over(dump, |_| {}).await;
         assert_eq!(version(&world), PRESENT);
         let eva = log_in(&world, "eva").await;
-        for (id, old) in (901..).zip(OLD) {
+        let program = program(&world, &eva).await;
+        let read = program.get("/api/read/entries?from=2026-03-20&to=2026-03-20");
+        let read = read.await.ok()["entries"].clone();
+        for (place, (id, old)) in (901..).zip(OLD).enumerate() {
             let entry = eva.get(&format!("/api/entries/{id}")).await.ok();
             assert_eq!(entry["on_note"], old.5, "from {from}: {old:?}");
+            assert_eq!(read[place]["id"], id);
+            assert_eq!(
+                read[place]["changed_by_hand"],
+                json!(old.6),
+                "from {from}: {old:?}"
+            );
         }
+        // Nobody knows what an answer from before was made from.
+        let answer = &read[1]["estimate"]["last_answer"];
+        assert_eq!(answer["title"].is_string(), from == 15);
+        assert_eq!(answer.get("note").is_some(), from == 15);
+        assert_eq!(answer["note"], Value::Null);
         // The text of the old values comes back with them.
         let path = "/api/entries/902/note";
         let whole = json!({ "key": "note-00001", "mode": "estimate", "note": "polévka" });

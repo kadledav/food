@@ -180,7 +180,7 @@ fn day_question_and_suggestions_agree() {
     let query = written.expect("written");
     let (_, budget) = question(first);
     while let Some(job) = store.next_job(budget, None).expect("a job").job {
-        let failed = store.finish_job(job.id, &Err(Failure::Interrupted));
+        let failed = store.finish_job(&job.id, &Err(Failure::Interrupted));
         assert!(failed.expect("stored"));
     }
 

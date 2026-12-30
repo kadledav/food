@@ -100,12 +100,16 @@ pub struct Next {
 }
 
 /// Says which request an answer belongs to.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug)]
 pub struct JobId {
     pub(super) id: i64,
+    /// One more with every run and with every change of the values by hand.
     pub(super) attempt: i64,
     /// Of an entry by a sentence.
     pub(super) is_correction: bool,
+    /// The sentence of a correction, else the note. The analysis may have another
+    /// one before the answer comes.
+    pub(super) words: String,
     /// Where to write what it cost; `None` when nobody is asked.
     pub call: Option<CallId>,
 }
@@ -114,9 +118,6 @@ pub struct JobId {
 pub struct AnalysisView {
     #[serde(skip)]
     task: Task,
-    /// One more with every run and with every change of the values by hand.
-    #[serde(skip)]
-    pub(super) attempt: i64,
     pub state: State,
     pub precise: bool,
     pub note: String,
@@ -411,7 +412,7 @@ impl Store {
             // `large IS NOT NULL` would read all of the photo here.
             .prepare_cached(
                 "SELECT state, precise, note, failure, question, answer, version,
-                    typeof(large) <> 'null', correction, task, attempt, asked, found_by
+                    typeof(large) <> 'null', correction, task, asked, found_by
                  FROM analysis LEFT JOIN photo ON analysis_id = id WHERE id = ?1",
             )?
             .query_row([id], |row| {
@@ -421,11 +422,10 @@ impl Store {
                 let failure = row.get::<_, Option<Word<Failure>>>(3)?;
                 Ok(AnalysisView {
                     task,
-                    attempt: row.get(10)?,
                     state,
                     precise: row.get(1)?,
                     note: row.get(2)?,
-                    found_by: row.get(12)?,
+                    found_by: row.get(11)?,
                     failure: failure.map(|Word(code)| FailureView {
                         code,
                         message: said(code, task, correction.is_some()),
@@ -435,7 +435,7 @@ impl Store {
                         .map(|Json(question)| question)
                         // It is of the values, and waits with them for the end.
                         .filter(|_| matches!(state, State::Done | State::Failed)),
-                    asked: row.get(11)?,
+                    asked: row.get(10)?,
                     answer: row.get(5)?,
                     correction,
                     photo: PhotoView::read(row, id, 6)?,
@@ -500,14 +500,17 @@ impl Store {
             )?
             .query_row([], |row| {
                 let answered = row.get::<_, Option<String>>(6)?.zip(row.get(7)?);
+                let note: String = row.get(5)?;
+                let correction: Option<String> = row.get(8)?;
                 Ok((
-                    row.get::<_, Option<String>>(8)?,
+                    correction.clone(),
                     row.get::<_, i64>(2)?,
                     Job {
                         id: JobId {
                             id: row.get(0)?,
                             attempt: row.get(1)?,
-                            is_correction: row.get::<_, Option<String>>(8)?.is_some(),
+                            is_correction: correction.is_some(),
+                            words: correction.unwrap_or_else(|| note.clone()),
                             call: None,
                         },
                         request: Request {
@@ -515,7 +518,7 @@ impl Store {
                             precise: row.get(4)?,
                             models: Setting::default(),
                             photos: Vec::new(),
-                            note: row.get(5)?,
+                            note,
                             hand_cm: None,
                             diet: false,
                             answered: answered
@@ -558,7 +561,7 @@ impl Store {
     /// which model it was.
     pub fn finish_job(
         &self,
-        id: JobId,
+        id: &JobId,
         outcome: &Result<Estimate, Failure>,
     ) -> Result<bool, AppError> {
         self.atomically(|store| {

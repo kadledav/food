@@ -496,7 +496,7 @@ async fn the_first_and_the_last_answer_stay_as_the_model_gave_them() {
     let path = format!("/api/entries/{}", entry["id"]);
     let first = json!({
         "model": "claude-haiku-5-5", "correction": false, "title": "Polévka",
-        "confidence": "medium", "items": entry["items"],
+        "note": "polévka", "confidence": "medium", "items": entry["items"],
     });
     let read = estimate().await;
     assert_eq!(read["first_answer"], first);
@@ -526,6 +526,7 @@ async fn the_first_and_the_last_answer_stay_as_the_model_gave_them() {
         (&last["model"], &last["correction"], &last["title"]),
         (&json!("claude-sonnet-5-6"), &json!(true), &json!("Vývar"))
     );
+    assert_eq!(last["note"], "byl to vývar", "what it was asked with");
     // The way back changes the entry and not what the model said.
     let undo = json!({ "revision": entry["revision"] });
     let undone = admin.post(&format!("{path}/undo-correction"), undo).await;
@@ -576,6 +577,62 @@ async fn the_first_and_the_last_answer_stay_as_the_model_gave_them() {
     assert_eq!(kept(), 2);
     assert_eq!(admin.delete(&path).await.status, 204);
     assert_eq!(kept(), 0);
+}
+
+/// What each answer was made from stays with it, whatever the note is now.
+#[tokio::test]
+async fn an_answer_has_the_note_that_it_was_made_from() {
+    let (world, admin) = World::new().await;
+    let program = program(&world, &admin).await;
+    let notes = async || {
+        let estimate = program.march().await.remove(0)["estimate"].clone();
+        let answers = ["first_answer", "last_answer"].map(|name| estimate[name]["note"].clone());
+        (estimate["note"].clone(), answers)
+    };
+    let entry = photographed(&admin, "photo-0001", "dva rohlíky").await;
+    let path = format!("/api/entries/{}", entry["id"]);
+    let note = json!({ "key": "note-00001", "mode": "estimate", "note": "kuře" });
+    admin.post(&format!("{path}/note"), note).await.ok();
+    let new = admin.finished("entries", &entry["id"]).await;
+    let made_from = [json!("dva rohlíky"), json!("kuře")];
+    assert_eq!(notes().await, (json!("kuře"), made_from.clone()));
+    let shown = json!({ "revision": new["revision"] });
+    let undone = admin.post(&format!("{path}/undo-correction"), shown).await;
+    undone.ok();
+    assert_eq!(notes().await, (json!("dva rohlíky"), made_from));
+}
+
+#[tokio::test]
+async fn an_answer_that_comes_too_late_has_its_own_note() {
+    let (world, admin) = World::new().await;
+    let program = program(&world, &admin).await;
+    world.fake.close();
+    let photo = jpeg("", 1000);
+    let meta = json!({ "key": "photo-0001", "note": "rohlíky", "date": "2026-03-10",
+                       "time": "12:00" });
+    let photo = Some((photo.as_slice(), photo.as_slice()));
+    let sent = admin.upload("/api/entries/analyse", &meta, photo).await;
+    let mut entry = sent.ok();
+    world.fake.received(1).await;
+    let path = format!("/api/entries/{}", entry["id"]);
+    entry["items"] = json!([item("guláš", 300.0, 500.0, 30.0)]);
+    admin.put(&path, entry.clone()).await.ok();
+    let note = json!({ "key": "note-00001", "mode": "anew", "note": "kuře" });
+    admin.post(&format!("{path}/note"), note).await.ok();
+    world.fake.open();
+    admin.finished("entries", &entry["id"]).await;
+    let kept = async {
+        loop {
+            let estimate = program.march().await.remove(0)["estimate"].clone();
+            if !estimate["last_answer"].is_null() {
+                break estimate;
+            }
+            sleep(Duration::from_millis(100)).await;
+        }
+    };
+    let kept = timeout(Duration::from_secs(5), kept).await.expect("kept");
+    assert_eq!(kept["first_answer"]["note"], "rohlíky");
+    assert_eq!(kept["last_answer"]["note"], "kuře");
 }
 
 #[tokio::test]
@@ -640,6 +697,7 @@ async fn a_proposal_changes_the_entry_and_not_the_answer() {
     assert_eq!(changed["items"][0]["fat"], 27.0);
     let read = program.march().await.remove(0);
     assert_eq!(read["items"], changed["items"]);
+    assert_eq!(read["changed_by_hand"], true);
     assert_eq!(read["estimate"]["first_answer"]["items"], entry["items"]);
     assert_eq!(read["estimate"]["last_answer"], Value::Null);
 }
@@ -688,11 +746,11 @@ async fn changes_by_hand_are_told_only_when_they_are_certain() {
     admin.post(&format!("{path}/analyse"), sentence).await.ok();
     let entry = admin.finished("entries", &entry["id"]).await;
     assert_eq!(changed().await, false);
-    // Another time of the day may have been another value: nobody knows.
+    // Another time of the day is no other value.
     let mut moved = entry.clone();
     moved["time"] = json!("13:00");
     let mut entry = admin.put(&path, moved).await.ok();
-    assert_eq!(changed().await, Value::Null);
+    assert_eq!(changed().await, false);
     // What is written over a correction.
     entry["items"][0]["name"] = json!("jiná polévka");
     let entry = admin.put(&path, entry).await.ok();
@@ -702,10 +760,54 @@ async fn changes_by_hand_are_told_only_when_they_are_certain() {
     let again = json!({ "revision": entry["revision"] });
     admin.post(&format!("{path}/analyse"), again).await.ok();
     let entry = admin.finished("entries", &entry["id"]).await;
-    assert_eq!(changed().await, Value::Null);
+    assert_eq!(changed().await, false);
     let fat = json!({ "revision": entry["revision"], "grams": 10.0 });
-    admin.post(&format!("{path}/added-fat"), fat).await.ok();
+    let entry = admin.post(&format!("{path}/added-fat"), fat).await.ok();
     assert_eq!(changed().await, true);
+    let none = json!({ "revision": entry["revision"], "grams": null });
+    admin.post(&format!("{path}/added-fat"), none).await.ok();
+    assert_eq!(changed().await, false);
+}
+
+/// Each change by hand is told, also after a sentence about it, and a sentence
+/// alone is none.
+#[tokio::test]
+async fn every_change_by_hand_is_told() {
+    let (world, admin) = World::new().await;
+    let program = program(&world, &admin).await;
+    let changed = async || program.march().await.remove(0)["changed_by_hand"].clone();
+    let corrected = async |entry: &Value, sentence: &str| {
+        let path = format!("/api/entries/{}/analyse", entry["id"]);
+        let sentence = json!({ "revision": entry["revision"], "correction": sentence });
+        admin.post(&path, sentence).await.ok();
+        admin.finished("entries", &entry["id"]).await
+    };
+    let undone = async |entry: &Value| {
+        let path = format!("/api/entries/{}/undo-correction", entry["id"]);
+        let shown = json!({ "revision": entry["revision"] });
+        admin.post(&path, shown).await.ok()
+    };
+    let title: fn(&mut Value) = |entry| entry["title"] = json!("Moje polévka");
+    let grams: fn(&mut Value) = |entry| entry["items"][0]["grams"] = json!(123.0);
+    let flags: fn(&mut Value) = |entry| entry["flags"] = json!(["fried"]);
+    for (n, change) in [title, grams, flags].into_iter().enumerate() {
+        let entry = photographed(&admin, &format!("photo-000{n}"), "polévka").await;
+        let path = format!("/api/entries/{}", entry["id"]);
+        // Two sentences, and only the last one is taken back.
+        let entry = corrected(&entry, "byla větší").await;
+        let entry = corrected(&entry, "a s chlebem").await;
+        assert_eq!(changed().await, false, "{n}");
+        let mut entry = undone(&entry).await;
+        assert_eq!(changed().await, false, "{n}");
+        change(&mut entry);
+        let entry = admin.put(&path, entry).await.ok();
+        assert_eq!(changed().await, true, "{n}");
+        let entry = corrected(&entry, "bez chleba").await;
+        assert_eq!(changed().await, true, "{n}: what was changed is in it");
+        undone(&entry).await;
+        assert_eq!(changed().await, true, "{n}");
+        assert_eq!(admin.delete(&path).await.status, 204);
+    }
 }
 
 #[tokio::test]

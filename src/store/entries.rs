@@ -7,6 +7,7 @@ use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use super::amendments::BeforeCorrection;
+use super::by_hand::Whose;
 use super::columns::{
     ITEM_COLUMNS, ITEM_END, ITEM_START, Json, SUM_COLUMNS, SUMS, VALUES, Word, read_item, read_sums,
 };
@@ -200,9 +201,8 @@ pub struct Entry {
     pub unknown: Unknown,
     /// Of the model in the last values that it gave.
     pub confidence: Option<Confidence>,
-    /// Are the items and the flags still what the model found? `None` when nobody
-    /// knows. The portion and the added fat are apart.
-    pub(super) as_found: Option<bool>,
+    /// `None` when nobody knows.
+    pub(super) whose: Option<Whose>,
     pub label: Option<Label>,
     /// `None` for an entry made by hand.
     pub analysis: Option<AnalysisView>,
@@ -343,7 +343,7 @@ const COUNTS: &str = "SELECT date, count(*) FROM entry
 /// What `read_entry` reads, without items.
 const ENTRY: &str =
     "id, revision, date, time, meal, title, flags, confidence, label, portion, analysis_id,
-        proposals, before_correction, flags_said, unknown, added_fat, as_found";
+        proposals, before_correction, flags_said, unknown, added_fat, whose";
 
 /// What the columns of an entry hold; the rest is in other tables.
 struct EntryRow {
@@ -367,7 +367,7 @@ fn read_entry(row: &Row<'_>) -> rusqlite::Result<EntryRow> {
             items: Vec::new(),
             unknown: row.get::<_, Json<_>>(14)?.0,
             confidence: row.get::<_, Option<Word<_>>>(7)?.map(|Word(word)| word),
-            as_found: row.get(16)?,
+            whose: row.get::<_, Option<Word<_>>>(16)?.map(|Word(whose)| whose),
             label: row.get::<_, Option<Json<_>>>(8)?.map(|Json(label)| label),
             portion: row.get(9)?,
             analysis: None,
@@ -401,17 +401,27 @@ pub(super) fn checked_title(title: &str, items: &[Item]) -> Result<String, AppEr
     })
 }
 
-/// Are `new` items the `old` ones, only so many `times` as much of each?
-fn is_helping_of(old: &[Item], new: &[Item], times: f64) -> bool {
-    if times == 1.0 {
+/// Are `new` items the `old` ones, only another portion of them?
+fn is_helping_of((old, old_portion): (&[Item], f64), (new, new_portion): (&[Item], f64)) -> bool {
+    if new_portion == old_portion {
         return new == old;
     }
+    let times = new_portion / old_portion;
     // Both weights are rounded to tenths.
     let rounding = 0.05 * (1.0 + times) + 1e-9;
+    let has_whole = old_portion == 1.0 || new_portion == 1.0;
     let is_so_much = |(new, old): (&Item, &Item)| {
+        // The other way round the rounding of the less one would hide a change.
+        let (less, more) = if times < 1.0 { (new, old) } else { (old, new) };
+        // Two parts of a whole portion are both rounded, so they agree less.
+        let is_same = if has_whole {
+            less.is_multiple_of(more)
+        } else {
+            less.is_same_food_as(more)
+        };
         (&new.name, new.unit) == (&old.name, old.unit)
             && (new.grams - old.grams * times).abs() <= rounding
-            && new.is_same_food_as(old)
+            && is_same
     };
     new.len() == old.len() && new.iter().zip(old).all(is_so_much)
 }
@@ -707,10 +717,10 @@ impl Store {
         Ok(())
     }
 
-    pub(super) fn set_as_found(&self, entry: i64, is: Option<bool>) -> Result<(), AppError> {
+    pub(super) fn set_whose(&self, entry: i64, whose: Option<Whose>) -> Result<(), AppError> {
         self.db.execute(
-            "UPDATE entry SET as_found = ?2 WHERE id = ?1",
-            params![entry, is],
+            "UPDATE entry SET whose = ?2 WHERE id = ?1",
+            params![entry, whose.map(Word)],
         )?;
         Ok(())
     }
@@ -957,9 +967,9 @@ impl Store {
         let is_same_food = new.title == stored.title
             && !said
             && new.unknown == stored.unknown
-            && is_helping_of(&old_items, &new_items, portion / stored.portion);
+            && is_helping_of((&old_items, stored.portion), (&new_items, portion));
         if !is_same_food {
-            self.set_as_found(id, Some(false))?;
+            self.set_whose(id, Some(Whose::ByHand))?;
         }
         self.set_items(id, &new.items)?;
         self.set_portion(id, portion)?;
@@ -1087,7 +1097,7 @@ impl Store {
         if let Some((stored, better)) = items.get_mut(position).zip(item.filter(|_| apply)) {
             *stored = better;
             self.set_items(id, &items)?;
-            self.set_as_found(id, Some(false))?;
+            self.set_whose(id, Some(Whose::ByHand))?;
             before_correction = None;
         } else if let Some(before) = &mut before_correction {
             before.refuse(&proposal);
@@ -1152,7 +1162,7 @@ impl Store {
         let (id, fat) = (old.id, old.added_fat.as_ref());
         let flags = meal.flags.as_ref();
         self.set_estimate(id, meal, flags, meal.label.as_ref(), fat)?;
-        self.set_as_found(id, Some(true))?;
+        self.set_whose(id, Some(Whose::Found))?;
         self.set_proposals(id, &self.proposals_for(user, &meal.items)?)?;
         self.offer_way_back(old, true)
     }
@@ -1432,7 +1442,7 @@ mod tests {
             label: None,
         };
         store
-            .finish_job(job.id, &Ok(Estimate::Meal(salad)))
+            .finish_job(&job.id, &Ok(Estimate::Meal(salad)))
             .expect("stored");
         let mut id = 0;
         store

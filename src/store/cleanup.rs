@@ -117,7 +117,7 @@ mod tests {
             typical: false,
         }];
         store
-            .finish_job(second.id, &Ok(Estimate::Dishes(dishes)))
+            .finish_job(&second.id, &Ok(Estimate::Dishes(dishes)))
             .expect("stored");
 
         store.clean_up(NOW + 30 * DAY, day).expect("cleaned");

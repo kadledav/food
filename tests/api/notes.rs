@@ -203,29 +203,66 @@ async fn what_the_user_has_changed_is_only_corrected() {
     }
 }
 
+/// `entry` with so big a part of the items of `whole`.
+fn part(entry: &Value, whole: &Value, portion: f64) -> Value {
+    let mut entry = entry.clone();
+    entry["items"] = whole["items"].clone();
+    entry["portion"] = json!(portion);
+    for item in entry["items"].as_array_mut().expect("items") {
+        for name in [
+            "grams", "kcal", "protein", "carbs", "fat", "fat_high", "fiber",
+        ] {
+            item[name] = json!(item[name].as_f64().expect("a number") * portion);
+        }
+    }
+    entry
+}
+
 #[tokio::test]
 async fn a_whole_portion_again_is_what_the_model_found() {
     let (world, admin) = World::new().await;
     let entry = photographed(&world, &admin, "photo-0001").await;
-    let times = |entry: &Value, whole: &Value, portion: f64| {
-        let mut entry = entry.clone();
-        entry["items"] = whole["items"].clone();
-        entry["portion"] = json!(portion);
-        for item in entry["items"].as_array_mut().expect("items") {
-            for name in ["grams", "kcal", "protein", "carbs", "fat", "fat_high"] {
-                item[name] = json!(item[name].as_f64().expect("a number") * portion);
-            }
-        }
-        entry
-    };
-    let third = change(&admin, &times(&entry, &entry, 0.33)).await;
+    let third = change(&admin, &part(&entry, &entry, 0.33)).await;
     assert_eq!(third["on_note"], "either");
-    let whole = change(&admin, &times(&third, &entry, 1.0)).await;
+    let whole = change(&admin, &part(&third, &entry, 1.0)).await;
     assert_eq!(whole["on_note"], "estimate");
     // Another time of the day is no other food.
     let mut later = whole;
     later["time"] = json!("10:00");
-    assert_eq!(change(&admin, &later).await["on_note"], "estimate");
+    let whole = change(&admin, &later).await;
+    assert_eq!(whole["on_note"], "estimate");
+}
+
+#[tokio::test]
+async fn two_parts_one_after_the_other_are_no_change() {
+    let (world, admin) = World::new().await;
+    // A third of the fat is 0.6 g and a half 1.0 g, both rounded.
+    let cod = json!([item("treska", 150.0, 130.0, 1.9)]);
+    world.fake.set(Reply::Json(meal("Treska", cod)));
+    let entry = admin.eat("text-00001", "treska").await;
+    let entry = admin.finished("entries", &entry["id"]).await;
+    let mut now = entry.clone();
+    for portion in [0.33, 0.5, 1.0] {
+        now = change(&admin, &part(&now, &entry, portion)).await;
+    }
+    assert_eq!(now["items"], entry["items"]);
+    assert_eq!(now["on_note"], "estimate");
+}
+
+#[tokio::test]
+async fn another_fat_with_a_part_of_the_meal_is_the_users() {
+    let (world, admin) = World::new().await;
+    let entry = photographed(&world, &admin, "photo-0001").await;
+    // A half of 1 g of fat, and 0.1 g more.
+    let mut half = part(&entry, &entry, 0.5);
+    half["items"][0]["fat"] = json!(0.6);
+    half["items"][0]["fat_high"] = json!(0.6);
+    let half = change(&admin, &half).await;
+    let mut whole = part(&half, &half, 2.0);
+    whole["portion"] = json!(1.0);
+    let whole = change(&admin, &whole).await;
+    assert_eq!(whole["items"][0]["fat"], 1.2);
+    assert_eq!(whole["on_note"], "either");
 }
 
 #[tokio::test]

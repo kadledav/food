@@ -514,11 +514,13 @@ An entry has `id, revision, date, time, meal, title, items, totals, unknown, por
   - `answered`: `{question, answer}`, the last question that was answered,
   - `photos`: all of them, `[{id, version, large}]`. Without `large` only the small one is left.
   - `first_answer` and `last_answer`: what the model said, whatever became of the entry since. Each is
-    `{model, correction, title, confidence, items}` or `null`, see below.
-- `before_correction`: `{title, totals, items}` from before the last correction by a sentence, else `null`. It is
-  forgotten with any other change.
-- `changed_by_hand`: `true` or `false` when it is certain, `null` when nobody can tell. No such thing is stored, it
-  follows from other values: another date or time of the entry leaves the same trace as some changes of its values.
+    `{model, correction, note, title, confidence, items}` or `null`, see below.
+- `before_correction`: `{title, totals, items}` from before the last correction by a sentence or the last new estimate,
+  whichever came later, else `null`. It is forgotten with any other change.
+- `changed_by_hand`: is there anything in the present values from the hand of the person: a title, an item, flags, an
+  accepted proposal, another portion or added fat? A correction by a sentence is none by itself, but what was changed
+  before it stays changed. `null` when nobody can tell: of some entries from before 0.13.0, and of an entry without a
+  photo and a note.
 
 Two answers of the model are kept as the app read them, before a change by hand, by a proposal or by a sentence:
 
@@ -530,7 +532,9 @@ Two answers of the model are kept as the app read them, before a change by hand,
 | `null` | `null` | there was no answer, or none since they are kept |
 
 `correction` is `true` when the model was asked to change the entry by a sentence, so it saw no photo and its answer is
-no estimate of its own; `false` when it estimated from the photo, the note and the answer to its question. To judge the recognition, compare
+no estimate of its own; `false` when it estimated from the photo, the note and the answer to its question. `note` is what
+that very answer was made from: the note or the text of the meal then, or the sentence when `correction` is `true`. The
+`note` of the estimate may be a later one. It is `null` for answers from before 0.13.0. To judge the recognition, compare
 `items` of an answer with `correction: false` with the `items` of the entry. `model` is the name by which the model
 answered. They are in the order in which they were asked for. An answer that came after the entry was changed by hand
 is kept too, the entry then stays as the person left it. A run that failed is no answer and changes neither. Taking a correction back does not either.
