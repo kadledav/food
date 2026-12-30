@@ -792,11 +792,10 @@ async fn a_note_in_time_is_a_part_of_the_one_analysis() {
         sent.contains("jen půlka") && !sent.contains("celá"),
         "{sent}"
     );
-    // Later it is another analysis, see `notes`.
-    let later = admin.post(&path, note("celá porce")).await.ok();
-    assert_ne!(later["analysis"]["state"], "done");
-    admin.finished("entries", id).await;
-    assert_eq!(world.fake.requests().len(), 4);
+    // Later such a page has to say what it wants, see `notes`.
+    let later = admin.post(&path, note("celá porce")).await;
+    assert_eq!(later.status, 409);
+    assert_eq!(world.fake.requests().len(), 3);
 }
 
 #[tokio::test]

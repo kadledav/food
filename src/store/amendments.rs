@@ -37,10 +37,21 @@ pub struct BeforeCorrection {
     /// Only for a new estimate: a correction leaves it.
     #[serde(default)]
     label: Option<Label>,
+    /// The note of the values, only for a new estimate, and `None` when it is
+    /// not known.
+    #[serde(default)]
+    note: Option<String>,
+    /// As in the entry. Older versions did not know.
+    #[serde(default)]
+    as_found: Option<bool>,
 }
 
 impl BeforeCorrection {
     fn of(entry: Entry, anew: bool) -> Self {
+        let (question, note) = entry
+            .analysis
+            .map(|analysis| (analysis.question, analysis.found_by))
+            .unwrap_or_default();
         Self {
             title: entry.title,
             items: entry.items,
@@ -51,9 +62,11 @@ impl BeforeCorrection {
             confidence: entry.confidence,
             portion: entry.portion,
             proposals: entry.proposals,
-            question: entry.analysis.and_then(|analysis| analysis.question),
+            question,
             anew,
             label: entry.label.filter(|_| anew),
+            note: note.filter(|_| anew),
+            as_found: entry.as_found,
         }
     }
 
@@ -95,6 +108,7 @@ impl Store {
             item.inherit_details(&old_items, place);
         }
         self.set_estimate(old.id, &meal, flags, old.label.as_ref(), fat.as_ref())?;
+        self.set_as_found(old.id, Some(false))?;
         let proposals = still_valid(old.proposals.clone(), &old_items, &meal.items);
         self.set_proposals(old.id, &proposals)?;
         self.set_unknown(old.id, &old.unknown.after(&old_items, &meal.items))?;
@@ -124,8 +138,8 @@ impl Store {
         Ok(())
     }
 
-    /// Takes the last correction or the last new estimate back. The note stays:
-    /// it is what the user says about the food. To be run atomically.
+    /// Takes the last correction or the last new estimate back, with the note
+    /// that found the values before it. To be run atomically.
     pub fn undo_correction(&self, user: i64, id: i64, revision: i64) -> Result<(), AppError> {
         self.touch_entry(user, id, revision)?;
         let entry = self.entry(user, id)?;
@@ -149,6 +163,10 @@ impl Store {
         if before.anew {
             self.set_label(id, before.label.as_ref())?;
         }
+        if let Some(note) = &before.note {
+            self.bring_note_back(analysis, note)?;
+        }
+        self.set_as_found(id, before.as_found)?;
         self.set_flags_said(id, before.flags_said)?;
         self.set_items(id, &before.items)?;
         self.set_unknown(id, &before.unknown)?;

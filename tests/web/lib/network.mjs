@@ -16,6 +16,7 @@ const QUIET_MS = 150;
  *   late    the app gets it only after `ms`, its answer does not arrive
  *   slow    the answer arrives after `ms`
  *   refuse  answered here with 422
+ *   clash   answered here with 409, as when something else is just being done
  *   limit   answered here with 429 in plain text, as a proxy in front of the app does
  */
 export async function startNetwork(appPort) {
@@ -69,8 +70,8 @@ export async function startNetwork(appPort) {
     const action = rule?.action;
     if (action === 'cut') return cut();
     if (action === 'hold') return undefined;
-    if (action === 'refuse') {
-      response.writeHead(422, { 'content-type': 'application/json' });
+    if (action === 'refuse' || action === 'clash') {
+      response.writeHead(action === 'clash' ? 409 : 422, { 'content-type': 'application/json' });
       return response.end(JSON.stringify({ message: 'Tohle server nevezme.' }));
     }
     if (action === 'limit') {

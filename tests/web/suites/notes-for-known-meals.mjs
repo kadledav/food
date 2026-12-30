@@ -326,4 +326,85 @@ await test('its own screen at 320 px and 200 %: nothing of the note is cut', asy
   });
 });
 
+const queueNote = (job) => page.evaluate(async (one) => { await (await import('/js/queue.js')).send({ kind: 'note', ...one }); }, job);
+const TEXT = 'dva rohlíky s máslem a šunkou';
+
+await test('words written only to add something never become the whole text', async () => {
+  const { id } = await addPhotoEntry({ note: TEXT, date: PAST, time: '12:05' });
+  const before = await analysed(id);
+  await fresh();
+  // The sheet stands open while another phone corrects the meal, and that fails.
+  await page.evaluate(async (entry) => { (await import('/js/views/noting.js')).askNote({ id: entry.id, entry }); }, { ...before, on_note: 'either' });
+  await reads(/se změní jen to, co napíšeš/, 'dialog');
+  await api('POST', `/entries/${id}/analyse`, { revision: before.revision, correction: 'odmitni' });
+  await save('a k tomu jogurt');
+  const after = await until(async () => {
+    const [entry] = (await api('GET', `/days/${PAST}`)).entries;
+    assert.deepEqual([entry.analysis.state, entry.analysis.correction], ['done', 'a k tomu jogurt']);
+    return entry;
+  }, 30000);
+  assert.equal(after.analysis.note, TEXT);
+  assert.ok(names(before).every((name) => names(after).includes(name)));
+
+  // The same in a phone that has kept it since the version before.
+  await queueNote({ entry: { id }, note: 'a kakao' });
+  await until(async () => assert.equal((await past()).analysis.correction, 'a kakao'), 30000);
+  assert.equal((await past()).analysis.note, TEXT);
+});
+
+await test('one that was refused stays what it was written as', async () => {
+  const { id } = await addPhotoEntry({ note: TEXT, date: PAST, time: '12:05' });
+  await analysed(id);
+  await fresh();
+  network.rule('POST', /\/note$/, 'refuse');
+  await queueNote({ entry: { id }, note: 'a kakao', mode: 'correction' });
+  await go(`/zaznam/${PAST}/${id}`);
+  await reads(/Poznámka se nepřidala/, '.entry-note');
+  await openNote('Změnit poznámku');
+  assert.equal(await field().inputValue(), 'a kakao');
+  await reads(/Změní se jen to, co napíšeš, zbytek zůstane/, 'dialog');
+  await dialogButton('Uložit').click();
+  await until(async () => assert.equal((await past()).analysis.correction, 'a kakao'), 30000);
+  assert.equal((await past()).analysis.note, TEXT);
+});
+
+await test('the same words after a failure are another try', async () => {
+  await openPast();
+  await openNote('Přidat poznámku');
+  await save('odmitni');
+  await reads(/Nový rozbor se nepovedl/, '.entry', 20000);
+  const before = await paid();
+  await openNote('Změnit poznámku');
+  assert.equal(await field().inputValue(), 'odmitni');
+  await dialogButton('Uložit').click();
+  await noDialog();
+  await until(async () => assert.equal(await paid(), before + 1));
+  await until(async () => assert.equal((await past()).analysis.state, 'failed'), 20000);
+});
+
+await test('a server that does not take it is not asked all the time', async () => {
+  const { id } = await openPast();
+  const clash = network.rule('POST', /\/note$/, 'clash', 1000);
+  await queueNote({ entry: { id }, note: WORDS, mode: 'estimate' });
+  await sleep(2500);
+  assert.ok(clash.hits >= 2 && clash.hits <= 4, `${clash.hits} times`);
+  network.clear();
+  await pastDone(WORDS);
+});
+
+await test('values that may have been changed in an older version: it says so', async () => {
+  const entry = await openPast();
+  const said = async (analysis) => {
+    await page.evaluate(async (one) => { (await import('/js/views/noting.js')).askNote({ id: one.id, entry: one }); }, { ...entry, on_note: 'unsure', analysis });
+    await field().waitFor();
+    const words = await text('dialog');
+    assert.equal(await button('Rozpoznat znovu').count(), 0);
+    await dialogButton('Zrušit').click();
+    await noDialog();
+    return words;
+  };
+  assert.match(await said(entry.analysis), /nahradí to, co je tu teď, i tvoje úpravy, jestli tu nějaké jsou\. Vrátit to jde/);
+  assert.match(await said({ ...entry.analysis, photo: null }), /jen podle toho, co tu bude napsané, a nahradí ty, co jsou tu teď, i tvoje úpravy/);
+});
+
 await end();

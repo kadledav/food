@@ -198,9 +198,11 @@ pub struct Entry {
     pub items: Vec<Item>,
     /// What else was in it, with values that nobody knows.
     pub unknown: Unknown,
-    /// Of the model in the values as it found them or as it corrected them,
-    /// `None` once the user has changed them.
+    /// Of the model in the last values that it gave.
     pub confidence: Option<Confidence>,
+    /// Are the items and the flags still what the model found? `None` when nobody
+    /// knows. The portion and the added fat are apart.
+    pub(super) as_found: Option<bool>,
     pub label: Option<Label>,
     /// `None` for an entry made by hand.
     pub analysis: Option<AnalysisView>,
@@ -341,7 +343,7 @@ const COUNTS: &str = "SELECT date, count(*) FROM entry
 /// What `read_entry` reads, without items.
 const ENTRY: &str =
     "id, revision, date, time, meal, title, flags, confidence, label, portion, analysis_id,
-        proposals, before_correction, flags_said, unknown, added_fat";
+        proposals, before_correction, flags_said, unknown, added_fat, as_found";
 
 /// What the columns of an entry hold; the rest is in other tables.
 struct EntryRow {
@@ -365,6 +367,7 @@ fn read_entry(row: &Row<'_>) -> rusqlite::Result<EntryRow> {
             items: Vec::new(),
             unknown: row.get::<_, Json<_>>(14)?.0,
             confidence: row.get::<_, Option<Word<_>>>(7)?.map(|Word(word)| word),
+            as_found: row.get(16)?,
             label: row.get::<_, Option<Json<_>>>(8)?.map(|Json(label)| label),
             portion: row.get(9)?,
             analysis: None,
@@ -704,10 +707,11 @@ impl Store {
         Ok(())
     }
 
-    /// The values are not only the model's any more.
-    fn forget_confidence(&self, entry: i64) -> Result<(), AppError> {
-        self.db
-            .execute("UPDATE entry SET confidence = NULL WHERE id = ?1", [entry])?;
+    pub(super) fn set_as_found(&self, entry: i64, is: Option<bool>) -> Result<(), AppError> {
+        self.db.execute(
+            "UPDATE entry SET as_found = ?2 WHERE id = ?1",
+            params![entry, is],
+        )?;
         Ok(())
     }
 
@@ -946,14 +950,17 @@ impl Store {
             "UPDATE entry SET title = ?2, flags = ?3, before_correction = NULL WHERE id = ?1",
             params![id, new.title, Json(&new.flags)],
         )?;
-        let times = portion / stored.portion;
-        if new.title != stored.title || !is_helping_of(&old_items, &new_items, times) {
-            self.forget_confidence(id)?;
-        }
         // A page sends back what it showed, which is no answer of the user.
         let as_shown = content.flags == stored.flags;
         let said = content.flags.is_some() && (!as_shown || stored.flags_said);
         self.set_flags_said(id, said)?;
+        let is_same_food = new.title == stored.title
+            && !said
+            && new.unknown == stored.unknown
+            && is_helping_of(&old_items, &new_items, portion / stored.portion);
+        if !is_same_food {
+            self.set_as_found(id, Some(false))?;
+        }
         self.set_items(id, &new.items)?;
         self.set_portion(id, portion)?;
         self.set_unknown(id, &new.unknown)?;
@@ -1014,10 +1021,6 @@ impl Store {
         let entry = self.entry(user, id)?;
         if restart.correction.is_some() && entry.items.is_empty() {
             return Err(AppError::invalid("Tenhle záznam ještě nemá hodnoty."));
-        }
-        // The next run forgets the sentence, but its values may stay or come back.
-        if entry.analysis.is_some_and(|last| last.has_corrected()) {
-            self.forget_confidence(id)?;
         }
         self.restart_analysis(user, analysis, restart, budget, now)
     }
@@ -1084,7 +1087,7 @@ impl Store {
         if let Some((stored, better)) = items.get_mut(position).zip(item.filter(|_| apply)) {
             *stored = better;
             self.set_items(id, &items)?;
-            self.forget_confidence(id)?;
+            self.set_as_found(id, Some(false))?;
             before_correction = None;
         } else if let Some(before) = &mut before_correction {
             before.refuse(&proposal);
@@ -1149,6 +1152,7 @@ impl Store {
         let (id, fat) = (old.id, old.added_fat.as_ref());
         let flags = meal.flags.as_ref();
         self.set_estimate(id, meal, flags, meal.label.as_ref(), fat)?;
+        self.set_as_found(id, Some(true))?;
         self.set_proposals(id, &self.proposals_for(user, &meal.items)?)?;
         self.offer_way_back(old, true)
     }

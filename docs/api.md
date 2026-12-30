@@ -331,8 +331,7 @@ After a correction, and after a new run of an entry that had values, the entry h
 `before_correction: {title, totals, fat_twice, anew}`, what it was before. `anew`: it was a new run, not a correction. `fat_twice`: it
 brought a new item with fat although the user had added some with one tap, and that is still there. Ask whether to remove it.
 `POST /entries/{id}/undo-correction` with `{revision}` puts all of that back, once, with
-the open question of the estimate, but without proposed values that were refused in between. The note stays the new one:
-it is what the user says about the food. `409`
+the open question of the estimate, but without proposed values that were refused in between; after a new run also the note that was there before it. `409`
 when there is nothing to go back to or the analysis runs. Any other change of the content (by hand, by
 a proposal) makes `before_correction` `null`; changing the date, time or meal does not.
 
@@ -343,23 +342,32 @@ it then.
 
 ### A note for a meal
 
-`POST /entries/{id}/note` with `{note, anew?}` → `Entry`: what the user says about the meal after it was sent. The
-server decides what it leads to, and `on_note` of the entry says it beforehand:
+`POST /entries/{id}/note` with `{key, mode, note}` → `Entry`: what the user says about the meal after it was sent.
+`on_note` of the entry says what a note can do now. Tell it to the user before the note is saved, and send as `mode`
+what you have told, also when the entry is another one by then:
 
-| The entry | What happens |
-|---|---|
-| its analysis is still `pending` | it starts with this note (0 to 500 characters, not empty without a photo) and is still one of the daily limit |
-| `on_note: "estimate"`: all values are what the model found, or there are none yet | one more analysis from the photo and this note, of a text from this note alone; the result replaces the food |
-| `on_note: "either"`: the user has changed the values (by hand, by a sentence, the portion, a proposal, added fat) | a `correction` by the note (1 to 200 characters); with `anew: true` an analysis as above, which replaces the changes too |
-| `on_note: "correction"`: no large photo and no text, or written by hand | a `correction`; `422` with `anew: true` |
+| `on_note` | The entry | `mode` |
+|---|---|---|
+| `estimate` | all values are what the model found, or there are none yet | `estimate` |
+| `unsure` | the same, but it is older than this version and the user may have changed it: say so | `estimate` |
+| `either` | the user has changed the values (by hand, by a sentence, the portion, a proposal, added fat), or a correction just runs | `correction`, or `anew` when the user wants all of it estimated again |
+| `correction` | no large photo and no text, or written by hand | `correction` |
 
-A new note replaces the old one, so offer the old one (`analysis.note`) for a change when `on_note` is `estimate`. The new analysis
-is done by the model that did the last one. Both ways count against the daily limit, `422` when that is used up, both leave the values as they are
-when they fail, and both can be taken back by `undo-correction`.
+- `estimate`: `note` (0 to 500 characters, not empty without a photo) is all that there is to say about the meal, so offer the
+  old one (`analysis.note`) for a change. While the analysis is still `pending`, it starts with this note and is still one of the
+  daily limit. Later it is one more analysis from the photo and this note, of a text from this note alone, by the model that
+  did the last one, and its result replaces the food. When the values are not the model's own any more, it is a `correction` instead.
+- `correction`: `note` (1 to 200 characters) says what is different, as `correction` of `analyse` does. It never becomes the note
+  of the meal.
+- `anew`: as `estimate`, and it replaces the changes of the user too. `422` without anything to estimate from.
 
-No `revision` is needed: the last note counts. The same note again changes nothing and costs nothing, so a request without an
-answer can be repeated. `409` while the analysis runs, or a correction waits: ask for the entry until it ends, then send
-the note again. An entry changed by hand in a version before this one looks like an estimate; `undo-correction` brings the changes back.
+An analysis and a correction both count against the daily limit, `422` when that is used up, both leave the values as they are
+when they fail, and both can be taken back by `undo-correction`, an estimate with the note that was there before it.
+
+No `revision` is needed. `key` is of this one note (8 to 64 letters, digits and hyphens): a request without an answer can be
+repeated with it whatever has come between, and the same words with another key are another note. `409` while the analysis runs, or
+a correction waits: ask for the entry until it ends, then send it again, but not at once. With `note` alone, as pages before this version
+send it, it is only for the first analysis while that is `pending`, else `409`.
 
 ## Shortcuts of an iPhone
 
@@ -586,8 +594,7 @@ arrive and no id is known.
   database has them unknown. A sum in which only some of the parts say one has what is known and the name
   of it in `at_least`, `["saturated_fat", "salt"]`: show "aspoň". `at_least` is missing when nothing is in it.
   Unsaturated fat is stored nowhere: show `fat` without `saturated_fat`, as "asi".
-- `confidence`: `low`, `medium`, `high`, or `null` for an entry by hand and once the user has changed the title or the items,
-  more than the portion.
+- `confidence`: `low`, `medium`, `high`, or `null` for an entry by hand.
 - `verdict` only with the diet on and with items. The limit of a meal is for all that is eaten
   at one meal, so the fat counts together with that of the entries before it at the same
   meal: those with the same `meal` on the same day, without a pause of more than 4 hours. So a
@@ -631,7 +638,7 @@ arrive and no id is known.
 - `trouble`: the meal did not agree with the user, see [Troubles](#troubles-after-a-meal).
 - `proposals`: better values for estimated items, see [Remembered values](#remembered-values).
 - `before_correction: {title, totals, fat_twice, anew}`: the last correction by a sentence or the last new estimate can be taken back.
-- `on_note`: what [a note](#a-note-for-a-meal) would do now, `estimate`, `either` or `correction`.
+- `on_note`: what [a note](#a-note-for-a-meal) would do now, `estimate`, `unsure`, `either` or `correction`.
 - `added_fat`: oil, butter or a dressing that the user added, see [Added fat](#added-fat).
 
 | Request | Body | Answer |
@@ -643,7 +650,7 @@ arrive and no id is known.
 | `POST /entries/{id}/copy` | `{key, date?, time?, meal?}` | the new `Entry` |
 | `GET /entries/{id}/again?date=&time=&meal=` | | what it would be if it was eaten again then (without them now): `{title, totals, flags, unknown, verdict, after, diet, energy}` as for [an amount of an own meal](#own-meals-and-recipes); nothing is written |
 | `POST /entries/{id}/copies` | `{key, dates, time?, meal?}` | the new `[Entry]` in the order of dates |
-| `POST /entries/{id}/note` | `{note, anew?}` | `Entry`, see [A note for a meal](#a-note-for-a-meal) |
+| `POST /entries/{id}/note` | `{key, mode, note}` | `Entry`, see [A note for a meal](#a-note-for-a-meal) |
 | `POST /entries/{id}/skip-question` | `{revision}` | `Entry` |
 | `POST /entries/{id}/trouble` | `{key?, strength?, hours?, note?}` | `Trouble`; marked already: the one there is, unchanged |
 | `POST /entries/{id}/proposal` | `{revision, position, apply}` | `Entry`, the item replaced or left, the proposal gone |

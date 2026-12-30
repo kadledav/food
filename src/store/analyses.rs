@@ -120,6 +120,10 @@ pub struct AnalysisView {
     pub state: State,
     pub precise: bool,
     pub note: String,
+    /// The one that the present values were estimated from, `None` when nobody
+    /// knows.
+    #[serde(skip)]
+    pub(super) found_by: Option<String>,
     pub failure: Option<FailureView>,
     pub question: Option<Question>,
     /// An earlier question that was answered.
@@ -151,11 +155,6 @@ impl AnalysisView {
 
     pub fn failure(&self) -> Option<Failure> {
         self.failure.as_ref().map(|failure| failure.code)
-    }
-
-    /// Has a sentence made the values what they are, or is it just doing so?
-    pub(super) fn has_corrected(&self) -> bool {
-        self.correction.is_some() && self.state != State::Failed
     }
 
     /// Will there be another estimate?
@@ -372,6 +371,15 @@ impl Store {
         Ok(())
     }
 
+    /// The values are those that this note has found, not a later one.
+    pub(super) fn bring_note_back(&self, id: i64, note: &str) -> Result<(), AppError> {
+        self.db.execute(
+            "UPDATE analysis SET note = ?2, found_by = ?2 WHERE id = ?1",
+            params![id, note],
+        )?;
+        Ok(())
+    }
+
     /// Another note for an analysis that has not started yet, `None` as soon as
     /// it has: then the model does not see it any more.
     pub(super) fn change_note(&self, id: i64, note: &str) -> Result<Option<()>, AppError> {
@@ -403,7 +411,7 @@ impl Store {
             // `large IS NOT NULL` would read all of the photo here.
             .prepare_cached(
                 "SELECT state, precise, note, failure, question, answer, version,
-                    typeof(large) <> 'null', correction, task, attempt, asked
+                    typeof(large) <> 'null', correction, task, attempt, asked, found_by
                  FROM analysis LEFT JOIN photo ON analysis_id = id WHERE id = ?1",
             )?
             .query_row([id], |row| {
@@ -417,6 +425,7 @@ impl Store {
                     state,
                     precise: row.get(1)?,
                     note: row.get(2)?,
+                    found_by: row.get(12)?,
                     failure: failure.map(|Word(code)| FailureView {
                         code,
                         message: said(code, task, correction.is_some()),
@@ -580,7 +589,8 @@ impl Store {
                     store.fill_entry(user, id.id, meal)?;
                     // One question at most.
                     store.db.execute(
-                        "UPDATE analysis SET question = CASE WHEN answer IS NULL THEN ?2 END
+                        "UPDATE analysis SET question = CASE WHEN answer IS NULL THEN ?2 END,
+                            found_by = note
                          WHERE id = ?1",
                         params![id.id, meal.question.as_ref().map(Json)],
                     )?;

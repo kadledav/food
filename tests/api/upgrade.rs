@@ -15,7 +15,7 @@ const SCHEMA_3: &str = include_str!("schema-3.sql");
 const SCHEMA_4: &str = include_str!("schema-4.sql");
 const SCHEMA_12: &str = include_str!("schema-12.sql");
 const SCHEMA_13: &str = include_str!("schema-13.sql");
-const PRESENT: u32 = 15;
+const PRESENT: u32 = 16;
 
 fn version(world: &World) -> u32 {
     let database = Connection::open(world.database()).expect("the database");
@@ -309,7 +309,7 @@ async fn a_database_of_schema_4_keeps_all_it_had() {
 }
 
 /// The steps after schema 4.
-const LATER: [&str; 10] = [
+const LATER: [&str; 11] = [
     include_str!("../../src/store/schema-5.sql"),
     include_str!("../../src/store/schema-6.sql"),
     include_str!("../../src/store/schema-7.sql"),
@@ -320,6 +320,7 @@ const LATER: [&str; 10] = [
     include_str!("../../src/store/schema-12.sql"),
     include_str!("../../src/store/schema-13.sql"),
     include_str!("../../src/store/schema-14.sql"),
+    include_str!("../../src/store/schema-15.sql"),
 ];
 
 /// Makes a database of schema 4 one of this later version.
@@ -397,7 +398,11 @@ async fn what_schema_12_had_stays_and_the_rest_is_unknown() {
             "id, user_id, revision, name, name_key, kcal, protein, carbs, fat, fat_high, fiber,
                 flags, unit",
         ),
-        ("entry", "*"),
+        (
+            "entry",
+            "id, user_id, revision, date, time, meal, title, portion, flags, confidence, label,
+                analysis_id, proposals, before_correction, flags_said, unknown, added_fat",
+        ),
         ("meal", "*"),
         ("correction", "*"),
     ];
@@ -735,4 +740,84 @@ async fn a_failed_update_changes_nothing() {
     assert_eq!(state, (1, 0));
     drop(database);
     std::fs::remove_file(&path).expect("cleaned");
+}
+
+/// Whose the values are nobody has stored before schema 16. What shows a change
+/// counts as one, and what shows nothing is left open.
+#[tokio::test]
+async fn whose_the_old_values_are_is_told_by_what_is_left_of_it() {
+    // State, attempt, correction, revision, other columns of the entry, and what
+    // a note leads to.
+    const OLD: [(&str, u32, &str, u32, &str, &str); 11] = [
+        ("done", 1, "NULL", 2, "portion = 1", "estimate"),
+        // Moved to another day, or with values of an own food.
+        ("done", 1, "NULL", 3, "portion = 1", "unsure"),
+        // Estimated twice; or once, changed and moved.
+        ("done", 2, "NULL", 4, "portion = 1", "unsure"),
+        // A new estimate that failed says nothing about a change.
+        ("failed", 2, "NULL", 3, "portion = 1", "unsure"),
+        // Changed by hand.
+        ("done", 2, "NULL", 3, "portion = 1", "either"),
+        ("failed", 3, "NULL", 4, "portion = 1", "either"),
+        ("done", 1, "NULL", 3, "portion = 0.5", "either"),
+        ("done", 1, "NULL", 3, "flags_said = 1", "either"),
+        ("done", 2, "NULL", 3, "confidence = NULL", "either"),
+        ("done", 2, "'na másle'", 4, "portion = 1", "either"),
+        (
+            "failed",
+            3,
+            "'nic'",
+            5,
+            "before_correction = '{\"title\":\"Oběd\",\"items\":[],\"flags\":[],\"confidence\":\"low\",\"portion\":1.0,\"proposals\":[],\"question\":null}'",
+            "either",
+        ),
+    ];
+    for from in [14, 15] {
+        let dump = |path: &std::path::Path| {
+            let database = Connection::open(path).expect("a database");
+            database.execute_batch(SCHEMA_4).expect("the dump");
+            move_on(&database, from);
+            for (id, (state, attempt, correction, revision, other, _)) in (901..).zip(OLD) {
+                database
+                    .execute_batch(&format!(
+                        "INSERT INTO analysis
+                            (id, user_id, task, state, attempt, note, queued, correction)
+                         SELECT {id}, id, 'meal', '{state}', {attempt}, 'dva rohlíky',
+                            1770000000, {correction} FROM user WHERE name = 'eva';
+                         INSERT INTO entry (id, user_id, revision, date, time, meal, title,
+                            flags, confidence, analysis_id)
+                         SELECT {id}, id, {revision}, '2026-03-20', '12:00', 'lunch', 'Oběd',
+                            '[]', 'low', {id} FROM user WHERE name = 'eva';
+                         INSERT INTO item (entry_id, position, name, grams, kcal, protein,
+                            carbs, fat, fat_high, fiber)
+                         VALUES ({id}, 0, 'rohlík', 80, 240, 8, 45, 2, 3, 2);
+                         UPDATE entry SET {other} WHERE id = {id};"
+                    ))
+                    .expect("an entry");
+            }
+        };
+        let world = World::over(dump, |_| {}).await;
+        assert_eq!(version(&world), PRESENT);
+        let eva = log_in(&world, "eva").await;
+        for (id, old) in (901..).zip(OLD) {
+            let entry = eva.get(&format!("/api/entries/{id}")).await.ok();
+            assert_eq!(entry["on_note"], old.5, "from {from}: {old:?}");
+        }
+        // The text of the old values comes back with them.
+        let path = "/api/entries/902/note";
+        let whole = json!({ "key": "note-00001", "mode": "estimate", "note": "polévka" });
+        eva.post(path, whole).await.ok();
+        let new = eva.finished("entries", &json!(902)).await;
+        assert_eq!(new["on_note"], "estimate");
+        let shown = json!({ "revision": new["revision"] });
+        let back = eva
+            .post("/api/entries/902/undo-correction", shown)
+            .await
+            .ok();
+        assert_eq!(back["analysis"]["note"], "dva rohlíky");
+        assert_eq!(
+            (&back["title"], &back["on_note"]),
+            (&json!("Oběd"), &json!("unsure"))
+        );
+    }
 }

@@ -12,23 +12,24 @@ const PATIENCE_MS = 25_000;
 
 /**
  * Says more about a meal that was given to the model, as soon as it does not
- * work on it. What the note leads to decides the server: a part of the one
- * analysis that still waits for its turn, a new one, or a correction. With
- * `anew` it is a new one also when the person has changed the values. Resolves
- * to the entry, undefined when it is not there any more.
+ * work on it. `mode` is what the person was told that the note does: `estimate`,
+ * `anew`, which may replace also the changes of the person, or `correction`. A
+ * job of an older version has none, and only the last one can do no harm. The
+ * server knows the note by its `key`. Resolves to the entry, undefined when it
+ * is not there any more.
  */
-export async function addNote({ entry: { id }, note, anew = false }, sending) {
+export async function addNote({ key, entry: { id }, note, mode = 'correction' }, sending) {
   const until = Date.now() + PATIENCE_MS;
   while (Date.now() < until) {
     const present = await api.entry(id, sending).catch(orGone);
     if (!present) return present;
     const { state, correction } = present.analysis ?? {};
-    if (state === 'running' || (state === 'pending' && correction)) await new Promise((resolve) => { setTimeout(resolve, LOOK_MS); });
-    else {
+    if (state !== 'running' && !(state === 'pending' && (correction || mode === 'correction'))) {
       // It may have just moved on, then it is worth waiting for again.
-      const noted = await api.noteEntry(id, { note, anew }, sending).catch((problem) => { if (!(problem instanceof api.Conflict)) throw problem; });
+      const noted = await api.noteEntry(id, { key, mode, note }, sending).catch((problem) => { if (!(problem instanceof api.Conflict)) throw problem; });
       if (noted) return noted;
     }
+    await new Promise((resolve) => { setTimeout(resolve, LOOK_MS); });
   }
   throw new api.ApiError('Jídlo se ještě počítá, poznámka se přidá potom.', 503);
 }

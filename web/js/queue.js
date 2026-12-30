@@ -486,7 +486,7 @@ export async function noteMeal(key, note) {
 
 /** Sends the note after the meal when the server has it with another one. */
 async function sendLateNote({ note }, { id, analysis }) {
-  if (tidy(note) !== (analysis?.note ?? '')) await send({ kind: 'note', entry: { id }, note });
+  if (tidy(note) !== (analysis?.note ?? '')) await send({ kind: 'note', entry: { id }, note, mode: 'estimate' });
 }
 
 /**

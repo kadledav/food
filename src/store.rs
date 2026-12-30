@@ -73,7 +73,7 @@ pub use waists::Waist;
 /// first one from nothing. A released step never changes: whatever the schema
 /// needs later is a new step, which must take every database of the version
 /// before.
-const STEPS: [&str; 15] = [
+const STEPS: [&str; 16] = [
     include_str!("store/schema.sql"),
     include_str!("store/schema-2.sql"),
     include_str!("store/schema-3.sql"),
@@ -89,6 +89,7 @@ const STEPS: [&str; 15] = [
     include_str!("store/schema-13.sql"),
     include_str!("store/schema-14.sql"),
     include_str!("store/schema-15.sql"),
+    include_str!("store/schema-16.sql"),
 ];
 /// How long to wait for another process that has the database locked. Short,
 /// because the only thread waits with it.
