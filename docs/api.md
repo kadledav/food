@@ -488,13 +488,28 @@ An entry has `id, revision, date, time, meal, title, items, totals, unknown, por
   - `confidence` of the values that a model gave last,
   - `answered`: `{question, answer}`, the last question that was answered,
   - `photos`: all of them, `[{id, version, large}]`. Without `large` only the small one is left.
+  - `first_answer` and `last_answer`: what the model said, whatever became of the entry since. Each is
+    `{model, correction, title, confidence, items}` or `null`, see below.
 - `before_correction`: `{title, totals, items}` from before the last correction by a sentence, else `null`. It is
   forgotten with any other change.
 - `changed_by_hand`: `true` or `false` when it is certain, `null` when nobody can tell. No such thing is stored, it
   follows from other values: another date or time of the entry leaves the same trace as some changes of its values.
 
-What the database does not have is not here: which model it was (only `precise`), and the first estimate once somebody
-wrote over it. Weights, waists, troubles, the profile, limits and verdicts are left out on purpose. A `note`
+Two answers of the model are kept as the app read them, before a change by hand, by a proposal or by a sentence:
+
+| `first_answer` | `last_answer` | Means |
+|---|---|---|
+| an answer | `null` | the model has answered once |
+| an answer | an answer | more than once: the first time and the last time, those between are not kept |
+| `null` | an answer | answered already before the server kept answers, nobody knows how; this is the last one since |
+| `null` | `null` | there was no answer, or none since they are kept |
+
+`correction` is `true` when the model was asked to change the entry by a sentence, so it saw no photo and its answer is
+no estimate of its own; `false` when it estimated from the photo, the note and the answer to its question. To judge the recognition, compare
+`items` of an answer with `correction: false` with the `items` of the entry. `model` is the name by which the model
+answered. A run that failed is no answer and changes neither. Taking a correction back does not either.
+
+Weights, waists, troubles, the profile, limits and verdicts are left out on purpose. A `note`
 may still say anything, it is what the person wrote.
 
 - `401`: the key is missing, wrong, deleted or has ended, also for an address that does not exist.

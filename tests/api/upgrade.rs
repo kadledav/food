@@ -6,6 +6,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use crate::products::{YOGURT, yogurt};
+use crate::read::program;
 use crate::world::{PASSWORD, User, World, jpeg};
 
 const RELEASE_1: &str = include_str!("release-0.1.0.sql");
@@ -555,6 +556,45 @@ fn schemas_14_and_15_take_no_value_away() {
     }
 }
 
+/// What a model said before was written over, and nothing pretends to be it.
+#[tokio::test]
+async fn answers_from_before_schema_15_are_unknown() {
+    let dump = |path: &std::path::Path| {
+        let database = Connection::open(path).expect("a database");
+        database.execute_batch(SCHEMA_13).expect("the dump");
+        // One still waits for its first answer.
+        let waits = "UPDATE analysis SET state = 'pending', failure = NULL, note = 'polévka'
+                     WHERE id = 8";
+        assert_eq!(database.execute(waits, []).expect("it waits"), 1);
+    };
+    let world = World::over(dump, |_| {}).await;
+    let read = async |user: &User| {
+        let program = program(&world, user).await;
+        let page = program.get("/api/read/entries?from=2026-05-01&to=2026-05-31");
+        page.await.ok()["entries"].clone()
+    };
+    let answers = |entries: &Value, id: i64| {
+        let mut entries = entries.as_array().expect("entries").iter();
+        let entry = entries.find(|entry| entry["id"] == id).expect("the entry");
+        ["first_answer", "last_answer"].map(|name| {
+            let answer = entry["estimate"].get(name).expect("said");
+            answer.get("title").cloned()
+        })
+    };
+    let (eva, jan) = (log_in(&world, "eva").await, log_in(&world, "jan").await);
+    assert_eq!(answers(&read(&eva).await, 5), [None, None]);
+
+    let entry = eva.get("/api/entries/5").await.ok();
+    let sentence = json!({ "revision": entry["revision"], "correction": "byla to polévka" });
+    eva.post("/api/entries/5/analyse", sentence).await.ok();
+    eva.finished("entries", &json!(5)).await;
+    let soup = Some(json!("Bramborová polévka"));
+    // It is not the first one, and only that is sure.
+    assert_eq!(answers(&read(&eva).await, 5), [None, soup.clone()]);
+    jan.finished("entries", &json!(11)).await;
+    assert_eq!(answers(&read(&jan).await, 11), [soup, None]);
+}
+
 /// Whatever version a database had, its tables are those of a new one: also of
 /// one of 0.5.0, which skips over 0.6.0.
 #[tokio::test]
@@ -598,6 +638,7 @@ async fn every_database_ends_the_same() {
         "google",
         "further_photo",
         "model_call",
+        "model_answer",
     ] {
         assert!(new.iter().any(|(_, name, _)| name == table), "{table}");
     }

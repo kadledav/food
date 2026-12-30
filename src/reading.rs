@@ -12,7 +12,8 @@ use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flags, Item, Values, total};
 use crate::store::Store;
 use crate::store::{
-    AnalysisView, BeforeCorrection, Entry, EntryPlace, FailureView, PhotoView, State,
+    AnalysisView, BeforeCorrection, Entry, EntryPlace, FailureView, ModelAnswer, ModelAnswers,
+    PhotoView, State,
 };
 use crate::unknown::Unknown;
 
@@ -59,7 +60,7 @@ struct Read {
 #[derive(Serialize)]
 struct Estimated {
     state: State,
-    /// By the stronger model? Which one it was is not stored.
+    /// By the stronger model?
     precise: bool,
     note: String,
     /// Of the values that a model gave last.
@@ -71,6 +72,9 @@ struct Estimated {
     /// The sentence of the last run, when it was a correction.
     correction: Option<String>,
     photos: Vec<PhotoView>,
+    /// See `ModelAnswers`: whatever became of the entry since.
+    first_answer: Option<ModelAnswer>,
+    last_answer: Option<ModelAnswer>,
 }
 
 #[derive(Serialize)]
@@ -100,13 +104,16 @@ impl Page {
         Ok(Self {
             open_food_facts: CREDIT,
             next: entries.last().filter(|_| is_full).map(EntryPlace::from),
-            entries: entries.into_iter().map(Read::from).collect(),
+            entries: entries
+                .into_iter()
+                .map(|entry| Ok(Read::new(store.model_answers(user, entry.id)?, entry)))
+                .collect::<Result<_, AppError>>()?,
         })
     }
 }
 
-impl From<Entry> for Read {
-    fn from(entry: Entry) -> Self {
+impl Read {
+    fn new(answers: ModelAnswers, entry: Entry) -> Self {
         let confidence = entry.confidence;
         Self {
             changed_by_hand: entry.changed_by_hand(),
@@ -123,14 +130,14 @@ impl From<Entry> for Read {
             flags: entry.flags,
             estimate: entry
                 .analysis
-                .map(|analysis| Estimated::new(analysis, confidence)),
+                .map(|analysis| Estimated::new(analysis, confidence, answers)),
             before_correction: entry.before_correction.map(Before::from),
         }
     }
 }
 
 impl Estimated {
-    fn new(analysis: AnalysisView, confidence: Option<Confidence>) -> Self {
+    fn new(analysis: AnalysisView, confidence: Option<Confidence>, answers: ModelAnswers) -> Self {
         let answered = analysis.asked.zip(analysis.answer);
         Self {
             state: analysis.state,
@@ -146,6 +153,8 @@ impl Estimated {
                 .into_iter()
                 .chain(analysis.more_photos)
                 .collect(),
+            first_answer: answers.first,
+            last_answer: answers.last,
         }
     }
 }

@@ -3,6 +3,7 @@
 
 mod amendments;
 mod analyses;
+mod answers;
 mod by_hand;
 mod claim;
 mod cleanup;
@@ -41,6 +42,7 @@ use crate::error::AppError;
 
 pub use amendments::BeforeCorrection;
 pub use analyses::{AnalysisView, Budget, FailureView, Input, Job, JobId, Next, Restart, State};
+pub use answers::{ModelAnswer, ModelAnswers};
 pub use claim::Claim;
 pub use corrections::{Correction, ProposalView};
 pub use drafts::Draft;

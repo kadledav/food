@@ -34,7 +34,7 @@ fn wanted(more: Value) -> Value {
     new
 }
 
-async fn program(world: &World, user: &User) -> Program {
+pub async fn program(world: &World, user: &User) -> Program {
     let made = user.post("/api/reading-keys", wanted(json!({}))).await.ok();
     with_key(world, &made)
 }
@@ -58,7 +58,7 @@ impl Program {
         self.visitor.send(request).await
     }
 
-    async fn get(&self, path: &str) -> Answer {
+    pub async fn get(&self, path: &str) -> Answer {
         self.send("GET", path).await
     }
 
@@ -457,6 +457,154 @@ async fn an_entry_has_what_is_needed_to_judge_the_estimate() {
         (&before["title"], &before["items"], &before["totals"]),
         (&second["title"], &second["items"], &second["totals"])
     );
+}
+
+/// The title that the model gives next, and which model it is.
+fn next_answer(world: &World, model: &'static str, title: &str) {
+    let mut meal = soup();
+    meal["title"] = json!(title);
+    world.fake.set(Reply::Json(meal));
+    world.fake.work(model, 1000, 100);
+}
+
+#[tokio::test]
+async fn the_first_and_the_last_answer_stay_as_the_model_gave_them() {
+    let (world, admin) = World::new().await;
+    let program = program(&world, &admin).await;
+    let estimate = async || program.march().await.remove(0)["estimate"].clone();
+    next_answer(&world, "claude-haiku-5-5", "Polévka");
+    let entry = photographed(&admin, "photo-0001", "polévka").await;
+    let path = format!("/api/entries/{}", entry["id"]);
+    let first = json!({
+        "model": "claude-haiku-5-5", "correction": false, "title": "Polévka",
+        "confidence": "medium", "items": entry["items"],
+    });
+    let read = estimate().await;
+    assert_eq!(read["first_answer"], first);
+    assert_eq!(read["last_answer"], Value::Null, "there was only one");
+    assert_eq!(first["items"][0]["fat_high"], 11.0);
+
+    // By hand, and with fat that the user added.
+    let mut changed = entry.clone();
+    changed["title"] = json!("Guláš");
+    changed["items"] = json!([item("guláš", 300.0, 500.0, 30.0)]);
+    let entry = admin.put(&path, changed).await.ok();
+    let fat = json!({ "revision": entry["revision"], "grams": 10.0 });
+    let entry = admin.post(&format!("{path}/added-fat"), fat).await.ok();
+    let read = estimate().await;
+    assert_eq!(read["first_answer"], first);
+    assert_eq!(read["last_answer"], Value::Null);
+
+    // By a sentence.
+    next_answer(&world, "claude-sonnet-5-6", "Vývar");
+    let sentence = json!({ "revision": entry["revision"], "correction": "byl to vývar" });
+    admin.post(&format!("{path}/analyse"), sentence).await.ok();
+    let entry = admin.finished("entries", &entry["id"]).await;
+    let corrected = estimate().await;
+    assert_eq!(corrected["first_answer"], first);
+    let last = &corrected["last_answer"];
+    assert_eq!(
+        (&last["model"], &last["correction"], &last["title"]),
+        (&json!("claude-sonnet-5-6"), &json!(true), &json!("Vývar"))
+    );
+    // The way back changes the entry and not what the model said.
+    let undo = json!({ "revision": entry["revision"] });
+    let undone = admin.post(&format!("{path}/undo-correction"), undo).await;
+    let entry = undone.ok();
+    assert_eq!(entry["title"], "Guláš");
+    assert_eq!(estimate().await["last_answer"], *last);
+
+    // Anew: only the last one is another, and a failure says nothing.
+    next_answer(&world, "claude-haiku-5-5", "Boršč");
+    let again = json!({ "revision": entry["revision"] });
+    admin.post(&format!("{path}/analyse"), again).await.ok();
+    let entry = admin.finished("entries", &entry["id"]).await;
+    world.fake.set(Reply::Stop("refusal"));
+    let again = json!({ "revision": entry["revision"] });
+    admin.post(&format!("{path}/analyse"), again).await.ok();
+    admin.finished("entries", &entry["id"]).await;
+    let read = estimate().await;
+    assert_eq!(read["state"], "failed");
+    assert_eq!(read["first_answer"], first);
+    assert_eq!(
+        (
+            &read["last_answer"]["title"],
+            &read["last_answer"]["correction"]
+        ),
+        (&json!("Boršč"), &json!(false))
+    );
+
+    // Only a program gets it, and it goes with the entry.
+    for other in [
+        path.as_str(),
+        "/api/days/2026-03-10",
+        "/api/export/json?from=2026-03-01&to=2026-03-31",
+        "/api/export/csv?from=2026-03-01&to=2026-03-31",
+    ] {
+        let answer = admin.get(other).await;
+        assert_eq!(answer.status, 200, "{other}");
+        for kept in ["_answer", "claude-", "Boršč\",\"confidence"] {
+            assert!(!answer.text.contains(kept), "{kept} in {other}");
+        }
+    }
+    let kept = || -> i64 {
+        let count = "SELECT count(*) FROM model_answer";
+        let database = database(&world);
+        database
+            .query_row(count, [], |row| row.get(0))
+            .expect("a count")
+    };
+    assert_eq!(kept(), 2);
+    assert_eq!(admin.delete(&path).await.status, 204);
+    assert_eq!(kept(), 0);
+}
+
+#[tokio::test]
+async fn a_proposal_changes_the_entry_and_not_the_answer() {
+    let (world, admin) = World::new().await;
+    let per_100 = json!({ "kcal": 90, "protein": 2, "carbs": 6, "fat": 9, "fiber": 1 });
+    let food = json!({ "name": "Polévka", "per_100": per_100, "flags": [] });
+    admin.post("/api/foods", food).await.ok();
+    let entry = photographed(&admin, "photo-0001", "polévka").await;
+    let program = program(&world, &admin).await;
+    let path = format!("/api/entries/{}/proposal", entry["id"]);
+    let accepted = json!({ "revision": entry["revision"], "position": 0, "apply": true });
+    let changed = admin.post(&path, accepted).await.ok();
+    assert_eq!(changed["items"][0]["fat"], 27.0);
+    let read = program.march().await.remove(0);
+    assert_eq!(read["items"], changed["items"]);
+    assert_eq!(read["estimate"]["first_answer"]["items"], entry["items"]);
+    assert_eq!(read["estimate"]["last_answer"], Value::Null);
+}
+
+#[tokio::test]
+async fn the_first_answer_may_come_late() {
+    let (world, admin) = World::new().await;
+    let program = program(&world, &admin).await;
+    world.fake.set(Reply::Stop("refusal"));
+    let failed = photographed(&admin, "photo-0001", "polévka").await;
+    let by_hand = json!({ "key": "by-hand-01", "date": "2026-03-11", "time": "08:00",
+                          "items": [item("rýže", 100.0, 130.0, 0.3)] });
+    let by_hand = admin.post("/api/entries", by_hand).await.ok();
+    let estimate = program.march().await.remove(0)["estimate"].clone();
+    assert_eq!(estimate["first_answer"], Value::Null);
+    assert_eq!(estimate["last_answer"], Value::Null);
+
+    next_answer(&world, "claude-haiku-5-5", "Polévka");
+    let again = json!({ "revision": failed["revision"] });
+    let sentence = json!({ "revision": by_hand["revision"], "correction": "bylo jí víc" });
+    for (entry, body) in [(failed, again), (by_hand, sentence)] {
+        let path = format!("/api/entries/{}/analyse", entry["id"]);
+        admin.post(&path, body).await.ok();
+        admin.finished("entries", &entry["id"]).await;
+    }
+    // One of an entry that was written by hand is already a correction.
+    for (read, correction) in program.march().await.iter().zip([false, true]) {
+        let estimate = &read["estimate"];
+        assert_eq!(estimate["first_answer"]["title"], "Polévka");
+        assert_eq!(estimate["first_answer"]["correction"], correction);
+        assert_eq!(estimate["last_answer"], Value::Null);
+    }
 }
 
 #[tokio::test]

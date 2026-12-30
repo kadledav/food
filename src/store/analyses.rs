@@ -88,8 +88,6 @@ impl Restart {
 #[derive(Debug)]
 pub struct Job {
     pub id: JobId,
-    /// Where to write what it cost; `None` when nobody is asked.
-    pub call: Option<CallId>,
     pub request: Request,
 }
 
@@ -106,6 +104,8 @@ pub struct Next {
 pub struct JobId {
     id: i64,
     attempt: i64,
+    /// Where to write what it cost; `None` when nobody is asked.
+    pub call: Option<CallId>,
 }
 
 #[derive(Debug, Serialize)]
@@ -266,8 +266,8 @@ impl Store {
             }
         };
         self.db.execute(
-            "INSERT INTO analysis (user_id, task, state, failure, note, queued)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO analysis (user_id, task, state, failure, note, queued, answers_kept)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1)",
             params![user, Word(task), Word(state), failure, note, now],
         )?;
         let id = self.db.last_insert_rowid();
@@ -334,8 +334,8 @@ impl Store {
     /// Something to correct an entry by that was written without the model.
     pub(super) fn add_empty_analysis(&self, user: i64, now: i64) -> Result<i64, AppError> {
         self.db.execute(
-            "INSERT INTO analysis (user_id, task, state, note, queued)
-             VALUES (?1, ?2, ?3, '', ?4)",
+            "INSERT INTO analysis (user_id, task, state, note, queued, answers_kept)
+             VALUES (?1, ?2, ?3, '', ?4, 1)",
             params![user, Word(Task::Meal), Word(State::Done), now],
         )?;
         Ok(self.db.last_insert_rowid())
@@ -490,10 +490,10 @@ impl Store {
                     row.get::<_, Option<String>>(8)?,
                     row.get::<_, i64>(2)?,
                     Job {
-                        call: None,
                         id: JobId {
                             id: row.get(0)?,
                             attempt: row.get(1)?,
+                            call: None,
                         },
                         request: Request {
                             task: row.get::<_, Word<_>>(3)?.0,
@@ -532,14 +532,15 @@ impl Store {
                 task: job.request.task,
                 precise: job.request.precise,
             };
-            job.call = Some(self.begin_model_call(asked, now, day)?);
+            job.id.call = Some(self.begin_model_call(asked, now, day)?);
         }
         Ok(Some(job))
     }
 
     /// Stores the answer, unless the user deleted or changed the entry
     /// meanwhile. Returns whether it was stored. After an error nothing was,
-    /// and it can be tried again.
+    /// and it can be tried again. The call is to be ended before: that says
+    /// which model it was.
     pub fn finish_job(
         &self,
         id: JobId,
@@ -563,6 +564,10 @@ impl Store {
             let Some((user, is_correction)) = waiting else {
                 return Ok(false);
             };
+            // Here all answers pass, whatever they were asked for.
+            if let Ok(Estimate::Meal(meal)) = outcome {
+                store.keep_answer(id.id, id.call, is_correction, meal)?;
+            }
             match outcome {
                 Ok(Estimate::Meal(meal)) if is_correction => store.amend_entry(id.id, meal)?,
                 Ok(Estimate::Meal(meal)) => {
