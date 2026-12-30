@@ -156,7 +156,7 @@ impl Store {
     }
 
     /// Changes the role and blocking; a blocked account is logged out
-    /// everywhere and loses its keys for shortcuts. An active administrator must
+    /// everywhere and loses its personal keys. An active administrator must
     /// remain. To be run atomically.
     pub fn change_account(
         &self,
@@ -287,7 +287,7 @@ impl Store {
     }
 
     /// Sets a new password and logs the account out, except the session
-    /// `keep`. Keys for shortcuts end too, and so does a second step that was only
+    /// `keep`. Personal keys end too, and so does a second step that was only
     /// begun, maybe by somebody else. To be run atomically.
     pub fn set_password(
         &self,
@@ -306,8 +306,8 @@ impl Store {
         self.shut_out(id, keep)
     }
 
-    /// Ends all its sessions but `keep`, and forgets its devices. Its keys for
-    /// shortcuts stay.
+    /// Ends all its sessions but `keep`, and forgets its devices. Its personal
+    /// keys stay.
     pub fn log_out(&self, id: i64, keep: Option<&str>) -> Result<(), AppError> {
         self.db.execute(
             "DELETE FROM session WHERE user_id = ?1 AND digest IS NOT ?2",
@@ -319,10 +319,10 @@ impl Store {
     }
 
     /// Ends whatever anybody may have got from the account: its sessions but
-    /// `keep`, its devices and its keys for shortcuts.
+    /// `keep`, its devices and its personal keys.
     pub fn shut_out(&self, id: i64, keep: Option<&str>) -> Result<(), AppError> {
         self.log_out(id, keep)?;
-        self.remove_shortcut_keys(id)
+        self.remove_personal_keys(id)
     }
 
     /// Fails when the password changed or the account was blocked since the

@@ -96,6 +96,10 @@ export async function settings({ user, leave, guard, part, session, signal }) {
         h('a', { class: 'button', href: '#/zkratky' }, 'Klíč a\u00a0návod')),
       h('section', {}, h('h2', {}, 'Moje data'), exportForm()),
       h('section', {},
+        h('h2', {}, 'Přístup ke čtení'),
+        h('p', {}, 'Klíč, se kterým si program na tvém počítači přečte tvoje jídla a\u00a0fotky. Bez hesla a\u00a0jen na čas.'),
+        h('a', { class: 'button', href: '#/cteni' }, 'Klíč ke čtení')),
+      h('section', {},
         h('h2', {}, 'Spotřeba AI'),
         h('p', {}, 'Kolik rozborů a za kolik, a co z toho vidí správce.'),
         h('a', { class: 'button', href: '#/spotreba' }, 'Zobrazit spotřebu')),
@@ -152,15 +156,15 @@ export async function settings({ user, leave, guard, part, session, signal }) {
       // So that a password manager knows whose password it is.
       h('input', { type: 'text', autocomplete: 'username', value: user.name, hidden: true, readonly: true }),
       field('Současné heslo', old),
-      field('Nové heslo', next, `${PASSWORD_RULE} Ostatní zařízení se odhlásí a klíče pro Zkratky v\u00a0iPhonu se zruší.`),
+      field('Nové heslo', next, `${PASSWORD_RULE} Ostatní zařízení se odhlásí a klíče pro Zkratky v\u00a0iPhonu i\u00a0ke čtení se zruší.`),
       googleAsks);
   };
 
   const logOutOthers = async () => {
-    const hasKeys = (await api.shortcutKeys()).length > 0;
+    const hasKeys = (await Promise.all([api.shortcutKeys(), api.readingKeys()])).flat().length > 0;
     const ending = h('input', { type: 'checkbox', id: 'end-keys', role: 'switch' });
     if (!await confirmed('Odhlásit ostatní zařízení?', 'Odhlásí se všude kromě tohohle zařízení. Co v\u00a0nich ještě čeká na odeslání, tam zůstane do dalšího přihlášení.', 'Odhlásit ostatní', 'Nechat',
-      { more: hasKeys && h('label', { class: 'switch', for: 'end-keys' }, h('span', {}, 'Zrušit i\u00a0klíče pro Zkratky v\u00a0iPhonu'), ending) })) return;
+      { more: hasKeys && h('label', { class: 'switch', for: 'end-keys' }, h('span', {}, 'Zrušit i\u00a0klíče pro Zkratky v\u00a0iPhonu a\u00a0ke čtení'), ending) })) return;
     await api.logOutOthers(ending.checked);
     notice(ending.checked ? 'Ostatní zařízení jsou odhlášená a\u00a0klíče zrušené.' : 'Ostatní zařízení jsou odhlášená.');
   };

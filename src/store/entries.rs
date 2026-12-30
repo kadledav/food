@@ -213,6 +213,46 @@ pub struct Entry {
     pub added_fat: Option<AddedFat>,
 }
 
+/// Where an entry is among those of its owner, written `DATE,HH:MM,ID`. The
+/// entry itself may be gone since.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(into = "String", try_from = "String")]
+pub struct EntryPlace {
+    date: Date,
+    time: Clock,
+    id: i64,
+}
+
+impl From<&Entry> for EntryPlace {
+    fn from(entry: &Entry) -> Self {
+        Self {
+            date: entry.when.date,
+            time: entry.when.time,
+            id: entry.id,
+        }
+    }
+}
+
+impl From<EntryPlace> for String {
+    fn from(EntryPlace { date, time, id }: EntryPlace) -> Self {
+        format!("{date},{time},{id}")
+    }
+}
+
+impl TryFrom<String> for EntryPlace {
+    type Error = &'static str;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        let mut parts = text.splitn(3, ',');
+        let mut part = || parts.next().unwrap_or_default();
+        let (date, time, id) = (part().parse(), part().parse(), part().parse());
+        match (date, time, id) {
+            (Ok(date), Ok(time), Ok(id)) => Ok(Self { date, time, id }),
+            _ => Err("a place must be DATE,HH:MM,ID"),
+        }
+    }
+}
+
 /// An entry with values, as short as sums and comparisons need it.
 #[derive(Debug)]
 pub struct Eaten {
@@ -423,18 +463,17 @@ impl Store {
     }
 
     /// Entries of the days in the order they were eaten, at most `limit` of
-    /// them, after the entry `after`.
+    /// them, after the place `after`.
     pub fn entries(
         &self,
         user: i64,
         from: Date,
         to: Date,
-        after: Option<&Entry>,
+        after: Option<EntryPlace>,
         limit: u32,
     ) -> Result<Vec<Entry>, AppError> {
-        let after = after.map(|entry| (Word(entry.when.date), Word(entry.when.time), entry.id));
         let (date, time, id) = match after {
-            Some((date, time, id)) => (Some(date), Some(time), id),
+            Some(EntryPlace { date, time, id }) => (Some(Word(date)), Some(Word(time)), id),
             None => (None, None, 0),
         };
         let rows = self

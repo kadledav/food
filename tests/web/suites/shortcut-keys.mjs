@@ -108,7 +108,7 @@ await test('a key is made, shown once and copied by a tap', async () => {
   const key = await make();
   assert.match(key, /^[0-9a-f]{64}$/);
   await reads(/Zkopíruj si ho hned, podruhé už ho neuvidíš\./);
-  assert.match(await text('.shortcut-keys'), /^Telefon \| Nepoužitý, vytvořený dnes /);
+  assert.match(await text('.own-keys'), /^Telefon \| Nepoužitý, vytvořený dnes /);
   await button('Zkopírovat klíč').click();
   await reads(/Klíč je zkopírovaný\./, '#notice');
   assert.equal(await pasted(), key);
@@ -116,7 +116,7 @@ await test('a key is made, shown once and copied by a tap', async () => {
   // It is copied, so nothing is asked, and it is not there any more.
   await link('Zpět').click();
   await link('Klíč a návod').click();
-  await page.locator('.shortcut-keys li').waitFor();
+  await page.locator('.own-keys li').waitFor();
   assert.equal(await secret.count(), 0);
   assert.ok(!(await page.content()).includes(key));
   assert.equal((await today(key)).ok, true);
@@ -231,7 +231,7 @@ await test('when it was used, and revoking asks first', async () => {
   await setHidden(true);
   assert.equal((await today(key)).ok, true);
   await setHidden(false);
-  await reads(/Telefon \| Naposledy použitý dnes /, '.shortcut-keys');
+  await reads(/Telefon \| Naposledy použitý dnes /, '.own-keys');
   assert.equal(await secret.textContent(), key, 'what is shown stays');
 
   await button('Zrušit klíč „Telefon“').click();
@@ -256,7 +256,7 @@ await test('a key revoked elsewhere only disappears', async () => {
   await button('Zrušit klíč „iPad“').click();
   await dialogButton('Zrušit klíč').click();
   await reads(/je zrušený/, '#notice');
-  assert.equal(await page.locator('.shortcut-keys li').count(), 0);
+  assert.equal(await page.locator('.own-keys li').count(), 0);
 });
 
 await test('a lost answer leaves no key that nobody has seen', async () => {
@@ -276,23 +276,29 @@ await test('a lost answer leaves no key that nobody has seen', async () => {
   assert.deepEqual((await keys()).map(({ name }) => name), ['Telefon', 'Telefon 2']);
   assert.equal((await today(await secret.textContent())).ok, true);
   await settled();
-  assert.equal(await page.locator('.shortcut-keys li').count(), 2);
+  assert.equal(await page.locator('.own-keys li').count(), 2);
 });
 
-await test('a request that the browser sends twice makes one key, and one from another phone stays', async () => {
+await test('a request that the browser sends twice makes one key, and those of other pages stay', async () => {
   await forgetKeys();
   await goAnew('/zkratky');
   // The same name, and this page does not know about it yet.
   await api('POST', '/shortcut-keys', { name: 'Telefon' });
   network.rule('POST', /shortcut-keys/, 'slow', 1, 600);
+  const asked = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/shortcut-keys'));
   await button('Vytvořit klíč').click();
+  const wanted = (await asked).postDataJSON();
   await until(async () => assert.equal((await keys()).length, 2));
   // As if the first try had got to the server too.
-  await api('POST', '/shortcut-keys', { name: 'Telefon' });
+  const twice = await api('POST', '/shortcut-keys', wanted);
+  // At the same time another page shows its key of the same name.
+  const other = await api('POST', '/shortcut-keys', { name: 'Telefon', attempt: 'another-page-0001' });
   await secret.waitFor();
-  await until(async () => assert.equal((await keys()).length, 2));
+  await until(async () => assert.equal((await keys()).length, 3));
   await settled();
-  assert.equal(await page.locator('.shortcut-keys li').count(), 2);
+  assert.equal(await page.locator('.own-keys li').count(), 3);
+  assert.equal((await today(other.secret)).ok, true, 'it stays');
+  assert.equal((await today(twice.secret)).ok, false, 'nobody has seen it');
   assert.equal((await today(await secret.textContent())).ok, true);
 });
 

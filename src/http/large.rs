@@ -21,9 +21,10 @@ use hyper::body::{Frame, SizeHint};
 use tokio::sync::Notify;
 use tokio::time::timeout;
 
-use super::{Me, Shared};
+use super::{App, Me, Shared, now};
 use crate::error::AppError;
 use crate::server::{OneTime, Pace, Queue};
+use crate::store::KeyHolder;
 
 /// Every connection may hold a smaller one.
 const LARGE_BYTES: u64 = 64 * 1024;
@@ -109,12 +110,34 @@ pub async fn few_at_once(
     request: Request,
     next: Next,
 ) -> Result<Response, AppError> {
+    few_of(&app, me.account.id, request, next, || Ok(())).await
+}
+
+/// The same for a program with a key: its owner has one place for both.
+pub async fn few_of_keys(
+    State(app): Shared,
+    Extension(holder): Extension<KeyHolder>,
+    request: Request,
+    next: Next,
+) -> Result<Response, AppError> {
+    // The key may end while the request waits.
+    let still = || app.auth.check_holder(&holder, now());
+    few_of(&app, holder.user, request, next, still).await
+}
+
+/// `still` fails when the answer may not be given any more after a wait.
+async fn few_of(
+    app: &App,
+    user: i64,
+    request: Request,
+    next: Next,
+    still: impl Fn() -> Result<(), AppError>,
+) -> Result<Response, AppError> {
     // A change is done by the time its answer is here, so nobody may be told
     // that it was refused. Its answer is about one entry or a few.
     if !matches!(*request.method(), Method::GET | Method::HEAD) {
         return Ok(next.run(request).await);
     }
-    let user = me.account.id;
     let pace = request.extensions().get::<Pace>().cloned();
     let (parts, body) = request.into_parts();
     let again = parts.clone();
@@ -135,6 +158,7 @@ pub async fn few_at_once(
     let place = place.map_err(|_| {
         AppError::TooMany("Server teď posílá jiná velká data. Zkus to za chvíli.".to_owned())
     })?;
+    still()?;
     let answer = next.run(Request::from_parts(again, Body::empty())).await;
     Ok(if is_large(&answer) {
         held(answer, place, pace)

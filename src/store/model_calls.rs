@@ -147,6 +147,15 @@ impl Store {
         Ok(())
     }
 
+    /// Which model answered, once the call is over.
+    pub(super) fn model_of_call(&self, call: CallId) -> Result<Option<String>, AppError> {
+        Ok(self.db.query_row(
+            "SELECT model FROM model_call WHERE id = ?1",
+            [call.0],
+            |row| row.get(0),
+        )?)
+    }
+
     /// After a start: nobody waits for their answers any more.
     pub(super) fn fail_sent_calls(&self) -> Result<(), AppError> {
         self.db.execute(

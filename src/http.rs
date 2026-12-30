@@ -3,6 +3,7 @@
 mod accounts;
 mod activity;
 mod barcodes;
+mod bearer;
 mod crowd;
 mod diary;
 mod doubts;
@@ -14,12 +15,14 @@ mod large;
 mod meals;
 mod models;
 mod personal;
+mod personal_keys;
 mod photos;
 mod products;
 mod queries;
 mod quick;
+mod rate;
+mod read;
 mod second_step;
-mod shortcuts;
 mod troubles;
 mod upload;
 
@@ -54,6 +57,7 @@ use crate::product_search::ProductSearch;
 use crate::store::{Account, Budget, Role, Session, SharedStore, When};
 use crowd::Crowd;
 use doubts::Doubts;
+use rate::Rate;
 use upload::Uploads;
 
 const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -77,6 +81,8 @@ struct App {
     shortcut_wait: Duration,
     doubts: Doubts,
     large: large::Places,
+    /// What programs with a key ask.
+    reads: Rate,
     time_zone: TimeZone,
     public_hosts: Vec<String>,
     /// The models of the presets. Nothing without a key to the API.
@@ -249,6 +255,7 @@ pub fn router(
         shortcut_wait: config.shortcut_wait,
         doubts: Doubts::default(),
         large: large::Places::default(),
+        reads: Rate::new(read::REQUESTS_A_MINUTE),
         time_zone: config.time_zone,
         public_hosts: config.public_hosts,
         presets: config.analysis.as_ref().map(Presets::from),
@@ -383,15 +390,27 @@ pub fn router(
         .route("/keeping/refuse", post(figure::refuse_keeping))
         .route("/keeping/told", post(figure::note_told))
         .route("/keys/{key}", delete(entries::take_back))
-        .route("/shortcut-keys", get(shortcuts::list).post(shortcuts::add))
-        .route("/shortcut-keys/{id}", delete(shortcuts::remove))
+        .route(
+            "/shortcut-keys",
+            get(personal_keys::shortcuts).post(personal_keys::add_shortcut),
+        )
+        .route(
+            "/shortcut-keys/{id}",
+            delete(personal_keys::remove_shortcut),
+        )
+        .route(
+            "/reading-keys",
+            get(personal_keys::readings).post(personal_keys::add_reading),
+        )
+        .route("/reading-keys/{id}", delete(personal_keys::remove_reading))
         .route("/photos/{id}/{size}/{version}", get(photos::show))
         .merge(admin)
         .route_layer(from_fn_with_state(app.clone(), large::few_at_once))
         .route_layer(from_fn_with_state(app.clone(), require_login));
     Router::new()
-        // Of the two ways in each opens only its own part.
+        // Of the three ways in each opens only its own part.
         .nest("/api/quick", quick::router(&app))
+        .nest("/api/read", read::router(&app))
         .nest("/api", private.merge(public))
         .route(BACK, get(google::page))
         .fallback(get(assets::serve))

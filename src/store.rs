@@ -3,6 +3,8 @@
 
 mod amendments;
 mod analyses;
+mod answers;
+mod by_hand;
 mod claim;
 mod cleanup;
 mod columns;
@@ -18,12 +20,12 @@ mod known;
 mod meals;
 mod model_calls;
 mod notes;
+mod personal_keys;
 mod photos;
 mod products;
 mod profiles;
 mod queries;
 mod second_steps;
-mod shortcut_keys;
 mod troubles;
 mod users;
 mod waists;
@@ -39,13 +41,15 @@ use rusqlite::{Connection, ErrorCode, Transaction, TransactionBehavior};
 
 use crate::error::AppError;
 
-pub use analyses::{AnalysisView, Budget, Input, Job, JobId, Next, Restart};
+pub use amendments::BeforeCorrection;
+pub use analyses::{AnalysisView, Budget, FailureView, Input, Job, JobId, Next, Restart, State};
+pub use answers::{ModelAnswer, ModelAnswers};
 pub use claim::Claim;
 pub use corrections::{Correction, ProposalView};
 pub use drafts::Draft;
 pub use entries::{
-    Content, DayValues, Days, Eaten, Entry, FatSource, LabelDecision, MAX_ENTRIES_A_DAY,
-    RecentItem, When,
+    Content, DayValues, Days, Eaten, Entry, EntryPlace, FatSource, LabelDecision,
+    MAX_ENTRIES_A_DAY, RecentItem, When,
 };
 pub use fiber::SilentFood;
 pub use foods::{Food, NewFood};
@@ -55,12 +59,12 @@ pub use known::Known;
 pub use meals::{Helping, NewMeal, OwnMeal, YieldChange};
 pub use model_calls::{CallResult, Calls, EndedCall, kept_from};
 pub use notes::{Note, OnNote};
+pub use personal_keys::{KeyHolder, KeyKind, NewPersonalKey, PersonalKey};
 pub use photos::PhotoView;
 pub use products::{FlagsFrom, StoredProduct};
 pub use profiles::Weight;
 pub use queries::{Dish, Query, Question};
 pub use second_steps::SecondStep;
-pub use shortcut_keys::{KeyHolder, ShortcutKey};
 pub use troubles::{About, STRONGEST, Trouble};
 pub use users::{Account, Credentials, MOST_ANALYSES, Role, Session, name_key};
 pub use waists::Waist;
@@ -69,7 +73,7 @@ pub use waists::Waist;
 /// first one from nothing. A released step never changes: whatever the schema
 /// needs later is a new step, which must take every database of the version
 /// before.
-const STEPS: [&str; 14] = [
+const STEPS: [&str; 15] = [
     include_str!("store/schema.sql"),
     include_str!("store/schema-2.sql"),
     include_str!("store/schema-3.sql"),
@@ -84,6 +88,7 @@ const STEPS: [&str; 14] = [
     include_str!("store/schema-12.sql"),
     include_str!("store/schema-13.sql"),
     include_str!("store/schema-14.sql"),
+    include_str!("store/schema-15.sql"),
 ];
 /// How long to wait for another process that has the database locked. Short,
 /// because the only thread waits with it.

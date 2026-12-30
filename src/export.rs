@@ -9,7 +9,7 @@ use crate::error::AppError;
 use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flags, Item, Origin, Unit, Values, total};
 use crate::recipe::Yield;
-use crate::store::{About, Entry, OwnMeal, SharedStore, Trouble, Waist};
+use crate::store::{About, Entry, EntryPlace, OwnMeal, SharedStore, Trouble, Waist};
 use crate::unknown::Unknown;
 
 /// How many entries or troubles are in memory at once.
@@ -24,7 +24,7 @@ const HEADER: &str = "Den;Čas;Druh jídla;Jídlo;Položka;Množství;Energie (k
 const DETAILS: usize = 3;
 
 /// Their licence wants it wherever their data go.
-const CREDIT: &str = "Hodnoty se zdrojem open_food_facts jsou z databáze Open Food Facts \
+pub const CREDIT: &str = "Hodnoty se zdrojem open_food_facts jsou z databáze Open Food Facts \
     (https://openfoodfacts.org) pod licencí ODbL 1.0 \
     (https://opendatacommons.org/licenses/odbl/1-0/).";
 
@@ -47,7 +47,7 @@ pub struct Export {
 enum Progress {
     Beginning,
     /// After the entry that was written last.
-    After(Box<Entry>),
+    After(EntryPlace),
     /// In the troubles without a meal, after the last one that was written.
     Troubles(Option<Trouble>),
     End,
@@ -125,7 +125,7 @@ impl Export {
     pub fn next_part(&mut self) -> Result<Option<String>, AppError> {
         let (mut part, after) = match &self.progress {
             Progress::Beginning => (self.beginning(), None),
-            Progress::After(entry) => (String::new(), Some(&**entry)),
+            Progress::After(place) => (String::new(), Some(*place)),
             Progress::Troubles(after) => {
                 let after = after.clone();
                 return self.next_troubles(after.as_ref()).map(Some);
@@ -133,7 +133,7 @@ impl Export {
             Progress::End => return Ok(None),
         };
         let mut first = after.is_none();
-        let mut entries = self
+        let entries = self
             .store
             .lock()?
             .entries(self.user, self.from, self.to, after, PART)?;
@@ -148,8 +148,8 @@ impl Export {
             first = false;
         }
         let full = entries.len() == PART as usize;
-        self.progress = match entries.pop() {
-            Some(last) if full => Progress::After(Box::new(last)),
+        self.progress = match entries.last() {
+            Some(last) if full => Progress::After(last.into()),
             _ => {
                 if self.format == Format::Json {
                     part.push_str("\n],\"weights\":[");

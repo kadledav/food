@@ -6,6 +6,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use crate::products::{YOGURT, yogurt};
+use crate::read::program;
 use crate::world::{PASSWORD, User, World, jpeg};
 
 const RELEASE_1: &str = include_str!("release-0.1.0.sql");
@@ -14,7 +15,7 @@ const SCHEMA_3: &str = include_str!("schema-3.sql");
 const SCHEMA_4: &str = include_str!("schema-4.sql");
 const SCHEMA_12: &str = include_str!("schema-12.sql");
 const SCHEMA_13: &str = include_str!("schema-13.sql");
-const PRESENT: u32 = 14;
+const PRESENT: u32 = 15;
 
 fn version(world: &World) -> u32 {
     let database = Connection::open(world.database()).expect("the database");
@@ -308,7 +309,7 @@ async fn a_database_of_schema_4_keeps_all_it_had() {
 }
 
 /// The steps after schema 4.
-const LATER: [&str; 9] = [
+const LATER: [&str; 10] = [
     include_str!("../../src/store/schema-5.sql"),
     include_str!("../../src/store/schema-6.sql"),
     include_str!("../../src/store/schema-7.sql"),
@@ -318,6 +319,7 @@ const LATER: [&str; 9] = [
     include_str!("../../src/store/schema-11.sql"),
     include_str!("../../src/store/schema-12.sql"),
     include_str!("../../src/store/schema-13.sql"),
+    include_str!("../../src/store/schema-14.sql"),
 ];
 
 /// Makes a database of schema 4 one of this later version.
@@ -462,7 +464,7 @@ async fn what_schema_12_had_stays_and_the_rest_is_unknown() {
 
 /// Every column of every table, before anything is cleaned by its age.
 #[test]
-fn schema_14_takes_no_value_away() {
+fn schemas_14_and_15_take_no_value_away() {
     type Rows = Vec<Vec<rusqlite::types::Value>>;
     fn texts(database: &Connection, query: &str) -> Vec<String> {
         let mut texts = database.prepare(query).expect("a query");
@@ -478,7 +480,21 @@ fn schema_14_takes_no_value_away() {
         let rows = rows.query_map([], read).expect("rows");
         rows.collect::<Result<_, _>>().expect("rows")
     }
-    for (name, dump) in [("12", SCHEMA_12), ("13", SCHEMA_13)] {
+    // One of 0.11, with a limit of an account and keys of shortcuts.
+    let schema_14 = format!(
+        "{SCHEMA_13};
+         {};
+         PRAGMA user_version = 14;
+         UPDATE user SET daily_analyses = 7, used_on = '2026-05-04';
+         INSERT INTO shortcut_key (user_id, name, digest, created, used)
+         SELECT id, 'Telefon', 'digest of ' || id, 1767225600, 1767225700 FROM user;",
+        LATER[9]
+    );
+    for (name, dump) in [
+        ("12", SCHEMA_12),
+        ("13", SCHEMA_13),
+        ("14", schema_14.as_str()),
+    ] {
         let path =
             std::env::temp_dir().join(format!("food-whole-{name}-{}.sqlite", std::process::id()));
         let _ = std::fs::remove_file(&path);
@@ -523,15 +539,60 @@ fn schema_14_takes_no_value_away() {
                 "{table} of {name}"
             );
         }
-        let new = rows(&database, "user", "daily_analyses, models, used_on");
         let unknown = |value: &rusqlite::types::Value| *value == rusqlite::types::Value::Null;
-        assert!(
-            new.iter().flatten().all(unknown),
-            "the default, not used yet"
-        );
+        if name != "14" {
+            let new = rows(&database, "user", "daily_analyses, models, used_on");
+            assert!(
+                new.iter().flatten().all(unknown),
+                "the default, not used yet"
+            );
+        }
+        // A key of a shortcut still never ends by itself, and none reads.
+        let ends = rows(&database, "shortcut_key", "ends");
+        assert!(ends.iter().flatten().all(unknown) && (name != "14" || !ends.is_empty()));
+        assert!(rows(&database, "reading_key", "id").is_empty());
         drop(database);
         std::fs::remove_file(&path).expect("cleaned");
     }
+}
+
+/// What a model said before was written over, and nothing pretends to be it.
+#[tokio::test]
+async fn answers_from_before_schema_15_are_unknown() {
+    let dump = |path: &std::path::Path| {
+        let database = Connection::open(path).expect("a database");
+        database.execute_batch(SCHEMA_13).expect("the dump");
+        // One still waits for its first answer.
+        let waits = "UPDATE analysis SET state = 'pending', failure = NULL, note = 'polévka'
+                     WHERE id = 8";
+        assert_eq!(database.execute(waits, []).expect("it waits"), 1);
+    };
+    let world = World::over(dump, |_| {}).await;
+    let read = async |user: &User| {
+        let program = program(&world, user).await;
+        let page = program.get("/api/read/entries?from=2026-05-01&to=2026-05-31");
+        page.await.ok()["entries"].clone()
+    };
+    let answers = |entries: &Value, id: i64| {
+        let mut entries = entries.as_array().expect("entries").iter();
+        let entry = entries.find(|entry| entry["id"] == id).expect("the entry");
+        ["first_answer", "last_answer"].map(|name| {
+            let answer = entry["estimate"].get(name).expect("said");
+            answer.get("title").cloned()
+        })
+    };
+    let (eva, jan) = (log_in(&world, "eva").await, log_in(&world, "jan").await);
+    assert_eq!(answers(&read(&eva).await, 5), [None, None]);
+
+    let entry = eva.get("/api/entries/5").await.ok();
+    let sentence = json!({ "revision": entry["revision"], "correction": "byla to polévka" });
+    eva.post("/api/entries/5/analyse", sentence).await.ok();
+    eva.finished("entries", &json!(5)).await;
+    let soup = Some(json!("Bramborová polévka"));
+    // It is not the first one, and only that is sure.
+    assert_eq!(answers(&read(&eva).await, 5), [None, soup.clone()]);
+    jan.finished("entries", &json!(11)).await;
+    assert_eq!(answers(&read(&jan).await, 11), [soup, None]);
 }
 
 /// Whatever version a database had, its tables are those of a new one: also of
@@ -570,16 +631,18 @@ async fn every_database_ends_the_same() {
     let new = ends_as(0).await;
     for table in [
         "shortcut_key",
+        "reading_key",
         "waist",
         "keeping",
         "second_step",
         "google",
         "further_photo",
         "model_call",
+        "model_answer",
     ] {
         assert!(new.iter().any(|(_, name, _)| name == table), "{table}");
     }
-    for before in [4, 5, 6, 7, 8, 9, 10, 11, 12, 13] {
+    for before in [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] {
         assert_eq!(ends_as(before).await, new, "from version {before}");
     }
 }

@@ -212,7 +212,7 @@ async fn answer(claude: Option<Arc<Claude>>, job: Job, time_zone: TimeZone) -> A
     Answer {
         id: job.id,
         outcome: reply.outcome,
-        call: job.call.map(|id| EndedCall {
+        call: job.id.call.map(|id| EndedCall {
             id,
             result,
             ended: now.as_second(),

@@ -240,7 +240,7 @@ pub async fn log_out(State(app): Shared, headers: HeaderMap) -> Result<Response,
 
 #[derive(Deserialize)]
 pub struct Others {
-    /// Also the keys for shortcuts.
+    /// Also the personal keys.
     #[serde(default)]
     keys: bool,
 }

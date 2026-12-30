@@ -88,8 +88,6 @@ impl Restart {
 #[derive(Debug)]
 pub struct Job {
     pub id: JobId,
-    /// Where to write what it cost; `None` when nobody is asked.
-    pub call: Option<CallId>,
     pub request: Request,
 }
 
@@ -104,27 +102,37 @@ pub struct Next {
 /// Says which request an answer belongs to.
 #[derive(Debug, Clone, Copy)]
 pub struct JobId {
-    id: i64,
-    attempt: i64,
+    pub(super) id: i64,
+    pub(super) attempt: i64,
+    /// Of an entry by a sentence.
+    pub(super) is_correction: bool,
+    /// Where to write what it cost; `None` when nobody is asked.
+    pub call: Option<CallId>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct AnalysisView {
     #[serde(skip)]
     task: Task,
+    /// One more with every run and with every change of the values by hand.
+    #[serde(skip)]
+    pub(super) attempt: i64,
     pub state: State,
     pub precise: bool,
     pub note: String,
     pub failure: Option<FailureView>,
     pub question: Option<Question>,
-    /// What the user said to an earlier question.
+    /// An earlier question that was answered.
+    #[serde(skip)]
+    pub asked: Option<String>,
+    /// What the user said to it.
     pub answer: Option<String>,
     /// The sentence of the last run, when it was a correction.
     pub correction: Option<String>,
     /// The first one, which stands for all of them.
     pub photo: Option<PhotoView>,
     /// The others of the same meal.
-    more_photos: Vec<PhotoView>,
+    pub more_photos: Vec<PhotoView>,
 }
 
 impl AnalysisView {
@@ -265,8 +273,8 @@ impl Store {
             }
         };
         self.db.execute(
-            "INSERT INTO analysis (user_id, task, state, failure, note, queued)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO analysis (user_id, task, state, failure, note, queued, answers_kept)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1)",
             params![user, Word(task), Word(state), failure, note, now],
         )?;
         let id = self.db.last_insert_rowid();
@@ -332,8 +340,8 @@ impl Store {
     /// Something to correct an entry by that was written without the model.
     pub(super) fn add_empty_analysis(&self, user: i64, now: i64) -> Result<i64, AppError> {
         self.db.execute(
-            "INSERT INTO analysis (user_id, task, state, note, queued)
-             VALUES (?1, ?2, ?3, '', ?4)",
+            "INSERT INTO analysis (user_id, task, state, note, queued, answers_kept)
+             VALUES (?1, ?2, ?3, '', ?4, 1)",
             params![user, Word(Task::Meal), Word(State::Done), now],
         )?;
         Ok(self.db.last_insert_rowid())
@@ -395,7 +403,7 @@ impl Store {
             // `large IS NOT NULL` would read all of the photo here.
             .prepare_cached(
                 "SELECT state, precise, note, failure, question, answer, version,
-                    typeof(large) <> 'null', correction, task
+                    typeof(large) <> 'null', correction, task, attempt, asked
                  FROM analysis LEFT JOIN photo ON analysis_id = id WHERE id = ?1",
             )?
             .query_row([id], |row| {
@@ -405,6 +413,7 @@ impl Store {
                 let failure = row.get::<_, Option<Word<Failure>>>(3)?;
                 Ok(AnalysisView {
                     task,
+                    attempt: row.get(10)?,
                     state,
                     precise: row.get(1)?,
                     note: row.get(2)?,
@@ -417,6 +426,7 @@ impl Store {
                         .map(|Json(question)| question)
                         // It is of the values, and waits with them for the end.
                         .filter(|_| matches!(state, State::Done | State::Failed)),
+                    asked: row.get(11)?,
                     answer: row.get(5)?,
                     correction,
                     photo: PhotoView::read(row, id, 6)?,
@@ -485,10 +495,11 @@ impl Store {
                     row.get::<_, Option<String>>(8)?,
                     row.get::<_, i64>(2)?,
                     Job {
-                        call: None,
                         id: JobId {
                             id: row.get(0)?,
                             attempt: row.get(1)?,
+                            is_correction: row.get::<_, Option<String>>(8)?.is_some(),
+                            call: None,
                         },
                         request: Request {
                             task: row.get::<_, Word<_>>(3)?.0,
@@ -527,14 +538,15 @@ impl Store {
                 task: job.request.task,
                 precise: job.request.precise,
             };
-            job.call = Some(self.begin_model_call(asked, now, day)?);
+            job.id.call = Some(self.begin_model_call(asked, now, day)?);
         }
         Ok(Some(job))
     }
 
-    /// Stores the answer, unless the user deleted or changed the entry
-    /// meanwhile. Returns whether it was stored. After an error nothing was,
-    /// and it can be tried again.
+    /// Stores the answer. When the user deleted or changed the entry meanwhile,
+    /// it changes nothing and is only kept as what the model said. Returns whether it was stored. After an error nothing was,
+    /// and it can be tried again. The call is to be ended before: that says
+    /// which model it was.
     pub fn finish_job(
         &self,
         id: JobId,
@@ -550,16 +562,20 @@ impl Store {
                 .query_row(
                     "UPDATE analysis SET state = ?3, failure = ?4
                      WHERE id = ?1 AND attempt = ?2 AND state = 'running'
-                     RETURNING user_id, correction IS NOT NULL",
+                     RETURNING user_id",
                     params![id.id, id.attempt, Word(state), failure],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    |row| row.get(0),
                 )
                 .optional()?;
-            let Some((user, is_correction)) = waiting else {
+            // Here all answers pass, whatever they were asked for.
+            if let Ok(Estimate::Meal(meal)) = outcome {
+                store.keep_answer(id, meal)?;
+            }
+            let Some(user) = waiting else {
                 return Ok(false);
             };
             match outcome {
-                Ok(Estimate::Meal(meal)) if is_correction => store.amend_entry(id.id, meal)?,
+                Ok(Estimate::Meal(meal)) if id.is_correction => store.amend_entry(id.id, meal)?,
                 Ok(Estimate::Meal(meal)) => {
                     store.fill_entry(user, id.id, meal)?;
                     // One question at most.

@@ -102,7 +102,7 @@ export const logOut = () => call('POST', '/logout');
 /** With `unlinkGoogle` the Google account no longer opens this one. */
 /** With `unlinkGoogle` Google goes too, `code` of the second step is only for that. */
 export const changePassword = (old, password, unlinkGoogle = false, { code } = {}) => call('PUT', '/password', { old, new: password, unlink_google: unlinkGoogle, code });
-/** With `keys` the keys for shortcuts end too. */
+/** With `keys` the keys for shortcuts and for reading end too. */
 export const logOutOthers = (keys) => call('POST', '/logout/others', { keys });
 
 /** The second step of logging in: {state: "off" | "started" | "on", recovery_left, recovery_set, recovery_seen}. */
@@ -156,8 +156,14 @@ export const resetPassword = (id, password, proof) => call('PUT', `/users/${id}/
 /** Keys for shortcuts of an iPhone, as {id, name, created, used}. */
 export const shortcutKeys = () => call('GET', '/shortcut-keys');
 /** The only answer that has also the `secret` of the key. */
-export const addShortcutKey = (name) => call('POST', '/shortcut-keys', { name });
+export const addShortcutKey = (wanted) => call('POST', '/shortcut-keys', wanted);
 export const removeShortcutKey = (id) => call('DELETE', `/shortcut-keys/${id}`);
+
+/** Keys with which a program reads the meals, as those for shortcuts and `ends`. */
+export const readingKeys = () => call('GET', '/reading-keys');
+/** The answer is the only one that has the `secret`. `given` is {days, proof}. */
+export const addReadingKey = (wanted) => call('POST', '/reading-keys', wanted);
+export const removeReadingKey = (id) => call('DELETE', `/reading-keys/${id}`);
 
 export const profile = () => call('GET', '/profile');
 export const saveProfile = (revision, profile) => call('PUT', '/profile', { revision, profile });

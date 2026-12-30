@@ -9,9 +9,10 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use hyper::body::{Body as HttpBody, Frame, SizeHint};
+use serde::Deserialize;
 
 use super::large::InParts;
-use super::{Me, Shared};
+use super::{App, Me, Shared};
 use crate::error::AppError;
 use crate::photo::Size;
 use crate::store::SharedStore;
@@ -19,17 +20,30 @@ use crate::store::SharedStore;
 /// How much of a photo is read from the database at once.
 const PART_BYTES: usize = 16 * 1024;
 
+/// Which photo and how large, as in the address.
+#[derive(Deserialize)]
+pub struct Address {
+    id: i64,
+    size: String,
+    version: String,
+}
+
 pub async fn show(
     State(app): Shared,
     Extension(me): Me,
-    Path((id, size, version)): Path<(i64, String, String)>,
+    Path(photo): Path<Address>,
 ) -> Result<Response, AppError> {
+    send(&app, me.account.id, photo)
+}
+
+/// Only a photo of this user.
+pub fn send(app: &App, user: i64, photo: Address) -> Result<Response, AppError> {
+    let Address { id, size, version } = photo;
     let size = match size.as_str() {
         "small" => Size::Small,
         "large" => Size::Large,
         _ => return Err(AppError::NotFound),
     };
-    let user = me.account.id;
     let stored = app.store.lock()?.photo(user, id, &version, size)?;
     let headers = [
         (header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg")),

@@ -14,8 +14,8 @@ use crate::text::decimal;
 pub enum AppError {
     #[error("nepřihlášeno")]
     LoggedOut,
-    /// The key of a shortcut is missing, wrong or was deleted.
-    #[error("klíč pro Zkratky neplatí")]
+    /// A personal key is missing, wrong, has ended or was deleted.
+    #[error("osobní klíč neplatí")]
     WrongKey,
     /// The page belongs to somebody else than who is logged in.
     #[error("přihlášený je někdo jiný")]

@@ -1,6 +1,7 @@
 //! Logging in: passwords, sessions, known devices and the first account.
 
 mod google;
+mod keys;
 mod proof;
 mod second_step;
 
@@ -15,13 +16,12 @@ use crate::error::AppError;
 use crate::models::Setting;
 use crate::password;
 use crate::refusals::Refusals;
-use crate::store::{
-    Account, Credentials, KeyHolder, Role, Session, SharedStore, ShortcutKey, Store, name_key,
-};
+use crate::store::{Account, Credentials, Role, Session, SharedStore, Store, name_key};
 use crate::text::{fits, tidy};
 use crate::throttle::{Source, Throttle};
 
 pub use google::{checked_email, replace as replace_google};
+pub use keys::{NewKey, WantedKey};
 pub use proof::Proof;
 pub use second_step::{RecoveryCodes, State as SecondStepState};
 
@@ -68,13 +68,6 @@ pub struct PasswordChange {
 pub struct Login {
     pub session: String,
     pub device: String,
-}
-
-/// A key for shortcuts right after it was made. No `Debug`, and nothing keeps
-/// the secret.
-pub struct NewShortcutKey {
-    pub key: ShortcutKey,
-    pub secret: String,
 }
 
 impl Auth {
@@ -224,8 +217,8 @@ impl Auth {
         self.store.lock()?.remove_session(&digest(token))
     }
 
-    /// Logs the account out everywhere else, with `keys` also ends its keys for
-    /// shortcuts. Returns the token by which this device stays known.
+    /// Logs the account out everywhere else, with `keys` also ends its personal
+    /// keys. Returns the token by which this device stays known.
     pub fn log_out_others(
         &self,
         session: &Session,
@@ -296,50 +289,6 @@ impl Auth {
             lock(&self.throttle)?.succeeded(&source);
         }
         done
-    }
-
-    // ── keys for shortcuts ─────────────────────────────────────────────────
-
-    pub fn add_shortcut_key(
-        &self,
-        session: &Session,
-        name: &str,
-        now: i64,
-    ) -> Result<NewShortcutKey, AppError> {
-        let name = checked_name("Název", name)?;
-        let secret = random_hex::<32>()?;
-        let key = self.store.lock()?.atomically(|store| {
-            // The key must not outlive a change of the password that came
-            // while this request was on its way.
-            if store.session(&session.digest, now)?.is_none() {
-                return Err(AppError::LoggedOut);
-            }
-            store.add_shortcut_key(session.account.id, &name, &digest(&secret), now)
-        })?;
-        Ok(NewShortcutKey { key, secret })
-    }
-
-    /// Whom a key belongs to. A right one always gets through; wrong ones are
-    /// slowed down all together.
-    pub fn key_holder(&self, secret: Option<&str>, now: i64) -> Result<KeyHolder, AppError> {
-        let secret = secret.ok_or(AppError::WrongKey)?;
-        let holder = self.store.lock()?.use_shortcut_key(&digest(secret), now)?;
-        if let Some(holder) = holder {
-            return Ok(holder);
-        }
-        // The status of the answer does not say it.
-        self.refusals.note(now);
-        self.attempt(&Source::ShortcutKey, now)?;
-        Err(AppError::WrongKey)
-    }
-
-    /// Fails when the key ended since the request began.
-    pub fn check_holder(&self, holder: &KeyHolder) -> Result<(), AppError> {
-        if self.store.lock()?.holds_shortcut_key(holder)? {
-            Ok(())
-        } else {
-            Err(AppError::WrongKey)
-        }
     }
 
     // ── for administrators ─────────────────────────────────────────────────

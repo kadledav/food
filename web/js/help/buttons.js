@@ -318,8 +318,15 @@ const SETTINGS = [
     say: ['Stáhneš si svoje zápisy jako tabulku. Není to záloha, fotky v ní nejsou.'],
   },
   {
+    name: 'Přístup ke čtení', also: 'klic program pocitac token api stahnout fotky vsechno heslo',
+    say: ['Klíč pro program na tvém počítači, který si má přečíst tvůj jídelníček: jídla, fotky, poznámky a co odhadla AI. Heslo mu dávat nemusíš.',
+      'Váhu, pas, potíže ani profil s ním nepřečte a nic nezapíše. Kdo klíč má, přečte ale všechno ostatní, tak ho nikomu neposílej.',
+      'Platí nejvýš 90 dní a zrušit ho jde kdykoli. Zruší ho i změna hesla.'],
+    to: ['#/cteni', 'Otevřít klíč ke čtení'],
+  },
+  {
     name: 'Změnit heslo', only: (at) => at.google !== 'only', also: 'nove heslo',
-    say: ['Je k tomu potřeba současné heslo. Změna odhlásí ostatní zařízení a zruší klíče pro Zkratky v iPhonu.'],
+    say: ['Je k tomu potřeba současné heslo. Změna odhlásí ostatní zařízení a zruší klíče pro Zkratky v iPhonu i ke čtení.'],
     to: ['#/nastaveni/heslo', 'Otevřít změnu hesla'],
   },
   {
