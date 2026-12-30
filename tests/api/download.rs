@@ -363,7 +363,7 @@ fn page(entries: &Value, next: &Value) -> String {
 #[test]
 fn what_was_cut_on_the_way_is_asked_for_again() {
     let folder = new_folder("cut");
-    let photo = vec![0x55; 200_000];
+    let photo = [&[0xFF, 0xD8][..], &[0x55; 200_000], &[0xFF, 0xD9]].concat();
     let (expected, photos) = (photo.clone(), folder.join("photos"));
     let mut asked = [0, 0];
     let output = against(&folder, move |path| {
@@ -374,10 +374,16 @@ fn what_was_cut_on_the_way_is_asked_for_again() {
         let count = &mut asked[usize::from(is_photo)];
         *count += 1;
         let is_cut = *count == 1;
+        // A proxy may hide the length: then only the end says that it is all.
+        let hidden = |body: &[u8]| [b"HTTP/1.1 200 OK\r\n\r\n", body].concat();
         if is_photo {
             let stored = std::fs::read_dir(&photos).expect("a folder").count();
             assert_eq!(stored, 0, "a cut one is never stored");
-            return sent(&photo, if is_cut { 70_000 } else { photo.len() });
+            return match *count {
+                1 => sent(&photo, 70_000),
+                2 => hidden(&photo[..70_000]),
+                _ => hidden(&photo),
+            };
         }
         let page = page(&json!([entry(&json!({}))]), &Value::Null);
         if *count == 2 {
@@ -385,8 +391,10 @@ fn what_was_cut_on_the_way_is_asked_for_again() {
             return format!("{head}{:x}\r\n{page}\r\n", page.len()).into_bytes();
         }
         if *count == 3 {
-            // Nobody knows whether this is all.
-            return format!("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{page}").into_bytes();
+            return hidden(&page.as_bytes()[..40]);
+        }
+        if *count == 4 {
+            return hidden(page.as_bytes());
         }
         sent(page.as_bytes(), if is_cut { 40 } else { page.len() })
     });
@@ -469,6 +477,27 @@ fn an_answer_that_makes_no_sense_ends_it_with_a_sentence() {
     let output = against(&folder, |_| whole(strange));
     assert!(output.status.success(), "{}", said(&output));
     std::fs::remove_dir_all(&folder).expect("removed");
+}
+
+#[test]
+fn only_a_photo_is_stored_as_one() {
+    let folder = new_folder("no-photo");
+    let empty = b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n".to_vec();
+    for answer in [whole("<html>proxy</html>"), whole(""), empty] {
+        let output = against(&folder, move |path| {
+            if path.contains("/photos/") {
+                return answer.clone();
+            }
+            let is_first = path.contains("from=2000");
+            let page = page(&json!([entry(&json!({}))]), &Value::Null);
+            whole(if is_first { NOTHING } else { &page })
+        });
+        let told = said(&output);
+        assert_eq!(output.status.code(), Some(1), "{told}");
+        assert!(told.contains("no answer of the app"), "{told}");
+        assert!(files(&folder.join("photos")).is_empty());
+        std::fs::remove_dir_all(&folder).expect("the folder was made");
+    }
 }
 
 #[test]
