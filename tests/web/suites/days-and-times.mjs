@@ -135,11 +135,11 @@ await test('another day asks for the meal or the time; the kind follows the time
   assert.equal(e.meal, 'dinner');
   assert.equal(e.time, '18:30');
   await page.locator('a.meal').click();
-  await button('Změnit').click();
+  await button('Změnit', { exact: true }).click();
   await page.getByLabel('Čas').fill('08:20');
   await button('Uložit').click();
   await page.getByText('Snídaně, včera 8:20').waitFor();
-  await button('Změnit').click();
+  await button('Změnit', { exact: true }).click();
   await page.getByLabel('Jídlo', { exact: true }).selectOption('lunch');
   await page.getByLabel('Čas').fill('16:00');
   await button('Uložit').click();
