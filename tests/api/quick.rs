@@ -282,7 +282,7 @@ async fn a_key_asked_for_before_a_new_password_is_not_made_after_it() {
 }
 
 /// Every address of the API, from the router itself: a new one is tried too.
-fn addresses() -> BTreeSet<String> {
+pub fn addresses() -> BTreeSet<String> {
     let routes = include_str!("../../src/http.rs");
     let parts = routes.split(".route(").skip(1);
     let paths = parts.filter_map(|part| part.split('"').nth(1));

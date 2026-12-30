@@ -112,19 +112,25 @@ pub struct JobId {
 pub struct AnalysisView {
     #[serde(skip)]
     task: Task,
+    /// One more with every run and with every change of the values by hand.
+    #[serde(skip)]
+    pub(super) attempt: i64,
     pub state: State,
     pub precise: bool,
     pub note: String,
     pub failure: Option<FailureView>,
     pub question: Option<Question>,
-    /// What the user said to an earlier question.
+    /// An earlier question that was answered.
+    #[serde(skip)]
+    pub asked: Option<String>,
+    /// What the user said to it.
     pub answer: Option<String>,
     /// The sentence of the last run, when it was a correction.
     pub correction: Option<String>,
     /// The first one, which stands for all of them.
     pub photo: Option<PhotoView>,
     /// The others of the same meal.
-    more_photos: Vec<PhotoView>,
+    pub more_photos: Vec<PhotoView>,
 }
 
 impl AnalysisView {
@@ -392,7 +398,7 @@ impl Store {
             // `large IS NOT NULL` would read all of the photo here.
             .prepare_cached(
                 "SELECT state, precise, note, failure, question, answer, version,
-                    typeof(large) <> 'null', correction, task
+                    typeof(large) <> 'null', correction, task, attempt, asked
                  FROM analysis LEFT JOIN photo ON analysis_id = id WHERE id = ?1",
             )?
             .query_row([id], |row| {
@@ -402,6 +408,7 @@ impl Store {
                 let failure = row.get::<_, Option<Word<Failure>>>(3)?;
                 Ok(AnalysisView {
                     task,
+                    attempt: row.get(10)?,
                     state,
                     precise: row.get(1)?,
                     note: row.get(2)?,
@@ -414,6 +421,7 @@ impl Store {
                         .map(|Json(question)| question)
                         // It waits for the end of a correction.
                         .filter(|_| matches!(state, State::Done | State::Failed)),
+                    asked: row.get(11)?,
                     answer: row.get(5)?,
                     correction,
                     photo: PhotoView::read(row, id, 6)?,

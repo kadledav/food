@@ -45,6 +45,7 @@ mod product;
 mod product_search;
 mod profile;
 mod quarter;
+mod reading;
 mod recipe;
 mod refusals;
 mod report;

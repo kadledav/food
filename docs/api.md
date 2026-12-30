@@ -50,8 +50,8 @@ user (messages, reasons) are Czech, everything else is English.
 | `POST /setup` | `{code, name, password}` | `204`, logged in as the first administrator; the code is in the log of the app |
 | `POST /login` | `{name, password, code?}` | `204`; see [the second step](#the-second-step-of-logging-in) |
 | `POST /logout` | | `204` |
-| `POST /logout/others` | `{keys?}` | `204`, all other devices of the account are logged out. Its keys for shortcuts stay unless `keys` is true, so ask when there are any |
-| `PUT /password` | `{old, new, unlink_google?, code?}` | `204`, other devices are logged out and keys for shortcuts deleted. Google stays unless `unlink_google` is true, so show whose it is. Taking it away needs the `code` of the second step when that is on, as `/google/unlink` does |
+| `POST /logout/others` | `{keys?}` | `204`, all other devices of the account are logged out. Its keys for shortcuts and for reading stay unless `keys` is true, so ask when there are any |
+| `PUT /password` | `{old, new, unlink_google?, code?}` | `204`, other devices are logged out and keys for shortcuts and for reading deleted. Google stays unless `unlink_google` is true, so show whose it is. Taking it away needs the `code` of the second step when that is on, as `/google/unlink` does |
 | `GET /users` ᴬ | | `[Account]`, each also with `google`: `{email, used, since, ends}` or `null`, see [below](#logging-in-by-google), and an administrator with `second_step`: is it on |
 | `POST /users` ᴬ | `{name, password, role, proof?}` | `Account`; an administrator needs `proof` |
 | `PUT /users/{id}` ᴬ | `{revision, role, blocked, proof?}` | `Account`; `422` for the last active administrator; `proof` is needed for every change of a role, and for blocking and unblocking an administrator, the own account included |
@@ -166,8 +166,8 @@ with `error`, in the query. That page is the app: it takes them out of the addre
 | `POST /google/prove` | | `{address}`: only to prove who it is |
 | `POST /login/google/finish` | `{state, code}` | `204`, logged in; `{done: "link"}` or `{done: "proof"}` |
 | `GET /google` | | `{link: {email, used, since, ends} or null, proved}`: the own one, and for how many seconds the last proof holds |
-| `POST /google/unlink` | `{password, code?}` | `204`, other devices are logged out and keys for shortcuts deleted. Works also with Google off on the server: `GET /google` still has the link then |
-| `PUT /users/{id}/google` ᴬ | `{email, proof}` | `204`: this address opens the account, `null` none does. Whoever logged in by the one before is logged out and the keys for shortcuts are deleted. With `"google": "only"` everybody is, and an address also turns the second step off. Not for the own account |
+| `POST /google/unlink` | `{password, code?}` | `204`, other devices are logged out and keys for shortcuts and for reading deleted. Works also with Google off on the server: `GET /google` still has the link then |
+| `PUT /users/{id}/google` ᴬ | `{email, proof}` | `204`: this address opens the account, `null` none does. Whoever logged in by the one before is logged out and the keys for shortcuts and for reading are deleted. With `"google": "only"` everybody is, and an address also turns the second step off. Not for the own account |
 
 - `409` with `"code": "lost_attempt"`: it was used already, has ended or began in another browser. Begin again.
   `503`: Google does not answer or does not know the app. `422`: Google did not confirm it, or its account opens
@@ -448,6 +448,58 @@ on what else was eaten then.
 **Today**: `fat_left` in grams and `kcal_left` as in a day, `null` without the diet or a target.
 `missing_meal`: `"dinner"` from 20:00 or else `"lunch"` from 15:00, when something was written
 today but not this kind, else `null`.
+
+## Reading with a key
+
+A program of a person, on their own computer, reads their meals with a personal key and so never learns
+the password. `tools/download-diary.py` does it. The page manages the keys.
+
+| Request (logged in) | Body | Answer |
+|---|---|---|
+| `GET /reading-keys` | | `[{id, name, created, used, ends}]`, the oldest first, also those that have ended |
+| `POST /reading-keys` | `{name, days?, proof}` | the same of the new one with `secret`; `422` for a fourth key |
+| `DELETE /reading-keys/{id}` | | `204`, the key stops working at once; `404` when it is not there |
+
+- `name` has 1 to 40 characters, `days` is 1 to 90, 30 when it is missing. `ends` is in seconds since 1970 as `created`
+  and `used`. A key that has ended opens nothing, does not count among the three and disappears with the next new one.
+- `proof` is as in "Accounts": `{password, code?}`, with `"google": "only"` only `{code?}` after `/google/prove`.
+  Without it `422` with the `code` `proof_needed` or `code_needed`.
+- Everything else as with the keys for shortcuts: `secret` is only in this one answer, and a change or a reset of the
+  password, blocking of the account and taking its Google away delete all of them.
+
+### Requests with such a key
+
+They need the header `Authorization: Bearer SECRET`. The login cookie does nothing here, a key for shortcuts
+neither, and this key does nothing anywhere else. Only `GET`: other methods, also `HEAD`, are `405`.
+
+| Request | Answer |
+|---|---|
+| `GET /read/entries?from=&to=&after=` | `{open_food_facts, entries, next}`: at most 20 entries of at most 366 days, the oldest first |
+| `GET /read/photos/{id}/{size}/{version}` | a JPEG, `size` is `large` or `small`; `404` when it is not there or is not of this account |
+
+While `next` is not `null`, ask for the same days with `after` = `next`. It is a place in time, so nothing is read
+twice or left out when an entry is deleted meanwhile. `open_food_facts` is the credit that their licence wants
+wherever their values go.
+
+An entry has `id, revision, date, time, meal, title, items, totals, unknown, portion, flags` as in "Entries", and
+
+- `estimate`: what was asked and what came of it, `null` when no model was asked: written by hand, copied, from an own
+  meal or a product. It has `state, precise, note, failure, question, correction` as an `Analysis`, and
+  - `confidence` of the values that a model gave last,
+  - `answered`: `{question, answer}`, the last question that was answered,
+  - `photos`: all of them, `[{id, version, large}]`. Without `large` only the small one is left.
+- `before_correction`: `{title, totals, items}` from before the last correction by a sentence, else `null`. It is
+  forgotten with any other change.
+- `changed_by_hand`: `true` or `false` when it is certain, `null` when nobody can tell. No such thing is stored, it
+  follows from other values: another date or time of the entry leaves the same trace as some changes of its values.
+
+What the database does not have is not here: which model it was (only `precise`), and the first estimate once somebody
+wrote over it. Weights, waists, troubles, the profile, limits and verdicts are left out on purpose. A `note`
+may still say anything, it is what the person wrote.
+
+- `401`: the key is missing, wrong, deleted or has ended, also for an address that does not exist.
+- `429`: more than 300 requests in a minute of one account, or a pause after wrong keys; a right key does not wait for these.
+- `421` a foreign host. All answers are `no-store`. A wrong key counts among the failed logins in the log of the server.
 
 ## Undo by key
 

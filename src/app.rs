@@ -178,8 +178,8 @@ fn existing(database: &Path) -> Result<Store, AppError> {
 }
 
 /// Lets the Google account with this address open the account of this name,
-/// instead of whatever it had, logs the account out everywhere and ends its keys
-/// for shortcuts. The second step is off then, as whoever does this may have lost
+/// instead of whatever it had, logs the account out everywhere and ends its
+/// personal keys. The second step is off then, as whoever does this may have lost
 /// everything. A blocked one is let in again, with `is_admin` as an
 /// administrator. Returns the address as it was understood.
 pub fn invite_by_google(

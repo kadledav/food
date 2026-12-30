@@ -12,8 +12,8 @@ use std::task::{Context, Poll, ready};
 
 use axum::body::{Body as HttpBody, Bytes};
 use axum::extract::{Request, State};
+use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
@@ -31,7 +31,7 @@ use sha2::{Digest, Sha256};
 use tokio::time::timeout;
 
 use super::personal::{Kilograms, weigh};
-use super::{Answer, App, BAD_SHAPE, Body, Moment, Shared, entries, now, queries};
+use super::{Answer, App, BAD_SHAPE, Body, Moment, Shared, bearer, entries, now, queries};
 use crate::allowance::Left;
 use crate::error::AppError;
 use crate::estimate::{Failure, Task};
@@ -40,7 +40,7 @@ use crate::notice::{self, SoFar, Today};
 use crate::overview::{self, DayView};
 use crate::photo::Photo;
 use crate::server::Pace;
-use crate::store::{AnalysisView, Input, KeyHolder, Known, Question, Restart, Store};
+use crate::store::{AnalysisView, Input, KeyHolder, KeyKind, Known, Question, Restart, Store};
 use crate::text::tidy;
 
 /// A photo and its thumbnail at their limits, in base64 with line breaks.
@@ -145,18 +145,12 @@ async fn require_key(
     mut request: Request,
     next: Next,
 ) -> Result<Response, Refusal> {
-    let holder = app.auth.key_holder(secret(request.headers()), now())?;
+    let holder =
+        app.auth
+            .key_holder(KeyKind::Shortcut, bearer::secret(request.headers()), now())?;
     app.note_use(holder.user);
     request.extensions_mut().insert(holder);
     Ok(next.run(request).await)
-}
-
-fn secret(headers: &HeaderMap) -> Option<&str> {
-    let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
-    let (scheme, secret) = value.trim().split_once(' ')?;
-    scheme
-        .eq_ignore_ascii_case("bearer")
-        .then_some(secret.trim())
 }
 
 // ── listening to the end ───────────────────────────────────────────────────
@@ -317,7 +311,7 @@ async fn receive(
         .receive_as(holder.user, request, MAX_BODY_BYTES, Sent::read)
         .await?;
     // It may have taken minutes.
-    app.auth.check_holder(holder)?;
+    app.auth.check_holder(holder, now())?;
     Ok(sent)
 }
 
@@ -541,7 +535,7 @@ async fn result<T>(
     look: impl Fn(&Store) -> Result<Option<T>, AppError>,
 ) -> Result<Option<T>, AppError> {
     let see = || {
-        app.auth.check_holder(holder)?;
+        app.auth.check_holder(holder, now())?;
         look(&*app.store.lock()?)
     };
     let Some(_place) = app.waiting.enter(holder.user) else {
@@ -656,7 +650,7 @@ async fn weight(
     sent: Result<Body<Weighing>, AppError>,
 ) -> Spoken<WeightAnswer> {
     let Body(sent) = sent?;
-    app.auth.check_holder(&holder)?;
+    app.auth.check_holder(&holder, now())?;
     let now = app.now();
     let date = day_of_weight(sent.date.as_deref(), &now)?;
     let day = Some(date).filter(|date| *date != now.date());
@@ -854,19 +848,5 @@ mod tests {
             let found = missing_meal(hour, written.is_empty(), |meal| written.contains(&meal));
             assert_eq!(found, expected, "{hour} {written:?}");
         }
-    }
-
-    #[test]
-    fn only_a_bearer_has_a_key() {
-        let read = |value: &'static str| {
-            let mut headers = HeaderMap::new();
-            headers.insert(header::AUTHORIZATION, value.parse().expect("a value"));
-            secret(&headers).map(str::to_owned)
-        };
-        assert_eq!(read("Bearer abc").as_deref(), Some("abc"));
-        assert_eq!(read(" bearer  abc ").as_deref(), Some("abc"));
-        assert_eq!(read("Basic abc"), None);
-        assert_eq!(read("abc"), None);
-        assert_eq!(secret(&HeaderMap::new()), None);
     }
 }

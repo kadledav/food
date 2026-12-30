@@ -123,6 +123,7 @@ export const ANSWERS = [
   {
     title: 'Kde jsou moje data', also: 'soukromi server ulozeni cloud',
     say: ['Na serveru, kde aplikace běží, a kousek v tvém telefonu: poslední dny a to, co se ještě neodeslalo.',
+      'Když si v Nastavení vytvoříš *Přístup ke čtení*, přečte tvoje jídla a fotky i program, kterému ten klíč dáš.',
       (at) => (at.analyses || at.products || at.google ? 'Ze serveru odchází jen to, co je napsané výš u dotazů ven. Žádná reklama ani měření tu není.' : 'Ze serveru nic neodchází. Žádná reklama ani měření tu není.')],
   },
   {
@@ -140,7 +141,7 @@ export const ANSWERS = [
   {
     title: 'Zapomenuté heslo', also: 'zapomnel jsem nevim neznam ztracene nejde se prihlasit obnovit',
     say: [(at) => (at.google === 'only' ? 'Aplikace tu žádné heslo nemá, přihlašuje se účtem Googlu. S heslem k němu pomůže Google, jiný účet Googlu ti může nastavit správce.'
-      : 'Nové ti nastaví správce. Všechna zařízení se tím odhlásí, klíče pro Zkratky v iPhonu se zruší a druhý krok přihlášení se vypne.'),
+      : 'Nové ti nastaví správce. Všechna zařízení se tím odhlásí, klíče pro Zkratky v iPhonu a ke čtení se zruší a druhý krok přihlášení se vypne.'),
       (at) => at.google === 'also' && 'Když máš připojený účet Googlu, přihlásíš se i bez hesla. Nové heslo od správce ho ale odpojí.',
       (at) => at.admin && at.google !== 'only' && 'Heslo správce nastaví jiný správce, nebo příkazem ten, kdo se stará o server.'],
   },

@@ -9,6 +9,8 @@
 
 use std::collections::HashMap;
 
+use crate::store::KeyKind;
+
 /// Failures in a row that cost nothing.
 const FREE_FAILURES: u32 = 5;
 /// Pause after the last free failure; it doubles with every further one.
@@ -37,9 +39,9 @@ pub enum Source {
     Proof(i64),
     /// Setup of the first account.
     Setup,
-    /// Anybody with a wrong key for shortcuts. A right one is never counted, so
-    /// nobody's guessing stops its owner.
-    ShortcutKey,
+    /// Anybody with a wrong personal key of this kind. A right one is never
+    /// counted, so nobody's guessing stops its owner.
+    Key(KeyKind),
 }
 
 #[derive(Default)]
@@ -92,7 +94,7 @@ impl Throttle {
         // itself must not use it up.
         if !matches!(
             source,
-            Source::Device(_) | Source::User(_) | Source::Proof(_) | Source::ShortcutKey
+            Source::Device(_) | Source::User(_) | Source::Proof(_) | Source::Key(_)
         ) {
             self.spend(now)?;
         }
@@ -211,7 +213,10 @@ mod tests {
     fn wrong_keys_of_shortcuts_leave_the_budget_to_accounts() {
         let mut throttle = Throttle::default();
         for _ in 0..FREE_FAILURES {
-            assert_eq!(throttle.attempt(&Source::ShortcutKey, START), Ok(()));
+            assert_eq!(
+                throttle.attempt(&Source::Key(KeyKind::Shortcut), START),
+                Ok(())
+            );
         }
         let names = (0..BUDGET).map(|n| account(&n.to_string()));
         for name in names {

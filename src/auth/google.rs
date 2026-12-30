@@ -199,7 +199,7 @@ impl Auth {
     }
 
     /// Only the password opens the account again. Other devices are logged out
-    /// and keys for shortcuts end: the Google account may be the reason. Returns
+    /// and personal keys end: the Google account may be the reason. Returns
     /// the token by which this device stays known.
     pub async fn unlink(
         &self,
@@ -279,7 +279,7 @@ impl Auth {
 
     /// Writes an address to somebody else's account instead of whatever it has,
     /// or takes that away with `None`. Whoever has logged in with it is logged
-    /// out, and the keys for shortcuts end. Where Google is the only way in, an
+    /// out, and its personal keys end. Where Google is the only way in, an
     /// address turns the second step off, as a new password does elsewhere:
     /// whoever lost everything has to get in again.
     pub async fn set_google(

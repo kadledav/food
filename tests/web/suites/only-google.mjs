@@ -134,6 +134,32 @@ await test('a proof that has ended is asked for again', async () => {
   assert.equal((await api('GET', '/users')).find(({ name }) => name === 'petr').google, null);
 });
 
+await test('a key for reading is made after Google proves who it is', async () => {
+  // The proof of before does not outlive the start of the app.
+  await only();
+  await go('/');
+  await go('/cteni');
+  await page.getByRole('heading', { name: 'Přístup ke čtení' }).waitFor();
+  assert.equal(await button('Vytvořit klíč').count(), 0);
+  await button('Potvrdit přes Google').click();
+  await choose(EVA);
+  await reads(/Potvrzeno/, '#notice');
+  assert.equal(new URL(page.url()).hash, '#/cteni');
+  assert.equal(await page.locator('input[type=password]').count(), 0);
+  // It ends while the screen is open.
+  await only();
+  await button('Vytvořit klíč').click();
+  await reads(/už vypršelo/, '#notice');
+  await button('Potvrdit přes Google').click();
+  await choose(EVA);
+  await reads(/Potvrzeno/, '#notice');
+  await button('Vytvořit klíč').click();
+  await page.locator('.secret').waitFor();
+  assert.equal((await api('GET', '/reading-keys')).length, 1);
+  await button('Skrýt').click();
+  await dialogButton('Odejít').click();
+});
+
 await test('an administrator turns the second step on after Google, and off with a code', async () => {
   // The proof of before does not outlive the start of the app.
   await only();

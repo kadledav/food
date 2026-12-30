@@ -70,6 +70,7 @@ export const SUITES = {
   'repeating-with-lost-answers': { subjects: ['repeating'], seconds: 96 },
   'scanner': { subjects: ['barcodes'], seconds: 14 },
   'shortcut-keys': { subjects: ['shortcuts', 'people'], seconds: 15 },
+  'reading-keys': { subjects: ['shortcuts', 'people'], seconds: 12 },
   'suggestions': { subjects: ['suggestions'], seconds: 19 },
   'suggestions-on-today': { subjects: ['suggestions'], seconds: 6 },
   'second-step': { subjects: ['people'], seconds: 30 },
@@ -121,7 +122,7 @@ const CHANGES = [
   // Nothing that a browser could see.
   [/\.md$|^LICENSE$|^THIRD-PARTY-NOTICES\.txt$|^\.gitignore$|\.DS_Store$/, []],
   [/^(deploy|docs|tests\/api|tests\/fixtures)\/|^tests\/server\.rs$|^src\/(.*\/)?tests\.rs$/, []],
-  [/^tools\/(allowed-images\.txt|release\.py|dep-age\.py|licenses\.py|image-smoke\.py|try-shortcut\.py)$/, []],
+  [/^tools\/(allowed-images\.txt|release\.py|dep-age\.py|licenses\.py|image-smoke\.py|try-shortcut\.py|download-diary\.py)$/, []],
   [/^tools\/basic-foods\/|^tests\/basic_foods\.rs$/, []],
   // The pages.
   [/^web\/js\/(barcode|barcode-worker|scanning|scans|looking|packages|tables|keeping)\.js$|^web\/js\/views\/(scanner|product|package|checking)\.js$/, ['barcodes']],
@@ -147,7 +148,7 @@ const CHANGES = [
   [/^web\/js\/views\/(account|accounts|account-use|spending|settings|export|second-step|google)\.js$|^web\/js\/(one-time|proof|google|spending|models)\.js$/, ['people', 'layout', 'meals', 'goal']],
   [/^web\/js\/nutrition-table\.js$/, ['meals', 'days', 'questions', 'layout']],
   [/^web\/js\/(added-fat|fat-item)\.js$|^web\/js\/views\/added-fat\.js$/, ['added-fat']],
-  [/^web\/js\/clipboard\.js$|^web\/js\/views\/(shortcuts|shortcut-guide)\.js$/, ['shortcuts', 'people']],
+  [/^web\/js\/clipboard\.js$|^web\/js\/views\/(shortcuts|shortcut-guide|own-keys|reading)\.js$/, ['shortcuts', 'people']],
   [/^web\/js\/version\.js$|^web\/sw\.js$/, ['version', 'repeating', 'questions']],
   [/^web\/js\/viewport\.js$/, ['layout']],
   [/^web\/js\/help\/|^web\/js\/captions\.js$|^web\/js\/views\/help\.js$|^web\/video\//, ['help']],
@@ -162,7 +163,7 @@ const CHANGES = [
   [/^src\/(http\/queries|store\/queries)\.rs$/, ['questions']],
   [/^src\/recipe\.rs$|^src\/(http|store)\/(drafts|meals)\.rs$/, ['recipes', 'repeating']],
   [/^src\/store\/corrections\.rs$/, ['corrections']],
-  [/^src\/(notice|whole_grams)\.rs$|^src\/http\/(quick|shortcuts|crowd|doubts)\.rs$|^src\/store\/shortcut_keys\.rs$/, ['shortcuts']],
+  [/^src\/(notice|whole_grams)\.rs$|^src\/http\/(quick|personal_keys|bearer|crowd|doubts|read|rate)\.rs$|^src\/(auth\/keys|reading|store\/(personal_keys|by_hand))\.rs$/, ['shortcuts']],
   // The tests: a changed suite needs itself, see below; the rest of the folder everything.
 ];
 

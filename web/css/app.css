@@ -785,18 +785,19 @@ summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem);
 .spending > li:focus { outline: none; }
 .spending small { flex: 1 0 100%; color: var(--muted); }
 
-/* ── shortcuts of an iPhone ───────────────────────────────────────────── */
+/* ── keys, and shortcuts of an iPhone ─────────────────────────────────── */
 
 code { font-family: ui-monospace, monospace; font-size: .95em; overflow-wrap: anywhere; }
-.shortcuts > section { container-type: inline-size; padding: min(1.1rem, 5vw); border-radius: 1.25rem; background: var(--panel); }
-.shortcuts > section > div:empty { display: none; }
-.shortcut-keys > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .8rem; padding: .7rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-.shortcut-keys > li > p { flex: 1 1 9rem; min-width: 0; }
-.shortcut-keys small { display: block; color: var(--muted); }
+.key-page > section { container-type: inline-size; padding: min(1.1rem, 5vw); border-radius: 1.25rem; background: var(--panel); }
+.key-page > section > div:empty { display: none; }
+.own-keys > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .8rem; padding: .7rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.own-keys > li > p { flex: 1 1 9rem; min-width: 0; }
+.own-keys small { display: block; color: var(--muted); }
 .folds > .hint { padding-bottom: .8rem; }
-.shortcuts details { border-top: 1px solid var(--line); }
-.shortcuts details > form { padding: .3rem 0 .6rem; }
-.shortcuts .new-key { padding: 1rem; border: 2px solid var(--action); border-radius: 1.25rem; }
+.key-page > section > .points { display: grid; gap: .35rem; margin: 0; padding-inline-start: 1.1rem; list-style: disc; }
+.key-page details { border-top: 1px solid var(--line); }
+.key-page details > form { padding: .3rem 0 .6rem; }
+.key-page .new-key { padding: 1rem; border: 2px solid var(--action); border-radius: 1.25rem; }
 .new-key:focus { outline: none; }
 /* One hold of a finger selects it whole. */
 .secret { padding: .7rem .8rem; border-radius: .8rem; background: var(--page); -webkit-user-select: all; user-select: all; }
@@ -808,9 +809,9 @@ code { font-family: ui-monospace, monospace; font-size: .95em; overflow-wrap: an
 .guide li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
 .to-copy { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; padding: .4rem 0; }
 /* With large text words need the whole width. */
-.shortcuts button { padding-inline: min(1.1rem, 4vw); font-size: min(1rem, 6.5vw); }
+.key-page button { padding-inline: min(1.1rem, 4vw); font-size: min(1rem, 6.5vw); }
 @container (max-width: 12rem) {
-  .shortcuts .new-key { padding: 0; border: 0; }
+  .key-page .new-key { padding: 0; border: 0; }
   .secret { padding: .4rem; font-size: .55em; }
   .guide :is(ol, .points) { padding-inline-start: 0; list-style-position: inside; }
 }

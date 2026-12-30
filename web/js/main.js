@@ -31,6 +31,7 @@ import { packageForm } from './views/package.js';
 import { product } from './views/product.js';
 import { photos } from './views/photos.js';
 import { question } from './views/question.js';
+import { reading } from './views/reading.js';
 import { newRecipe, readingRecipe } from './views/recipe.js';
 import { doctorReport } from './views/report.js';
 import { secondStep } from './views/second-step.js';
@@ -71,6 +72,7 @@ const ROUTES = [
   [/^ucty\/(\d+)$/, ([id], context) => accountUse({ id: Number(id), ...context })],
   [/^spotreba$/, (_, context) => spending(context)],
   [/^zkratky$/, (_, context) => shortcuts(context)],
+  [/^cteni$/, (_, context) => reading(context)],
   [/^druhy-krok$/, (_, context) => secondStep(context)],
   [/^google$/, (_, context) => google(context)],
   [/^nastaveni(?:\/(heslo))?$/, ([part], context) => settings({ user: session.user, leave, part, ...context })],

@@ -108,7 +108,7 @@ await test('a key is made, shown once and copied by a tap', async () => {
   const key = await make();
   assert.match(key, /^[0-9a-f]{64}$/);
   await reads(/Zkopíruj si ho hned, podruhé už ho neuvidíš\./);
-  assert.match(await text('.shortcut-keys'), /^Telefon \| Nepoužitý, vytvořený dnes /);
+  assert.match(await text('.own-keys'), /^Telefon \| Nepoužitý, vytvořený dnes /);
   await button('Zkopírovat klíč').click();
   await reads(/Klíč je zkopírovaný\./, '#notice');
   assert.equal(await pasted(), key);
@@ -116,7 +116,7 @@ await test('a key is made, shown once and copied by a tap', async () => {
   // It is copied, so nothing is asked, and it is not there any more.
   await link('Zpět').click();
   await link('Klíč a návod').click();
-  await page.locator('.shortcut-keys li').waitFor();
+  await page.locator('.own-keys li').waitFor();
   assert.equal(await secret.count(), 0);
   assert.ok(!(await page.content()).includes(key));
   assert.equal((await today(key)).ok, true);
@@ -231,7 +231,7 @@ await test('when it was used, and revoking asks first', async () => {
   await setHidden(true);
   assert.equal((await today(key)).ok, true);
   await setHidden(false);
-  await reads(/Telefon \| Naposledy použitý dnes /, '.shortcut-keys');
+  await reads(/Telefon \| Naposledy použitý dnes /, '.own-keys');
   assert.equal(await secret.textContent(), key, 'what is shown stays');
 
   await button('Zrušit klíč „Telefon“').click();
@@ -256,7 +256,7 @@ await test('a key revoked elsewhere only disappears', async () => {
   await button('Zrušit klíč „iPad“').click();
   await dialogButton('Zrušit klíč').click();
   await reads(/je zrušený/, '#notice');
-  assert.equal(await page.locator('.shortcut-keys li').count(), 0);
+  assert.equal(await page.locator('.own-keys li').count(), 0);
 });
 
 await test('a lost answer leaves no key that nobody has seen', async () => {
@@ -276,7 +276,7 @@ await test('a lost answer leaves no key that nobody has seen', async () => {
   assert.deepEqual((await keys()).map(({ name }) => name), ['Telefon', 'Telefon 2']);
   assert.equal((await today(await secret.textContent())).ok, true);
   await settled();
-  assert.equal(await page.locator('.shortcut-keys li').count(), 2);
+  assert.equal(await page.locator('.own-keys li').count(), 2);
 });
 
 await test('a request that the browser sends twice makes one key, and one from another phone stays', async () => {
@@ -292,7 +292,7 @@ await test('a request that the browser sends twice makes one key, and one from a
   await secret.waitFor();
   await until(async () => assert.equal((await keys()).length, 2));
   await settled();
-  assert.equal(await page.locator('.shortcut-keys li').count(), 2);
+  assert.equal(await page.locator('.own-keys li').count(), 2);
   assert.equal((await today(await secret.textContent())).ok, true);
 });
 

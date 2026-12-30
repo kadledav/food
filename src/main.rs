@@ -174,7 +174,7 @@ fn invite(name: &str, email: &str, is_admin: bool) -> Outcome {
     writeln!(
         std::io::stdout(),
         "Účet {name} teď otevře Google s e-mailem {email}. Všude je odhlášený, klíče \
-         pro Zkratky má zrušené a druhý krok přihlášení vypnutý. Pozvánka platí 14 dní."
+         pro Zkratky i ke čtení má zrušené a druhý krok přihlášení vypnutý. Pozvánka platí 14 dní."
     )?;
     let password = if is_only_google()? {
         "Kdybys přihlašování heslem jednou vrátil: účet, který vznikl bez hesla, ho dostane až \

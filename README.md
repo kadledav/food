@@ -309,7 +309,7 @@ dala podvrhnout.
 
 **Neúspěšná přihlášení.** Aplikace o nich píše do svého logu řádek `WARN food::refusals: login failed count=3`: kolik jich
 bylo od minulého řádku, nejvýš jeden řádek za 10 s, bez zadaného jména a hesla. Patří k nim i odmítnutý návrat od Googlu, špatný kód druhého kroku, nepovedené
-ověření správce, špatné současné heslo při jeho změně a špatný klíč pro Zkratky v iPhonu; ten v přístupovém logu proxy nepoznáte, protože zkratka dostává vždy odpověď `200`. **Adresu návštěvníka nezná,** vidí jen proxy, takže
+ověření správce, špatné současné heslo při jeho změně, špatný klíč ke čtení (odpověď `401` na `/api/read/`) a špatný klíč pro Zkratky v iPhonu; ten v přístupovém logu proxy nepoznáte, protože zkratka dostává vždy odpověď `200`. **Adresu návštěvníka nezná,** vidí jen proxy, takže
 se z tohohle řádku nikdo zablokovat nedá, hodí se jen k upozornění. Adresy má přístupový log Traefiku. Pro fail2ban (odpověď `422` je
 špatné heslo nebo odmítnutý návrat od Googlu, `429` příliš mnoho pokusů):
 
@@ -397,7 +397,7 @@ prohlížeč. Server sám se ale musí dostat na `oauth2.googleapis.com`.
 
 Přihlášení heslem, změnu i nové heslo server od té chvíle odmítá. Kdo se dřív přihlásil
 heslem, je odhlášený a přihlásí se znovu přes Google; co v telefonu čeká na odeslání, tam zůstane. Klíče
-pro Zkratky v iPhonu platí dál, ať si každý v Nastavení zruší ty, které nezná. Hesla v databázi zůstanou
+pro Zkratky v iPhonu a ke čtení platí dál, ať si každý v Nastavení zruší ty, které nezná. Hesla v databázi zůstanou
 uložená (jako otisky) a po odebrání `FOOD_LOGIN` zase platí.
 
 **Návrat k heslům:** účet, který vznikl až s `FOOD_LOGIN=google`, žádné heslo nemá. Přes Google se přihlásí
@@ -407,7 +407,7 @@ dál, ale nemá čím potvrdit nic, co chce heslo, ani si vlastní nastavit. Dá
 - **Kdo se může přihlásit**, vypíše `docker compose exec food /food google`.
 - **Nikdo se nemůže přihlásit?** Aplikace to řekne na přihlašovací stránce i v logu
   (`NO ADMINISTRATOR HAS LOGGED IN BY GOOGLE YET`). Účtu připíšete e-mail tímhle příkazem, funguje vždy, i když
-  správce o svůj Google přišel. Účet všude odhlásí, zruší mu klíče pro Zkratky a vypne druhý krok:
+  správce o svůj Google přišel. Účet všude odhlásí, zruší mu klíče pro Zkratky i ke čtení a vypne druhý krok:
 
   ```sh
   docker compose exec food /food google JMÉNO E-MAIL
@@ -462,6 +462,20 @@ dál, ale nemá čím potvrdit nic, co chce heslo, ani si vlastní nastavit. Dá
   a tajemství klienta je k ničemu, přesto log přístupů nikomu nedávejte.
 - **Uniklé tajemství klienta** v konzoli zrušte a vytvořte nové. Samo účet neotevře, pomohlo by ale tomu,
   kdo by vydával svou stránku za vaši.
+
+## Stažení deníku do počítače
+
+Každý si v Nastavení, Přístup ke čtení, může udělat klíč, se kterým program na jeho počítači přečte jeho jídla a fotky,
+aby bylo vidět, kde se rozbor plete. Klíč nic nezapíše, k váze, potížím ani jiným účtům se nedostane a nejpozději za 90 dní
+skončí. Stačí Python, nic se neinstaluje:
+
+```sh
+read -rs FOOD_READING_KEY && export FOOD_READING_KEY   # vložte klíč, na obrazovce ani v historii nebude
+python3 tools/download-diary.py https://food.example.com ~/food-diary
+```
+
+Přerušené stahování naváže, když příkaz spustíte znovu. **Ve složce jsou osobní údaje:** patří mimo jakýkoli
+repozitář i sdílené složky, a až nebude potřeba, smažte ji a klíč zrušte.
 
 ## Nastavení
 
