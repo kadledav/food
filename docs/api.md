@@ -1368,8 +1368,10 @@ Their fat is not zero but unknown: with `missing` above 0 show the totals, `left
 averages as incomplete.
 
 ```json
-{ "days": [{ "date": "2026-03-01", "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20, "missing": 1, "finished": true, "complete": false }],
-  "all": { "from": "2026-03-01", "to": "2026-03-07", "days": 7, "written": 1, "complete": 0, "enough": false, "over": 1, "average": null, "total": null },
+{ "days": [{ "date": "2026-03-01", "kcal": 1800, "protein": 80, "carbs": 220, "fat": 41, "fat_high": 52, "fiber": 20, "missing": 1, "finished": true, "complete": false, "untold": ["saturated_fat", "sugars", "salt"] }],
+  "all": { "from": "2026-03-01", "to": "2026-03-07", "days": 7, "written": 1, "complete": 0, "enough": false, "over": 1, "average": null, "total": null,
+           "details": { "saturated_fat": null, "sugars": null, "salt": null, "at_least": ["saturated_fat", "sugars", "salt"], "days": { "saturated_fat": 0, "sugars": 0, "salt": 0 } },
+           "energy_from": null },
   "missing": 1, "target": null, "fat_limit": 50,
   "fat_sources": [{ "title": "Smažený sýr", "fat": 62, "fat_high": 75, "count": 2, "incomplete": false,
                     "entry": { "id": 31, "date": "2026-03-01" } }] }
@@ -1391,6 +1393,17 @@ averages as incomplete.
   - `over`: written days over `fat_limit` by the upper estimate, `null` with the diet off. Days that are not
     complete are there too, as more food would only add to them. The others of them may have been over as
     well: with `written` above `complete` say "nejméně", and never that all days were within the limit.
+  - `details`: the averages of `saturated_fat`, `sugars` and `salt`, each only of the complete days whose food
+    mostly says it (see `untold`), `days` of them; `null` with fewer than 3 such days. Older entries say none of them, so
+    those in `average`, which are of all complete days, may be far too low: show these instead, with how many
+    days they stand on. `null` is unknown, not 0. Those in `at_least` (left out when empty) have some
+    food that does not say them: say "aspoň".
+  - `energy_from`: from what the energy of the complete days was, in whole per cent, always 100 together; `null` without such a day.
+    `fat` (9 kcal in a gram, by the **likely** fat and not by `fat_high`, as the energy is the likely one too), `carbs` and `protein` (4 kcal);
+    `rest` is all else: fiber, alcohol, and what estimates do not agree in. Show it with the average, when there are `enough` days.
+    It is only information: no limit and no advice stands on it.
+- `untold` of a day are those of `saturated_fat`, `sugars` and `salt` that much of its food (over a fifth of the fat, of the
+  carbohydrates, of the energy, in this order) does not say. Leave them out of a chart: what is known of them would look like a low number.
 - `fat_sources`: up to five titles that brought the most fat in the period, with the `entry` that had
   the most of it, `count` is how many times. They are in the order of `fat`, or of a third of `fat_high`
   when that is more: so doubtful food is there too, and its `fat` may be 0. Show the range then. `incomplete` as in `/recent`: some of
@@ -1403,9 +1416,10 @@ averages as incomplete.
 { "from": "2026-02-22", "to": "2026-02-28", "days": 5,
   "energy": { "eaten": 9100, "target": 9000, "difference": 100 },
   "fat": { "eaten": 210, "target": 250, "difference": -40 },
-  "low_days": 0, "low_under": 1253, "eat_more": null }
+  "low_days": 0, "low_under": 1253, "eat_more": null, "all": {} }
 ```
 
+- `all` says the same of these 7 days as `all` of `/statistics` of its period: averages of all values, and from what the energy was.
 - `to` is the asked day, at the latest yesterday: today is not over, so it would look like
   too little.
 - Only **complete** days count, `days` says how many: they are over, all their entries have values
@@ -1438,8 +1452,10 @@ averages as incomplete.
 { "from": "2025-12-29", "to": "2026-03-29",
   "all": { "from": "2025-12-29", "to": "2026-03-29", "days": 91, "written": 74, "complete": 62, "enough": true, "over": 9,
            "average": { "kcal": 1790, "protein": 78, "carbs": 215, "fat": 36, "fat_high": 44, "fiber": 19 },
-           "total": { "kcal": 110980, "protein": 4836, "carbs": 13330, "fat": 2232, "fat_high": 2728, "fiber": 1178 } },
-  "weeks": [{ "from": "2025-12-29", "to": "2026-01-04", "days": 7, "written": 2, "complete": 0, "enough": false, "over": 1, "average": null, "total": null }],
+           "total": { "kcal": 110980, "protein": 4836, "carbs": 13330, "fat": 2232, "fat_high": 2728, "fiber": 1178 },
+           "details": { "saturated_fat": 12.5, "sugars": 61, "salt": 5.2, "days": { "saturated_fat": 20, "sugars": 20, "salt": 21 } },
+           "energy_from": { "fat": 18, "carbs": 48, "protein": 17, "rest": 17 } },
+  "weeks": [{ "from": "2025-12-29", "to": "2026-01-04", "days": 7, "written": 2, "complete": 0, "enough": false, "over": 1, "average": null, "total": null, "details": {}, "energy_from": null }],
   "fat_sources": [], "target": null, "fat_limit": 50 }
 ```
 
