@@ -129,7 +129,7 @@ export async function settings({ user, leave, guard, part, session, signal }) {
       saved(await changePerson({ hand_cm: value }));
     };
     return form({ button: 'Uložit délku', quiet: true, onsubmit: save },
-      field('Délka ruky (cm)', hand, 'Od zápěstí po špičku prostředníčku. Ruka na fotce je měřítko porce, bez zadané délky se počítá s\u00a0průměrnou, asi 19\u00a0cm. S\u00a0tvojí bude odhad přesnější. Nepovinné.'));
+      field('Délka ruky (cm)', hand, 'Od zápěstí po špičku prostředníčku. Ruka na fotce je měřítko porce, bez zadané délky se počítá s\u00a0průměrnou, asi 19\u00a0cm. Nepovinné, vyplň ji, když máš ruku kratší nebo delší.'));
   };
 
   const passwordForm = () => {

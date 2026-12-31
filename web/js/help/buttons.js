@@ -306,7 +306,7 @@ const SETTINGS = [
   },
   {
     name: 'Délka ruky (cm)', only: hasAi, also: 'meritko velikost porce',
-    say: ['Nepovinné. Ruka na fotce je měřítko, podle kterého se odhadne velikost porce. Bez zadané délky se počítá s průměrnou, asi 19 cm, s tvojí to bude přesnější.'],
+    say: ['Nepovinné. Ruka na fotce je měřítko, podle kterého se odhadne velikost porce. Bez zadané délky se počítá s průměrnou, asi 19 cm. Vyplň ji, když máš ruku kratší nebo delší.'],
   },
   {
     name: 'Rychlý zápis z iPhonu', also: 'zkratky zkratka klic sdilet siri akcni tlacitko navod pripominka pripomenout upozorneni oznameni',
