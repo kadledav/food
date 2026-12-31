@@ -12,6 +12,7 @@ import { askPortion } from '../parts.js';
 import { queue, ready } from '../queue.js';
 import { changeMeal, readMeals, saveMeal as keepMeal } from '../repertoire.js';
 import { holds } from '../saved.js';
+import { steady } from '../touch.js';
 import { writeAgain } from '../written.js';
 
 /** At once; more of them would be a mistake rather than a wish. */
@@ -28,7 +29,7 @@ export function reusing(shown, title, signal) {
 
   let drawn = '';
   /** Says where the copies are, with the way to take them back. */
-  const draw = () => {
+  const draw = steady(() => {
     const copies = copiesOf(shown().id);
     const text = JSON.stringify(copies);
     if (text === drawn) return;
@@ -47,7 +48,7 @@ export function reusing(shown, title, signal) {
         // One that was refused can be put right on its day.
         (copies.length === 1 || refused.length > 0) && h('a', { class: 'button link', href: dayAddress((refused[0] ?? copies[0]).date) }, refused.length > 0 && copies.length > 1 ? 'Ukázat nezapsané' : 'Ukázat'),
         h('button', { type: 'button', class: 'link', onclick: undo }, refused.length === copies.length ? 'Smazat' : copies.length === 1 ? 'Vrátit' : 'Vrátit vše'))));
-  };
+  }, signal);
   queue.addEventListener('change', draw, { signal });
   /** Hands the copies over; what happens with them is said under the buttons. */
   const copy = async (dates, factor) => {

@@ -10,7 +10,7 @@ import { status } from '../parts.js';
 import { fatLimits, meetPerson } from '../person.js';
 import { refreshing } from '../refresh.js';
 import { isRecipe, loadRepertoire, ownMeal } from '../repertoire.js';
-import { untouched } from '../touch.js';
+import { steady, untouched } from '../touch.js';
 import { fittingAdvice, forMeal, shortAdvice } from '../verdict.js';
 import { uncounted } from './uncounted.js';
 import { againRow, helpingAddress } from './again.js';
@@ -111,7 +111,7 @@ export function suggesting({ meal, session, signal }) {
     },
   ));
 
-  const draw = () => {
+  const draw = steady(() => {
     const unknown = shown?.missing ?? 0;
     const held = isHolding();
     const partial = uncounted(session().today);
@@ -133,7 +133,7 @@ export function suggesting({ meal, session, signal }) {
         notFitting(shown, sure),
         h('p', { class: 'hint' }, leftOutWords(isSaid ? { ...shown.left_out, meal_fat: 0 } : shown.left_out)),
       ]);
-  };
+  }, signal);
 
   const load = refreshing(async () => {
     const asked = chosen;

@@ -19,7 +19,7 @@ import { withChanged } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
 import { standing } from '../standing.js';
-import { untouched } from '../touch.js';
+import { steady, untouched } from '../touch.js';
 import { withoutWords } from '../unknowns.js';
 import { fitting, fullVerdict, mealSoFar } from '../verdict.js';
 import { weightsOnWay } from '../weighed.js';
@@ -342,7 +342,7 @@ export async function entry({ date, id, session, signal }) {
 
   /** Stays the same one, so that what it says about a copy does not vanish. */
   let reuseSection = null;
-  const draw = () => {
+  const draw = steady(() => {
     drawnChanges = waitingChanges();
     const { photo: first, more_photos: more = [] } = shown.analysis ?? {};
     const addresses = (first ? [first, ...more] : []).map((one) => api.photoAddress(one, one.large ? 'large' : 'small'));
@@ -365,7 +365,7 @@ export async function entry({ date, id, session, signal }) {
     fill(reuse, shown.items.length > 0 && (reuseSection ??= reusing(() => asLeft(shown), () => title(shown), signal)));
     drawAgain();
     drawBar();
-  };
+  }, signal);
 
   const refresh = refreshing(async () => {
     try {
@@ -403,7 +403,7 @@ export async function entry({ date, id, session, signal }) {
     return diary.isWaiting(shown) || mayCome(shown) ? 'waiting' : 'settled';
   }, signal);
 
-  queue.addEventListener('change', () => {
+  queue.addEventListener('change', steady(() => {
     if (waitingChanges() !== drawnChanges) {
       drawnChanges = waitingChanges();
       drawTop();
@@ -415,7 +415,7 @@ export async function entry({ date, id, session, signal }) {
     drawCorrection();
     drawNote();
     drawBar();
-  }, { signal });
+  }, signal), { signal });
   queue.addEventListener('sent', ({ detail: { job } }) => {
     if (job.entry?.id !== id) return;
     // The queue has told the diary first.

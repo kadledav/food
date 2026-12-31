@@ -15,7 +15,7 @@ import { withFood, withJobs } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
 import { standing } from '../standing.js';
-import { untouched } from '../touch.js';
+import { steady, untouched } from '../touch.js';
 import { unsentThumbnail } from '../unsent.js';
 import { backToForm, mendAddress } from '../mending.js';
 import { advice, byItself, eatenAdvice, fitting, leftNow, mealSoFar, nothingLeft, reasonOf, saidAdvice, shortAdvice, shortVerdict } from '../verdict.js';
@@ -131,7 +131,9 @@ export async function question({ name, session, signal }) {
     if (!safe) notice('Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se jídlo zapíše.');
   };
 
-  const undo = async (dish) => {
+  const undo = async ({ position }) => {
+    // It may have been written while the button was being tapped.
+    const dish = shown.dishes.find((one) => one.position === position);
     const waiting = eating(dish);
     if (waiting) {
       await discard(waiting.key);
@@ -398,7 +400,7 @@ export async function question({ name, session, signal }) {
   };
 
   let drawn = '';
-  const draw = () => {
+  const draw = steady(() => {
     if (shown) tellRefused('question', shown);
     const waiting = job();
     if (!waiting && !shown) return;
@@ -427,7 +429,7 @@ export async function question({ name, session, signal }) {
     const next = only && choice(only);
     fill(bar, told.element, back(next && !next.matches('.written')), next);
     if (!questions.isWaiting(shown)) questions.see(id);
-  };
+  }, signal);
 
   const refresh = refreshing(async () => {
     if (id === null) return 'settled';

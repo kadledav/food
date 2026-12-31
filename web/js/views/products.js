@@ -7,7 +7,7 @@ import { fill, h } from '../dom.js';
 import { inHundred, kcal, number, plural, tied } from '../format.js';
 import { creditLine } from '../parts.js';
 import { find, foundFor, isOn, isSame, isSearchable } from '../products.js';
-import { untouched } from '../touch.js';
+import { steady } from '../touch.js';
 
 /** The server gives no more of them, so there may be others. */
 const MOST = 20;
@@ -90,7 +90,7 @@ export function productSearch({ choose, signal, changed = () => {} }) {
   };
   const canAsk = () => isOn() && isSearchable(text) && !foundFor(text) && state() !== 'searching' && navigator.onLine;
 
-  const draw = () => {
+  const draw = steady(() => {
     element.hidden = !isOn() || !isSearchable(text);
     if (element.hidden) return;
     const answer = foundFor(text);
@@ -107,8 +107,8 @@ export function productSearch({ choose, signal, changed = () => {} }) {
       !answer && !isBusy && h('div', { class: 'ask-products' },
         h('button', { type: 'button', 'data-focus': 'products', disabled: isOffline, 'aria-describedby': 'products-where', onclick: search }, 'Hledat výrobky'),
         h('p', { class: 'hint', id: 'products-where' }, isOffline ? 'Výrobky jdou hledat jen s\u00a0připojením.' : 'Pošle napsaná slova do Open Food Facts.')));
-  };
-  for (const type of ['online', 'offline']) addEventListener(type, () => untouched().then(draw), { signal });
+  }, signal);
+  for (const type of ['online', 'offline']) addEventListener(type, draw, { signal });
   return {
     element,
     state,

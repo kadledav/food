@@ -12,7 +12,7 @@ import { eatenFat, status } from '../parts.js';
 import { refreshing } from '../refresh.js';
 import { queue } from '../queue.js';
 import { standing } from '../standing.js';
-import { untouched } from '../touch.js';
+import { steady, untouched } from '../touch.js';
 import { againWords, askWeight, doubtfulWeights, dropWeight, resendWeight, unsentWeights } from '../weight.js';
 import { averagesTable, energyFrom } from './averages.js';
 import { keepingWords } from './keeping.js';
@@ -404,7 +404,7 @@ export async function overview({ session, signal, part }) {
   let drawnRest = '';
   let drawnDoubts = '[]';
   /** Leaves the screen alone when nothing changed: an open list stays open. */
-  const draw = () => {
+  const draw = steady(() => {
     const shape = JSON.stringify([length, to, offline, missing, known[nameOf()], known.weight?.now ?? null, isLosing(), known.summary?.enough && known.summary.eat_more]);
     if (shape !== drawn) {
       drawn = shape;
@@ -427,7 +427,7 @@ export async function overview({ session, signal, part }) {
       drawWeight();
     }
     waist.draw(known.waist);
-  };
+  }, signal);
 
   const load = refreshing(async () => {
     const [name, last, days] = [nameOf(), to, length];

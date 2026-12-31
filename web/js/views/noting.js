@@ -3,7 +3,7 @@
 // What it leads to the server says in `on_note` of the entry, the sheet tells it
 // to the person, and just that is asked for: see `mode` in amending.js.
 
-import { isWaiting } from '../diary.js';
+import { isWaiting, knownEntry } from '../diary.js';
 import { cancel, confirmed, h, notice, sheet } from '../dom.js';
 import { form } from '../form.js';
 import { status } from '../parts.js';
@@ -119,7 +119,12 @@ export function noteLine(entry, { isOffered, retry }) {
 /** Takes back the meal of a job. One that has never left the phone can still be brought back. */
 export async function undoJob(key, { title, date }) {
   const job = unsent(...MEAL_JOBS).find((one) => one.key === key);
-  if (!job) return;
+  if (!job) {
+    // It has got to the server while the button was being tapped.
+    const entry = knownEntry(entryOf(key));
+    if (entry) await undoEntry(entry, title);
+    return;
+  }
   forgetCaptured();
   // The change of the queue shows it.
   if (!job.tried) noteThrown({ title, date, restore: () => bringBack(job) });

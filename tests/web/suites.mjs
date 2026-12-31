@@ -112,6 +112,7 @@ export const SUITES = {
   'report-summary': { subjects: ['overview'], seconds: 3 },
   'nutrition-table': { subjects: ['meals', 'days', 'added-fat', 'repeating', 'layout'], seconds: 25 },
   'writing-by-hand': { subjects: ['meals', 'days'], seconds: 15 },
+  'taps-while-something-comes': { subjects: ['layout', 'meals', 'days', 'questions', 'corrections'], seconds: 40 },
   'small-things': { subjects: ['layout', 'meals', 'days'], seconds: 7 },
 };
 

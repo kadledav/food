@@ -6,8 +6,10 @@ const CLICK_MS = 350;
 /** Nobody holds a button that long; a browser may forget to say that the finger is gone. */
 const LONGEST_MS = 3000;
 
-/** {over, end, timer} while a finger is down or its click may still come. */
+/** {turn, over, end, until, timer, hasLanded} while a finger is down or its click may still come; `hasLanded` once the click is here. */
 let press = null;
+/** How many times a finger came down. */
+let turn = 0;
 
 function end() {
   if (!press) return;
@@ -17,22 +19,49 @@ function end() {
 }
 function endIn(ms) {
   clearTimeout(press.timer);
-  press.timer = setTimeout(end, ms);
+  press.timer = setTimeout(end, Math.min(ms, press.until - Date.now()));
 }
 
 addEventListener('pointerdown', () => {
   if (!press) {
     let over;
-    press = { over: new Promise((resolve) => { over = resolve; }), timer: 0 };
+    press = { over: new Promise((resolve) => { over = resolve; }), until: Date.now() + LONGEST_MS, timer: 0 };
     press.end = over;
   }
+  turn += 1;
+  Object.assign(press, { turn, hasLanded: false });
   endIn(LONGEST_MS);
 }, true);
 addEventListener('pointerup', () => { if (press) endIn(CLICK_MS); }, true);
 // It moves the page, so there will be no click.
 addEventListener('pointercancel', end, true);
 // First what was tapped does its work.
-addEventListener('click', () => { if (press) endIn(0); }, true);
+addEventListener('click', () => {
+  if (!press) return;
+  press.hasLanded = true;
+  endIn(0);
+}, true);
 
 /** Resolves as soon as no tap is under way: at once, or when it is done. */
 export const untouched = () => press?.over ?? Promise.resolve();
+
+/**
+ * `draw` of something that is drawn also by itself, not only by what the person does. While a tap is under way it
+ * waits, and then draws once, however many times it was wanted. What the tap itself does is drawn at once, and so is
+ * what was made only after the finger came down: it is not under it. `signal` ends with the screen.
+ */
+export function steady(draw, signal) {
+  const made = turn;
+  let isWaiting = false;
+  const drawNow = () => {
+    isWaiting = false;
+    draw();
+  };
+  return () => {
+    if (!press || press.hasLanded || press.turn === made) drawNow();
+    else if (!isWaiting) {
+      isWaiting = true;
+      press.over.then(() => { if (isWaiting && !signal.aborted) drawNow(); });
+    }
+  };
+}

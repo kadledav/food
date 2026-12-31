@@ -24,7 +24,7 @@ import { discard, isHeld, keepEntry, MEAL_JOBS, onItsWay, queue, tryAgain, unsen
 import { withJobs } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { loadRepertoire } from '../repertoire.js';
-import { untouched } from '../touch.js';
+import { steady, untouched } from '../touch.js';
 import { TROUBLE, troubleOf, troubleOnWay, troublesOf } from '../troubles.js';
 import { unsentThumbnail } from '../unsent.js';
 import { isWaiting as isNewVersion, loadNew } from '../version.js';
@@ -111,7 +111,7 @@ export function day({ date, session, signal }) {
 
   let drawn = '';
   /** Leaves the screen alone when nothing changed: a tap may be just happening. */
-  const draw = () => {
+  const draw = steady(() => {
     const jobs = unsent(...MEAL_JOBS, 'takeback');
     // What waits in this phone belongs to the day too.
     const { day: present, left, partly = 0, totals = [] } = shown ? withJobs(dayAsLeft(shown), jobs) : { day: null, left: jobs };
@@ -169,7 +169,7 @@ export function day({ date, session, signal }) {
       alone.length > 0 && h('section', {}, h('h2', {}, TROUBLE), h('ul', {}, alone.map((trouble) => troubleRow(trouble, changed)))),
       present && present.entries.length === 0 && rows.length + placed.length + deleted.length === 0 && h('p', { class: 'empty' }, date === today ? 'Dnes ještě nic zapsaného.' : 'Ten den není nic zapsané.'),
       isFirst() && h('a', { class: 'button', href: '#/cil' }, 'Nastavit cíl'));
-  };
+  }, signal);
 
   /** What the server did not take goes back to where it came from. */
   const mend = async (job) => {
@@ -198,7 +198,7 @@ export function day({ date, session, signal }) {
     drawWritten();
   };
   let drawnWritten = '';
-  const drawWritten = () => {
+  const drawWritten = steady(() => {
     const last = lastWritten();
     const here = last?.date === date ? last : null;
     const text = JSON.stringify(here);
@@ -211,7 +211,7 @@ export function day({ date, session, signal }) {
       h('span', { class: 'written-actions' },
         here.isMeal && h('button', { type: 'button', class: 'link', 'data-focus': 'written-portion', onclick: () => resize(here) }, isFromPot ? 'Jiné množství' : 'Změnit porci'),
         h('button', { type: 'button', class: 'link', 'data-focus': 'written-undo', 'aria-label': `Vrátit: ${here.title}`, onclick: undo }, 'Vrátit'))));
-  };
+  }, signal);
 
   /** Has the person moved the page since the last meal was written? Then it stays where it is. */
   let moved = null;
@@ -250,12 +250,13 @@ export function day({ date, session, signal }) {
   /** Nobody can be about to tap a meal yet: the screen has just come. Later the row comes under the meals, so that they do not move. */
   let isFirstLook = true;
   /** One of them only. */
-  const drawOffer = ({ meal } = offered) => {
+  const drawOffer = steady(() => {
+    const { meal } = offered;
     const element = asUsual(shown, problem !== null);
     const isAbove = element && (isFirstLook || usual.childElementCount > 0 || !list.querySelector('a, button'));
     fill(usual, isAbove && element);
     fill(offer, element ? !isAbove && element : isOffering() && h('p', { class: 'quiet-link' }, h('a', { class: 'button link', href: `#/co-si-dat/${meal}`, 'data-focus': 'offer' }, `Co si dát ${forMeal(meal)}`)));
-  };
+  }, signal);
   /** Looks after all else is shown, nothing waits for it. */
   const lookForOffer = async (at) => {
     // What is only in this phone the server cannot count.
@@ -342,18 +343,18 @@ export function day({ date, session, signal }) {
   queue.addEventListener('sent', changed, { signal });
   for (const type of ['gone', 'spared']) queue.addEventListener(type, changed, { signal });
 
-  const drawVersion = () => fill(version, isNewVersion() && h('p', { class: 'day-line new-version', role: 'status' }, 'Je tu nová verze',
-    h('button', { type: 'button', class: 'link', onclick: () => { if (!loadNew()) notice('Teď to nejde, něco je ještě rozdělané. Zkus to za chvilku.'); } }, 'Načíst')));
+  const drawVersion = steady(() => fill(version, isNewVersion() && h('p', { class: 'day-line new-version', role: 'status' }, 'Je tu nová verze',
+    h('button', { type: 'button', class: 'link', onclick: () => { if (!loadNew()) notice('Teď to nejde, něco je ještě rozdělané. Zkus to za chvilku.'); } }, 'Načíst'))), signal);
   document.addEventListener('newversion', drawVersion, { signal });
   /** A weight that waited in the phone and needs a word of the person. */
-  const drawWeights = () => {
+  const drawWeights = steady(() => {
     const asks = date === today ? doubtfulWeights() : [];
     const text = JSON.stringify(asks);
     if (text === weights.dataset.shape) return;
     weights.dataset.shape = text;
     fill(weights, asks.length > 0 && h('p', { class: 'day-line' }, asks.length === 1 && asks[0].kg !== null ? `Váha ${kilograms(asks[0].kg)} čeká na tvoje rozhodnutí` : 'Váha čeká na tvoje rozhodnutí',
       h('a', { class: 'button link', href: '#/prehled/vaha', 'data-focus': 'doubtful' }, 'Rozhodnout')));
-  };
+  }, signal);
 
   draw();
   drawVersion();

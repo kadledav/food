@@ -12,6 +12,7 @@ import * as products from './products.js';
 import * as questions from './questions.js';
 import { queue, startSending, stopSending } from './queue.js';
 import * as repertoire from './repertoire.js';
+import { untouched } from './touch.js';
 import { firstAccount, login } from './views/account.js';
 import { accountUse } from './views/account-use.js';
 import { accounts } from './views/accounts.js';
@@ -377,14 +378,21 @@ function turnDay() {
   return true;
 }
 
+/** Does `work` when no tap is under way, unless the tap has led elsewhere. */
+async function onceUntouched(work) {
+  const where = shownAddress;
+  await untouched();
+  if (session && shownAddress === where) work();
+}
+
 function checkDay() {
   if (!session || !turnDay()) return;
   // Other screens may have something half written, and do not need it.
-  if (shownAddress !== null && /^(den\/.*)?$/.test(shownAddress)) route();
+  if (shownAddress !== null && /^(den\/.*)?$/.test(shownAddress)) onceUntouched(route);
 }
 
 addEventListener('hashchange', moved);
-document.addEventListener('loaded', ({ detail: problem }) => tellLoaded(problem));
+document.addEventListener('loaded', ({ detail: problem }) => onceUntouched(() => tellLoaded(problem)));
 setInterval(checkDay, DAY_CHECK_MS);
 addEventListener('scroll', () => { if (shownAddress !== null) scrolled.set(shownAddress, scrollY); }, { passive: true });
 history.scrollRestoration = 'manual';
