@@ -543,6 +543,11 @@ const coverBy = (height) => page.evaluate(async (covered) => {
   await new Promise((resolve) => { setTimeout(resolve, 300); });
 }, height);
 
+/** Large text in the bar gets smaller one frame after its words came, see `covering` in viewport.js, and the bar is measured again after that. */
+const barIsMeasured = () => page.evaluate(async () => {
+  for (let frame = 0; frame < 4; frame++) await new Promise((resolve) => { requestAnimationFrame(resolve); });
+});
+
 await test('while somebody types it is said above the keyboard, and moves nothing', async () => {
   for (const [width, height, keyboard, size] of [[402, 874, 336, 100], [320, 568, 253, 100], [320, 568, 253, 200]]) {
     const where = `${width} px, ${size} %`;
@@ -559,6 +564,8 @@ await test('while somebody types it is said above the keyboard, and moves nothin
     network.rule('GET', /\/api\//, 'cut', Infinity);
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await says(/^Bez signálu/);
+    assert.deepEqual(await tops(), before, where);
+    await barIsMeasured();
     assert.deepEqual(await tops(), before, where);
     const [told, search] = [await page.locator('.bar > .standing').boundingBox(), await field.boundingBox()];
     assert.ok(told.y + told.height <= height - keyboard, `${where}: behind the keyboard`);
