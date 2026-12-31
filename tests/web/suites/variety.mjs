@@ -2,10 +2,10 @@
 
 import assert from 'node:assert/strict';
 
-import { day, until } from '../lib/time.mjs';
+import { until } from '../lib/time.mjs';
 import { item, start } from '../lib/world.mjs';
 
-const { page, test, end, api, addEntry, changeProfile, go, button, network, onAnotherPhone, settled } = await start();
+const { page, test, end, addEntry, go, button, network, onAnotherPhone, settled } = await start();
 const SHOTS = process.env.FOOD_SHOTS;
 const card = (where = page) => where.locator('.overview section').filter({ has: where.getByRole('heading', { name: 'Pestrost' }) });
 /** Without the bar that stands over the card. */
@@ -52,21 +52,20 @@ await test('five days are counted, folded and without a sentence', async () => {
   await unfold();
   const words = await cardText();
   assert.match(words, /různé rostliny \| Skupiny a co přinášejí \| Zelenina: 5 dnů z 5 \| hlavně vitamin C a vláknina \| Ovoce: 5 dnů z 5/);
-  assert.match(words, /Ryby: 0 dnů z 5 \| vitamin B12, selen, tučné i vitamin D \| Maso: 5 dnů z 5/);
-  assert.match(words, /Za 5 celých zapsaných dnů bez dneška, podle názvů položek\. Je to odhad, ne hodnocení\.$/);
+  assert.match(words, /Ryby: v názvech nic \| vitamin B12, selen, tučné i vitamin D \| Maso: 5 dnů z 5/);
+  assert.match(words, /Za 5 celých zapsaných dnů bez dneška\. Je to odhad podle názvů položek\. Když je název moc obecný nebo nesedí, můžeš ho u jídla opravit\.$/);
   assert.equal(await page.locator('.groups > li').count(), 9);
   assert.equal(await fits(), true);
 });
 
-await test('what is not in the records comes with one own meal', async () => {
+await test('what repeats is said, and a group without a day is no finding', async () => {
   for (let offset = -14; offset < -5; offset++) await wholeDay(offset);
   await openMonth();
-  assert.match(await cardText(), /3 různé rostliny \| Za 14 celých dnů není v zápisech žádná ryba\. \| Jestli byla, stačí u jídla opravit název položky\. \| Skupiny/);
-  for (const offset of [-40, -41]) await addEntry(offset, '18:30', 'dinner', 'Treska s bramborem', [food('Treska', 150, 150, 6), food('Brambory', 200, 160, 0)]);
-  await openMonth();
-  assert.match(await cardText(), /název položky\. \| Na zkoušku: „Treska s bramborem“ má nejvýš 6 g tuku\. \| Skupiny/);
-  assert.match(await cardText(), /Ryby: 0 dnů ze 14/);
-  await shot('chybi-ryba-s-napadem');
+  const words = await cardText();
+  assert.match(words, /3 různé rostliny \| Kuře: k obědu nebo večeři ve 14 dnech ze 14\. \| Skupiny/);
+  for (const group of ['Luštěniny', 'Ořechy a semínka', 'Vejce', 'Ryby']) assert.ok(words.includes(`${group}: v názvech nic |`), group);
+  assert.doesNotMatch(words, /0 dn|není|nejsou|zkoušku/);
+  await shot('opakuje-se');
 });
 
 await test('it is there without a signal', async () => {
@@ -101,20 +100,6 @@ await test('nothing sticks out at 320 px, also with the text twice as large, and
       await shot(`320-${size}`, phone);
     }
   });
-});
-
-await test('after a trouble the group is never mentioned, legumes neither with the diet', async () => {
-  const [fish] = (await api('GET', `/days/${day(-40)}`)).entries;
-  await api('POST', `/entries/${fish.id}/trouble`, {});
-  await openMonth();
-  assert.match(await cardText(), /3 různé rostliny \| Kuře: k obědu nebo večeři ve 14 dnech ze 14\. \| Skupiny/);
-  await shot('opakuje-se');
-  const { profile: { diet } } = await api('GET', '/profile');
-  await changeProfile({ diet: { ...diet, enabled: false } });
-  await openMonth();
-  assert.match(await cardText(), /Za 14 celých dnů nejsou v zápisech žádné luštěniny\. \| Jestli byly, stačí u jídla opravit název položky\. \| Skupiny/);
-  await shot('chybi-lusteniny');
-  await changeProfile({ diet });
 });
 
 await test('a varied week is praised', async () => {
