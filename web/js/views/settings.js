@@ -98,7 +98,7 @@ export async function settings({ user, leave, guard, part, session, signal }) {
       h('section', {},
         h('h2', {}, 'Přístup ke čtení'),
         h('p', {}, 'Klíč, se kterým si program na tvém počítači přečte tvoje jídla a\u00a0fotky. Bez hesla a\u00a0jen na čas.'),
-        h('a', { class: 'button', href: '#/reading' }, 'Klíč ke čtení')),
+        h('a', { class: 'button', href: '#/reading-keys' }, 'Klíč ke čtení')),
       h('section', {},
         h('h2', {}, 'Spotřeba AI'),
         h('p', {}, 'Kolik rozborů a za kolik, a co z toho vidí správce.'),

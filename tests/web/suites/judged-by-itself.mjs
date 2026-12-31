@@ -24,10 +24,10 @@ await test('a harmless food after a meal over the limit', async () => {
   assert.match(await rowText('cibulka'), /Nešetrné, smažené/);
   assert.match(await rowText('Uzenina'), /Na hraně/);
   assert.equal(await page.locator('.meals h2 small.over').count(), 1);
-  await go(`/entry/${day()}/${soup.id}`);
+  await go(`/entries/${day()}/${soup.id}`);
   assert.match(await text('.entry'), /Samo v pohodě, nejvýš 5 g tuku\. Svačina ale už předtím byla přes limit: 81 z 15 g\./);
   assert.doesNotMatch(await text('.entry'), /už bylo|Do limitu se (ne)?vejd/);
-  await go(`/entry/${day()}/${fried.id}`);
+  await go(`/entries/${day()}/${fried.id}`);
   assert.match(await text('.entry'), /Moc tuku\./);
 });
 
@@ -36,13 +36,13 @@ await test('the food that takes the meal over stays red, one without values is s
   const over = await addEntry(0, '12:10', 'lunch', 'Kuře', [part('kuře', 4, 5)]);
   await fresh();
   assert.match(await rowText('Kuře'), /Moc tuku/);
-  await go(`/entry/${day()}/${over.id}`);
+  await go(`/entries/${day()}/${over.id}`);
   assert.match(await text('.entry'), /Moc tuku\. S tím, co už bylo/);
   await api('POST', '/entries', { key: newKey(), date: day(), time: '12:15', meal: 'lunch', title: 'Řízek', flags: [], items: [part('řízek', 30, 33)] });
   const failed = await addPhotoEntry({ note: 'nesmysl', date: day(), time: '12:16', meal: 'lunch' });
   await w.analysed(failed.id);
   const last = await addEntry(0, '12:20', 'lunch', 'Jablko', [part('jablko', 0.2, 0.5)]);
-  await go(`/entry/${day()}/${last.id}`);
+  await go(`/entries/${day()}/${last.id}`);
   const s = await text('.entry');
   assert.match(s, /Samo v pohodě/);
   assert.match(s, /Oběd ale už předtím byl přes limit: 52 z 15 g/);

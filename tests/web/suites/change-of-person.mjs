@@ -43,7 +43,7 @@ const one = await addEntry(0, '00:01', 'breakfast', 'Kuře s rýží', [
 ]);
 
 await test('a mark, a correction and a trouble wait for their owner', async () => {
-  await go(`/entry/${day()}/${one.id}`);
+  await go(`/entries/${day()}/${one.id}`);
   network.down = true;
   await button('Nesedlo mi to').click();
   await button('hodně').click();
@@ -204,7 +204,7 @@ await test('questions: another person sees nothing of them', async () => {
     await sleep(1500);
     assert.equal(await page.locator('.meal').count(), 0);
     assert.equal((await questions()).length, 0);
-    await page.goto(network.url + '/#/question/' + id);
+    await page.goto(network.url + '/#/questions/' + id);
     await page.getByText('Nejde to načíst').waitFor();
     await page.goto(network.url + '/#/questions');
     await page.getByText('Zatím žádný').waitFor();

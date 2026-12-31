@@ -138,12 +138,12 @@ await test('day: energy under the fat, as the server says', async () => {
 
 await test('entry and answer: the effect on energy', async () => {
   const d = await today();
-  await go(`/entry/${day()}/${d.entries[0].id}`);
+  await go(`/entries/${day()}/${d.entries[0].id}`);
   let x = await text('.energy-effect');
   assert.match(x, new RegExp(`500 kcal, dnes zbývá ${nb(d.energy.left)} kcal`));
   const q = await answered((await addQuestion('abc')).id);
   const [a] = q.dishes;
-  await go('/question/' + q.id);
+  await go('/questions/' + q.id);
   x = await text('.energy-effect');
   assert.match(x, new RegExp(`${nb(a.totals.kcal)} kcal, pak dnes zbude ${nb(a.after.kcal)} kcal`));
   await button('Dám si tohle').click();
@@ -250,7 +250,7 @@ await test('overview: where the fat came from', async () => {
   if (e) {
     await row.locator('a').click();
     await settled();
-    assert.match(page.url(), new RegExp(`/entry/${e.date}/\\d+$`));
+    assert.match(page.url(), new RegExp(`/entries/${e.date}/\\d+$`));
   } else assert.equal(await row.locator('a').count(), 0);
 });
 

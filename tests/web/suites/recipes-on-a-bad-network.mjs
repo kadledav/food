@@ -32,7 +32,7 @@ await test('changed or deleted meanwhile: what the person saw is written', async
   const [entry] = await count(1);
   assert.deepEqual([entry.portion, entry.items.length, wholeFat(entry)], [1, 3, 10]);
 
-  await go(`/meal/${meal.id}/helping`);
+  await go(`/meals/${meal.id}/portion`);
   await reads(/Radši ne/);
   network.down = true;
   await button('Zapsat', { exact: true }).click();
@@ -45,7 +45,7 @@ await test('changed or deleted meanwhile: what the person saw is written', async
 
 await test('lost answers: eaten, read and saved only once', async () => {
   const meal = await cook();
-  await go(`/meal/${meal.id}/helping`);
+  await go(`/meals/${meal.id}/portion`);
   await button('dvě porce').click();
   await settled();
   const eaten = network.rule('POST', /meals\/\d+\/eat/, 'lose');
@@ -54,7 +54,7 @@ await test('lost answers: eaten, read and saved only once', async () => {
   await count(1);
   assert.equal(eaten.hits, 1);
 
-  await go('/recipe/new');
+  await go('/recipes/new');
   await page.locator('#recipe-text').fill('pro 2: 300 g kuřecích prsou, 100 g rýže');
   const sent = network.rule('POST', /drafts\?/, 'lose');
   await button('Přečíst').click();
@@ -69,14 +69,14 @@ await test('lost answers: eaten, read and saved only once', async () => {
   network.clear();
   await page.getByLabel('Název jídla').fill('Jiný název');
   await button('Uložit').click();
-  await page.waitForURL(/helping\/new/);
+  await page.waitForURL(/portion\/new/);
   assert.deepEqual((await meals()).map(({ title }) => title).sort(), ['Jiný název', 'Čočka']);
 });
 
 await test('what was unknown is filled in, and it was in the pot when it was weighed', async () => {
   await api('POST', '/foods', { name: 'Chilli pasta', per_100: { kcal: 200, protein: 1, carbs: 10, fat: 15, fat_high: 15, fiber: 1 }, flags: ['spicy'], codes: [] });
   const { id } = await cook({ unknown: ['chilli pasta', 'tajná směs'], cooked_grams: 1500 });
-  await go(`/meal/${id}`);
+  await go(`/meals/${id}`);
   await button('Doplnit „tajná směs“').click();
   const last = page.locator('.item-edit').last();
   await last.getByLabel('Energie (kcal)').fill('20');
@@ -85,18 +85,18 @@ await test('what was unknown is filled in, and it was in the pot when it was wei
   await page.locator('.offer').first().click();
   assert.equal(await page.getByLabel('Hotové jídlo váží (g)').inputValue(), '1500');
   await button('Uložit').click();
-  await page.waitForURL(/helping$/);
+  await page.waitForURL(/portion$/);
   const [now] = await meals();
   assert.deepEqual([now.unknown, now.items.length, now.cooked_grams], [[], 5, 1500]);
 });
 
 await test('an entry that was a whole pot becomes a recipe', async () => {
   const entry = await addMeal('Polévka', 24);
-  await go(`/entry/${entry.date}/${entry.id}`);
+  await go(`/entries/${entry.date}/${entry.id}`);
   await button('Mezi moje jídla').click();
   await page.getByLabel('Na kolik porcí to je').fill('6');
   await dialogButton('Uložit').click();
-  await page.waitForURL(/helping\/new/);
+  await page.waitForURL(/portion\/new/);
   assert.deepEqual((await meals()).map(({ portions, per_portion: one }) => [portions, one.fat]), [[6, 4]]);
 });
 
@@ -109,22 +109,22 @@ await test('suggestions leave the incomplete one out; an entry can be completed'
   await reads(/Čočka/);
   assert.equal(await link(/Něco/).count(), 0);
   await link(/Čočka/).click();
-  await page.waitForURL(/helping\/suggestions$/);
+  await page.waitForURL(/portion\/suggestions$/);
   await link('Zpět').click();
   await page.waitForURL(/#\/suggestions/);
 
   const entry = await eat(partly.id);
-  await go(`/entry/${entry.date}/${entry.id}/edit`);
+  await go(`/entries/${entry.date}/${entry.id}/edit`);
   await button('Vynechat „houby“').click();
   await button('Uložit').click();
-  await page.waitForURL(/entry\/[^/]+\/\d+$/);
+  await page.waitForURL(/entries\/[^/]+\/\d+$/);
   assert.deepEqual((await entries())[0].unknown, []);
 });
 
 await test('a copy that waits in the phone is incomplete at once too', async () => {
   const { id } = await cook({ title: 'Něco', unknown: ['houby'] });
   const entry = await api('POST', `/meals/${id}/eat`, { key: newKey(), portion: 1, date: day(-1), time: '12:00' });
-  await go(`/entry/${entry.date}/${entry.id}`);
+  await go(`/entries/${entry.date}/${entry.id}`);
   network.down = true;
   await button('Zapsat znovu teď').click();
   await page.waitForURL(/#\/$/);
@@ -140,7 +140,7 @@ await test('nothing is wider than a small phone, also with large text', async ()
   const { width, height } = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 640 });
   try {
-    for (const where of [`/meal/${id}/helping`, `/meal/${id}`, '/recipe/new', '/again']) {
+    for (const where of [`/meals/${id}/portion`, `/meals/${id}`, '/recipes/new', '/again']) {
       await fresh();
       await go(where);
       for (const size of ['', '200%']) {

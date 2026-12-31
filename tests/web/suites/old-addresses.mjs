@@ -1,4 +1,4 @@
-// The addresses of the pages were Czech until 0.14. People have them on the home
+// The addresses of the pages were Czech at first. People have them on the home
 // screen, in Shortcuts and among bookmarks, so each has to open its page for good.
 
 import assert from 'node:assert/strict';
@@ -36,31 +36,31 @@ const KEY = '00000000-0000-4000-8000-00000000abcd';
 const ADDRESSES = [
   [`den/${today}`, `day/${today}`],
   [`den/${day(-1)}`, `day/${day(-1)}`],
-  [`zaznam/${today}/${entry.id}`, `entry/${today}/${entry.id}`],
-  [`zaznam/${today}/${entry.id}/upravit`, `entry/${today}/${entry.id}/edit`],
-  [`novy/${today}`, `new/${today}`],
-  [`novy/${today}/own/${name}`, `new/${today}/own/${name}`],
-  [`novy/${today}/eaten/ka%C5%A1e`, `new/${today}/eaten/ka%C5%A1e`],
-  [`novy/${today}/basic/Rohl%C3%ADk`, `new/${today}/basic/Rohl%C3%ADk`],
-  [`oprava/${KEY}`, `mend/${KEY}`],
+  [`zaznam/${today}/${entry.id}`, `entries/${today}/${entry.id}`],
+  [`zaznam/${today}/${entry.id}/upravit`, `entries/${today}/${entry.id}/edit`],
+  [`novy/${today}`, `new-entry/${today}`],
+  [`novy/${today}/own/${name}`, `new-entry/${today}/own/${name}`],
+  [`novy/${today}/eaten/ka%C5%A1e`, `new-entry/${today}/eaten/ka%C5%A1e`],
+  [`novy/${today}/basic/Rohl%C3%ADk`, `new-entry/${today}/basic/Rohl%C3%ADk`],
+  [`oprava/${KEY}`, `fix/${KEY}`],
   ['znovu', 'again'],
   [`znovu/${day(-1)}`, `again/${day(-1)}`],
   [`znovu/${today}/hledat`, `again/${today}/search`],
   [`znovu/${today}/hledat/kaše znovu`, `again/${today}/search/kaše znovu`],
   ['co-si-dat', 'suggestions'],
   ['co-si-dat/dinner', 'suggestions/dinner'],
-  [`moje/${meal.id}`, `meal/${meal.id}`],
-  [`moje/${meal.id}/kolik`, `meal/${meal.id}/helping`],
-  [`moje/${meal.id}/kolik/${day(-1)}`, `meal/${meal.id}/helping/${day(-1)}`],
-  [`moje/${meal.id}/kolik/novy`, `meal/${meal.id}/helping/new`],
-  [`moje/${meal.id}/kolik/co-si-dat`, `meal/${meal.id}/helping/suggestions`],
-  [`moje/${meal.id}/kolik/dnes`, `meal/${meal.id}/helping/today`],
-  ['recept/novy', 'recipe/new'],
-  [`recept/${KEY}`, `recipe/${KEY}`],
+  [`moje/${meal.id}`, `meals/${meal.id}`],
+  [`moje/${meal.id}/kolik`, `meals/${meal.id}/portion`],
+  [`moje/${meal.id}/kolik/${day(-1)}`, `meals/${meal.id}/portion/${day(-1)}`],
+  [`moje/${meal.id}/kolik/novy`, `meals/${meal.id}/portion/new`],
+  [`moje/${meal.id}/kolik/co-si-dat`, `meals/${meal.id}/portion/suggestions`],
+  [`moje/${meal.id}/kolik/dnes`, `meals/${meal.id}/portion/today`],
+  ['recept/novy', 'recipes/new'],
+  [`recept/${KEY}`, `recipes/${KEY}`],
   ['potraviny', 'foods'],
   ['potraviny/nova', 'foods/new'],
   [`potraviny/${food.id}`, `foods/${food.id}`],
-  [`dotaz/${question.id}`, `question/${question.id}`],
+  [`dotaz/${question.id}`, `questions/${question.id}`],
   ['dotazy', 'questions'],
   [`kod/${scan}`, `scan/${scan}`],
   [`kod/${scan}/obal`, `scan/${scan}/package`],
@@ -75,7 +75,7 @@ const ADDRESSES = [
   ['napoveda', 'help'],
   ['spotreba', 'spending'],
   ['zkratky', 'shortcuts'],
-  ['cteni', 'reading'],
+  ['cteni', 'reading-keys'],
   ['druhy-krok', 'second-step'],
   ['nastaveni', 'settings'],
   ['nastaveni/heslo', 'settings/password'],
@@ -121,7 +121,7 @@ await test('every old address opens its page with all that it says, under the pr
     assert.deepEqual({ ...found, given: null }, { ...wanted, given: null }, old);
     // What is not in the phone leads on to somewhere else, the others stay.
     // The first food of a new meal goes out of the address, so that it is not put in twice.
-    if (!old.includes(KEY)) assert.equal(found.stays, decodeURI(present).replace(/^(new\/[\d-]+)\/.*/, '$1'), old);
+    if (!old.includes(KEY)) assert.equal(found.stays, decodeURI(present).replace(/^(new-entry\/[\d-]+)\/.*/, '$1'), old);
   }
 });
 

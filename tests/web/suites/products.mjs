@@ -164,11 +164,11 @@ await test('millilitres', async () => {
     assert.equal(e.items[0].unit, 'ml');
     return e;
   });
-  await go(`/entry/${day()}/${e.id}`);
+  await go(`/entries/${day()}/${e.id}`);
   const y = await text('.entry');
   assert.match(y, /250 ml.*Open Food Facts/);
   assert.match(y, /Hodnoty jsou podle obalu/);
-  await go(`/entry/${day()}/${e.id}/edit`);
+  await go(`/entries/${day()}/${e.id}/edit`);
   assert.match(await text('.item-edit'), /ml/);
   await page.getByLabel('Mililitry').fill('300');
   await button('Uložit').click();

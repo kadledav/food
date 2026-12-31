@@ -297,7 +297,7 @@ export async function start({
   const ask = async (note, { isAwaited = true, where = page } = {}) => {
     await openWords('Můžu tohle?', note, where);
     await button('Zjistit', { exact: true }, where).click();
-    await where.waitForURL(/question\//);
+    await where.waitForURL(/questions\//);
     if (isAwaited) {
       await where.locator('.advice, .dishes, .answer-energy').first().waitFor();
       await settled(where);
@@ -319,7 +319,7 @@ export async function start({
   };
   /** Opens a meal of today, until also its last part is there. */
   const openEntry = async (id) => {
-    await go(`/entry/${day()}/${id}`);
+    await go(`/entries/${day()}/${id}`);
     await page.getByRole('heading', { name: 'Příště bez focení' }).waitFor();
   };
   const backToDay = async (where = page) => {

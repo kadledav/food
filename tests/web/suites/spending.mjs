@@ -183,7 +183,7 @@ await test('without analyses the place of the camera says so, and the rest works
     assert.equal(await other.getByText('Galerie').count(), 0);
     await button('Čárový kód', {}, other).waitFor();
     await link('Zapsat ručně', other).click();
-    await other.waitForURL(/new/);
+    await other.waitForURL(/new-entry/);
     // Products by their name need no analysis either. The sheet of the form does not come after who has left it.
     await go(`/again/${day()}/search`, other);
     await other.locator('#again-search').fill('jogurt');
@@ -196,7 +196,7 @@ await test('without analyses the place of the camera says so, and the rest works
     await go('/help', other);
     await other.getByText('Proč nejde fotit').waitFor();
     assert.equal(await other.getByText('Můžu tohle?').count(), 0);
-    await go('/recipe/new', other);
+    await go('/recipes/new', other);
     await other.getByText('Rozbory přes AI má tvůj účet vypnuté').waitFor();
     await go('/spending', other);
     await other.getByText('vypnuto').waitFor();
@@ -498,7 +498,7 @@ await test('nothing more thorough is promised where the same model tries again',
     await go('/');
     await page.reload();
     await settled();
-    await go(`/entry/${day()}/${entry.id}`);
+    await go(`/entries/${day()}/${entry.id}`);
     await button('Opravit').click();
     await button('Nový rozbor').click();
   };

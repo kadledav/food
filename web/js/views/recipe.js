@@ -24,7 +24,7 @@ const MARKS = { waiting: 'sending', reading: 'waiting', failed: 'missing', read:
 /** Recipes that are not among the meals yet, as rows of a list. */
 export const recipeRows = () => recipes().map((job) => {
   const { state } = recipeState(job);
-  return h('li', {}, h('a', { class: 'meal', href: `#/recipe/${job.key}`, 'data-focus': `recipe-${job.key}` },
+  return h('li', {}, h('a', { class: 'meal', href: `#/recipes/${job.key}`, 'data-focus': `recipe-${job.key}` },
     unsentThumbnail(job),
     h('span', { class: 'meal-text' }, h('strong', { class: 'meal-title' }, recipeName(job)), status(MARKS[state], SAID[state]))));
 });
@@ -78,7 +78,7 @@ export async function newRecipe({ session, signal }) {
     const { key, safe } = await readRecipe({ note: text, file }, draft);
     isSent = true;
     if (!safe) notice(NO_ROOM);
-    location.replace(`#/recipe/${key}`);
+    location.replace(`#/recipes/${key}`);
   };
   /** The picker may never answer, so nothing waits for it. */
   const photograph = (camera) => () => {
@@ -180,7 +180,7 @@ async function checkRecipe({ job, end, again, signal }) {
     save: async (content) => {
       await written.stop();
       const { id } = await saveRecipe(key, content);
-      return `#/meal/${id}/helping/new`;
+      return `#/meals/${id}/portion/new`;
     },
   });
   const written = keepWritten(screen, screen.content, (content) => (job() ? keepChanges(key, content) : null), signal);

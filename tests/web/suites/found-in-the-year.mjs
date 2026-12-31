@@ -101,7 +101,7 @@ await test('names that differ only in case or accents do not hide each other', a
   await look('mlznik bily');
   await reads('mlžník bílý', /3 g tuku/);
   await reads('Mlžník bílý', /10 g tuku/);
-  await go(`/new/${day()}`);
+  await go(`/new-entry/${day()}`);
   await page.locator('#add-search').fill('mlznik bily');
   await until(async () => assert.deepEqual((await page.locator('.offer strong').allInnerTexts()).map(plainText).sort(), ['Mlžník bílý', 'mlžník bílý'].sort()));
   await page.keyboard.press('Escape');
@@ -208,7 +208,7 @@ await test('an own meal corrected here does not go back to what was asked for be
   await settled();
   // Nothing newer comes, so from now on the app knows only what the phone has.
   network.rule('GET', /\/api\/recent$/, 'cut', Infinity);
-  await go(`/meal/${id}`);
+  await go(`/meals/${id}`);
   await button('Hodnoty').click();
   await page.getByLabel('Tuky (g)').fill('30');
   await leaveBy(save());
@@ -259,7 +259,7 @@ await test('a deleted own meal is not offered any more', async () => {
   await look('mispulovy');
   await reads('Mišpulový koláč', /3 g tuku/);
   keepAsKnown();
-  await go(`/meal/${id}`);
+  await go(`/meals/${id}`);
   await button('Smazat z mých jídel').click();
   await dialogButton('Smazat').click();
   await page.getByText('Jídlo je smazané.').waitFor();
@@ -336,7 +336,7 @@ await test('another name does not hide where the values are from, not even after
   await input('item-name').fill('cibulovník domácí');
   await input('item-grams').fill('200');
   await page.waitForTimeout(500);
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await save().click();
   await isAsked();
   assert.equal(await writtenToday('cibulovník domácí'), undefined);
@@ -347,7 +347,7 @@ await test('another name does not hide where the values are from, not even after
 await test('taken values bring their flags also after a reload', async () => {
   await openOld('mátovník');
   await page.waitForTimeout(500);
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await save().click();
   await isAsked();
   await button('Vzít hodnoty z deníku').click();
@@ -627,7 +627,7 @@ await test('its food opens in a new meal', async () => {
   await go(`/again/${day()}/search`);
   await field.fill('skvrnatka');
   await page.locator('a.again', { hasText: 'škvrňátka' }).click();
-  await page.waitForURL(/new/);
+  await page.waitForURL(/new-entry/);
   await until(async () => assert.ok((await page.locator('main input').evaluateAll((all) => all.map(({ value }) => value))).includes('škvrňátka')));
 });
 

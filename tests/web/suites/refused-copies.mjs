@@ -99,9 +99,9 @@ await test('a slip in the grams, put right later, changes no value either; saved
   await leaveBy(button('Uložit'));
   const e = await saved();
   assert.deepEqual([e.items[0].grams, e.totals.kcal, e.totals.fat_high, e.totals.fiber], [420, 700, 20, 6]);
-  await go(`/entry/${day()}/${e.id}/edit`);
+  await go(`/entries/${day()}/${e.id}/edit`);
   if (!(await grams().count())) {
-    await go(`/entry/${day()}/${e.id}`);
+    await go(`/entries/${day()}/${e.id}`);
     await link(/Upravit/)
       .or(button(/Upravit/))
       .first()

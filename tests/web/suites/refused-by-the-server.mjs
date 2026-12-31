@@ -70,7 +70,7 @@ await test('a refused copy of a meal: the editor with its values, leaving keeps 
     title: 'Kaše',
     items: [item('kaše', 150, 195, 4, 42, 8), item('med', 10, 30, 0, 8, 0)],
   });
-  await go(`/entry/${day(-1)}/${e.id}`);
+  await go(`/entries/${day(-1)}/${e.id}`);
   network.rule('POST', /copy|entries$/, 'refuse', 9);
   await button('Na jiné dny').click();
   await page.locator('.calendar .today').click();
@@ -194,7 +194,7 @@ await test('a refused question goes back to its form', async () => {
 
 await test('a copy whose original was deleted: only Smazat', async () => {
   const m = await addEntry(0, '00:05', 'breakfast', 'Kaše', [item('kaše', 300, 300, 9, 50, 5, 6)]);
-  await go(`/entry/${day()}/${m.id}`);
+  await go(`/entries/${day()}/${m.id}`);
   network.down = true;
   await button('Na jiné dny').click();
   await page.locator('.calendar button:not([disabled])').first().click();

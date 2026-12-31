@@ -28,7 +28,7 @@ const mk = () => openLunch({ addEntry, openEntry });
 
 await test('entry editor: lost, then saved', async () => {
   const e = await mk();
-  await page.goto(network.url + `/#/entry/${day()}/${e.id}/edit`);
+  await page.goto(network.url + `/#/entries/${day()}/${e.id}/edit`);
   await settled();
   await page.getByLabel('Název jídla').fill('Kuře  naruby');
   network.rule('PUT', ENTRY, 'lose', 9);
@@ -42,7 +42,7 @@ await test('entry editor: lost, then saved', async () => {
 
 await test('entry editor: changed elsewhere, typed stays, second save wins', async () => {
   const e = await mk();
-  await page.goto(network.url + `/#/entry/${day()}/${e.id}/edit`);
+  await page.goto(network.url + `/#/entries/${day()}/${e.id}/edit`);
   await settled();
   await page.getByLabel('Název jídla').fill('Moje');
   await api('PUT', '/entries/' + e.id, {
@@ -71,7 +71,7 @@ const withFat = async (grams) => {
 const editorOf = async ({ id }) => {
   // The page must not know the entry as it was before.
   await fresh();
-  await page.goto(network.url + `/#/entry/${day()}/${id}/edit`);
+  await page.goto(network.url + `/#/entries/${day()}/${id}/edit`);
   await settled();
 };
 
@@ -111,7 +111,7 @@ await test('entry editor: after a lost answer a small correction by hand is not 
   const milk = await api('POST', '/foods', { name: 'Mléko', flags: [], per_100: { kcal: 60, protein: 3.4, carbs: 4.8, fat: 3.3 } });
   const lost = async (item, change) => {
     const e = await addEntry(0, '00:01', 'breakfast', 'Kaše', [item]);
-    await page.goto(network.url + `/#/entry/${day()}/${e.id}/edit`);
+    await page.goto(network.url + `/#/entries/${day()}/${e.id}/edit`);
     await settled();
     await change();
     network.rule('PUT', ENTRY, 'lose', 9);
@@ -139,7 +139,7 @@ await test('entry editor: after a lost answer a small correction by hand is not 
 });
 
 await test('new entry: lost, changed, saved once with the change', async () => {
-  await page.goto(network.url + `/#/new/${day()}`);
+  await page.goto(network.url + `/#/new-entry/${day()}`);
   await settled();
   const dlg = page.locator('dialog');
   await dlg.waitFor();
@@ -337,7 +337,7 @@ await test('own meal: lost, sheet closed, another name: one meal; its change los
   await fresh();
   await page.goto(network.url + '/#/again');
   await settled();
-  await page.goto(network.url + '/#/meal/' + first.id);
+  await page.goto(network.url + '/#/meals/' + first.id);
   await settled();
   await page.getByLabel('Název jídla').fill('Oběd D');
   network.rule('PUT', OWN_MEALS, 'lose', 9);

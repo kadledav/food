@@ -39,7 +39,7 @@ const save = async () => {
 };
 
 await test('accents make other words, and the ones that were meant are offered', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await field.fill('cocka');
   await search.click();
   await saysItIs(/nezná.*Možná hledáš „čočka“\.$/);
@@ -61,7 +61,7 @@ await test('accents make other words, and the ones that were meant are offered',
 });
 
 await test('a doubt goes along with the product', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await choose('polévka', 'Hrášková polévka');
   const doubt = await plain(warning);
   assert.match(doubt, /^Porce má stejná čísla jako 100 g/);
@@ -79,7 +79,7 @@ await test('a doubt goes along with the product', async () => {
 });
 
 await test('the amount of prepared food is said to be that', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await choose('polévka', 'Instantní polévka');
   assert.match(await plain(warning), /hotové jídlo/);
   assert.equal(await weight.inputValue(), '250');
@@ -96,7 +96,7 @@ await test('the amount of prepared food is said to be that', async () => {
 });
 
 await test('values written before the amount stay as they were written', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await choose('kakao', 'Kakao, Kakaovka');
   await button('Hodnoty').click();
   const value = (label) => page.getByLabel(label).inputValue();
@@ -123,7 +123,7 @@ await test('values written before the amount stay as they were written', async (
 });
 
 await test('details of a label written before the amount, or taken away', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await choose('kakao', 'Kakao, Kakaovka');
   await button('Hodnoty').click();
   const value = (label) => page.getByLabel(label).inputValue();
@@ -147,7 +147,7 @@ await test('details of a label written before the amount, or taken away', async 
 });
 
 await test('after a reload they follow the amount as the others do', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await choose('kakao', 'Kakao, Kakaovka');
   await button('Hodnoty').click();
   await page.getByLabel('Tuky (g)').fill('4');
@@ -169,7 +169,7 @@ await test('what nobody knows stays unknown in what is half written', async () =
     answer.product.missing = ['protein'];
     await route.fulfill({ json: answer });
   });
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await choose('jogurt', 'Bílý jogurt');
   await weight.fill('100');
   await page.waitForTimeout(600);
@@ -183,7 +183,7 @@ await test('what nobody knows stays unknown in what is half written', async () =
 });
 
 await test('what was said before a product of unknown contents does not calm', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await button('Nová položka').click();
   await page.getByLabel('Název', { exact: true }).fill('Suchar');
   await page.getByLabel('Energie (kcal)').fill('40');
@@ -204,7 +204,7 @@ await test('what was said before a product of unknown contents does not calm', a
 });
 
 await test('the values of its label go along, also when it is half written', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await choose('jogurt', 'Bílý jogurt krémový');
   await page.waitForTimeout(600);
   await page.reload();
@@ -216,7 +216,7 @@ await test('the values of its label go along, also when it is half written', asy
 });
 
 await test('a product that cannot be had is named, with a way on', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await look('jogurt');
   await products.filter({ hasText: 'Jogurt borůvka' }).click();
   await saysItIs(/^U „Jogurt borůvka, Horska Mlekarna“ Open Food Facts hodnoty nemá\. Dej „Nová položka“/);

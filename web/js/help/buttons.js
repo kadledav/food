@@ -68,7 +68,7 @@ const WRITING = [
     say: ['Jídlo poskládáš z potravin a gramů. Běžné potraviny, jako rohlík nebo jablko, aplikace zná sama. Žádný odhad se nedělá a nic to nestojí.',
       'U věcí, které se jedí po kusech, třeba rohlík, vejce nebo jablko, jde místo gramů napsat počet kusů, i 1,5. Gramy se dopočítají a platí ty, které jsou vidět.',
       (at) => at.diet && 'Když je v jídle víc tuku než limit na jídlo, nebo víc, než ten den ještě zbývá, je to dole napsané už před uložením. Když tam nic není, neznamená to, že je jídlo v pořádku.'],
-    to: [(at) => `#/new/${at.today}`, 'Zapsat ručně'],
+    to: [(at) => `#/new-entry/${at.today}`, 'Zapsat ručně'],
   },
 ];
 
@@ -123,7 +123,7 @@ const AGAIN = [
     name: 'Nový recept', only: hasAi, also: 'hrnec vareni porce recepty uvarit',
     say: ['Když vaříš na víckrát. Napiš suroviny nebo recept vyfoť, klepni na *Přečíst* a zkontroluj výsledek. Příště už jen řekneš, kolik porcí nebo gramů to bylo.',
       (at) => at.diet && 'U hrnce je i *Příště lehčí*: která surovina přidává nejvíc tuku a co udělá, když jí dáš míň.'],
-    to: ['#/recipe/new', 'Otevřít nový recept'],
+    to: ['#/recipes/new', 'Otevřít nový recept'],
   },
   {
     name: 'Vlastní potraviny', also: 'vyrobky zapamatovane opravy zapomenout hodnoty na 100 g',
@@ -330,7 +330,7 @@ const SETTINGS = [
     say: ['Klíč pro program na tvém počítači, který si má přečíst tvůj jídelníček: jídla, fotky, poznámky a co odhadla AI. Heslo mu dávat nemusíš.',
       'Váhu, pas, potíže ani profil s ním nepřečte a nic nezapíše. Kdo klíč má, přečte ale všechno ostatní, tak ho nikomu neposílej.',
       'Platí nejvýš 90 dní a zrušit ho jde kdykoli. Zruší ho i změna hesla.'],
-    to: ['#/reading', 'Otevřít klíč ke čtení'],
+    to: ['#/reading-keys', 'Otevřít klíč ke čtení'],
   },
   {
     name: 'Změnit heslo', only: (at) => at.google !== 'only', also: 'nove heslo',

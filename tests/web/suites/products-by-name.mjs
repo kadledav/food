@@ -143,7 +143,7 @@ await test('without a signal the button says what it needs', async () => {
 
 await test('a product goes into a meal put together by hand', async () => {
   const before = questions.length;
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await page.locator('#add-search').fill('sušenky');
   await search.click();
   await saysItIs(/^1 nalezený výrobek$/);
@@ -160,7 +160,7 @@ await test('a product goes into a meal put together by hand', async () => {
 });
 
 await test('what the package does not say has to be filled in', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await page.locator('#add-search').fill('šunka');
   // The server allows one person five questions in a minute.
   await search.click();

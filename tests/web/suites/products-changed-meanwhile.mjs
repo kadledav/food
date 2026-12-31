@@ -161,7 +161,7 @@ await test('millilitres, source and code live through the editor, a copy and an 
   const e = (await entries()).find((e) => e.items[0].code === ml);
   assert.equal(e.items[0].unit, 'ml');
   const same = (i) => assert.deepEqual([i.unit, i.source, i.code], [e.items[0].unit, e.items[0].source, e.items[0].code]);
-  await go(`/entry/${day()}/${e.id}/edit`);
+  await go(`/entries/${day()}/${e.id}/edit`);
   await page.locator('.item-grams input, input[id*=grams]').first().waitFor();
   const x = await text('main');
   assert.match(x, /ml/);
@@ -171,7 +171,7 @@ await test('millilitres, source and code live through the editor, a copy and an 
   same((await entries()).find((y) => y.id === e.id).items[0]);
   const copy = await api('POST', `/entries/${e.id}/copy`, { key: newKey(), date: day(-1), time: '12:00', meal: 'lunch' });
   same(copy.items[0]);
-  await go(`/entry/${day(-1)}/${copy.id}`);
+  await go(`/entries/${day(-1)}/${copy.id}`);
   await page.locator('.entry').waitFor();
   assert.match(await text('.entry'), /ml/);
 });

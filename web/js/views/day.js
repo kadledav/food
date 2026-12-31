@@ -404,7 +404,7 @@ function summary(day, when, values, beside) {
 }
 
 /** A meal that will not get its values without the person, with the way to them. */
-const emptyMeal = (entry) => h('a', { class: 'incomplete', href: `#/entry/${entry.date}/${entry.id}`, 'data-focus': `fill-${entry.id}` }, icon('missing'),
+const emptyMeal = (entry) => h('a', { class: 'incomplete', href: `#/entries/${entry.date}/${entry.id}`, 'data-focus': `fill-${entry.id}` }, icon('missing'),
   h('span', {}, `${named(title(entry))} nemá hodnoty. `, h('strong', {}, 'Doplnit')));
 /** Meals with something in them that nobody knows the values of. */
 const partlyWords = (count) => (count === 1 ? 'V součtu chybí část jednoho jídla.' : `V součtu ${plural(count, 'není celé', 'nejsou celá', 'není celých')} ${count < 5 ? 'jídla' : 'jídel'}.`);
@@ -547,10 +547,10 @@ function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJus
     const words = wordsAbout(entry);
     return countingRow({
       about: { id: entry.id }, name: analysis.photo ? '' : brief(words), note: analysis.photo ? words : '', picture: thumbnail(entry), time: entry.time,
-      href: `#/entry/${entry.date}/${entry.id}`, undo: entry.revision === UNTOUCHED && undo, instead,
+      href: `#/entries/${entry.date}/${entry.id}`, undo: entry.revision === UNTOUCHED && undo, instead,
     });
   }
-  return h('li', {}, h('a', { class: 'meal', href: `#/entry/${entry.date}/${entry.id}`, 'data-focus': `entry-${entry.id}` },
+  return h('li', {}, h('a', { class: 'meal', href: `#/entries/${entry.date}/${entry.id}`, 'data-focus': `entry-${entry.id}` },
     thumbnail(entry),
     h('span', { class: 'meal-text' },
       h('strong', { class: 'meal-title' }, title(entry)),
@@ -625,7 +625,7 @@ const answerWords = ({ analysis, dishes, nothing_left: spent = null, isOff }, is
 function askedRow({ id, key, state, problem, slow, note, small, analysis, dishes, nothing_left, created, isJudged }) {
   const sent = id !== undefined;
   const { time } = momentOf(sent ? questions.askedAt({ id, created }) : created);
-  return h('li', {}, h('a', { class: 'meal', href: `#/question/${id ?? key}`, 'data-focus': `question-${id ?? key}` },
+  return h('li', {}, h('a', { class: 'meal', href: `#/questions/${id ?? key}`, 'data-focus': `question-${id ?? key}` },
     sent ? thumbnail({ analysis }) : unsentThumbnail({ key, small }),
     h('span', { class: 'meal-text' },
       h('strong', { class: 'meal-title' }, sent ? questionTitle({ analysis, dishes }) : brief(note) || 'Dotaz z fotky'),

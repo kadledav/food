@@ -63,7 +63,7 @@ await test('the food of the note replaces what was found, and can come back', as
   await noDialog();
   assert.equal(await paid(), before + 1);
 
-  await page.locator('.meals a[href*="entry"]').click();
+  await page.locator('.meals a[href*="entries"]').click();
   await reads(/Rozpoznáno znovu s poznámkou: kuřecí s rýží/, '.written');
   await page.locator('.written').getByRole('button', { name: 'Vrátit' }).click();
   await reads(new RegExp(WRONG), 'h1');
@@ -95,7 +95,7 @@ await test('what the person has changed is corrected, or recognised anew when as
   await openNote('Přidat poznámku');
   await save(WORDS, 'Rozpoznat znovu');
   assert.deepEqual(names(await doneWith(WORDS)), ['kuřecí prsa', 'rýže']);
-  await go(`/entry/${day()}/${id}`);
+  await go(`/entries/${day()}/${id}`);
   await page.locator('.written').getByRole('button', { name: 'Vrátit' }).click();
   await untilTrue(async () => names(await now()).join() === names(corrected).join());
 });
@@ -162,7 +162,7 @@ async function openPast(note = '') {
   const { id } = await addPhotoEntry({ hue: 90, note, date: PAST, time: '12:05' });
   await analysed(id);
   await fresh();
-  await go(`/entry/${PAST}/${id}`);
+  await go(`/entries/${PAST}/${id}`);
   await reads(/Z čeho se to skládá/);
   return past();
 }
@@ -234,7 +234,7 @@ await test('its own screen: a note without a signal waits there and is sent', as
   // The screen drawn again. Over a new start the phone keeps only today.
   await go(`/day/${PAST}`);
   await reads(/Přidává se poznámka|Čeká na signál/, '.meals');
-  await go(`/entry/${PAST}/${id}`);
+  await go(`/entries/${PAST}/${id}`);
   await reads(/kuřecí s rýží/, '.entry-note');
   await openNote('Změnit poznámku');
   assert.equal(await field().inputValue(), WORDS);
@@ -303,7 +303,7 @@ await test('its own screen at 320 px and 200 %: nothing of the note is cut', asy
     const own = q.locator('.entry-note');
     // A new start, else it keeps the styles that it has.
     await q.goto('about:blank');
-    await q.goto(`${network.url}/#/entry/${PAST}/${id}`);
+    await q.goto(`${network.url}/#/entries/${PAST}/${id}`);
     await own.getByRole('button', { name: 'Přidat poznámku' }).waitFor();
     await settled(q);
     assert.equal(await q.evaluate(() => getComputedStyle(document.documentElement).fontSize), '32px');
@@ -358,7 +358,7 @@ await test('one that was refused stays what it was written as', async () => {
   await fresh();
   network.rule('POST', /\/note$/, 'refuse');
   await queueNote({ entry: { id }, note: 'a kakao', mode: 'correction' });
-  await go(`/entry/${PAST}/${id}`);
+  await go(`/entries/${PAST}/${id}`);
   await reads(/Poznámka se nepřidala/, '.entry-note');
   await openNote('Změnit poznámku');
   assert.equal(await field().inputValue(), 'a kakao');
@@ -414,7 +414,7 @@ await test('a meal of an older version, which may have been changed there', asyn
   await servers.upgradeFrom(15);
   assert.equal((await past()).on_note, 'unsure');
   await fresh();
-  await go(`/entry/${PAST}/${id}`);
+  await go(`/entries/${PAST}/${id}`);
   await openNote('Přidat poznámku');
   await reads(/nahradí to, co je tu teď, i tvoje úpravy, jestli tu nějaké jsou\. Vrátit to jde/, 'dialog');
   await save(WORDS);

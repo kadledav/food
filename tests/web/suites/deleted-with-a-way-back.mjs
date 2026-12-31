@@ -9,7 +9,7 @@ const { page, network, test, end, api, entries, addEntry, go, fresh, button, rea
 const three = async () => { const a = [];
   for (const [t, n, f] of [['08:05', 'Ovesná kaše', 5], ['12:05', 'Pečená treska', 11], ['12:30', 'Jablko', 0]]) a.push(await addEntry(0, t, t < '10' ? 'breakfast' : 'lunch', n, [item('x', 300, 280, 10, 40, f, f)]));
   return a; };
-const open = async (e) => { await go(`/entry/${day()}/${e.id}`); await page.getByRole('heading', { name: 'Z čeho se to skládá' }).waitFor(); };
+const open = async (e) => { await go(`/entries/${day()}/${e.id}`); await page.getByRole('heading', { name: 'Z čeho se to skládá' }).waitFor(); };
 const del = async (e) => { await open(e); await button(/^Smazat/).click(); };
 const count = () => page.evaluate(async () => (await import('/js/queue.js')).unsent('takeback', 'mark', 'correct').length);
 
@@ -86,7 +86,7 @@ await test('without a signal, two at once, and a copy of it', async () => {
   network.down = true;
   await del(fish);
   await reads(/Smazáno/, '.meals');
-  await go(`/entry/${day()}/${apple.id}`);
+  await go(`/entries/${day()}/${apple.id}`);
   await button(/^Smazat/).click();
   await reads(/Jablko/, '.meals');
   await until(async () => assert.match(await text(), /Smaže se, až bude signál/), 15000);

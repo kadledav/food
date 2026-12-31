@@ -273,7 +273,7 @@ export async function overview({ session, signal, part }) {
         const part = h('i', { 'aria-hidden': 'true' });
         part.style.width = `${most > 0 ? (one.fat_high / most) * 100 : 0}%`;
         const inside = [h('strong', {}, title), h('span', {}, `${eatenFat(one, one.incomplete)} tuku${count > 1 ? `, ${count}krát` : ''}`), part];
-        return h('li', {}, entry ? h('a', { href: `#/entry/${entry.date}/${entry.id}` }, inside) : h('div', {}, inside));
+        return h('li', {}, entry ? h('a', { href: `#/entries/${entry.date}/${entry.id}` }, inside) : h('div', {}, inside));
       })),
       shownOnes.length < list.length && h('button', { type: 'button', class: 'link', 'data-focus': 'all-sources', 'aria-label': 'Víc jídel s\u00a0tukem', onclick: () => {
         isWhole = true;

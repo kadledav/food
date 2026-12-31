@@ -22,7 +22,7 @@ fungují i na počítači. Na iPhonu je jde ze Safari přidat na plochu: Sdílet
 Přidat na plochu. Pak se otevírají na celou obrazovku.
 
 Každá stránka má svou adresu, třeba `https://food.example.com/#/overview` (přehled), `#/settings` (nastavení)
-nebo `#/again` (Znovu). Všechny jsou ve `web/js/routes.js`. Do verze 0.14 byly česky (`#/prehled`, `#/nastaveni`); staré
+nebo `#/again` (Znovu). Všechny jsou ve `web/js/routes.js`. Dřív byly česky (`#/prehled`, `#/nastaveni`); staré
 adresy v záložkách, na ploše i ve Zkratkách fungují dál a otevřou tutéž stránku.
 
 - **Den:** nahoře kolik tuku dnes zbývá a pod tím přehled snědeného: energie v kcal i kJ,

@@ -44,7 +44,7 @@ await test('photos without a time are counted one by one before anybody says whe
 
 await test('its values can be found out later, as it was said', async () => {
   const [, , last] = await entries(-1);
-  await page.goto(page.url().replace(/#.*/, `#/entry/${day(-1)}/${last.id}`));
+  await page.goto(page.url().replace(/#.*/, `#/entries/${day(-1)}/${last.id}`));
   await button('Zkusit znovu').waitFor();
 });
 

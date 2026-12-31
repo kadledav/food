@@ -137,7 +137,7 @@ await test('fat added without a signal counts too: shown first, not written by o
   const { id } = await addEntry(0, '07:00', 'breakfast', 'Koláč', [item('koláč', 200, 600, 10, 60, 32, 32)]);
   await fresh();
   await button('Zapsat Těstoviny').waitFor();
-  await page.evaluate((hash) => { location.hash = hash; }, `#/entry/${day()}/${id}`);
+  await page.evaluate((hash) => { location.hash = hash; }, `#/entries/${day()}/${id}`);
   await button(/^Tuk navíc/).waitFor();
   network.down = true;
   await button(/^Tuk navíc/).click();
@@ -162,7 +162,7 @@ await test('an own meal that does not fit opens its screen, the way back is toda
   await api('POST', '/meals', { key: newKey(), entry_id: id });
   await fresh();
   await button('Ukázat Pizza').click();
-  await page.waitForURL(/meal\/\d+\/helping\/today$/);
+  await page.waitForURL(/meals\/\d+\/portion\/today$/);
   await reads(/Radši ne/, '.helping');
   await page.getByRole('link', { name: 'Zpět' }).click();
   await row.waitFor();

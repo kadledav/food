@@ -17,9 +17,9 @@ const count = (many) => until(async () => {
   assert.equal(all.length, many);
   return all;
 });
-const isSaved = () => page.waitForURL(/helping\/new/);
+const isSaved = () => page.waitForURL(/portion\/new/);
 const readText = async (words) => {
-  await go('/recipe/new');
+  await go('/recipes/new');
   await page.locator('#recipe-text').fill(words);
   await button('Přečíst').click();
   await reads(/Sedí recept/);
@@ -66,7 +66,7 @@ await test('with an ingredient that nobody knows nothing looks complete', async 
   // One tap would write something that has to be looked at first.
   await go('/again');
   await page.locator('.again-list a.again').click();
-  await page.waitForURL(/helping$/);
+  await page.waitForURL(/portion$/);
   await button('Zapsat', { exact: true }).click();
   const [entry] = await count(1);
   assert.deepEqual(entry.unknown, ['chilli pasty']);
@@ -88,7 +88,7 @@ await test('losing weight: the energy of something incomplete is only a bound', 
   await api('PUT', `/weights/${weight.date}`, { kg: weight.kg });
   await api('PUT', '/profile', { revision, profile: { ...profile, goal: 'lose', pace: 0.25, height_cm: 170, birth_year: 1985, sex: 'female', activity: 'light', target_weight_kg: 70 } });
   const { id } = await api('POST', '/meals', { key: newKey(), title: 'Rizoto', items: [item('rýže', 200, 700, 14, 150, 2)], flags: [], unknown: ['pasta'], portions: 2 });
-  await go(`/meal/${id}/helping`);
+  await go(`/meals/${id}/portion`);
   await page.reload();
   await reads(/nejméně 350 kcal, pak dnes zbude nejvýš/);
   await api('PUT', '/profile', { revision: (await api('GET', '/profile')).revision, profile });
@@ -96,7 +96,7 @@ await test('losing weight: the energy of something incomplete is only a bound', 
 
 await test('a filled in ingredient was in the pot when it was weighed', async () => {
   const { id } = await api('POST', '/meals', { key: newKey(), title: 'Omáčka', items: [item('rajčata', 1000, 200, 10, 40, 2)], flags: [], unknown: ['tajná směs'], portions: 4, cooked_grams: 1400 });
-  await go(`/meal/${id}`);
+  await go(`/meals/${id}`);
   await button(/Doplnit „tajná směs“/).click();
   const grams = page.getByLabel('Hotové jídlo váží (g)');
   assert.equal(await grams.inputValue(), '1400');
@@ -108,7 +108,7 @@ await test('a filled in ingredient was in the pot when it was weighed', async ()
 });
 
 await test('a pasted recipe that is too long is not cut', async () => {
-  await go('/recipe/new');
+  await go('/recipes/new');
   const long = `${'mouka 100 g, '.repeat(250)}200 g másla`;
   await page.locator('#recipe-text').fill(long);
   await reads(/Text je moc dlouhý, o 26\d znaků/);
@@ -132,7 +132,7 @@ await test('a weighed pot is eaten by grams, and never more is offered than ther
   await leaveBy(button('Zapsat', { exact: true }));
   assert.equal((await count(1))[0].portion, 0.5);
   await reads(/Zapsáno Guláš, půlka porce, 150 g/, '.just-written');
-  await go(`/meal/${(await meals())[0].id}/helping`);
+  await go(`/meals/${(await meals())[0].id}/portion`);
   await page.getByLabel('Podle váhy').fill('200');
   await button('Zapsat', { exact: true }).click();
   await count(2);
@@ -143,7 +143,7 @@ await test('a weighed pot is eaten by grams, and never more is offered than ther
 
   const light = { title: 'Polévka', items: [item('zelenina', 400, 200, 8, 40, 2)], flags: [], portions: 2, cooked_grams: 500 };
   const soup = await api('POST', '/meals', { key: newKey(), ...light });
-  await go(`/meal/${soup.id}/helping`);
+  await go(`/meals/${soup.id}/portion`);
   // More than the pot: the server would allow it, but there is no more.
   await page.getByLabel('Podle váhy').fill('4900');
   await page.locator('.advice').waitFor();
@@ -186,15 +186,15 @@ await test('too much only with what was eaten before: it is shown first, not wri
   await go('/');
   await go('/again');
   await page.locator('.again-list a.again', { hasText: 'Čočka' }).click();
-  await page.waitForURL(/helping$/);
+  await page.waitForURL(/portion$/);
   await reads(/Radši ne/);
 });
 
 await test('a photo waits for the signal; what was changed survives a reload', async () => {
-  await go('/recipe/new');
+  await go('/recipes/new');
   await page.locator('#recipe-text').fill('pro 2');
   await page.waitForTimeout(400);
-  await go('/recipe/new');
+  await go('/recipes/new');
   assert.equal(await page.locator('#recipe-text').inputValue(), 'pro 2');
   network.down = true;
   await choosePhoto(await photo({ hue: 100 }), 'Vyfotit recept');

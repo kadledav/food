@@ -117,7 +117,7 @@ export async function helping({ id, from, session, signal }) {
       h('button', { type: 'button', class: 'link', 'data-focus': 'most', onclick: () => { own.value = typed(most); want(most / weight()); } }, 'Vzít tolik')));
   };
   const drawTop = () => {
-    fill(top, h('div', { class: 'heading' }, h('h1', {}, tied(meal.title)), h('a', { class: 'button link', href: `#/meal/${id}` }, isRecipe(meal) ? 'Upravit recept' : 'Upravit')),
+    fill(top, h('div', { class: 'heading' }, h('h1', {}, tied(meal.title)), h('a', { class: 'button link', href: `#/meals/${id}` }, isRecipe(meal) ? 'Upravit recept' : 'Upravit')),
       h('p', { class: 'hint' }, [isNew && 'Uloženo.', isRecipe(meal) && `Hrnec na ${plural(meal.portions, 'porci', 'porce', 'porcí')}${weight() === null ? '' : `, jedna váží ${grams(weight())}`}.`].filter(Boolean).join(' ')));
     fill(quantity, h('h2', {}, 'Kolik'), choices,
       weight() !== null && h('div', { class: 'own-amount' }, h('label', { for: own.id }, 'Podle váhy'), h('span', { class: 'item-grams' }, own, h('span', { 'aria-hidden': 'true' }, 'g'))),

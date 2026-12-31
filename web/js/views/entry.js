@@ -46,7 +46,7 @@ export async function entry({ date, id, session, signal }) {
   }
   let offline = false;
   const told = standing();
-  const here = `#/entry/${date}/${id}`;
+  const here = `#/entries/${date}/${id}`;
 
   const photo = h('div', { class: 'entry-photo' });
   const top = h('div', {});
@@ -92,7 +92,7 @@ export async function entry({ date, id, session, signal }) {
       element.removeAttribute('aria-busy');
     }
     if (fresh.date !== date) {
-      location.replace(`#/entry/${fresh.date}/${id}`);
+      location.replace(`#/entries/${fresh.date}/${id}`);
       return;
     }
     shown = fresh;

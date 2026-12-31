@@ -96,7 +96,7 @@ await test('taken within 20 minutes: one meal with all of its photos and one ana
   assert.equal((await api('GET', '/session')).analyses.spent, before + 2);
   // The entry shows both, and each can be seen whole.
   const [{ id }] = await entries(-1);
-  await page.goto(`${network.url}/#/entry/${day(-1)}/${id}`);
+  await page.goto(`${network.url}/#/entries/${day(-1)}/${id}`);
   await until(async () => assert.equal(await page.locator('.entry-photo img').evaluateAll((images) => images.filter((image) => image.naturalWidth > 500).length), 2));
   await button('Ukázat celou fotku 2 z 2').click();
   await page.locator('dialog .whole-photo img').waitFor();

@@ -132,7 +132,7 @@ await test('grams and values of an entry', async () => {
     title: 'Kaše',
     items: [item('kaše', 150, 195, 4, 42, 0.5)],
   });
-  await go(`/entry/${day()}/${e.id}/edit`);
+  await go(`/entries/${day()}/${e.id}/edit`);
   const g = page.getByLabel('Gramy');
   await g.waitFor();
   await ways(g, '150');

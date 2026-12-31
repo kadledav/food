@@ -138,13 +138,13 @@ await test('a key for reading is made after Google proves who it is', async () =
   // The proof of before does not outlive the start of the app.
   await only();
   await go('/');
-  await go('/reading');
+  await go('/reading-keys');
   await page.getByRole('heading', { name: 'Přístup ke čtení' }).waitFor();
   assert.equal(await button('Vytvořit klíč').count(), 0);
   await button('Potvrdit přes Google').click();
   await choose(EVA);
   await reads(/Potvrzeno/, '#notice');
-  assert.equal(new URL(page.url()).hash, '#/reading');
+  assert.equal(new URL(page.url()).hash, '#/reading-keys');
   assert.equal(await page.locator('input[type=password]').count(), 0);
   // It ends while the screen is open.
   await only();

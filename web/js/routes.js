@@ -1,23 +1,24 @@
 // The addresses of the pages, what stands after "#/": this is the only place that
 // knows what they may be and what they were called before. `main.js` says
-// which view shows each of them; links to them are written where they stand.
+// which view shows each of them; links to them are written where they stand, and
+// who needs to know which page is shown asks with `ROUTES`.
 
 export const ROUTES = {
   day: /^day\/(\d{4}-\d\d-\d\d)$/,
-  entry: /^entry\/(\d{4}-\d\d-\d\d)\/(\d+)$/,
-  editEntry: /^entry\/(\d{4}-\d\d-\d\d)\/(\d+)\/edit$/,
-  newEntry: /^new\/(\d{4}-\d\d-\d\d)(?:\/(own|eaten|basic)\/(.+))?$/,
-  mendEntry: /^mend\/([\w-]+)$/,
+  entry: /^entries\/(\d{4}-\d\d-\d\d)\/(\d+)$/,
+  editEntry: /^entries\/(\d{4}-\d\d-\d\d)\/(\d+)\/edit$/,
+  newEntry: /^new-entry\/(\d{4}-\d\d-\d\d)(?:\/(own|eaten|basic)\/(.+))?$/,
+  fixEntry: /^fix\/([\w-]+)$/,
   again: /^again(?:\/(\d{4}-\d\d-\d\d))?$/,
   search: /^again\/(\d{4}-\d\d-\d\d)\/search(?:\/(.+))?$/,
   suggestions: /^suggestions(?:\/(\w+))?$/,
-  helping: /^meal\/(\d+)\/helping(?:\/(new|suggestions|today|\d{4}-\d\d-\d\d))?$/,
-  newRecipe: /^recipe\/new$/,
-  recipe: /^recipe\/([\w-]+)$/,
-  meal: /^meal\/(\d+)$/,
+  portion: /^meals\/(\d+)\/portion(?:\/(new|suggestions|today|\d{4}-\d\d-\d\d))?$/,
+  newRecipe: /^recipes\/new$/,
+  recipe: /^recipes\/([\w-]+)$/,
+  meal: /^meals\/(\d+)$/,
   foods: /^foods$/,
   food: /^foods\/(new|\d+)$/,
-  question: /^question\/([\w-]+)$/,
+  question: /^questions\/([\w-]+)$/,
   scan: /^scan\/([\w-]+)$/,
   scanPackage: /^scan\/([\w-]+)\/package$/,
   package: /^package\/([\w-]+)$/,
@@ -31,35 +32,35 @@ export const ROUTES = {
   account: /^accounts\/(\d+)$/,
   spending: /^spending$/,
   shortcuts: /^shortcuts$/,
-  reading: /^reading$/,
+  readingKeys: /^reading-keys$/,
   secondStep: /^second-step$/,
   google: /^google$/,
   settings: /^settings(?:\/(password))?$/,
 };
 
 /**
- * What the addresses were until 0.14, in Czech. People have them on the home
+ * What the addresses were at first, in Czech. People have them on the home
  * screen, in Shortcuts and among bookmarks, so they have to work for good.
  */
 const RENAMED = [
   [/^den\/(\d{4}-\d\d-\d\d)$/, 'day/$1'],
-  [/^zaznam\/(\d{4}-\d\d-\d\d\/\d+)$/, 'entry/$1'],
-  [/^zaznam\/(\d{4}-\d\d-\d\d\/\d+)\/upravit$/, 'entry/$1/edit'],
-  [/^novy\/(\d{4}-\d\d-\d\d(?:\/(?:own|eaten|basic)\/.+)?)$/, 'new/$1'],
-  [/^oprava\/([\w-]+)$/, 'mend/$1'],
+  [/^zaznam\/(\d{4}-\d\d-\d\d\/\d+)$/, 'entries/$1'],
+  [/^zaznam\/(\d{4}-\d\d-\d\d\/\d+)\/upravit$/, 'entries/$1/edit'],
+  [/^novy\/(\d{4}-\d\d-\d\d(?:\/(?:own|eaten|basic)\/.+)?)$/, 'new-entry/$1'],
+  [/^oprava\/([\w-]+)$/, 'fix/$1'],
   [/^znovu(\/\d{4}-\d\d-\d\d)?$/, 'again$1'],
   [/^znovu\/(\d{4}-\d\d-\d\d)\/hledat(\/.+)?$/, 'again/$1/search$2'],
   [/^co-si-dat(\/\w+)?$/, 'suggestions$1'],
-  [/^moje\/(\d+)$/, 'meal/$1'],
-  [/^moje\/(\d+)\/kolik(\/\d{4}-\d\d-\d\d)?$/, 'meal/$1/helping$2'],
-  [/^moje\/(\d+)\/kolik\/novy$/, 'meal/$1/helping/new'],
-  [/^moje\/(\d+)\/kolik\/co-si-dat$/, 'meal/$1/helping/suggestions'],
-  [/^moje\/(\d+)\/kolik\/dnes$/, 'meal/$1/helping/today'],
-  [/^recept\/novy$/, 'recipe/new'],
-  [/^recept\/([\w-]+)$/, 'recipe/$1'],
+  [/^moje\/(\d+)$/, 'meals/$1'],
+  [/^moje\/(\d+)\/kolik(\/\d{4}-\d\d-\d\d)?$/, 'meals/$1/portion$2'],
+  [/^moje\/(\d+)\/kolik\/novy$/, 'meals/$1/portion/new'],
+  [/^moje\/(\d+)\/kolik\/co-si-dat$/, 'meals/$1/portion/suggestions'],
+  [/^moje\/(\d+)\/kolik\/dnes$/, 'meals/$1/portion/today'],
+  [/^recept\/novy$/, 'recipes/new'],
+  [/^recept\/([\w-]+)$/, 'recipes/$1'],
   [/^potraviny(\/\d+)?$/, 'foods$1'],
   [/^potraviny\/nova$/, 'foods/new'],
-  [/^dotaz\/([\w-]+)$/, 'question/$1'],
+  [/^dotaz\/([\w-]+)$/, 'questions/$1'],
   [/^dotazy$/, 'questions'],
   [/^kod\/([\w-]+)$/, 'scan/$1'],
   [/^kod\/([\w-]+)\/obal$/, 'scan/$1/package'],
@@ -73,7 +74,7 @@ const RENAMED = [
   [/^napoveda$/, 'help'],
   [/^spotreba$/, 'spending'],
   [/^zkratky$/, 'shortcuts'],
-  [/^cteni$/, 'reading'],
+  [/^cteni$/, 'reading-keys'],
   [/^druhy-krok$/, 'second-step'],
   [/^nastaveni$/, 'settings'],
   [/^nastaveni\/heslo$/, 'settings/password'],

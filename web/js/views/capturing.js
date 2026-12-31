@@ -19,9 +19,9 @@ const OFFERED = 3;
 const potWords = ({ left }) => left > 0 && h('small', {}, `Načatý hrnec, podle zápisů ještě ${Number.isInteger(left) ? plural(left, 'porce', 'porce', 'porcí') : `${number(left)}\u00a0porce`}`);
 
 function follow(taken) {
-  if (taken?.kind === 'question') location.hash = `#/question/${taken.key}`;
+  if (taken?.kind === 'question') location.hash = `#/questions/${taken.key}`;
   else if (taken?.kind === 'scan') location.hash = `#/scan/${taken.key}`;
-  else if (taken?.kind === 'hand') location.hash = `#/new/${taken.date}`;
+  else if (taken?.kind === 'hand') location.hash = `#/new-entry/${taken.date}`;
   else if (taken?.kind === 'photos') location.hash = '#/photos';
   // The day where it was written, so that it does not seem to be lost.
   else if (taken && taken.date !== shownDay()) location.hash = dayAddress(taken.date);
@@ -92,7 +92,7 @@ export function capturing(date, { available: analyses, isOff }) {
         h('button', { type: 'button', class: 'link', onclick: () => { close(); return askFeeling(date); } }, 'Potíže'),
         analyses && h('a', { class: 'button link', href: '#/questions' }, 'Minulé dotazy')),
       analyses && ways('question', 'Můžu tohle?'),
-      analyses ? ways('meal', 'Nové jídlo', { more: h('a', { class: 'button link', href: '#/recipe/new' }, 'Nový recept'), others: [byName, code] }) : h('div', { class: 'actions ways-many' }, byName, code),
+      analyses ? ways('meal', 'Nové jídlo', { more: h('a', { class: 'button link', href: '#/recipes/new' }, 'Nový recept'), others: [byName, code] }) : h('div', { class: 'actions ways-many' }, byName, code),
       h('section', { class: 'ways' },
         h('div', { class: 'heading' },
           h('h3', { id: 'ways-again' }, 'Znovu'),
@@ -101,7 +101,7 @@ export function capturing(date, { available: analyses, isOff }) {
         usual.length > 0 && h('ul', { class: 'again-list', 'aria-labelledby': 'ways-again' }, usual.map((meal) => h('li', {}, againRow(meal, date, close, { more: potWords(meal) })))),
         h('div', { class: 'actions' },
           h('a', { class: 'button', href: `#/again/${date}` }, usual.length > 0 ? 'Další jídla' : 'Co jím často'),
-          h('a', { class: 'button', href: `#/new/${date}` }, 'Zapsat ručně'))),
+          h('a', { class: 'button', href: `#/new-entry/${date}` }, 'Zapsat ručně'))),
     ].filter(Boolean);
   }, { crossed: true, beside: h('a', { class: 'button link', href: '#/help' }, 'Nápověda') });
 

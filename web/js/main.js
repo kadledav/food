@@ -1,5 +1,6 @@
 // Who is logged in, which screen is shown and what happens when one fails.
 
+import { address } from './address.js';
 import * as api from './api.js';
 import { forgetCopies, forgetOthers, remember, rememberFor, remembered } from './device.js';
 import * as diary from './diary.js';
@@ -49,11 +50,11 @@ const PAGES = [
   [ROUTES.entry, ([date, id], context) => entry({ date, id: Number(id), ...context })],
   [ROUTES.editEntry, ([date, id], context) => editEntry({ date, id: Number(id), ...context })],
   [ROUTES.newEntry, ([date, from, name], context) => newEntry({ date, first: from ? { from, name: decodeURIComponent(name) } : null, ...context })],
-  [ROUTES.mendEntry, ([key], context) => mendEntry({ key, ...context })],
+  [ROUTES.fixEntry, ([key], context) => mendEntry({ key, ...context })],
   [ROUTES.again, ([date], context) => again({ date: date ?? session.today, ...context })],
   [ROUTES.search, ([date, text], context) => again({ date, wanted: decodeURIComponent(text ?? ''), ...context })],
   [ROUTES.suggestions, ([meal], context) => suggesting({ meal, ...context })],
-  [ROUTES.helping, ([id, from], context) => helping({ id: Number(id), from: from ?? null, ...context })],
+  [ROUTES.portion, ([id, from], context) => helping({ id: Number(id), from: from ?? null, ...context })],
   [ROUTES.newRecipe, (_, context) => newRecipe(context)],
   [ROUTES.recipe, ([key], context) => readingRecipe({ key, ...context })],
   [ROUTES.meal, ([id], context) => editMeal({ id: Number(id), ...context })],
@@ -73,12 +74,18 @@ const PAGES = [
   [ROUTES.account, ([id], context) => accountUse({ id: Number(id), ...context })],
   [ROUTES.spending, (_, context) => spending(context)],
   [ROUTES.shortcuts, (_, context) => shortcuts(context)],
-  [ROUTES.reading, (_, context) => reading(context)],
+  [ROUTES.readingKeys, (_, context) => reading(context)],
   [ROUTES.secondStep, (_, context) => secondStep(context)],
   [ROUTES.google, (_, context) => google(context)],
   [ROUTES.settings, ([part], context) => settings({ user: session.user, leave, part, ...context })],
   [/^/, (_, context) => day({ date: session.today, ...context })],
 ];
+
+/** Only lists are long and open where they were left. These always start at the top. */
+const FROM_THE_TOP = new Set([
+  ROUTES.entry, ROUTES.editEntry, ROUTES.newEntry, ROUTES.fixEntry, ROUTES.question, ROUTES.scan, ROUTES.scanPackage, ROUTES.package,
+  ROUTES.meal, ROUTES.portion, ROUTES.newRecipe, ROUTES.recipe, ROUTES.food,
+]);
 
 const DAY_CHECK_MS = 5000;
 
@@ -96,8 +103,6 @@ let leaving = new AbortController();
 /** Where each address was scrolled to, for the way back. */
 const scrolled = new Map();
 let shownAddress = null;
-
-const address = () => location.hash.replace(/^#\/?/, '');
 
 /** An old address becomes the present one in the same step of the history, so that the way back does not lead through it. */
 function renewAddress() {
@@ -187,11 +192,11 @@ function route() {
   // The way back may come sooner than the next look at the clock.
   turnDay();
   const where = address();
-  // Only lists are long; an entry and an answer always start at the top, and the
-  // overview opened for the weight finds it by itself.
-  if (/^(entry|question|scan|new|mend|meal|recipe|foods|package|overview)\//.test(where)) scrolled.delete(where);
   const [pattern, view] = PAGES.find(([one]) => one.test(where));
-  return show((signal) => view(where.match(pattern).slice(1), { session: () => session, signal, guard: (ask) => { mayLeave = ask; }, rename, restart: route, check }), where);
+  const parts = where.match(pattern).slice(1);
+  // The overview opened for the weight finds it by itself.
+  if (FROM_THE_TOP.has(pattern) || (pattern === ROUTES.overview && parts[0])) scrolled.delete(where);
+  return show((signal) => view(parts, { session: () => session, signal, guard: (ask) => { mayLeave = ask; }, rename, restart: route, check }), where);
 }
 
 /** The shown screen stays as it is, under the address that leads back to what it shows now. */
@@ -390,7 +395,7 @@ function turnDay() {
 function checkDay() {
   if (!session || !turnDay()) return;
   // Other screens may have something half written, and do not need it.
-  if (shownAddress !== null && /^(day\/.*)?$/.test(shownAddress)) route();
+  if (shownAddress !== null && (shownAddress === '' || ROUTES.day.test(shownAddress))) route();
 }
 
 addEventListener('hashchange', moved);

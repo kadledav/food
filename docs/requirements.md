@@ -218,7 +218,7 @@ Návrh:
 - N7 Obrazovky se navrhují a zkoušejí pro iPhone 16 Pro a iPhone 18 Pro (402 × 874 bodů, Safari i ikona na ploše): výřez nahoře a lišta dole nic nezakrývají, ovládá se palcem, klávesnice nezakryje pole ani tlačítko, psaní do pole stránku nepřiblíží. Žádná funkce přitom nesmí selhat na jiném telefonu ani na počítači.
 - N8 Je to webová stránka. Na iPhonu jde ze Safari přidat na plochu a pak se chová jako aplikace: vlastní ikona a název, celá obrazovka bez lišty prohlížeče, přihlášení vydrží, focení otevře fotoaparát. Nic z toho nesmí být podmínkou, v běžném Safari funguje vše také.
 - N9 Provoz z internetu: ani přihlášený člověk nesmí vyčerpat paměť kontejneru. Nejvýš 60 nových jídel na den, omezená délka názvů v jednom záznamu a nejvýš dvě velké odpovědi najednou, jedna na člověka. Hledání toho, co se opakuje před potížemi, a zpráva pro lékaře se odmítnou, když je v období tolik různých jídel, že by se do paměti nevešla. Neúspěšné přihlášení je v logu, bez jména a hesla.
-- N10 Adresy stránek jsou anglicky (`#/settings`), texty česky. České adresy z verzí do 0.14 fungují natrvalo, i bez signálu: otevřou tutéž stránku se vším, co v adrese je, a v řádku je pak nová adresa bez kroku navíc v historii. Neznámá adresa ukáže dnešek. Jména i převod starých jsou jen ve `web/js/routes.js`.
+- N10 Adresy stránek jsou anglicky (`#/settings`), texty česky. Dřívější české adresy fungují natrvalo, i bez signálu: otevřou tutéž stránku se vším, co v adrese je, a v řádku je pak nová adresa bez kroku navíc v historii. Neznámá adresa ukáže dnešek. Jména i převod starých jsou jen ve `web/js/routes.js`.
 
 ## Další verze
 

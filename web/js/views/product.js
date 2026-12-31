@@ -1,7 +1,7 @@
 // A scanned product: what it is, whether it is all right and how much of it,
 // one tap to write it down. Every other answer has its sentence and a way on.
 
-import { dayAddress } from '../address.js';
+import { dayAddress, shownThing } from '../address.js';
 import * as api from '../api.js';
 import { fill, h, notice } from '../dom.js';
 import { energyEffect, watched } from '../energy.js';
@@ -19,6 +19,7 @@ import { fatLimits, meetPerson, onDiet } from '../person.js';
 import { queue, ready, tryAgain } from '../queue.js';
 import { withFood } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
+import { ROUTES } from '../routes.js';
 import { answerOf, forgetScan, isKept, judge, keepAnswer, keepWish, leaveScan, lookAgain, moveScan, reopen, scanName, scanOf, throwScan, toCapture, wayBack, writeScan } from '../scans.js';
 import { followTables, readAgain, readTable, tableState } from '../tables.js';
 import { unsentThumbnail } from '../unsent.js';
@@ -399,10 +400,10 @@ export async function product({ key, session, signal }) {
       state === 'refused' ? status('avoid', problem)
         : problem ? status('sending', `Čeká na signál.${!kept ? ' Výrobek se zjistí sám.' : called ? ' Výrobek je uložený, hodnoty se zjistí samy.' : ' Kód je uložený, výrobek se zjistí sám.'}`)
           : status('waiting', slow ? 'Trvá to déle než obvykle…' : 'Hledá se výrobek…'),
-      !kept ? h('p', {}, 'Telefon nemá místo, kód se do něj neuložil. Nech aplikaci otevřenou, nebo jídlo ', h('a', { href: `#/new/${job().moment.date}` }, 'zapiš hned ručně'), '.')
+      !kept ? h('p', {}, 'Telefon nemá místo, kód se do něj neuložil. Nech aplikaci otevřenou, nebo jídlo ', h('a', { href: `#/new-entry/${job().moment.date}` }, 'zapiš hned ručně'), '.')
         : isLost && h('p', { class: 'hint' }, `Můžeš to zavřít, ${called ? 'výrobek' : 'kód'} najdeš na dnešku.`),
       (state === 'refused' || problem || slow) && h('div', { class: 'actions' }, state === 'refused'
-        ? h('a', { class: 'button', href: `#/new/${job().moment.date}` }, 'Zapsat ručně')
+        ? h('a', { class: 'button', href: `#/new-entry/${job().moment.date}` }, 'Zapsat ručně')
         : h('button', { type: 'button', onclick: () => tryAgain(key) }, 'Zkusit teď')),
       isLost && orByHand());
     // The package is in the hand now, with a signal or without it.
@@ -630,7 +631,7 @@ export async function product({ key, session, signal }) {
     clearTimeout(patience);
     clearInterval(aging);
     asking?.abort();
-    if (!location.hash.startsWith(`#/scan/${key}`)) leaveScan(key);
+    if (shownThing(ROUTES.scan, ROUTES.scanPackage) !== key) leaveScan(key);
   });
   draw();
   refresh();

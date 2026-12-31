@@ -32,7 +32,7 @@ export async function history({ session, signal }) {
         : dishes.some((dish) => dish.entry_id !== null) ? 'zapsáno' : null;
     const best = dishes.length > 1 ? dishes[0].title : null;
     return h('li', {},
-      h('a', { class: 'past', href: `#/question/${id}`, 'data-focus': `question-${id}` },
+      h('a', { class: 'past', href: `#/questions/${id}`, 'data-focus': `question-${id}` },
         thumbnail({ analysis }),
         h('span', { class: 'meal-text' },
           h('strong', { class: 'meal-title' }, questionTitle(question)),

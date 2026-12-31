@@ -92,7 +92,7 @@ await test('the way back leads to what was read', async () => {
   assert.ok(await page.evaluate(() => scrollY) > 300);
   await search.fill('recept');
   await link('Otevřít nový recept').first().click();
-  await page.waitForURL(/recipe\/new/);
+  await page.waitForURL(/recipes\/new/);
   await page.goBack();
   await until(async () => assert.equal(await search.inputValue(), 'recept'));
 });

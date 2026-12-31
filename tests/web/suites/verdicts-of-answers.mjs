@@ -93,7 +93,7 @@ await test('Můžu tohle left open for two hours: one dish and a menu, and today
       await q.locator('[aria-labelledby=ways-question]').getByRole('button', { name: 'Napsat' }).click();
       await q.locator('#note').fill('abc');
       await button('Zjistit', { exact: true }, q).click();
-      await q.waitForURL(/#\/question\//);
+      await q.waitForURL(/#\/questions\//);
       await q.goto(network.url + '/#/');
       await sleep(2500);
       assert.match(await text('.meals', q), VERDICT);

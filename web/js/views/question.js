@@ -1,5 +1,6 @@
 // "Můžu tohle?": one question and its answer, a dish or a whole menu.
 
+import { shownThing } from '../address.js';
 import { tellRefused } from '../allowed.js';
 import * as api from '../api.js';
 import * as diary from '../diary.js';
@@ -14,6 +15,7 @@ import { discard, MEAL_JOBS, queue, ready, send, takeBack, tryAgain, unsent } fr
 import { withFood, withJobs } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
+import { ROUTES } from '../routes.js';
 import { standing } from '../standing.js';
 import { untouched } from '../touch.js';
 import { unsentThumbnail } from '../unsent.js';
@@ -36,7 +38,7 @@ export async function question({ name, session, signal }) {
   if (id === null) await ready();
   if (id === null && !job()) throw new api.ApiError('Tenhle dotaz už neexistuje.', 404);
   /** The address outlives the key, which only this phone knows. Who is just leaving has another one already, and that stays. */
-  const settleAddress = () => { if (location.hash === `#/question/${name}`) history.replaceState(null, '', `#/question/${id}`); };
+  const settleAddress = () => { if (shownThing(ROUTES.question) === name) history.replaceState(null, '', `#/questions/${id}`); };
   if (id !== null && String(id) !== name) settleAddress();
   let shown = id === null ? null : questions.known(id) ?? await questions.load(id);
   let offline = false;
@@ -188,7 +190,7 @@ export async function question({ name, session, signal }) {
     if (isEaten(dish)) {
       const entry = entryOf(dish);
       return outcome('ok', 'Zapsáno', `${entry ? ` ${saidMoment(entry, session().today)}` : ''}, ${portionName(dish.written.portion)}`,
-        entry && h('a', { class: 'button link', href: `#/entry/${entry.date}/${entry.id}` }, 'Upravit'), undoing);
+        entry && h('a', { class: 'button link', href: `#/entries/${entry.date}/${entry.id}` }, 'Upravit'), undoing);
     }
     if (questions.isWaiting(shown)) return null;
     return h('button', { type: 'button', class: isMain && 'primary', 'data-focus': `eat-${dish.position}`, onclick: () => eat(dish) }, 'Dám si tohle');

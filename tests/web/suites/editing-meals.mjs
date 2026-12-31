@@ -18,7 +18,7 @@ const today = () => api('GET', `/days/${day()}`);
 await test('items: grams bring the values along, add, remove, values by hand', async () => {
   const e = (await today()).entries.find((x) => x.title.startsWith('Kuřecí'));
   const id = e?.id ?? (await today()).entries[0].id;
-  await go(`/entry/${day()}/${id}`);
+  await go(`/entries/${day()}/${id}`);
   await settled();
   await link('Upravit').click();
   await settled();
@@ -47,7 +47,7 @@ await test('items: grams bring the values along, add, remove, values by hand', a
 });
 
 await test('new entry by hand, unfinished values are pointed at', async () => {
-  await go('/new/' + day());
+  await go('/new-entry/' + day());
   await settled();
   await page.locator('#add-search').fill('Tvaroh');
   await button('Nová položka').click();
@@ -67,7 +67,7 @@ await test('new entry by hand, unfinished values are pointed at', async () => {
 
 await test('leaving a changed editor asks', async () => {
   const id = (await today()).entries[0].id;
-  await go(`/entry/${day()}/${id}`);
+  await go(`/entries/${day()}/${id}`);
   await settled();
   await link('Upravit').click();
   await settled();
@@ -96,13 +96,13 @@ await test('own foods and the label of a package', async () => {
   await sleep(1500);
   const e = (await today()).entries.find((x) => x.label);
   assert.ok(e, 'label');
-  await go(`/entry/${day()}/${e.id}`);
+  await go(`/entries/${day()}/${e.id}`);
   await page.getByText(/mezi vlastní potraviny\?/).waitFor();
   await page.locator('.question').getByRole('button', { name: 'Uložit' }).click();
   await settled();
   await until(async () => assert.equal((await api('GET', '/foods')).length, 2));
   assert.equal(await page.getByText(/mezi vlastní potraviny\?/).count(), 0);
-  await go(`/entry/${day()}/${e.id}/edit`);
+  await go(`/entries/${day()}/${e.id}/edit`);
   await settled();
   await button('Přidat položku').click();
   await page.locator('#add-search').fill('dezert');
@@ -117,7 +117,7 @@ await test('own foods and the label of a package', async () => {
 await startOver();
 
 await test('a half-written meal: said, and can be started over', async () => {
-  await go('/new/' + day());
+  await go('/new-entry/' + day());
   await page.keyboard.press('Escape');
   await settled();
   assert.equal(await page.locator('.resumed').count(), 0);
@@ -153,7 +153,7 @@ const err = (pattern) =>
   );
 
 await test('by hand: kept over a reload and from the day, then once', async () => {
-  await page.goto(network.url + `/#/new/${day()}`);
+  await page.goto(network.url + `/#/new-entry/${day()}`);
   await page.locator('dialog').getByRole('searchbox').fill('Kaše');
   await dialogButton('Nová položka').click();
   await page.getByLabel('Energie (kcal)').fill('250');
@@ -170,7 +170,7 @@ await test('by hand: kept over a reload and from the day, then once', async () =
   const sum = await text('.items-sum');
   await page.goto('about:blank');
   await page.goto(network.url + '/#/');
-  await page.waitForURL(/new/);
+  await page.waitForURL(/new-entry/);
   await page.getByLabel('Gramy').waitFor();
   assert.equal(await text('.items-sum'), sum);
   network.rule('POST', /^\/api\/entries$/, 'lose', 9);
@@ -187,13 +187,13 @@ await test('by hand: kept over a reload and from the day, then once', async () =
   assert.equal(x[0].items[0].grams, 100);
   await fresh();
   await settled();
-  assert.ok(!page.url().includes('new'));
+  assert.ok(!page.url().includes('new-entry'));
 });
 
 await startOver();
 
 await test('by hand: left for good is forgotten', async () => {
-  await page.goto(network.url + `/#/new/${day()}`);
+  await page.goto(network.url + `/#/new-entry/${day()}`);
   await page.locator('dialog').getByRole('searchbox').fill('Rohlík');
   await dialogButton('Nová položka').click();
   await page.getByLabel('Energie (kcal)').fill('1');
@@ -204,7 +204,7 @@ await test('by hand: left for good is forgotten', async () => {
   await settled();
   await fresh();
   await settled();
-  assert.ok(!page.url().includes('new'));
+  assert.ok(!page.url().includes('new-entry'));
 });
 
 await end();

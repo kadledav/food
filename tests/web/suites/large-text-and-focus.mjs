@@ -118,7 +118,7 @@ await test('the day at 320 px and 210 %: its name is whole and nothing stands ov
 await test('large text: "tuku" stays right under its grams beside a long name', async () => {
   const { id } = await addEntry(0, '08:05', 'breakfast', 'Kaše', [item('ovesné vločky s medem a ořechy', 150, 280, 10, 40, 5, 6)]);
   await page.evaluate(() => { document.documentElement.style.fontSize = '210%'; });
-  await page.evaluate((hash) => { location.hash = hash; }, `#/entry/${day()}/${id}`);
+  await page.evaluate((hash) => { location.hash = hash; }, `#/entries/${day()}/${id}`);
   await page.locator('.items-fat small').waitFor();
   const [all, under] = await page.locator('.items-fat').evaluate((side) => {
     const range = document.createRange();

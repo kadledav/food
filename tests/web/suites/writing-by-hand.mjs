@@ -38,12 +38,12 @@ const fromBasic = async (name) => {
 };
 /** The reason in the diary, in whole grams as it is shown there. */
 const reasonIn = async (id, date = day()) => {
-  await go(`/entry/${date}/${id}`);
+  await go(`/entries/${date}/${id}`);
   return text('.entry .verdict');
 };
 
 await test('over the limit of a meal: said while it is typed, the same as in the diary then', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await addByHand('Klobása', 14);
   await settled();
   assert.equal(await said(), '', 'nothing is said about what is under the limit');
@@ -67,7 +67,7 @@ await test('over the limit of a meal: said while it is typed, the same as in the
 await test('it is seen by the button also over the keyboard, and the field is not behind it', async () => {
   for (const [width, height, keyboard, size] of [[402, 874, 336, 100], [320, 568, 253, 100], [320, 568, 253, 200], [375, 667, 260, 180]]) {
     await page.setViewportSize({ width, height });
-    await goAnew(`/new/${day()}`);
+    await goAnew(`/new-entry/${day()}`);
     await page.evaluate((percent) => { document.documentElement.style.fontSize = `${percent}%`; }, size);
     await addByHand('Klobása', 14);
     await settled();
@@ -94,12 +94,12 @@ await test('it is seen by the button also over the keyboard, and the field is no
 
 await test('with what was already at that meal and on that day', async () => {
   await addEntry(0, '12:01', 'lunch', 'Polévka', [item('polévka', 300, 200, 5, 18, 8, 10)]);
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await addByHand('Řízek', 9);
   await says('S tím, co už bylo k obědu, až 19 g tuku, limit na jídlo je 15 g.');
   await addEntry(0, '08:00', 'breakfast', 'Slanina', [item('slanina', 100, 600, 5, 0, 38, 38)]);
   await page.goto('about:blank');
-  await go(`/new/${day()}`);
+  await go(`/new-entry/${day()}`);
   await says('S tím, co už bylo k obědu, až 19 g tuku, limit na jídlo je 15 g; s tím, co už ten den bylo, je to 57 g tuku, limit na den je 50 g.');
   await leaveBy(button('Uložit'));
   const written = (await entries()).find(({ title }) => title === 'Řízek');
@@ -108,7 +108,7 @@ await test('with what was already at that meal and on that day', async () => {
 
 await test('it never says that it fits, and an apple is not blamed for the rest', async () => {
   await addEntry(0, '08:00', 'breakfast', 'Slanina', [item('slanina', 100, 600, 5, 0, 60, 60)]);
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await fromBasic('jablko');
   assert.equal(await said(), '');
   await addByHand('Sýr', 5);
@@ -120,7 +120,7 @@ await test('another day is judged by itself, also when it is chosen in the form'
   await addEntry(0, '08:00', 'breakfast', 'Slanina', [item('slanina', 100, 600, 5, 0, 48, 48)]);
   await addEntry(-1, '12:00', 'lunch', 'Salát', [item('salát', 100, 100, 5, 0, 1, 1)]);
   await addEntry(-2, '08:00', 'breakfast', 'Koláč', [item('koláč', 100, 600, 5, 0, 45, 45)]);
-  await goAnew(`/new/${day(-1)}`);
+  await goAnew(`/new-entry/${day(-1)}`);
   await addByHand('Sýr', 10);
   await settled();
   assert.equal(await said(), '');
@@ -136,7 +136,7 @@ await test('a meal that is changed is not counted twice, and its own day counts'
   await addEntry(0, '08:00', 'breakfast', 'Slanina', [item('slanina', 100, 600, 5, 0, 48, 48)]);
   await addEntry(-1, '08:00', 'breakfast', 'Kaše', [item('kaše', 100, 600, 5, 0, 30, 30)]);
   const { id } = await addEntry(-1, '12:00', 'lunch', 'Kuře', [item('kuře', 100, 300, 5, 0, 14, 14)]);
-  await goAnew(`/entry/${day(-1)}/${id}/edit`);
+  await goAnew(`/entries/${day(-1)}/${id}/edit`);
   assert.equal(await said(), '');
   await grams().fill('107');
   await settled();
@@ -148,7 +148,7 @@ await test('a meal that is changed is not counted twice, and its own day counts'
 });
 
 await test('unknown or without the diet: nothing is said', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await addByHand('Klobása', 28);
   await says(/^28 g/);
   // More of it can only be worse.
@@ -159,7 +159,7 @@ await test('unknown or without the diet: nothing is said', async () => {
   await says('');
   await changeProfile({ diet: { enabled: false } });
   await startOver();
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await addByHand('Klobása', 40);
   await settled();
   assert.equal(await said(), '');
@@ -167,7 +167,7 @@ await test('unknown or without the diet: nothing is said', async () => {
 });
 
 await test('a screen reader hears it once after typing, not at every key', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await addByHand('Klobása', 14);
   await page.evaluate(() => {
     window.heard = [];
@@ -184,7 +184,7 @@ await test('on a weak signal the form does not wait for the day, and its late an
   await addEntry(0, '12:01', 'lunch', 'Polévka', [item('polévka', 300, 200, 5, 18, 8, 10)]);
   await page.goto('about:blank');
   const asked = network.rule('GET', /\/api\/days\//, 'slow', 9, 4000);
-  await page.goto(`${network.url}/#/new/${today}`);
+  await page.goto(`${network.url}/#/new-entry/${today}`);
   await page.locator('#add-search').waitFor({ timeout: 2500 });
   await addByHand('Klobása', 16);
   // Sure whatever the day has.
@@ -220,7 +220,7 @@ await test('on a weak signal the form does not wait for the day, and its late an
 await test('with large text the short warning stays by the button and has its name', async () => {
   for (const [width, height, size] of [[375, 667, 180], [375, 667, 200], [320, 568, 160], [320, 568, 200], [402, 874, 210]]) {
     await page.setViewportSize({ width, height });
-    await goAnew(`/new/${day()}`);
+    await goAnew(`/new-entry/${day()}`);
     await page.evaluate((percent) => { document.documentElement.style.fontSize = `${percent}%`; }, size);
     await addByHand('Klobása', 14);
     await settled();
@@ -246,7 +246,7 @@ await test('without a signal from the start it goes by what the phone knows', as
   network.down = true;
   // Older than what is sure.
   await page.evaluate(() => { const real = Date.now; Date.now = () => real() + 60_000; });
-  await page.evaluate((hash) => { location.hash = hash; }, `#/new/${day()}`);
+  await page.evaluate((hash) => { location.hash = hash; }, `#/new-entry/${day()}`);
   await page.locator('#add-search').waitFor();
   await addByHand('Sýr', 10);
   await says(/je to 55 g tuku, limit na den je 50 g\.$/);
@@ -256,7 +256,7 @@ await test('without a signal from the start it goes by what the phone knows', as
 await test('without a signal it goes by what the phone knows', async () => {
   await addEntry(0, '08:00', 'breakfast', 'Slanina', [item('slanina', 100, 600, 5, 0, 45, 45)]);
   await fresh();
-  await go(`/new/${day()}`);
+  await go(`/new-entry/${day()}`);
   network.down = true;
   await addByHand('Sýr', 10);
   await says(/je to 55 g tuku, limit na den je 50 g\.$/);
@@ -268,13 +268,13 @@ await test('without a signal it goes by what the phone knows', async () => {
 });
 
 await test('a meal whose answer got lost is not counted twice', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await addByHand('Sýr', 14);
   network.rule('POST', /^\/api\/entries$/, 'lose', 9);
   await button('Uložit', { exact: true }).click();
   await page.locator('.error').filter({ hasText: /\S/ }).waitFor();
   await page.goto('about:blank');
-  await go(`/new/${day()}`);
+  await go(`/new-entry/${day()}`);
   await grams().waitFor();
   await settled();
   assert.equal((await entries()).length, 1);
@@ -286,7 +286,7 @@ await test('a meal whose answer got lost is not counted twice', async () => {
 
 await test('after a save without a signal every day is still judged, only this very meal is left out', async () => {
   await addEntry(-1, '08:00', 'breakfast', 'Koláč', [item('koláč', 100, 600, 5, 0, 45, 45)]);
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await addByHand('Sýr', 10);
   await button('Změnit čas').click();
   await page.getByLabel('Den').fill(day(-1));
@@ -308,7 +308,7 @@ await test('after a save without a signal every day is still judged, only this v
 
 await test('a save to a day that the phone does not know leaves no other meal out', async () => {
   await addEntry(-3, '12:30', 'lunch', 'Sýr', [item('sýr', 100, 300, 5, 0, 14, 14)]);
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await addByHand('Sýr', 14);
   await settled();
   network.down = true;
@@ -328,7 +328,7 @@ await test('limits changed on another phone hold in the open form', async () => 
     await setHidden(false);
   };
   const diet = (enabled, meal) => changeProfile({ diet: { enabled, limits: { meal, day: 50 } } });
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await addByHand('Sýr', 14);
   await settled();
   assert.equal(await said(), '');
@@ -341,7 +341,7 @@ await test('limits changed on another phone hold in the open form', async () => 
     await says('');
     // The same when the phone has not known about the diet at all.
     await startOver();
-    await goAnew(`/new/${day()}`);
+    await goAnew(`/new-entry/${day()}`);
     await addByHand('Sýr', 40);
     await settled();
     assert.equal(await said(), '');
@@ -354,7 +354,7 @@ await test('limits changed on another phone hold in the open form', async () => 
 });
 
 await test('what comes to the day while the form is open counts too', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await addByHand('Sýr', 10);
   await settled();
   assert.equal(await said(), '');
@@ -365,7 +365,7 @@ await test('what comes to the day while the form is open counts too', async () =
 
 await test('an estimate that ends while the form is open counts by itself', async () => {
   const { id } = await addPhotoEntry({ note: 'polévka', time: '12:01', meal: 'lunch' });
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await addByHand('Sýr', '14,9');
   assert.equal(await said(), '');
   const { totals } = await analysed(id);
@@ -374,7 +374,7 @@ await test('an estimate that ends while the form is open counts by itself', asyn
 });
 
 await test('each food is rounded before the sum, and what makes no sense takes nothing away', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await addByHand('Sýr', '7,55');
   await addByHand('Šunka', '7,47');
   await says('16 g tuku, limit na jídlo je 15 g.');
@@ -384,7 +384,7 @@ await test('each food is rounded before the sum, and what makes no sense takes n
 
 await test('two late snacks, after midnight and before the next one, are two meals', async () => {
   await addEntry(0, '00:20', 'late_snack', 'Sýr', [item('sýr', 100, 300, 5, 0, 10, 10)]);
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await addByHand('Šunka', 9);
   await button('Změnit čas').click();
   await page.getByLabel('Čas').fill('22:00');
@@ -396,7 +396,7 @@ await test('two late snacks, after midnight and before the next one, are two mea
 
 await test('what is not to blame for a meal over the limit is not blamed, in the words of the diary', async () => {
   await addEntry(0, '12:01', 'lunch', 'Řízek', [item('řízek', 200, 600, 30, 20, 23, 23)]);
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await addByHand('Salát', 2);
   await says('Nejisté. Zkontroluj, jestli to není smažené nebo ostré. Oběd už předtím byl přes limit: 23 z 15 g.');
   assert.equal(await short.isVisible(), false);
@@ -417,7 +417,7 @@ await test('what is not to blame for a meal over the limit is not blamed, in the
 await test('what was eaten later takes no blame off what is written before it', async () => {
   await addEntry(0, '11:30', 'lunch', 'Polévka', [item('polévka', 300, 200, 5, 18, 10)]);
   await addEntry(0, '12:15', 'lunch', 'Řízek', [item('řízek', 200, 600, 30, 20, 20)]);
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await addByHand('Knedlík', 8);
   await button('nic z toho').click();
   await button('Změnit čas').click();
@@ -432,7 +432,7 @@ await test('what was eaten later takes no blame off what is written before it', 
   await leaveBy(button('Uložit'));
   const { id } = (await entries()).find(({ title }) => title === 'Knedlík');
   assert.match(await reasonIn(id), /S tím, co už bylo k obědu, 18 g tuku, limit na jídlo je 15 g/);
-  await goAnew(`/entry/${day()}/${id}/edit`);
+  await goAnew(`/entries/${day()}/${id}/edit`);
   await says(/^S tím, co už bylo k obědu, 38 g/);
   await short.waitFor();
 });
@@ -440,7 +440,7 @@ await test('what was eaten later takes no blame off what is written before it', 
 await test('two courses that are over the limit only together do not excuse the one between them', async () => {
   await addEntry(-1, '12:00', 'lunch', 'Polévka', [item('polévka', 300, 200, 5, 18, 10)]);
   await addEntry(-1, '12:45', 'lunch', 'Koláč', [item('koláč', 100, 300, 5, 30, 8)]);
-  await goAnew(`/new/${day(-1)}`);
+  await goAnew(`/new-entry/${day(-1)}`);
   await addByHand('Knedlík', 7);
   await button('nic z toho').click();
   await page.getByLabel('Čas').fill('12:20');
@@ -453,7 +453,7 @@ await test('a meal over its limit before does not excuse what takes the day over
   await addEntry(-1, '12:00', 'lunch', 'Řízek', [item('řízek', 200, 600, 30, 20, 18)]);
   const { id } = await addEntry(-1, '12:30', 'lunch', 'Salát', [item('salát', 100, 100, 1, 1, 1)]);
   await addEntry(-1, '19:00', 'dinner', 'Chléb', [item('chléb', 100, 250, 5, 40, 5)]);
-  await goAnew(`/entry/${day(-1)}/${id}/edit`);
+  await goAnew(`/entries/${day(-1)}/${id}/edit`);
   await grams().fill('500');
   await says('S tím, co už bylo k obědu, 23 g tuku, limit na jídlo je 15 g; s tím, co už ten den bylo, je to 56 g tuku, limit na den je 50 g.');
   await short.waitFor();
@@ -470,7 +470,7 @@ await test('without a signal the limits are those that the phone was told last',
     await online();
     await reads(/Tuky \| 0 \/ 20 g/);
     network.down = true;
-    await page.evaluate((hash) => { location.hash = hash; }, `#/new/${day()}`);
+    await page.evaluate((hash) => { location.hash = hash; }, `#/new-entry/${day()}`);
     await page.locator('#add-search').waitFor();
     await addByHand('Sýr', 10);
     await says('10 g tuku, limit na jídlo je 5 g.');
@@ -503,7 +503,7 @@ await test('after a start without a signal the stricter of the remembered limits
       await change(next);
       await page.goto('about:blank');
       network.down = true;
-      await page.goto(`${network.url}/#/new/${today}`);
+      await page.goto(`${network.url}/#/new-entry/${today}`);
       await page.locator('#add-search').waitFor();
       await addByHand('Sýr', fat);
       await says(words);
@@ -588,7 +588,7 @@ await test('the phone and the server have the same rule and the same words', asy
 });
 
 await test('in pieces: nonsense is refused, not passed over', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await fromBasic('vejce');
   for (const wrong of ['0', '-2', 'dvě']) {
     await pieces().fill(wrong);
@@ -617,7 +617,7 @@ await test('in pieces: nonsense is refused, not passed over', async () => {
 });
 
 await test('in pieces: the grams follow and are what is stored', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await fromBasic('rohlík');
   assert.equal(await pieces().inputValue(), '1');
   assert.equal(await grams().inputValue(), '43');
@@ -639,12 +639,12 @@ await test('in pieces: the grams follow and are what is stored', async () => {
   await leaveBy(button('Uložit'));
   const [{ id, items: [roll] }] = await entries();
   assert.deepEqual([roll.name, roll.grams, roll.kcal], ['Rohlík', 86, 234]);
-  await go(`/entry/${day()}/${id}/edit`);
+  await go(`/entries/${day()}/${id}/edit`);
   assert.equal(await pieces().inputValue(), '2');
 });
 
 await test('pieces only where the usual portion is one', async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   for (const name of ['vejce', 'jablko', 'banán']) await fromBasic(name);
   assert.equal(await page.getByLabel(/^Kusy/).count(), 3);
   for (const name of ['mléko', 'rýže', 'vepřové', 'jahody']) await fromBasic(name);

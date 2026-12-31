@@ -59,13 +59,13 @@ await test('Můžu tohle?: the answer, and the line of it on the day', async () 
   await ask('misa ovoce na svaci', { isAwaited: false });
   await go('/');
   await settled();
-  await until(async () => assert.match(await text('a[href^="#/question/"] .verdict'), /^Opatrně/));
+  await until(async () => assert.match(await text('a[href^="#/questions/"] .verdict'), /^Opatrně/));
 });
 
 await test('a pot: how much of it', async () => {
   const { id } = await api('POST', '/meals', { key: newKey(), title: 'Polévka', portions: 4, flags: [], cooked_grams: null, unknown: [], items: [item('zelenina', 400, 200, 8, 40, 4)] });
   await fresh();
-  await go(`/meal/${id}/helping`);
+  await go(`/meals/${id}/portion`);
   await page.locator('.advice-word').waitFor();
   await losesItsCalm();
 });
@@ -191,7 +191,7 @@ await test('a refused note can be thrown away also later, and its warning with i
 await test('what was eaten: neither its screen nor the answer calms', async () => {
   const { id } = await addMeal('Jablko', 1, 'lunch', { time: '12:00', flags: [] });
   await fresh();
-  await go(`/entry/${day()}/${id}`);
+  await go(`/entries/${day()}/${id}`);
   await reads(/V pohodě/);
   await refuse(day(-2));
   assert.doesNotMatch(await text(), /Nepočítá se/);
@@ -213,7 +213,7 @@ await test('a dish that was asked about and eaten', async () => {
 await test('eaten, and nobody said how it was made: that the fat fits is not known either', async () => {
   const { id } = await addMeal('Oběd od babičky', 1, 'lunch', { time: '12:00' });
   await fresh();
-  await go(`/entry/${day()}/${id}`);
+  await go(`/entries/${day()}/${id}`);
   await reads(/Tuk se vejde\. Zkontroluj/);
   await refuse(day(-2));
   await reads(/Tuk se vejde\. Zkontroluj/);
@@ -342,7 +342,7 @@ await test('how much of a pot fits: by weight and by portions', async () => {
   for (const grams of [1600, null]) {
     const { id } = await api('POST', '/meals', { key: newKey(), title: `Guláš ${grams}`, portions: 4, flags: [], cooked_grams: grams, unknown: [], items: [item('maso', 1000, 2000, 100, 40, 80)] });
     await fresh();
-    await go(`/meal/${id}/helping`);
+    await go(`/meals/${id}/portion`);
     await reads(grams ? /Vejde se nejvýš asi .*Vzít tolik/ : /Do limitu se vejd/, '#helping-room');
     // The part that fits is not offered as a choice either.
     const parts = () => page.getByRole('group', { name: 'Porce' }).getByRole('button').count();
@@ -387,16 +387,16 @@ await test('how much of a dish fits: nor in the row of the question on the day',
   // Who does not wait for the answer finds it on the day.
   await ask(note, { isAwaited: false });
   await go('/');
-  await reads(/vejd(e|ou)\sse /, 'a[href^="#/question/"] .verdict');
+  await reads(/vejd(e|ou)\sse /, 'a[href^="#/questions/"] .verdict');
   await refuse();
   await reads(HERE, '.day');
-  await until(async () => assert.doesNotMatch(await text('a[href^="#/question/"]'), NO_ROOM));
+  await until(async () => assert.doesNotMatch(await text('a[href^="#/questions/"]'), NO_ROOM));
 });
 
 await test('how much of a meal would have fitted: not at what was eaten', async () => {
   const { id } = await addMeal('Řízek', 30, 'lunch', { time: '12:00', flags: [] });
   await fresh();
-  await go(`/entry/${day()}/${id}`);
+  await go(`/entries/${day()}/${id}`);
   await reads(/Do limitu se vejd/);
   await refuse();
   await reads(UNCOUNTED);
@@ -482,7 +482,7 @@ await test('what is left after a helping from a pot', async () => {
   const { id } = await api('POST', '/meals', { key: newKey(), title: 'Polévka', portions: 4, flags: [], cooked_grams: null, unknown: [], items: [item('zelenina', 400, 200, 8, 40, 16)] });
   await eatMost();
   await fresh();
-  await go(`/meal/${id}/helping`);
+  await go(`/meals/${id}/portion`);
   await page.locator('.advice-word').waitFor();
   await becomesTheMost('#screen', ['Na oběd zbývá', '10 g'], ['pak dnes zbude', '6 g']);
 });
@@ -502,7 +502,7 @@ await test('what is left after a dish, before and after it is eaten, and over a 
 await test('what is left after what was eaten', async () => {
   const { id } = await eatMost();
   await fresh();
-  await go(`/entry/${day()}/${id}`);
+  await go(`/entries/${day()}/${id}`);
   await becomesTheMost('.impact', ['pak dnes zbývá', '10 g']);
 });
 

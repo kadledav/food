@@ -67,7 +67,7 @@ await test('Znovu: search without accents', async () => {
 await test('entry: keep as own, rename, delete', async () => {
   const d = await today();
   const e = d.entries.find((x) => x.title.startsWith('Ovesná'));
-  await go(`/entry/${day()}/${e.id}`);
+  await go(`/entries/${day()}/${e.id}`);
   await button('Mezi moje jídla').click();
   await settled();
   await page.locator('#own-title').fill('Ranní kaše');
@@ -93,7 +93,7 @@ await test('entry: keep as own, rename, delete', async () => {
 
 await test('entry: leftovers for tomorrow, more days, undo', async () => {
   const e = (await today()).entries.find((x) => x.title.startsWith('Zeleninová'));
-  await go(`/entry/${day()}/${e.id}`);
+  await go(`/entries/${day()}/${e.id}`);
   await settled();
   await button('Zbylo na zítra').click();
   await settled();
@@ -110,7 +110,7 @@ await test('entry: leftovers for tomorrow, more days, undo', async () => {
   await go('/');
   await settled();
   await page.locator('.strip').getByRole('link', { name: /Zítra/ }).waitFor();
-  await go(`/entry/${day()}/${e.id}`);
+  await go(`/entries/${day()}/${e.id}`);
   await settled();
   await button('Na jiné dny').click();
   await settled();
@@ -127,7 +127,7 @@ await test('entry: leftovers for tomorrow, more days, undo', async () => {
 await test('write again today from an old day', async () => {
   const old = (await api('GET', '/days/' + day(-3))).entries[1];
   const n = (await today()).entries.length;
-  await go(`/entry/${day(-3)}/${old.id}`);
+  await go(`/entries/${day(-3)}/${old.id}`);
   await settled();
   await button('Zapsat znovu teď').click();
   await settled();

@@ -36,7 +36,7 @@ await test('photo, answer, nothing written; half a portion, undo, whole again', 
   await page.locator('.advice').waitFor();
   assert.equal(await page.locator('dialog').count(), 0);
   assert.equal((await entries()).length, 0);
-  assert.match(page.url(), /question\/\d+$/);
+  assert.match(page.url(), /questions\/\d+$/);
   const q = (await questions())[0];
   await eat('půlka porce');
   await page.getByText('Zapsáno dnes').waitFor();

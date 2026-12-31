@@ -16,8 +16,8 @@ const WORKER: &str = "sw.js";
 /// Of the help; there does not have to be one. Its picture is beside it, and
 /// what it says in words.
 const VIDEO: &str = "video/help.mp4";
-/// How the video and what is beside it began until 0.14. A phone that still has
-/// the pages from then asks for them so.
+/// How the video and what is beside it began at first. A phone that still has
+/// older pages asks for them so.
 const OLD_VIDEO: &str = "video/napoveda.";
 
 static HELP_VIDEO: LazyLock<Option<Partial>> = LazyLock::new(|| {

@@ -286,7 +286,7 @@ await test('a full phone: not said to be stored, and what helps', async () => {
   assert.ok(!/uložený|zavřít/.test(x));
   assert.match(x, /nemá místo/);
   await link('zapiš hned ručně').click();
-  await until(async () => assert.match(page.url(), /new/));
+  await until(async () => assert.match(page.url(), /new-entry/));
   network.down = false;
   await page.evaluate(() => {
     IDBObjectStore.prototype.put = window.__put;

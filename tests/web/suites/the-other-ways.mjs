@@ -19,7 +19,7 @@ await test('the other ways', async () => {
   assert.deepEqual(['Zapsat váhu', 'Můžu tohle?', 'Nové jídlo', 'Znovu', 'Zapsat ručně'].map((x) => t.indexOf(x)).every((x, i, a) => x >= 0 && (i === 0 || x > a[i - 1])), true, t);
   await button('Zavřít').click();
   await noDialog();
-  for (const [name, seen] of [['Nový recept', /#\/recipe\/new/], ['Co si dát', /suggestions/], ['Minulé dotazy', /questions/], ['Zapsat ručně', /new\//]]) {
+  for (const [name, seen] of [['Nový recept', /#\/recipes\/new/], ['Co si dát', /suggestions/], ['Minulé dotazy', /questions/], ['Zapsat ručně', /new-entry\//]]) {
     await go('/');
     await button('Jinak').click();
     await page.locator('dialog').getByRole('link', { name }).click();

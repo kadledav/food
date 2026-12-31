@@ -14,7 +14,7 @@ const search = page.locator('#add-search');
 const hits = async () => (await page.locator('.offer').allInnerTexts()).map((one) => one.replace(/\u00a0/g, ' ').split('\n').filter(Boolean));
 const names = async () => (await hits()).map(([name]) => name);
 const byHand = async () => {
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await search.waitFor();
 };
 const offer = (name) => page.locator('.offer').filter({ has: page.locator('strong', { hasText: new RegExp(`^${name.replace(/[()%]/g, '\\$&')}$`) }) });
@@ -78,13 +78,13 @@ await test('a basic food is written with its values and says where they are from
   const [roll, sauce] = entry.items;
   assert.deepEqual([roll.name, roll.grams, roll.kcal, roll.source ?? null], ['Rohlík', 86, 234, null]);
   assert.ok(sauce.fat_high > sauce.fat, 'an estimate has an upper one too');
-  await go(`/entry/${day()}/${entry.id}`);
+  await go(`/entries/${day()}/${entry.id}`);
   await reads(/Rohlík \| 86 g, 234 kcal, základní potravina, USDA/);
   await reads(/základní potravina, odhad z receptu podle USDA/);
 
   // Values written over are the person's, not those of USDA.
   await api('PUT', `/entries/${entry.id}`, { revision: entry.revision, date: entry.date, time: entry.time, meal: entry.meal, title: entry.title, flags: entry.flags, items: [{ ...item('Rohlík', 86, 300, 9, 43, 9), fiber: 2 }] });
-  await goAnew(`/entry/${day()}/${entry.id}`);
+  await goAnew(`/entries/${day()}/${entry.id}`);
   await reads(/300 kcal/);
   assert.doesNotMatch(await text(), /USDA/);
 });
@@ -105,7 +105,7 @@ await test('plain foods are known not to be fried: nothing is asked and nothing 
   await save();
   const [entry] = await written(1);
   assert.deepEqual([entry.flags, entry.verdict.causes], [[], []]);
-  await go(`/entry/${day()}/${entry.id}`);
+  await go(`/entries/${day()}/${entry.id}`);
   await reads(/V pohodě/);
   assert.doesNotMatch(await text(), /jestli to.není smažené/);
 
@@ -188,7 +188,7 @@ await test('"Znovu" finds it too and begins a meal with it, once', async () => {
   await page.locator('#again-search').fill('avokádo');
   await link(/Avokádo/).click();
   await page.locator('.items-edit > li').waitFor();
-  await until(async () => assert.match(page.url(), new RegExp(`#/new/${day()}$`)));
+  await until(async () => assert.match(page.url(), new RegExp(`#/new-entry/${day()}$`)));
   await page.waitForTimeout(500);
   await page.reload();
   await reads(/Pokračuješ v rozepsaném jídle/);
@@ -226,14 +226,14 @@ await test('"Znovu" puts in the one that was tapped, not another of the same nam
 await test('water written by hand is not from USDA', async () => {
   await eat('Pití', [item('Voda', 250, 0, 0, 0, 0, 0, 0)]);
   const [entry] = await written(1);
-  await go(`/entry/${day()}/${entry.id}`);
+  await go(`/entries/${day()}/${entry.id}`);
   await reads(/Voda \| 250 g/);
   assert.doesNotMatch(await text(), /USDA/);
 });
 
 await test('a recipe takes them as well', async () => {
   const meal = await api('POST', '/meals', { key: newKey(), title: 'Zkušební kaše', flags: [], portions: 2, cooked_grams: null, unknown: [], items: [item('Voda na kaši', 200, 0, 0, 0, 0, 0, 0)] });
-  await go(`/meal/${meal.id}`);
+  await go(`/meals/${meal.id}`);
   await button('Přidat položku').click();
   await search.fill('vločky');
   await offer('Ovesné vločky').click();
@@ -252,7 +252,7 @@ await test('fat added to such a meal stays when another basic food comes in, and
   const [{ id }] = await written(1);
   // Saving leads home; going on before that would be overtaken by it.
   await page.locator('.left-amount').waitFor();
-  await go(`/entry/${day()}/${id}`);
+  await go(`/entries/${day()}/${id}`);
   await button(/^Tuk navíc/).click();
   await button('Lžička 5 g').click();
   const fatOf = async () => (await entries())[0].added_fat?.grams;
@@ -275,7 +275,7 @@ await test('without a signal it is found and written later', async () => {
   await page.reload();
   await until(() => page.evaluate(() => { if (!navigator.serviceWorker.controller) throw new Error('not yet'); }));
   await context.setOffline(true);
-  await goAnew(`/new/${day()}`);
+  await goAnew(`/new-entry/${day()}`);
   await search.fill('jablko');
   assert.equal((await names())[0], 'Jablko');
   await offer('Jablko').click();
