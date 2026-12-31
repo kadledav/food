@@ -1405,7 +1405,7 @@ averages as incomplete.
     show both, "11 až 36 %": the limit counts with the upper one. Never say that little fat is fine by `fat` alone. Show it with the average, when there are `enough` days.
     It is only information: no limit and no advice stands on it.
 - `untold` of a day are those of `saturated_fat`, `sugars` and `salt` that much of its food (over a fifth of the fat, of the
-  carbohydrates, of the energy, in this order) does not say. Leave them out of a chart: what is known of them would look like a low number.
+  carbohydrates, of the energy, in this order) does not say. Of a day without any fat (carbohydrates) all of its food has to say it. Leave them out of a chart: what is known of them would look like a low number.
 - `fat_sources`: up to five titles that brought the most fat in the period, with the `entry` that had
   the most of it, `count` is how many times. They are in the order of `fat`, or of a third of `fat_high`
   when that is more: so doubtful food is there too, and its `fat` may be 0. Show the range then. `incomplete` as in `/recent`: some of
