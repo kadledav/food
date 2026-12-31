@@ -1566,7 +1566,8 @@ thousands of different foods in the period it is a `422`, as
   "night": { "usual_hours": 12.5, "counted": 5, "over_12": 3 },
   "pause": { "hours": 7.5, "date": "2026-02-25", "from": "12:10", "to": "19:40" },
   "too_little": false,
-  "idea": { "meal_id": 5, "entry_id": 12, "title": "Ovesná kaše s malinami", "fiber": 9, "fat_high": 6 } }
+  "idea": { "meal_id": 5, "entry_id": 12, "title": "Ovesná kaše s malinami", "fiber": 9, "fat_high": 6 },
+  "variety": {} }
 ```
 
 - Everything is of the `days` complete ones (as in the last 7 days), so never of today. `enough`: at
@@ -1601,6 +1602,45 @@ thousands of different foods in the period it is a `422`, as
   of a meal by the upper estimate and no flags at all. The most fiber first, then less fat; the same
   diary gives the same idea. Write it like a suggestion, with `meal_id` or `entry_id`. Next to it say to
   add fiber slowly and to drink (sources in the requirements, L12).
+- `variety`: see [how varied the food was](#how-varied-the-food-was).
+
+### How varied the food was
+
+`variety` in the answer of `GET /nourishment`, about the same complete days:
+
+```json
+{ "days": 14, "enough": true,
+  "groups": [{ "group": "vegetables", "days": 13 }, { "group": "fish", "days": 0 }],
+  "plants": 17, "unknown_share": 0.08, "unclear": false,
+  "says": "without", "group": "fish",
+  "repeated": { "food": "kuře", "days": 9 },
+  "idea": { "meal_id": 5, "entry_id": 12, "title": "Treska s bramborem", "fat_high": 6 } }
+```
+
+- `enough`: at least 5 complete days. Without it all but `days` and `enough` is `null`.
+- `groups`: always all nine in this order: `vegetables`, `fruit`, `legumes`, `nuts` (with seeds), `dairy`, `eggs`,
+  `fish`, `meat`, `sides` (with bread). `days`: on how many of them the items of the group had together at least 15 g. A
+  mixed item counts with all its grams in each of its groups.
+- The groups come from the **names of the items**, not from the title of the meal, by the words of
+  `src/food_groups.txt`; no model is asked. "A nebo B" is only A. Butter, cream, oil, juice, sweets and the added fat are in none.
+- `plants`: how many different vegetables, fruit, legumes, nuts and seeds. A general word ("zelenina") is none. Only a
+  number, there is no goal for it.
+- `unknown_share`: the part of the energy, 0 to 1, in items whose names tell no group. `unclear`: it is over a
+  quarter. Then `says` and `repeated` are `null`: say that the names do not tell, not that anything is missing.
+- `repeated`: from 10 days on the meat, fish, eggs, legumes or side dish (never bread) that was
+  for lunch or dinner, at least 15 g of it, on more than a half of the days; only the most frequent one.
+- `says`: the one thing to say, the first of these that holds, else `null`; always `null` with `too_little`:
+  - `varied`: at least 7 groups, vegetables and fruit among them, 5 groups a day on average, vegetables or fruit on
+    5 days of 7, and nothing `repeated`.
+  - `without`: `group` was not there at all: vegetables or fruit from 10 days on, fish or legumes from 14, in
+    this order, no other group ever. Not one that was ever before a trouble in the whole diary, and not legumes with the
+    diet. **It is about the records, never about the person**: a fish that the model did not see is missing too. Say "není
+    v zápisech" and what to do when it was eaten.
+  - `repeated`.
+- `idea`: at most one, only with `without` and only when `idea` about fiber is `null`: the leanest own meal, or one
+  eaten at least twice in 90 days, that has at least 15 g of the group in a portion. What may be advised is the same as
+  for fiber, but for the 5 g of it.
+- The thresholds are our choice, no recommendation of an authority (requirements, L16). Show no mark, colour or goal.
 
 ### Report for a doctor
 
@@ -1632,7 +1672,7 @@ thousands of different foods in the period it is a `422`, as
   end of the period. It is in the averages, but something is likely missing, so mark it as well:
   "Velmi málo energie, možná není zapsané všechno." `average` is
   `null` without one, `fat.limit` and `over` when there is nothing to compare with.
-- `nourishment` is that of `GET /nourishment` for the same period, without `too_little` and `idea`; its
+- `nourishment` is that of `GET /nourishment` for the same period, without `too_little`, `idea` and `variety`; its
   `days` are always `diary.complete`.
 - `weight.change`: from the first trend of the period to the last one, `null` with fewer than two
   weights.

@@ -70,7 +70,7 @@ Přidat na plochu. Pak se otevírají na celou obrazovku.
   dlouho a poznámka jsou nepovinné. Potíže bez jídla se zapisují pod Jinak.
 - **Přehled:** průměry všech hodnot na den za týden, měsíc a čtvrt roku proti cíli,
   jen z celých dnů a s počtem, na kolika stojí, graf kterékoli z nich po dnech nebo
-  týdnech, z čeho byla energie, odkud
+  týdnech, z čeho byla energie, jak pestré jídlo bylo podle skupin potravin, odkud
   byl tuk, váha s vyhlazenou čarou. Odhad, kdy bude cílová váha, je schválně
   široký a ukáže se až po šesti týdnech vážení. Váha se zapisuje tady nebo pod
   Jinak. Pod grafy je ohlédnutí za minulým týdnem: co se povedlo a jedna věc na zkoušku.

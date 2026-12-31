@@ -277,6 +277,13 @@ const OVERVIEW = [
     to: ['#/prehled', 'Otevřít přehled'],
   },
   {
+    name: 'Pestrost', also: 'skupiny potravin zelenina ovoce ryby lusteniny rostliny vitaminy mineraly opakuje jednotvarne',
+    say: ['V\u00a0Přehledu dole, klepnutím se rozbalí. Které z\u00a09 skupin potravin byly v\u00a0celých zapsaných dnech a\u00a0kolik různých rostlin. Ukáže se od 5\u00a0celých dnů.',
+      'Skupina se pozná z\u00a0názvu položky, AI se na to neptá. Když je název moc obecný nebo jídlo na fotce nebylo poznat, bude v\u00a0přehledu chybět. Stačí název položky u\u00a0jídla opravit.',
+      'Je to odhad, ne hodnocení. Kolik vitamínů a\u00a0minerálů v\u00a0jídle bylo, z\u00a0toho nejde poznat, u\u00a0skupiny je jen to, co taková jídla obecně přinášejí.'],
+    to: ['#/prehled', 'Otevřít přehled'],
+  },
+  {
     name: 'Sedí cíl energie?', also: 'navrh jiny cil kalorie',
     say: ['Když zápisy a váha aspoň tři týdny ukazují něco jiného než cíl, aplikace navrhne jiný. Platí až po klepnutí na *Použít*.'],
   },
