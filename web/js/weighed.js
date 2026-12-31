@@ -37,6 +37,9 @@ export const isWeightComing = (entry) => jobsOf(entry).some((job) => !isRefused(
 export const weightsOnWay = (entry) => jobsOf(entry).filter(({ problem, slow }) => problem || slow)
   .map(({ key, food: { name, unit }, grams, state, problem }) => ({ key, name, grams, unit, state, problem }));
 
+/** Did the server refuse a larger weight of a food than the entry has? */
+export const lacksWeight = (entry) => jobsOf(entry).some((job) => isRefused(job) && isAbout(job, entry) && job.grams > entry.items[job.position].grams);
+
 /** One line for the day about them, or null. */
 export function weightWords(entry) {
   const ways = weightsOnWay(entry);

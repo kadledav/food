@@ -22,6 +22,7 @@ use crate::store::{
 };
 use crate::stretch::Stretch;
 use crate::target::Target;
+use crate::told::untold;
 use crate::unknown::Unknown;
 
 /// What came longer ago needs no words about calling for help.
@@ -290,6 +291,9 @@ struct Written {
 struct DaySum {
     #[serde(flatten)]
     day: DayValues,
+    /// The details that most of its food says nothing about, so what is known of
+    /// them is no number of the day.
+    untold: Vec<&'static str>,
     finished: bool,
     complete: bool,
 }
@@ -630,6 +634,7 @@ pub fn statistics(
             .map(|day| DaySum {
                 finished: is_finished(&day, today),
                 complete: is_complete(&day, today),
+                untold: untold(&day),
                 day,
             })
             .collect(),

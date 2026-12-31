@@ -88,6 +88,7 @@ pub fn partly_over(days: &[DayValues], today: Date, allowance: &Allowance) -> Op
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::told::Told;
 
     #[test]
     fn only_whole_days_that_are_over_are_complete() {
@@ -97,6 +98,7 @@ mod tests {
             values: Values::default(),
             missing,
             known: true,
+            told: Told::default(),
             main_meals,
         };
         let days = [

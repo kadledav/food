@@ -220,6 +220,12 @@ const DAY = [
     to: ['#/', 'Otevřít dnešek'],
   },
   {
+    title: 'Přehled snědeného', also: 'kalorie kcal kj kilojoule energie bilkoviny sacharidy tuky vlaknina cil snedeno vic hodnoty zatim aspon',
+    say: ['Nahoře na dnešku: energie v kcal i kJ, tuky, bílkoviny, sacharidy a vláknina. S nastaveným cílem je u každé hodnoty i cíl a proužek, kolik z něj už je. Klepnutím se rozbalí celá tabulka dne, *Míň* ji zase schová.',
+      (at) => (at.diet ? 'U jídla je velkým číslem tuk, pod ním zbytek hodnot. Vedle názvu, třeba Oběd, je energie a tuk proti limitu na jedno jídlo.' : 'U jídla je velkým číslem energie, pod ním zbytek hodnot. Vedle názvu, třeba Oběd, je jeho energie dohromady.'),
+      '„Aspoň“ a „zatím“ znamenají, že něco ještě nemá hodnoty nebo se nezapsalo a ve skutečnosti je to víc. „Neví se“ není nula.'],
+  },
+  {
     title: 'Slova u jídel v deníku', only: onDiet, also: 'barvy verdikt moc tuku na hrane nesetrne nejiste cervena',
     say: ['Po jídle už aplikace neradí, jen řekne, jaké bylo.',
       '*V pohodě*: tuk se vešel a nic proti jídlu nemluví.',
@@ -274,9 +280,11 @@ const BODY = [
 
 const OVERVIEW = [
   {
-    name: 'Přehled', also: 'graf tyden mesic ctvrtleti ctvrt roku tri mesice statistika prumer',
-    say: ['Ikona sloupců nahoře na dnešku. Týden, měsíc nebo čtvrt roku na jednom místě: tuk, energie, váha a odkud tuk byl. Klepnutím do grafu se ukáže jeden den.',
-      'Průměr je jen z dnů zapsaných celých a je u něj, kolik jich je. Dny s dírou by ho dělaly lepší, než byl. Ve *Čtvrt roku* je každý sloupec jeden týden.'],
+    name: 'Přehled', also: 'graf tyden mesic ctvrtleti ctvrt roku tri mesice statistika prumer kj kcal energie sacharidy cukry bilkoviny vlaknina sul nasycene procenta',
+    say: ['Ikona sloupců nahoře na dnešku. Týden, měsíc nebo čtvrt roku na jednom místě: průměry na den, graf, váha a odkud byl tuk. V\u00a0grafu si vyber, kterou hodnotu chceš vidět, a\u00a0klepnutím do něj se ukáže jeden den.',
+      '*Všechny hodnoty* přidají nasycené tuky, cukry a sůl. Starší zápisy je často nemají, průměr je pak jen z\u00a0dnů, které je znají, a\u00a0je u\u00a0něj, kolik jich je.',
+      'Průměr je jen z dnů zapsaných celých a je u něj, kolik jich je. Dny s dírou by ho dělaly lepší, než byl. Ve *Čtvrt roku* je každý sloupec jeden týden.',
+      '*Z čeho byla energie* je podíl tuku, sacharidů a\u00a0bílkovin. U\u00a0tuku je první číslo pravděpodobný odhad a\u00a0druhé horní, podle kterého se hlídá limit. Do 100\u00a0% se počítá to první. Rozmezí vedle platí pro zdravé dospělé a\u00a0je jen pro srovnání. Když hlídáš tuk, platí limit od lékaře.'],
     to: ['#/prehled', 'Otevřít přehled'],
   },
   {

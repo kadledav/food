@@ -26,6 +26,7 @@ use crate::nutrition::{
 use crate::present;
 use crate::recipe::{Part as Helping, checked_portion};
 use crate::text::{fits, tidy};
+use crate::told::Told;
 use crate::unknown::Unknown;
 
 /// When something is eaten; `new` lets only a sensible date in.
@@ -285,6 +286,8 @@ pub struct DayValues {
     pub date: Date,
     #[serde(flatten)]
     pub values: Values,
+    #[serde(skip)]
+    pub told: Told,
     /// Entries whose values nobody knows yet, or not all of them.
     pub missing: u32,
     /// Is there any entry with values?
@@ -1270,7 +1273,10 @@ impl Store {
                 "SELECT date, {SUMS},
                     count(DISTINCT CASE WHEN entry_id IS NULL OR unknown <> '[]' THEN id END),
                     count(entry_id) > 0,
-                    count(DISTINCT CASE WHEN meal IN (?4, ?5, ?6) THEN meal WHEN meal = ?7 THEN ?4 END)
+                    count(DISTINCT CASE WHEN meal IN (?4, ?5, ?6) THEN meal WHEN meal = ?7 THEN ?4 END),
+                    total(CASE WHEN saturated_fat IS NOT NULL THEN fat END),
+                    total(CASE WHEN sugars IS NOT NULL THEN carbs END),
+                    total(CASE WHEN salt IS NOT NULL THEN kcal END)
                  FROM entry LEFT JOIN item ON entry_id = id
                  WHERE user_id = ?1 AND date BETWEEN ?2 AND ?3 GROUP BY date ORDER BY date"
             ))?
@@ -1283,6 +1289,11 @@ impl Store {
                         missing: row.get(SUM_COLUMNS + 1)?,
                         known: row.get(SUM_COLUMNS + 2)?,
                         main_meals: row.get(SUM_COLUMNS + 3)?,
+                        told: Told {
+                            fat: row.get(SUM_COLUMNS + 4)?,
+                            carbs: row.get(SUM_COLUMNS + 5)?,
+                            kcal: row.get(SUM_COLUMNS + 6)?,
+                        },
                     })
                 },
             )?

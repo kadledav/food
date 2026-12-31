@@ -6,6 +6,7 @@ mod activity;
 mod added_fat;
 mod advice;
 mod analyses;
+mod averages;
 mod barcodes;
 mod corrections;
 mod details;

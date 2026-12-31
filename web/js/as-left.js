@@ -1,11 +1,11 @@
 // A meal as the person left it in this phone: what they changed in it and the
 // server does not have yet, the weights and the added fat, counts at once.
 
-import { fatOnWay, fatWords, isFatUnsent, withFat } from './added-fat.js';
+import { fatOnWay, fatWords, isFatUnsent, lacksFat, withFat } from './added-fat.js';
 import { ApiError } from './api.js';
 import * as queued from './queue.js';
 import { withChanged } from './reckoning.js';
-import { isWeightComing, isWeightUnsent, weightsOnWay, weightWords, withWeights } from './weighed.js';
+import { isWeightComing, isWeightUnsent, lacksWeight, weightsOnWay, weightWords, withWeights } from './weighed.js';
 
 /** The kinds of jobs that this is about. */
 const KINDS = ['fat', 'amount'];
@@ -29,6 +29,9 @@ export const isChangeUnsent = (entry) => isFatUnsent(entry) || isWeightUnsent(en
 
 /** Does one wait for more than a moment? Another change would meet it, and one of them would be refused. */
 export const isChangeStuck = (entry) => [fatOnWay(entry), ...weightsOnWay(entry)].some((way) => ['waiting', 'sending'].includes(way?.state));
+
+/** Did the server refuse more of something in it than the entry has, so that at least that much is in no sum? */
+export const lacksMore = (entry) => lacksFat(entry) || lacksWeight(entry);
 
 /** One line for the day about them, or null. */
 export const changeWords = (entry) => weightWords(entry) ?? fatWords(entry);

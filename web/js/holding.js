@@ -2,6 +2,7 @@
 // still fits, is true only for a moment. This is the one place that says how
 // long it holds, so that no screen shows an old one as if it did.
 
+import { lacksMore } from './as-left.js';
 import * as diary from './diary.js';
 import { momentOf, now, said } from './format.js';
 import * as person from './person.js';
@@ -37,17 +38,20 @@ export function holds(at, date, own = null) {
   return age >= 0 && age <= HOLDS_MS && at >= changed && waitingFor(date, own).length === 0;
 }
 
+/** Is there a meal of that day of which more was eaten than the server took? */
+const lacksOn = (date) => unsent(...CHANGE_JOBS).some((job) => changedDay(job) === date && lacksMore(diary.knownEntry(job.entry.id)));
+
 /**
  * What was eaten on the day `date` and the server refused, so no verdict of it
  * knows about it: {what, way} in words, null when there is nothing like that.
- * With `isMeal` a whole meal is missing, so there was more than any sum says.
+ * With `isMeal` a whole meal is missing, and with `isMore` that or more of one (added fat, a larger weight), so there was more than any sum says.
  * It waits for the person, so it may take days; other days do not mind.
  */
 export function uncountedWords(date, own = null) {
   const meals = unsettled(date, own).length;
-  if (meals > 1) return { what: 'Nepočítají se jídla, která server odmítl.', way: 'Vyřeš je v\u00a0deníku.', isMeal: true };
-  if (meals === 1) return { what: 'Nepočítá se jídlo, které server odmítl.', way: 'Vyřeš ho v\u00a0deníku.', isMeal: true };
-  return unsent(...CHANGE_JOBS).some((job) => job.state === 'refused' && changedDay(job) === date) ? { what: 'Nepočítá se změna jídla, kterou server odmítl.', way: 'Vyřeš ji v\u00a0deníku.' } : null;
+  if (meals > 1) return { what: 'Nepočítají se jídla, která server odmítl.', way: 'Vyřeš je v\u00a0deníku.', isMeal: true, isMore: true };
+  if (meals === 1) return { what: 'Nepočítá se jídlo, které server odmítl.', way: 'Vyřeš ho v\u00a0deníku.', isMeal: true, isMore: true };
+  return unsent(...CHANGE_JOBS).some((job) => job.state === 'refused' && changedDay(job) === date) ? { what: 'Nepočítá se změna jídla, kterou server odmítl.', way: 'Vyřeš ji v\u00a0deníku.', isMore: lacksOn(date) } : null;
 }
 
 /**
@@ -61,8 +65,8 @@ export function isUncountedAt(date, meal, { own = null, id = null } = {}) {
     : (moment?.meal || kindAt(moment?.time || now().time)) === meal));
 }
 
-/** `part`, a day or an answer about the day `date`, with the refused meals of that day: more is not left than its `diet` and `energy` say. */
-export const withUncounted = (part, date, own = null) => bounded(part, unsettled(date, own).length);
+/** `part`, a day or an answer about the day `date`, with what was refused of that day: more is not left than its `diet` and `energy` say. */
+export const withUncounted = (part, date, own = null) => bounded(part, unsettled(date, own).length + (lacksOn(date) ? 1 : 0));
 
 /** What to say instead of a judgement; `at` is when the last one was asked for, undefined without any. */
 export function noJudgement({ at, date, offline }) {
