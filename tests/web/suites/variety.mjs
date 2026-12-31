@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { day, until } from '../lib/time.mjs';
 import { item, start } from '../lib/world.mjs';
 
-const { page, test, end, api, addEntry, changeProfile, go, button, network, onAnotherPhone } = await start();
+const { page, test, end, api, addEntry, changeProfile, go, button, network, onAnotherPhone, settled } = await start();
 const SHOTS = process.env.FOOD_SHOTS;
 const card = (where = page) => where.locator('.overview section').filter({ has: where.getByRole('heading', { name: 'Pestrost' }) });
 /** Without the bar that stands over the card. */
@@ -27,7 +27,8 @@ const wholeDay = async (offset) => {
 const openMonth = async () => {
   await go('/prehled');
   await button('Měsíc').click();
-  await until(async () => assert.match(await cardText(), /./));
+  // First it shows what the phone knew before.
+  await settled();
   await unfold();
 };
 const fits = (where = page) => where.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -90,7 +91,7 @@ await test('nothing sticks out at 320 px, also with the text twice as large, and
   await onAnotherPhone({ viewport: { width: 320, height: 568 }, serviceWorkers: 'block' }, async (phone) => {
     await go('/prehled', phone);
     await phone.getByRole('button', { name: 'Měsíc' }).click();
-    await phone.locator('.variety').waitFor();
+    await settled(phone);
     await unfold(phone);
     for (const size of [100, 200]) {
       await phone.evaluate((percent) => { document.documentElement.style.fontSize = `${percent}%`; }, size);
