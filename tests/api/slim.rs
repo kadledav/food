@@ -138,7 +138,9 @@ async fn a_week_counts_only_complete_days() {
         eat(&admin, day, "12:00", kcal / 2.0, 20.0).await;
     };
     let week = async |date: &str| admin.get(&format!("/api/weeks/{date}")).await.ok();
-    let empty = week("2026-03-08").await;
+    let mut empty = week("2026-03-08").await;
+    let all = empty.as_object_mut().and_then(|week| week.remove("all"));
+    assert_eq!(all.expect("the averages")["complete"], 0);
     assert_eq!(
         empty,
         json!({ "from": "2026-03-02", "to": "2026-03-08", "days": 0, "energy": null, "fat": null,
@@ -832,7 +834,9 @@ async fn a_quarter_is_told_by_weeks_of_whole_days() {
     assert_eq!(
         empty["all"],
         json!({ "from": "2025-12-29", "to": "2026-03-29", "days": 91, "written": 0, "complete": 0,
-                "enough": false, "over": 0, "average": null, "total": null })
+                "enough": false, "over": 0, "average": null, "total": null, "energy_from": null,
+                "details": { "saturated_fat": null, "sugars": null, "salt": null,
+                             "days": { "saturated_fat": 0, "sugars": 0, "salt": 0 } } })
     );
 
     // Three whole days of the last week, and what would make them look better.

@@ -217,15 +217,16 @@ await test('overview: numbers of the server, trend and an estimate in months', a
   await go('/overview');
   const w = await api('GET', `/weights/trend?from=${day(-60)}&to=${day()}`);
   const x = await text('.overview');
-  assert.ok(!x.includes('Průměr'), 'one summary only');
+  assert.equal(x.split('Průměr').length, 2, 'one summary only');
   // The average of a day is what the limit is for, not the sum of the week.
-  assert.match(x, /Tuk průměr \d+ g na den, limit 50 g/);
-  assert.match(x, /Energie průměr [\d ]+, cíl [\d ]+ kcal/);
-  assert.ok(x.includes(`Přes limit byl 1 den z ${await finishedDays(-6)} zapsaných. Dnešek se počítá, až skončí.`));
+  assert.match(x, /Tuky\s(\d+ až )?\d+ g\slimit 50 g/);
+  assert.match(x, /Energie \| [\d ]+ kJ \/ \| [\d ]+ kcal \| [\d ]+ kcal/);
+  assert.ok(x.includes(`Přes limit byl 1 den z ${await finishedDays(-6)} zapsaných.`));
+  assert.match(x, /Dnešek se počítá, až skončí\./);
   assert.ok(w.goal.estimate);
   assert.match(x, /Na 63,5 kg to při stejném tempu vychází asi na/);
   assert.ok(!/estimate|undefined|NaN|null/.test(x));
-  assert.equal(await page.locator('.chart').count(), 3);
+  assert.equal(await page.locator('.chart').count(), 2);
   assert.match(await page.locator('.chart').first().getAttribute('aria-label'), /Tuk po dnech, limit 50.g. Přes limit byl 1.den/);
 });
 
@@ -262,7 +263,7 @@ await test('overview: month, earlier and later', async () => {
   const mx = await text('.overview');
   assert.ok(mx.includes(`Přes limit byl 1 den z ${await finishedDays(-29)} zapsaných.`));
   assert.ok(
-    mx.includes(`Průměr celých dní je ${Math.round(mo.all.average.fat_high)} g na den, limit 50 g.`),
+    new RegExp(`Tuky\\s(\\d+ až )?${Math.round(mo.all.average.fat_high)} g\\slimit 50 g`).test(mx),
     mx.slice(0, 300),
   );
   assert.equal(await page.getByText('Posledních 7 dní').count(), 0);
@@ -283,7 +284,10 @@ await test('overview without the diet: a target is not a limit', async () => {
   await settled();
   const x = await text('.overview');
   assert.ok(!/limit/.test(x), x);
-  assert.match(x, /cíl \d+ g/);
+  assert.match(x, /Tuky\s(\d+ až )?\d+ g\s\d+ g/);
+  // Who watches no fat sees the energy first.
+  assert.equal(await page.getByLabel('Hodnota v grafu').inputValue(), 'kcal');
+  assert.match(x, /cíl [\d ]+ kcal/);
   assert.equal(await page.locator('.chart-over').count(), 0);
   await go('/');
   const y = await text('.day-top');
@@ -305,7 +309,8 @@ await test('overview: too little for some days is asked about kindly', async () 
   const x = await text('.balance');
   assert.match(x, /4 dny po sobě/);
   assert.ok(!/Energie|cíl/.test(x));
-  assert.match(await text('.overview'), /průměr by nic neřekl\. Dnešek se počítá, až skončí\./);
+  assert.match(x, /průměr by nic neřekl\.$/);
+  assert.match(await text('.overview'), /Dnešek se počítá, až skončí\./);
 });
 
 await test('overview without a signal: the last known state', async () => {
@@ -318,7 +323,7 @@ await test('overview without a signal: the last known state', async () => {
     location.hash = '#/overview';
   });
   await page.getByText('Bez signálu. Tohle je poslední známý stav.').waitFor();
-  assert.equal(await page.locator('.chart').count(), 3);
+  assert.equal(await page.locator('.chart').count(), 2);
   await button('Dřívější období').click();
   await page.getByText('Tohle období telefon nezná').waitFor();
   await button('Zapsat váhu').click();

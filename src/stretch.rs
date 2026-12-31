@@ -8,7 +8,9 @@ use serde::Serialize;
 use crate::allowance::Allowance;
 use crate::days::{ENOUGH, average, complete, is_finished, last_finished, over, total};
 use crate::nutrition::{Values, tenths};
+use crate::shares::Shares;
 use crate::store::DayValues;
+use crate::told::Averages;
 
 #[derive(Debug, Serialize)]
 pub struct Stretch {
@@ -29,6 +31,11 @@ pub struct Stretch {
     /// Of the complete days together: what one or two of them had is told
     /// instead of an average.
     total: Option<Values>,
+    /// The saturated fat, sugars and salt again, only of the days that say them:
+    /// those of `average` look low when many do not.
+    details: Averages,
+    /// Of the complete days, `None` without any energy.
+    energy_from: Option<Shares>,
 }
 
 /// How the averages differ from those of an earlier stretch.
@@ -52,6 +59,7 @@ impl Stretch {
         let written = &written[first..end];
         let whole = complete(written, today);
         let finished = || written.iter().filter(|day| is_finished(day, today));
+        let total = total(&whole);
         Self {
             from,
             to,
@@ -61,7 +69,9 @@ impl Stretch {
             enough: whole.len() >= ENOUGH,
             over: allowance.limits.and_then(|_| over(finished(), allowance)),
             average: average(&whole),
-            total: total(&whole),
+            details: Averages::of(&whole),
+            energy_from: total.as_ref().and_then(Shares::of),
+            total,
         }
     }
 

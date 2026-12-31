@@ -136,8 +136,8 @@ await test('overview: averages without today', async () => {
   const x = await text('.overview');
   // Of the days with only a lunch nobody knows the rest.
   assert.equal(s.all.average, null);
-  assert.match(x, /Zapsaný celý není žádný den ze 29, průměr by nic neřekl\. Dnešek se počítá, až skončí\./);
-  assert.doesNotMatch(x, /Průměr|Do limitu se vešel/);
+  assert.match(x, /Zapsaný celý není žádný den ze 29, průměr by nic neřekl\..*Dnešek se počítá, až skončí\./);
+  assert.doesNotMatch(x, /Průměr stojí|Všechny hodnoty|Do limitu se vešel/);
 });
 
 await end();

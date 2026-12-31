@@ -1,12 +1,12 @@
-// "Přehled": a week, a month or a quarter of fat and energy, where the fat came
-// from, the weight. The numbers are the server's, here is only how to look at them.
+// "Přehled": averages of a week, a month or a quarter, one value of its days,
+// the weight, where the energy and the fat came from. The numbers are the server's, here is only how to look at them.
 
 import { dayAddress } from '../address.js';
 import * as api from '../api.js';
 import { columns, course } from '../chart.js';
 import { remember, remembered } from '../device.js';
 import { fill, h, icon } from '../dom.js';
-import { addDays, dayName, dayOfMonth, grams, gramsOf, kcal, kilograms, longDay, monthName, number, outOf, period, periodOfWeek, plural, shortDay, shortWeekday } from '../format.js';
+import { addDays, dayName, dayOfMonth, kcal, kilograms, longDay, monthName, number, period, periodOfWeek, plural, shortDay, shortWeekday } from '../format.js';
 import { isLosing, loadPerson, onDiet } from '../person.js';
 import { eatenFat, status } from '../parts.js';
 import { refreshing } from '../refresh.js';
@@ -14,12 +14,14 @@ import { queue } from '../queue.js';
 import { standing } from '../standing.js';
 import { untouched } from '../touch.js';
 import { againWords, askWeight, doubtfulWeights, dropWeight, resendWeight, unsentWeights } from '../weight.js';
+import { averagesTable, energyFrom } from './averages.js';
 import { keepingWords } from './keeping.js';
+import { firstMeasure, isTold, measureOf, measurePicker } from './measures.js';
 import { cannotGoLower, needProposal, needWords } from './need.js';
 import { patternWords, strongest } from './patterns.js';
-import { nourishmentCard } from './nourishment.js';
-import { fatAim, fatOf, fewWords, periodWords } from './period-words.js';
-import { NOTHING_FINISHED, QUARTER, quarterCards } from './quarter.js';
+import { nourishmentCard, silentWords } from './nourishment.js';
+import { fewWords, periodWords } from './period-words.js';
+import { NOTHING_FINISHED, QUARTER, valueByWeeks } from './quarter.js';
 import { waistPart } from './waist.js';
 import { missingWords, strongerAdvice, weekSummary } from './week.js';
 
@@ -49,20 +51,16 @@ function weightLine(now) {
   return h('p', {}, h('strong', {}, 'Váha '), `${kilograms(trend)}${moved}`);
 }
 
-/** The averages of the last days; `low_days` is what matters more, with the advice `eatMore`. `weight` is the present one, if any. */
-function weekWords({ days, energy, fat, low_days: low, low_under: least }, eatMore, weight, onDiet) {
+/** What the last days were like; `low_days` is what matters more, with the advice `eatMore`, so it comes before the averages. `weight` is the present one, if any, `averages` the parts of their table, false of too few days, null when they stand elsewhere. */
+function weekWords({ days, low_days: low, low_under: least }, eatMore, weight, averages) {
+  const few = fewWords(days, 7);
+  const stands = `${COUNTS[days]}, bez dneška.`;
   if (low > 0) {
-    return [h('p', {}, `Už ${plural(low, 'den', 'dny', 'dní')} po sobě je zapsáno míň než ${kcal(least)}. ${missingWords(eatMore)}`)];
+    return [h('p', {}, `Už ${plural(low, 'den', 'dny', 'dní')} po sobě je zapsáno míň než ${kcal(least)}. ${missingWords(eatMore)}`), averages, averages !== null && h('p', { class: 'hint' }, few || stands)];
   }
   const now = weight && weightLine(weight);
-  const few = fewWords(days, 7);
   if (few) return [now, h('p', { class: 'hint' }, `${few} Celý je den, kdy jsou zapsaná aspoň dvě hlavní jídla, třeba oběd i\u00a0večeře, a\u00a0všechno má hodnoty.`)];
-  return [
-    fat && h('p', {}, h('strong', {}, 'Tuk '), `průměr ${grams(fat.eaten / days)} na den, ${onDiet ? 'limit' : 'cíl'} ${grams(fat.target / days)}`),
-    energy && h('p', {}, h('strong', {}, 'Energie '), `průměr ${number(Math.round(energy.eaten / days))}, cíl ${kcal(energy.target / days)}`),
-    now,
-    h('p', { class: 'hint' }, `${COUNTS[days]}, bez dneška.`),
-  ];
+  return [averages, now, h('p', { class: 'hint' }, stands)];
 }
 
 /** Where the weight went in a period that is over, in words. */
@@ -94,52 +92,26 @@ function whenWords({ from, to }) {
   return `asi na období ${from.slice(0, 4) === to.slice(0, 4) ? first.replace(/ \d+$/, '') : first} až ${last}`;
 }
 
-/** How to speak about one day of a period. */
-function wording({ fat_limit: limit, target }) {
-  const aim = fatAim({ fat_limit: limit, target });
-  const isOver = (one) => limit !== null && one.fat_high > limit;
-  return {
-    aim,
-    isOver,
-    /** An entry without values makes zeros, which are not known to be true. */
-    isKnown: (one) => one !== undefined && (one.kcal > 0 || one.fat_high > 0 || one.missing === 0),
-    /** One day in a line. Of one that is not over everybody knows that there may be more. */
-    values: (one) => [
-      `${aim === null ? grams(fatOf(one, limit)) : gramsOf(fatOf(one, limit), aim.value)} tuku`,
-      isOver(one) && 'přes limit', kcal(one.kcal), one.missing > 0 ? 'něco chybí' : one.finished && !one.complete && 'neúplný den',
-    ].filter(Boolean).join(', '),
-  };
+/** An entry without values makes zeros, which are not known to be true. */
+const isKnown = (one) => one !== undefined && (one.kcal > 0 || one.fat_high > 0 || one.missing === 0);
+
+/** How to say one day in a line, by the `measure` that is shown. Of one that is not over everybody knows that there may be more. */
+function dayWords(measure, statistics) {
+  const [fat, energy] = ['fat', 'kcal'].map((name) => measureOf(name, statistics));
+  const said = measure.name === 'kcal' ? [energy, fat] : [measure, energy];
+  return (one) => [
+    ...said.flatMap((each) => [each.words(one, each.aim && { ...each.aim, isOf: true }), each.isOver(one) && 'přes limit']),
+    one.missing > 0 ? 'něco chybí' : one.finished && !one.complete && 'neúplný den',
+  ].filter(Boolean).join(', ');
 }
 
-/** One kept by an older version of the app does not know enough of its whole days, so it is as if it was not there. */
-const rememberedPeriods = () => Object.fromEntries(Object.entries(remembered('overview') ?? {}).filter(([, one]) => (
-  one?.quarter ? one.quarter.all.total !== undefined : !one?.statistics || one.statistics.all)));
+/** One kept by a version of the app that did not tell whole days apart is as if it was not there. A later one only does not say everything. */
+const isEnough = ({ quarter, statistics }) => (quarter ? quarter.all.total !== undefined : !statistics || statistics.all !== undefined);
+const rememberedPeriods = () => Object.fromEntries(Object.entries(remembered('overview') ?? {}).filter(([, one]) => !one || isEnough(one)));
 
 const TODAY_LATER = 'Dnešek se počítá, až skončí.';
 
-/**
- * What stands over the charts of days; `week` is the balance when it is shown
- * too. Today is in the charts, but nothing here counts it before it is over.
- */
-function wordsOverCharts(statistics, week) {
-  const { days, all } = statistics;
-  const later = days.some((one) => !one.finished) ? TODAY_LATER : '';
-  if (all.written === 0) return { fat: later, stands: '', energy: '' };
-  const words = periodWords(statistics);
-  // One period has one summary: the balance has its averages already, or says
-  // that the whole days are too few for one.
-  const isSummed = (name) => Boolean(week?.low_days === 0 && week[name]);
-  const isFew = week?.low_days === 0 && fewWords(week.days, 7) !== '';
-  const said = (...sentences) => sentences.filter(Boolean).join(' ');
-  const isSaid = isSummed('fat') || (isFew && words.over !== '');
-  return {
-    fat: isSaid ? words.over && said(words.over, later) : said(words.average, words.over),
-    stands: isSaid ? '' : said(words.stands, later),
-    energy: isSummed('energy') ? '' : words.energy,
-  };
-}
-
-/** `part` is "weight" when the weight is what to show at once. */
+/** `part` is "vaha" when the weight is what to show at once. */
 export async function overview({ session, signal, part }) {
   const { today } = session();
   let length = 7;
@@ -155,6 +127,21 @@ export async function overview({ session, signal, part }) {
   /** Are all meals with the most fat shown? */
   let isWhole = false;
   let isNourishmentOpen = false;
+  /** Are all values of the averages shown? */
+  let isAll = false;
+  /** Are the days, or the weeks, listed in words? */
+  let isInWords = false;
+  const wordsToggled = ({ target }) => { isInWords = target.open; };
+  /** Which value the chart shows; null until the person chooses one. */
+  let chosenMeasure = null;
+  const measurePick = measurePicker((name) => {
+    chosenMeasure = name;
+    drawChart(known[nameOf()]);
+  });
+  /** The chart of the chosen value. The heading stays in the page when the value changes, and with it the focus. */
+  const courseTitle = h('h2', {});
+  const courseBody = h('div', { class: 'course-body' });
+  const chartCard = h('section', { class: 'course' }, h('div', { class: 'heading' }, courseTitle, measurePick.element), courseBody);
 
   /** What the server said about each shown period, the latest ones also without a signal. */
   const known = rememberedPeriods();
@@ -208,23 +195,19 @@ export async function overview({ session, signal, part }) {
         h('button', { type: 'button', class: 'icon-only later', 'aria-label': 'Pozdější období', 'data-focus': 'later', disabled: to === today, onclick: () => move(1) }, icon('back'))));
   };
 
-  /** Both charts of the days and the line that says what the chosen day was like. */
-  const daily = ({ statistics, week }) => {
-    const { days, fat_limit: limit, target, missing: unknown } = statistics;
-    const { aim, isOver, isKnown, values } = wording(statistics);
-    const words = wordsOverCharts(statistics, week);
+  /** One value by days, and the line that says what the chosen day was like. */
+  const byDays = ({ statistics, nourishment }, name) => {
+    const { days, missing: unknown } = statistics;
+    const measure = measureOf(name, statistics);
+    const values = dayWords(measure, statistics);
+    const over = name === 'fat' ? periodWords(statistics).over : '';
     const byDate = new Map(days.map((one) => [one.date, one]));
     const dates = daysFrom(addDays(to, 1 - length), length);
-    const column = (value, over) => (date) => {
-      const one = byDate.get(date);
-      return { value: isKnown(one) ? value(one) : null, over: isKnown(one) && over(one), unsure: one?.missing > 0, name: length === 7 ? shortWeekday(date) : `${dayOfMonth(date)}.` };
-    };
     if (day === null) {
       day = dates.findLastIndex((date) => isKnown(byDate.get(date)));
       if (day < 0) day = null;
     }
     const chosen = h('p', { class: 'chosen', role: 'status' });
-    const charts = [];
     const drawChosen = () => {
       if (day === null) return;
       const date = dates[day];
@@ -234,34 +217,62 @@ export async function overview({ session, signal, part }) {
           isKnown(one) ? values(one) : one ? 'bez hodnot' : 'nic zapsaného'),
         h('a', { class: 'button link', href: dayAddress(date) }, 'Otevřít'));
     };
-    const pick = (index) => {
-      if (day === index) return;
-      day = index;
-      drawChosen();
-      // Both charts show the same day.
-      for (const chart of charts) chart.redraw();
-    };
-    const picked = () => day;
-    const energyAim = target && { value: target.kcal, text: `cíl ${kcal(target.kcal)}` };
-    const label = (name, to, said) => `${[`${name} po dnech`, to?.text].filter(Boolean).join(', ')}. ${said}`;
-    charts.push(
-      columns({ label: label('Tuk', aim, `${words.fat} ${words.stands}`.trim()), days: dates.map(column((one) => fatOf(one, limit), isOver)), limit: aim, picked, pick }),
-      columns({ label: label('Energie', energyAim, words.energy), days: dates.map(column((one) => one.kcal, () => false)), limit: energyAim, picked, pick }));
+    const shown = dates.map((date) => {
+      const one = byDate.get(date);
+      const value = isKnown(one) ? measure.of(one) : null;
+      return {
+        value, over: value !== null && measure.isOver(one), isLeast: value !== null && measure.isAtLeast(one), isUntold: isKnown(one) && value === null,
+        unsure: one?.missing > 0 || (value !== null && measure.isAtLeast(one)), name: length === 7 ? shortWeekday(date) : `${dayOfMonth(date)}.`,
+      };
+    });
+    const chart = columns({
+      label: `${[`${measure.title} po dnech`, measure.aim?.text].filter(Boolean).join(', ')}. ${over}`.trim(),
+      days: shown, limit: measure.aim, picked: () => day, pick: (index) => {
+        if (day === index) return;
+        day = index;
+        drawChosen();
+      },
+    });
     drawChosen();
-    return {
-      fat: h('section', {}, h('h2', {}, 'Tuk'), words.fat && h('p', {}, words.fat), words.stands && h('p', { class: 'hint' }, words.stands), charts[0].element, chosen),
-      energy: h('section', {}, h('h2', {}, 'Energie'), words.energy && h('p', {}, words.energy), charts[1].element,
-        unknown > 0 && h('p', { class: 'hint' }, `Otazník znamená, že u toho dne ${unknown === 1 ? 'chybí hodnoty jednoho jídla' : 'něčemu chybí hodnoty'}.`),
-        h('details', {}, h('summary', {}, 'Po dnech slovy'),
-          h('ul', { class: 'again-list' }, dates.filter((date) => byDate.has(date)).reverse().map((date) => {
-            const one = byDate.get(date);
-            return h('li', {}, h('a', { class: 'again', href: dayAddress(date) }, h('strong', {}, dayName(date, today)),
-              h('small', {}, isKnown(one) ? values(one) : 'bez hodnot')));
-          })))),
-    };
+    const hints = [
+      shown.some(({ isLeast }) => isLeast) ? 'Otazník znamená, že je to aspoň tolik: některé jídlo hodnotu neuvádí.'
+        : unknown > 0 && `Otazník znamená, že u toho dne ${unknown === 1 ? 'chybí hodnoty jednoho jídla' : 'něčemu chybí hodnoty'}.`,
+      shown.some(({ isUntold }) => isUntold) && 'Kde sloupec chybí, tam hodnotu u\u00a0velké části jídla neznáme, nebo není nic zapsané.',
+      fiberNote(name, nourishment),
+      days.some((one) => !one.finished) && TODAY_LATER,
+    ].filter(Boolean).join(' ');
+    return [
+      over && h('p', {}, over),
+      chart.element, chosen, hints && h('p', { class: 'hint' }, hints),
+      h('details', { open: isInWords, ontoggle: wordsToggled }, h('summary', {}, 'Po dnech slovy'),
+        h('ul', { class: 'again-list' }, dates.filter((date) => byDate.has(date)).reverse().map((date) => {
+          const one = byDate.get(date);
+          return h('li', {}, h('a', { class: 'again', href: dayAddress(date) }, h('strong', {}, dayName(date, today)),
+            h('small', {}, isKnown(one) ? values(one) : 'bez hodnot')));
+        }))),
+    ];
+  };
+  const fiberNote = (name, nourishment) => (name === 'fiber' && nourishment ? silentWords(nourishment.fiber).trim() : '');
+
+  const byWeeks = ({ quarter, nourishment }, name) => valueByWeeks(quarter, {
+    name, picked: () => day, pick: (index) => { day = index; }, open: openWeek, note: fiberNote(name, nourishment), isInWords, wordsToggled,
+  });
+
+  const drawChart = (shown) => {
+    const period = shown.quarter ?? shown.statistics;
+    const name = chosenMeasure && isTold(chosenMeasure, period) ? chosenMeasure : firstMeasure(period);
+    measurePick.show(name, period);
+    courseTitle.textContent = shown.quarter ? 'Po týdnech' : 'Po dnech';
+    fill(courseBody, (shown.quarter ? byWeeks : byDays)(shown, name));
   };
 
-  const byWeeks = ({ quarter }) => quarterCards(quarter, { picked: () => day, pick: (index) => { day = index; }, open: openWeek });
+  /** What a usual day had; `all` are the days it is of. */
+  const averagesOf = (all, eaten, isOfWeek, nourishment) => all.enough && [averagesTable(all, eaten, {
+    name: isOfWeek ? 'Průměr na den' : 'Průměr',
+    // Refused with too many foods: then nobody knows.
+    isFiberSure: nourishment?.fiber.maybe_missing === 0, isWhole: isAll,
+    toggled: (isWhole) => { isAll = isWhole; drawBody(); },
+  }), energyFrom(all, eaten.fat_limit !== null)];
 
   /** The order is the server's. A fat that is only possible is there too, so the bars are the upper estimate. */
   const sources = (list) => {
@@ -286,17 +297,23 @@ export async function overview({ session, signal, part }) {
     const shown = known[nameOf()];
     const { statistics, quarter } = shown ?? {};
     const isWritten = quarter ? quarter.all.written > 0 : statistics?.days.length > 0;
-    const parts = isWritten && (quarter ? byWeeks(shown) : daily(shown));
     const eaten = quarter ?? statistics;
+    // The balance is of days up to yesterday, one more than the others. One kept
+    // by an older version has no averages: then those of the others stand apart.
+    const week = shown?.week;
+    const isOfWeek = Boolean(week?.all);
+    const all = isOfWeek ? week.all : eaten?.all;
+    const averages = shown && averagesOf(all, eaten, isOfWeek, shown.nourishment);
+    if (shown && isWritten) drawChart(shown);
     told.say(offline && (shown ? 'Bez signálu. Tohle je poslední známý stav.' : 'Bez signálu. Tohle období telefon nezná, zkus to později.'));
     fill(body,
       !shown && !offline && h('p', { class: `hint ${missing ? '' : 'loading'}` }, missing ? 'Tohle období se nepovedlo načíst.' : 'Načítá se…'),
-      shown?.week && h('section', { class: 'balance' },
-        h('div', { class: 'heading' }, h('h2', {}, 'Posledních 7 dní'), h('span', { class: 'hint' }, periodOfWeek(shown.week.from, shown.week.to))),
-        weekWords(shown.week, strongerAdvice(shown.week, known.summary), known.weight?.now, statistics.fat_limit !== null)),
-      shown && (isWritten ? parts.fat : h('p', { class: 'empty' }, quarter && to === today ? NOTHING_FINISHED : 'V tomhle období není nic zapsané.')));
-    fill(lower, isWritten && parts.energy,
-      eaten?.fat_sources.length > 0 && sources(eaten.fat_sources),
+      week && (isOfWeek || week.low_days > 0) && h('section', { class: 'balance averages' },
+        h('div', { class: 'heading' }, h('h2', {}, 'Posledních 7 dní'), h('span', { class: 'hint' }, periodOfWeek(week.from, week.to))),
+        weekWords(week, strongerAdvice(week, known.summary), known.weight?.now, isOfWeek ? averages : null)),
+      shown && !isOfWeek && all.written > 0 && h('section', { class: 'averages' }, h('h2', {}, 'Průměr na den'), averages, h('p', { class: 'hint' }, periodWords(eaten).stands)),
+      shown && (isWritten ? chartCard : h('p', { class: 'empty' }, quarter && to === today ? NOTHING_FINISHED : 'V tomhle období není nic zapsané.')));
+    fill(lower, eaten?.fat_sources.length > 0 && sources(eaten.fat_sources),
       shown?.nourishment && nourishmentCard(shown.nourishment, isNourishmentOpen, (isOpen) => { isNourishmentOpen = isOpen; }));
   };
 

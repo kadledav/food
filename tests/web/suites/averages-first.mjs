@@ -14,13 +14,13 @@ await fresh();
 
 await test('averages first', async () => {
   await go('/overview');
-  await reads(/Posledních 7 dní \| [^|]+ až [^|]+ \| Tuk průměr/);
+  await reads(/Posledních 7 dní \| [^|]+ až [^|]+ \| Hodnota[\s|]+Průměr na den\sCíl \| Energie/);
   const all = await text();
   assert.match(all, /Smažený sýr: \d+krát z \d+ potom potíže/);
-  assert.match(all, /Tuk průměr [\d,]+ g na den, limit 50 g \| Energie průměr \d \d{3}, cíl \d \d{3} kcal \| Váha 8\d(,\d)? kg, za týden/);
+  assert.match(all, /Energie \| \d \d{3} kJ \/ \| \d \d{3} kcal \| \d \d{3} kcal \| Tuky\s\d+ až \d+ g\slimit 50 g \| Sacharidy.*\| Váha 8\d(,\d)? kg, za týden/);
   assert.doesNotMatch(all, /akorát/);
   const heads = await page.locator('.overview h2').allInnerTexts();
-  assert.ok(heads.indexOf('Váha') === heads.indexOf('Tuk') + 1);
+  assert.ok(heads.indexOf('Váha') === heads.indexOf('Po dnech') + 1);
   assert.equal(await sources.locator('> li').count(), 3);
   await button('Víc jídel s tukem').click();
   assert.ok(await sources.locator('> li').count() > 3);

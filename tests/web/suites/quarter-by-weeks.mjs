@@ -18,6 +18,7 @@ const wholeDay = async (ago, kcal, fat, dinner = 'Těstoviny') => {
 };
 const card = (name) => page.locator('.overview section').filter({ has: page.getByRole('heading', { name, exact: true }) });
 const cardText = async (name) => (await card(name).innerText()).replace(/\u00a0/g, ' ').replace(/\s*\n\s*/g, ' | ');
+const [DAYS, WEEKS] = ['Po dnech', 'Po týdnech'];
 /** Until the card says it. */
 const says = (name, pattern) => until(async () => assert.match(await cardText(name), pattern));
 /** "14. 12." of a day so many days ago. */
@@ -49,9 +50,8 @@ await test('two whole days are no average', async () => {
   await go('/x');
   await go('/overview');
   await button('Čtvrt roku').click();
-  await says('Tuk', /Zapsané celé jsou jen 2 dny z 90, průměr by nic neřekl\./);
-  assert.doesNotMatch(await cardText('Tuk'), /Průměr celých/);
-  assert.match(await cardText('Tuk'), /Otazník znamená, že má jen jeden nebo dva celé dny\. Kde sloupec chybí, tam není žádný celý den\./);
+  await says('Průměr na den', /^Průměr na den \| Zapsané celé jsou jen 2 dny z 90, průměr by nic neřekl\.$/);
+  assert.match(await cardText(WEEKS), /Otazník znamená, že má jen jeden nebo dva celé dny\. Kde sloupec chybí, tam není žádný celý den\./);
 });
 
 for (let ago = 1; ago <= 20; ago++) {
@@ -69,32 +69,33 @@ await test('the week is first, a quarter one tap away', async () => {
   assert.deepEqual(await page.locator('.periods > button').allInnerTexts(), ['Týden', 'Měsíc', 'Čtvrt roku']);
   assert.equal(await page.locator('.periods [aria-pressed="true"]').innerText(), 'Týden');
   await button('Čtvrt roku').click();
-  await says('Tuk', /Průměr/);
+  await says('Průměr na den', /Tuky/);
   assert.equal(await page.locator('.balance').count(), 0);
 });
 
 await test('the average is of whole days, and it says of how many', async () => {
-  const fat = await cardText('Tuk');
   // The day with only a soup would make it 39 g.
-  assert.match(fat, /^Tuk \| Průměr celých dní je 41 g na den, limit 50 g\. Přes limit byly nejméně 2 dny ze 22 zapsaných\. \| Průměr stojí na 20 celých dnech z 90\. Dny bez zápisu a neúplné v něm nejsou\./);
-  assert.match(await cardText('Energie'), /Průměr 20 celých dní je 1 800 kcal na den, cíl 1 800 kcal\./);
+  const averages = await cardText('Průměr na den');
+  assert.match(averages, /7 531 kJ \/ \| 1 800 kcal \| 1 800 kcal \| Tuky\s41 g\slimit 50 g \| Sacharidy\s120 g/);
+  assert.match(averages, /\| Průměr stojí na 20 celých dnech z 90\. Dny bez zápisu a neúplné v něm nejsou\.$/);
+  assert.match(await cardText(WEEKS), /\| Přes limit byly nejméně 2 dny ze 22 zapsaných\. \|/);
 });
 
 await test('13 weeks; the last one is chosen and told in words', async () => {
-  const bars = card('Tuk').locator('.chart rect:not(.chart-chosen)');
+  const bars = card(WEEKS).locator('.chart rect:not(.chart-chosen)');
   assert.equal(await bars.count(), 4);
-  assert.equal(await card('Tuk').locator('.chart text', { hasText: '?' }).count(), 1);
-  const words = await cardText('Tuk');
+  assert.equal(await card(WEEKS).locator('.chart text', { hasText: '?' }).count(), 1);
+  const words = await cardText(WEEKS);
   assert.ok(words.includes(`${short(6)} až ${short(0)} průměr 50 g tuku na den a 1 800 kcal, 4 celé dny ze 6, přes limit nejméně 2 dny ze 6 zapsaných`), words);
 });
 
 await test('for a screen reader: a picture with its words, and all weeks in a list', async () => {
   const charts = page.locator('.chart-columns');
   assert.equal(await charts.first().getAttribute('role'), 'img');
-  assert.match(await charts.first().getAttribute('aria-label'), /^Tuk po týdnech, limit 50\u00a0g\. Průměr celých dní je 41\u00a0g na den.* z\u00a090\./);
-  assert.match(await charts.nth(1).getAttribute('aria-label'), /^Energie po týdnech, cíl 1\u00a0800\u00a0kcal\. Průměr/);
+  assert.equal(await charts.count(), 1);
+  assert.match(await charts.first().getAttribute('aria-label'), /^Tuk po týdnech, limit 50\u00a0g\. Přes limit byly nejméně 2\u00a0dny ze\u00a022 zapsaných\.$/);
   await page.getByText('Po týdnech slovy').click();
-  const lines = await card('Energie').locator('.again-list > li').allInnerTexts();
+  const lines = await card(WEEKS).locator('.again-list > li').allInnerTexts();
   assert.equal(lines.length, 13);
   const plain = lines.map((line) => line.replace(/\u00a0/g, ' ').replace(/\s*\n\s*/g, ' | '));
   assert.match(plain[4], /jen 2 celé dny ze 7, dohromady měly 60 g tuku a 3 600 kcal$/);
@@ -105,12 +106,11 @@ await test('the month keeps to whole days too, by the same words', async () => {
   await go('/x');
   await go('/overview');
   await button('Měsíc').click();
-  await says('Tuk', /^Tuk \| Průměr celých dní je 42 g na den, limit 50 g\. Přes limit byly nejméně 2 dny ze 20 zapsaných\. \| Průměr stojí na 18 celých dnech ze 29\. Dny bez zápisu a neúplné v něm nejsou\. Dnešek se počítá, až skončí\. \|/);
-  await says('Energie', /Průměr 18 celých dní je 1 800 kcal na den, cíl 1 800 kcal\./);
-  assert.match(await page.locator('.chart-columns').first().getAttribute('aria-label'), /stojí na 18 celých dnech/);
+  await says('Průměr na den', /1 800 kcal \| 1 800 kcal \| Tuky\s42 g\slimit 50 g .*\| Průměr stojí na 18 celých dnech ze 29\. Dny bez zápisu a neúplné v něm nejsou\.$/);
+  await says(DAYS, /\| Přes limit byly nejméně 2 dny ze 20 zapsaných\. \|.*Dnešek se počítá, až skončí\./);
   await shot('mesic-402-svetly');
   await page.getByText('Po dnech slovy').click();
-  const lines = await card('Energie').locator('.again-list > li').allInnerTexts();
+  const lines = await card(DAYS).locator('.again-list > li').allInnerTexts();
   assert.deepEqual(lines.filter((line) => /neúplný den/.test(line)).map((line) => /(\d+) z/.exec(line)[1]), ['5', '90']);
 });
 
@@ -124,7 +124,7 @@ await test('neither the week nor the month calls unknown days good ones', async 
     await go('/x');
     await go('/overview');
     await button(length).click();
-    await says('Tuk', /Do limitu se vešel každý celý den, u neúplných se to neví\./);
+    await says(DAYS, /Do limitu se vešel každý celý den, u neúplných se to neví\./);
     assert.doesNotMatch(await text('.overview'), /vešel každý den|každý zapsaný den/);
   }
   network.rewrite = null;
@@ -141,26 +141,23 @@ await test('what an older version of the app has kept is asked for anew', async 
   await page.goto('about:blank');
   await go('/overview');
   await reads(/Posledních 7 dní/);
-  await says('Tuk', /Přes limit byly nejméně 2 dny ze 6 zapsaných\./);
+  await says(DAYS, /Přes limit byly nejméně 2 dny ze 6 zapsaných\./);
 });
 
 await test('a tap on the chart chooses a week, and it opens by days', async () => {
   await button('Čtvrt roku').click();
-  await says('Tuk', /41 g na den/);
+  await says('Průměr na den', /Tuky\s41 g/);
   const chart = page.locator('.chart-columns').first();
   await chart.scrollIntoViewIfNeeded();
   const { width, height } = await chart.boundingBox();
   await chart.click({ position: { x: (width / 13) * 11.5, y: height / 2 } });
-  await says('Tuk', new RegExp(`${short(13)} až ${short(7)} průměr 40 g tuku na den a`.replaceAll('.', '\\.')));
-  // The other chart shows the same one.
-  assert.equal(await page.locator('.chart-chosen').count(), 2);
-  const places = await page.locator('.chart-chosen').evaluateAll((all) => all.map((one) => one.getAttribute('x')));
-  assert.equal(places[0], places[1]);
+  await says(WEEKS, new RegExp(`${short(13)} až ${short(7)} průměr 40 g tuku na den a`.replaceAll('.', '\\.')));
+  assert.equal(await page.locator('.chart-chosen').count(), 1);
   await page.getByRole('button', { name: /^Otevřít týden/ }).click();
   await until(async () => assert.equal(await page.locator('.periods [aria-pressed="true"]').innerText(), 'Týden'));
   assert.equal((await page.locator('.period p').innerText()).replace(/\u00a0/g, ' '), `${short(13)} až ${short(7)}`);
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Týden');
-  await says('Tuk', /Průměr celých dní je 40 g/);
+  await says('Průměr na den', /Tuky\s40 g/);
 });
 
 await test('the arrow goes a quarter back, the weight goes with it', async () => {
@@ -169,14 +166,15 @@ await test('the arrow goes a quarter back, the weight goes with it', async () =>
   await button('Čtvrt roku').click();
   await says('Váha', /po vyhlazení výkyvů/);
   await earlier().click();
-  await says('Tuk', /Průměr celých dní je 60 g na den, limit 50 g\. Přes limit bylo 6 dní ze 6 zapsaných\. \| Průměr stojí na 6 celých dnech z 91\./);
-  await until(async () => assert.equal(await card('Tuk').locator('.chart-over').count(), 2));
-  assert.match(await cardText('Tuk'), /průměr 60 g tuku na den \(přes limit\) a 2 100 kcal, 3 celé dny ze 7, přes limit 3 dny/);
+  await says('Průměr na den', /Tuky\s60 g\slimit 50 g .*\| Průměr stojí na 6 celých dnech z 91\./);
+  await says(WEEKS, /Přes limit bylo 6 dní ze 6 zapsaných\./);
+  await until(async () => assert.equal(await card(WEEKS).locator('.chart-over').count(), 2));
+  assert.match(await cardText(WEEKS), /průměr 60 g tuku na den \(přes limit\) a 2 100 kcal, 3 celé dny ze 7, přes limit 3 dny/);
   await says('Váha', /Po vyhlazení výkyvů 75,\d kg na začátku a 7[23](,\d)? kg na konci, o 2(,\d)? kg míň\./);
   assert.doesNotMatch(await cardText('Váha'), /Za týden|při stejném tempu/);
   await shot('ctvrt-roku-zpet');
   await page.getByRole('button', { name: 'Pozdější období' }).click();
-  await says('Tuk', /41 g na den/);
+  await says('Průměr na den', /Tuky\s41 g/);
   await says('Váha', /Za týden/);
   assert.equal(await page.locator('[data-focus="later"]').isDisabled(), true);
 });
@@ -193,7 +191,7 @@ await test('no day over the limit is praised only when all of them are whole', a
     await go('/x');
     await go('/overview');
     await button('Čtvrt roku').click();
-    await until(async () => assert.ok((await cardText('Tuk')).includes(words), words));
+    await until(async () => assert.ok((await cardText(WEEKS)).includes(words), words));
   }
   network.rewrite = null;
 });
@@ -203,8 +201,9 @@ await test('without the diet nothing is over anything', async () => {
   await go('/x');
   await go('/overview');
   await button('Čtvrt roku').click();
-  await says('Tuk', /Průměr celých dní je 41 g na den, cíl \d+ g\. \| Průměr stojí/);
+  await says('Průměr na den', /Tuky\s41 g\s\d+ g \|/);
   assert.doesNotMatch(await text(), /limit/);
+  assert.equal(await page.getByLabel('Hodnota v grafu').inputValue(), 'kcal');
   await changeProfile({ diet: { enabled: true } });
 });
 
@@ -212,13 +211,13 @@ await test('without a signal the last quarter is still known', async () => {
   await go('/x');
   await go('/overview');
   await button('Čtvrt roku').click();
-  await says('Tuk', /limit 50 g/);
+  await says('Průměr na den', /limit 50 g/);
   network.down = true;
   await go('/');
   await go('/overview');
   await button('Čtvrt roku').click();
   await reads(/Bez signálu\. Tohle je poslední známý stav\./);
-  assert.match(await cardText('Tuk'), /41 g na den/);
+  assert.match(await cardText('Průměr na den'), /Tuky\s41 g/);
   network.down = false;
 });
 
@@ -237,7 +236,7 @@ await test('nothing repeats before troubles: that stays at the end', async () =>
   assert.equal(names.at(-1), 'Co se opakuje před potížemi');
 });
 
-await test('what repeats before troubles stands under the weight, over the energy', async () => {
+await test('what repeats before troubles stands under the weight, over the sources of the fat', async () => {
   for (const ago of [22, 25, 28, 33, 36, 39, 42, 45]) {
     const { id } = await addEntry(-ago, '18:30', 'dinner', 'Smažený sýr', meal(900, 45), ['fried']);
     await api('POST', `/entries/${id}/trouble`, { key: newKey() });
@@ -251,7 +250,7 @@ await test('what repeats before troubles stands under the weight, over the energ
     await settled();
     const names = await page.locator('.overview h2').allInnerTexts();
     const at = names.indexOf('Co se opakuje před potížemi');
-    assert.ok(names.indexOf('Váha') < at && at < names.indexOf('Energie'), names.join());
+    assert.ok(names.indexOf('Váha') < at && at < names.indexOf('Odkud byl tuk'), names.join());
     assert.equal(names.filter((name) => name === 'Co se opakuje před potížemi').length, 1);
   }
 });
