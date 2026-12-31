@@ -273,7 +273,7 @@ const OVERVIEW = [
     say: ['Ikona sloupců nahoře na dnešku. Týden, měsíc nebo čtvrt roku na jednom místě: průměry na den, graf, váha a odkud byl tuk. V\u00a0grafu si vyber, kterou hodnotu chceš vidět, a\u00a0klepnutím do něj se ukáže jeden den.',
       '*Všechny hodnoty* přidají nasycené tuky, cukry a sůl. Starší zápisy je často nemají, průměr je pak jen z\u00a0dnů, které je znají, a\u00a0je u\u00a0něj, kolik jich je.',
       'Průměr je jen z dnů zapsaných celých a je u něj, kolik jich je. Dny s dírou by ho dělaly lepší, než byl. Ve *Čtvrt roku* je každý sloupec jeden týden.',
-      '*Z čeho byla energie* je podíl tuku, sacharidů a\u00a0bílkovin. Rozmezí vedle platí pro zdravé dospělé a\u00a0je jen pro srovnání. Když hlídáš tuk, platí limit od lékaře.'],
+      '*Z čeho byla energie* je podíl tuku, sacharidů a\u00a0bílkovin. U\u00a0tuku je první číslo pravděpodobný odhad a\u00a0druhé horní, podle kterého se hlídá limit. Do 100\u00a0% se počítá to první. Rozmezí vedle platí pro zdravé dospělé a\u00a0je jen pro srovnání. Když hlídáš tuk, platí limit od lékaře.'],
     to: ['#/prehled', 'Otevřít přehled'],
   },
   {

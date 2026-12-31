@@ -1396,11 +1396,13 @@ averages as incomplete.
   - `details`: the averages of `saturated_fat`, `sugars` and `salt`, each only of the complete days whose food
     mostly says it (see `untold`), `days` of them; `null` with fewer than 3 such days. Older entries say none of them, so
     those in `average`, which are of all complete days, may be far too low: show these instead, with how many
-    days they stand on. `null` is unknown, not 0. Those in `at_least` (left out when empty) have some
+    days they stand on. `null` is unknown, not 0; `days` says why: none, or only one or two. Those in `at_least` (left out when empty) have some
     food that does not say them: say "aspoň".
-  - `energy_from`: from what the energy of the complete days was, in whole per cent, always 100 together; `null` without such a day.
-    `fat` (9 kcal in a gram, by the **likely** fat and not by `fat_high`, as the energy is the likely one too), `carbs` and `protein` (4 kcal);
-    `rest` is all else: fiber, alcohol, and what estimates do not agree in. Show it with the average, when there are `enough` days.
+  - `energy_from`: from what the energy of the complete days was, in whole per cent; `null` without such a day.
+    `fat` (9 kcal in a gram, by the **likely** fat, as the energy is the likely one too), `carbs` and `protein` (4 kcal);
+    `rest` is all else: fiber, alcohol, and what estimates do not agree in. These four always make 100 together.
+    `fat_high` is the share by the upper estimate, out of the same energy, and is not in that sum. When it is more than `fat`
+    show both, "11 až 36 %": the limit counts with the upper one. Never say that little fat is fine by `fat` alone. Show it with the average, when there are `enough` days.
     It is only information: no limit and no advice stands on it.
 - `untold` of a day are those of `saturated_fat`, `sugars` and `salt` that much of its food (over a fifth of the fat, of the
   carbohydrates, of the energy, in this order) does not say. Leave them out of a chart: what is known of them would look like a low number.
@@ -1454,7 +1456,7 @@ averages as incomplete.
            "average": { "kcal": 1790, "protein": 78, "carbs": 215, "fat": 36, "fat_high": 44, "fiber": 19 },
            "total": { "kcal": 110980, "protein": 4836, "carbs": 13330, "fat": 2232, "fat_high": 2728, "fiber": 1178 },
            "details": { "saturated_fat": 12.5, "sugars": 61, "salt": 5.2, "days": { "saturated_fat": 20, "sugars": 20, "salt": 21 } },
-           "energy_from": { "fat": 18, "carbs": 48, "protein": 17, "rest": 17 } },
+           "energy_from": { "fat": 18, "fat_high": 22, "carbs": 48, "protein": 17, "rest": 17 } },
   "weeks": [{ "from": "2025-12-29", "to": "2026-01-04", "days": 7, "written": 2, "complete": 0, "enough": false, "over": 1, "average": null, "total": null, "details": {}, "energy_from": null }],
   "fat_sources": [], "target": null, "fat_limit": 50 }
 ```
