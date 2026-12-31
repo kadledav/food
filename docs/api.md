@@ -765,7 +765,8 @@ corrected before stays, with the new energy; without such a fat only the energy 
 or nearly the same name (without regard to case, accents, order of words and endings like
 rohlík/rohlíky) and noticeably different values, the entry has a proposal. Numbers belong to the
 name, "Jogurt 0 %" is not "Jogurt 10 %", but an amount does not: "2 rohlíky", "150 g rýže",
-"vejce 2 ks". Own foods are looked at first, and the very same name before a similar one. Nothing is ever replaced silently and the model is told nothing.
+"vejce 2 ks". Own foods are looked at first, and the very same name before a similar one. Values of a dry food are not offered for a cooked
+one nor the other way round: when one has at least 65 g of protein, carbs and fiber in 100 g and the other 1.5 times less. Nothing is ever replaced silently and the model is told nothing.
 
 ```json
 "proposals": [{ "position": 0, "source": "correction",

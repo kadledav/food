@@ -61,7 +61,7 @@ const WRITING = [
   },
   {
     name: 'Napsat', only: hasAi, also: 'text slovy bez fotky popsat',
-    say: ['Místo fotky stačí věta, třeba „dva rohlíky s máslem“. Čím přesněji napíšeš množství, tím lepší odhad.'],
+    say: ['Místo fotky stačí věta, třeba „dva rohlíky s máslem“. Čím přesněji napíšeš množství, tím lepší odhad. Váha těstovin, rýže a luštěnin je za sucha, pokud nepřipíšeš, že jsou uvařené.'],
   },
   {
     name: 'Zapsat ručně', also: 'rucne potraviny slozit gramy hodnoty kusy kus ks limit varovani',
@@ -79,7 +79,7 @@ const ASKING = [
       'Zeptá se ještě před jídlem. Vyfoť talíř, obal nebo jídelní lístek, fotka se pošle hned.',
       (at) => (at.diet ? 'Odpověď je *V pohodě*, *Opatrně*, nebo *Radši ne*, k tomu kolik je v tom tuku a jaká část se ještě vejde. Jídla z lístku seřadí od nejvhodnějšího.'
         : 'Dozvíš se, co v tom nejspíš je a kolik to má energie.'),
-      'Do deníku se nic nezapíše, dokud neklepneš na *Dám si tohle*. Zeptat se jde i větou nebo fotkou z telefonu, obojí je pod *Jinak*.',
+      'Do deníku se nic nezapíše, dokud neklepneš na *Dám si tohle*. Zeptat se jde i větou nebo fotkou z telefonu, obojí je pod *Jinak*. I tady je váha těstovin, rýže a luštěnin za sucha, pokud nepřipíšeš, že jsou uvařené.',
     ],
     to: ['#/', 'Otevřít dnešek'],
   },

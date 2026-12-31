@@ -455,6 +455,53 @@ async fn numbers_in_a_name_are_part_of_it() {
     }
 }
 
+/// The weight of an estimate is of the cooked food, so values from a package of
+/// the dry one would be more than twice as much.
+#[tokio::test]
+async fn values_of_the_dry_food_are_not_offered_for_the_cooked_one() {
+    let (world, admin) = World::new().await;
+    let cooked = || {
+        let mut meal = soup();
+        meal["title"] = json!("Těstoviny");
+        meal["items"][0] = json!({ "name": "těstoviny", "grams": 230, "kcal": 371, "protein": 13,
+            "carbs": 73, "fat": 2, "fat_high": 2, "fiber": 4 });
+        meal
+    };
+    let own = |name: &str, per_100: Value| {
+        admin.post(
+            "/api/foods",
+            json!({ "name": name, "per_100": per_100, "flags": [] }),
+        )
+    };
+    let dry = json!({ "kcal": 371, "protein": 13, "carbs": 75, "fat": 1.5, "fiber": 3 });
+    own("Těstoviny", dry).await.ok();
+    let entry = estimate(&world, &admin, "pasta-0001", cooked()).await;
+    assert_eq!(entry["proposals"], json!([]));
+
+    // One of a similar name that is cooked too is still offered.
+    let fatter = json!({ "kcal": 200, "protein": 6, "carbs": 30, "fat": 6, "fiber": 2 });
+    own("Těstovina", fatter).await.ok();
+    let entry = estimate(&world, &admin, "pasta-0002", cooked()).await;
+    let offered = &entry["proposals"][0]["item"];
+    assert_eq!(
+        (&offered["name"], &offered["kcal"]),
+        (&json!("Těstovina"), &json!(460.0))
+    );
+
+    // The same with what was corrected before, when it was of the dry food.
+    let mut dry = cooked();
+    dry["items"][0]["name"] = json!("kuskus");
+    dry["items"][0]["grams"] = json!(100);
+    let mut entry = estimate(&world, &admin, "pasta-0003", dry).await;
+    entry["items"][0]["fat"] = json!(6);
+    entry["items"][0]["fat_high"] = json!(6);
+    change(&admin, &entry).await;
+    let mut now = cooked();
+    now["items"][0]["name"] = json!("kuskus");
+    let entry = estimate(&world, &admin, "pasta-0004", now).await;
+    assert_eq!(entry["proposals"], json!([]));
+}
+
 /// With a question of the model.
 fn unsure() -> Value {
     let mut meal = soup();

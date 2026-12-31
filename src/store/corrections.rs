@@ -14,6 +14,12 @@ use crate::text::food_key;
 
 /// Of one user. The oldest make room for new ones.
 const MAX_CORRECTIONS: i64 = 500;
+/// So much protein, carbs and fiber is in 100 g of a food only when it is dry:
+/// pasta, rice, legumes and flour have 75 to 90 g, bread and jam about 60 g.
+const DRY_GRAMS: f64 = 65.0;
+/// How many times less of it is there in one with water. Cooked pasta, rice and
+/// legumes have 2 to 3 times less, two kinds of a dry food differ by a fifth.
+const WATERED_TIMES: f64 = 1.5;
 
 #[derive(Debug, Serialize)]
 pub struct Correction {
@@ -138,6 +144,18 @@ pub(super) fn still_valid(
     proposals
 }
 
+/// Is one of the two, in 100 g, the dry food and the other one the same with the
+/// water that it was cooked in? A weight of one with values of the other is wrong
+/// by that water. The energy does not tell: a fat yogurt has twice as much of it
+/// as one without fat, as dry pasta has against cooked. So the fat is left out.
+fn is_only_one_dry(one: &Values, other: &Values) -> bool {
+    let [less, more] = {
+        let rest = [one, other].map(|of| of.protein + of.carbs + of.fiber);
+        [rest[0].min(rest[1]), rest[0].max(rest[1])]
+    };
+    more >= DRY_GRAMS && more >= less * WATERED_TIMES
+}
+
 impl Store {
     pub fn corrections(&self, user: i64) -> Result<Vec<Correction>, AppError> {
         Ok(self
@@ -249,19 +267,27 @@ impl Store {
             }
             // The very name says more than a similar one.
             let exact = name_key(&item.name);
-            let mut foods = foods.iter().filter(|food| food.unit == item.unit);
+            let present = item.per_100_exactly();
+            let is_like = |per_100: &Values| !is_only_one_dry(per_100, &present);
+            let mut foods = foods
+                .iter()
+                .filter(|food| food.unit == item.unit && is_like(&food.per_100));
             let same = foods.clone().find(|food| name_key(&food.name) == exact);
             let near = || foods.find(|food| food_key(&food.name) == key);
             let food = same.or_else(near);
             let known = match food {
                 Some(food) => Some((Source::Food, food.name.clone(), food.per_100)),
-                None => self.corrected(user, &exact, &key)?.map(|known| {
-                    (
-                        Source::Correction,
-                        item.name.clone(),
-                        known.better_for(item),
-                    )
-                }),
+                None => {
+                    let known = self.corrected(user, &exact, &key)?;
+                    let known = known.filter(|known| is_like(&known.per_100));
+                    known.map(|known| {
+                        (
+                            Source::Correction,
+                            item.name.clone(),
+                            known.better_for(item),
+                        )
+                    })
+                }
             };
             let Some((source, name, per_100)) = known else {
                 continue;
@@ -330,5 +356,54 @@ mod tests {
             still_valid(vec![proposal.clone()], old, new).len()
         };
         assert_eq!((valid(&ml, &ml), valid(&g, &ml)), (1, 0));
+    }
+
+    /// Grams of protein, carbs, fat and fiber in 100 g.
+    type Grams = [f64; 4];
+
+    fn of([protein, carbs, fat, fiber]: Grams) -> Values {
+        Values {
+            protein,
+            carbs,
+            fat,
+            fiber,
+            ..Values::default()
+        }
+    }
+
+    #[test]
+    fn only_one_of_the_dry_and_the_cooked_food_has_its_water() {
+        const PAIRS: [(&str, Grams, Grams); 6] = [
+            ("pasta", [13.0, 74.7, 1.5, 3.2], [5.8, 30.9, 0.9, 1.8]),
+            ("firm pasta", [13.0, 74.7, 1.5, 3.2], [6.6, 36.0, 1.0, 2.0]),
+            ("rice", [7.1, 80.0, 0.7, 1.3], [2.7, 28.2, 0.3, 0.4]),
+            ("lentils", [24.6, 52.7, 1.1, 10.7], [9.0, 12.2, 0.4, 7.9]),
+            ("beans", [21.0, 40.0, 1.5, 15.0], [8.7, 15.0, 0.5, 7.0]),
+            ("soup powder", [9.0, 58.0, 12.0, 4.0], [0.7, 4.6, 1.0, 0.3]),
+        ];
+        for (name, dry, cooked) in PAIRS {
+            let (dry, cooked) = (of(dry), of(cooked));
+            assert!(is_only_one_dry(&dry, &cooked), "{name}");
+            assert!(is_only_one_dry(&cooked, &dry), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_fatter_or_a_leaner_one_is_the_same_food() {
+        const PAIRS: [(&str, Grams, Grams); 8] = [
+            ("yogurt", [4.3, 5.6, 0.0, 0.0], [5.0, 4.0, 10.0, 0.0]),
+            ("cream", [3.0, 4.0, 12.0, 0.0], [2.2, 3.1, 33.0, 0.0]),
+            ("butter", [0.7, 0.7, 82.0, 0.0], [2.0, 1.5, 39.0, 0.0]),
+            ("mayonnaise", [1.0, 1.5, 78.0, 0.0], [0.7, 9.0, 27.0, 0.0]),
+            ("lemonade", [0.0, 10.0, 0.0, 0.0], [0.0, 0.1, 0.0, 0.0]),
+            ("jam", [0.4, 60.0, 0.1, 1.0], [0.5, 30.0, 0.1, 1.5]),
+            ("bread", [8.0, 49.0, 1.5, 4.0], [10.0, 65.0, 2.0, 15.0]),
+            ("dry pasta", [13.0, 74.7, 1.5, 3.2], [14.0, 64.0, 2.5, 9.0]),
+        ];
+        for (name, one, other) in PAIRS {
+            let (one, other) = (of(one), of(other));
+            assert!(!is_only_one_dry(&one, &other), "{name}");
+            assert!(!is_only_one_dry(&other, &one), "{name}");
+        }
     }
 }
