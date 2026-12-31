@@ -411,7 +411,7 @@ Rohlík 86 / Jídlo z krabičky 450 / / Směs 300";
             days[day] = groups;
             days
         };
-        assert!(!is_varied(changed(0, "dems")), "34 in seven days");
+        assert!(!is_varied(changed(0, "vdem")), "34 in seven days");
         assert!(!is_varied(changed(4, "ldems")), "greens on four days");
         assert!(!is_varied(["vfdem"; 7]), "five groups");
         let six = [
