@@ -129,6 +129,7 @@ async fn only_whole_days_count_and_a_gap_is_no_hunger() {
     let of_user = numbers.as_object_mut().expect("an object");
     assert_eq!(of_user.remove("too_little"), Some(json!(false)));
     assert!(of_user.remove("idea").is_some());
+    assert!(of_user.remove("variety").is_some());
     assert_eq!(report["nourishment"], numbers);
     assert_eq!(report["diary"]["complete"], shown["days"]);
     let balance = admin.get("/api/weeks/2026-03-08").await.ok();

@@ -1,4 +1,5 @@
-//! What there should be enough of: fiber, protein and meals at regular times.
+//! What there should be enough of: fiber, protein and meals at regular times,
+//! and next to it how varied the food was.
 //! Only numbers of whole written days. What is not written is not known, so no
 //! gap in the diary may look like a time without food.
 
@@ -19,6 +20,7 @@ use crate::room::Room;
 use crate::store::{DayValues, Eaten, SilentFood, Store, When};
 use crate::suggestions::{Candidate, candidates};
 use crate::summary::says_too_little;
+use crate::variety::{Tally, Variety};
 use crate::week::{is_low_now, was_low};
 
 /// Dinner and late snacks before this hour belong to the evening before.
@@ -70,6 +72,7 @@ pub struct Advised {
     /// said.
     too_little: bool,
     idea: Option<Idea>,
+    variety: Variety,
 }
 
 #[derive(Debug, Serialize)]
@@ -406,10 +409,14 @@ pub fn nourishment(
     } else {
         None
     };
+    let whole = complete(&finished, today).into_iter().map(|day| day.date);
+    let mut tally = Tally::new(whole.filter(|date| *date >= from));
+    store.each_item(user, from, to, |item| tally.add(&item))?;
     Ok(Advised {
         numbers,
         too_little,
         idea,
+        variety: tally.finish(too_little),
     })
 }
 

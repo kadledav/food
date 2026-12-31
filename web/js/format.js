@@ -66,6 +66,12 @@ export function outOf(shown) {
   return `${isHundred || [2, 3, 4, 6, 7].includes(word) ? 'ze' : 'z'}${NBSP}${shown}`;
 }
 
+/** "v 5", "ve 4": ve dvou, třech, čtyřech, dvanácti, dvaceti. */
+export function inCount(count) {
+  const first = count >= 20 ? Math.floor(count / 10) : count % 10;
+  return `${first >= 2 && first <= 4 ? 've' : 'v'}${NBSP}${count}`;
+}
+
 /** "9 g". `limit` is the one that the value is compared with nearby. */
 export const grams = (value, limit) => (tiny(value) ? `do${NBSP}1${NBSP}g` : `${whole.format(rounded(value, limit))}${NBSP}g`);
 /** How much of a food or a drink it is: `grams` of a drink may be millilitres. */

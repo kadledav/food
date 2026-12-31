@@ -4,7 +4,7 @@
 // the numbers count is in docs/api.md, "Fiber, protein and regular meals".
 
 import { h } from '../dom.js';
-import { clock, grams, longDay, number, outOf, plural, shortDay, tied } from '../format.js';
+import { clock, grams, inCount, longDay, number, outOf, plural, shortDay, tied } from '../format.js';
 
 /** "12 a půl hodiny": nobody eats by minutes. */
 function hoursWords(hours) {
@@ -18,12 +18,6 @@ const least = ({ average, maybe_missing: silent }) => `${silent > 0 ? 'aspoň ' 
 /** Why there may have been more fiber, empty when nothing hides any. */
 export const silentWords = ({ maybe_missing: silent }) => (silent > 0 ? ` U\u00a0${plural(silent, 'potraviny', 'potravin', 'potravin')} vláknina není uvedená, mohlo jí být víc.` : '');
 const aim = (target) => (target === null ? '' : `, cíl ${grams(target)}`);
-
-/** "v 5", "ve 4": ve dvou, třech, čtyřech, dvanácti, dvaceti. */
-function inCount(count) {
-  const first = count >= 20 ? Math.floor(count / 10) : count % 10;
-  return `${first >= 2 && first <= 4 ? 've' : 'v'}\u00a0${count}`;
-}
 
 /** One that is not there may only not be written. */
 function breakfastWords({ breakfast: { days: count }, days }) {
