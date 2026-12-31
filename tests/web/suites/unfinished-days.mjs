@@ -84,9 +84,8 @@ await test('the last 7 days have no average of one whole day', async () => {
   const balance = await card('Posledních 7 dní');
   assert.match(balance, /Zapsaný celý je jen 1 den ze 7, průměr by nic neřekl\. Celý je den, kdy jsou zapsaná aspoň dvě hlavní jídla, třeba oběd i večeře, a všechno má hodnoty\./);
   assert.doesNotMatch(balance, /\d g|kcal/);
-  const fat = await card('Tuk');
-  assert.match(fat, /^Tuk \| Přes limit byly nejméně 2 dny ze 4 zapsaných\. \|/);
-  assert.doesNotMatch(fat, /Průměr celých/);
+  assert.match(await card('Po dnech'), /\| Přes limit byly nejméně 2 dny ze 4 zapsaných\. \|/);
+  assert.doesNotMatch(plain(await page.locator('.overview').innerText()), /Průměr|Všechny hodnoty|Z čeho byla energie/);
   await shot('tyden-jeden-cely-den');
 });
 
@@ -96,17 +95,17 @@ await test('nor of two, and from three on it is there', async () => {
   assert.match(await card('Posledních 7 dní'), /Zapsané celé jsou jen 2 dny ze 7, průměr by nic neřekl\./);
   await whole(1, 40);
   await show();
-  assert.match(await card('Posledních 7 dní'), /Tuk průměr 20 g na den, limit 50 g \| Energie průměr 1 800, cíl 1 800 kcal \| Tři celé dny, bez dneška\./);
+  assert.match(await card('Posledních 7 dní'), /1 800 kcal \| 1 800 kcal \| Tuky\s20 g\slimit 50 g .*\| Tři celé dny, bez dneška\./);
 });
 
-await test('the only whole day is just out of the chart: the card of the fat still says how it stands', async () => {
+await test('the only whole day is just out of the chart: nothing is said of the others', async () => {
   await empty();
   await whole(7, 10);
   await onlyDinner(2, 30);
   await onlyDinner(3, 30);
   await show();
   assert.match(await card('Posledních 7 dní'), /Zapsaný celý je jen 1 den ze 7/);
-  assert.match(await card('Tuk'), /^Tuk \| Zapsaný celý není žádný den ze 6, průměr by nic neřekl\. \|/);
+  assert.doesNotMatch(await card('Po dnech'), /limitu se|Přes limit/);
 });
 
 await test('a week of the quarter says that more days may have been over', async () => {
@@ -115,9 +114,9 @@ await test('a week of the quarter says that more days may have been over', async
   for (const ago of [11, 12, 13]) await onlyDinner(ago, 90);
   await show('Čtvrt roku');
   const words = /3 celé dny ze 7, přes limit nejméně 3 dny ze 6 zapsaných/;
-  assert.match(await card('Tuk'), words);
+  assert.match(await card('Po týdnech'), words);
   await page.getByText('Po týdnech slovy').click();
-  assert.match(await card('Energie'), words);
+  assert.match(await card('Po týdnech'), words);
 });
 
 await test('one whole day of a week in the quarter is told as one day, not as an average', async () => {
@@ -126,10 +125,10 @@ await test('one whole day of a week in the quarter is told as one day, not as an
   await onlyDinner(9, 90);
   await show('Čtvrt roku');
   const words = /jen 1 celý den ze 7, měl 10 g tuku a 1 800 kcal, přes limit nejméně 1 den ze 2 zapsaných/;
-  assert.match(await card('Tuk'), words);
-  assert.doesNotMatch(await card('Tuk'), /průměr 10/);
+  assert.match(await card('Po týdnech'), words);
+  assert.doesNotMatch(await card('Po týdnech'), /průměr 10/);
   await page.getByText('Po týdnech slovy').click();
-  assert.match(await card('Energie'), words);
+  assert.match(await card('Po týdnech'), words);
 });
 
 /** What the look back says after three usual days and three others. */
@@ -239,7 +238,7 @@ await test('two whole days of a week in the quarter are told by their exact sum'
   await addEntry(-9, '08:00', 'breakfast', 'Kaše', meal(700, 5));
   await addEntry(-9, '12:00', 'lunch', 'Kuře s rýží', meal(801, 5));
   await show('Čtvrt roku');
-  assert.match(await card('Tuk'), /jen 2 celé dny ze 7, dohromady měly 20 g tuku a 3 001 kcal/);
+  assert.match(await card('Po týdnech'), /jen 2 celé dny ze 7, dohromady měly 20 g tuku a 3 001 kcal/);
 });
 
 await test('a quarter kept by an older version without the sums is asked for anew', async () => {
@@ -248,12 +247,12 @@ await test('a quarter kept by an older version without the sums is asked for ane
     const place = Object.keys(localStorage).find((name) => name.endsWith('.overview'));
     const kept = JSON.parse(localStorage.getItem(place));
     const { quarter } = kept['last-91'];
-    for (const one of [quarter.all, ...quarter.weeks]) delete one.total;
+    for (const one of [quarter.all, ...quarter.weeks]) delete one.details;
     localStorage.setItem(place, JSON.stringify(kept));
   });
   await page.goto('about:blank');
   await show('Čtvrt roku');
-  assert.match(await card('Tuk'), /3 001 kcal/);
+  assert.match(await card('Po týdnech'), /3 001 kcal/);
 });
 
 await test('one written day is told as the only one', async () => {
@@ -261,7 +260,7 @@ await test('one written day is told as the only one', async () => {
   await onlyDinner(2, 90);
   for (const length of ['Týden', 'Měsíc', 'Čtvrt roku']) {
     await show(length);
-    const fat = await card('Tuk');
+    const fat = await card(length === 'Čtvrt roku' ? 'Po týdnech' : 'Po dnech');
     assert.match(fat, /Přes limit byl jediný zapsaný den\./, length);
     assert.doesNotMatch(fat, /1 zapsaných/, length);
   }

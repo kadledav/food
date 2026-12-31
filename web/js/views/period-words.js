@@ -3,7 +3,7 @@
 // many it stands, and of a day with a hole nobody says that it was a good one.
 // The numbers are the server's.
 
-import { grams, kcal, number, outOf, plural } from '../format.js';
+import { number, outOf, plural } from '../format.js';
 
 const days = (count) => plural(count, 'den', 'dny', 'dní');
 /** So many whole days are not `enough` for the server. */
@@ -11,6 +11,12 @@ const FEW = ['Zapsaný celý není žádný den', 'Zapsaný celý je jen 1\u00a0
 
 /** That so many `complete` days out of `count` are too few for an average, empty when they are enough. */
 export const fewWords = (complete, count) => (complete < FEW.length ? `${FEW[complete]} ${outOf(count)}, průměr by nic neřekl.` : '');
+
+/**
+ * The average of some days {average, details}, null without any: the details
+ * only of the days that say them, else they would look lower than they were.
+ */
+export const averageOf = ({ average, details }) => average && { ...average, at_least: [], ...details };
 
 /** The fat of `one` day or average: the upper estimate where a limit is watched. */
 export const fatOf = (one, limit) => (limit === null ? one.fat : one.fat_high);
@@ -41,17 +47,14 @@ function overWords(all) {
 }
 
 /**
- * Sentences about the days that are over, some of them empty: `average` of the
- * fat, `over` about its limit, `stands` on what the average is, `energy`.
+ * Sentences about the days that are over, the first one may be empty: `over`
+ * about the limit of the fat, `stands` on how many days an average is.
  */
-export function periodWords({ all, fat_limit: limit, target }) {
-  const { days: count, complete, enough, average } = all;
-  const aim = fatAim({ fat_limit: limit, target });
+export function periodWords({ all, fat_limit: limit }) {
+  const { days: count, complete, enough } = all;
   return {
-    average: enough ? `Průměr celých dní je ${grams(fatOf(average, limit), aim?.value)} na den${aim ? `, ${aim.text}` : ''}.` : '',
     over: limit === null ? '' : overWords(all),
     stands: enough ? `Průměr stojí na ${complete} celých dnech ${outOf(count)}. Dny bez zápisu a\u00a0neúplné v\u00a0něm nejsou.`
       : fewWords(complete, count),
-    energy: enough ? `Průměr ${complete} celých dní je ${kcal(average.kcal)} na den${target ? `, cíl ${kcal(target.kcal)}` : ''}.` : '',
   };
 }

@@ -24,8 +24,8 @@ await test('few whole days say only that there will be something', async () => {
   await wholeDay(0);
   await wholeDay(-1);
   await go('/prehled');
-  await card().waitFor();
-  assert.equal(await cardText(), 'Vláknina a pravidelnost | Ukáže se, až budou v tomhle období zapsané aspoň 3 celé dny.');
+  assert.match(await text('.balance'), /Zapsaný celý je jen 1 den ze 7, průměr by nic neřekl\./);
+  assert.equal(await card().count(), 0);
 });
 
 await test('numbers, one idea and nothing red', async () => {
@@ -33,13 +33,14 @@ await test('numbers, one idea and nothing red', async () => {
   for (const offset of [-20, -21]) await addEntry(offset, '08:00', 'breakfast', 'Ovesná kaše s malinami', [item('kaše', 300, 380, 12, 55, 5, 6, 9)]);
   await go('/prehled');
   await page.locator('.nourishment').waitFor();
-  assert.match(await cardText(), /^Vláknina a pravidelnost \| Vláknina 12 g z 25 g, bílkoviny 80 g z \d+ g$/, 'folded');
+  assert.match(await cardText(), /^Vláknina a pravidelnost \| Snídaně zapsaná v 5 z 5 dnů\.$/, 'folded');
   await shot('karta-sbalena');
   await unfold();
   const words = await cardText();
-  assert.match(words, /Vláknina v průměru 12 g, cíl je 25 g\. \|/);
-  assert.match(words, /Bílkoviny v průměru 80 g, cíl je \d+ g\./);
-  assert.match(words, /Snídaně zapsaná v 5 z 5 dnů\. Noc bez jídla trvá obvykle 12 a půl hodiny\./);
+  // How much there was stands among the averages, and only there.
+  assert.match(await text('.averages'), /Vláknina\s12 g\s25 g \| Bílkoviny\s80 g\s\d+ g/);
+  assert.doesNotMatch(words, /průměr|Bílkoviny|cíl/);
+  assert.match(words, /Snídaně zapsaná v 5 z 5 dnů\. \| Noc bez jídla trvá obvykle 12 a půl hodiny\./);
   assert.match(words, /Na zkoušku: „Ovesná kaše s malinami“ má 9 g vlákniny a nejvýš 6 g tuku\. \| Vlákninu přidávej postupně a k ní pij\./);
   await shot('karta');
   assert.match(words, /Odkud byla vláknina \| Těstoviny s rajčaty \| 30 g vlákniny, 5krát/);
@@ -84,7 +85,9 @@ await test('a package without fiber makes it the least there was', async () => {
   await page.locator('.nourishment').waitFor();
   await unfold();
   const words = await cardText();
-  assert.match(words, /Vláknina v průměru aspoň 12 g, cíl je 25 g\. U 1 potraviny vláknina není uvedená, mohlo jí být víc\./);
+  assert.match(await text('.averages'), /Vláknina\saspoň 12 g\s25 g .*„Aspoň“ má hodnota, kterou některé jídlo neuvádí\./);
+  await page.getByLabel('Hodnota v grafu').selectOption('Vláknina');
+  assert.match(await text('.course'), /U 1 potraviny vláknina není uvedená, mohlo jí být víc\./);
   assert.ok(!/Na zkoušku/.test(words), 'nobody knows that it is little');
   await shot('karta-aspon');
 });
@@ -95,7 +98,7 @@ await test('it is there without a signal', async () => {
   await page.locator('.left').waitFor();
   await page.evaluate(() => { location.hash = '#/prehled'; });
   await page.locator('.nourishment').waitFor();
-  assert.match(await cardText(), /Vláknina aspoň 12 g/);
+  assert.match(await text('.averages'), /Vláknina\saspoň 12 g/);
   network.down = false;
 });
 

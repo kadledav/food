@@ -59,7 +59,9 @@ await test('too many foods for patterns and fiber: the rest of the overview stan
   await go('/prehled');
   await page.locator('.week').waitFor();
   await settled();
-  assert.doesNotMatch(await text('.overview'), /Co se opakuje|Vláknina|Nejde to|chyba/);
+  assert.doesNotMatch(await text('.overview'), /Co se opakuje|Vláknina a|Nejde to|se nepovedlo/);
+  // Nobody knows whether some package hides fiber.
+  assert.match(await text('.averages'), /Vláknina\saspoň \d+ g/);
 });
 
 await test('overview: the period first, the last week after its charts, the way to the patterns', async () => {

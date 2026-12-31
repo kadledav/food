@@ -50,28 +50,29 @@ function wholeEnergy({ kcal: energy }, isPartly) {
   return [h('span', {}, `${isPartly ? atLeast(joules) : joules}\u00a0/`), ' ', h('span', {}, kcal(energy))];
 }
 
-/** [name, whether it is a part of the one before, what stands in its cell] */
+/** [key, name, whether it is a part of the one before, what stands in its cell] */
 const ROWS = [
-  ['Energie', false, wholeEnergy],
-  ['Tuky', false, wholeFat],
-  ['z toho nasycené', true, plain('saturated_fat')],
-  ['z toho nenasycené', true, unsaturated],
-  ['Sacharidy', false, plain('carbs')],
-  ['z toho cukry', true, plain('sugars')],
-  ['Vláknina', false, plain('fiber')],
-  ['Bílkoviny', false, plain('protein')],
-  ['Sůl', false, plain('salt', 2)],
+  ['kcal', 'Energie', false, wholeEnergy],
+  ['fat', 'Tuky', false, wholeFat],
+  ['saturated_fat', 'z toho nasycené', true, plain('saturated_fat')],
+  ['unsaturated_fat', 'z toho nenasycené', true, unsaturated],
+  ['carbs', 'Sacharidy', false, plain('carbs')],
+  ['sugars', 'z toho cukry', true, plain('sugars')],
+  ['fiber', 'Vláknina', false, plain('fiber')],
+  ['protein', 'Bílkoviny', false, plain('protein')],
+  ['salt', 'Sůl', false, plain('salt', 2)],
 ];
 
 /**
  * `columns` are [{name, values, limit}], the values as `sumOf` gives them and
  * `limit` the one that the fat is compared with. With `isPartly` there is food
- * that is in no sum.
+ * that is in no sum. A column may have words instead of values, `said` by the
+ * keys of the rows, such as goals. `only` are the keys of the rows to show.
  */
-export const nutritionTable = (columns, { caption = null, isPartly = false } = {}) => h('table', { class: 'nutrition', role: 'table' },
+export const nutritionTable = (columns, { caption = null, isPartly = false, only = null } = {}) => h('table', { class: 'nutrition', role: 'table' },
   caption && h('caption', {}, caption),
   h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, h('th', { scope: 'col', role: 'columnheader' }, h('span', { class: 'visually-hidden' }, 'Hodnota')),
     columns.map(({ name }) => h('th', { scope: 'col', role: 'columnheader' }, name)))),
-  h('tbody', { role: 'rowgroup' }, ROWS.map(([name, isPart, said]) => h('tr', { role: 'row', class: isPart && 'within' },
+  h('tbody', { role: 'rowgroup' }, ROWS.filter(([key]) => !only || only.includes(key)).map(([key, name, isPart, write]) => h('tr', { role: 'row', class: isPart && 'within' },
     h('th', { scope: 'row', role: 'rowheader' }, name),
-    columns.map(({ name: column, values, limit }) => h('td', { role: 'cell', 'data-column': column }, said(values, isPartly, limit)))))));
+    columns.map(({ name: column, values, limit, said }) => h('td', { role: 'cell', 'data-column': column }, said ? said[key] : write(values, isPartly, limit)))))));
