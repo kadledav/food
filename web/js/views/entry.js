@@ -273,7 +273,7 @@ export async function entry({ date, id, session, signal }) {
   /** What waits in this phone and changes the screen, also what was refused, to draw it only then. */
   const waitingChanges = () => {
     const left = asLeft(shown);
-    return JSON.stringify([left.added_fat, left !== shown && left.items, weightsOnWay(shown), isChangeStuck(shown), mayAdjust(), left !== shown && noJudgement({ date, offline }), uncountedWords(date), isUncountedAt(date, shown.meal, { id })]);
+    return JSON.stringify([left.added_fat, left !== shown && left.items, weightsOnWay(shown), isChangeStuck(shown), mayAdjust(), left !== shown && noJudgement({ date, offline }), uncountedWords(date), isUncountedAt(date, shown.meal, { id }), lacksMore(shown)]);
   };
   let drawnChanges = '';
 

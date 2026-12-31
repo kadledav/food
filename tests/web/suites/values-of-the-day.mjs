@@ -276,6 +276,23 @@ await test('the screen of a meal with a refused fat says at least, too', async (
   await forget(id, 'fat');
 });
 
+await test('a refused fat that was thrown away is no more at least, though another meal of the day still is', async () => {
+  const other = await addEntry(0, '12:30', 'lunch', 'Brambory', [POTATOES]);
+  await clash({ id: other.id, wanted: 400, other: 250 });
+  const { id } = await addEntry(0, '18:30', 'dinner', 'Kaše', [PORRIDGE]);
+  await go(`/zaznam/${day()}/${id}`);
+  await reads(/Tímhle až 8 g tuku/, '.impact');
+  network.rule('POST', /\/added-fat$/, 'refuse', 1);
+  await page.evaluate(async (entry) => { await (await import('/js/queue.js')).send({ kind: 'fat', entry: { id: entry }, grams: 10 }); }, id);
+  await reads(/Tímhle nejméně 6 až 8 g tuku/, '.impact');
+  await settled();
+  await button('Zahodit', { exact: true }).click();
+  await until(async () => assert.match(await text('.impact'), /Tímhle až 8 g tuku/), 5000);
+  await reads(/Tuky\s+6 až 8 g/, '.nutrition');
+  await forget(id, 'fat');
+  await forget(other.id, 'amount');
+});
+
 await test('a meal that waits in the phone and one that the server refused are in no sum, and it is said', async () => {
   await fresh();
   network.down = true;
