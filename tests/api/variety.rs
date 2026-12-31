@@ -231,3 +231,119 @@ async fn after_too_little_food_nothing_is_said() {
     );
     assert_eq!(days_of(variety, "fish"), 0);
 }
+
+/// Two weeks with nothing missing but fish.
+async fn weeks_without_fish(user: &User) {
+    set_target(user, true).await;
+    for n in 0..14 {
+        chicken_day(user, day(n), 25.0).await;
+    }
+}
+
+async fn eat_before_a_trouble(user: &User, on: Date, items: &[(&str, f64)]) {
+    let entry = eat(user, on, "12:00", items, 0.0).await;
+    let trouble = format!("/api/entries/{}/trouble", entry["id"]);
+    user.post(&trouble, json!({})).await.ok();
+}
+
+/// What it says, of which group and with which idea.
+async fn said(user: &User) -> [Value; 3] {
+    let variety = &answer(user).await["variety"];
+    let idea = &variety["idea"]["title"];
+    [&variety["says"], &variety["group"], idea].map(Value::clone)
+}
+
+#[tokio::test]
+async fn after_a_trouble_with_fish_by_any_name_no_word_about_it() {
+    let (world, admin) = World::new().await;
+    for (at, name) in [
+        "Pražma na grilu",
+        "Krabí tyčinky",
+        "Filé na másle",
+        "Mušle na víně",
+        "Fish and chips",
+        "Kuře nebo losos",
+        // It may have been anything.
+        "Omáčka",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let user = world.user(&admin, &format!("user{at}")).await;
+        weeks_without_fish(&user).await;
+        for days in [20, 21] {
+            eat(&user, day(-days), "18:00", &[("Treska", 150.0)], 0.0).await;
+        }
+        let fish = [json!("without"), json!("fish"), json!("Treska")];
+        assert_eq!(said(&user).await, fish);
+        eat_before_a_trouble(&user, day(-30), &[(name, 200.0), ("Rohlík", 60.0)]).await;
+        let repeated = [json!("repeated"), Value::Null, Value::Null];
+        assert_eq!(said(&user).await, repeated, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn after_a_trouble_with_a_cake_no_word_about_its_fruit() {
+    let (_world, admin) = World::new().await;
+    set_target(&admin, true).await;
+    for n in 0..14 {
+        eat(&admin, day(n), "07:00", &[("Rohlík", 90.0)], 25.0).await;
+        let lunch = [("Kuře s rýží", 400.0), ("Losos", 20.0), ("Rajče", 80.0)];
+        eat(&admin, day(n), "12:00", &lunch, 0.0).await;
+        eat(&admin, day(n), "18:30", &[("Těstoviny", 300.0)], 0.0).await;
+    }
+    assert_eq!(said(&admin).await[1], "fruit");
+    eat_before_a_trouble(&admin, day(-30), &[("Jahodový koláč", 200.0)]).await;
+    assert_eq!(said(&admin).await[1], Value::Null);
+}
+
+#[tokio::test]
+async fn an_idea_has_the_food_and_nothing_that_was_before_a_trouble() {
+    let (_world, admin) = World::new().await;
+    weeks_without_fish(&admin).await;
+    let twice = async |back: i32, items: &[(&str, f64)]| {
+        for days in [back, back + 1] {
+            eat(&admin, day(-days), "18:00", items, 0.0).await;
+        }
+    };
+    // Not what is without it.
+    twice(20, &[("Salát bez tuňáka", 200.0)]).await;
+    let fish = |idea| [json!("without"), json!("fish"), idea];
+    assert_eq!(said(&admin).await, fish(Value::Null));
+    twice(22, &[("Treska", 150.0), ("Vejce", 60.0)]).await;
+    assert_eq!(said(&admin).await, fish(json!("Treska")));
+    eat_before_a_trouble(&admin, day(-30), &[("Vejce natvrdo", 100.0)]).await;
+    assert_eq!(said(&admin).await, fish(Value::Null));
+    // The added fat is no food of its own, so nobody asks what was in it.
+    for days in [24, 25] {
+        let cod = eat(
+            &admin,
+            day(-days),
+            "18:00",
+            &[("Treska na páře", 150.0)],
+            0.0,
+        )
+        .await;
+        let path = format!("/api/entries/{}/added-fat", cod["id"]);
+        let fat = json!({ "revision": cod["revision"], "grams": 1 });
+        admin.post(&path, fat).await.ok();
+    }
+    assert_eq!(said(&admin).await, fish(json!("Treska na páře")));
+}
+
+#[tokio::test]
+async fn days_before_the_period_do_not_count() {
+    let (_world, admin) = World::new().await;
+    weeks_without_fish(&admin).await;
+    for n in -4..0 {
+        chicken_day(&admin, day(n), 0.0).await;
+        eat(&admin, day(n), "15:00", &[("Losos", 100.0)], 0.0).await;
+    }
+    let shown = answer(&admin).await;
+    let variety = &shown["variety"];
+    assert_eq!(
+        (&variety["days"], &variety["group"]),
+        (&json!(14), &json!("fish"))
+    );
+    assert_eq!(days_of(variety, "sides"), 14);
+}

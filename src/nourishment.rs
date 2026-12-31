@@ -12,10 +12,10 @@ use serde::Serialize;
 use crate::allowance::Allowance;
 use crate::days::{ENOUGH, complete, last_finished};
 use crate::error::AppError;
-use crate::food_groups::{Group, foods};
+use crate::food_groups::{Group, mentioned};
 use crate::habits::{key, unadvisable};
 use crate::meal::{Clock, Meal};
-use crate::nutrition::{Flag, tenths};
+use crate::nutrition::{Flag, Item, tenths};
 use crate::room::Room;
 use crate::store::{DayValues, Eaten, SilentFood, Store, When};
 use crate::suggestions::{Candidate, candidates};
@@ -446,10 +446,18 @@ pub fn nourishment(
     };
     if !too_little {
         let missing = variety.numbers.missing(allowance.limits.is_some());
-        let without = first_harmless(store, user, today, &missing)?;
+        let suspects = if missing.is_empty() {
+            None
+        } else {
+            suspects(store, user, today)?
+        };
+        let without = suspects.as_ref().and_then(|suspects| {
+            let mut groups = missing.into_iter();
+            groups.find(|group| !suspects.iter().any(|(suspect, _)| suspect == group))
+        });
         variety.numbers.conclude(without);
-        if let (Some(group), None) = (without, &idea) {
-            variety.idea = idea_with(store, user, (from, to), today, group)?;
+        if let (Some(suspects), Some(group), None) = (&suspects, without, &idea) {
+            variety.idea = idea_with(store, user, (from, to), today, group, suspects)?;
         }
     }
     Ok(Advised {
@@ -460,26 +468,31 @@ pub fn nourishment(
     })
 }
 
-/// The first of the groups that was never before a trouble, in the whole diary.
-fn first_harmless(
-    store: &Store,
-    user: i64,
-    today: Date,
-    groups: &[Group],
-) -> Result<Option<Group>, AppError> {
-    if groups.is_empty() {
-        return Ok(None);
-    }
+/// Foods of the table by their groups and names.
+type Suspects = BTreeSet<(Group, &'static str)>;
+
+/// All foods that may have been in a meal before a trouble, in the whole diary.
+/// `None` when a name in such a meal does not tell: it may have been anything.
+fn suspects(store: &Store, user: i64, today: Date) -> Result<Option<Suspects>, AppError> {
     let troubles = Troubles::after_meals(store, user, Date::ZERO, today)?;
-    let mut harmful = BTreeSet::new();
+    let mut suspects = Suspects::new();
+    let mut is_known = true;
     store.each_eaten(user, Date::ZERO, today, |eaten| {
-        if troubles.of(&eaten).is_some() {
-            let foods = eaten.names.iter().flat_map(|name| foods(name));
-            harmful.extend(foods.map(|food| food.group));
+        if !is_known || troubles.of(&eaten).is_none() {
+            return;
         }
+        // The title may tell more than the items, but it does not have to.
+        let mut foods = mentioned(&eaten.title).unwrap_or_default();
+        is_known = !eaten.names.is_empty();
+        for name in &eaten.names {
+            match mentioned(name) {
+                Some(more) => foods.extend(more),
+                None => is_known = false,
+            }
+        }
+        suspects.extend(foods.iter().map(|food| (food.group, food.name)));
     })?;
-    let mut groups = groups.iter().copied();
-    Ok(groups.find(|group| !harmful.contains(group)))
+    Ok(is_known.then_some(suspects))
 }
 
 /// The meal of the user with the most fiber that nothing speaks against.
@@ -500,35 +513,44 @@ fn fiber_idea(
     }))
 }
 
-/// The leanest one with enough of the group in a portion.
+/// The leanest one with enough of the group in a portion and nothing of what
+/// was in a meal before a trouble.
 fn idea_with(
     store: &Store,
     user: i64,
     period: (Date, Date),
     today: Date,
     group: Group,
+    suspects: &Suspects,
 ) -> Result<Option<Idea>, AppError> {
     for food in harmless(store, user, period, today)? {
-        if has(store, user, &food, group)? {
+        let (items, portions) = items(store, user, &food)?;
+        let items = items.iter().filter(|item| !item.added);
+        let is_suspect = items.clone().any(|item| {
+            let Some(foods) = mentioned(&item.name) else {
+                return !suspects.is_empty();
+            };
+            let mut foods = foods.iter().map(|food| (food.group, food.name));
+            foods.any(|food| suspects.contains(&food))
+        });
+        let eaten = items.map(|item| (item.name.as_str(), item.grams / f64::from(portions)));
+        if !is_suspect && serves(eaten, group) {
             return Ok(Some(food.into()));
         }
     }
     Ok(None)
 }
 
-/// By its items, as the groups of the diary are.
-fn has(store: &Store, user: i64, food: &Candidate, group: Group) -> Result<bool, AppError> {
-    let (items, portions) = match (food.own, &food.habit) {
+/// What it is made of, and for how many portions.
+fn items(store: &Store, user: i64, food: &Candidate) -> Result<(Vec<Item>, u32), AppError> {
+    Ok(match (food.own, &food.habit) {
         (Some(meal), _) => {
             let meal = store.meal(user, meal)?;
             (meal.items, meal.food.portions)
         }
         (None, Some(habit)) => (store.entry(user, habit.entry)?.items, 1),
-        (None, None) => return Ok(false),
-    };
-    let items = items.iter().filter(|item| !item.added);
-    let items = items.map(|item| (item.name.as_str(), item.grams / f64::from(portions)));
-    Ok(serves(items, group))
+        (None, None) => (Vec::new(), 1),
+    })
 }
 
 /// Meals of the user that nothing speaks against, the leanest first. The same
