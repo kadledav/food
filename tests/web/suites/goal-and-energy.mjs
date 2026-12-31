@@ -309,6 +309,7 @@ await test('overview: too little for some days is asked about kindly', async () 
   const x = await text('.balance');
   assert.match(x, /4 dny po sobě/);
   assert.ok(!/Energie|cíl/.test(x));
+  assert.match(x, /průměr by nic neřekl\.$/);
   assert.match(await text('.overview'), /Dnešek se počítá, až skončí\./);
 });
 

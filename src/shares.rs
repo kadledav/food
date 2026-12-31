@@ -10,13 +10,15 @@ const FAT: f64 = 9.0;
 const CARBS: f64 = 4.0;
 const PROTEIN: f64 = 4.0;
 
-/// In whole per cent, together always 100. It is only told: nothing is judged
-/// by it.
+/// In whole per cent, `fat_high` aside together always 100. It is only told:
+/// nothing is judged by it.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Shares {
     /// Of the likely fat, not of its upper estimate, as the energy is the
     /// likely one too.
     fat: u32,
+    /// Of the upper estimate, out of the same energy: the most it may have been.
+    fat_high: u32,
     carbs: u32,
     protein: u32,
     /// Fiber, alcohol, and what the estimates do not agree in.
@@ -39,8 +41,17 @@ impl Shares {
         let parts = [fat, carbs, protein, all - of_named];
         (all > 0.0).then(|| {
             let [fat, carbs, protein, rest] = in_hundred(parts.map(|part| part / all * 100.0));
+            // Of a fat known exactly it is the same number, whichever way it was
+            // rounded above.
+            let fat_high = if values.fat_high > values.fat {
+                let most = (values.fat_high * FAT / all * 100.0).round().min(100.0);
+                fat.max(most as u32)
+            } else {
+                fat
+            };
             Self {
                 fat,
+                fat_high,
                 carbs,
                 protein,
                 rest,
@@ -100,6 +111,37 @@ mod tests {
         assert_eq!(halves, Some([23, 50, 17, 10]));
         assert_eq!(in_hundred([33.4, 33.3, 33.3, 0.0]), [34, 33, 33, 0]);
         assert_eq!(in_hundred([24.7, 24.7, 24.7, 25.9]), [25, 25, 24, 26]);
+    }
+
+    #[test]
+    fn the_upper_estimate_of_the_fat_is_told_too() {
+        let of = |kcal, fat, fat_high| {
+            let values = Values {
+                kcal,
+                fat,
+                fat_high,
+                ..Values::default()
+            };
+            Shares::of(&values).map(|it| (it.fat, it.fat_high))
+        };
+        assert_eq!(of(1600.0, 20.0, 64.0), Some((11, 36)));
+        assert_eq!(of(1600.0, 20.0, 20.0), Some((11, 11)));
+        assert_eq!(of(100.0, 5.0, 50.0), Some((45, 100)));
+    }
+
+    #[test]
+    fn a_fat_known_exactly_makes_no_range() {
+        // 9.6 %, which goes down for the sake of the sum.
+        let values = Values {
+            kcal: 700.0,
+            fat: 8.0,
+            fat_high: 8.0,
+            carbs: 120.0,
+            protein: 50.0,
+            ..Values::default()
+        };
+        let shares = Shares::of(&values).map(|it| (it.fat, it.fat_high));
+        assert_eq!(shares, Some((9, 9)));
     }
 
     #[test]

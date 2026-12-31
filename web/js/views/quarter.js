@@ -13,13 +13,13 @@ export const NOTHING_FINISHED = 'Zatím tu není žádný zapsaný den, který u
 const wholeDays = (count) => plural(count, 'celý den', 'celé dny', 'celých dní');
 
 /**
- * The card of one value by weeks, when some day that is over is written.
- * `name` is the one that `picker` shows. `picked()` returns the index of the
+ * One value by weeks, the parts of a card, when some day that is over is
+ * written. `name` is the value. `picked()` returns the index of the
  * chosen week, null for none yet, `pick` gets a new one; `open` gets a week that
  * the person wants to see by days. `note` is what else is to know of the value.
  * Whether the list of weeks is open (`isInWords`) the screen knows too.
  */
-export function quarterCard(quarter, { name, picker, picked, pick, open, note, isInWords, wordsToggled }) {
+export function valueByWeeks(quarter, { name, picked, pick, open, note, isInWords, wordsToggled }) {
   const { weeks } = quarter;
   const measure = measureOf(name, quarter);
   const fat = measureOf('fat', quarter);
@@ -72,8 +72,7 @@ export function quarterCard(quarter, { name, picker, picked, pick, open, note, i
   const isLeast = shown.some((average) => isShown(average) && measure.isAtLeast(average));
   const isEmpty = shown.some((average) => !isShown(average));
   const few = weeks.some(isFew) && 'má jen jeden nebo dva celé dny';
-  return h('section', { class: 'course' },
-    h('div', { class: 'heading' }, h('h2', {}, 'Po týdnech'), picker),
+  return [
     said && h('p', {}, said),
     chart.element, chosen,
     h('p', { class: 'hint' }, [
@@ -84,5 +83,6 @@ export function quarterCard(quarter, { name, picker, picked, pick, open, note, i
     ].filter(Boolean).join(' ')),
     h('details', { open: isInWords, ontoggle: wordsToggled }, h('summary', {}, 'Po týdnech slovy'),
       h('ul', { class: 'again-list' }, weeks.map((week, index) => h('li', {},
-        h('button', { type: 'button', class: 'again', onclick: () => open(week) }, h('strong', {}, nameOf(week)), h('small', {}, values(week, shown[index]))))).reverse())));
+        h('button', { type: 'button', class: 'again', onclick: () => open(week) }, h('strong', {}, nameOf(week)), h('small', {}, values(week, shown[index]))))).reverse())),
+  ];
 }

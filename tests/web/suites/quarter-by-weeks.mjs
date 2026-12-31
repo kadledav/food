@@ -135,7 +135,7 @@ await test('what an older version of the app has kept is asked for anew', async 
   await page.evaluate(() => {
     const place = Object.keys(localStorage).find((name) => name.endsWith('.overview'));
     const kept = JSON.parse(localStorage.getItem(place));
-    for (const one of Object.values(kept)) if (one?.statistics) { delete one.statistics.all.details; one.statistics.all.average = { fat_high: 1, kcal: 1 }; }
+    for (const one of Object.values(kept)) if (one?.statistics) { delete one.statistics.all; one.statistics.average = { fat_high: 1, kcal: 1 }; }
     localStorage.setItem(place, JSON.stringify(kept));
   });
   await page.goto('about:blank');

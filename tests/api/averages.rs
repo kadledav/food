@@ -74,10 +74,10 @@ async fn only_whole_days_are_in_the_averages_and_in_the_shares() {
         json!({ "saturated_fat": 10.0, "sugars": 20.0, "salt": 3.0,
                 "days": { "saturated_fat": 3, "sugars": 3, "salt": 3 } })
     );
-    // 360, 800 and 280 of 1600 kcal, by the likely fat.
+    // 360, 800 and 280 of 1600 kcal, by the likely fat; at most 450 are from it.
     assert_eq!(
         all["energy_from"],
-        json!({ "fat": 23, "carbs": 50, "protein": 17, "rest": 10 })
+        json!({ "fat": 23, "fat_high": 28, "carbs": 50, "protein": 17, "rest": 10 })
     );
     // The balance and the quarter say the same of the same days.
     let balance = admin.get("/api/weeks/2026-03-08").await.ok();
