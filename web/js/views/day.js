@@ -14,15 +14,13 @@ import { followTables, tableState } from '../tables.js';
 import { announce, cancel, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
 import { field, form } from '../form.js';
 import { backToForm, mendAddress } from '../mending.js';
-import { brief, addDays, clock, dayName, dayTitle, dayOfMonth, grams, gramsLeft, gramsOf, kcal, kilograms, longDay, mealName, momentOf, named, now, outOf, plural, shortDay, shortWeekday } from '../format.js';
+import { brief, addDays, clock, dayName, dayTitle, dayOfMonth, grams, gramsLeft, gramsOf, kcal, kilograms, longDay, mealName, momentOf, named, now, plural, shortDay, shortWeekday } from '../format.js';
 import { askPortion, balance, butter, failureWords, mostFat, questionTitle, status, thumbnail, title, unansweredWords } from '../parts.js';
 import { isLosing, meetPerson, person } from '../person.js';
 import { helpingName, portionName } from '../portion.js';
 import { nextOffer } from '../offering.js';
 import * as questions from '../questions.js';
-import { discard, isHeld, keepEntry, MEAL_JOBS, onItsWay, queue, tryAgain, unsent } from '../queue.js';
-import { COUNTED, sumOf } from '../nutrients.js';
-import { nutritionTable } from '../nutrition-table.js';
+import { discard, isHeld, keepEntry, MEAL_JOBS, onItsWay, queue, tryAgain, unsent, unsettled } from '../queue.js';
 import { withJobs } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { loadRepertoire } from '../repertoire.js';
@@ -38,6 +36,7 @@ import { capturing, continueDraft } from './capturing.js';
 import { productInstead } from './instead.js';
 import { askNote, noteButton, noteOnWay, noteStatus, undoEntry, undoJob, wordsAbout } from './noting.js';
 import { correctionOnWay, correctionState } from './correcting.js';
+import { dayValues, mealNumber, mealValues, sittingWords } from './day-values.js';
 import { askTrouble, callOnDay, troubleRow, troubleWords } from './feeling.js';
 import { foldedCall, noteBack, noteSeen, noteShown, wholeCall } from './calling.js';
 import { recipeRows, recipesShape } from './recipe.js';
@@ -59,11 +58,12 @@ export function day({ date, session, signal }) {
   let problem = null;
   const told = standing();
 
-  const top = h('header', { class: 'day-top' });
+  /** Filled anew; what was eaten stands under it and stays, a tap on it that is just happening would be lost. */
+  const head = h('div', { class: 'day-head' });
+  const nourished = dayValues();
+  const top = h('header', { class: 'day-top' }, head, nourished.element);
   const strip = h('nav', { class: 'strip', 'aria-label': 'Poslední dny' });
   const list = h('div', { class: 'meals' });
-  /** Not in the list, which is filled anew: a tap that is just happening would be lost. */
-  const nutrition = h('div', { class: 'under-meals' });
   /** Over the bar, so that it does not move the meals. */
   const justWritten = h('div', { class: 'just-written', role: 'status' });
   const version = h('div', {});
@@ -74,7 +74,7 @@ export function day({ date, session, signal }) {
   const help = h('div', { class: 'help' });
   const bar = capturing(date, analyses);
   bar.prepend(told.element);
-  const element = h('div', { class: 'day' }, top, strip, version, weights, help, usual, list, nutrition, offer, justWritten, bar);
+  const element = h('div', { class: 'day' }, top, strip, version, weights, help, usual, list, offer, justWritten, bar);
 
   /** Questions without an answer and with one that was not looked at yet. */
   const asked = () => (date === today ? [...unsent('question'), ...questions.unseen().map((one) => ({ ...one, isJudged: holds(questions.readAt(one.id), today), isOff: analyses.isOff }))] : []);
@@ -109,7 +109,6 @@ export function day({ date, session, signal }) {
     fill(help, look && (look === 'whole' ? wholeCall() : foldedCall(() => { isCallOpen = true; draw(); })));
   };
 
-  const nourished = nutritionOf(nutrition);
   let drawn = '';
   /** Leaves the screen alone when nothing changed: a tap may be just happening. */
   const draw = () => {
@@ -139,15 +138,16 @@ export function day({ date, session, signal }) {
     drawn = shape;
     told.say(problem && (shown ? `${problem} Tohle je poslední známý stav.` : problem));
     // Without a signal less is said here, but the meals below stay where they are.
-    top.style.minHeight = problem && present ? `${top.getBoundingClientRect().height}px` : '';
-    fill(top,
+    head.style.minHeight = problem && present ? `${head.getBoundingClientRect().height}px` : '';
+    fill(head,
       h('div', { class: 'day-title' },
         h('h1', {}, dayTitle(date, today), date >= addDays(today, -1) && h('small', {}, longDay(date))),
         date !== today && h('a', { class: 'button', href: '#/' }, 'Dnes'),
         h('a', { class: 'icon-button', href: '#/prehled', 'aria-label': 'Přehled' }, icon('chart')),
         h('a', { class: 'icon-button', href: '#/nastaveni', 'aria-label': 'Nastavení' }, icon('settings'))),
-      present && summary(present, { today: date === today, past: date < today, now: isRoomKnown() ? roomNow(present, uncounted !== null) : null, partly }),
+      present && summary(present, { today: date === today, past: date < today, now: isRoomKnown() ? roomNow(present, uncounted !== null) : null, partly }, nourished, { waiting: totals, uncounted }),
       uncounted && uncountedHere(uncounted));
+    nourished.element.hidden = !present;
     drawStrip();
     const queued = waiting.filter((job) => !isPlaced(job)).map(({ key, kind, state, slow, tried, code, what, note = what?.note, dish = what?.dish, title: again = what?.title, problem: why, moment = what?.moment, source = null, barcode, about = null }) => ({
       key, kind, state, slow, tried, code, source: source?.item ? source : null, barcode, name: dish?.title ?? again ?? note, moment, said: about && troubleWords({ hours: null, ...about }),
@@ -159,14 +159,13 @@ export function day({ date, session, signal }) {
     const reading = date === today ? recipeRows() : [];
     const undecided = scanned().map(scannedRow).reverse();
     drawHelp();
-    nourished(present, totals, uncounted);
     fill(list,
       open.length > 0 && h('section', {}, h('h2', {}, 'Můžu tohle?'), h('ul', {}, open)),
       reading.length > 0 && h('section', {}, h('h2', {}, 'Nové recepty'), h('ul', {}, reading)),
       undecided.length > 0 && h('section', {}, h('h2', {}, 'Načtené kódy'), h('ul', {}, undecided)),
       refused.length > 0 && h('section', {}, h('h2', {}, 'Nezapsalo se'), h('ul', {}, refused)),
       going.length > 0 && h('section', {}, h('h2', {}, 'Čeká na odeslání'), h('ul', {}, going)),
-      present && groups(present, entryRows(entries), countedRows(placed).map((row, index) => ({ ...placed[index].moment, row })), deletedRows(deleted).map((row, index) => ({ ...deleted[index].moment, row }))),
+      present && groups(present, entryRows(entries), countedRows(placed).map((row, index) => ({ ...placed[index].moment, row })), deletedRows(deleted).map((row, index) => ({ ...deleted[index].moment, row })), lackingMoments(left, date)),
       alone.length > 0 && h('section', {}, h('h2', {}, TROUBLE), h('ul', {}, alone.map((trouble) => troubleRow(trouble, changed)))),
       present && present.entries.length === 0 && rows.length + placed.length + deleted.length === 0 && h('p', { class: 'empty' }, date === today ? 'Dnes ještě nic zapsaného.' : 'Ten den není nic zapsané.'),
       isFirst() && h('a', { class: 'button', href: '#/cil' }, 'Nastavit cíl'));
@@ -217,14 +216,17 @@ export function day({ date, session, signal }) {
   /** Has the person moved the page since the last meal was written? Then it stays where it is. */
   let moved = null;
   for (const type of ['pointerdown', 'wheel', 'keydown']) addEventListener(type, () => { moved = lastWritten()?.key ?? null; }, { signal, passive: true });
-  /** What was just written must be seen whole, also how it suits, which comes later: the line about it may stand over it. */
+  /**
+   * What was just written must be seen whole, also how it suits, which comes later: the line about it may stand over it.
+   * On a low screen the latest meal may be all under the edge; one further down stays there, the page does not jump to it.
+   */
   const uncover = () => requestAnimationFrame(() => {
     const last = lastWritten();
     const row = last?.entry && last.date === date && last.key !== moved && list.querySelector(`[data-focus="entry-${last.entry.id}"]`);
     const line = justWritten.firstElementChild;
     if (signal.aborted || !row || !line) return;
     const [{ top, bottom }, { top: edge }] = [row, line].map((one) => one.getBoundingClientRect());
-    if (bottom > edge && top < innerHeight) scrollBy({ top: Math.min(bottom - edge + GAP, top), behavior: 'instant' });
+    if (bottom > edge && (top < innerHeight || row === list.querySelector('[data-focus^="entry-"]'))) scrollBy({ top: Math.min(bottom - edge + GAP, top), behavior: 'instant' });
   });
 
   const drawStrip = () => {
@@ -380,21 +382,24 @@ function roomNow({ now: room, meals }, isPartial) {
   return isPartial || meals.some(({ meal, missing }) => meal === room.meal && missing > 0) ? null : room;
 }
 
-/** `when` is {today, past, now, partly}, `now` as in the day, `partly` as from `withJobs`. */
-function summary(day, when) {
+/**
+ * `when` is {today, past, now, partly}, `now` as in the day, `partly` as from
+ * `withJobs`. `values` are from `dayValues` and stand under it, `beside` is
+ * what they need besides.
+ */
+function summary(day, when, values, beside) {
   const { missing } = day;
   // What was refused is in no sum either, but no values of it are coming.
   const known = withUncounted(day, day.date);
   const failed = day.entries.filter((entry) => entry.items.length === 0 && !diary.isWaiting(entry));
   const partly = day.entries.filter((entry) => entry.items.length > 0 && entry.unknown?.length > 0).length + when.partly;
-  const lacking = [...failed.map(emptyMeal), partly > 0 && h('p', { class: 'incomplete' }, icon('missing'), h('span', {}, partlyWords(partly)))];
   const energy = watched(known);
   const counting = countingWords(missing - failed.length - partly);
+  values.draw(day, { ...beside, energy, when, counting: day.diet ? '' : counting });
   return [
-    day.diet ? fatLeft(known.diet, when, counting) : energy ? energyLeft(energy, day.totals, when, counting) : energyFirst(day, counting),
-    day.diet && energy && energyLine(energy, when),
-    lacking,
-    values(day, day.diet && !energy),
+    day.diet ? fatLeft(known.diet, when, counting) : energy && energyLeft(energy, when),
+    failed.map(emptyMeal),
+    partly > 0 && h('p', { class: 'incomplete' }, icon('missing'), h('span', {}, partlyWords(partly))),
   ];
 }
 
@@ -402,14 +407,19 @@ function summary(day, when) {
 const emptyMeal = (entry) => h('a', { class: 'incomplete', href: `#/zaznam/${entry.date}/${entry.id}`, 'data-focus': `fill-${entry.id}` }, icon('missing'),
   h('span', {}, `${named(title(entry))} nemá hodnoty. `, h('strong', {}, 'Doplnit')));
 /** Meals with something in them that nobody knows the values of. */
-const partlyWords = (count) => (count === 1 ? 'V součtu chybí část jednoho jídla, ve skutečnosti je to víc.' : `V součtu ${plural(count, 'není celé', 'nejsou celá', 'není celých')} ${count < 5 ? 'jídla' : 'jídel'}, ve skutečnosti je to víc.`);
-/** Meals whose values are just coming: a part of the line about what was eaten, so that nothing moves. */
+const partlyWords = (count) => (count === 1 ? 'V součtu chybí část jednoho jídla.' : `V součtu ${plural(count, 'není celé', 'nejsou celá', 'není celých')} ${count < 5 ? 'jídla' : 'jídel'}.`);
+/** Meals whose values are just coming: next to the number of the day, so that nothing moves. */
 const countingWords = (count) => (count === 0 ? '' : count === 1 ? 'jedno jídlo se ještě počítá'
   : `${plural(count, '', 'jídla', 'jídel')} se ještě ${count < 5 ? 'počítají' : 'počítá'}`);
 
 /** What matters the most, readable at arm's length. */
 function fatLeft(diet, when, counting) {
   const { over, amount, text, bound } = balance(diet);
+  const beside = [
+    when.now && (when.now.left >= 1 ? h('p', { class: 'left-now' }, 'teď nejvýš ', h('strong', {}, gramsLeft(when.now.left)), ` ${onMeal(when.now.meal)}`)
+      : !over && amount >= 1 && h('p', { class: 'left-now' }, `${onMeal(when.now.meal)} už nic`)),
+    counting && h('p', { class: 'left-counting' }, counting),
+  ].filter(Boolean);
   const label = over
     ? `${when.today ? 'Dnes přes limit' : 'Přes limit'} ${bound}${amount >= 1 || bound ? 'o' : ''}`
     : `${when.past ? 'Zbývalo' : 'Zbývá'} ${bound}`;
@@ -419,64 +429,12 @@ function fatLeft(diet, when, counting) {
         h('span', { class: 'left-label' }, over && icon('avoid'), label.trim()),
         ' ',
         h('strong', {}, text.replace(/\D+$/, ''), h('span', {}, '\u00a0g tuku'))),
-      when.now && (when.now.left >= 1 ? h('p', { class: 'left-now' }, 'teď nejvýš ', h('strong', {}, gramsLeft(when.now.left)), ` ${onMeal(when.now.meal)}`)
-        : !over && amount >= 1 && h('p', { class: 'left-now' }, `${onMeal(when.now.meal)} už nic`))),
-    butter(diet),
-    h('p', { class: 'left-eaten' }, [`Snědeno ${gramsOf(diet.eaten, diet.limits.day)}`, counting].filter(Boolean).join(', ')));
-}
-
-function energyFirst({ totals, target }, counting) {
-  return h('div', { class: 'left' },
-    h('p', { class: 'left-amount' },
-      h('span', { class: 'left-label' }, 'Snědeno'),
-      ' ',
-      h('strong', {}, kcal(totals.kcal).replace(/\D+$/, ''), h('span', {}, '\u00a0kcal'))),
-    (target || counting) && h('p', { class: 'left-eaten' }, target ? [`Cíl je ${kcal(target.kcal)}`, counting].filter(Boolean).join(', ') : counting[0].toUpperCase() + counting.slice(1)));
+      beside.length > 0 && h('div', { class: 'left-side' }, beside)),
+    butter(diet));
 }
 
 /** The same place without the diet, for who is losing weight. */
-const energyLeft = (energy, totals, when, counting) => h('div', { class: 'left' },
-  h('div', { class: 'left-amount' }, energyLine(energy, when)),
-  h('p', { class: 'left-eaten' }, [`Snědeno ${kcal(totals.kcal)}`, counting].filter(Boolean).join(', ')));
-
-/** The rest of the values: `energy` first, or fat without the diet, or neither when both stand above. */
-function values({ totals, target, diet }, energy) {
-  const one = (label, name, write) => h('div', {},
-    h('dt', {}, label),
-    h('dd', {}, write(totals[name]), target && h('small', {}, outOf(write(target[name])))));
-  return h('dl', { class: 'values' },
-    energy && one('Energie', 'kcal', kcal),
-    !diet && one('Tuky', 'fat', grams),
-    one('Bílkoviny', 'protein', grams),
-    one('Sacharidy', 'carbs', grams),
-    one('Vláknina', 'fiber', grams));
-}
-
-/**
- * All that a label would say about the day, for who wants it: folded, under the
- * meals. The same box stays in `place`, so that it is open until it is closed.
- * Returns what draws it: `waiting` are the values of what the day only counts in, `uncounted`
- * as from `uncountedWords`.
- */
-function nutritionOf(place) {
-  const table = h('div', {});
-  const element = h('details', { class: 'day-nutrition' }, h('summary', {}, h('h2', {}, 'Výživové hodnoty dne')), table);
-  return (present, waiting, uncounted) => {
-    const { entries = [], missing, diet, totals } = present ?? {};
-    const eaten = [...entries.filter(({ items }) => items.length > 0).map((entry) => entry.totals), ...waiting];
-    if (eaten.length === 0) {
-      fill(place);
-      return;
-    }
-    // What is counted with is the number of the head of the day; it does not have the rest.
-    const values = sumOf(eaten);
-    for (const name of COUNTED) if (values[name] !== null) values[name] = totals[name];
-    fill(table, nutritionTable([{ name: 'Celkem', values, limit: diet?.limits.day }], { isPartly: missing > 0 || uncounted?.isMeal }),
-      uncounted && uncountedHere(uncounted),
-      h('p', { class: 'hint' }, 'Hodnoty jsou odhad.'));
-    if (element.parentNode !== place) fill(place, element);
-  };
-}
+const energyLeft = (energy, when) => h('div', { class: 'left' }, h('div', { class: 'left-amount' }, energyLine(energy, when)));
 
 function stripDay({ date, eaten, limit, missing }, shown, today) {
   const over = limit !== null && eaten > limit;
@@ -496,12 +454,16 @@ function stripDay({ date, eaten, limit, missing }, shown, today) {
   h('span', { class: 'strip-number' }, dayOfMonth(date), missing > 0 && '?'));
 }
 
+/** {time, meal} of all that was eaten on the day and the server does not have: on its way, refused, or just being put right. */
+const lackingMoments = (left, date) => [...left.filter(({ kind, moment }) => kind !== 'takeback' && moment.date === date), ...unsettled(date)]
+  .map(({ moment }) => ({ time: moment?.time || now().time, meal: moment?.meal }));
+
 /**
  * The latest meal is the first one, right under the thumb after taking a photo.
  * `waiting` are the meals that only this phone has, `deleted` those that can
- * still be brought back: {time, meal, row}.
+ * still be brought back: {time, meal, row}. `lacking` is as from `lackingMoments`.
  */
-function groups(day, rows, waiting, deleted) {
+function groups(day, rows, waiting, deleted, lacking) {
   const entries = [...day.entries].reverse();
   const list = [
     // The server gives them the same place, so that they do not jump on the way.
@@ -511,7 +473,7 @@ function groups(day, rows, waiting, deleted) {
   const order = [...new Set(list.map(({ meal }) => meal))];
   return order.map((meal) => {
     const inside = entries.filter((entry) => entry.meal === meal);
-    const isWhole = !waiting.some((one) => (one.meal || kindAt(one.time)) === meal);
+    const isWhole = !lacking.some((one) => (one.meal || kindAt(one.time)) === meal);
     // Not there yet for a meal that was added a moment ago.
     const sum = day.meals.find((one) => one.meal === meal);
     // Food of one kind may be more meals, and what is one the server knows: its
@@ -519,10 +481,10 @@ function groups(day, rows, waiting, deleted) {
     // stands next to the sum only when both say the same.
     const over = sum?.verdict ? sum.verdict.portion !== null : null;
     const limit = day.diet && over === (sum?.fat_high > day.diet.limits.meal) ? day.diet.limits.meal : null;
+    const said = sum && sittingWords(inside, { fat: day.diet ? sum.fat_high : false, limit, isWhole: isWhole && sum.missing === 0 });
     return h('section', {},
       h('h2', {}, mealName(meal),
-        sum && inside.some((entry) => entry.items.length > 0) && day.diet && h('small', { class: over ? 'over' : '' },
-          `${sum.missing > 0 || !isWhole ? 'zatím ' : ''}${limit === null ? grams(sum.fat_high) : gramsOf(sum.fat_high, limit)} tuku`)),
+        said && h('small', { class: over ? 'over' : '' }, said)),
       h('ul', {}, list.map((one) => one.meal === meal && one.row)));
   });
 }
@@ -602,9 +564,9 @@ function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJus
       upset && (unmarked ? status('missing', 'Potíže se nezapsaly, otevři jídlo') : status('feeling', 'Nesedlo mi to')),
       analysis?.question && !waiting && h('span', { class: 'meal-question' }, 'Jedna otázka na upřesnění')),
     h('span', { class: 'meal-side' },
-      h('strong', {}, known && entry.unknown?.length > 0 && h('span', { class: 'visually-hidden' }, 'nejméně '), known ? (limits ? grams(entry.totals.fat_high, limits.meal) : kcal(entry.totals.kcal)) : '?',
-        (limits || !known) && h('span', { class: 'visually-hidden' }, known ? ' tuku' : ' hodnoty chybí')),
-      h('time', {}, clock(entry.time)))),
+      known ? mealNumber(entry, limits) : h('strong', {}, '?', h('span', { class: 'visually-hidden' }, ' hodnoty chybí')),
+      h('time', {}, clock(entry.time))),
+    known && mealValues(entry, limits !== null)),
   // It has just come, so what could be done with it a moment ago still can be.
   // A note that was refused waits for the person, however long.
   (isJust || note?.isRefused) && h('p', { class: 'meal-actions' },

@@ -45,6 +45,12 @@ export function fatOnWay(entry) {
   return job && (job.problem || job.slow) ? { key: job.key, state: job.state, problem: job.problem } : null;
 }
 
+/** Did the server refuse more fat than the entry has, so that at least that much is in no sum? */
+export function lacksFat(entry) {
+  const job = jobOf(entry);
+  return job?.state === 'refused' && job.grams > (gramsOf(entry) ?? 0);
+}
+
 /** One line for the day about it, or null. */
 export function fatWords(entry) {
   const way = fatOnWay(entry);
