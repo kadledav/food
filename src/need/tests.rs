@@ -1,6 +1,7 @@
 use super::*;
 use crate::dice::Dice;
 use crate::target::{Activity, Pace};
+use crate::told::Told;
 
 const START: Date = Date::constant(2026, 1, 1);
 /// Rests on about 1500 kcal and needs 2080 at 80 kg.
@@ -24,6 +25,7 @@ fn written(number: i32, kcal: f64) -> DayValues {
         },
         missing: 0,
         known: true,
+        told: Told::default(),
         main_meals: 3,
     }
 }

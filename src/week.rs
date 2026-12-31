@@ -9,6 +9,7 @@ use crate::days::{ENOUGH, complete, is_complete, is_over_limit, last_finished};
 use crate::error::AppError;
 use crate::nutrition::{Values, tenths};
 use crate::store::{DayValues, Store};
+use crate::stretch::Stretch;
 
 const DAYS: i32 = 7;
 /// Fewer days with far too little energy may be a busy weekend.
@@ -30,6 +31,8 @@ pub struct Week {
     low_under: f64,
     /// Only with `low_days`.
     eat_more: Option<EatMore>,
+    /// The averages of the same days.
+    all: Stretch,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -80,6 +83,7 @@ pub fn week(store: &Store, user: i64, date: Date, today: Date) -> Result<Week, A
         low_days,
         low_under,
         // The fat of today is eaten already, though the day is not over.
+        all: Stretch::new(&written, (from, to), today, &allowance),
         eat_more: (low_days > 0).then(|| eat_more(&written, from, today, &allowance)),
     })
 }
@@ -178,6 +182,7 @@ fn low_row(days: &[DayValues], little: f64, counts: impl Fn(&DayValues) -> bool)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::told::Told;
 
     fn day(day: i8, kcal: f64) -> DayValues {
         DayValues {
@@ -188,6 +193,7 @@ mod tests {
             },
             missing: 0,
             known: true,
+            told: Told::default(),
             main_meals: 3,
         }
     }
