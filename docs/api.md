@@ -1614,39 +1614,35 @@ thousands of different foods in the period it is a `422`, as
 { "days": 14, "enough": true,
   "groups": [{ "group": "vegetables", "days": 13 }, { "group": "fish", "days": 0 }],
   "plants": 17, "unknown_share": 0.08, "unclear": false,
-  "says": "without", "group": "fish",
-  "repeated": { "food": "kuře", "days": 9 },
-  "idea": { "meal_id": 5, "entry_id": 12, "title": "Treska s bramborem", "fat_high": 6 } }
+  "says": "repeated",
+  "repeated": { "food": "kuře", "days": 9 } }
 ```
+
+It describes the records. It never advises and never says that something is missing: the groups are guessed from names,
+and a table of words will always miss some fish.
 
 - `enough`: at least 5 complete days. Without it all but `days` and `enough` is `null`.
 - `groups`: always all nine in this order: `vegetables`, `fruit`, `legumes`, `nuts` (with seeds), `dairy`, `eggs`,
   `fish`, `meat`, `sides` (with bread). `days`: on how many of them the items of the group had together at least 15 g. A
   mixed item counts with all its grams in each of its groups.
 - The groups come from the **names of the items**, not from the title of the meal, by the words of
-  `src/food_groups.txt`; no model is asked. "A nebo B" is only A, "A bez B" is only A. Butter, cream, oil, juice and other
-  drinks, sweets, cakes, chips and the added fat are in none, whatever they are made of: "Jahodový koláč" is no fruit.
-  Words of a shape or a preparation ("řízek", "steak", "uzený") are meat only when the name says nothing more exact, and
-  substitutes ("veganský sýr") are not what they replace.
+  `src/food_groups.txt`; no model is asked. "A nebo B" is only A. "A bez B" is only A, also with more foods joined to B
+  ("bez vajec, sýra a tuňáka"). Butter, cream, oil, juice, coffee with milk and other drinks, sweets, cakes, chips and
+  the added fat are in none, whatever they are made of: "Jahodový koláč" is no fruit. Words of a shape or a preparation
+  ("řízek", "steak", "hranolky") count only when the name says nothing more exact, and substitutes ("veganský sýr") are
+  not what they replace.
 - `plants`: how many different vegetables, fruit, legumes, nuts and seeds. A general word ("zelenina") is none. Only a
   number, there is no goal for it.
 - `unknown_share`: the part of the energy, 0 to 1, in items whose names tell no group. `unclear`: it is over a
-  quarter. Then `says` and `repeated` are `null`: say that the names do not tell, not that anything is missing.
-- `repeated`: from 10 days on the meat, fish, eggs, legumes or side dish (never bread) that was
-  for lunch or dinner, at least 15 g of it, on more than a half of the days; only the most frequent one.
+  quarter. Then `says` and `repeated` are `null`: say that the names do not tell.
+- `repeated`: from 10 days on the meat, fish, eggs, legumes or side dish (never bread) that was for lunch or dinner, at
+  least 15 g of it, on more than a half of the days; only the most frequent one.
 - `says`: the one thing to say, the first of these that holds, else `null`; always `null` with `too_little`:
   - `varied`: at least 7 groups, vegetables and fruit among them, 5 groups a day on average, vegetables or fruit on
     5 days of 7, and nothing `repeated`.
-  - `without`: `group` was not there at all: vegetables or fruit from 10 days on, fish or legumes from 14, in
-    this order, no other group ever. A trace under 15 g, a day that is not whole or a name that only mentions it (a cake,
-    a juice, "nebo ryba") is enough not to say it. Not a group that a name in a meal before a trouble mentions, in the
-    whole diary, nor legumes with the diet. When a name in such a meal does not tell what it was ("Omáčka"), no group is
-    said to be missing. **It is about the records, never about the person**: a fish that the model did not see is missing too. Say "není
-    v zápisech" and what to do when it was eaten.
   - `repeated`.
-- `idea`: at most one, only with `without` and only when `idea` about fiber is `null`: the leanest own meal, or one
-  eaten at least twice in 90 days, that has at least 15 g of the group in a portion. What may be advised is the same as
-  for fiber, but for the 5 g of it, and it has no food that was in a meal before a trouble.
+- A group with 0 `days` is no finding, it may be only a name that the table does not know: say "v názvech nic", not
+  "0 dní".
 - The thresholds are our choice, no recommendation of an authority (requirements, L16). Show no mark, colour or goal.
 
 ### Report for a doctor
