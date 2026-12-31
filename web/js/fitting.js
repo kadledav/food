@@ -1,7 +1,7 @@
 // What the phone can tell about the fat of a food by itself, before the server
 // judges it: only by the last known day, and only whether to look first.
 
-import { dayAsLeft } from './added-fat.js';
+import { dayAsLeft } from './as-left.js';
 import { isCurrent, isWaiting, knownDay } from './diary.js';
 import { now } from './format.js';
 import { fatLimits } from './person.js';

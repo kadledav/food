@@ -11,7 +11,8 @@
 // `dish` {question, dish, factor, moment}, `again` {source, title,
 // totals, factor, food, flags, unknown, moment, others}, `trouble` {title, about, moment}, `mark`
 // {entry, changes, marking, undone, moved}, `correct` {entry, sentence}, `fat` {entry,
-// grams}: what the person adds to it, `note`
+// grams}: what the person adds to it, `amount` {entry, position, name, unit, from, sent, grams}: another weight
+// of the food at that place, `from` what it was and `sent` what may have come through already, `note`
 // {entry, note} for a meal that the server has already, `weight`
 // {date, kg, sure, known, own}, `waist` {date, cm, known, own}, `food` {barcode, title, stored, former,
 // content, typed}: the values of a product from its package, `table` {barcode,
@@ -33,7 +34,7 @@
 // store. A draft of the kind `hand` {content} is never sent: its screen makes
 // the entry with its key.
 
-import { addFat, addNote, correct, mark } from './amending.js';
+import { addFat, addNote, changeAmount, correct, mark } from './amending.js';
 import { addTrouble, ApiError, Conflict, LoginNeeded, OtherUser, removeEntry, removeMade, removeTrouble, sendMeal, sendQuestion, sendRecipe, session } from './api.js';
 import { forgetJob, forgetLeaving, replaceDrafts, storeJob, storeLeaving, storedJob, storedJobs, withLeft } from './device.js';
 import { eat, eatAgain } from './eating.js';
@@ -72,6 +73,7 @@ const DELIVERIES = {
   mark,
   correct,
   fat: addFat,
+  amount: changeAmount,
   note: addNote,
   weight: weigh,
   waist: measure,
@@ -81,8 +83,10 @@ const DELIVERIES = {
 };
 /** The kinds that will be entries of the diary. */
 export const MEAL_JOBS = ['meal', 'dish', 'again'];
+/** The kinds that change what is in an entry. */
+export const CHANGE_JOBS = ['correct', 'fat', 'amount', 'note'];
 /** The kinds whose key the server does not know: changes of an entry, weights, foods, and what is only looked up. */
-const KEYLESS = ['mark', 'correct', 'fat', 'note', 'weight', 'waist', 'food', 'scan'];
+const KEYLESS = ['mark', ...CHANGE_JOBS, 'weight', 'waist', 'food', 'scan'];
 /** The kinds that stay in the phone with their answer. */
 const ANSWERED = ['scan', 'table', 'recipe'];
 /**
@@ -90,7 +94,7 @@ const ANSWERED = ['scan', 'table', 'recipe'];
  * does not wait for the photos of meals, and nothing at all for a slow photo.
  * A note may wait for the model.
  */
-const LANES = [['food', 'takeback', 'dish', 'again', 'trouble', 'mark', 'correct', 'fat', 'weight', 'waist'], ['scan'], ['question', 'table', 'recipe'], ['meal'], ['note']].map((kinds) => ({ kinds, busy: false, failures: 0, timer: 0 }));
+const LANES = [['food', 'takeback', 'dish', 'again', 'trouble', 'mark', 'correct', 'fat', 'amount', 'weight', 'waist'], ['scan'], ['question', 'table', 'recipe'], ['meal'], ['note']].map((kinds) => ({ kinds, busy: false, failures: 0, timer: 0 }));
 
 /** The values of this product wait to get to the server. */
 const isComing = (barcode) => onItsWay('food').some((food) => food.barcode === barcode);
@@ -101,7 +105,9 @@ const isBehindFood = ({ kind, barcode, source }) => isComing(kind === 'scan' ? b
 export const isHeld = ({ until = 0 }) => until > Date.now();
 /** The deletion of the entry that `job` changes, which makes the change needless. */
 const isLeavingWith = ({ kind, entry }) => kind !== 'takeback' && entry && unsent('takeback').some((job) => job.entry?.id === entry.id);
-const isBehind = (job) => isHeld(job) || isLeavingWith(job) || isBehindFood(job);
+/** The weight that was changed before the note was written, which goes another way: a note says something else of a meal that somebody has changed. */
+const isBehindAmount = ({ kind, entry, created }) => kind === 'note' && onItsWay('amount').some((job) => job.entry.id === entry.id && job.created <= created);
+const isBehind = (job) => isHeld(job) || isLeavingWith(job) || isBehindFood(job) || isBehindAmount(job);
 
 /**
  * Tells `change`, `handed` (detail: {job}, a new one), `sent` (detail: {job, result}), `gone` (detail: {job}, what
@@ -172,7 +178,7 @@ export async function countUnsent() {
   await loaded;
   return {
     meals: unsent(...MEAL_JOBS).length, questions: unsent('question', 'table').length,
-    scans: unsent('scan').length + answered('scan').length, weights: unsent('weight').length, others: unsent('trouble', 'mark', 'correct', 'fat', 'note', 'waist', 'food', 'recipe').length,
+    scans: unsent('scan').length + answered('scan').length, weights: unsent('weight').length, others: unsent('trouble', 'mark', ...CHANGE_JOBS, 'waist', 'food', 'recipe').length,
   };
 }
 
@@ -609,7 +615,7 @@ async function deliver(job) {
       if (job.note !== note) await sendLateNote(job, result);
     }
     if (job.kind === 'takeback') {
-      if (job.entry) await Promise.all(unsent('mark', 'correct', 'fat', 'note').filter(({ entry }) => entry.id === job.entry.id).map(({ key }) => drop(key)));
+      if (job.entry) await Promise.all(unsent('mark', ...CHANGE_JOBS).filter(({ entry }) => entry.id === job.entry.id).map(({ key }) => drop(key)));
       tell('gone', { job });
     }
     else {
@@ -669,6 +675,7 @@ async function deliver(job) {
     if (running.get(job.key)?.stop === stop) running.delete(job.key);
     // Its code can be looked up now.
     if (job.kind === 'food' && !isComing(job.barcode)) sendNow({ kind: 'scan' });
+    if (job.kind === 'amount' && unsent('note').length > 0) sendNow({ kind: 'note' });
   }
 }
 

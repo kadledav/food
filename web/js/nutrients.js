@@ -27,6 +27,12 @@ export function possible(food, grams) {
 const PARTS = { kcal: 1, salt: 100 };
 const rounded = (name, value) => Math.round(value * (PARTS[name] ?? 10)) / (PARTS[name] ?? 10);
 
+/** `food` as the server keeps it. */
+export const asKept = (food) => ({
+  ...food, grams: rounded('grams', food.grams),
+  ...Object.fromEntries([...COUNTED, ...DETAILS].filter((name) => food[name] != null).map((name) => [name, rounded(name, food[name])])),
+});
+
 /** All of `foods` together. "At least nothing" says nothing, so that is unknown too. */
 export function sumOf(foods) {
   const sums = [...COUNTED, ...DETAILS].map((name) => ({

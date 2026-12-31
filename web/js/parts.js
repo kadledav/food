@@ -163,18 +163,25 @@ function weightOf(items) {
 
 /**
  * What a meal consists of and its values; `change` leads to where they are
- * changed, `under(position)` may add something to an item.
+ * changed, `under(position)` may add something to an item, `weigh(position)` is what a tap on it does, if anything.
  */
-export function contents({ items, totals, unknown = [] }, limits, hint, change = null, under = () => null) {
+export function contents({ items, totals, unknown = [] }, limits, hint, change = null, under = () => null, weigh = () => null) {
   // Nothing may look as if it were all.
   const isPartly = unknown.length > 0;
   const weighed = isPartly ? null : weightOf(items);
+  const taps = items.map((_, position) => weigh(position));
   return h('section', {},
     h('div', { class: 'heading' }, h('h2', {}, 'Z čeho se to skládá'), change && h('a', { class: 'button link', href: change }, 'Upravit')),
-    h('ul', { class: 'items' }, items.map((item, position) => h('li', {},
-      h('span', {}, h('strong', {}, item.name), h('small', {}, [measure(item), kcal(item.kcal), SOURCES[item.source] ?? basicSource(item)].filter(Boolean).join(', '))),
-      h('span', { class: 'items-fat' }, fatRange(item, limits), h('small', {}, 'tuku')),
-      under(position))),
+    taps.some(Boolean) && h('p', { class: 'hint' }, 'Nesedí váha? Klepni na ni.'),
+    h('ul', { class: 'items' }, items.map((item, position) => {
+      const onclick = taps[position];
+      const about = [kcal(item.kcal), SOURCES[item.source] ?? basicSource(item)].filter(Boolean).join(', ');
+      const parts = [
+        h('span', {}, h('strong', {}, item.name), ' ', h('small', {}, onclick ? h('span', { class: 'item-weight' }, measure(item)) : measure(item), `, ${about}`)),
+        h('span', { class: 'items-fat' }, fatRange(item, limits), ' ', h('small', {}, 'tuku')),
+      ];
+      return h('li', {}, onclick ? h('button', { type: 'button', class: 'item-open', 'aria-haspopup': 'dialog', 'data-focus': `weigh-${position}`, onclick }, parts) : parts, under(position));
+    }),
     unknown.map((name) => h('li', {}, h('span', {}, h('strong', {}, name), h('small', {}, 'neví se, kolik má tuku a energie')), h('span', { class: 'items-fat' }, '?')))),
     nutritionTable([{ name: weighed ? `Celkem ${measure(weighed)}` : 'Celkem', values: totals, limit: limits?.meal },
       ...(weighed ? [{ name: inHundred(weighed.unit).replace('ve', 'Ve'), values: ofPortion(totals, 100 / weighed.grams) }] : [])], { caption: 'Výživové hodnoty', isPartly }),

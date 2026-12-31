@@ -1,29 +1,35 @@
 // One meal: what the model found in it and the few things to change.
 
-import { asLeft, dayAsLeft, fatAtRest, fatOnWay, isFatUnsent, setFat } from '../added-fat.js';
+import { setFat } from '../added-fat.js';
 import { dayAddress } from '../address.js';
 import { takeCorrectionBack } from '../amending.js';
 import * as api from '../api.js';
+import { asLeft, changesAtRest, dayAsLeft, isChangeStuck, isChangeUnsent } from '../as-left.js';
 import * as diary from '../diary.js';
 import { announce, cancel, confirmed, fill, h, notice, sheet } from '../dom.js';
 import { resize, rewrite } from '../eating.js';
-import { grams, inHundred, kcal, mealName, named, said } from '../format.js';
 import { energyEffect, watched } from '../energy.js';
+import { overLimits } from '../fitting.js';
+import { grams, inHundred, kcal, mealName, named, said } from '../format.js';
 import { isUncountedAt, noJudgement, uncountedWords, withUncounted } from '../holding.js';
 import { balance, contents, eatenFat, failureWords, impact, isMeasured, mostFat, status, title } from '../parts.js';
 import { isSame, portionChoices, portionOf, rememberPortion } from '../portion.js';
 import { deleteEntry, queue } from '../queue.js';
+import { withChanged } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
 import { standing } from '../standing.js';
 import { untouched } from '../touch.js';
 import { withoutWords } from '../unknowns.js';
 import { fitting, fullVerdict, mealSoFar } from '../verdict.js';
+import { weightsOnWay } from '../weighed.js';
 import { changeWhen } from '../when.js';
 import { addedFat } from './added-fat.js';
+import { amounts } from './amount.js';
 import { cameLate, corrected, correcting, correctionOnWay, correctionState, forgetCorrection, LATE, mayCome } from './correcting.js';
 import { feeling } from './feeling.js';
 import { isNoteBest, noteLine, noteOnWay, noteWay } from './noting.js';
+import { overSaid } from './over-limit.js';
 import { remembered } from './remembered.js';
 import { reusing } from './reusing.js';
 import { uncounted } from './uncounted.js';
@@ -79,7 +85,7 @@ export async function entry({ date, id, session, signal }) {
     element.setAttribute('aria-busy', 'true');
     let fresh;
     try {
-      await fatAtRest(shown);
+      await changesAtRest(shown);
       fresh = await diary.change(work);
     } catch (problem) {
       // Only the entry itself knows whether it was done.
@@ -126,7 +132,7 @@ export async function entry({ date, id, session, signal }) {
   const remove = async () => {
     const { revision, time, meal } = shown;
     // What still changes by itself is not a change of somebody else.
-    const isStill = !diary.isWaiting(shown) && correctionOnWay(shown) === null && noteOnWay(shown) === null && !isFatUnsent(shown);
+    const isStill = !diary.isWaiting(shown) && correctionOnWay(shown) === null && noteOnWay(shown) === null && !isChangeUnsent(shown);
     const isSafe = await deleteEntry({ id, revision: isStill ? revision : null }, { kind: 'meal', title: title(shown), moment: { date, time, meal } });
     // The way back does not lead to what is gone, on the day it can be undone.
     location.replace(dayAddress(date));
@@ -143,7 +149,7 @@ export async function entry({ date, id, session, signal }) {
     const entry = asLeft(shown);
     const known = entry.items.length > 0;
     const before = entry.verdict && mealSoFar(entry.verdict, isUncountedAt(date, shown.meal, { id }));
-    told.say(offline && `Bez signálu. Tohle je poslední známý stav. ${known && !diary.isWaiting(shown) ? `Tuk navíc${analyses.available ? ', poznámka, oprava větou' : ''} a\u00a0potíže` : 'Potíže'} se odešlou samy, ostatní úpravy teď uložit nejde.`);
+    told.say(offline && `Bez signálu. Tohle je poslední známý stav. ${known && !diary.isWaiting(shown) ? `Množství, tuk navíc${analyses.available ? ', poznámka, oprava větou' : ''} a\u00a0potíže` : 'Potíže'} se odešlou samy, ostatní úpravy teď uložit nejde.`);
     fill(top,
       h('h1', {}, title(shown)),
       h('p', { class: 'entry-when' },
@@ -163,8 +169,13 @@ export async function entry({ date, id, session, signal }) {
       entry.verdict && day.diet && [fullVerdict(entry, day.diet.limits, uncountedWords(date) !== null), uncounted(date)],
       before && h('p', { class: 'hint' }, before),
       withoutWords(shown.unknown) && h('p', { class: 'fitting' }, withoutWords(shown.unknown)));
-    const whole = withUncounted(dayAsLeft(day), date);
-    fill(effect, known && whole.diet && effectOnDay(entry, whole.diet), known && energyOnDay(entry, whole));
+    fill(effect, known && effectOf(entry, dayAsLeft(day)));
+  };
+
+  /** What `entry` does to its day, `all` is that day with it. */
+  const effectOf = (entry, all) => {
+    const whole = withUncounted(all, date);
+    return [whole.diet && effectOnDay(entry, whole.diet), energyOnDay(entry, whole)];
   };
 
   const effectOnDay = ({ totals, unknown }, diet) => {
@@ -223,27 +234,43 @@ export async function entry({ date, id, session, signal }) {
         }, label)))));
   };
 
-  /** Another change would meet the fat on its way, and one of them would be refused. */
-  const isFatStuck = () => ['waiting', 'sending'].includes(fatOnWay(shown)?.state);
-
-  const drawContents = () => fill(consists, shown.items.length > 0 && contents(asLeft(shown), day.diet?.limits,
-    [isMeasured(shown) ? 'Hodnoty jsou podle obalu.' : shown.confidence === 'low' ? 'Tenhle odhad je hodně nejistý.' : 'Hodnoty jsou odhad.', day.diet && 'Do limitu se počítá vyšší číslo.'].filter(Boolean).join(' '),
-    diary.isWaiting(shown) || isFatStuck() ? null : `${here}/upravit`,
-    // The server takes no answer while the model works.
-    (position) => !diary.isWaiting(shown) && remembered(shown, position, day.diet?.limits, (apply) => change(() => api.settleProposal(id, { revision: shown.revision, position, apply })))));
-
   /** The server takes one change after another, and the later one would be about something else. */
   const isTextOnWay = () => correctionOnWay(shown) !== null || noteOnWay(shown)?.isRefused === false;
+  const mayAdjust = () => shown.items.length > 0 && !diary.isWaiting(shown) && !isTextOnWay();
+
+  const weights = amounts({
+    shown: () => shown,
+    mayChange: mayAdjust,
+    effect: (entry) => {
+      const limits = day.diet?.limits;
+      const isPartly = entry.unknown?.length > 0;
+      const over = limits && overLimits(entry.items, entry, { limits, isOwn: (one) => one.id === id, isPartly });
+      const all = withChanged(dayAsLeft(day), entry);
+      const { kcal: energy } = entry.totals;
+      const isMore = entry.items.length > 1 || isPartly;
+      return [
+        isMore && !watched(all) && h('p', {}, `Celé jídlo ${kcal(energy)}${limits ? '' : `, ${eatenFat(entry.totals, isPartly)} tuku`}`),
+        effectOf(entry, all), overSaid(over, limits, isPartly, entry.flags),
+      ];
+    },
+  });
+
+  const drawContents = () => fill(consists, weights.news(), shown.items.length > 0 && contents(asLeft(shown), day.diet?.limits,
+    [isMeasured(shown) ? 'Hodnoty jsou podle obalu.' : shown.confidence === 'low' ? 'Tenhle odhad je hodně nejistý.' : 'Hodnoty jsou odhad.', day.diet && 'Do limitu se počítá vyšší číslo.'].filter(Boolean).join(' '),
+    diary.isWaiting(shown) || isChangeStuck(shown) ? null : `${here}/upravit`,
+    // The server takes no answer while the model works.
+    (position) => [weights.back(position), !diary.isWaiting(shown) && remembered(shown, position, day.diet?.limits, (apply) => change(() => api.settleProposal(id, { revision: shown.revision, position, apply })))],
+    weights.open));
+
   const drawAdded = () => {
-    const isPossible = shown.items.length > 0 && !diary.isWaiting(shown) && !isTextOnWay();
-    added.update(isPossible ? shown : null, asLeft(shown));
+    added.update(mayAdjust() ? shown : null, asLeft(shown));
   };
-  /** What waits in this phone and changes the screen, the added fat and what was refused, to draw it only then. */
-  const waitingFat = () => {
+  /** What waits in this phone and changes the screen, also what was refused, to draw it only then. */
+  const waitingChanges = () => {
     const left = asLeft(shown);
-    return JSON.stringify([left.added_fat, isFatStuck(), left !== shown && noJudgement({ date, offline }), uncountedWords(date), isUncountedAt(date, shown.meal, { id })]);
+    return JSON.stringify([left.added_fat, left !== shown && left.items, weightsOnWay(shown), isChangeStuck(shown), mayAdjust(), left !== shown && noJudgement({ date, offline }), uncountedWords(date), isUncountedAt(date, shown.meal, { id })]);
   };
-  let drawnFat = '';
+  let drawnChanges = '';
 
   /** While the model works, there is nothing to say about the values yet. */
   const drawCorrection = () => correction.update(analyses.available && shown.items.length > 0 && !diary.isWaiting(shown) ? shown : null);
@@ -259,11 +286,11 @@ export async function entry({ date, id, session, signal }) {
   const drawAgain = () => again.update(shown.items.length === 0 ? repeatable() : null);
 
   /** A meal without values that failed has its note in the form to try it again. */
-  const isNoteOffered = () => analyses.available && isNoteBest(shown) && correctionOnWay(shown) === null && !isFatStuck()
+  const isNoteOffered = () => analyses.available && isNoteBest(asLeft(shown)) && correctionOnWay(shown) === null && !isChangeStuck(shown)
     && (diary.isWaiting(shown) ? !correctionState(shown) : shown.items.length > 0);
   const drawNote = () => {
     const isFailed = shown.analysis?.state === 'failed' && !correctionState(shown);
-    fill(noted, noteLine(shown, { isOffered: isNoteOffered(), retry: isFailed && repeatable() && (() => analyse({ precise: shown.analysis.precise })) }));
+    fill(noted, noteLine(asLeft(shown), { isOffered: isNoteOffered(), retry: isFailed && repeatable() && (() => analyse({ precise: shown.analysis.precise })) }));
   };
 
   /** All ways to put the values right: for another food first, then for a small change. */
@@ -293,7 +320,7 @@ export async function entry({ date, id, session, signal }) {
         anew.element.querySelector('textarea').focus();
       } }, 'Nový rozbor');
       return [
-        isAside && noteWay(shown, leaveFor),
+        isAside && noteWay(asLeft(shown), leaveFor),
         sentence?.element,
         h('a', { class: 'button', href: `${here}/upravit` }, 'Upravit složení'),
         opener,
@@ -302,7 +329,7 @@ export async function entry({ date, id, session, signal }) {
     }, { mayLeave });
   };
   const drawBar = () => {
-    const possible = shown.items.length > 0 && !diary.isWaiting(shown) && !isTextOnWay() && !isFatStuck();
+    const possible = shown.items.length > 0 && !diary.isWaiting(shown) && !isTextOnWay() && !isChangeStuck(shown);
     fill(bar, told.element, h('a', { class: 'button', href: dayAddress(date), 'data-focus': 'back' }, 'Zpět'),
       possible && (analyses.available ? h('button', { type: 'button', class: 'primary', 'data-focus': 'mend', onclick: mend }, 'Opravit')
         : h('a', { class: 'button primary', href: `${here}/upravit`, 'data-focus': 'mend' }, 'Opravit')));
@@ -311,7 +338,7 @@ export async function entry({ date, id, session, signal }) {
   /** Stays the same one, so that what it says about a copy does not vanish. */
   let reuseSection = null;
   const draw = () => {
-    drawnFat = waitingFat();
+    drawnChanges = waitingChanges();
     const { photo: first, more_photos: more = [] } = shown.analysis ?? {};
     const addresses = (first ? [first, ...more] : []).map((one) => api.photoAddress(one, one.large ? 'large' : 'small'));
     if (photo.dataset.address !== addresses.join()) {
@@ -372,8 +399,8 @@ export async function entry({ date, id, session, signal }) {
   }, signal);
 
   queue.addEventListener('change', () => {
-    if (waitingFat() !== drawnFat) {
-      drawnFat = waitingFat();
+    if (waitingChanges() !== drawnChanges) {
+      drawnChanges = waitingChanges();
       drawTop();
       drawPortions();
       drawContents();

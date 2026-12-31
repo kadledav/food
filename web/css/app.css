@@ -363,6 +363,11 @@ li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }
 .items li:last-child { border-bottom: 1px solid var(--line); }
 .items li > span { display: grid; align-content: start; min-width: 0; overflow-wrap: anywhere; }
 .items small { color: var(--muted); }
+.item-open { flex: 1 1 100%; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 1rem; width: 100%; margin-block: -.6rem; padding: .6rem 0; border: 0; border-radius: .4rem; background: none; font-weight: 400; line-height: inherit; text-align: start; user-select: auto; }
+.item-open > :first-child { flex: 1 1 8rem; }
+.item-open > .items-fat { margin-left: auto; }
+.item-open > span { display: grid; align-content: start; min-width: 0; overflow-wrap: anywhere; }
+.item-weight { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
 .items-fat { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
 .entry-remove { text-align: center; }
 .items li:has(> .remembered) { flex-wrap: wrap; }
@@ -897,6 +902,27 @@ div.panel > details[data-item]:first-child { border-top: 0; }
 .photo-meal .link { padding-inline: 0; }
 .photo-meal .out > .thumbnail { opacity: .4; }
 .photo-meal .out > .photo-about { color: var(--muted); }
+
+/* What changes stands over the slider: the sheet grows up, so the slider stays under the thumb. */
+.amount-meal { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.amount-meal:empty { display: none; }
+.sheet-panel > form:has(> .amount-exact) { gap: .6rem; }
+.amount-item { font-family: var(--round); font-size: 1.15rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.amount-exact { display: flex; align-items: center; justify-content: center; gap: min(.8rem, 3vw); }
+/* No larger with the text: all three have to fit in one line. */
+.amount-exact > button { flex: none; width: 48px; height: 48px; min-height: 0; padding: 0; font-size: 26px; }
+.amount-exact > span { display: flex; align-items: center; gap: .3rem; flex: 0 1 9rem; min-width: 0; font-weight: 600; }
+.amount-exact input { padding-inline: .2rem; text-align: center; font-size: max(16px, min(1.3rem, 10vw)); font-weight: 700; }
+/* Away from the edge of the phone, where a swipe goes back. */
+.amount-scale { --thumb: 44px; position: relative; margin-inline: 14px; }
+.amount-slider { display: block; min-height: 0; height: var(--thumb); padding: 0; border: 0; border-radius: 1.4rem; background: none; cursor: pointer; touch-action: none; }
+.amount-slider::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: var(--control); }
+.amount-slider::-moz-range-track { height: 8px; border-radius: 4px; background: var(--control); }
+/* As large as a finger, though only the middle of it is seen. */
+.amount-slider::-webkit-slider-thumb { -webkit-appearance: none; width: var(--thumb); height: var(--thumb); margin-top: calc(4px - var(--thumb) / 2); border: 7px solid transparent; border-radius: 50%; background: var(--action) padding-box; }
+.amount-slider::-moz-range-thumb { width: var(--thumb); height: var(--thumb); box-sizing: border-box; border: 7px solid transparent; border-radius: 50%; background: var(--action) padding-box; }
+/* Where the estimate is. */
+.amount-scale > i { position: absolute; top: 0; left: calc(var(--thumb) / 2 + var(--at) * (100% - var(--thumb)) - 1.5px); width: 3px; height: 10px; border-radius: 2px; background: var(--ink); pointer-events: none; }
 
 /* The dialog itself fills what the keyboard leaves visible. */
 .sheet {

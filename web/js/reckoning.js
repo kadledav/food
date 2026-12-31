@@ -1,7 +1,7 @@
 // A day with something counted in or out by the phone, for the time before the
 // server says its own sums. Everything here is pure.
 
-import { COUNTED } from './nutrients.js';
+import { COUNTED, sumOf } from './nutrients.js';
 import { isSame, ofPortion } from './portion.js';
 
 const tenths = (value) => Math.round(value * 10) / 10;
@@ -53,6 +53,13 @@ export const withoutEntry = (day, entry) => ({ ...reckon(day, entry, -1), entrie
 export function withChanged(day, entry) {
   const before = day.entries.find(({ id }) => id === entry.id);
   return before ? withEntry(withoutEntry(day, before), entry) : day;
+}
+
+/** `entry` with other `items`, without a verdict: that would be about something else, and only the server says it. */
+export function withItems(entry, items) {
+  const sum = (all, name) => all.reduce((before, item) => before + item[name], 0);
+  const counted = COUNTED.map((name) => [name, tenths(entry.totals[name] - sum(entry.items, name) + sum(items, name))]);
+  return { ...entry, totals: { ...sumOf(items), ...Object.fromEntries(counted) }, verdict: null, items };
 }
 
 /** The day if `food` {totals} was eaten too. */

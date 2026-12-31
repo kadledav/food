@@ -5,7 +5,7 @@
 import * as diary from './diary.js';
 import { momentOf, now, said } from './format.js';
 import * as person from './person.js';
-import { MEAL_JOBS, onItsWay, queue, unsent, unsettled } from './queue.js';
+import { CHANGE_JOBS, MEAL_JOBS, onItsWay, queue, unsent, unsettled } from './queue.js';
 import { bounded } from './reckoning.js';
 import { kindAt } from './when.js';
 
@@ -16,12 +16,12 @@ const LOOK_MS = 1000;
 /** On which day a job changes what was eaten; null when it does not, undefined when nobody here knows which one. */
 function changedDay({ kind, moment, entry, what }) {
   if (MEAL_JOBS.includes(kind)) return moment.date;
-  if (['correct', 'fat', 'note'].includes(kind)) return diary.knownEntry(entry.id)?.date;
+  if (CHANGE_JOBS.includes(kind)) return diary.knownEntry(entry.id)?.date;
   if (!MEAL_JOBS.includes(what.kind)) return null;
   return what.moment?.date ?? (entry ? diary.knownEntry(entry.id)?.date : undefined);
 }
 /** What waits in this phone and the server cannot count in yet. */
-const waitingFor = (date, own = null) => onItsWay(...MEAL_JOBS, 'correct', 'fat', 'note', 'takeback').filter((job) => job.key !== own && [date, undefined].includes(changedDay(job)));
+const waitingFor = (date, own = null) => onItsWay(...MEAL_JOBS, ...CHANGE_JOBS, 'takeback').filter((job) => job.key !== own && [date, undefined].includes(changedDay(job)));
 
 /** Does it wait for more than a moment? */
 export const isStuck = (date) => waitingFor(date).some(({ problem, slow }) => problem || slow);
@@ -47,7 +47,7 @@ export function uncountedWords(date, own = null) {
   const meals = unsettled(date, own).length;
   if (meals > 1) return { what: 'Nepočítají se jídla, která server odmítl.', way: 'Vyřeš je v\u00a0deníku.', isMeal: true };
   if (meals === 1) return { what: 'Nepočítá se jídlo, které server odmítl.', way: 'Vyřeš ho v\u00a0deníku.', isMeal: true };
-  return unsent('correct', 'fat', 'note').some((job) => job.state === 'refused' && changedDay(job) === date) ? { what: 'Nepočítá se změna jídla, kterou server odmítl.', way: 'Vyřeš ji v\u00a0deníku.' } : null;
+  return unsent(...CHANGE_JOBS).some((job) => job.state === 'refused' && changedDay(job) === date) ? { what: 'Nepočítá se změna jídla, kterou server odmítl.', way: 'Vyřeš ji v\u00a0deníku.' } : null;
 }
 
 /**
@@ -56,7 +56,7 @@ export function uncountedWords(date, own = null) {
  * that it is asked for, whose own changes are said at it.
  */
 export function isUncountedAt(date, meal, { own = null, id = null } = {}) {
-  const jobs = [...unsettled(date, own), ...unsent(...MEAL_JOBS, 'correct', 'fat', 'note').filter((job) => job.key !== own && changedDay(job) === date)];
+  const jobs = [...unsettled(date, own), ...unsent(...MEAL_JOBS, ...CHANGE_JOBS).filter((job) => job.key !== own && changedDay(job) === date)];
   return jobs.some(({ entry, moment }) => (entry ? entry.id !== id && diary.knownEntry(entry.id)?.meal === meal
     : (moment?.meal || kindAt(moment?.time || now().time)) === meal));
 }
