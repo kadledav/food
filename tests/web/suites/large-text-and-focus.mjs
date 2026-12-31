@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 
 import { MEALS } from '../lib/diary.mjs';
-import { day } from '../lib/time.mjs';
+import { day, sleep } from '../lib/time.mjs';
 import { engine, item, newKey, start } from '../lib/world.mjs';
 
 const { page, network, test, end, api, addEntry, addPhotoEntry, settled, fresh, button, openWords, onAnotherPhone } = await start({
@@ -16,12 +16,15 @@ await test('focus never under the bar', async () => {
   const seen = [];
   for (let i = 0; i < 55; i++) {
     await page.keyboard.press(engine === 'webkit' ? 'Alt+Tab' : 'Tab');
-    const x = await page.evaluate(() => {
+    const look = () => page.evaluate(() => {
       const a = document.activeElement,
         b = document.querySelector('.bar');
       if (!a || a === document.body || b.contains(a)) return null;
       return { b: a.getBoundingClientRect().bottom, t: b.getBoundingClientRect().top, c: a.className };
     });
+    let x = await look();
+    // WebKit scrolls to it only after it has the focus.
+    for (const end = Date.now() + 1000; x && x.b > x.t + 1 && Date.now() < end; x = await look()) await sleep(20);
     if (x) seen.push(x);
   }
   const bad = seen.filter((x) => x.b > x.t + 1);

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { day, sleep, until } from '../lib/time.mjs';
 import { item, newKey, start } from '../lib/world.mjs';
 
-const { page, network, test, end, api, troubles, addEntry, settled, go, button, dialogButton, isGone } = await start();
+const { page, network, test, end, api, troubles, addEntry, settled, go, button, dialogButton, isGone, addPhotoEntry, analysed } = await start();
 
 const entry = (id) => api('GET', `/entries/${id}`);
 const one = await addEntry(0, '00:01', 'breakfast', 'Kuře s rýží', [
@@ -25,10 +25,11 @@ await test('one tap, details by taps, a note, one tap back', async () => {
     assert.equal(x.strength, 2);
     assert.equal(x.hours, 0);
   });
-  await button('Přidat poznámku').click();
+  await button('Popsat potíže').click();
   await page.getByLabel('Jak to bylo').fill('tlak po jídle');
   await button('Uložit').click();
   await until(async () => assert.equal((await entry(one.id)).trouble.note, 'tlak po jídle'));
+  await button('Upravit popis potíží').waitFor();
   await button('dost').click();
   await until(async () => assert.equal((await entry(one.id)).trouble.strength, null));
   await go('/');
@@ -194,6 +195,18 @@ await test('changed elsewhere: said, the second Uložit saves over; deleted else
   await dialogButton('Uložit').click();
   await until(async () => assert.match(await page.locator('dialog .error').innerText(), /./));
   await page.keyboard.press('Escape');
+});
+
+await test('of a meal from a photo: its note and the words about the trouble have names of their own', async () => {
+  const { id } = await addPhotoEntry({ hue: 90, time: '00:01' });
+  await analysed(id);
+  await go(`/zaznam/${day()}/${id}`);
+  await button('Nesedlo mi to').click();
+  await button('Popsat potíže').waitFor();
+  assert.equal(await button(/poznámku/).count(), 1);
+  await button('Přidat poznámku').click();
+  await page.locator('#later-note').waitFor();
+  await dialogButton('Zrušit').click();
 });
 
 await end();

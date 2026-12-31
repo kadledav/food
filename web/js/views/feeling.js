@@ -75,7 +75,7 @@ export function feeling() {
       call && onWay,
       chips('Za jak dlouho po jídle', 'hours', possible.map((one) => [one, hoursName(one)]), hours, (value) => say({ hours: value })),
       note && h('p', { class: 'feeling-note' }, note),
-      h('p', {}, h('button', { type: 'button', class: 'link', 'data-focus': 'feeling-note', onclick: () => askNote(note, (text) => say({ note: text })) }, note ? 'Upravit poznámku' : 'Přidat poznámku')),
+      h('p', {}, h('button', { type: 'button', class: 'link', 'data-focus': 'feeling-note', onclick: () => askNote(note, (text) => say({ note: text })) }, note ? 'Upravit popis potíží' : 'Popsat potíže')),
       h('p', { class: 'hint' }, 'Nic z toho není povinné. Přehled časem ukáže, jestli se něco opakuje.'));
   };
 
