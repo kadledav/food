@@ -12,6 +12,7 @@ import { clock, listed, mealName, now, onDay, plural, said } from '../format.js'
 import { status } from '../parts.js';
 import { onItsWay } from '../queue.js';
 import { telling } from '../refresh.js';
+import { untouched } from '../touch.js';
 import { changeWhen } from '../when.js';
 
 const photosOf = (count) => plural(count, 'fotka', 'fotky', 'fotek');
@@ -164,6 +165,8 @@ export async function photos({ session, guard, signal }) {
     reads += 1;
     const mine = reads;
     const found = await meals();
+    // The next photo may get ready while a button is being tapped.
+    await untouched();
     // An older answer must not replace a newer one.
     if (mine !== reads) return;
     shown = found;
@@ -217,6 +220,7 @@ export async function photos({ session, guard, signal }) {
   const load = telling(async () => {
     await read();
     allowance = await readAllowance();
+    await untouched();
     draw();
     return 'settled';
   }, signal);
