@@ -53,20 +53,19 @@ export function weightWords(entry) {
 export async function setGrams(entry, position, grams, seen = []) {
   const { portion } = entry;
   const food = entry.items[position];
+  const now = { grams: food.grams, portion };
   const isSuch = (one) => one.portion === portion && isSoMuch(one.grams, grams);
   const job = jobAt(entry, position);
-  if (job && !isRefused(job)) {
-    // What has never left the phone needs no taking back, else the server may have any of those that were on their way.
-    const from = job.tried ? [...job.from, { grams: job.grams, portion: job.portion }] : job.from;
-    if (from.every(isSuch)) {
-      await queued.discard(job.key);
-      return true;
-    }
-    return queued.revise(job.key, { food, from, grams, portion });
+  const waiting = job && !isRefused(job) ? job : null;
+  // What the entry has decides whether there is anything to do, never what it had before. Once a request may be on
+  // its way, only another one makes it sure.
+  if (!waiting?.tried && [now, ...(waiting ? [] : seen)].every(isSuch)) {
+    if (job) await queued.discard(job.key);
+    return true;
   }
+  const from = [...(waiting?.from ?? []), now, ...seen, ...(waiting?.tried ? [{ grams: waiting.grams, portion: waiting.portion }] : [])];
+  rememberFormer(entry, position, grams);
+  if (waiting) return queued.revise(waiting.key, { food, from, grams, portion });
   if (job) await queued.discard(job.key);
-  const from = [{ grams: food.grams, portion }, ...seen];
-  if (from.every(isSuch)) return true;
-  rememberFormer(entry, position);
   return (await queued.send({ kind: 'amount', entry: { id: entry.id }, position, food, from, grams, portion })).safe;
 }

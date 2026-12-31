@@ -406,6 +406,75 @@ await test('what the person was shown is a weight to start from, though the phon
   }
 });
 
+/** A lunch whose change of the first food to 100 g waits behind a slow one of another meal, and which weighs 180 g since. */
+async function behindSlow(weighElsewhere) {
+  const other = await addEntry(0, '00:01', 'breakfast', 'Chleba', [item('chleba', 100, 250, 8, 50, 1, 1)]);
+  const before = await lunch();
+  const { id } = before;
+  network.rule('PUT', PUT(other.id), 'slow', 1, 5000);
+  await openEntry(other.id);
+  await change('chleba', 60);
+  await go(`/zaznam/${day()}/${id}`);
+  await change('smažený řízek', 100);
+  await weighElsewhere(before);
+  await until(async () => assert.match(await contents(), /180 g, 432 kcal/));
+  assert.equal(await page.evaluate(async (number) => (await import('/js/queue.js')).unsent('amount').find(({ entry: { id: one } }) => one === number)?.tried, id), false, 'it has not left yet');
+  // Nobody here has made 180 g of it, so there is nothing to go back to.
+  assert.doesNotMatch(await contents(), /Původně/);
+  return id;
+}
+const byOtherPhone = async ({ id, ...before }) => {
+  const [schnitzel, salad] = before.items;
+  await api('PUT', `/entries/${id}`, { ...before, items: [Object.fromEntries(Object.entries(schnitzel).map(([name, value]) => [name, typeof value === 'number' ? value * 0.9 : value])), salad] });
+  await online();
+};
+const byEditor = async ({ id }) => {
+  await page.getByRole('link', { name: 'Upravit' }).first().click();
+  await page.getByLabel('Gramy').first().fill('180');
+  await button('Uložit', { exact: true }).click();
+  await until(async () => assert.equal((await gramsOf(id))[0], 180));
+  await settled();
+  await go(`/zaznam/${day()}/${id}`);
+};
+
+for (const [who, weighElsewhere] of [['another phone', byOtherPhone], ['the editor', byEditor]]) {
+  for (const [wanted, which] of [[200, 'the first one'], [150, 'a new one']]) {
+    await test(`a change waits and ${who} has made another weight: ${which} confirmed over it holds`, async () => {
+      const id = await behindSlow(weighElsewhere);
+      await open('smažený řízek');
+      assert.equal(await spoken(), '180 g');
+      await type(wanted);
+      await save();
+      await isSent();
+      assert.deepEqual(await gramsOf(id), [wanted, 187]);
+      await settled();
+      assert.equal(await page.getByText('Jídlo se mezitím změnilo').count(), 0);
+      assert.match(await contents(), /Původně 180 g/);
+    });
+  }
+}
+
+await test('the way back is offered only for the food that this phone has weighed', async () => {
+  const roll = item('rohlík', 50, 140, 4, 28, 1, 1);
+  const double = Object.fromEntries(Object.entries(roll).map(([name, value]) => [name, typeof value === 'number' ? value * 2 : value]));
+  // Also when it is just as heavy as the other one is.
+  for (const grams of [25, 100]) {
+    const { id } = await addEntry(0, '00:02', 'lunch', 'Rohlíky', [roll, double, SALAD]);
+    await openEntry(id);
+    await food('rohlík').first().click();
+    await type(grams);
+    await save();
+    await weighs(id, [grams, 100, 187]);
+    await isSent();
+    const now = await entry(id);
+    await api('PUT', `/entries/${id}`, { ...now, items: now.items.slice(1) });
+    await fresh();
+    await openEntry(id);
+    assert.match(await contents(), /rohlík\s+100 g/);
+    assert.doesNotMatch(await contents(), /Původně/);
+  }
+});
+
 await test('a part of the portion on its way under the sheet: so much was eaten as the sheet said', async () => {
   for (const [how, isWaitedFor] of [['slow', true], ['slow', false], ['lose', false]]) {
     const { id } = await lunch();
