@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 
 import { until } from '../lib/time.mjs';
-import { item, start } from '../lib/world.mjs';
+import { engine, item, start } from '../lib/world.mjs';
 
 const { page, network, test, end, addEntry, changeProfile, go, button, text, settled, onAnotherPhone } = await start();
 
@@ -74,16 +74,43 @@ await test('five values with their goals, the rest one tap away', async () => {
 await test('the shares of energy are told, not judged', async () => {
   await show();
   const words = await text('.energy-from');
-  assert.match(words, /^Z čeho byla energie \| tuk 23 %,[ |]*sacharidy 50 %,[ |]*bílkoviny 17 %,[ |]*ostatní 10 %/);
-  assert.match(words, /EFSA 45 až 60 % ze sacharidů a 20 až 35 % z tuku\. Při dietě platí limit od lékaře a méně než 20 % z tuku není chyba\. Ostatní je vláknina, alkohol a nepřesnost odhadu\.$/);
+  assert.match(words, /^Z čeho byla energie \| tuk 23 až 28 %,[ |]*sacharidy 50 %,[ |]*bílkoviny 17 %,[ |]*ostatní 10 %/);
+  assert.match(words, /EFSA 45 až 60 % ze sacharidů a 20 až 35 % z tuku\. Při dietě platí limit od lékaře\. Ostatní je vláknina, alkohol a nepřesnost odhadu\.$/);
   // Above the weight, in the card of the averages.
   assert.equal(await page.locator('.averages .energy-from').count(), 1);
   assert.equal(await page.locator('.energy-from').locator('.error, .chart-over').count(), 0);
 });
 
+/** Shares of the balance as the server would say them. */
+const sharesOf = async (fat, fat_high) => {
+  network.rewrite = (path, body) => {
+    if (!path.startsWith('/api/weeks')) return null;
+    const week = JSON.parse(body);
+    week.all.energy_from = { fat, fat_high, carbs: 60, protein: 20, rest: 20 - fat };
+    return JSON.stringify(week);
+  };
+  await show();
+  network.rewrite = null;
+  return text('.energy-from');
+};
+
+await test('little fat is no mistake only when it was little by the upper estimate too', async () => {
+  const doubtful = await sharesOf(11, 36);
+  assert.match(doubtful, /tuk 11 až 36 %/);
+  assert.match(doubtful, /limit od lékaře\./);
+  assert.doesNotMatch(doubtful, /chyba/);
+  assert.doesNotMatch(await sharesOf(11, 20), /chyba/);
+  const sure = await sharesOf(11, 19);
+  assert.match(sure, /tuk 11 až 19 %/);
+  assert.match(sure, /limit od lékaře a méně než 20 % z tuku není chyba\./);
+  assert.match(await sharesOf(11, 11), /tuk 11 %,/);
+});
+
 await test('the chart shows the chosen value, one chart for all', async () => {
   assert.equal(await picker().inputValue(), 'fat');
   assert.match(await course(), /limit 50 g/);
+  // The likely one stands over it, so the upper estimate is called so.
+  assert.match(await course(), /Dnes až 50 z 50 g tuku, 1 600 kcal/);
   const chartLabel = () => page.locator('.course .chart-columns').getAttribute('aria-label').then(plain);
   for (const [name, label, day] of [
     ['Energie', /^Energie po dnech, cíl 1 800 kcal/, /1 600 kcal/],
@@ -107,6 +134,21 @@ await test('the chart shows the chosen value, one chart for all', async () => {
   await settled();
   assert.equal(await picker().inputValue(), 'salt');
   assert.match(await chartLabel(), /^Sůl po týdnech/);
+  await picker().selectOption('Tuk');
+  assert.match(await course(), /průměr až 50 g tuku na den a 1 600 kcal/);
+});
+
+await test('choosing by the keyboard keeps the focus', async () => {
+  await show();
+  await picker().focus();
+  const focused = () => page.evaluate(() => document.activeElement.getAttribute('aria-label')?.replace(/\u00a0/g, ' '));
+  // An arrow opens the menu of WebKit on a Mac, which no test can see; a letter chooses without it.
+  await page.keyboard.press(engine === 'webkit' ? 's' : 'ArrowDown');
+  await until(async () => assert.notEqual(await picker().inputValue(), 'fat'));
+  assert.equal(await focused(), 'Hodnota v grafu');
+  await picker().selectOption('Cukry');
+  assert.equal(await focused(), 'Hodnota v grafu');
+  assert.match(await course(), /g cukrů/);
 });
 
 await test('an account without the diet begins with the energy', async () => {
@@ -119,12 +161,14 @@ await test('an account without the diet begins with the energy', async () => {
 });
 
 await test('older entries: an average only of the days that say it', async () => {
-  for (const ago of [4, 6]) await wholeDay(ago, half());
+  // One of them says it only of a half of its food.
+  await wholeDay(4, saying(), half());
+  await wholeDay(6, half());
   await show();
   await button('Všechny hodnoty').click();
   let all = await rows();
   assert.equal(all['Sůl'][0], '3 g');
-  assert.match(await text('.averages'), /Nasycené tuky, cukry a sůl jsou průměr jen ze 3 celých dnů\. V ostatních je u většiny jídla neznáme\./);
+  assert.match(await text('.averages'), /Nasycené tuky, cukry a sůl jsou průměr jen ze 3 celých dnů\. V ostatních chybí u velké části jídla\./);
   // A small thing that does not say it makes it the least there was.
   await addEntry(-3, '15:00', 'afternoon_snack', 'Káva s cukrem', [item('cukr', 5, 20, 0, 5, 0, 0, 0)]);
   await show();
@@ -134,23 +178,27 @@ await test('older entries: an average only of the days that say it', async () =>
   assert.match(await text('.averages'), /„Aspoň“ má hodnota, kterou některé jídlo neuvádí\./);
   // A day that does not say it has a gap, not a low column.
   await picker().selectOption('Sůl');
-  assert.match(await course(), /Kde sloupec chybí, tam hodnotu u většiny jídla neznáme/);
+  assert.match(await course(), /Kde sloupec chybí, tam hodnotu u velké části jídla neznáme/);
   await until(async () => assert.equal(await page.locator('.course .chart-column').count(), 4));
 });
 
 await test('too few days that say it: nobody knows, instead of a low number', async () => {
+  let days;
   network.rewrite = (path, body) => {
     if (!path.startsWith('/api/weeks')) return null;
     const week = JSON.parse(body);
-    week.all.details = { saturated_fat: null, sugars: null, salt: null, at_least: ['saturated_fat', 'sugars', 'salt'], days: { saturated_fat: 1, sugars: 1, salt: 1 } };
+    week.all.details = { saturated_fat: null, sugars: null, salt: null, at_least: ['saturated_fat', 'sugars', 'salt'], days };
     return JSON.stringify(week);
   };
+  days = { saturated_fat: 0, sugars: 0, salt: 2 };
   await show();
   await button('Všechny hodnoty').click();
   const all = await rows();
   network.rewrite = null;
   assert.deepEqual([all['z toho nasycené'][0], all['z toho cukry'][0], all['Sůl'][0]], ['neví se', 'neví se', 'neví se']);
-  assert.match(await text('.averages'), /Nasycené tuky, cukry a sůl u většiny jídla neznáme\. Nízké číslo by klamalo\./);
+  // Each with its own reason, and nothing is "aspoň" when it is not said at all.
+  assert.match(await text('.averages'), /Nasycené tuky a cukry u velké části jídla neznáme, nízké číslo by klamalo\. Sůl známe jen u 2 celých dnů, průměr by nic neřekl\./);
+  assert.doesNotMatch(await text('.averages'), /Aspoň/);
 });
 
 await test('without a signal the last known averages', async () => {
@@ -163,6 +211,76 @@ await test('without a signal the last known averages', async () => {
   assert.equal(Object.keys(await rows()).length, 5);
   await picker().selectOption('Sacharidy');
   assert.match(await course(), /g sacharidů/);
+  network.down = false;
+});
+
+await test('a week of the quarter with the salt of two days says so', async () => {
+  network.rewrite = (path, body) => {
+    if (!path.startsWith('/api/quarters')) return null;
+    const quarter = JSON.parse(body);
+    quarter.weeks[12].details = { saturated_fat: null, sugars: null, salt: null, days: { saturated_fat: 0, sugars: 1, salt: 2 } };
+    return JSON.stringify(quarter);
+  };
+  await show('Čtvrt roku');
+  network.rewrite = null;
+  for (const [name, words] of [
+    ['Sůl', /sůl známe jen u 2 celých dnů, průměr/], ['Cukry', /cukry známe jen u 1 celého dne, průměr/], ['Nasycené tuky', /nasycené tuky u velké části jídla neznáme, průměr/],
+  ]) {
+    await picker().selectOption(name);
+    assert.match(await course(), words);
+  }
+});
+
+/** What the phone has kept, changed as an older version of the app would have kept it, and then shown without a signal. */
+const keptByOlder = async (change) => {
+  for (const length of ['Měsíc', 'Čtvrt roku', 'Týden']) await show(length);
+  network.down = true;
+  const [place, kept] = await page.evaluate(() => Object.entries(localStorage).find(([name]) => name.endsWith('.overview')));
+  const answers = JSON.parse(kept);
+  Object.values(answers).filter((one) => one?.statistics || one?.quarter).forEach(change);
+  await page.evaluate(([name, value]) => {
+    localStorage.setItem(name, value);
+    location.hash = '#/';
+  }, [place, JSON.stringify(answers)]);
+  await settled();
+  await page.evaluate(() => { location.hash = '#/prehled'; });
+};
+
+await test('after an update without a signal: what the older answer has, without what it does not', async () => {
+  await keptByOlder((one) => {
+    const { statistics, quarter, week } = one;
+    for (const all of quarter ? [quarter.all, ...quarter.weeks] : [statistics.all]) { delete all.details; delete all.energy_from; }
+    for (const day of statistics?.days ?? []) delete day.untold;
+    if (week) delete week.all;
+  });
+  await page.getByText('Bez signálu. Tohle je poslední známý stav.').waitFor();
+  for (const [length, stands] of [['Týden', /Průměr stojí na 5 celých dnech ze 6\./], ['Měsíc', /Průměr stojí na 5 celých dnech ze 29\./], ['Čtvrt roku', /Průměr stojí na 5 celých dnech z 90\./]]) {
+    await button(length).click();
+    await settled();
+    assert.match(await text('.averages'), stands, length);
+    assert.deepEqual(Object.keys(await rows()), ['Energie', 'Tuky', 'Sacharidy', 'Vláknina', 'Bílkoviny'], length);
+    // The older answer says no shares, and nothing of how the details stand.
+    assert.equal(await page.locator('.energy-from').count(), 0, length);
+    assert.equal(await button('Všechny hodnoty').count(), 0, length);
+    assert.deepEqual(await picker().locator('option:disabled').allTextContents(), ['Nasycené tuky', 'Cukry', 'Sůl'], length);
+    assert.match(await course(), /až 50( z 50)? g tuku/, length);
+    assert.doesNotMatch(await text('.overview'), /telefon nezná|undefined|NaN/, length);
+  }
+  await picker().selectOption('Sacharidy');
+  assert.match(await course(), /g sacharidů/);
+  network.down = false;
+});
+
+await test('one so old that it did not tell whole days apart is as if it was not there', async () => {
+  await keptByOlder(({ quarter, statistics }) => {
+    if (quarter) delete quarter.all.total;
+    else { delete statistics.all; statistics.average = { fat_high: 1, kcal: 1 }; }
+  });
+  for (const length of ['Týden', 'Měsíc', 'Čtvrt roku']) {
+    await button(length).click();
+    await page.getByText('Bez signálu. Tohle období telefon nezná, zkus to později.').waitFor();
+    assert.equal(await page.locator('.averages, .course').count(), 0, length);
+  }
   network.down = false;
 });
 

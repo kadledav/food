@@ -12,11 +12,13 @@ const FEW = ['Zapsaný celý není žádný den', 'Zapsaný celý je jen 1\u00a0
 /** That so many `complete` days out of `count` are too few for an average, empty when they are enough. */
 export const fewWords = (complete, count) => (complete < FEW.length ? `${FEW[complete]} ${outOf(count)}, průměr by nic neřekl.` : '');
 
+const UNKNOWN_DETAILS = { saturated_fat: null, sugars: null, salt: null };
 /**
  * The average of some days {average, details}, null without any: the details
  * only of the days that say them, else they would look lower than they were.
+ * An older answer has no `details`: then nobody knows them.
  */
-export const averageOf = ({ average, details }) => average && { ...average, at_least: [], ...details };
+export const averageOf = ({ average, details }) => average && { ...average, at_least: [], ...(details ?? UNKNOWN_DETAILS) };
 
 /** The fat of `one` day or average: the upper estimate where a limit is watched. */
 export const fatOf = (one, limit) => (limit === null ? one.fat : one.fat_high);

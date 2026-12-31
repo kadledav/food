@@ -709,6 +709,7 @@ summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem);
 .averages .nutrition td:nth-of-type(2):not(:only-of-type) { color: var(--muted); font-weight: 500; }
 .averages > .link { justify-self: start; padding-inline: 0; }
 .course > .heading { row-gap: .5rem; }
+.course-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }
 .course > .heading > select { width: auto; max-width: 100%; text-overflow: ellipsis; }
 /* What the energy came from: shades of one color, none of them is good or bad. */
 .energy-bar { display: flex; gap: 2px; height: .7rem; border-radius: .35rem; overflow: hidden; }

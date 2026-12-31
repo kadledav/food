@@ -142,8 +142,8 @@ const littleWords = async (dinners) => {
 const NOT_WRITTEN = 'Možná se jen něco nezapsalo\\. Jestli ne,';
 const MORE = new RegExp(`${NOT_WRITTEN} klidně si dopřej víc, jídla má být dost\\.`);
 const LEAN = new RegExp(`${NOT_WRITTEN} je to málo\\. Přidej něco netučného\\.`);
-/** Nobody knows, so nothing is advised. */
-const LITTLE = new RegExp(`${NOT_WRITTEN} je to málo\\.$`);
+/** Nobody knows, so nothing is advised: the sentence ends the paragraph. */
+const LITTLE = new RegExp(`${NOT_WRITTEN} je to málo\\.( \\||$)`);
 const lines = (words) => words.trim().replace(/( \|)+$/, '');
 
 await test('after dinners alone nobody knows, so nothing is advised', async () => {
@@ -229,6 +229,9 @@ await test('whole lean days with little food: the advice is there', async () => 
   for (const ago of [1, 2, 3]) await little(ago);
   await show();
   assert.match(await card('Posledních 7 dní'), MORE);
+  // The notice comes first, then the averages of the whole days and how many they are.
+  assert.match(await card('Posledních 7 dní'), /Už 3 dny po sobě je zapsáno míň než 1 200 kcal\. .*jídla má být dost\. \| Hodnota[\s|]+Průměr na den\sCíl \| Energie \| 2 929 kJ \/ \| 700 kcal \| 1 800 kcal \| Tuky\s8 g\slimit 50 g .*Z čeho byla energie \| tuk \d+ %,.*\| Tři celé dny, bez dneška\.$/);
+  await shot('malo-jidla-prumery');
 });
 
 await test('two whole days of a week in the quarter are told by their exact sum', async () => {
@@ -247,7 +250,7 @@ await test('a quarter kept by an older version without the sums is asked for ane
     const place = Object.keys(localStorage).find((name) => name.endsWith('.overview'));
     const kept = JSON.parse(localStorage.getItem(place));
     const { quarter } = kept['last-91'];
-    for (const one of [quarter.all, ...quarter.weeks]) delete one.details;
+    for (const one of [quarter.all, ...quarter.weeks]) delete one.total;
     localStorage.setItem(place, JSON.stringify(kept));
   });
   await page.goto('about:blank');
