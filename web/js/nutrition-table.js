@@ -7,8 +7,8 @@ import { finely, grams, kcal, kilojoules } from './format.js';
 export const UNKNOWN = 'neví se';
 /** Of fewer values than there is food nothing may look as if it were all. */
 const atLeast = (text) => (isTiny(text) ? UNKNOWN : `aspoň\u00a0${text}`);
-/** "do 0,1 g": what it is about or at most is said by that already, and as the least it says nothing. */
-const isTiny = (text) => text.startsWith('do');
+/** "do 0,1 g", "méně než 1 z 15 g": what it is about or at most is said by that already, and as the least it says nothing. */
+const isTiny = (text) => /^(?:do|méně než)\s/.test(text);
 const about = (word, text) => (isTiny(text) ? text : `${word}\u00a0${text}`);
 /** "5,5 až 7,5 g", never broken; a word before it stands above it in a narrow column. */
 const range = (likely, most) => `${likely.replace(/\u00a0g$/, '')}\u00a0až\u00a0${most}`;

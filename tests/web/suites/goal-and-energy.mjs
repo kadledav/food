@@ -31,7 +31,7 @@ await go('/');
 
 await test('without the goal nothing about energy left', async () => {
   assert.equal(await page.locator('.left-energy').count(), 0);
-  assert.match(await text('.values'), /Energie/);
+  assert.match(await text('.values'), /Snědeno \| 500 kcal/);
 });
 
 await test('goal: from the settings, everything on one page', async () => {

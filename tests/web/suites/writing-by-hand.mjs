@@ -468,7 +468,7 @@ await test('without a signal the limits are those that the phone was told last',
     await settled();
     await changeProfile({ diet: { enabled: true, limits: { meal: 5, day: 20 } } });
     await online();
-    await reads(/Tuky \| 0 g \| ze 20 g/);
+    await reads(/Tuky \| 0 \/ 20 g/);
     network.down = true;
     await page.evaluate((hash) => { location.hash = hash; }, `#/novy/${day()}`);
     await page.locator('#add-search').waitFor();

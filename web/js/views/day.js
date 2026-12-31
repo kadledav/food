@@ -36,7 +36,7 @@ import { capturing, continueDraft } from './capturing.js';
 import { productInstead } from './instead.js';
 import { askNote, noteButton, noteOnWay, noteStatus, undoEntry, undoJob, wordsAbout } from './noting.js';
 import { correctionOnWay, correctionState } from './correcting.js';
-import { dayValues, mealValues, sittingEnergy } from './day-values.js';
+import { dayValues, mealNumber, mealValues, sittingWords } from './day-values.js';
 import { askTrouble, callOnDay, troubleRow, troubleWords } from './feeling.js';
 import { foldedCall, noteBack, noteSeen, noteShown, wholeCall } from './calling.js';
 import { recipeRows, recipesShape } from './recipe.js';
@@ -138,7 +138,7 @@ export function day({ date, session, signal }) {
     drawn = shape;
     told.say(problem && (shown ? `${problem} Tohle je poslední známý stav.` : problem));
     // Without a signal less is said here, but the meals below stay where they are.
-    top.style.minHeight = problem && present ? `${top.getBoundingClientRect().height}px` : '';
+    head.style.minHeight = problem && present ? `${head.getBoundingClientRect().height}px` : '';
     fill(head,
       h('div', { class: 'day-title' },
         h('h1', {}, dayTitle(date, today), date >= addDays(today, -1) && h('small', {}, longDay(date))),
@@ -394,9 +394,10 @@ function summary(day, when, values, beside) {
   const failed = day.entries.filter((entry) => entry.items.length === 0 && !diary.isWaiting(entry));
   const partly = day.entries.filter((entry) => entry.items.length > 0 && entry.unknown?.length > 0).length + when.partly;
   const energy = watched(known);
-  values.draw(day, { ...beside, energy, when, counting: countingWords(missing - failed.length - partly) });
+  const counting = countingWords(missing - failed.length - partly);
+  values.draw(day, { ...beside, energy, when, counting: day.diet ? '' : counting });
   return [
-    day.diet ? fatLeft(known.diet, when) : energy && energyLeft(energy, when),
+    day.diet ? fatLeft(known.diet, when, counting) : energy && energyLeft(energy, when),
     failed.map(emptyMeal),
     partly > 0 && h('p', { class: 'incomplete' }, icon('missing'), h('span', {}, partlyWords(partly))),
   ];
@@ -406,14 +407,19 @@ function summary(day, when, values, beside) {
 const emptyMeal = (entry) => h('a', { class: 'incomplete', href: `#/zaznam/${entry.date}/${entry.id}`, 'data-focus': `fill-${entry.id}` }, icon('missing'),
   h('span', {}, `${named(title(entry))} nemá hodnoty. `, h('strong', {}, 'Doplnit')));
 /** Meals with something in them that nobody knows the values of. */
-const partlyWords = (count) => (count === 1 ? 'V součtu chybí část jednoho jídla, ve skutečnosti je to víc.' : `V součtu ${plural(count, 'není celé', 'nejsou celá', 'není celých')} ${count < 5 ? 'jídla' : 'jídel'}, ve skutečnosti je to víc.`);
-/** Meals whose values are just coming: a part of the line about what was eaten, so that nothing moves. */
+const partlyWords = (count) => (count === 1 ? 'V součtu chybí část jednoho jídla.' : `V součtu ${plural(count, 'není celé', 'nejsou celá', 'není celých')} ${count < 5 ? 'jídla' : 'jídel'}.`);
+/** Meals whose values are just coming: next to the number of the day, so that nothing moves. */
 const countingWords = (count) => (count === 0 ? '' : count === 1 ? 'jedno jídlo se ještě počítá'
   : `${plural(count, '', 'jídla', 'jídel')} se ještě ${count < 5 ? 'počítají' : 'počítá'}`);
 
 /** What matters the most, readable at arm's length. */
-function fatLeft(diet, when) {
+function fatLeft(diet, when, counting) {
   const { over, amount, text, bound } = balance(diet);
+  const beside = [
+    when.now && (when.now.left >= 1 ? h('p', { class: 'left-now' }, 'teď nejvýš ', h('strong', {}, gramsLeft(when.now.left)), ` ${onMeal(when.now.meal)}`)
+      : !over && amount >= 1 && h('p', { class: 'left-now' }, `${onMeal(when.now.meal)} už nic`)),
+    counting && h('p', { class: 'left-counting' }, counting),
+  ].filter(Boolean);
   const label = over
     ? `${when.today ? 'Dnes přes limit' : 'Přes limit'} ${bound}${amount >= 1 || bound ? 'o' : ''}`
     : `${when.past ? 'Zbývalo' : 'Zbývá'} ${bound}`;
@@ -423,8 +429,7 @@ function fatLeft(diet, when) {
         h('span', { class: 'left-label' }, over && icon('avoid'), label.trim()),
         ' ',
         h('strong', {}, text.replace(/\D+$/, ''), h('span', {}, '\u00a0g tuku'))),
-      when.now && (when.now.left >= 1 ? h('p', { class: 'left-now' }, 'teď nejvýš ', h('strong', {}, gramsLeft(when.now.left)), ` ${onMeal(when.now.meal)}`)
-        : !over && amount >= 1 && h('p', { class: 'left-now' }, `${onMeal(when.now.meal)} už nic`))),
+      beside.length > 0 && h('div', { class: 'left-side' }, beside)),
     butter(diet));
 }
 
@@ -476,14 +481,10 @@ function groups(day, rows, waiting, deleted, lacking) {
     // stands next to the sum only when both say the same.
     const over = sum?.verdict ? sum.verdict.portion !== null : null;
     const limit = day.diet && over === (sum?.fat_high > day.diet.limits.meal) ? day.diet.limits.meal : null;
-    const said = () => {
-      const isAll = isWhole && sum.missing === 0;
-      const parts = [sittingEnergy(inside, isAll), day.diet && `${limit === null ? grams(sum.fat_high) : gramsOf(sum.fat_high, limit)} tuku`].filter(Boolean);
-      return parts.length > 0 && h('small', { class: over ? 'over' : '' }, `${isAll ? '' : 'zatím '}${parts.join(', ')}`);
-    };
+    const said = sum && sittingWords(inside, { fat: day.diet ? sum.fat_high : false, limit, isWhole: isWhole && sum.missing === 0 });
     return h('section', {},
       h('h2', {}, mealName(meal),
-        sum && inside.some((entry) => entry.items.length > 0) && said()),
+        said && h('small', { class: over ? 'over' : '' }, said)),
       h('ul', {}, list.map((one) => one.meal === meal && one.row)));
   });
 }
@@ -563,9 +564,7 @@ function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJus
       upset && (unmarked ? status('missing', 'Potíže se nezapsaly, otevři jídlo') : status('feeling', 'Nesedlo mi to')),
       analysis?.question && !waiting && h('span', { class: 'meal-question' }, 'Jedna otázka na upřesnění')),
     h('span', { class: 'meal-side' },
-      h('strong', {}, known && entry.unknown?.length > 0 && h('span', { class: 'visually-hidden' }, 'nejméně '), known ? (limits ? grams(entry.totals.fat_high, limits.meal) : kcal(entry.totals.kcal)) : '?',
-        !known && h('span', { class: 'visually-hidden' }, ' hodnoty chybí')),
-      known && limits && [' ', h('span', {}, 'tuku')],
+      known ? mealNumber(entry, limits) : h('strong', {}, '?', h('span', { class: 'visually-hidden' }, ' hodnoty chybí')),
       h('time', {}, clock(entry.time))),
     known && mealValues(entry, limits !== null)),
   // It has just come, so what could be done with it a moment ago still can be.

@@ -104,7 +104,7 @@ await test('exactly at the limit the table says the same as the head of the day'
   // Added up one by one in the browser they are 50.00000000000001.
   for (const [index, fat] of [12.8, 19.6, 17.6].entries()) await addEntry(0, `0${index}:10`, 'breakfast', `Jídlo ${index}`, [item('jídlo', 300, 400, 20, 30, fat)]);
   await fresh();
-  assert.match(await text('.eaten'), /Tuky \| 50 g \| z 50 g/);
+  assert.match(await text('.eaten'), /Tuky \| 50 \/ 50 g/);
   await unfold();
   await says({ Tuky: ['50 g'] });
 });
@@ -131,7 +131,7 @@ await test('a range and something nobody knows: never less than the head of the 
   await open({ id });
   await says({ Tuky: ['aspoň 45 až 60 g'] });
   await fresh();
-  assert.match(await text('.eaten'), /Tuky \| aspoň(?: \| )?60 g \| z 50 g/);
+  assert.match(await text('.eaten'), /Tuky \| aspoň(?: \| )?60 \/ 50 g/);
   await unfold();
   await says({ Tuky: ['aspoň 45 až 60 g'] });
 
@@ -152,14 +152,14 @@ await test('a range and something nobody knows: never less than the head of the 
     const food = { title: 'Kaše s něčím', flags: [], unknown: ['něco'], items: [{ name: 'kaše', grams: 100, ...values }] };
     await send({ kind: 'again', source: {}, title: food.title, totals: values, unknown: food.unknown, food, factor: 1, flags: [], moment: { date, time: '09:00', meal: 'morning_snack' } });
   }, day());
-  assert.match(await text('.eaten'), /Tuky \| aspoň(?: \| )?3 g \| z 50 g/);
+  assert.match(await text('.eaten'), /Tuky \| aspoň(?: \| )?3 \/ 50 g/);
   await unfold();
   await says({ Tuky: ['aspoň 0 až 3 g'] });
   network.down = false;
   await online();
   await until(async () => assert.equal((await entries()).length, 1));
   await settled();
-  assert.match(await text('.eaten'), /Tuky \| aspoň(?: \| )?3 g \| z 50 g/);
+  assert.match(await text('.eaten'), /Tuky \| aspoň(?: \| )?3 \/ 50 g/);
   await says({ Tuky: ['aspoň 0 až 3 g'] });
 });
 
