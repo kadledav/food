@@ -27,6 +27,8 @@ not | vepr kolink=vepr, jehn kolink=jehn, telec kolink=telec, hovez kolink=hovez
 not | morsk das=ryba, frutti di mare=krevet, cuketov nudl=cuket, cuketov testovin=cuket
 not | mlecny rez, cokoladov, dortov, limonadov, susenkov, cajov, vinn klobas=klobas, kavov boby, kakaov boby
 not | zemlov knedl=knedl, houskov knedl=knedl, vajecne nudle=nudle, vajecnych nudli=nudle
+not | vajecn testovin=testovin, testovin vajecn=testovin, nudle vajecn=nudle, vajecn spaget=spaget, spaget vajecn=spaget
+not | bananov chlebic, sladk chlebic, chlebic sladk, jahodov rolad, malinov rolad, ovocn rolad, tvarohov rolad, orechov rolad
 not | majonezov salat, vlassk salat=brambor salam, parizsk salat=salam, pochoutkov salat=salam
 not | rusk salat=brambor, salat olivier=brambor, olivier=brambor, salat bramborov=brambor
 not | salat testovinov=testovin, sopsk salat=zelenina balkan, coleslaw=zeli, caprese=rajce mozzarel
@@ -58,7 +60,8 @@ not | zeleninov vyvar, hovezi bujon, zeleninov bujon, kureci bujon
 
 product | dzus most. mostu. mostem. fresh. stav. stava. stavy. stavu. stavou. nektar. nektaru. nektarem.
 product | sirup limonad malinovk citronad kofol kola. cola. tonik soda. sodovk
-product | kava. kavy. kavu. kavou. cappuc capuc kapucin latte. macchiat espress
+product | fanta. fanty. fantu. fantou. sprite pepsi. coca. kolu. kolou. koly. mineralk mineraln
+product | kafe. kafem. kafic kava. kavy. kavu. kavou. cappuc capuc kapucin latte. macchiat espress
 product | caj. caje. caji. cajem. vino. vina. vinu. vinem. vine. pivo. piva. pivu. pivem. ryzlink
 product | liker vodka. vodky. rum. rumu. gin. ginu. whisk konak. brandy destilat griotk visnovk
 product | hruskovic slivovic merunkovic tresnovic visnovic svestkovic jablkovic malinovic
@@ -67,6 +70,7 @@ product | preliv dort. dorty dortu. dortem. dortik piskot dezert susenk cookie k
 product | dzem marmelad povidl bonbon cokolad donut koblih kobliz muffin babovk cukrovi. oplat pralink
 product | zavin. zavinu. zavinem. zaviny. strudl strudel linec vanilkov+rohlic rohlick+vanilk pernik makronk tycink kremes vetrnik
 product | venecek veneck zakusk brownie cheesecake chalv zele. liskooriskov+krem oriskov+krem
+product | makovec makovce trdelnik stola. stoly. stolu. stolou. lizatk zvykack krupky. krupek. krupkami.
 product | chips bramburk bramborov+lupink popcorn
 
 coat | cokolad polev
@@ -170,7 +174,7 @@ nuts | *ořechy | orech orisk liskac pekan makadam pinio pinie. pini.
 dairy | mléko | mlek mlec syrovatk puding pudink zakysan+napoj mlik
 dairy | jogurt | jogurt skyr lassi ajran
 dairy | kefír | kefir podmasli acidofil kysk zakys.
-dairy | tvaroh | tvaroh
+dairy | tvaroh | tvaroh pribinac termix lipanek lipank
 dairy | sýr | parenic paneer smazak syr. syry. syru. syrem. syrov syrec syreck eidam gouda goudy goudou emental gruy cedar cheddar mozzarel mozarel hermelin camembert brie niva. nivou. nivy. nivov parmez parmaz pecorin feta. fetou. fety. fetu. balkan. balkansk+syr balkanu. halloumi ricott cottage mascarpon lucin zerve tvaruzk burrat brynz bryndz gorgonzol edam. roquefort grana+padan
 
 eggs | vejce | vejc vajic vajec omelet volsk+ok zloutk zloutek bilek. bilky. bilku. bilkem. bilkov frittat shakshuk saksuk

@@ -317,6 +317,19 @@ Rohlík 86 / Jídlo z krabičky 450 / / Směs 300";
         assert_eq!(of_items(&items, 7).says, None);
     }
 
+    /// The week of the review: seven groups, but neither fruit nor milk but in
+    /// the names of drinks.
+    #[test]
+    fn a_drink_makes_no_week_varied() {
+        let week = "\
+Kafe s mlékem 200; Rohlík 86 / Čočka 200; Vejce 60 / Minerálka malina 500 / Rajče 100; Mandle 20
+Kafíčko s mlékem 200; Chléb 60 / Kuře s rýží 300 / Minerálka malina 500 / Okurka 100; Vejce 60
+Kafe s mlékem 200; Rohlík 86 / Losos s bramborem 300 / Fanta pomeranč 500 / Mrkev 100; Mandle 20";
+        let week = of(week, 7);
+        assert_eq!(counts(&week), [7, 0, 3, 5, 0, 5, 2, 2, 7]);
+        assert_eq!(week.says, None);
+    }
+
     /// Days with these groups each, by a letter, all of them only as a snack.
     fn of_groups(days: &[&str]) -> Variety {
         let name = |letter| match letter {
