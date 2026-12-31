@@ -13,7 +13,7 @@ await addLongDiary(w);
 await fresh();
 
 await test('averages first', async () => {
-  await go('/prehled');
+  await go('/overview');
   await reads(/Posledních 7 dní \| [^|]+ až [^|]+ \| Tuk průměr/);
   const all = await text();
   assert.match(all, /Smažený sýr: \d+krát z \d+ potom potíže/);
@@ -43,7 +43,7 @@ await test('what holds on fewer than a half of the days did not go well', async 
   };
   for (days of [3, 4]) {
     await fresh();
-    await go('/prehled');
+    await go('/overview');
     await reads(/Povedlo se \| Tuk se vešel do limitu/, '.week');
     assert.equal(/Energie byla v cíli/.test(await text('.week')), days === 4, `${days} of 7`);
   }
@@ -57,7 +57,7 @@ await test('the fat is not praised while a day with a hole is over the limit alr
     return JSON.stringify({ ...summary, swap: null, complete: 6, low: 0, fat: { ...summary.fat, days: 6, partly_over: 1 } });
   };
   await fresh();
-  await go('/prehled');
+  await go('/overview');
   await reads(/Povedlo se/, '.week');
   assert.doesNotMatch(await text('.week'), /Tuk se vešel/);
   assert.match(await text('.week'), /Zkus příště \| Nejvíc tuku přineslo jídlo/);
@@ -75,7 +75,7 @@ await test('nor is the energy, while a day with a hole is over its target', asyn
   // A summary kept by an older version does not say it.
   for (over of [0, 1, null]) {
     await fresh();
-    await go('/prehled');
+    await go('/overview');
     await reads(/Povedlo se/, '.week');
     assert.equal(/Energie byla v cíli/.test(await text('.week')), over === 0, String(over));
   }
@@ -90,7 +90,7 @@ await test('opened for the weight it shows the weight, first from the server and
     });
     for (const visit of ['first', 'remembered']) {
       await other.goto('about:blank');
-      await other.goto(`${network.url}/#/napoveda`);
+      await other.goto(`${network.url}/#/help`);
       await other.locator('details[data-item="Zapsat váhu"] summary').click();
       await other.getByRole('link', { name: 'Otevřít váhu' }).click();
       await other.getByText('Tečky jsou jednotlivá vážení').waitFor();
@@ -100,7 +100,7 @@ await test('opened for the weight it shows the weight, first from the server and
         assert.ok(top >= 0 && top < 100, `${visit}: ${top}`);
       });
     }
-    await other.goto(`${network.url}/#/prehled`);
+    await other.goto(`${network.url}/#/overview`);
     await settled(other);
     assert.ok(await placeOfWeight() > 700, 'without scrolling it would not be in sight');
   });

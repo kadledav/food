@@ -22,7 +22,7 @@ const one = await addEntry(0, '00:01', 'breakfast', 'Kuře s rýží', [
 ]);
 
 await test('values change and one tap takes it back', async () => {
-  await go(`/zaznam/${day()}/${one.id}`);
+  await go(`/entry/${day()}/${one.id}`);
   await write('bylo to na másle');
   await page.getByText('Opravuje se: bylo to na másle').waitFor();
   assert.equal(await button('Opravit větou').count(), 0, 'not offered while it runs');
@@ -52,7 +52,7 @@ await test('a failure keeps the values and offers the same sentence', async () =
 });
 
 await test('a lost answer, corrected once only', async () => {
-  await go(`/zaznam/${day()}/${one.id}`);
+  await go(`/entry/${day()}/${one.id}`);
   const r = network.rule('POST', /\/analyse$/, 'lose', 1);
   await write('bylo to na másle');
   await until(async () => assert.equal(r.hits, 1));
@@ -83,7 +83,7 @@ await test('without a signal it waits, survives a reload and is sent once', asyn
   await until(async () => assert.equal((await analysedAll(one)).items.length, 3), 40000);
   await sleep(1500);
   assert.equal((await analysedAll(one)).items.length, 3);
-  await go(`/zaznam/${day()}/${one.id}`);
+  await go(`/entry/${day()}/${one.id}`);
   await page.locator('.written').getByRole('button', { name: 'Vrátit' }).click();
   await until(async () => {
     assert.equal((await entry(one.id)).items.length, 2);
@@ -142,12 +142,12 @@ await test('remembered: offered at the item, used and refused, never by itself',
   const f = await analysedAll(await addPhotoEntry({ note: 'x', date: day(), time: '00:03' }));
   const g = await analysedAll(await addPhotoEntry({ note: 'x', date: day(), time: '00:04' }));
   assert.ok(f.proposals.length > 0);
-  await go(`/zaznam/${day()}/${f.id}`);
+  await go(`/entry/${day()}/${f.id}`);
   await page.locator('.remembered').first().scrollIntoViewIfNeeded();
   assert.equal((await entry(f.id)).items[0].fat_high, f.items[0].fat_high);
   await page.locator('.remembered').first().getByRole('button', { name: 'Použít' }).click();
   await until(async () => assert.equal((await entry(f.id)).items[f.proposals[0].position].fat_high, 0.2));
-  await go(`/zaznam/${day()}/${g.id}`);
+  await go(`/entry/${day()}/${g.id}`);
   const n = await page.locator('.remembered').count();
   await page.locator('.remembered').first().getByRole('button', { name: 'Nechat' }).click();
   await until(async () => assert.equal(await page.locator('.remembered').count(), n - 1));

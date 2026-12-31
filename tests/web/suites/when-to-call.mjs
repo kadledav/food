@@ -59,7 +59,7 @@ const clear = async () => {
 const meal = await addEntry(0, '00:01', 'breakfast', 'Kuře s rýží', [item('kuře', 150, 200, 40, 0, 3, 6)]);
 
 await test('at a meal it comes with the strongest one and without a signal', async () => {
-  await go(`/zaznam/${day()}/${meal.id}`);
+  await go(`/entry/${day()}/${meal.id}`);
   network.down = true;
   await button('Nesedlo mi to').click();
   await button('dost').click();
@@ -124,7 +124,7 @@ await test('written without a signal it stays on the day, with the strength', as
   await shot('den-bez-signalu');
   // Also after the app was closed.
   await sleep(READ_MS);
-  await page.evaluate(() => { location.hash = '#/prehled'; });
+  await page.evaluate(() => { location.hash = '#/overview'; });
   await page.locator('.overview').waitFor();
   await page.evaluate(() => { location.hash = '#/'; });
   await said('.day').waitFor();
@@ -151,7 +151,7 @@ await test('after a meal the box is there before it is chosen, and the day has i
   await noDialog();
   await said('.day').waitFor({ timeout: 3000 });
   assert.equal(await words('.day'), RIGHT);
-  await go(`/zaznam/${day()}/${meal.id}`);
+  await go(`/entry/${day()}/${meal.id}`);
   await said('.upset').waitFor({ timeout: 3000 });
   network.down = false;
   await until(async () => assert.equal((await api('GET', `/entries/${meal.id}`)).trouble?.strength, 3), 40_000);
@@ -253,10 +253,10 @@ await test('at a marked meal it is on the day too', async () => {
   const old = await addEntry(-300, '12:00', 'lunch', 'Dávná polévka', [item('polévka', 300, 100, 4, 10, 2, 3)]);
   await clear();
   await mark(old, { strength: 3 });
-  await go(`/zaznam/${old.date}/${old.id}`);
+  await go(`/entry/${old.date}/${old.id}`);
   await button('hodně').waitFor();
   assert.equal(await said().count(), 0, 'a record of the last year');
-  await go(`/den/${old.date}`);
+  await go(`/day/${old.date}`);
   await page.locator('.meal', { hasText: 'Dávná polévka' }).waitFor();
   assert.equal(await said().count(), 0);
   await go('/');
@@ -268,7 +268,7 @@ const lunch = await addEntry(-1, '12:00', 'lunch', 'Včerejší oběd', [item('o
 await test('the longest pain: tapped now it is there, whatever its time is, and today too', async () => {
   await clear();
   await go('/');
-  await go(`/zaznam/${lunch.date}/${lunch.id}`);
+  await go(`/entry/${lunch.date}/${lunch.id}`);
   await button('Nesedlo mi to').click();
   network.down = true;
   await button('hodně').click();
@@ -280,7 +280,7 @@ await test('the longest pain: tapped now it is there, whatever its time is, and 
   await until(async () => assert.equal((await api('GET', `/entries/${lunch.id}`)).trouble?.strength, 3), 40_000);
   await go('/');
   await said('.day').waitFor();
-  await go(`/zaznam/${lunch.date}/${lunch.id}`);
+  await go(`/entry/${lunch.date}/${lunch.id}`);
   await said('.upset').waitFor();
   // Less than that now: nothing more is said.
   await button('dost').click();
@@ -305,7 +305,7 @@ await test('the longest pain: tapped now it is there, whatever its time is, and 
     await until(async () => assert.equal((await troubles(offset))[0]?.strength, 3));
     await go('/');
     await said('.day').waitFor({ timeout: 3000 });
-    await go(`/den/${day(offset)}`);
+    await go(`/day/${day(offset)}`);
     await said('.day').waitFor({ timeout: 3000 });
   }
   await go('/');
@@ -329,7 +329,7 @@ await test('raised later it is new, and what was late in the evening is there af
   const weak = await write({ date: day(-2), time: '08:00' }, { strength: 1 });
   await go('/');
   await until(async () => assert.equal(await said().count(), 0));
-  await go(`/den/${weak.date}`);
+  await go(`/day/${weak.date}`);
   await page.locator('.meal', { hasText: 'Potíže' }).click();
   await button('hodně').click();
   await said('dialog').waitFor({ timeout: 3000 });
@@ -338,7 +338,7 @@ await test('raised later it is new, and what was late in the evening is there af
   await go('/');
   await said('.day').waitFor({ timeout: 3000 });
   // Deleted without a signal: it is gone at once.
-  await go(`/den/${weak.date}`);
+  await go(`/day/${weak.date}`);
   await said('.day').waitFor();
   network.down = true;
   await page.locator('.meal', { hasText: 'Potíže' }).click();
@@ -357,7 +357,7 @@ await test('a day after it was written it is only a record', async () => {
   await write({ date, time }, { strength: 3 });
   for (const [hours, count] of [[0, 1], [23, 1], [25, 0]]) {
     await onAnotherPhone({}, async (other) => {
-      await go(`/den/${date}`, other);
+      await go(`/day/${date}`, other);
       await other.locator('.meal', { hasText: 'Potíže' }).waitFor();
       assert.equal(await other.locator('.calling').count(), count, `after ${hours} hours`);
       // Who opens it to look at it is not told again, who taps is.
@@ -382,7 +382,7 @@ await test('after midnight without a signal the evening before is still known', 
     // It was read, and then the page starts on the next day.
     network.down = true;
     await other.clock.setSystemTime(tonight.getTime() + 20 * 60_000);
-    await other.evaluate(() => { location.hash = '#/prehled'; });
+    await other.evaluate(() => { location.hash = '#/overview'; });
     await other.locator('.overview').waitFor();
     await other.evaluate(() => { location.hash = '#/'; });
     await other.locator('.day .calling').waitFor({ timeout: 3000 });
@@ -397,7 +397,7 @@ await test('when nobody knows when it was written, its own time decides', async 
     const entry = await addEntry(offset, '12:00', 'lunch', 'Jídlo bez klíče', [item('jídlo', 300, 100, 4, 10, 2, 3)]);
     const { written } = await api('POST', `/entries/${entry.id}/trouble`, { strength: 3 });
     assert.equal(written, null);
-    await go(`/zaznam/${entry.date}/${entry.id}`);
+    await go(`/entry/${entry.date}/${entry.id}`);
     await button('hodně').waitFor();
     assert.equal(await said().count(), count, `${offset}`);
     await go('/');
@@ -427,7 +427,7 @@ await test('large text on a small phone: whole words, and the button can be reac
       assert.ok(await isSeen(dialogButton('Zapsat', other)));
       await dialogButton('Zrušit', other).click();
       // At a meal the box is the narrowest.
-      await go(`/zaznam/${day()}/${meal.id}`, other);
+      await go(`/entry/${day()}/${meal.id}`, other);
       await other.locator('.upset .calling').waitFor();
       const outside = await other.locator('.calling').evaluate((box) => [...box.querySelectorAll('*')]
         .filter((one) => one.getBoundingClientRect().right > box.getBoundingClientRect().right || one.scrollWidth > one.clientWidth + 1 && one.clientWidth > 0).map((one) => one.textContent));

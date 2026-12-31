@@ -18,7 +18,7 @@ await test('always eaten: said instead of nothing stands out', async () => {
   const f = await api('GET', `/troubles/patterns?from=${day(-89)}&to=${day()}`);
   assert.equal(f.items.length + f.meals.length + f.flags.length, 0);
   assert.ok(f.always.items.some((i) => i.name === 'chléb'));
-  await go('/prehled');
+  await go('/overview');
   await page.getByText('Co se opakuje před potížemi').waitFor();
   const x = await text('.overview');
   assert.match(x, /„chléb“ je skoro u každého jídla v tu část dne, takže nejde poznat, jestli na tom záleží\./);
@@ -27,7 +27,7 @@ await test('always eaten: said instead of nothing stands out', async () => {
 });
 
 await test('the same in the report', async () => {
-  await go('/pro-lekare');
+  await go('/report');
   await page.locator('.paper').waitFor();
   await page.evaluate(() => 0);
   const x = await text('.paper');

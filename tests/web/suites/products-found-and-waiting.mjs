@@ -14,11 +14,11 @@ const plain = async (locator) => (await locator.innerText()).replace(/\u00a0/g, 
 const isCalled = () => until(async () => assert.equal(await plain(heading), NAME));
 const openIt = async () => {
   await products.filter({ hasText: NAME }).click();
-  await page.waitForURL(/#\/kod\//);
+  await page.waitForURL(/#\/scan\//);
 };
 
 await test('without a signal it is called as it was in the list', async () => {
-  await go(`/znovu/${day()}`);
+  await go(`/again/${day()}`);
   await page.locator('#again-search').fill('polévka');
   await button('Hledat výrobky').click();
   await products.first().waitFor();
@@ -29,7 +29,7 @@ await test('without a signal it is called as it was in the list', async () => {
   // Nothing from the list is taken for its values.
   assert.equal(await button('Zapsat', { exact: true }).count(), 0);
   // The way back leads to the search, as long as the person is here.
-  assert.match(await link('Zpět').getAttribute('href'), /hledat/);
+  assert.match(await link('Zpět').getAttribute('href'), /search/);
   await page.evaluate(() => { location.hash = '#/'; });
   await until(async () => assert.match(await plain(page.locator('.meal-title').first()), /^Instantní polévka, Hrnek$/));
 });
@@ -37,7 +37,7 @@ await test('without a signal it is called as it was in the list', async () => {
 await test('opened from the day it leads back to the day', async () => {
   await context.setOffline(false);
   await page.locator('.meal', { hasText: NAME }).click();
-  await page.waitForURL(/#\/kod\//);
+  await page.waitForURL(/#\/scan\//);
   await page.locator('.advice').waitFor();
   assert.equal(await link('Zpět').getAttribute('href'), '#/');
   await button('Zahodit').click();
@@ -47,7 +47,7 @@ await test('opened from the day it leads back to the day', async () => {
 
 await test('so it is when nobody can say what it is now', async () => {
   await page.route('**/api/barcodes/**', (route) => route.fulfill({ json: { state: 'unavailable', message: 'Teď to zjistit nejde.', product: null, amount: null } }));
-  await go(`/znovu/${day()}/hledat/${encodeURIComponent('polévka')}`);
+  await go(`/again/${day()}/search/${encodeURIComponent('polévka')}`);
   await openIt();
   await reads(/Teď to zjistit nejde/);
   await isCalled();

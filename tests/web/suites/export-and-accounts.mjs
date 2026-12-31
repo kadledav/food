@@ -14,7 +14,7 @@ await addEntry(0, '12:00', 'lunch', 'Kuře s rýží', [item('kuře', 300, 500, 
 await api('PUT', `/weights/${day()}`, { kg: 70 });
 
 await test('export: a file with the chosen days', async () => {
-  await go('/nastaveni');
+  await go('/settings');
   await page.evaluate(() => {
     navigator.canShare = undefined;
   });
@@ -56,7 +56,7 @@ await test('export: the share sheet, and one more tap when it took long', async 
 });
 
 await test('accounts: add, new password, block, unblock', async () => {
-  await go('/nastaveni');
+  await go('/settings');
   await link('Spravovat účty').click();
   const add = async (n, pw) => {
     await button('Přidat účet').first().click();
@@ -104,7 +104,7 @@ await test('accounts: add, new password, block, unblock', async () => {
 });
 
 await test('another person: no accounts, nothing of the first one', async () => {
-  await go('/nastaveni');
+  await go('/settings');
   await button('Odhlásit', { exact: true }).click();
   await settled();
   const d = page.locator('dialog');
@@ -121,15 +121,15 @@ await test('another person: no accounts, nothing of the first one', async () => 
   assert.equal(await page.locator('.left-energy').count(), 0);
   network.down = true;
   await page.evaluate(() => {
-    location.hash = '#/prehled';
+    location.hash = '#/overview';
   });
   await page.getByText('Tohle období telefon nezná').waitFor();
   const x = await text('.overview');
   assert.ok(!/Oběd|70|Polévka/.test(x), x);
   network.down = false;
-  await go('/nastaveni');
+  await go('/settings');
   assert.equal(await link('Spravovat účty').count(), 0);
-  await go('/ucty');
+  await go('/accounts');
   await page.getByText('Účty spravuje jen správce.').waitFor();
 });
 

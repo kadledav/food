@@ -27,7 +27,7 @@ const asPetr = async (body) => {
 };
 
 await test('the own use: today, this week and back', async () => {
-  await go('/nastaveni');
+  await go('/settings');
   await link('Zobrazit spotřebu').click();
   await reads(/Dnes \| 3 ze 30 rozborů/);
   const said = await text();
@@ -42,7 +42,7 @@ await test('the own use: today, this week and back', async () => {
 });
 
 await test('older weeks come when asked for, with the focus on them', async () => {
-  await go('/spotreba');
+  await go('/spending');
   assert.equal(await page.locator('.spending li').count(), 6);
   await button('Zobrazit starší').click();
   assert.ok(await page.locator('.spending li').count() >= 9);
@@ -50,7 +50,7 @@ await test('older weeks come when asked for, with the focus on them', async () =
 });
 
 await test('accounts: this week in numbers, more behind them, never what was eaten', async () => {
-  await go('/ucty');
+  await go('/accounts');
   const eva = page.locator('.accounts li', { hasText: 'eva' });
   await eva.getByText('Naposledy dnes').waitFor();
   const list = await text('.accounts');
@@ -70,7 +70,7 @@ await test('accounts: this week in numbers, more behind them, never what was eat
 });
 
 await test('a limit: refused, saved, the default again', async () => {
-  await go('/ucty');
+  await go('/accounts');
   await page.locator('.accounts li', { hasText: 'petr' }).getByRole('link').click();
   const limit = page.getByLabel('Rozborů za den');
   assert.equal(await limit.getAttribute('placeholder'), '30');
@@ -103,7 +103,7 @@ await test('what is not saved for an account is not lost without a question', as
     await page.getByText('Odejít bez uložení?').waitFor();
     await dialogButton(answer).click();
   };
-  await go('/ucty/2');
+  await go('/accounts/2');
   const limit = page.getByLabel('Rozborů za den');
   await limit.fill('6');
   await leave('Zůstat');
@@ -150,7 +150,7 @@ await test('no word of a button is broken on a small screen with large text', as
   const before = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 568 });
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
-  await go('/ucty');
+  await go('/accounts');
   await button('Zablokovat').waitFor();
   const broken = await page.locator('.accounts button').evaluateAll((all) => all.flatMap((one) => {
     const [node] = one.childNodes;
@@ -183,30 +183,30 @@ await test('without analyses the place of the camera says so, and the rest works
     assert.equal(await other.getByText('Galerie').count(), 0);
     await button('Čárový kód', {}, other).waitFor();
     await link('Zapsat ručně', other).click();
-    await other.waitForURL(/novy/);
+    await other.waitForURL(/new/);
     // Products by their name need no analysis either. The sheet of the form does not come after who has left it.
-    await go(`/znovu/${day()}/hledat`, other);
+    await go(`/again/${day()}/search`, other);
     await other.locator('#again-search').fill('jogurt');
     await button('Hledat výrobky', {}, other).click();
     await other.locator('.found-products .again').first().click();
-    await other.waitForURL(/kod/);
+    await other.waitForURL(/scan/);
     await button('Zapsat', { exact: true }, other).waitFor();
     // An unknown one is written from the package by hand, no photo of the table is offered.
     assert.equal(await other.getByText('Vyfotit').count(), 0);
-    await go('/napoveda', other);
+    await go('/help', other);
     await other.getByText('Proč nejde fotit').waitFor();
     assert.equal(await other.getByText('Můžu tohle?').count(), 0);
-    await go('/recept/novy', other);
+    await go('/recipe/new', other);
     await other.getByText('Rozbory přes AI má tvůj účet vypnuté').waitFor();
-    await go('/spotreba', other);
+    await go('/spending', other);
     await other.getByText('vypnuto').waitFor();
     // Others are none of petr's business.
-    for (const place of ['/ucty', '/ucty/1']) {
+    for (const place of ['/accounts', '/accounts/1']) {
       await go(place, other);
       await other.getByText('Účty spravuje jen správce.').waitFor();
     }
   });
-  await go('/ucty');
+  await go('/accounts');
   await page.getByText('AI vypnutá').waitFor();
 });
 
@@ -235,7 +235,7 @@ await test('the buttons for photos go as soon as the server refuses one', async 
     const body = (await answer.text()).replaceAll('"code":"not_allowed"', '"code":"daily_limit"').replaceAll(/"message":"Rozbory má[^"]*"/g, '"message":"Rozbor zkus zítra."');
     await route.fulfill({ response: answer, body });
   });
-  await go('/ucty');
+  await go('/accounts');
   await go('/');
   await reads(/čeká na tebe\. Rozbory má tvůj účet vypnuté, zapnout je může správce\. Hodnoty doplň ručně/);
   assert.doesNotMatch(await text(), /zítra/);
@@ -257,11 +257,11 @@ await test('small numbers and sums with an unknown part read well', async () => 
     await route.fulfill({ response: answer, json: use });
   };
   await page.route('**/api/usage', change);
-  await go('/ucty');
-  await go('/spotreba');
+  await go('/accounts');
+  await go('/spending');
   await reads(/Rozbory přes AI \| Levný \| Všechno počítá levný model, jen „Zkusit přesněji“ silnější\. \| Dnes \| 1 z 1 rozboru \| Tento týden \| cena neznámá \| 2 rozbory \| Tento měsíc \| aspoň 0,02 \$ \| 3 rozbory/);
   await page.unroute('**/api/usage', change);
-  await go('/ucty/2');
+  await go('/accounts/2');
   const limit = page.getByLabel('Rozborů za den');
   for (const [number, words] of [['1', '1 rozbor'], ['2', '2 rozbory'], ['5', '5 rozborů'], ['', '30 rozborů']]) {
     await limit.fill(number);
@@ -283,8 +283,8 @@ await test('an amount of money stays whole on a small screen with large text', a
   };
   await page.route('**/api/activity', change);
   await page.setViewportSize({ width: 320, height: 568 });
-  await go('/spotreba');
-  await go('/ucty');
+  await go('/spending');
+  await go('/accounts');
   await page.evaluate(() => { document.documentElement.style.fontSize = '210%'; });
   const found = await page.locator('.use .cost').evaluateAll((all) => all.map((cost) => {
     const node = cost.firstChild;
@@ -301,13 +301,13 @@ await test('an amount of money stays whole on a small screen with large text', a
 });
 
 await test('the own limit is valid at once', async () => {
-  await go('/ucty/1');
+  await go('/accounts/1');
   await page.getByLabel('Rozborů za den').fill('0');
   await button('Uložit limit').click();
   await page.getByText('Rozbory jsou vypnuté.').waitFor();
   await page.evaluate(() => { location.hash = '#/'; });
   await button(/Vyfotit\s*vypnuto/).waitFor();
-  await go('/ucty/1');
+  await go('/accounts/1');
   await page.getByLabel('Rozborů za den').fill('');
   await button('Uložit limit').click();
   await page.getByText('Limit je 30 rozborů na den.').waitFor();
@@ -327,7 +327,7 @@ const saveModels = async () => {
 await test('who works for an account: presets, an own choice, a model that is gone', async () => {
   const petr = (await api('GET', '/users')).find(({ name }) => name === 'petr');
   await api('PUT', '/users/2/daily-analyses', { revision: petr.revision, limit: null });
-  await go('/ucty/2');
+  await go('/accounts/2');
   const which = page.locator('form', { hasText: 'Kdo počítá' });
   await which.getByText('Zkusit přesněji“ počítá Sonnet').waitFor();
   assert.equal(await which.locator('select').count(), 0);
@@ -339,9 +339,9 @@ await test('who works for an account: presets, an own choice, a model that is go
   await page.getByLabel('Můžu tohle? a jídelní lístek: model').selectOption('claude-opus-5-6');
   await page.getByLabel('Zkusit přesněji: úsilí').selectOption('high');
   await saveModels();
-  await go('/ucty');
+  await go('/accounts');
   await page.getByText('rozbory: vlastní').waitFor();
-  await go('/ucty/2');
+  await go('/accounts/2');
   assert.equal(await page.getByLabel('Můžu tohle? a jídelní lístek: model').inputValue(), 'claude-opus-5-6');
   assert.equal(await page.getByLabel('Zkusit přesněji: úsilí').inputValue(), 'high');
   assert.equal(await page.getByLabel('Recept: model').inputValue(), 'claude-haiku-5-5');
@@ -352,8 +352,8 @@ await test('who works for an account: presets, an own choice, a model that is go
     const answer = await route.fetch();
     await route.fulfill({ response: answer, json: { ...await answer.json(), setting: { preset: 'cheap' }, lost: true } });
   });
-  await go('/ucty');
-  await go('/ucty/2');
+  await go('/accounts');
+  await go('/accounts/2');
   await page.getByText('už aplikace nenabízí').waitFor();
   await page.unroute('**/api/users/2/models');
 });
@@ -373,7 +373,7 @@ const leaveUnsaved = async () => {
 };
 
 await test('the chosen model is said also in words, with how much dearer it is', async () => {
-  await go('/ucty/2');
+  await go('/accounts/2');
   const models = page.locator('form', { hasText: 'Kdo počítá' });
   await models.getByText('Vlastní').click();
   const recipe = page.getByLabel('Recept: model');
@@ -391,8 +391,8 @@ await test('the chosen model is said also in words, with how much dearer it is',
 });
 
 await test('after a refusal of one form the other shows what a colleague chose', async () => {
-  await go('/ucty');
-  await go('/ucty/2');
+  await go('/accounts');
+  await go('/accounts/2');
   const models = page.locator('form', { hasText: 'Kdo počítá' });
   const checked = () => models.locator('input[type=radio]:checked').inputValue();
   assert.equal(await checked(), 'own');
@@ -427,8 +427,8 @@ await test('a lost setting does not count as saved', async () => {
     await route.fulfill({ response: answer, json: { ...await answer.json(), setting: { preset: 'cheap' }, lost: true } });
   };
   await page.route('**/api/users/2/models', lose);
-  await go('/ucty');
-  await go('/ucty/2');
+  await go('/accounts');
+  await go('/accounts/2');
   await page.getByText('už aplikace nenabízí').waitFor();
   await meanwhile('daily-analyses', { limit: 14 });
   await button('Uložit rozbory').click();
@@ -442,7 +442,7 @@ await test('a lost setting does not count as saved', async () => {
 await test('what a colleague saves while the page loads is not overwritten unseen', async () => {
   /** Opens the account, and the answer of `late` comes only after the one of `early` and the change. */
   const openLate = async (late, early, change) => {
-    await go('/ucty');
+    await go('/accounts');
     const read = page.waitForResponse((answer) => new URL(answer.url()).pathname === early && answer.request().method() === 'GET');
     const hold = async (route) => {
       await read;
@@ -450,7 +450,7 @@ await test('what a colleague saves while the page loads is not overwritten unsee
       await route.continue();
     };
     await page.route(`**${late}`, hold, { times: 1 });
-    await go('/ucty/2');
+    await go('/accounts/2');
     await page.getByLabel('Rozborů za den').waitFor();
   };
   await go('/');
@@ -477,8 +477,8 @@ await test('how much dearer a stronger model is comes from the prices', async ()
       await route.fulfill({ response: answer, json: { ...known, usual: { ...known.usual, ...usual } } });
     };
     await page.route('**/api/users/2/models', change);
-    await go('/ucty');
-    await go('/ucty/2');
+    await go('/accounts');
+    await go('/accounts/2');
     const models = page.locator('form', { hasText: 'Kdo počítá' });
     await models.getByText('Vlastní').click();
     const said = await models.locator('.about-models .hint').first().textContent();
@@ -498,7 +498,7 @@ await test('nothing more thorough is promised where the same model tries again',
     await go('/');
     await page.reload();
     await settled();
-    await go(`/zaznam/${day()}/${entry.id}`);
+    await go(`/entry/${day()}/${entry.id}`);
     await button('Opravit').click();
     await button('Nový rozbor').click();
   };
@@ -517,12 +517,12 @@ await test('nothing more thorough is promised where the same model tries again',
 });
 
 await test('the person sees the name of the preset', async () => {
-  await go('/spotreba');
+  await go('/spending');
   await reads(/Rozbory přes AI \| Levný/);
   const { revision } = (await api('GET', '/users')).find(({ name }) => name === 'eva');
   await api('PUT', '/users/1/models', { revision, setting: { preset: 'cheapest' } });
-  await go('/nastaveni');
-  await go('/spotreba');
+  await go('/settings');
+  await go('/spending');
   await reads(/Rozbory přes AI \| Nejlevnější/);
 });
 

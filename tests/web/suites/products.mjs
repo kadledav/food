@@ -164,11 +164,11 @@ await test('millilitres', async () => {
     assert.equal(e.items[0].unit, 'ml');
     return e;
   });
-  await go(`/zaznam/${day()}/${e.id}`);
+  await go(`/entry/${day()}/${e.id}`);
   const y = await text('.entry');
   assert.match(y, /250 ml.*Open Food Facts/);
   assert.match(y, /Hodnoty jsou podle obalu/);
-  await go(`/zaznam/${day()}/${e.id}/upravit`);
+  await go(`/entry/${day()}/${e.id}/edit`);
   assert.match(await text('.item-edit'), /ml/);
   await page.getByLabel('Mililitry').fill('300');
   await button('Uložit').click();
@@ -194,7 +194,7 @@ await test('two taps on Zapsat write it once', async () => {
 });
 
 await test('another day without a time: it asks when', async () => {
-  await go('/den/' + day(-1));
+  await go('/day/' + day(-1));
   await button('Jinak').click();
   await button('Čárový kód').click();
   await page.getByLabel('Čísla pod kódem').fill('8590000000015');
@@ -210,7 +210,7 @@ await test('another day without a time: it asks when', async () => {
     return e;
   });
   assert.equal(e[0].meal, 'lunch');
-  assert.match(page.url(), /#\/den\//);
+  assert.match(page.url(), /#\/day\//);
 });
 
 await end();

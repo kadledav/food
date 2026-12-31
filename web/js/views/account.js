@@ -8,7 +8,7 @@ import { ALL_LOST, digitsInput, explained, recoveryInput } from '../one-time.js'
 
 /** Who needed a recovery code may have lost a phone that is still logged in. */
 async function askAboutPhone() {
-  if (await confirmed('Ztracený telefon?', 'Změň heslo, tím se odhlásí.', 'Změnit heslo', 'Teď ne', { isDanger: false })) location.hash = '#/nastaveni/heslo';
+  if (await confirmed('Ztracený telefon?', 'Změň heslo, tím se odhlásí.', 'Změnit heslo', 'Teď ne', { isDanger: false })) location.hash = '#/settings/password';
 }
 
 const text = (id, attrs) => h('input', { id, name: id, required: true, ...attrs });

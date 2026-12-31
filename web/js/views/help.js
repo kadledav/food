@@ -14,7 +14,7 @@ import { matches } from '../words.js';
 const START = 'Začni tady';
 const BUTTONS = 'Co dělá které tlačítko';
 const INSIDE = 'Jak to funguje uvnitř';
-const VIDEO = '/video/napoveda';
+const VIDEO = '/video/help';
 
 /**
  * What the help goes by. What an older server did not say counts as being there.

@@ -11,7 +11,7 @@ const { page, network, test, end, api, settled, button, dialogButton, reads } = 
 const { kgs, weigh } = weighing({ page, api, button, dialogButton });
 
 await test('kept over a reload, sent once', async () => {
-  await page.goto(network.url + '/#/prehled');
+  await page.goto(network.url + '/#/overview');
   await page.locator('.overview').waitFor();
   await settled();
   network.down = true;
@@ -31,7 +31,7 @@ await test('kept over a reload, sent once', async () => {
 
 await test('an unusual one: asked later', async () => {
   for (const d of [-1, -2, -3]) await api('PUT', '/weights/' + day(d), { kg: 70 });
-  await page.goto(network.url + '/#/prehled');
+  await page.goto(network.url + '/#/overview');
   await page.locator('.overview').waitFor();
   network.down = true;
   await weigh('110');

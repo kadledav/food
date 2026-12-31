@@ -97,7 +97,7 @@ await test('draft keeps the note and a text; removed after saving, discarding, l
   await openWords('Nové jídlo', 'tajný text');
   // A text is kept only after a pause in the writing.
   await sleep(700);
-  await page.goto(network.url + '/#/nastaveni');
+  await page.goto(network.url + '/#/settings');
   await page.reload();
   await button('Odhlásit', { exact: true }).click();
   await page.getByText('Rozepsané jídlo se zahodí').waitFor();
@@ -168,7 +168,7 @@ await test('a note added to a fresh meal is not lost by one tap', async () => {
   await settled();
   assert.equal(await button('Vrátit').count(), 0);
   // Deleting is on its screen, with a way back.
-  await page.locator('.meals a[href*="zaznam"]').click();
+  await page.locator('.meals a[href*="entry"]').click();
   await button('Smazat záznam').click();
   await button('Vrátit').click();
   await settled();
@@ -289,12 +289,12 @@ await test('a small barcode on the photo: written at once, and the product is of
 await test('a fresh photo taken back can still come back', async () => {
   await choosePhoto(await photo(), 'Vyfotit');
   await untilTrue(async () => (await entries()).length === 1);
-  await page.locator('.meals a[href*="zaznam"]').waitFor();
+  await page.locator('.meals a[href*="entry"]').waitFor();
   await button('Vrátit').click();
   await page.getByText('Smazáno').waitFor();
   await button(/^Vrátit: /).click();
   await settled();
-  assert.equal(await page.locator('.meals a[href*="zaznam"]').count(), 1);
+  assert.equal(await page.locator('.meals a[href*="entry"]').count(), 1);
   assert.equal((await entries()).length, 1);
 });
 

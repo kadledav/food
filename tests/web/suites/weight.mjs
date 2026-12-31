@@ -14,7 +14,7 @@ const { kgs, weigh, allSent } = weighing({ page, api, button, dialogButton });
 for (const d of [-4, -3, -2, -1]) await api('PUT', '/weights/' + day(d), { kg: 77.5 });
 
 await test('the older weight is late: the last entered one stays', async () => {
-  await go('/prehled');
+  await go('/overview');
   network.rule('PUT', PUT, 'lose', 0);
   const lost = network.rule('PUT', PUT, 'cut', 1);
   const late = network.rule('PUT', PUT, 'late', 1, 3500);
@@ -33,7 +33,7 @@ await test('the older weight is late: the last entered one stays', async () => {
 });
 
 await test('the same with the sheet closed during the first try', async () => {
-  await go('/prehled');
+  await go('/overview');
   const late = network.rule('PUT', PUT, 'late', 1, 3000);
   await weigh('77,1');
   await until(async () => assert.equal(late.hits, 1));
@@ -47,7 +47,7 @@ await test('the same with the sheet closed during the first try', async () => {
 });
 
 await test('deleted while a correction is late: stays deleted', async () => {
-  await go('/prehled');
+  await go('/overview');
   const late = network.rule('PUT', PUT, 'late', 1, 2500);
   await button('Opravit', { exact: true }).click();
   await page.locator('#weight').fill('77');
@@ -63,7 +63,7 @@ await test('deleted while a correction is late: stays deleted', async () => {
 });
 
 await test('the own late one is replaced without a question, a deleted one is asked about', async () => {
-  await go('/prehled');
+  await go('/overview');
   network.rule('PUT', PUT, 'lose', 1);
   await weigh('76,7');
   await until(async () => assert.equal(await kgs(), '76.7'));
@@ -72,7 +72,7 @@ await test('the own late one is replaced without a question, a deleted one is as
   await until(async () => assert.equal(await kgs(), '76.6'));
   await allSent();
   await api('DELETE', '/weights/' + day());
-  await go('/prehled');
+  await go('/overview');
   await api('DELETE', '/weights/' + day(-1));
   await button('Opravit', { exact: true }).click();
   await page.locator('#weight').fill('76,4');
@@ -85,7 +85,7 @@ await test('the own late one is replaced without a question, a deleted one is as
 });
 
 await test('a weight tried and thrown away makes no takeback; the words count weights and the rest', async () => {
-  await go('/prehled');
+  await go('/overview');
   network.rule('PUT', /\/weights\//, 'lose', 9);
   await button('Zapsat váhu').click();
   await page.locator('#weight').fill('70,2');

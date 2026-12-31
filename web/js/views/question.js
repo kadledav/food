@@ -36,7 +36,7 @@ export async function question({ name, session, signal }) {
   if (id === null) await ready();
   if (id === null && !job()) throw new api.ApiError('Tenhle dotaz už neexistuje.', 404);
   /** The address outlives the key, which only this phone knows. Who is just leaving has another one already, and that stays. */
-  const settleAddress = () => { if (location.hash === `#/dotaz/${name}`) history.replaceState(null, '', `#/dotaz/${id}`); };
+  const settleAddress = () => { if (location.hash === `#/question/${name}`) history.replaceState(null, '', `#/question/${id}`); };
   if (id !== null && String(id) !== name) settleAddress();
   let shown = id === null ? null : questions.known(id) ?? await questions.load(id);
   let offline = false;
@@ -188,7 +188,7 @@ export async function question({ name, session, signal }) {
     if (isEaten(dish)) {
       const entry = entryOf(dish);
       return outcome('ok', 'Zapsáno', `${entry ? ` ${saidMoment(entry, session().today)}` : ''}, ${portionName(dish.written.portion)}`,
-        entry && h('a', { class: 'button link', href: `#/zaznam/${entry.date}/${entry.id}` }, 'Upravit'), undoing);
+        entry && h('a', { class: 'button link', href: `#/entry/${entry.date}/${entry.id}` }, 'Upravit'), undoing);
     }
     if (questions.isWaiting(shown)) return null;
     return h('button', { type: 'button', class: isMain && 'primary', 'data-focus': `eat-${dish.position}`, onclick: () => eat(dish) }, 'Dám si tohle');
@@ -422,7 +422,7 @@ export async function question({ name, session, signal }) {
       && !shown.dishes.some((dish) => dish.entry_id !== null || eating(dish) || returning(dish));
     again.update(repeatable ? shown.analysis : null);
     fill(end,
-      h('a', { class: 'button link', href: '#/dotazy' }, 'Minulé dotazy'),
+      h('a', { class: 'button link', href: '#/questions' }, 'Minulé dotazy'),
       h('button', { type: 'button', class: 'link danger', onclick: remove }, 'Smazat dotaz'));
     const next = only && choice(only);
     fill(bar, told.element, back(next && !next.matches('.written')), next);
@@ -446,7 +446,7 @@ export async function question({ name, session, signal }) {
     } catch (problem) {
       if (signal.aborted) return 'settled';
       if (problem.status === 404) {
-        location.replace('#/dotazy');
+        location.replace('#/questions');
         notice('Tenhle dotaz už neexistuje.');
         return 'settled';
       }

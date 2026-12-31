@@ -21,6 +21,10 @@ Jsou to webové stránky pro telefon (navržené pro iPhone 16 Pro a 18 Pro),
 fungují i na počítači. Na iPhonu je jde ze Safari přidat na plochu: Sdílet,
 Přidat na plochu. Pak se otevírají na celou obrazovku.
 
+Každá stránka má svou adresu, třeba `https://food.example.com/#/overview` (přehled), `#/settings` (nastavení)
+nebo `#/again` (Znovu). Všechny jsou ve `web/js/routes.js`. Do verze 0.14 byly česky (`#/prehled`, `#/nastaveni`); staré
+adresy v záložkách, na ploše i ve Zkratkách fungují dál a otevřou tutéž stránku.
+
 - **Den:** nahoře kolik tuku dnes zbývá a pod tím přehled snědeného: energie v kcal i kJ,
   tuky, bílkoviny, sacharidy a vláknina proti cíli. Klepnutím se rozbalí celá tabulka
   výživových hodnot dne. Dál posledních 28 dní a jídla od nejnovějšího, u každého tuk,
@@ -564,8 +568,8 @@ Texty nápovědy jsou ve `web/js/help/`. Název tlačítka se v nich píše mezi
 a test `help-names` hlídá, že na některé obrazovce opravdu je. Kolik má stát
 jeden rozbor, ví jen server: ceník je v `src/price.rs`, čekaný počet tokenů v `src/models.rs`. Odtud to mají Účty i tabulka
 útraty v nápovědě. Krátké video se v nápovědě ukáže,
-když je při sestavení ve složce `web/video/` jako `napoveda.mp4` s obrázkem `napoveda.jpg`
-a titulky `napoveda.vtt`, ze kterých se pod videem ukážou jeho slova.
+když je při sestavení ve složce `web/video/` jako `help.mp4` s obrázkem `help.jpg`
+a titulky `help.vtt`, ze kterých se pod videem ukážou jeho slova.
 Je součástí binárky a vidí ho i nepřihlášený, takže v něm nesmí být nic soukromého. Video a obrázek patří i do `tools/allowed-images.txt`.
 Binárku i obraz zvětší o svou velikost, teď o 2,9 MB. V paměti serveru místo nezabírá: posílá se po kouskách rovnou
 z binárky, i když ho pouští víc lidí naráz. V telefonu zůstane jen obrázek a titulky, dohromady 0,1 MB.

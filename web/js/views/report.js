@@ -179,5 +179,5 @@ export function doctorReport({ session, signal }) {
       said, print,
       h('p', { class: 'hint' }, 'V iPhonu se PDF uloží přes tlačítko sdílení v okně tisku. Když se okno neotevře, otevři tuhle stránku v Safari a dej Sdílet, Tisk.')),
     sheetOfPaper,
-    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/prehled' }, 'Zpět na přehled')));
+    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/overview' }, 'Zpět na přehled')));
 }

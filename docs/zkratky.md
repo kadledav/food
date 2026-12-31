@@ -143,6 +143,10 @@ zapsaný, hodnoty se ještě počítají.“ a výsledek najdeš v deníku.
   „Zkratka“, klepni na nabídku pod ní a vyber Jídlo. Pak stačí tlačítko podržet.
 - **Plocha:** ⓘ, „Přidat na plochu“.
 
+Zkratka může deník také jen otevřít na určité stránce, akcí „Otevřít URL“\*: `https://food.example.com/#/again`
+je Znovu, `#/suggestions` Co si dát, `#/overview` Přehled a `#/overview/weight` Váha. Klíč k tomu není potřeba.
+Starší české adresy (`#/znovu`, `#/co-si-dat`, `#/prehled`, `#/prehled/vaha`) fungují dál, hotovou zkratku měnit nemusíš.
+
 Na zamčeném telefonu povolíš zkratku v „Upravit“, ⓘ, „Soukromí“, „Povolit spouštění při
 uzamčení“. Fotoaparát nebo Fotky si ale odemknutí stejně můžou vyžádat\*.
 

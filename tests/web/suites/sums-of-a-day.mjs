@@ -13,7 +13,7 @@ const heading = (meal) => page.locator('.meals h2', { hasText: meal });
 const head = async (meal) => (await heading(meal).innerText()).replace(/\u00a0/g, ' ').replace(/\s*\n\s*/g, ' | ');
 const red = (meal) => heading(meal).locator('small.over').count();
 const AGO = -2;
-const thatDay = `/den/${day(AGO)}`;
+const thatDay = `/day/${day(AGO)}`;
 
 await test('two snacks with a pause: the sum is not said to be over the limit of a meal', async () => {
   const a = await addEntry(AGO, '00:20', 'late_snack', 'Sýr', [part('sýr', 8, 9)]);
@@ -129,7 +129,7 @@ await startOver();
 await test('overview: averages without today', async () => {
   for (let d = 3; d <= 9; d++) await addMeal('Oběd', 20, 'lunch', { date: day(-d) });
   await addMeal('Snídaně', 1);
-  await page.goto(network.url + '/#/prehled');
+  await page.goto(network.url + '/#/overview');
   await button('Měsíc').click();
   await settled();
   const s = await api('GET', `/statistics?from=${day(-29)}&to=${day(-1)}`);

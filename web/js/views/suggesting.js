@@ -107,7 +107,7 @@ export function suggesting({ meal, session, signal }) {
         why.troubles > 0 && h('small', {}, `${why.troubles}krát po něm byly potíže`),
       ],
       // Of a pot one takes how much one wants.
-      address: isPot(own) ? helpingAddress(own, 'co-si-dat') : null,
+      address: isPot(own) ? helpingAddress(own, 'suggestions') : null,
     },
   ));
 
@@ -170,6 +170,6 @@ export function suggesting({ meal, session, signal }) {
     h('h1', {}, 'Co si dát'),
     field('Které jídlo', kind),
     body,
-    h('a', { class: 'button', href: `#/znovu/${now().date}` }, 'Další jídla'),
+    h('a', { class: 'button', href: `#/again/${now().date}` }, 'Další jídla'),
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/' }, 'Zpět na dnešek')));
 }

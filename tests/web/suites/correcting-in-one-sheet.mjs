@@ -28,7 +28,7 @@ await test('14: an old one says nothing about now', async () => {
     return [f(e('2020-01-01', 'unavailable')), f(e('2020-01-01', 'unavailable'), { isNew: true }), f(e('2020-01-01', 'daily_limit')), f(e('2020-01-01', 'spending_limit')), f(e('2020-01-01', 'no_food')), f(e('2020-01-01', 'not_allowed'))]; });
   assert.deepEqual(words, ['', 'X', '', '', 'X', '']);
 });
-const open = async (e) => { await go(`/zaznam/${day()}/${e.id}`); await page.getByRole('heading', { name: 'Z čeho se to skládá' }).waitFor(); };
+const open = async (e) => { await go(`/entry/${day()}/${e.id}`); await page.getByRole('heading', { name: 'Z čeho se to skládá' }).waitFor(); };
 
 await test('8: one bar, one sheet, a sentence', async () => {
   const e = await addPhotoEntry({ hue: 40, note: 'rizoto', date: day(), time: '12:05', meal: 'lunch' });
@@ -53,7 +53,7 @@ await test('8: one bar, one sheet, a sentence', async () => {
   assert.equal(await paid(), before + 1);
   await button('Opravit', { exact: true }).click();
   await page.locator('dialog').getByRole('link', { name: 'Upravit složení' }).click();
-  await until(async () => assert.match(page.url(), /upravit$/));
+  await until(async () => assert.match(page.url(), /edit$/));
   await noDialog();
   await page.goBack();
   await page.getByRole('heading', { name: 'Z čeho se to skládá' }).waitFor();

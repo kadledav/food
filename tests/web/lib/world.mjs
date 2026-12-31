@@ -275,7 +275,7 @@ export async function start({
     await button('Čárový kód', {}, where).click();
     await where.getByLabel('Čísla pod kódem').fill(code);
     await button('Najít', {}, where).click();
-    await where.waitForURL(/#\/kod\//);
+    await where.waitForURL(/#\/scan\//);
     return where.url().split('#')[1];
   };
   /** The same, until the product and its verdict are there. */
@@ -297,7 +297,7 @@ export async function start({
   const ask = async (note, { isAwaited = true, where = page } = {}) => {
     await openWords('Můžu tohle?', note, where);
     await button('Zjistit', { exact: true }, where).click();
-    await where.waitForURL(/dotaz\//);
+    await where.waitForURL(/question\//);
     if (isAwaited) {
       await where.locator('.advice, .dishes, .answer-energy').first().waitFor();
       await settled(where);
@@ -319,7 +319,7 @@ export async function start({
   };
   /** Opens a meal of today, until also its last part is there. */
   const openEntry = async (id) => {
-    await go(`/zaznam/${day()}/${id}`);
+    await go(`/entry/${day()}/${id}`);
     await page.getByRole('heading', { name: 'Příště bez focení' }).waitFor();
   };
   const backToDay = async (where = page) => {
@@ -356,7 +356,7 @@ export async function start({
     await where.locator('.left').waitFor();
   };
   const logOut = async (where = page) => {
-    await go('/nastaveni', where);
+    await go('/settings', where);
     await button('Odhlásit', { exact: true }, where).click();
     await where.locator('dialog, #username').first().waitFor();
     if (await where.locator('dialog').count()) await dialogButton('Odhlásit', where).click();

@@ -17,7 +17,7 @@ const row = (name) => page.locator('.again-list li', { has: page.getByText(name,
 const reads = (name, words) => until(async () => assert.match(plainText(await row(name).innerText()), words));
 /** In the bar, where it moves nothing. */
 const says = (words) => until(async () => assert.match(plainText(await page.locator('.bar > .standing').innerText()), words));
-const look = async (text) => { await go('/'); await go(`/znovu/${day()}/hledat`); await field.fill(text); };
+const look = async (text) => { await go('/'); await go(`/again/${day()}/search`); await field.fill(text); };
 /** Written with the same day and time, as a correction from elsewhere does it. */
 const correct = (entry, fat, flags, others = {}) => api('PUT', `/entries/${entry.id}`, {
   revision: entry.revision, date: entry.date, time: entry.time, meal: entry.meal, title: entry.title, flags,
@@ -33,7 +33,7 @@ const cake = await addMeal('Makový hrbolák', 14, 'afternoon_snack', { date: da
 await addMeal('Rajská polévka', 4);
 
 await test('the list has only what is eaten lately, typing finds the whole year', async () => {
-  await go(`/znovu/${day()}`);
+  await go(`/again/${day()}`);
   await settled();
   assert.deepEqual(await found(), ['Rajská polévka']);
   assert.deepEqual(sent, { all: 0, same: 0 }, 'nobody looks for anything');
@@ -46,13 +46,13 @@ await test('the list has only what is eaten lately, typing finds the whole year'
   await until(async () => assert.deepEqual(await found(), ['Rajská polévka']));
   assert.equal(sent.all, 1, 'once is enough');
   await go('/');
-  await go(`/znovu/${day()}/hledat`);
+  await go(`/again/${day()}/search`);
   await settled();
   assert.deepEqual([sent.all, sent.same > 0], [1, true], 'nothing has changed');
 });
 
 await test('one tap writes it today', async () => {
-  await go(`/znovu/${day()}/hledat`);
+  await go(`/again/${day()}/search`);
   await field.fill('hrbolak');
   await page.locator('button.again', { hasText: 'Makový hrbolák' }).click();
   await page.locator('.just-written .written').waitFor();
@@ -65,7 +65,7 @@ await test('while the year is on the way nobody says that there is nothing', asy
     await route.continue();
   });
   await page.evaluate(() => localStorage.clear());
-  await goAnew(`/znovu/${day()}/hledat`);
+  await goAnew(`/again/${day()}/search`);
   await field.fill('skvrnatka');
   await page.getByText('Hledám i ve starších jídlech…').waitFor();
   await until(async () => assert.deepEqual(await found(), ['skvrnatka na smetane', 'škvrňátka']));
@@ -77,7 +77,7 @@ await test('while the year is on the way nobody says that there is nothing', asy
 await test('without a signal it finds what the phone knows, and says so', async () => {
   network.down = true;
   await go('/');
-  await go(`/znovu/${day()}/hledat`);
+  await go(`/again/${day()}/search`);
   await field.fill('skvrnatka');
   await says(/Hledá se jen v tom, co telefon zná k \d+\. \d+\. Vybrané/);
   assert.deepEqual(await found(), ['skvrnatka na smetane', 'škvrňátka']);
@@ -88,7 +88,7 @@ await test('what was deleted is not found on the next visit', async () => {
   for (const { id, title } of (await api('GET', `/days/${day()}`)).entries) if (title === 'Makový hrbolák') await api('DELETE', `/entries/${id}`);
   await api('DELETE', `/entries/${cake.id}`);
   await go('/');
-  await go(`/znovu/${day()}/hledat`);
+  await go(`/again/${day()}/search`);
   await field.fill('hrbolak');
   await until(async () => assert.deepEqual(await found(), []));
   await page.getByText('Nic takového tu není.').waitFor();
@@ -101,7 +101,7 @@ await test('names that differ only in case or accents do not hide each other', a
   await look('mlznik bily');
   await reads('mlžník bílý', /3 g tuku/);
   await reads('Mlžník bílý', /10 g tuku/);
-  await go(`/novy/${day()}`);
+  await go(`/new/${day()}`);
   await page.locator('#add-search').fill('mlznik bily');
   await until(async () => assert.deepEqual((await page.locator('.offer strong').allInnerTexts()).map(plainText).sort(), ['Mlžník bílý', 'mlžník bílý'].sort()));
   await page.keyboard.press('Escape');
@@ -126,7 +126,7 @@ await test('a corrected food is never written as the phone knew it before', asyn
   const [now] = (await api('GET', `/days/${day(-200)}`)).entries.filter(({ title }) => title === 'Hrabětina');
   await correct(now, 30, ['fried']);
   const held = network.rule('GET', /\/api\/eaten(\?|$)/, 'slow', 1, 4000);
-  await go(`/znovu/${day()}/hledat`);
+  await go(`/again/${day()}/search`);
   await field.fill('hrabetina');
   await reads('Hrabětina', /4 g tuku, 100 kcal$/);
   await says(/Hledám i ve starších jídlech… Zatím je tu to, co telefon zná k \d+\. \d+\.$/);
@@ -178,7 +178,7 @@ for (const [what, address, ago] of [['the year', 'eaten', 180], ['the short list
     if (address === 'recent') network.rule('GET', /\/api\/eaten(\?|$)/, 'cut', Infinity);
     const slow = network.rule('GET', pattern, 'slow', 1, 2500);
     const asked = page.waitForRequest((request) => pattern.test(request.url()));
-    await go(`/znovu/${day()}/hledat`);
+    await go(`/again/${day()}/search`);
     const old = (await asked).response();
     await until(() => assert.equal(slow.hits, 1));
     await addMeal('Rakytník', 3, 'lunch', { date: day(-ago), items: [item(name, 100, 100, 5, 10, 3)] });
@@ -208,7 +208,7 @@ await test('an own meal corrected here does not go back to what was asked for be
   await settled();
   // Nothing newer comes, so from now on the app knows only what the phone has.
   network.rule('GET', /\/api\/recent$/, 'cut', Infinity);
-  await go(`/moje/${id}`);
+  await go(`/meal/${id}`);
   await button('Hodnoty').click();
   await page.getByLabel('Tuky (g)').fill('30');
   await leaveBy(save());
@@ -220,7 +220,7 @@ await test('an own meal corrected here does not go back to what was asked for be
   await reads('Kdoulový nákyp', /30 g tuku/);
   network.clear();
   await go('/');
-  await go(`/znovu/${day()}`);
+  await go(`/again/${day()}`);
   await field.fill('kdoulovy');
   await reads('Kdoulový nákyp', /30 g tuku/);
 });
@@ -233,22 +233,22 @@ await test('an own food corrected or deleted among the own foods is offered so a
   await look('brumla');
   await reads('Pomazánka Brumla', /90 kcal ve 100 g/);
   keepAsKnown();
-  await go(`/potraviny/${id}`);
+  await go(`/foods/${id}`);
   await page.getByLabel('Název').fill('Pomazánka Brumla s pažitkou');
   await page.getByLabel('Tuky (g)').fill('31');
   await page.getByLabel('Energie (kcal)').fill('310');
   await leaveBy(save());
-  await go(`/znovu/${day()}/hledat`);
+  await go(`/again/${day()}/search`);
   await field.fill('brumla');
   await reads('Pomazánka Brumla s pažitkou', /310 kcal ve 100 g/);
   assert.equal(await row('Pomazánka Brumla').count(), 0);
   const fat = await page.evaluate(async (id) => (await import('/js/repertoire.js')).ownFoods().find((food) => food.id === id).per_100.fat_high, id);
   assert.equal(fat, 31);
-  await go(`/potraviny/${id}`);
+  await go(`/foods/${id}`);
   await button('Smazat potravinu').click();
   await dialogButton('Smazat').click();
   await page.getByText('Potravina je smazaná.').waitFor();
-  await go(`/znovu/${day()}/hledat`);
+  await go(`/again/${day()}/search`);
   await field.fill('brumla');
   await page.getByText('Nic takového tu není.').waitFor();
   network.clear();
@@ -259,7 +259,7 @@ await test('a deleted own meal is not offered any more', async () => {
   await look('mispulovy');
   await reads('Mišpulový koláč', /3 g tuku/);
   keepAsKnown();
-  await go(`/moje/${id}`);
+  await go(`/meal/${id}`);
   await button('Smazat z mých jídel').click();
   await dialogButton('Smazat').click();
   await page.getByText('Jídlo je smazané.').waitFor();
@@ -336,7 +336,7 @@ await test('another name does not hide where the values are from, not even after
   await input('item-name').fill('cibulovník domácí');
   await input('item-grams').fill('200');
   await page.waitForTimeout(500);
-  await goAnew(`/novy/${day()}`);
+  await goAnew(`/new/${day()}`);
   await save().click();
   await isAsked();
   assert.equal(await writtenToday('cibulovník domácí'), undefined);
@@ -347,7 +347,7 @@ await test('another name does not hide where the values are from, not even after
 await test('taken values bring their flags also after a reload', async () => {
   await openOld('mátovník');
   await page.waitForTimeout(500);
-  await goAnew(`/novy/${day()}`);
+  await goAnew(`/new/${day()}`);
   await save().click();
   await isAsked();
   await button('Vzít hodnoty z deníku').click();
@@ -477,7 +477,7 @@ await test('the short list says from when it is when the server is slow', async 
   await go('/');
   await correct(entry, 30, ['fried']);
   network.rule('GET', /\/api\/recent/, 'slow', 1, 2500);
-  await go(`/znovu/${day()}/hledat`);
+  await go(`/again/${day()}/search`);
   await field.fill('fazolnik');
   await says(/^Čeká se na server\. Zatím je tu to, co telefon zná k \d+\. \d+\.$/);
   await reads('Fazolník', /\n3 g tuku, 100 kcal$/);
@@ -487,7 +487,7 @@ await test('the short list says from when it is when the server is slow', async 
 await test('a year that does not come is no lost signal', async () => {
   await go('/');
   await page.route('**/api/eaten*', (route) => route.abort());
-  await go(`/znovu/${day()}/hledat`);
+  await go(`/again/${day()}/search`);
   await field.fill('skvrnatka');
   await says(/^Starší jídla se teď nepodařilo načíst, zkouší se to dál\. Zatím se hledá v tom, co telefon zná k \d+\. \d+\.$/);
   assert.equal(await page.getByText('Bez signálu.').count(), 0);
@@ -520,11 +520,11 @@ await test('that there is no signal is said without moving anything that can be 
   await addMeal('Jeřabiny', 5);
   await look('skvrn');
   await reads('škvrňátka', /28 g tuku$/);
-  for (const address of [`/znovu/${day()}`, '/']) await go(address);
+  for (const address of [`/again/${day()}`, '/']) await go(address);
   await settled();
   for (const [address, rows, type] of [
-    [`/znovu/${day()}`, '.again-list .again', null],
-    [`/znovu/${day()}/hledat`, '.again-list .again', 'skvrn'],
+    [`/again/${day()}`, '.again-list .again', null],
+    [`/again/${day()}/search`, '.again-list .again', 'skvrn'],
     ['/', '.meals a, .strip button', null],
   ]) {
     await go('/x');
@@ -552,7 +552,7 @@ await test('while somebody types it is said above the keyboard, and moves nothin
   for (const [width, height, keyboard, size] of [[402, 874, 336, 100], [320, 568, 253, 100], [320, 568, 253, 200]]) {
     const where = `${width} px, ${size} %`;
     await page.setViewportSize({ width, height });
-    await goAnew(`/znovu/${day()}/hledat`);
+    await goAnew(`/again/${day()}/search`);
     await page.evaluate((percent) => { document.documentElement.style.fontSize = `${percent}%`; }, size);
     await field.fill('skvrn');
     await reads('škvrňátka', /28 g tuku$/);
@@ -582,10 +582,10 @@ await test('a tap that has begun reaches its row, whatever comes meanwhile', asy
   await addMeal('Borůvky', 5);
   await look('skvrn');
   await reads('škvrňátka', /28 g tuku$/);
-  await go(`/znovu/${day()}`);
+  await go(`/again/${day()}`);
   await go('/x');
   loseSignalIn(900);
-  await page.goto(`${network.url}/#/znovu/${day()}/hledat`);
+  await page.goto(`${network.url}/#/again/${day()}/search`);
   await field.fill('skvrn');
   const chosen = page.locator('a.again', { hasText: 'škvrňátka' });
   await chosen.hover();
@@ -601,7 +601,7 @@ await test('a tap that has begun reaches its row, whatever comes meanwhile', asy
   await go('/x');
   await addMeal('Aronie s jogurtem', 2, 'lunch', { date: day(-3) });
   const slow = network.rule('GET', /\/api\/recent$/, 'slow', 1, 900);
-  await page.goto(`${network.url}/#/znovu/${day()}`);
+  await page.goto(`${network.url}/#/again/${day()}`);
   const meal = page.locator('button.again', { hasText: 'Borůvky' });
   await meal.hover();
   await page.mouse.down();
@@ -615,7 +615,7 @@ await test('a tap that has begun reaches its row, whatever comes meanwhile', asy
 });
 
 await test('a finger whose end nobody tells does not stop the screen', async () => {
-  await go(`/znovu/${day()}`);
+  await go(`/again/${day()}`);
   await page.evaluate(() => document.querySelector('h1').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
   network.down = true;
   await page.evaluate(() => dispatchEvent(new Event('online')));
@@ -624,10 +624,10 @@ await test('a finger whose end nobody tells does not stop the screen', async () 
 });
 
 await test('its food opens in a new meal', async () => {
-  await go(`/znovu/${day()}/hledat`);
+  await go(`/again/${day()}/search`);
   await field.fill('skvrnatka');
   await page.locator('a.again', { hasText: 'škvrňátka' }).click();
-  await page.waitForURL(/novy/);
+  await page.waitForURL(/new/);
   await until(async () => assert.ok((await page.locator('main input').evaluateAll((all) => all.map(({ value }) => value))).includes('škvrňátka')));
 });
 

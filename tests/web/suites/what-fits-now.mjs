@@ -15,7 +15,7 @@ await test('what fits now stands next to the rest of the day', async () => {
   await fresh();
   assert.match(await text('.left'), /18 \| g tuku \| teď nejvýš \| 12 g \| na oběd|teď nejvýš/);
   assert.match(await text('.left-now'), /teď nejvýš \| 12 g \| na oběd/);
-  await go('/den/' + day(-1));
+  await go('/day/' + day(-1));
   assert.equal(await right().count(), 0);
   // The day leaves less than the meal.
   await addEntry(0, '08:01', 'breakfast', 'Máslo', [item('máslo', 10, 90, 0, 0, 10, 10)]);

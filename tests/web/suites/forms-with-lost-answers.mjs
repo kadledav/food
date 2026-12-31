@@ -28,7 +28,7 @@ const mk = () => openLunch({ addEntry, openEntry });
 
 await test('entry editor: lost, then saved', async () => {
   const e = await mk();
-  await page.goto(network.url + `/#/zaznam/${day()}/${e.id}/upravit`);
+  await page.goto(network.url + `/#/entry/${day()}/${e.id}/edit`);
   await settled();
   await page.getByLabel('Název jídla').fill('Kuře  naruby');
   network.rule('PUT', ENTRY, 'lose', 9);
@@ -42,7 +42,7 @@ await test('entry editor: lost, then saved', async () => {
 
 await test('entry editor: changed elsewhere, typed stays, second save wins', async () => {
   const e = await mk();
-  await page.goto(network.url + `/#/zaznam/${day()}/${e.id}/upravit`);
+  await page.goto(network.url + `/#/entry/${day()}/${e.id}/edit`);
   await settled();
   await page.getByLabel('Název jídla').fill('Moje');
   await api('PUT', '/entries/' + e.id, {
@@ -71,7 +71,7 @@ const withFat = async (grams) => {
 const editorOf = async ({ id }) => {
   // The page must not know the entry as it was before.
   await fresh();
-  await page.goto(network.url + `/#/zaznam/${day()}/${id}/upravit`);
+  await page.goto(network.url + `/#/entry/${day()}/${id}/edit`);
   await settled();
 };
 
@@ -111,7 +111,7 @@ await test('entry editor: after a lost answer a small correction by hand is not 
   const milk = await api('POST', '/foods', { name: 'Mléko', flags: [], per_100: { kcal: 60, protein: 3.4, carbs: 4.8, fat: 3.3 } });
   const lost = async (item, change) => {
     const e = await addEntry(0, '00:01', 'breakfast', 'Kaše', [item]);
-    await page.goto(network.url + `/#/zaznam/${day()}/${e.id}/upravit`);
+    await page.goto(network.url + `/#/entry/${day()}/${e.id}/edit`);
     await settled();
     await change();
     network.rule('PUT', ENTRY, 'lose', 9);
@@ -139,7 +139,7 @@ await test('entry editor: after a lost answer a small correction by hand is not 
 });
 
 await test('new entry: lost, changed, saved once with the change', async () => {
-  await page.goto(network.url + `/#/novy/${day()}`);
+  await page.goto(network.url + `/#/new/${day()}`);
   await settled();
   const dlg = page.locator('dialog');
   await dlg.waitFor();
@@ -160,7 +160,7 @@ await test('new entry: lost, changed, saved once with the change', async () => {
 });
 
 await test('goal: lost, then saved', async () => {
-  await page.goto(network.url + '/#/cil');
+  await page.goto(network.url + '/#/goal');
   await settled();
   await page.getByText('Zhubnout', { exact: true }).click();
   await page.getByLabel('Výška (cm)').fill('170,5');
@@ -179,7 +179,7 @@ await test('goal: lost, then saved', async () => {
 });
 
 await test('goal: changed elsewhere, then saved over it, the rest kept', async () => {
-  await page.goto(network.url + '/#/cil');
+  await page.goto(network.url + '/#/goal');
   await settled();
   await page.getByLabel('Výška (cm)').fill('171');
   const s = await api('GET', '/profile');
@@ -195,7 +195,7 @@ await test('goal: changed elsewhere, then saved over it, the rest kept', async (
 });
 
 await test('settings: diet and hand, lost, then saved', async () => {
-  await page.goto(network.url + '/#/nastaveni');
+  await page.goto(network.url + '/#/settings');
   await settled();
   await page.getByLabel('Na jedno jídlo (g)').fill('12,5');
   network.rule('PUT', PROFILE, 'lose', 9);
@@ -218,7 +218,7 @@ await test('settings: diet and hand, lost, then saved', async () => {
 });
 
 const newFood = async (n, fat) => {
-  await page.goto(network.url + '/#/potraviny/nova');
+  await page.goto(network.url + '/#/foods/new');
   await settled();
   await page.getByLabel('Název').fill(n);
   await page.getByLabel('Energie (kcal)').fill('300,4');
@@ -234,7 +234,7 @@ await test('food: new, lost, the same again', async () => {
   await err(/neodpovídá/);
   network.clear();
   await saveBtn().click();
-  await page.waitForURL(/potraviny$/);
+  await page.waitForURL(/foods$/);
   assert.equal((await foods('Tvaroh')).length, 1);
 });
 
@@ -247,7 +247,7 @@ await test('food: new, lost, another name and value: still one', async () => {
   await page.getByLabel('Název').fill('Sýr eidam');
   await page.getByLabel('Tuky (g)').fill('16');
   await saveBtn().click();
-  await page.waitForURL(/potraviny$/);
+  await page.waitForURL(/foods$/);
   const x = await foods('Sýr');
   assert.equal(x.length, 1);
   assert.equal(x[0].name, 'Sýr eidam');
@@ -263,7 +263,7 @@ await test('food: new, lost, reload, the same again; a name that is taken; a cha
   await page.reload();
   await newFood('Jogurt', '3');
   await saveBtn().click();
-  await page.waitForURL(/potraviny$/);
+  await page.waitForURL(/foods$/);
   assert.equal((await foods('Jogurt')).length, 1);
 
   await newFood('Jogurt', '9');
@@ -272,7 +272,7 @@ await test('food: new, lost, reload, the same again; a name that is taken; a cha
   await page.reload();
 
   const [f] = await foods('Jogurt');
-  await page.goto(network.url + '/#/potraviny/' + f.id);
+  await page.goto(network.url + '/#/foods/' + f.id);
   await settled();
   await page.getByLabel('Bílkoviny (g)').fill('4,4');
   network.rule('PUT', FOODS, 'lose', 9);
@@ -280,10 +280,10 @@ await test('food: new, lost, reload, the same again; a name that is taken; a cha
   await err(/neodpovídá/);
   network.clear();
   await saveBtn().click();
-  await page.waitForURL(/potraviny$/);
+  await page.waitForURL(/foods$/);
   assert.equal((await foods('Jogurt'))[0].per_100.protein, 4.4);
   await settled();
-  await page.goto(network.url + '/#/potraviny/' + f.id);
+  await page.goto(network.url + '/#/foods/' + f.id);
   await settled();
   await page.getByLabel('Bílkoviny (g)').fill('5');
   const [g] = await foods('Jogurt');
@@ -296,7 +296,7 @@ await test('food: new, lost, reload, the same again; a name that is taken; a cha
   await saveBtn().click();
   await err(/změnilo jinde/);
   await saveBtn().click();
-  await page.waitForURL(/potraviny$/);
+  await page.waitForURL(/foods$/);
   assert.equal((await foods('Jogurt'))[0].per_100.protein, 5);
 });
 
@@ -335,9 +335,9 @@ await test('own meal: lost, sheet closed, another name: one meal; its change los
 
   const [first] = await api('GET', '/meals');
   await fresh();
-  await page.goto(network.url + '/#/znovu');
+  await page.goto(network.url + '/#/again');
   await settled();
-  await page.goto(network.url + '/#/moje/' + first.id);
+  await page.goto(network.url + '/#/meal/' + first.id);
   await settled();
   await page.getByLabel('Název jídla').fill('Oběd D');
   network.rule('PUT', OWN_MEALS, 'lose', 9);
@@ -345,12 +345,12 @@ await test('own meal: lost, sheet closed, another name: one meal; its change los
   await err(/neodpovídá/);
   network.clear();
   await saveBtn().click();
-  await page.waitForURL(/znovu$/);
+  await page.waitForURL(/again$/);
   assert.equal((await api('GET', '/meals')).find((x) => x.id === first.id).title, 'Oběd D');
 });
 
 await test('account: lost, then there once and with the new password', async () => {
-  await page.goto(network.url + '/#/ucty');
+  await page.goto(network.url + '/#/accounts');
   await settled();
   await button('Přidat účet').first().click();
   await page.locator('#account-name').fill('petra');

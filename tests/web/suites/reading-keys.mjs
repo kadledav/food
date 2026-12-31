@@ -29,7 +29,7 @@ const make = async () => {
 
 await test('a key is made with the password, shown once and reads the meals', async () => {
   await api('POST', '/entries', { key: 'reading-0001', date: '2026-03-10', time: '12:00', items: [item('rýže', 100, 130, 3, 28, 0.3)] });
-  await go('/nastaveni');
+  await go('/settings');
   await link('Klíč ke čtení').click();
   await page.getByRole('heading', { name: 'Přístup ke čtení', level: 1 }).waitFor();
   await reads(/Kdo klíč má, přečte to všechno taky\./);
@@ -57,7 +57,7 @@ await test('a key is made with the password, shown once and reads the meals', as
 
 await test('a wrong password makes nothing, and the time is chosen', async () => {
   await forgetKeys();
-  await goAnew('/cteni');
+  await goAnew('/reading');
   await password.fill('neni to ono');
   await page.getByText('7 dní').click();
   await button('Vytvořit klíč').click();
@@ -71,7 +71,7 @@ await test('a wrong password makes nothing, and the time is chosen', async () =>
 
 await test('deleting asks first and ends it at once', async () => {
   await forgetKeys();
-  await goAnew('/cteni');
+  await goAnew('/reading');
   const key = await make();
   await button('Zrušit klíč „Počítač“').click();
   await page.getByText('Program s ním hned přestane číst.').waitFor();
@@ -83,7 +83,7 @@ await test('deleting asks first and ends it at once', async () => {
 
 await test('leaving a key that is not copied asks first', async () => {
   await forgetKeys();
-  await goAnew('/cteni');
+  await goAnew('/reading');
   await make();
   await link('Zpět').click();
   await page.getByText('Klíč ještě nemáš zkopírovaný').waitFor();
@@ -94,7 +94,7 @@ await test('leaving a key that is not copied asks first', async () => {
 
 await test('logging out the others offers to end it', async () => {
   await forgetKeys();
-  await goAnew('/cteni');
+  await goAnew('/reading');
   const key = await make();
   await button('Zkopírovat klíč').click();
   await link('Zpět').click();
@@ -107,7 +107,7 @@ await test('logging out the others offers to end it', async () => {
 
 await test('a lost answer leaves no key that nobody has seen', async () => {
   await forgetKeys();
-  await goAnew('/cteni');
+  await goAnew('/reading');
   network.rule('POST', /reading-keys/, 'lose', 100);
   await password.fill(PASSWORD);
   await button('Vytvořit klíč').click();
@@ -123,7 +123,7 @@ await test('a lost answer leaves no key that nobody has seen', async () => {
 
 await test('with the second step on it asks for a code too, also when that was turned on meanwhile', async () => {
   await forgetKeys();
-  await goAnew('/cteni');
+  await goAnew('/reading');
   await password.waitFor();
   const { secret: shared } = await api('POST', '/second-step', { password: PASSWORD });
   const app = authenticator(shared);
@@ -142,7 +142,7 @@ await test('with the second step on it asks for a code too, also when that was t
   assert.equal((await keys()).length, 1);
   // From the beginning the next time.
   await button('Zkopírovat klíč').click();
-  await goAnew('/cteni');
+  await goAnew('/reading');
   await page.getByText('Další klíč').click();
   await code.waitFor();
   await api('POST', '/second-step/off', { password: PASSWORD, code: recovery[1] });
@@ -152,7 +152,7 @@ await test('320 px and 210 %: nothing sticks out', async () => {
   await forgetKeys();
   for (const size of ['106.25%', '210%']) {
     await onAnotherPhone({ viewport: { width: 320, height: 568 }, serviceWorkers: 'block' }, async (other) => {
-      await other.goto(`${network.url}/#/cteni`);
+      await other.goto(`${network.url}/#/reading`);
       const more = other.getByText('Další klíč');
       await other.getByRole('heading', { name: 'Klíč', exact: true }).waitFor();
       if (await more.count()) await more.click();

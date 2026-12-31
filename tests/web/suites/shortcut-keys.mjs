@@ -100,7 +100,7 @@ const placesOf = (wanted) => page.evaluate(async (wanted) => {
 }, wanted);
 
 await test('a key is made, shown once and copied by a tap', async () => {
-  await go('/nastaveni');
+  await go('/settings');
   await page.getByRole('heading', { name: 'Rychlý zápis z iPhonu' }).waitFor();
   await link('Klíč a návod').click();
   await page.getByRole('heading', { name: 'Rychlý zápis z iPhonu', level: 1 }).waitFor();
@@ -124,7 +124,7 @@ await test('a key is made, shown once and copied by a tap', async () => {
 
 await test('the key stays nowhere: storage, cache of the service worker, addresses, logs', async () => {
   await forgetKeys();
-  await goAnew('/zkratky');
+  await goAnew('/shortcuts');
   await page.evaluate(() => navigator.serviceWorker.ready);
   await until(async () => assert.ok(await page.evaluate(async () => (await caches.keys()).length > 0), 'no cache yet'));
   said.length = 0;
@@ -180,7 +180,7 @@ await test('the key stays nowhere: storage, cache of the service worker, address
 
 await test('nothing is copied without a tap', async () => {
   await forgetKeys();
-  await goAnew('/zkratky');
+  await goAnew('/shortcuts');
   const refused = await page.evaluate(() => navigator.clipboard.writeText('x').catch(({ name }) => name));
   assert.equal(refused, 'NotAllowedError', 'the rule of Safari holds in this test');
   const copied = page.evaluate(() => new Promise((resolve) => { document.addEventListener('copy', () => resolve(true)); setTimeout(() => resolve(false), 1500); }));
@@ -193,7 +193,7 @@ await test('nothing is copied without a tap', async () => {
 
 await test('without HTTPS it is copied the older way, and when that fails it is selected', async () => {
   await forgetKeys();
-  await goAnew('/zkratky');
+  await goAnew('/shortcuts');
   const key = await make();
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
   await button('Zkopírovat klíč').click();
@@ -207,7 +207,7 @@ await test('without HTTPS it is copied the older way, and when that fails it is 
 
 await test('leaving a key that is not copied asks first', async () => {
   await forgetKeys();
-  await goAnew('/zkratky');
+  await goAnew('/shortcuts');
   const key = await make();
   await link('Zpět').click();
   await page.getByText('Klíč ještě nemáš zkopírovaný').waitFor();
@@ -224,7 +224,7 @@ await test('leaving a key that is not copied asks first', async () => {
 
 await test('when it was used, and revoking asks first', async () => {
   await forgetKeys();
-  await goAnew('/zkratky');
+  await goAnew('/shortcuts');
   const key = await make();
   await button('Zkopírovat klíč').click();
   // The person goes to the app Shortcuts, runs the shortcut and comes back.
@@ -251,7 +251,7 @@ await test('when it was used, and revoking asks first', async () => {
 await test('a key revoked elsewhere only disappears', async () => {
   await forgetKeys();
   await api('POST', '/shortcut-keys', { name: 'iPad' });
-  await goAnew('/zkratky');
+  await goAnew('/shortcuts');
   await forgetKeys();
   await button('Zrušit klíč „iPad“').click();
   await dialogButton('Zrušit klíč').click();
@@ -262,7 +262,7 @@ await test('a key revoked elsewhere only disappears', async () => {
 await test('a lost answer leaves no key that nobody has seen', async () => {
   await forgetKeys();
   await api('POST', '/shortcut-keys', { name: 'Telefon' });
-  await goAnew('/zkratky');
+  await goAnew('/shortcuts');
   // Chromium sends it again by itself, a few times.
   network.rule('POST', /shortcut-keys/, 'lose', 100);
   await page.getByText('Další klíč').click();
@@ -281,7 +281,7 @@ await test('a lost answer leaves no key that nobody has seen', async () => {
 
 await test('a request that the browser sends twice makes one key, and those of other pages stay', async () => {
   await forgetKeys();
-  await goAnew('/zkratky');
+  await goAnew('/shortcuts');
   // The same name, and this page does not know about it yet.
   await api('POST', '/shortcut-keys', { name: 'Telefon' });
   network.rule('POST', /shortcut-keys/, 'slow', 1, 600);
@@ -305,7 +305,7 @@ await test('a request that the browser sends twice makes one key, and those of o
 await test('too many keys are refused in the words of the server', async () => {
   await forgetKeys();
   for (let number = 1; number <= 5; number++) await api('POST', '/shortcut-keys', { name: `Telefon ${number}` });
-  await goAnew('/zkratky');
+  await goAnew('/shortcuts');
   await page.getByText('Další klíč').click();
   await button('Vytvořit klíč').click();
   await page.getByText('Klíčů může být nejvýš 5.').waitFor();
@@ -314,7 +314,7 @@ await test('too many keys are refused in the words of the server', async () => {
 
 await test('the guide has the address of this server and the steps of docs/zkratky.md', async () => {
   await forgetKeys();
-  await goAnew('/zkratky');
+  await goAnew('/shortcuts');
   const folds = page.locator('.folds details');
   assert.deepEqual((await folds.locator('summary').allInnerTexts()).map((title) => title.replace(/\u00a0/g, ' ')),
     ['Jídlo z foťáku nebo ze Sdílet', 'Akční tlačítko', 'Můžu tohle?', 'Váha ze Zdraví', 'Připomínka zapsat jídlo', 'Když to nefunguje']);
@@ -347,7 +347,7 @@ await test('320 px and 210 %: nothing sticks out', async () => {
   await forgetKeys();
   for (const size of ['106.25%', '210%']) {
     await onAnotherPhone({ viewport: { width: 320, height: 568 }, serviceWorkers: 'block' }, async (other) => {
-      await other.goto(`${network.url}/#/zkratky`);
+      await other.goto(`${network.url}/#/shortcuts`);
       await button(/^Vytvořit klíč/, {}, other).or(other.getByText('Další klíč')).first().waitFor();
       if (await other.getByText('Další klíč').count()) await other.getByText('Další klíč').click();
       await button('Vytvořit klíč', {}, other).click();

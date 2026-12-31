@@ -27,7 +27,7 @@ const few = ['Tvaroh Hrudka', 'Žitný chléb', 'Mandlové máslo', 'Kefír Bubl
 for (const name of few) await addFood(name);
 
 await test('what is seen at a glance needs no search', async () => {
-  await go('/potraviny');
+  await go('/foods');
   await foods.first().waitFor();
   assert.equal(await foods.count() + await corrections.count(), 8);
   assert.equal(await field.count(), 0);
@@ -35,7 +35,7 @@ await test('what is seen at a glance needs no search', async () => {
 
 await test('among more of them it finds foods and corrections, without accents and with any ending', async () => {
   await addFood('Švestkový koláč');
-  await goAnew('/potraviny');
+  await goAnew('/foods');
   await field.fill('svestkovym kolacem');
   assert.deepEqual(await names(foods), ['Švestkový koláč']);
   assert.equal(await said.innerText(), 'Nalezeno: 1');
@@ -71,7 +71,7 @@ await test('320 px and text of 200 %: nothing sticks out', async () => {
   const before = page.viewportSize();
   await addFood('Nejnevypočitatelnější šlehačkovník');
   await page.setViewportSize({ width: 320, height: 568 });
-  await goAnew('/potraviny');
+  await goAnew('/foods');
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
   await field.fill('slehackovnik');
   await settled();

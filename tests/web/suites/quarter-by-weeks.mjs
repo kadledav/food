@@ -27,7 +27,7 @@ const earlier = () => page.getByRole('button', { name: 'Dřívější období' }
 await changeProfile({ manual: { kcal: 1800 } });
 
 await test('an empty diary says that nothing is there', async () => {
-  await go('/prehled');
+  await go('/overview');
   await button('Čtvrt roku').click();
   await reads(/Zatím tu není žádný zapsaný den, který už skončil\./);
   await earlier().click();
@@ -37,7 +37,7 @@ await test('an empty diary says that nothing is there', async () => {
 await test('only today: it is said that it does not count yet', async () => {
   await addEntry(0, '08:00', 'breakfast', 'Rohlík', meal(300, 4));
   await go('/x');
-  await go('/prehled');
+  await go('/overview');
   await button('Čtvrt roku').click();
   await reads(/Dnešek se počítá, až skončí/);
   assert.doesNotMatch(await text(), /Průměr|Do limitu|není nic zapsané/);
@@ -47,7 +47,7 @@ await test('two whole days are no average', async () => {
   await wholeDay(30, 1800, 30);
   await wholeDay(31, 1800, 30);
   await go('/x');
-  await go('/prehled');
+  await go('/overview');
   await button('Čtvrt roku').click();
   await says('Tuk', /Zapsané celé jsou jen 2 dny z 90, průměr by nic neřekl\./);
   assert.doesNotMatch(await cardText('Tuk'), /Průměr celých/);
@@ -64,7 +64,7 @@ for (let ago = 0; ago <= 170; ago += 5) await api('PUT', `/weights/${day(-ago)}`
 
 await test('the week is first, a quarter one tap away', async () => {
   await go('/x');
-  await go('/prehled');
+  await go('/overview');
   await reads(/Posledních 7 dní/);
   assert.deepEqual(await page.locator('.periods > button').allInnerTexts(), ['Týden', 'Měsíc', 'Čtvrt roku']);
   assert.equal(await page.locator('.periods [aria-pressed="true"]').innerText(), 'Týden');
@@ -103,7 +103,7 @@ await test('for a screen reader: a picture with its words, and all weeks in a li
 
 await test('the month keeps to whole days too, by the same words', async () => {
   await go('/x');
-  await go('/prehled');
+  await go('/overview');
   await button('Měsíc').click();
   await says('Tuk', /^Tuk \| Průměr celých dní je 42 g na den, limit 50 g\. Přes limit byly nejméně 2 dny ze 20 zapsaných\. \| Průměr stojí na 18 celých dnech ze 29\. Dny bez zápisu a neúplné v něm nejsou\. Dnešek se počítá, až skončí\. \|/);
   await says('Energie', /Průměr 18 celých dní je 1 800 kcal na den, cíl 1 800 kcal\./);
@@ -122,7 +122,7 @@ await test('neither the week nor the month calls unknown days good ones', async 
   };
   for (const length of ['Týden', 'Měsíc']) {
     await go('/x');
-    await go('/prehled');
+    await go('/overview');
     await button(length).click();
     await says('Tuk', /Do limitu se vešel každý celý den, u neúplných se to neví\./);
     assert.doesNotMatch(await text('.overview'), /vešel každý den|každý zapsaný den/);
@@ -139,7 +139,7 @@ await test('what an older version of the app has kept is asked for anew', async 
     localStorage.setItem(place, JSON.stringify(kept));
   });
   await page.goto('about:blank');
-  await go('/prehled');
+  await go('/overview');
   await reads(/Posledních 7 dní/);
   await says('Tuk', /Přes limit byly nejméně 2 dny ze 6 zapsaných\./);
 });
@@ -165,7 +165,7 @@ await test('a tap on the chart chooses a week, and it opens by days', async () =
 
 await test('the arrow goes a quarter back, the weight goes with it', async () => {
   await go('/x');
-  await go('/prehled');
+  await go('/overview');
   await button('Čtvrt roku').click();
   await says('Váha', /po vyhlazení výkyvů/);
   await earlier().click();
@@ -191,7 +191,7 @@ await test('no day over the limit is praised only when all of them are whole', a
   for (const [days, words] of [[22, 'Do limitu se vešel každý celý den, u neúplných se to neví.'], [20, 'Do limitu se vešel každý zapsaný den.']]) {
     written = days;
     await go('/x');
-    await go('/prehled');
+    await go('/overview');
     await button('Čtvrt roku').click();
     await until(async () => assert.ok((await cardText('Tuk')).includes(words), words));
   }
@@ -201,7 +201,7 @@ await test('no day over the limit is praised only when all of them are whole', a
 await test('without the diet nothing is over anything', async () => {
   await changeProfile({ diet: { enabled: false } });
   await go('/x');
-  await go('/prehled');
+  await go('/overview');
   await button('Čtvrt roku').click();
   await says('Tuk', /Průměr celých dní je 41 g na den, cíl \d+ g\. \| Průměr stojí/);
   assert.doesNotMatch(await text(), /limit/);
@@ -210,12 +210,12 @@ await test('without the diet nothing is over anything', async () => {
 
 await test('without a signal the last quarter is still known', async () => {
   await go('/x');
-  await go('/prehled');
+  await go('/overview');
   await button('Čtvrt roku').click();
   await says('Tuk', /limit 50 g/);
   network.down = true;
   await go('/');
-  await go('/prehled');
+  await go('/overview');
   await button('Čtvrt roku').click();
   await reads(/Bez signálu\. Tohle je poslední známý stav\./);
   assert.match(await cardText('Tuk'), /41 g na den/);
@@ -224,7 +224,7 @@ await test('without a signal the last quarter is still known', async () => {
 
 await test('the last seven days and the last week of the calendar are told apart by their days', async () => {
   await go('/x');
-  await go('/prehled');
+  await go('/overview');
   await page.locator('.week').waitFor();
   await settled();
   const heading = async (where) => (await page.locator(`${where} .heading`).innerText()).replace(/\u00a0/g, ' ').replace(/\s*\n\s*/g, ' | ');
@@ -243,7 +243,7 @@ await test('what repeats before troubles stands under the weight, over the energ
     await api('POST', `/entries/${id}/trouble`, { key: newKey() });
   }
   await go('/x');
-  await go('/prehled');
+  await go('/overview');
   await button(/^Smažený sýr: 8krát/).waitFor();
   await settled();
   for (const length of ['Týden', 'Čtvrt roku']) {
@@ -272,7 +272,7 @@ for (const [name, viewport, large, colorScheme] of [
       }
       for (const length of ['Týden', 'Čtvrt roku']) {
         await go('/x', other);
-        await go('/prehled', other);
+        await go('/overview', other);
         await button(length, {}, other).click();
         await other.locator('.chart-columns svg').first().waitFor();
         await settled(other);

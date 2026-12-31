@@ -19,10 +19,10 @@ const OFFERED = 3;
 const potWords = ({ left }) => left > 0 && h('small', {}, `Načatý hrnec, podle zápisů ještě ${Number.isInteger(left) ? plural(left, 'porce', 'porce', 'porcí') : `${number(left)}\u00a0porce`}`);
 
 function follow(taken) {
-  if (taken?.kind === 'question') location.hash = `#/dotaz/${taken.key}`;
-  else if (taken?.kind === 'scan') location.hash = `#/kod/${taken.key}`;
-  else if (taken?.kind === 'hand') location.hash = `#/novy/${taken.date}`;
-  else if (taken?.kind === 'photos') location.hash = '#/fotky';
+  if (taken?.kind === 'question') location.hash = `#/question/${taken.key}`;
+  else if (taken?.kind === 'scan') location.hash = `#/scan/${taken.key}`;
+  else if (taken?.kind === 'hand') location.hash = `#/new/${taken.date}`;
+  else if (taken?.kind === 'photos') location.hash = '#/photos';
   // The day where it was written, so that it does not seem to be lost.
   else if (taken && taken.date !== shownDay()) location.hash = dayAddress(taken.date);
   // A new meal is the first one of the list.
@@ -83,27 +83,27 @@ export function capturing(date, { available: analyses, isOff }) {
         way('write', 'Napsat', () => text(kind)),
         rest));
     /** For who has only the name, or nothing in the hand at all. */
-    const byName = way('search', 'Hledat', () => { location.hash = `#/znovu/${date}/hledat`; });
+    const byName = way('search', 'Hledat', () => { location.hash = `#/again/${date}/search`; });
     const code = way('barcode', 'Čárový kód', () => { scanCode(date).then(follow); });
     const usual = quick(now().time, OFFERED);
     return [
       h('div', { class: 'ways-more' },
         h('button', { type: 'button', class: 'link', onclick: () => { close(); return askWeight(); } }, 'Zapsat váhu'),
         h('button', { type: 'button', class: 'link', onclick: () => { close(); return askFeeling(date); } }, 'Potíže'),
-        analyses && h('a', { class: 'button link', href: '#/dotazy' }, 'Minulé dotazy')),
+        analyses && h('a', { class: 'button link', href: '#/questions' }, 'Minulé dotazy')),
       analyses && ways('question', 'Můžu tohle?'),
-      analyses ? ways('meal', 'Nové jídlo', { more: h('a', { class: 'button link', href: '#/recept/novy' }, 'Nový recept'), others: [byName, code] }) : h('div', { class: 'actions ways-many' }, byName, code),
+      analyses ? ways('meal', 'Nové jídlo', { more: h('a', { class: 'button link', href: '#/recipe/new' }, 'Nový recept'), others: [byName, code] }) : h('div', { class: 'actions ways-many' }, byName, code),
       h('section', { class: 'ways' },
         h('div', { class: 'heading' },
           h('h3', { id: 'ways-again' }, 'Znovu'),
           // Only today has something left.
-          date === now().date && h('a', { class: 'button link', href: '#/co-si-dat' }, 'Co si dát')),
+          date === now().date && h('a', { class: 'button link', href: '#/suggestions' }, 'Co si dát')),
         usual.length > 0 && h('ul', { class: 'again-list', 'aria-labelledby': 'ways-again' }, usual.map((meal) => h('li', {}, againRow(meal, date, close, { more: potWords(meal) })))),
         h('div', { class: 'actions' },
-          h('a', { class: 'button', href: `#/znovu/${date}` }, usual.length > 0 ? 'Další jídla' : 'Co jím často'),
-          h('a', { class: 'button', href: `#/novy/${date}` }, 'Zapsat ručně'))),
+          h('a', { class: 'button', href: `#/again/${date}` }, usual.length > 0 ? 'Další jídla' : 'Co jím často'),
+          h('a', { class: 'button', href: `#/new/${date}` }, 'Zapsat ručně'))),
     ].filter(Boolean);
-  }, { crossed: true, beside: h('a', { class: 'button link', href: '#/napoveda' }, 'Nápověda') });
+  }, { crossed: true, beside: h('a', { class: 'button link', href: '#/help' }, 'Nápověda') });
 
   /** What is there instead of a photo. */
   const explain = () => sheet('Fotky jsou vypnuté', (close) => [

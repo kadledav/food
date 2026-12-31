@@ -402,11 +402,11 @@ await testTable('no table on the photo: another photo, a value corrected in the 
   await reads(/Sedí to s obalem/);
   assert.equal(forgotten(), 1);
   await link('Opravit').click();
-  await page.waitForURL(/obal$/);
+  await page.waitForURL(/package$/);
   assert.equal(await page.getByLabel('Tuky (g)').inputValue(), '18');
   await page.getByLabel('Tuky (g)').fill('17');
   await button('Uložit', { exact: true }).click();
-  await page.waitForURL(/kod\/[\w-]+$/);
+  await page.waitForURL(/scan\/[\w-]+$/);
   assert.equal((await foods())[0].per_100.fat, 17);
   await until(() => assert.equal(forgotten(), 2));
 });
@@ -416,7 +416,7 @@ await testTable('a value that cannot be read is left to the person', async () =>
   await photographTable();
   await reads(/nepodařilo přečíst všechno/);
   await link('Doplnit podle obalu').click();
-  await page.waitForURL(/obal$/);
+  await page.waitForURL(/package$/);
   assert.equal(await page.getByLabel('Tuky (g)').inputValue(), '');
   assert.equal(await page.getByLabel('Energie (kcal)').inputValue(), '452');
 });

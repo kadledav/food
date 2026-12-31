@@ -158,7 +158,7 @@ await test('without a signal, and on another day', async () => {
   await reads(/Nesedlo mi to/, '.meals');
   network.down = false;
   await until(async () => assert.ok((await entries()).find((x) => /Skyr/.test(x.title)).trouble), 40000);
-  await go('/den/' + day(-1));
+  await go('/day/' + day(-1));
   await reads(/Guláš/);
   await open();
   assert.match(await text('dialog'), /Kdy/);

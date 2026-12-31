@@ -14,7 +14,7 @@ await test('the first day offers a goal', async () => {
 });
 
 await test('titles of days', async () => {
-  const title = async (offset) => { await go(`/den/${day(offset)}`); return text('h1'); };
+  const title = async (offset) => { await go(`/day/${day(offset)}`); return text('h1'); };
   assert.match(await title(-3), /^(Pondělí|Úterý|Středa|Čtvrtek|Pátek|Sobota|Neděle) \d+\. \d+\.( \d{4})?$/);
   assert.match(await title(-400), /^\S+ \d+\. \d+\. \d{4}$/);
   assert.match(await title(-1), /^Včera \| /);
@@ -22,13 +22,13 @@ await test('titles of days', async () => {
 
 await test('whole grams, exact values', async () => {
   const e = await addEntry(0, '12:05', 'lunch', 'Kuře', [item('kuře', 82.5, 140, 20, 0, 3.3, 3.3), item('sůl', 2.5, 0, 0, 0, 0, 0)]);
-  await go(`/zaznam/${day()}/${e.id}/upravit`);
+  await go(`/entry/${day()}/${e.id}/edit`);
   await page.locator('.items-edit').waitFor();
   assert.deepEqual(await page.locator('.item-grams input').evaluateAll((all) => all.map(({ value }) => value)), ['83', '2,5']);
   await button('Uložit').click();
-  await until(async () => assert.doesNotMatch(page.url(), /upravit/));
+  await until(async () => assert.doesNotMatch(page.url(), /edit/));
   assert.equal((await entries())[0].items[0].grams, 82.5);
-  await go(`/zaznam/${day()}/${e.id}/upravit`);
+  await go(`/entry/${day()}/${e.id}/edit`);
   await page.locator('.item-grams input').first().fill('165');
   await leaveBy(button('Uložit'));
   await until(async () => assert.equal((await entries())[0].items[0].kcal, 280));

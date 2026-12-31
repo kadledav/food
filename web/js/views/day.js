@@ -143,8 +143,8 @@ export function day({ date, session, signal }) {
       h('div', { class: 'day-title' },
         h('h1', {}, dayTitle(date, today), date >= addDays(today, -1) && h('small', {}, longDay(date))),
         date !== today && h('a', { class: 'button', href: '#/' }, 'Dnes'),
-        h('a', { class: 'icon-button', href: '#/prehled', 'aria-label': 'Přehled' }, icon('chart')),
-        h('a', { class: 'icon-button', href: '#/nastaveni', 'aria-label': 'Nastavení' }, icon('settings'))),
+        h('a', { class: 'icon-button', href: '#/overview', 'aria-label': 'Přehled' }, icon('chart')),
+        h('a', { class: 'icon-button', href: '#/settings', 'aria-label': 'Nastavení' }, icon('settings'))),
       present && summary(present, { today: date === today, past: date < today, now: isRoomKnown() ? roomNow(present, uncounted !== null) : null, partly }, nourished, { waiting: totals, uncounted }),
       uncounted && uncountedHere(uncounted));
     nourished.element.hidden = !present;
@@ -168,12 +168,12 @@ export function day({ date, session, signal }) {
       present && groups(present, entryRows(entries), countedRows(placed).map((row, index) => ({ ...placed[index].moment, row })), deletedRows(deleted).map((row, index) => ({ ...deleted[index].moment, row })), lackingMoments(left, date)),
       alone.length > 0 && h('section', {}, h('h2', {}, TROUBLE), h('ul', {}, alone.map((trouble) => troubleRow(trouble, changed)))),
       present && present.entries.length === 0 && rows.length + placed.length + deleted.length === 0 && h('p', { class: 'empty' }, date === today ? 'Dnes ještě nic zapsaného.' : 'Ten den není nic zapsané.'),
-      isFirst() && h('a', { class: 'button', href: '#/cil' }, 'Nastavit cíl'));
+      isFirst() && h('a', { class: 'button', href: '#/goal' }, 'Nastavit cíl'));
   };
 
   /** What the server did not take goes back to where it came from. */
   const mend = async (job) => {
-    if (job.kind === 'food') location.hash = `#/obal/${job.key}`;
+    if (job.kind === 'food') location.hash = `#/package/${job.key}`;
     else if (job.kind === 'trouble') await askTrouble(null, unsent('trouble').find(({ key }) => key === job.key));
     else if (job.kind !== 'meal') location.hash = mendAddress(job);
     else {
@@ -254,7 +254,7 @@ export function day({ date, session, signal }) {
     const element = asUsual(shown, problem !== null);
     const isAbove = element && (isFirstLook || usual.childElementCount > 0 || !list.querySelector('a, button'));
     fill(usual, isAbove && element);
-    fill(offer, element ? !isAbove && element : isOffering() && h('p', { class: 'quiet-link' }, h('a', { class: 'button link', href: `#/co-si-dat/${meal}`, 'data-focus': 'offer' }, `Co si dát ${forMeal(meal)}`)));
+    fill(offer, element ? !isAbove && element : isOffering() && h('p', { class: 'quiet-link' }, h('a', { class: 'button link', href: `#/suggestions/${meal}`, 'data-focus': 'offer' }, `Co si dát ${forMeal(meal)}`)));
   };
   /** Looks after all else is shown, nothing waits for it. */
   const lookForOffer = async (at) => {
@@ -352,7 +352,7 @@ export function day({ date, session, signal }) {
     if (text === weights.dataset.shape) return;
     weights.dataset.shape = text;
     fill(weights, asks.length > 0 && h('p', { class: 'day-line' }, asks.length === 1 && asks[0].kg !== null ? `Váha ${kilograms(asks[0].kg)} čeká na tvoje rozhodnutí` : 'Váha čeká na tvoje rozhodnutí',
-      h('a', { class: 'button link', href: '#/prehled/vaha', 'data-focus': 'doubtful' }, 'Rozhodnout')));
+      h('a', { class: 'button link', href: '#/overview/weight', 'data-focus': 'doubtful' }, 'Rozhodnout')));
   };
 
   draw();
@@ -404,7 +404,7 @@ function summary(day, when, values, beside) {
 }
 
 /** A meal that will not get its values without the person, with the way to them. */
-const emptyMeal = (entry) => h('a', { class: 'incomplete', href: `#/zaznam/${entry.date}/${entry.id}`, 'data-focus': `fill-${entry.id}` }, icon('missing'),
+const emptyMeal = (entry) => h('a', { class: 'incomplete', href: `#/entry/${entry.date}/${entry.id}`, 'data-focus': `fill-${entry.id}` }, icon('missing'),
   h('span', {}, `${named(title(entry))} nemá hodnoty. `, h('strong', {}, 'Doplnit')));
 /** Meals with something in them that nobody knows the values of. */
 const partlyWords = (count) => (count === 1 ? 'V součtu chybí část jednoho jídla.' : `V součtu ${plural(count, 'není celé', 'nejsou celá', 'není celých')} ${count < 5 ? 'jídla' : 'jídel'}.`);
@@ -547,10 +547,10 @@ function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJus
     const words = wordsAbout(entry);
     return countingRow({
       about: { id: entry.id }, name: analysis.photo ? '' : brief(words), note: analysis.photo ? words : '', picture: thumbnail(entry), time: entry.time,
-      href: `#/zaznam/${entry.date}/${entry.id}`, undo: entry.revision === UNTOUCHED && undo, instead,
+      href: `#/entry/${entry.date}/${entry.id}`, undo: entry.revision === UNTOUCHED && undo, instead,
     });
   }
-  return h('li', {}, h('a', { class: 'meal', href: `#/zaznam/${entry.date}/${entry.id}`, 'data-focus': `entry-${entry.id}` },
+  return h('li', {}, h('a', { class: 'meal', href: `#/entry/${entry.date}/${entry.id}`, 'data-focus': `entry-${entry.id}` },
     thumbnail(entry),
     h('span', { class: 'meal-text' },
       h('strong', { class: 'meal-title' }, title(entry)),
@@ -625,7 +625,7 @@ const answerWords = ({ analysis, dishes, nothing_left: spent = null, isOff }, is
 function askedRow({ id, key, state, problem, slow, note, small, analysis, dishes, nothing_left, created, isJudged }) {
   const sent = id !== undefined;
   const { time } = momentOf(sent ? questions.askedAt({ id, created }) : created);
-  return h('li', {}, h('a', { class: 'meal', href: `#/dotaz/${id ?? key}`, 'data-focus': `question-${id ?? key}` },
+  return h('li', {}, h('a', { class: 'meal', href: `#/question/${id ?? key}`, 'data-focus': `question-${id ?? key}` },
     sent ? thumbnail({ analysis }) : unsentThumbnail({ key, small }),
     h('span', { class: 'meal-text' },
       h('strong', { class: 'meal-title' }, sent ? questionTitle({ analysis, dishes }) : brief(note) || 'Dotaz z fotky'),
@@ -644,7 +644,7 @@ function scannedRow(job) {
   const answer = answerOf(job);
   const table = tableState(job.barcode);
   // Whether it is all right depends on what is eaten until then, so that is not said here.
-  return h('li', {}, h('a', { class: 'meal', href: `#/kod/${key}${typed ? '/obal' : ''}`, 'data-focus': `scan-${key}` },
+  return h('li', {}, h('a', { class: 'meal', href: `#/scan/${key}${typed ? '/package' : ''}`, 'data-focus': `scan-${key}` },
     unsentThumbnail(job),
     h('span', { class: 'meal-text' },
       h('strong', { class: 'meal-title' }, scanName(job)),

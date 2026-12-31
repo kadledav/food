@@ -14,7 +14,7 @@ const one = await addEntry(0, '00:01', 'breakfast', 'Kuře s rýží', [
 ]);
 
 await test('one tap, details by taps, a note, one tap back', async () => {
-  await go(`/zaznam/${day()}/${one.id}`);
+  await go(`/entry/${day()}/${one.id}`);
   await button('Nesedlo mi to').click();
   await page.getByRole('heading', { name: 'Nesedlo mi to' }).waitFor();
   await until(async () => assert.ok((await entry(one.id)).trouble));
@@ -34,7 +34,7 @@ await test('one tap, details by taps, a note, one tap back', async () => {
   await until(async () => assert.equal((await entry(one.id)).trouble.strength, null));
   await go('/');
   await page.locator('.meal', { hasText: 'Nesedlo mi to' }).waitFor();
-  await go(`/zaznam/${day()}/${one.id}`);
+  await go(`/entry/${day()}/${one.id}`);
   await page.locator('.upset').getByRole('button', { name: 'Vrátit' }).click();
   await until(async () => assert.equal((await entry(one.id)).trouble, null));
   await button('Nesedlo mi to').waitFor();
@@ -200,7 +200,7 @@ await test('changed elsewhere: said, the second Uložit saves over; deleted else
 await test('of a meal from a photo: its note and the words about the trouble have names of their own', async () => {
   const { id } = await addPhotoEntry({ hue: 90, time: '00:01' });
   await analysed(id);
-  await go(`/zaznam/${day()}/${id}`);
+  await go(`/entry/${day()}/${id}`);
   await button('Nesedlo mi to').click();
   await button('Popsat potíže').waitFor();
   assert.equal(await button(/poznámku/).count(), 1);

@@ -190,6 +190,6 @@ export async function goal({ guard }) {
 
   return h('section', { class: 'plain-page goal' },
     h('h1', {}, 'Můj cíl'),
-    form({ button: 'Uložit', culprit, onsubmit: save, back: h('a', { class: 'button', href: '#/nastaveni' }, 'Zpět') },
+    form({ button: 'Uložit', culprit, onsubmit: save, back: h('a', { class: 'button', href: '#/settings' }, 'Zpět') },
       wants.element, !mayLose && h('p', { class: 'hint' }, 'Hubnutí tu není, váha je na spodní hranici zdravého rozmezí nebo pod ní.'), paceBox, wishedBox, about, result, byHand));
 }

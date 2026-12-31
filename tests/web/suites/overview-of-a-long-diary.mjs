@@ -28,7 +28,7 @@ const {
 const DIAGNOSIS = /příčinou|způsob|alergi|intoleranc|nemoc|diagn|žluč|nesnáš/i;
 
 await test('empty: a quiet screen, nothing to accuse', async () => {
-  await go('/prehled');
+  await go('/overview');
   await page.getByText('Zatím nic nevyčnívá.').waitFor();
   assert.equal(await page.locator('.proposal').count(), 0);
   assert.equal(await page.locator('.week').count(), 0);
@@ -37,7 +37,7 @@ await test('empty: a quiet screen, nothing to accuse', async () => {
 await addLongDiary({ api, addPhotoEntry, analysed, changeProfile });
 
 await test('week: what went well first, one thing to try', async () => {
-  await go('/prehled');
+  await go('/overview');
   await page.getByRole('heading', { name: /inulým týdnem|Minulý týden/ }).waitFor();
   const w = await text('.week');
   assert.ok(w.indexOf('Povedlo se') < w.indexOf('Zkus příště') || !w.includes('Zkus'));
@@ -56,14 +56,14 @@ await test('too many foods for patterns and fiber: the rest of the overview stan
   await go('/');
   network.rule('GET', /troubles\/patterns/, 'refuse');
   network.rule('GET', /nourishment/, 'refuse');
-  await go('/prehled');
+  await go('/overview');
   await page.locator('.week').waitFor();
   await settled();
   assert.doesNotMatch(await text('.overview'), /Co se opakuje|Vláknina|Nejde to|chyba/);
 });
 
 await test('overview: the period first, the last week after its charts, the way to the patterns', async () => {
-  await go('/prehled');
+  await go('/overview');
   await page.locator('.week').waitFor();
   await settled();
   const x = await text('.overview');
@@ -100,7 +100,7 @@ await test('energy: what, why, both numbers; the profile changed elsewhere meanw
 });
 
 await test('energy: taken back in the goal', async () => {
-  await go('/cil');
+  await go('/goal');
   await page.getByText('Energie je upravená').waitFor();
   await settled();
   await button('Zrušit úpravu').scrollIntoViewIfNeeded();
@@ -114,11 +114,11 @@ await test('without a signal: the last known, no error', async () => {
   await go('/');
   await page.locator('.left').waitFor();
   await settled();
-  await go('/prehled');
+  await go('/overview');
   await page.getByRole('heading', { name: /inulým týdnem|Minulý týden/ }).waitFor();
   network.down = true;
   await go('/');
-  await go('/prehled');
+  await go('/overview');
   await page.getByText('Bez signálu').first().waitFor();
   assert.equal(await page.getByRole('heading', { name: /inulým týdnem|Minulý týden/ }).count(), 1);
   network.down = false;
@@ -142,7 +142,7 @@ await test('a question mark is not on the line', async () => {
     await addPhotoEntry({ note: 'nesmysl', date: day(d), time: '16:00', meal: 'afternoon_snack' });
   }
   await sleep(1500);
-  await go('/prehled');
+  await go('/overview');
   await settled();
   const g = await page.evaluate(() => {
     const s = document.querySelector('.chart-columns svg');
@@ -192,7 +192,7 @@ for (const without of [false, true])
     async () => {
       off = without;
       await go('/x');
-      await go('/prehled');
+      await go('/overview');
       await page.locator('section > .sources').waitFor();
       await until(async () => assert.match(await text('section > .sources'), /Pochybný/));
       const x = await text('section > .sources');
@@ -211,7 +211,7 @@ for (const without of [false, true])
 await test('nothing but zeros divides by nothing', async () => {
   some = [{ title: 'Voda', fat: 0, fat_high: 0, count: 1 }];
   await go('/x');
-  await go('/prehled');
+  await go('/overview');
   await until(async () => assert.match(await text('section > .sources'), /Voda/));
   assert.deepEqual(await bars(), ['0%']);
   assert.ok(!/NaN|Infinity/.test(await text('.overview')));
@@ -229,7 +229,7 @@ await test('a doubtful product among the sources of the fat', async () => {
   await leaveBy(button('Zapsat'));
   await until(async () => assert.equal((await api('GET', '/days/' + day())).entries.length, n + 1));
   const all = (await api('GET', `/statistics?from=${day(-6)}&to=${day()}`)).fat_sources;
-  await go('/prehled');
+  await go('/overview');
   await button('Víc jídel s tukem').click();
   await until(async () => assert.match(await text('section > .sources'), /Jogurt bez viny[^|]* \| až \d+ g tuku/));
   const shown = (await page.locator('section > .sources strong').allInnerTexts()).map((x) => x.replace(/\u00a0/g, ' '));
@@ -246,7 +246,7 @@ await test('another person sees nothing of it', async () => {
   const other = await phone.newPage();
   await other.goto(network.url);
   await logInFirstTime('petr', other);
-  await go('/prehled', other);
+  await go('/overview', other);
   await other.getByText('Zatím nic nevyčnívá.').waitFor();
   assert.equal(await other.locator('.week').count(), 0);
   await phone.close();

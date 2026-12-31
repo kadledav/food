@@ -240,7 +240,7 @@ export async function accounts({ session }) {
     const mine = id === me.id;
     return h('li', {},
       // One link for all of it: more numbers and the limits are behind it.
-      h('a', { class: 'opens', href: `#/ucty/${id}` },
+      h('a', { class: 'opens', href: `#/accounts/${id}` },
         h('span', {}, h('strong', {}, name), h('small', {}, [mine && 'to jsi ty', role === 'admin' && 'správce', hasStep && 'druhý krok zapnutý', blocked && 'zablokovaný', aiWords(one)].filter(Boolean).join(', ')), h('small', {}, googleWords(one))),
         useOf(id)),
       !mine && h('div', { class: 'actions' },
@@ -258,9 +258,9 @@ export async function accounts({ session }) {
   return h('section', { class: 'plain-page' },
     h('h1', {}, 'Účty'),
     h('p', { class: 'hint' }, 'Tady vidíš jen čísla, jak se účty používají, jídla a\u00a0váhu ne.'),
-    isOnlyGoogle && own.state !== 'on' && h('p', { class: 'hint' }, 'Aby účty nemohl měnit ani ten, kdo drží tvůj odemčený telefon, zapni si ', h('a', { href: '#/druhy-krok' }, 'druhý krok'), '.'),
+    isOnlyGoogle && own.state !== 'on' && h('p', { class: 'hint' }, 'Aby účty nemohl měnit ani ten, kdo drží tvůj odemčený telefon, zapni si ', h('a', { href: '#/second-step' }, 'druhý krok'), '.'),
     list,
     h('button', { type: 'button', onclick: isOnlyGoogle ? guarded(invite) : add }, 'Přidat účet'),
     h('div', { class: 'plain-page-part' }, priceHint(use.since), size),
-    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/nastaveni' }, 'Zpět')));
+    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/settings' }, 'Zpět')));
 }

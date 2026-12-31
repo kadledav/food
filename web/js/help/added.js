@@ -27,7 +27,7 @@ const SEARCH = {
   say: ['Najde jídlo podle názvu, i bez diakritiky. Už při psaní ukazuje tvoje jídla a běžné potraviny, jako rohlík nebo jablko. To funguje i bez signálu.',
     'Z tvých jídel najde všechno za poslední rok (nejvýš 2000 různých jídel a 2000 potravin). Bez signálu jen to, co telefon zná, a\u00a0napíše, ze kterého dne to je.',
     (at) => at.products && 'Věci z obchodu přidá až *Hledat výrobky*.'],
-  to: [(at) => `#/znovu/${at.today}/hledat`, 'Otevřít hledání'],
+  to: [(at) => `#/again/${at.today}/search`, 'Otevřít hledání'],
 };
 
 const BY_NAME = {
@@ -41,7 +41,7 @@ const SPENDING = {
   name: 'Spotřeba AI', only: (at) => at.analyses || at.isOff, also: 'cena penize kolik stoji pocet rozboru utrata tokeny',
   say: ['Kolik tvých rozborů bylo dnes, tento týden a měsíc a kolik asi stály, i zpátky po týdnech a měsících. Cena je odhad.',
     (at) => at.admin && 'Jsou tu jen tvoje čísla. Ostatní účty jsou pod *Spravovat účty*.'],
-  to: ['#/spotreba', 'Otevřít spotřebu'],
+  to: ['#/spending', 'Otevřít spotřebu'],
 };
 
 const LIMIT_OF_ACCOUNT = {

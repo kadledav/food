@@ -15,7 +15,10 @@ const PAGE: &str = "index.html";
 const WORKER: &str = "sw.js";
 /// Of the help; there does not have to be one. Its picture is beside it, and
 /// what it says in words.
-const VIDEO: &str = "video/napoveda.mp4";
+const VIDEO: &str = "video/help.mp4";
+/// How the video and what is beside it began until 0.14. A phone that still has
+/// the pages from then asks for them so.
+const OLD_VIDEO: &str = "video/napoveda.";
 
 static HELP_VIDEO: LazyLock<Option<Partial>> = LazyLock::new(|| {
     let file = WEB.get_file(VIDEO)?;
@@ -89,7 +92,11 @@ fn is_video(file: &File) -> bool {
 }
 
 pub async fn serve(method: Method, uri: Uri, headers: HeaderMap) -> Response {
-    match (uri.path().trim_start_matches('/'), HELP_VIDEO.as_ref()) {
+    let path = uri.path().trim_start_matches('/');
+    let renamed = path
+        .strip_prefix(OLD_VIDEO)
+        .map(|kind| format!("video/help.{kind}"));
+    match (renamed.as_deref().unwrap_or(path), HELP_VIDEO.as_ref()) {
         ("", _) => page(),
         (VIDEO, Some(video)) => video.answer(&method, &headers),
         (path, _) => file(path),

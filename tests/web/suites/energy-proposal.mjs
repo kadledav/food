@@ -11,7 +11,7 @@ const withProposal = async (title, body) => {
   const world = await start();
   await addLongDiary(world, { hasTroubles: false });
   await world.test(title, async () => {
-    await world.go('/prehled');
+    await world.go('/overview');
     await world.page.locator('.proposal').waitFor();
     await body(world);
   });
@@ -48,7 +48,7 @@ await withProposal('more energy is no more fat: with the diet its limit is told'
       return JSON.stringify({ ...rest, proposal: { ...proposal, kcal: proposal.present + by } });
     };
     await go('/x');
-    await go('/prehled');
+    await go('/overview');
     await page.getByText(/kcal na den místo|kcal na den/).first().waitFor();
     await until(async () => assert.equal(/Limit tuku zůstává 47,5 g\./.test(await text('.proposal')), by > 0, String(by)));
   }

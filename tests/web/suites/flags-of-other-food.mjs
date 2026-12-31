@@ -22,7 +22,7 @@ const blank = async (name, energy, fat) => {
 };
 /** A meal of one food about which everything is said, and the sheet for the next one. */
 const begin = async () => {
-  await goAnew(`/novy/${day()}`);
+  await goAnew(`/new/${day()}`);
   await blank('Suchar', '40', '1');
   await none.click();
   await isSaid(true);
@@ -78,7 +78,7 @@ await test('a new item, about which it can be said then', async () => {
 });
 
 await test('an item with another name', async () => {
-  await goAnew(`/novy/${day()}`);
+  await goAnew(`/new/${day()}`);
   await blank('Suchar', '40', '1');
   await none.click();
   await names.fill('Klobása');
@@ -89,7 +89,7 @@ await test('an item with another name', async () => {
 await test('an item of a stored meal with another name', async () => {
   await addEntry(0, '10:00', 'breakfast', 'Suchar', [{ name: 'Suchar', grams: 10, kcal: 40, protein: 1, carbs: 7, fat: 1, fat_high: 1, fiber: 0 }], []);
   const [{ id }] = await entries();
-  await go(`/zaznam/${day()}/${id}/upravit`);
+  await go(`/entry/${day()}/${id}/edit`);
   await isSaid(true);
   await page.getByLabel('Gramy').fill('20');
   await isSaid(true);

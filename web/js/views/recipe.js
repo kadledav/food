@@ -24,7 +24,7 @@ const MARKS = { waiting: 'sending', reading: 'waiting', failed: 'missing', read:
 /** Recipes that are not among the meals yet, as rows of a list. */
 export const recipeRows = () => recipes().map((job) => {
   const { state } = recipeState(job);
-  return h('li', {}, h('a', { class: 'meal', href: `#/recept/${job.key}`, 'data-focus': `recipe-${job.key}` },
+  return h('li', {}, h('a', { class: 'meal', href: `#/recipe/${job.key}`, 'data-focus': `recipe-${job.key}` },
     unsentThumbnail(job),
     h('span', { class: 'meal-text' }, h('strong', { class: 'meal-title' }, recipeName(job)), status(MARKS[state], SAID[state]))));
 });
@@ -78,7 +78,7 @@ export async function newRecipe({ session, signal }) {
     const { key, safe } = await readRecipe({ note: text, file }, draft);
     isSent = true;
     if (!safe) notice(NO_ROOM);
-    location.replace(`#/recept/${key}`);
+    location.replace(`#/recipe/${key}`);
   };
   /** The picker may never answer, so nothing waits for it. */
   const photograph = (camera) => () => {
@@ -90,8 +90,8 @@ export async function newRecipe({ session, signal }) {
   if (!analyses.available) return h('section', { class: 'plain-page' }, h('h1', {}, 'Nový recept'),
     h('p', {}, analyses.isOff ? 'Rozbory přes AI má tvůj účet vypnuté, zapnout je může správce.' : 'Čtení receptů není na serveru zapnuté.'),
     h('p', {}, 'Recept vznikne i\u00a0z\u00a0jídla zapsaného ručně: otevři ho a\u00a0zvol Mezi moje jídla.'),
-    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/znovu' }, 'Zpět')));
-  const write = form({ button: 'Přečíst', busy: 'Ukládám…', back: h('a', { class: 'button', href: '#/znovu' }, 'Zpět'), onsubmit: () => read() },
+    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/again' }, 'Zpět')));
+  const write = form({ button: 'Přečíst', busy: 'Ukládám…', back: h('a', { class: 'button', href: '#/again' }, 'Zpět'), onsubmit: () => read() },
     field('Napiš nebo vlož recept', note, 'Suroviny s\u00a0množstvím stačí, postup vadit nebude.'),
     error,
     h('p', { class: 'or' }, 'nebo'),
@@ -108,13 +108,13 @@ export async function readingRecipe({ key, session, signal, restart }) {
   await ready();
   const job = () => recipeOf(key);
   if (!job()) {
-    location.replace('#/znovu');
+    location.replace('#/again');
     return h('div', {});
   }
   const remove = async () => {
     if (!await confirmed('Zahodit recept?', 'Zmizí i\u00a0to, co je v\u00a0něm opravené.', 'Zahodit', 'Nechat')) return;
     await throwRecipe(key);
-    location.replace('#/znovu');
+    location.replace('#/again');
   };
   const again = repeating(async (request) => {
     await readAgain(key, request);
@@ -180,7 +180,7 @@ async function checkRecipe({ job, end, again, signal }) {
     save: async (content) => {
       await written.stop();
       const { id } = await saveRecipe(key, content);
-      return `#/moje/${id}/kolik/novy`;
+      return `#/meal/${id}/helping/new`;
     },
   });
   const written = keepWritten(screen, screen.content, (content) => (job() ? keepChanges(key, content) : null), signal);

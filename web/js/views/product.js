@@ -37,7 +37,7 @@ const PATIENCE_MS = 4000;
 const MOST = 5000;
 const NO_ROOM = 'Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se jídlo zapíše.';
 
-const packageAddress = (key) => `#/kod/${key}/obal`;
+const packageAddress = (key) => `#/scan/${key}/package`;
 const isComplete = (answer) => answer?.product != null && answer.product.missing.length === 0;
 /** Where the scan was made, and where it will be written. */
 const homeOf = ({ moment }) => dayAddress(moment.date);
@@ -399,10 +399,10 @@ export async function product({ key, session, signal }) {
       state === 'refused' ? status('avoid', problem)
         : problem ? status('sending', `Čeká na signál.${!kept ? ' Výrobek se zjistí sám.' : called ? ' Výrobek je uložený, hodnoty se zjistí samy.' : ' Kód je uložený, výrobek se zjistí sám.'}`)
           : status('waiting', slow ? 'Trvá to déle než obvykle…' : 'Hledá se výrobek…'),
-      !kept ? h('p', {}, 'Telefon nemá místo, kód se do něj neuložil. Nech aplikaci otevřenou, nebo jídlo ', h('a', { href: `#/novy/${job().moment.date}` }, 'zapiš hned ručně'), '.')
+      !kept ? h('p', {}, 'Telefon nemá místo, kód se do něj neuložil. Nech aplikaci otevřenou, nebo jídlo ', h('a', { href: `#/new/${job().moment.date}` }, 'zapiš hned ručně'), '.')
         : isLost && h('p', { class: 'hint' }, `Můžeš to zavřít, ${called ? 'výrobek' : 'kód'} najdeš na dnešku.`),
       (state === 'refused' || problem || slow) && h('div', { class: 'actions' }, state === 'refused'
-        ? h('a', { class: 'button', href: `#/novy/${job().moment.date}` }, 'Zapsat ručně')
+        ? h('a', { class: 'button', href: `#/new/${job().moment.date}` }, 'Zapsat ručně')
         : h('button', { type: 'button', onclick: () => tryAgain(key) }, 'Zkusit teď')),
       isLost && orByHand());
     // The package is in the hand now, with a signal or without it.
@@ -630,7 +630,7 @@ export async function product({ key, session, signal }) {
     clearTimeout(patience);
     clearInterval(aging);
     asking?.abort();
-    if (!location.hash.startsWith(`#/kod/${key}`)) leaveScan(key);
+    if (!location.hash.startsWith(`#/scan/${key}`)) leaveScan(key);
   });
   draw();
   refresh();

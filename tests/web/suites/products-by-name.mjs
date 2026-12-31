@@ -19,7 +19,7 @@ page.on('request', (request) => { if (request.url().endsWith('/products/search')
 const saysItIs = (pattern) => until(async () => assert.match(await plain(said), pattern));
 
 await test('the key of the keyboard looks for products as the button does, and nothing is denied meanwhile', async () => {
-  await go(`/znovu/${day()}/hledat`);
+  await go(`/again/${day()}/search`);
   // Without the button there is nothing to do.
   await field.press('Enter');
   await field.fill('zzz nic');
@@ -43,7 +43,7 @@ await test('from the day to a written product', async () => {
   await go('/');
   await button('Jinak').click();
   await button('Hledat', { exact: true }).click();
-  await page.waitForURL(/hledat$/);
+  await page.waitForURL(/search$/);
   await until(async () => assert.equal(await field.evaluate((one) => one === document.activeElement), true));
   assert.equal(await search.isVisible(), false, 'nothing to look for yet');
   await page.keyboard.type('jogurt');
@@ -68,38 +68,38 @@ await test('from the day to a written product', async () => {
   assert.equal(await page.getByRole('heading', { name: 'Jednotlivé potraviny' }).isVisible(), true);
 
   await products.first().click();
-  await page.waitForURL(/#\/kod\//);
+  await page.waitForURL(/#\/scan\//);
   await page.locator('.advice').waitFor();
   await reads(/Bílý jogurt krémový/);
   // Back to what was found, without another question.
   await link('Zpět').click();
-  await page.waitForURL(/hledat\/jogurt$/);
+  await page.waitForURL(/search\/jogurt$/);
   assert.equal(await field.inputValue(), 'jogurt');
   assert.equal(await products.count(), 8);
   assert.equal(questions.length, 1);
 
   await products.first().click();
-  await page.waitForURL(/#\/kod\//);
+  await page.waitForURL(/#\/scan\//);
   await page.locator('.advice').waitFor();
   await button('Zapsat', { exact: true }).click();
   await until(async () => assert.equal((await entries()).length, 1));
   const [{ items: [item] }] = await entries();
   assert.deepEqual([item.source, item.code, item.grams], ['open_food_facts', YOGURT, 150]);
-  await page.waitForURL((url) => !url.hash.startsWith('#/kod'));
+  await page.waitForURL((url) => !url.hash.startsWith('#/scan'));
 });
 
 await test('the way back of the browser leads to the results too', async () => {
-  await go(`/znovu/${day()}/hledat/jogurt`);
+  await go(`/again/${day()}/search/jogurt`);
   await saysItIs(/nalezených/);
   await products.nth(1).click();
-  await page.waitForURL(/#\/kod\//);
+  await page.waitForURL(/#\/scan\//);
   await page.goBack();
-  await page.waitForURL(/hledat\/jogurt$/);
+  await page.waitForURL(/search\/jogurt$/);
   await until(async () => assert.equal(await products.count(), 8));
 });
 
 await test('other words are another question', async () => {
-  await go(`/znovu/${day()}`);
+  await go(`/again/${day()}`);
   await field.fill('jogurt');
   await until(async () => assert.equal(await products.count(), 8));
   const before = questions.length;
@@ -115,7 +115,7 @@ await test('other words are another question', async () => {
 });
 
 await test('nothing found is said, and what the phone knows stays', async () => {
-  await go(`/znovu/${day()}`);
+  await go(`/again/${day()}`);
   await field.fill('rohlík');
   await search.click();
   await saysItIs(/Takový výrobek Open Food Facts nezná/);
@@ -124,7 +124,7 @@ await test('nothing found is said, and what the phone knows stays', async () => 
 });
 
 await test('without a signal the button says what it needs', async () => {
-  await go(`/znovu/${day()}`);
+  await go(`/again/${day()}`);
   await field.fill('tvaroh');
   await search.waitFor();
   await context.setOffline(true);
@@ -143,7 +143,7 @@ await test('without a signal the button says what it needs', async () => {
 
 await test('a product goes into a meal put together by hand', async () => {
   const before = questions.length;
-  await goAnew(`/novy/${day()}`);
+  await goAnew(`/new/${day()}`);
   await page.locator('#add-search').fill('sušenky');
   await search.click();
   await saysItIs(/^1 nalezený výrobek$/);
@@ -160,7 +160,7 @@ await test('a product goes into a meal put together by hand', async () => {
 });
 
 await test('what the package does not say has to be filled in', async () => {
-  await goAnew(`/novy/${day()}`);
+  await goAnew(`/new/${day()}`);
   await page.locator('#add-search').fill('šunka');
   // The server allows one person five questions in a minute.
   await search.click();
@@ -179,7 +179,7 @@ await test('what the package does not say has to be filled in', async () => {
 });
 
 await test('too many questions are refused with a sentence', async () => {
-  await go(`/znovu/${day()}`);
+  await go(`/again/${day()}`);
   await field.fill('čokoláda');
   await search.click();
   await saysItIs(/teď moc|1 nalezený/);

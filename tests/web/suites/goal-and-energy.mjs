@@ -109,7 +109,7 @@ await test('goal: every bound is explained in words', async () => {
     await api('PUT', '/weights/' + day(), { kg, sure: true });
     const s = await profileState();
     const r = await api('PUT', '/profile', { revision: s.revision, profile: { ...s0.profile, ...x } });
-    await go('/cil');
+    await go('/goal');
     const w = await text('.goal section');
     seen.push(name + '=' + r.target.bounds.kcal);
     assert.match(w, words);
@@ -138,12 +138,12 @@ await test('day: energy under the fat, as the server says', async () => {
 
 await test('entry and answer: the effect on energy', async () => {
   const d = await today();
-  await go(`/zaznam/${day()}/${d.entries[0].id}`);
+  await go(`/entry/${day()}/${d.entries[0].id}`);
   let x = await text('.energy-effect');
   assert.match(x, new RegExp(`500 kcal, dnes zbývá ${nb(d.energy.left)} kcal`));
   const q = await answered((await addQuestion('abc')).id);
   const [a] = q.dishes;
-  await go('/dotaz/' + q.id);
+  await go('/question/' + q.id);
   x = await text('.energy-effect');
   assert.match(x, new RegExp(`${nb(a.totals.kcal)} kcal, pak dnes zbude ${nb(a.after.kcal)} kcal`));
   await button('Dám si tohle').click();
@@ -169,7 +169,7 @@ await test('over the target: said kindly, not in red', async () => {
 });
 
 await test('overview: few weights say why there is no estimate', async () => {
-  await go('/prehled');
+  await go('/overview');
   const x = await text('.overview > section');
   const w = await api('GET', `/weights/trend?from=${day(-60)}&to=${day()}`);
   assert.ok(x.includes(w.goal.reason.message));
@@ -197,7 +197,7 @@ await test('weight: two taps, unusual one asks', async () => {
 });
 
 await test('weight: an unusual one when sure', async () => {
-  await go('/prehled');
+  await go('/overview');
   await button('Zapsat váhu').click();
   await page.locator('#weight').fill('80');
   await dialogButton('Uložit').click();
@@ -214,7 +214,7 @@ await test('weight: an unusual one when sure', async () => {
 });
 
 await test('overview: numbers of the server, trend and an estimate in months', async () => {
-  await go('/prehled');
+  await go('/overview');
   const w = await api('GET', `/weights/trend?from=${day(-60)}&to=${day()}`);
   const x = await text('.overview');
   assert.ok(!x.includes('Průměr'), 'one summary only');
@@ -239,23 +239,23 @@ await test('overview: a tap on a day tells about it and opens it', async () => {
   assert.match(x, /67 z 50 g tuku, přes limit, 1 500 kcal/);
   await page.locator('.chosen').first().getByRole('link', { name: 'Otevřít' }).click();
   await settled();
-  assert.ok(page.url().endsWith('/den/' + day(-3)));
+  assert.ok(page.url().endsWith('/day/' + day(-3)));
 });
 
 await test('overview: where the fat came from', async () => {
-  await go('/prehled');
+  await go('/overview');
   const st = await api('GET', `/statistics?from=${day(-6)}&to=${day()}`);
   const row = page.locator('.sources li').first();
   const e = st.fat_sources[0].entry;
   if (e) {
     await row.locator('a').click();
     await settled();
-    assert.match(page.url(), new RegExp(`/zaznam/${e.date}/\\d+$`));
+    assert.match(page.url(), new RegExp(`/entry/${e.date}/\\d+$`));
   } else assert.equal(await row.locator('a').count(), 0);
 });
 
 await test('overview: month, earlier and later', async () => {
-  await go('/prehled');
+  await go('/overview');
   await button('Měsíc').click();
   await settled();
   const mo = await api('GET', `/statistics?from=${day(-29)}&to=${day(-1)}`);
@@ -278,7 +278,7 @@ await test('overview without the diet: a target is not a limit', async () => {
     revision: s0.revision,
     profile: { ...s0.profile, diet: { ...s0.profile.diet, enabled: false } },
   });
-  await go('/prehled');
+  await go('/overview');
   await button('Měsíc').click();
   await settled();
   const x = await text('.overview');
@@ -301,7 +301,7 @@ await test('overview: too little for some days is asked about kindly', async () 
     }
     await addEntry(-d, '12:00', 'lunch', 'Polévka', [item('polévka', 300, 200, 5, 20, 3)]);
   }
-  await go('/prehled');
+  await go('/overview');
   const x = await text('.balance');
   assert.match(x, /4 dny po sobě/);
   assert.ok(!/Energie|cíl/.test(x));
@@ -315,7 +315,7 @@ await test('overview without a signal: the last known state', async () => {
   });
   await settled();
   await page.evaluate(() => {
-    location.hash = '#/prehled';
+    location.hash = '#/overview';
   });
   await page.getByText('Bez signálu. Tohle je poslední známý stav.').waitFor();
   assert.equal(await page.locator('.chart').count(), 3);

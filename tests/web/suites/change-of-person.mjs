@@ -43,7 +43,7 @@ const one = await addEntry(0, '00:01', 'breakfast', 'Kuře s rýží', [
 ]);
 
 await test('a mark, a correction and a trouble wait for their owner', async () => {
-  await go(`/zaznam/${day()}/${one.id}`);
+  await go(`/entry/${day()}/${one.id}`);
   network.down = true;
   await button('Nesedlo mi to').click();
   await button('hodně').click();
@@ -61,7 +61,7 @@ await test('a mark, a correction and a trouble wait for their owner', async () =
   await settled();
   network.down = false;
   network.rule('POST', /\/(trouble|troubles|analyse)$/, 'hold', 99);
-  await go('/nastaveni');
+  await go('/settings');
   await button('Odhlásit', { exact: true }).click();
   await settled();
   const d = page.locator('dialog');
@@ -78,11 +78,11 @@ await test('the next person sees and sends nothing of it', async () => {
   assert.equal(network.seen.slice(n).filter((s) => /POST .*(trouble|analyse)/.test(s)).length, 0);
   const d = await api('GET', '/days/' + day());
   assert.equal(d.entries.length + d.troubles.length, 0);
-  await go('/prehled');
+  await go('/overview');
   await page.getByText('Zatím nic nevyčnívá.').waitFor();
-  await go('/potraviny');
+  await go('/foods');
   assert.equal(await page.getByText('Zapamatované opravy').isVisible(), false);
-  await go('/nastaveni');
+  await go('/settings');
   await button('Odhlásit', { exact: true }).click();
   await page.locator('#username').waitFor();
 });
@@ -114,7 +114,7 @@ await test('two tabs: the other one logs in somebody else', async () => {
   const u = await api('POST', '/users', { name: 'jan' + Date.now(), password: PASSWORD, role: 'user' });
   await ask('abc');
   const q = await context.newPage();
-  await q.goto(network.url + '/#/nastaveni');
+  await q.goto(network.url + '/#/settings');
   await button('Odhlásit', { exact: true }, q).waitFor();
   network.down = true;
   await eat('celá porce');
@@ -183,7 +183,7 @@ await test('questions: another person sees nothing of them', async () => {
     await page.goto(network.url + '/#/');
     await askWithoutWaiting('tajny dotaz');
     await page.getByText('Čeká na signál').waitFor();
-    await page.goto(network.url + '/#/nastaveni').catch(() => {});
+    await page.goto(network.url + '/#/settings').catch(() => {});
     await context.setOffline(false);
     await page.route('**/api/queries?*', (r) => r.abort());
     await page.reload();
@@ -204,9 +204,9 @@ await test('questions: another person sees nothing of them', async () => {
     await sleep(1500);
     assert.equal(await page.locator('.meal').count(), 0);
     assert.equal((await questions()).length, 0);
-    await page.goto(network.url + '/#/dotaz/' + id);
+    await page.goto(network.url + '/#/question/' + id);
     await page.getByText('Nejde to načíst').waitFor();
-    await page.goto(network.url + '/#/dotazy');
+    await page.goto(network.url + '/#/questions');
     await page.getByText('Zatím žádný').waitFor();
     await logOver('eva');
     await page.goto(network.url + '/#/');

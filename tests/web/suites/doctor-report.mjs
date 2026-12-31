@@ -19,7 +19,7 @@ await page.reload();
 const seen = () => page.locator('.paper').waitFor();
 
 await test('empty period: said so', async () => {
-  await go('/pro-lekare');
+  await go('/report');
   await seen();
   assert.match(await text('.paper'), /není nic zapsané/);
 });
@@ -37,7 +37,7 @@ await test('names packages and doubts', async () => {
     items: [{ code: '8590000000121', grams: 400 }],
   });
   await api('POST', '/troubles', { key: newKey(), date: day(), time: at, strength: 2 });
-  await go('/pro-lekare');
+  await go('/report');
   await page.locator('.paper').waitFor();
   const x = await text('.paper');
   assert.match(x, /U části jídel jsou z obalů výrobků/);
@@ -54,7 +54,7 @@ await test('names packages and doubts', async () => {
     items: [item('pečeně', 300, 400, 20, 20, 30)],
   });
   await fresh();
-  await go('/pro-lekare');
+  await go('/report');
   await page.locator('.paper').waitFor();
   assert.ok(!/obalů/.test(await text('.paper')));
   await wipe();
@@ -75,11 +75,11 @@ await api('POST', '/entries', {
 });
 
 await test('reached from the overview and from the settings; the export says what is missing', async () => {
-  await go('/nastaveni');
+  await go('/settings');
   await link('Zpráva pro lékaře').waitFor();
   assert.match(await text('.settings'), /nejsou fotky, dotazy, profil s cíli.*Není to záloha/);
   await link('Zpráva pro lékaře').scrollIntoViewIfNeeded();
-  await go('/prehled');
+  await go('/overview');
   await link('Zpráva pro lékaře').click();
   await seen();
 });

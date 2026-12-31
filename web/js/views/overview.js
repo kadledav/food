@@ -139,7 +139,7 @@ function wordsOverCharts(statistics, week) {
   };
 }
 
-/** `part` is "vaha" when the weight is what to show at once. */
+/** `part` is "weight" when the weight is what to show at once. */
 export async function overview({ session, signal, part }) {
   const { today } = session();
   let length = 7;
@@ -273,7 +273,7 @@ export async function overview({ session, signal, part }) {
         const part = h('i', { 'aria-hidden': 'true' });
         part.style.width = `${most > 0 ? (one.fat_high / most) * 100 : 0}%`;
         const inside = [h('strong', {}, title), h('span', {}, `${eatenFat(one, one.incomplete)} tuku${count > 1 ? `, ${count}krát` : ''}`), part];
-        return h('li', {}, entry ? h('a', { href: `#/zaznam/${entry.date}/${entry.id}` }, inside) : h('div', {}, inside));
+        return h('li', {}, entry ? h('a', { href: `#/entry/${entry.date}/${entry.id}` }, inside) : h('div', {}, inside));
       })),
       shownOnes.length < list.length && h('button', { type: 'button', class: 'link', 'data-focus': 'all-sources', 'aria-label': 'Víc jídel s\u00a0tukem', onclick: () => {
         isWhole = true;
@@ -380,7 +380,7 @@ export async function overview({ session, signal, part }) {
     fill(repeats, isFound && repeated);
     fill(end,
       patterns && !isFound && repeated,
-      h('a', { class: 'button', href: '#/pro-lekare' }, 'Zpráva pro lékaře'));
+      h('a', { class: 'button', href: '#/report' }, 'Zpráva pro lékaře'));
   };
 
   let drawn = '';
@@ -451,7 +451,7 @@ export async function overview({ session, signal, part }) {
   draw();
   load();
   // What has to be decided about a weight stands at the top already.
-  if (part === 'vaha' && doubtfulWeights().length === 0) {
+  if (part === 'weight' && doubtfulWeights().length === 0) {
     let shown = null;
     const showWeight = () => {
       if (signal.aborted || (shown !== null && Math.abs(scrollY - shown) > 1)) return;

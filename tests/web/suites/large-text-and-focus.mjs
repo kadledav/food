@@ -42,7 +42,7 @@ await test('settings at 320 px and 210 %', async () => {
       });
     });
     for (const [n, go] of [
-      ['nastaveni', null],
+      ['settings', null],
       ['', null],
       [
         'when',
@@ -78,7 +78,7 @@ await test('the day at 320 px and 210 %: its name is whole and nothing stands ov
     });
     for (const ago of [0, 1, 3]) {
       await q.goto('about:blank');
-      await q.goto(`${network.url}/#/den/${day(-ago)}`);
+      await q.goto(`${network.url}/#/day/${day(-ago)}`);
       await q.locator('.left').waitFor();
       await settled(q);
       const found = await q.evaluate(() => {
@@ -104,7 +104,7 @@ await test('the day at 320 px and 210 %: its name is whole and nothing stands ov
     }
     // The way back of what was just written stays on the screen.
     await api('POST', '/meals', { key: newKey(), title: 'Hovězí guláš', items: [item('hovězí', 900, 1500, 160, 20, 40)], flags: [], portions: 5, cooked_grams: 1650 });
-    await q.goto(`${network.url}/#/znovu`);
+    await q.goto(`${network.url}/#/again`);
     await q.locator('.again-list .again', { hasText: 'guláš' }).click();
     await q.locator('.just-written .written').waitFor();
     await settled(q);
@@ -118,7 +118,7 @@ await test('the day at 320 px and 210 %: its name is whole and nothing stands ov
 await test('large text: "tuku" stays right under its grams beside a long name', async () => {
   const { id } = await addEntry(0, '08:05', 'breakfast', 'Kaše', [item('ovesné vločky s medem a ořechy', 150, 280, 10, 40, 5, 6)]);
   await page.evaluate(() => { document.documentElement.style.fontSize = '210%'; });
-  await page.evaluate((hash) => { location.hash = hash; }, `#/zaznam/${day()}/${id}`);
+  await page.evaluate((hash) => { location.hash = hash; }, `#/entry/${day()}/${id}`);
   await page.locator('.items-fat small').waitFor();
   const [all, under] = await page.locator('.items-fat').evaluate((side) => {
     const range = document.createRange();

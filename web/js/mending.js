@@ -23,7 +23,7 @@ function summed({ kcal, protein, carbs, fat_high: high, fat = high, fiber, ...ot
 }
 
 /** The address of the screen where a meal without a form of its own is put right. */
-export const mendAddress = ({ key, source }) => (source?.item ? `#/kod/${key}` : `#/oprava/${key}`);
+export const mendAddress = ({ key, source }) => (source?.item ? `#/scan/${key}` : `#/mend/${key}`);
 
 /** What the entry consists of that it was to be a copy of, null when nobody knows any more. */
 async function copied(id, factor) {

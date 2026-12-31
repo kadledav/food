@@ -24,14 +24,14 @@ const everything = () => page.locator('.help-page').evaluate((one) => one.textCo
 const helpWith = async (change) => {
   network.rewrite = (path, body) => (path.startsWith('/api/session') ? JSON.stringify(change(JSON.parse(body))) : null);
   await fresh();
-  await go('/napoveda');
+  await go('/help');
   return everything();
 };
 
 await test('it is in the settings and in "Jinak", and nowhere opens by itself', async () => {
   await fresh();
   assert.equal(await page.locator('.help-page').count(), 0);
-  await go('/nastaveni');
+  await go('/settings');
   await link('Otevřít nápovědu').click();
   await page.getByRole('heading', { name: 'Nápověda', level: 1 }).waitFor();
   await link('Zpět na den').click();
@@ -42,19 +42,19 @@ await test('it is in the settings and in "Jinak", and nowhere opens by itself', 
 });
 
 await test('its parts are headings, and the buttons at the top go to them', async () => {
-  await goAnew('/napoveda');
+  await goAnew('/help');
   assert.deepEqual(await page.locator('.help-page h1, .help-page h2').allInnerTexts(), ['Nápověda', 'Začni tady', 'Krátká ukázka', 'Co dělá které tlačítko', 'Jak to funguje uvnitř']);
   assert.ok(await page.locator('.help-page h3').count() > 10);
   for (const name of ['Co dělá které tlačítko', 'Jak to funguje uvnitř']) {
     await button(name).click();
     const top = await page.getByRole('heading', { name }).evaluate((one) => [document.activeElement === one, one.getBoundingClientRect().top]);
     assert.ok(top[0] && top[1] >= 0 && top[1] < 200, `${name}: ${top}`);
-    assert.match(page.url(), /#\/napoveda$/);
+    assert.match(page.url(), /#\/help$/);
   }
 });
 
 await test('the search does not need diacritics and gives the named item first', async () => {
-  await goAnew('/napoveda');
+  await goAnew('/help');
   await search.fill('muzu tohle');
   await until(async () => assert.equal(await page.locator('.help-page summary:visible').first().innerText(), 'Můžu tohle?'));
   assert.equal(await isOpen('Můžu tohle?').catch(() => page.locator('.help-page .panel:visible details').first().evaluate((one) => one.open)), true);
@@ -67,7 +67,7 @@ await test('the search does not need diacritics and gives the named item first',
 });
 
 await test('the words that people look for lead to the answer', async () => {
-  await goAnew('/napoveda');
+  await goAnew('/help');
   for (const [typed, found] of [['plocha', 'Dát aplikaci na plochu'], ['instalace', 'Dát aplikaci na plochu'], ['zapomenuté heslo', 'Zapomenuté heslo'], ['zapomněl jsem heslo', 'Zapomenuté heslo'], ['změnit heslo', 'Změnit heslo'],
     ['smazat účet', 'Jak smazat účet'], ['jak začít', 'Začni tady'], ['základní potraviny', 'Telefon sám'], ['jiné množství', 'Znovu']]) {
     await search.fill(typed);
@@ -82,7 +82,7 @@ await test('a refused meal: the fat only with the diet', async () => {
 });
 
 await test('the way back leads to what was read', async () => {
-  await goAnew('/napoveda');
+  await goAnew('/help');
   await item('Znovu').locator('summary').click();
   await link('Otevřít Znovu').click();
   await page.getByRole('heading', { name: 'Znovu', level: 1 }).waitFor();
@@ -92,7 +92,7 @@ await test('the way back leads to what was read', async () => {
   assert.ok(await page.evaluate(() => scrollY) > 300);
   await search.fill('recept');
   await link('Otevřít nový recept').first().click();
-  await page.waitForURL(/recept\/novy/);
+  await page.waitForURL(/recipe\/new/);
   await page.goBack();
   await until(async () => assert.equal(await search.inputValue(), 'recept'));
 });
@@ -112,7 +112,7 @@ await test('every link opens the place that it speaks of', async () => {
 await test('it opens without a signal', async () => {
   await fresh();
   await page.evaluate(() => navigator.serviceWorker.ready);
-  await go('/napoveda');
+  await go('/help');
   await context.setOffline(true);
   network.down = true;
   await page.reload();
@@ -209,7 +209,7 @@ await test('the film says whose its photos are, and in words what is in it', asy
   network.rewrite = (path, body) => (path.startsWith('/api/session') ? JSON.stringify({ ...JSON.parse(body), help_video: FILM }) : null);
   // Without the service worker, past which WebKit lets no test answer.
   await onAnotherPhone({ serviceWorkers: 'block' }, async (page) => {
-    await go('/napoveda', page);
+    await go('/help', page);
     assert.match(await text('.help-page', page), /Fotky jídel ve videu \(oříznuté a zesvětlené\): Nutrition5k, Google Research, CC BY 4\.0/);
     const links = await page.locator('.credit a').evaluateAll((all) => all.map(({ href, target, rel }) => [href, target, rel]));
     assert.deepEqual(links, [[FILM.photos.url, '_blank', 'noopener'], [FILM.photos.licence_url, '_blank', 'noopener']]);
@@ -243,7 +243,7 @@ await test('the film of this version plays by pieces, moves where one wants and 
   const { bytes } = (await api('GET', '/session')).help_video;
   network.rewrite = null;
   await fresh();
-  await go('/napoveda');
+  await go('/help');
   const player = page.locator('video');
   const words = page.locator('details', { hasText: 'Co je ve videu, slovy' }).last();
   await words.locator('summary').click();
@@ -251,7 +251,7 @@ await test('the film of this version plays by pieces, moves where one wants and 
   assert.match(await words.locator('li').first().innerText(), /vymyšlené/);
 
   // Whatever the player asks for, the server can give a piece.
-  const piece = await context.request.get(`${network.url}/video/napoveda.mp4`, { headers: { Range: 'bytes=0-1' } });
+  const piece = await context.request.get(`${network.url}/video/help.mp4`, { headers: { Range: 'bytes=0-1' } });
   assert.deepEqual([piece.status(), piece.headers()['content-range'], (await piece.body()).length], [206, `bytes 0-1/${bytes}`, 2]);
 
   const answers = [];
@@ -286,7 +286,7 @@ await test('the film of this version plays by pieces, moves where one wants and 
     const all = await Promise.all((await caches.keys()).map(async (name) => (await caches.open(name)).keys()));
     return all.flat().map(({ url }) => new URL(url).pathname);
   });
-  assert.ok(kept.includes('/video/napoveda.jpg') && kept.includes('/video/napoveda.vtt'), 'its picture and words are there without a signal');
+  assert.ok(kept.includes('/video/help.jpg') && kept.includes('/video/help.vtt'), 'its picture and words are there without a signal');
   assert.ok(!kept.some((path) => path.endsWith('.mp4')));
 });
 
@@ -310,7 +310,7 @@ await test('nothing sticks out at 320 px, with the text twice as large', async (
       route.fulfill({ response: answer, body: (await answer.text()).replace('font-size: 106.25%', 'font-size: 210%').replace('font: -apple-system-body;', '') });
     });
     await other.goto('about:blank');
-    await other.goto(`${network.url}/#/napoveda`);
+    await other.goto(`${network.url}/#/help`);
     await other.locator('.help-page').waitFor();
     const outside = () => other.evaluate(() => {
       for (const one of document.querySelectorAll('details')) one.open = true;

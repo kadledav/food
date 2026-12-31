@@ -60,7 +60,7 @@ export function nourishmentCard(data, isOpen, toggled) {
       h('p', { class: 'hint' }, 'Vlákninu přidávej postupně a\u00a0k\u00a0ní pij.')),
     fiber.sources.length > 0 && h('h3', {}, 'Odkud byla vláknina'),
     fiber.sources.length > 0 && h('ul', { class: 'sources' }, fiber.sources.map(({ title, fiber: amount, count, entry }) => h('li', {},
-        h('a', { href: `#/zaznam/${entry.date}/${entry.id}` }, h('strong', {}, title), h('span', {}, `${grams(amount)} vlákniny${count > 1 ? `, ${count}krát` : ''}`))))),
+        h('a', { href: `#/entry/${entry.date}/${entry.id}` }, h('strong', {}, title), h('span', {}, `${grams(amount)} vlákniny${count > 1 ? `, ${count}krát` : ''}`))))),
     pause && !isLittle && h('p', { class: 'hint' }, `Nejdelší pauza mezi jídly: ${longDay(pause.date)}, ${clock(pause.from)} až ${clock(pause.to)}.`),
     h('p', { class: 'hint' }, `Za ${plural(days, 'celý zapsaný den', 'celé zapsané dny', 'celých zapsaných dní')} bez dneška, podle časů v\u00a0zápisu.`)));
 }

@@ -32,7 +32,7 @@ const wentAway = ({ by, trend, date, advice }, { kg }, answer) => h('section', {
   h('p', {}, `Trend je teď ${kilograms(trend)}, to je o\u00a0${kilograms(Math.abs(by))} ${by > 0 ? 'víc' : 'míň'} než ${kilograms(kg)}, které držíš.`),
   ADVICE[advice] && h('p', {}, ADVICE[advice]),
   h('div', { class: 'actions' },
-    advice === 'lose_slowly' && h('button', { type: 'button', onclick: answer(async () => { await api.keepingTold(date); location.hash = '#/cil'; }) }, 'Otevřít cíl'),
+    advice === 'lose_slowly' && h('button', { type: 'button', onclick: answer(async () => { await api.keepingTold(date); location.hash = '#/goal'; }) }, 'Otevřít cíl'),
     h('button', { type: 'button', class: advice === 'lose_slowly' && 'link', onclick: answer(() => api.keepingTold(date)) }, 'Rozumím')));
 
 /** What there is to say now, null for nothing. `settled` is called after an answer, also after a failed try. */

@@ -101,7 +101,7 @@ const eat = ({ helping, ...meal }) => write({ ...(helping ?? meal), kind: meal.k
 /** One of the own meals has its screen, with other amounts of it. */
 function show(meal) {
   if (meal.own === null) return look(meal);
-  location.hash = helpingAddress(meal.own, 'dnes');
+  location.hash = helpingAddress(meal.own, 'today');
   return undefined;
 }
 

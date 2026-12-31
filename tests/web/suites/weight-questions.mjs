@@ -40,7 +40,7 @@ await test('an unusual one that waited: the day leads to it', async () => {
 await test('another device wrote meanwhile: asked, not overwritten; both answers', async () => {
   for (const yes of [false, true]) {
     await api('DELETE', '/weights/' + day()).catch(() => {});
-    await go('/prehled');
+    await go('/overview');
     network.down = true;
     await weigh('77,1');
     await page.getByRole('dialog').waitFor({ state: 'detached' });
@@ -59,7 +59,7 @@ await test('another device wrote meanwhile: asked, not overwritten; both answers
 });
 
 await test('with a signal: asked at once, no question about what the person has seen or written', async () => {
-  await go('/prehled');
+  await go('/overview');
   await api('PUT', '/weights/' + day(), { kg: 76.5 });
   await weigh('77,2');
   await page.getByText('Přepsat na 77,2 kg?').waitFor();
@@ -71,7 +71,7 @@ await test('with a signal: asked at once, no question about what the person has 
   await weigh('77,3');
   await until(async () => assert.equal(await kgs(), '77.3'));
   await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 3000 });
-  await go('/prehled');
+  await go('/overview');
   network.rule('PUT', PUT, 'lose', 1);
   await weigh('77,4');
   await page.getByRole('dialog').waitFor({ state: 'detached' });

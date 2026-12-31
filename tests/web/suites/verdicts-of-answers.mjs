@@ -93,7 +93,7 @@ await test('Můžu tohle left open for two hours: one dish and a menu, and today
       await q.locator('[aria-labelledby=ways-question]').getByRole('button', { name: 'Napsat' }).click();
       await q.locator('#note').fill('abc');
       await button('Zjistit', { exact: true }, q).click();
-      await q.waitForURL(/#\/dotaz\//);
+      await q.waitForURL(/#\/question\//);
       await q.goto(network.url + '/#/');
       await sleep(2500);
       assert.match(await text('.meals', q), VERDICT);
@@ -143,7 +143,7 @@ await test('Co si dát and its line on today', async () => {
   network.down = false;
   await online();
   await until(async () => assert.equal(await page.locator('[data-focus=offer]').count(), 1));
-  await go('/co-si-dat/lunch');
+  await go('/suggestions/lunch');
   await page.locator('.again').first().waitFor();
   network.rule('POST', /copy|entries$/, 'hold', 9);
   await wait();
@@ -153,7 +153,7 @@ await test('Co si dát and its line on today', async () => {
   await until(async () => assert.equal(await page.locator('.again').count(), 1));
   await later(
     async (q) => {
-      await q.goto(network.url + '/#/co-si-dat/lunch');
+      await q.goto(network.url + '/#/suggestions/lunch');
       await q.locator('.again').first().waitFor();
     },
     async (q, at) => {

@@ -123,5 +123,5 @@ export async function accountUse({ id, session, check, guard }) {
     // Without a key to the API the presets stand on nothing.
     first.models.usual && h('section', {}, h('h2', {}, 'Rozbory přes AI'), formPart(({ setting, lost }) => ({ setting, lost }), modelsForm)),
     h('section', {}, h('h2', {}, 'Používání'), pastPart(past), priceHint(past.since)),
-    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/ucty' }, 'Zpět')));
+    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/accounts' }, 'Zpět')));
 }

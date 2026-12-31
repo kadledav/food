@@ -44,7 +44,7 @@ export async function packageForm({ key, guard, signal }) {
   const shown = (scan && answerOf(scan)?.product) ?? null;
   const start = waiting?.content ?? shown;
   const stored = waiting ? waiting.stored : shown?.food ?? null;
-  const address = scan ? `#/kod/${key}` : '#/';
+  const address = scan ? `#/scan/${key}` : '#/';
   // Each letter costs a write, so they come together.
   let typed = job.typed ?? null;
   let timer = 0;

@@ -29,7 +29,7 @@ const copyValues = async (name, more = {}) => {
   for (const [label, value] of Object.entries({ ...VALUES, ...more })) await page.getByLabel(label).fill(value);
   await button('Uložit', { exact: true }).click();
 };
-const productIsShown = () => page.waitForURL(/kod\/[\w-]+$/);
+const productIsShown = () => page.waitForURL(/scan\/[\w-]+$/);
 const writeIt = async () => {
   await button('Zapsat', { exact: true }).click();
   await page.locator('.just-written .written').waitFor();
@@ -112,7 +112,7 @@ await testProduct('a name refused only after the meal was written is put right o
   await reads(/Nezapsalo se/);
   await theEntry();
   await button('Upravit').click();
-  await page.waitForURL(/obal\//);
+  await page.waitForURL(/package\//);
   await page.getByLabel('Název', { exact: true }).fill('Tvaroh Hrudka měkký');
   await button('Uložit', { exact: true }).click();
   await page.waitForURL(/#\/$/);
@@ -128,7 +128,7 @@ await testProduct('impossible values: one correction puts the meal right too', a
   await writeIt();
   await signalIsBack();
   await page.locator('.queued', { hasText: 'Hodnoty z' }).getByRole('button', { name: 'Upravit' }).click();
-  await page.waitForURL(/obal\//);
+  await page.waitForURL(/package\//);
   await page.getByLabel('Tuky (g)').fill('13');
   await button('Uložit', { exact: true }).click();
   await page.waitForURL(/#\/$/);

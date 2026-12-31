@@ -12,6 +12,7 @@ import * as products from './products.js';
 import * as questions from './questions.js';
 import { queue, startSending, stopSending } from './queue.js';
 import * as repertoire from './repertoire.js';
+import { renewed, ROUTES } from './routes.js';
 import { firstAccount, login } from './views/account.js';
 import { accountUse } from './views/account-use.js';
 import { accounts } from './views/accounts.js';
@@ -43,39 +44,39 @@ import { watchVersions } from './version.js';
 import { watchBar } from './viewport.js';
 import { forgetWritten } from './written.js';
 
-const ROUTES = [
-  [/^den\/(\d{4}-\d\d-\d\d)$/, ([date], context) => day({ date, ...context })],
-  [/^zaznam\/(\d{4}-\d\d-\d\d)\/(\d+)$/, ([date, id], context) => entry({ date, id: Number(id), ...context })],
-  [/^zaznam\/(\d{4}-\d\d-\d\d)\/(\d+)\/upravit$/, ([date, id], context) => editEntry({ date, id: Number(id), ...context })],
-  [/^novy\/(\d{4}-\d\d-\d\d)(?:\/(own|eaten|basic)\/(.+))?$/, ([date, from, name], context) => newEntry({ date, first: from ? { from, name: decodeURIComponent(name) } : null, ...context })],
-  [/^oprava\/([\w-]+)$/, ([key], context) => mendEntry({ key, ...context })],
-  [/^znovu(?:\/(\d{4}-\d\d-\d\d))?$/, ([date], context) => again({ date: date ?? session.today, ...context })],
-  [/^znovu\/(\d{4}-\d\d-\d\d)\/hledat(?:\/(.+))?$/, ([date, text], context) => again({ date, wanted: decodeURIComponent(text ?? ''), ...context })],
-  [/^co-si-dat(?:\/(\w+))?$/, ([meal], context) => suggesting({ meal, ...context })],
-  [/^moje\/(\d+)\/kolik(?:\/(novy|co-si-dat|dnes|\d{4}-\d\d-\d\d))?$/, ([id, from], context) => helping({ id: Number(id), from: from ?? null, ...context })],
-  [/^recept\/novy$/, (_, context) => newRecipe(context)],
-  [/^recept\/([\w-]+)$/, ([key], context) => readingRecipe({ key, ...context })],
-  [/^moje\/(\d+)$/, ([id], context) => editMeal({ id: Number(id), ...context })],
-  [/^potraviny$/, () => foods()],
-  [/^potraviny\/(nova|\d+)$/, ([id], context) => food({ id: id === 'nova' ? null : Number(id), ...context })],
-  [/^dotaz\/([\w-]+)$/, ([name], context) => question({ name, ...context })],
-  [/^kod\/([\w-]+)$/, ([key], context) => product({ key, ...context })],
-  [/^kod\/([\w-]+)\/obal$/, ([key], context) => packageForm({ key, ...context })],
-  [/^obal\/([\w-]+)$/, ([key], context) => packageForm({ key, ...context })],
-  [/^fotky$/, (_, context) => photos(context)],
-  [/^dotazy$/, (_, context) => pastQuestions(context)],
-  [/^prehled(?:\/(vaha))?$/, ([part], context) => overview({ part, ...context })],
-  [/^pro-lekare$/, (_, context) => doctorReport(context)],
-  [/^cil$/, (_, context) => goal(context)],
-  [/^ucty$/, (_, context) => accounts(context)],
-  [/^napoveda$/, (_, context) => help(context)],
-  [/^ucty\/(\d+)$/, ([id], context) => accountUse({ id: Number(id), ...context })],
-  [/^spotreba$/, (_, context) => spending(context)],
-  [/^zkratky$/, (_, context) => shortcuts(context)],
-  [/^cteni$/, (_, context) => reading(context)],
-  [/^druhy-krok$/, (_, context) => secondStep(context)],
-  [/^google$/, (_, context) => google(context)],
-  [/^nastaveni(?:\/(heslo))?$/, ([part], context) => settings({ user: session.user, leave, part, ...context })],
+const PAGES = [
+  [ROUTES.day, ([date], context) => day({ date, ...context })],
+  [ROUTES.entry, ([date, id], context) => entry({ date, id: Number(id), ...context })],
+  [ROUTES.editEntry, ([date, id], context) => editEntry({ date, id: Number(id), ...context })],
+  [ROUTES.newEntry, ([date, from, name], context) => newEntry({ date, first: from ? { from, name: decodeURIComponent(name) } : null, ...context })],
+  [ROUTES.mendEntry, ([key], context) => mendEntry({ key, ...context })],
+  [ROUTES.again, ([date], context) => again({ date: date ?? session.today, ...context })],
+  [ROUTES.search, ([date, text], context) => again({ date, wanted: decodeURIComponent(text ?? ''), ...context })],
+  [ROUTES.suggestions, ([meal], context) => suggesting({ meal, ...context })],
+  [ROUTES.helping, ([id, from], context) => helping({ id: Number(id), from: from ?? null, ...context })],
+  [ROUTES.newRecipe, (_, context) => newRecipe(context)],
+  [ROUTES.recipe, ([key], context) => readingRecipe({ key, ...context })],
+  [ROUTES.meal, ([id], context) => editMeal({ id: Number(id), ...context })],
+  [ROUTES.foods, () => foods()],
+  [ROUTES.food, ([id], context) => food({ id: id === 'new' ? null : Number(id), ...context })],
+  [ROUTES.question, ([name], context) => question({ name, ...context })],
+  [ROUTES.scan, ([key], context) => product({ key, ...context })],
+  [ROUTES.scanPackage, ([key], context) => packageForm({ key, ...context })],
+  [ROUTES.package, ([key], context) => packageForm({ key, ...context })],
+  [ROUTES.photos, (_, context) => photos(context)],
+  [ROUTES.questions, (_, context) => pastQuestions(context)],
+  [ROUTES.overview, ([part], context) => overview({ part, ...context })],
+  [ROUTES.report, (_, context) => doctorReport(context)],
+  [ROUTES.goal, (_, context) => goal(context)],
+  [ROUTES.accounts, (_, context) => accounts(context)],
+  [ROUTES.help, (_, context) => help(context)],
+  [ROUTES.account, ([id], context) => accountUse({ id: Number(id), ...context })],
+  [ROUTES.spending, (_, context) => spending(context)],
+  [ROUTES.shortcuts, (_, context) => shortcuts(context)],
+  [ROUTES.reading, (_, context) => reading(context)],
+  [ROUTES.secondStep, (_, context) => secondStep(context)],
+  [ROUTES.google, (_, context) => google(context)],
+  [ROUTES.settings, ([part], context) => settings({ user: session.user, leave, part, ...context })],
   [/^/, (_, context) => day({ date: session.today, ...context })],
 ];
 
@@ -97,6 +98,13 @@ const scrolled = new Map();
 let shownAddress = null;
 
 const address = () => location.hash.replace(/^#\/?/, '');
+
+/** An old address becomes the present one in the same step of the history, so that the way back does not lead through it. */
+function renewAddress() {
+  const where = address();
+  const present = renewed(where);
+  if (present !== where) history.replaceState(history.state, '', `#/${present}`);
+}
 
 /** Shows what `make` returns; it gets a signal that ends with the screen. */
 async function show(make, where = null) {
@@ -181,8 +189,8 @@ function route() {
   const where = address();
   // Only lists are long; an entry and an answer always start at the top, and the
   // overview opened for the weight finds it by itself.
-  if (/^(zaznam|dotaz|kod|novy|oprava|moje|recept|potraviny|obal|prehled)\//.test(where)) scrolled.delete(where);
-  const [pattern, view] = ROUTES.find(([one]) => one.test(where));
+  if (/^(entry|question|scan|new|mend|meal|recipe|foods|package|overview)\//.test(where)) scrolled.delete(where);
+  const [pattern, view] = PAGES.find(([one]) => one.test(where));
   return show((signal) => view(where.match(pattern).slice(1), { session: () => session, signal, guard: (ask) => { mayLeave = ask; }, rename, restart: route, check }), where);
 }
 
@@ -197,6 +205,7 @@ function rename(hash) {
 let isDeciding = false;
 /** The address has changed: by a link, or by the way back of the browser. */
 async function moved() {
+  renewAddress();
   if (!mayLeave) {
     await route();
     return;
@@ -328,7 +337,7 @@ async function check() {
 }
 
 /** Where to go on after the way to Google, unless it began at a screen that waits, and what to say there. */
-const AFTER_GOOGLE = { link: ['/#/google', 'Google je připojený.'], proof: ['/#/nastaveni', 'Potvrzeno na 5\u00a0minut. Teď to můžeš udělat.'] };
+const AFTER_GOOGLE = { link: ['/#/google', 'Google je připojený.'], proof: ['/#/settings', 'Potvrzeno na 5\u00a0minut. Teď to můžeš udělat.'] };
 
 /** The browser comes from Google. Nothing is known about who logs in, not even whether it is who was here before. */
 async function comeBack(brought) {
@@ -352,6 +361,7 @@ async function comeBack(brought) {
 }
 
 function start() {
+  renewAddress();
   const last = remembered('session');
   if (!last) {
     begin();
@@ -380,7 +390,7 @@ function turnDay() {
 function checkDay() {
   if (!session || !turnDay()) return;
   // Other screens may have something half written, and do not need it.
-  if (shownAddress !== null && /^(den\/.*)?$/.test(shownAddress)) route();
+  if (shownAddress !== null && /^(day\/.*)?$/.test(shownAddress)) route();
 }
 
 addEventListener('hashchange', moved);

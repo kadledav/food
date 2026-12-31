@@ -10,7 +10,7 @@ import { NAME, PASSWORD, start } from '../lib/world.mjs';
 const { page, network, newPhone, test, end, api, settled, go, button, link, dialogButton, reads, text, logIn, logOut } = await start({
   serviceWorkers: 'allow',
 });
-const PATH = '/druhy-krok';
+const PATH = '/second-step';
 /** A browser may send a request again by itself when its connection breaks. */
 const SEVERAL = 9;
 /** Everything secret that has been on the screen. */
@@ -47,7 +47,7 @@ const loggedOut = async () => {
 };
 
 await test('it is on after the password, the app and one right code', async () => {
-  await go('/nastaveni');
+  await go('/settings');
   await link('Nastavit druhý krok').click();
   await reads(/Vypnutý\./);
   await field('Heslo').fill('neni to ono');
@@ -151,7 +151,7 @@ await test('without the phone a recovery code opens it once', async () => {
   assert.ok(await page.locator('#old-password').evaluate((one) => one.getBoundingClientRect().bottom <= innerHeight));
   await reads(/Druhý krok přihlášení \| Zapnutý od \d+\. \d+\. \d{4}\..*Zapnul ho někdo jiný\?/);
   await link('Kódy a vypnutí').click();
-  await page.waitForURL(/druhy-krok/);
+  await page.waitForURL(/second-step/);
   await reads(/Zbývá ti 7 záložních kódů.*Druhý krok ti vypne příkaz reset-password/);
 });
 
@@ -286,7 +286,7 @@ await test('a new password from the administrator turns it off, and the form say
     const { secret } = await api('POST', '/second-step', { password: PASSWORD }, eva);
     secrets.push(secret);
     await api('POST', '/second-step/confirm', { code: await authenticator(secret).next() }, eva);
-    await go('/ucty');
+    await go('/accounts');
     const row = page.locator('.accounts li', { hasText: 'petr' });
     await row.getByRole('button', { name: 'Nové heslo' }).click();
     await reads(/Druhý krok přihlášení se u účtu vypne/, 'dialog');
@@ -301,7 +301,7 @@ await test('a new password from the administrator turns it off, and the form say
     await button('Nastavit heslo').click();
     await reads(/Heslo je nastavené/, '#notice');
     // An administrator who comes back is a new one too.
-    await go('/ucty');
+    await go('/accounts');
     await button('Přidat účet').click();
     assert.equal(await page.getByLabel('Tvoje heslo', { exact: true }).count(), 0);
     await page.locator('#account-name').fill('druhy spravce');

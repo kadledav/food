@@ -81,5 +81,5 @@ export async function reading({ session, signal, guard }) {
       h('p', {}, 'Váhu, pas, potíže ani profil nepřečte, ani nic z\u00a0jiných účtů. Nic nezapíše a\u00a0nesmaže. Co o\u00a0zdraví napíšeš do poznámky k\u00a0jídlu, to ale přečte.'),
       h('p', {}, h('strong', {}, 'Kdo klíč má, přečte to všechno taky.'), ' Dej ho jen programu, kterému věříš, a\u00a0až ho nebudeš potřebovat, zruš ho.')),
     h('section', {}, h('h2', {}, 'Klíč'), keys),
-    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/nastaveni' }, 'Zpět')));
+    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/settings' }, 'Zpět')));
 }

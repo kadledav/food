@@ -22,7 +22,7 @@ await test('one way of writing fat', async () => {
   t = await text();
   assert.match(t, /Tímhle až 81 g tuku, dnes jsi 36 g přes limit\./);
   assert.equal(t.match(/30 až 81/g).length, 2, t);
-  await go('/prehled');
+  await go('/overview');
   await page.getByText('Odkud byl tuk').waitFor();
   t = await text();
   assert.match(t, /až 81 g tuku/);

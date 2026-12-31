@@ -24,7 +24,7 @@ const plain = (words) => words.replace(/\u00a0/g, ' ').replace(/\s*\n\s*/g, ' | 
 const card = async (name) => plain(await page.locator('.overview section').filter({ has: page.getByRole('heading', { name, exact: true }) }).innerText());
 const show = async (length = 'Týden') => {
   await go('/x');
-  await go('/prehled');
+  await go('/overview');
   await button(length).click();
   await settled();
 };

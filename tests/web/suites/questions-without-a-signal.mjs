@@ -30,7 +30,7 @@ const askWithoutWaiting = (note) => ask(note, { isAwaited: false });
 await test('question asked offline, reload, sent later with the time of asking', async () => {
   await context.setOffline(true);
   await choosePhoto(await photo(), 'Můžu tohle?');
-  await page.waitForURL(/dotaz\//);
+  await page.waitForURL(/question\//);
   await page.getByText('Čeká na signál').waitFor();
   await page.reload();
   await page.getByText('Čeká na signál').waitFor();
@@ -64,7 +64,7 @@ await test('last answers offline, history offline, eating offline and undo of it
   await page.getByText('až bude signál').waitFor();
   await link('Zpět').click();
   await page.getByText('Čeká na signál').waitFor();
-  await page.goto(network.url + '/#/dotazy');
+  await page.goto(network.url + '/#/questions');
   await page.getByText('co telefon zná z minula').waitFor();
   await page.locator('.past').first().waitFor();
   await context.setOffline(false);
@@ -105,7 +105,7 @@ await test('a half of one dish: no verdict of the whole beside it', async () => 
   const q = await askedAbout((dish) => dish.verdict.level === 'avoid');
   await page.evaluate((x) => {
     location.hash = x;
-  }, '#/dotaz/' + q.id);
+  }, '#/question/' + q.id);
   await page.locator('.advice-word').waitFor();
   await context.setOffline(true);
   await settled();
@@ -123,7 +123,7 @@ await test('the whole of one dish keeps the verdict', async () => {
   const q = await askedAbout((dish) => dish.verdict.level === 'avoid');
   await page.evaluate((x) => {
     location.hash = x;
-  }, '#/dotaz/' + q.id);
+  }, '#/question/' + q.id);
   await page.locator('.advice-word').waitFor();
   await context.setOffline(true);
   await settled();
@@ -139,7 +139,7 @@ await test('a half of a dish of a menu: no verdict of the whole beside it', asyn
   await settled();
   await page.evaluate((x) => {
     location.hash = x;
-  }, '#/dotaz/' + id);
+  }, '#/question/' + id);
   await page.locator('.dish-row').nth(3).click();
   await context.setOffline(true);
   await settled();

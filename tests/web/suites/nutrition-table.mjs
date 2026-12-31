@@ -21,7 +21,7 @@ const says = (wanted) => until(async () => {
   for (const [name, cells] of Object.entries(wanted)) assert.deepEqual(all[name], cells, name);
 });
 const open = async ({ id }, date = day()) => {
-  await go(`/zaznam/${date}/${id}`);
+  await go(`/entry/${date}/${id}`);
   await table().waitFor();
 };
 const unfold = async (where = page) => {
@@ -95,7 +95,7 @@ await test('the day has the same table, folded under the overview', async () => 
   await says({ 'z toho nasycené': ['aspoň 8,3 g'], 'z toho nenasycené': ['nejvýš 13 g'] });
   assert.equal(await table().isVisible(), true);
   await addEntry(-1, '10:00', 'morning_snack', 'Polévka', [SOUP]);
-  await go(`/den/${day(-1)}`);
+  await go(`/day/${day(-1)}`);
   await unfold();
   await says({ Tuky: ['4 až 6 g'], Sůl: ['neví se'] });
 });
@@ -207,7 +207,7 @@ await test('without a signal the added fat and a repeated meal count too, also o
 
 await test('by hand they may stay empty, and less fat asks for nothing more', async () => {
   const entry = await addEntry(0, '08:00', 'breakfast', 'Eidam', [CHEESE]);
-  await goAnew(`/zaznam/${day()}/${entry.id}/upravit`);
+  await goAnew(`/entry/${day()}/${entry.id}/edit`);
   await button('Hodnoty').click();
   const saturated = page.getByLabel('Z toho nasycené (g)');
   assert.equal(await saturated.inputValue(), '8');
@@ -220,7 +220,7 @@ await test('by hand they may stay empty, and less fat asks for nothing more', as
   assert.deepEqual([cheese.fat, cheese.saturated_fat, cheese.sugars, cheese.salt], [5, null, 0.5, null]);
   // What the person has written themselves is said to be wrong.
   await open(entry);
-  await goAnew(`/zaznam/${day()}/${entry.id}/upravit`);
+  await goAnew(`/entry/${day()}/${entry.id}/edit`);
   await button('Hodnoty').click();
   await saturated.fill('9');
   await button('Uložit').click();
@@ -232,7 +232,7 @@ await test('by hand they may stay empty, and less fat asks for nothing more', as
 
 await test('two windows with another salt: the later one hears about it', async () => {
   const { id, revision, date, time, meal, title, items } = await addEntry(0, '08:00', 'breakfast', 'Eidam', [CHEESE]);
-  await goAnew(`/zaznam/${day()}/${id}/upravit`);
+  await goAnew(`/entry/${day()}/${id}/edit`);
   await button('Hodnoty').click();
   await api('PUT', `/entries/${id}`, { revision, date, time, meal, title, flags: [], items: [{ ...items[0], salt: 0.98 }] });
   await page.getByLabel('Sůl (g)').fill('0,96');
@@ -247,7 +247,7 @@ await test('it fits the smallest phone with the largest text, in both themes', a
   for (const [name, options, size] of [['402', {}, null], ['320', { viewport: { width: 320, height: 568 } }, null], ['320-velke', { viewport: { width: 320, height: 568 } }, '200%']]) {
     for (const colorScheme of ['light', 'dark']) {
       await onAnotherPhone({ colorScheme, serviceWorkers: 'block', ...options }, async (q) => {
-        for (const where of [`/zaznam/${day()}/${entry.id}`, '/']) {
+        for (const where of [`/entry/${day()}/${entry.id}`, '/']) {
           await go(where, q);
           if (where === '/') await unfold(q);
           await table(q).scrollIntoViewIfNeeded();

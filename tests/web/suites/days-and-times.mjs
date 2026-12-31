@@ -121,7 +121,7 @@ await test('portion of another phone', async () => {
 });
 
 await test('another day asks for the meal or the time; the kind follows the time', async () => {
-  await page.goto(network.url + '/#/den/' + day(-1));
+  await page.goto(network.url + '/#/day/' + day(-1));
   await page.getByText('Ten den není').waitFor();
   await openWords('Nové jídlo', 'guláš');
   assert.equal(await page.getByLabel('Čas').inputValue(), '');

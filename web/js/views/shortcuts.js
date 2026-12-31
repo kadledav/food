@@ -26,5 +26,5 @@ export async function shortcuts({ session, signal, guard }) {
       h('p', {}, 'Zkratka ho má místo hesla. Umí s\u00a0ním zapsat jídlo nebo váhu, zeptat se a\u00a0říct dnešní součet. Jednotlivá jídla s\u00a0ním nikdo nepřečte.'),
       keys),
     h('section', {}, h('h2', {}, 'Návod'), shortcutGuide({ hasPasswords: session().google !== 'only' })),
-    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/nastaveni' }, 'Zpět')));
+    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/settings' }, 'Zpět')));
 }

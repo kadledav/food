@@ -12,6 +12,6 @@ export const productInstead = ({ key, id, codes }, { title, moment }) => h('butt
     const barcode = codes.length === 1 ? codes[0] : await chooseCode(codes);
     if (!barcode) return;
     const { key: scan } = await startScan({ barcode, moment, replaces: { key, id, title, moment } });
-    location.hash = `#/kod/${scan}`;
+    location.hash = `#/scan/${scan}`;
   },
 }, codes.length === 1 ? 'Ukázat výrobek' : 'Vybrat výrobek');

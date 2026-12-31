@@ -81,7 +81,7 @@ async fn a_running_server_sends_the_video_that_the_session_speaks_of() {
     let session = admin.get("/api/session").await.ok();
     let address = world.listen(food::server::Limits::default()).await;
     let mut stream = TcpStream::connect(address).await.expect("connected");
-    let asked = "GET /video/napoveda.mp4 HTTP/1.1\r\nHost: test\r\nRange: bytes=0-1\r\nConnection: close\r\n\r\n";
+    let asked = "GET /video/help.mp4 HTTP/1.1\r\nHost: test\r\nRange: bytes=0-1\r\nConnection: close\r\n\r\n";
     stream.write_all(asked.as_bytes()).await.expect("sent");
     let mut answer = Vec::new();
     stream.read_to_end(&mut answer).await.expect("an answer");

@@ -53,7 +53,7 @@ await testVersion('an open sheet with a text stays, also when the app is left', 
 await testVersion('an editor with changes stays when the app is left', async ({ page, loads }) => {
   await versions.publish(page);
   await page.evaluate(() => {
-    location.hash = '#/cil';
+    location.hash = '#/goal';
   });
   await page.getByText('Přibrat').click();
   await sleep(3500);

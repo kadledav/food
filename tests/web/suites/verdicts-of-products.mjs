@@ -159,7 +159,7 @@ await test('without any event the timer notices, with a signal it stays fresh', 
 });
 
 const limits = async (meal, whole) => {
-  await go('/nastaveni');
+  await go('/settings');
   await page.locator('#limit-meal').fill(String(meal));
   await page.locator('#limit-day').fill(String(whole));
   await button('Uložit dietu').click();
@@ -174,7 +174,7 @@ const askAnew = async (note, where = page) => {
 await test('the limits were changed: no screen says the old verdict', async () => {
   const [ch] = await Promise.all([page.waitForEvent('filechooser'), button('Vyfotit').click()]);
   await ch.setFiles(codePhoto(YOGURT, { module: moduleOf(0.45) }));
-  await page.waitForURL(/#\/kod\//);
+  await page.waitForURL(/#\/scan\//);
   const u = page.url().split('#')[1];
   await until(async () => assert.match(await text('.advice'), /Tuk se vejde/));
   const d = await askAnew('abc');

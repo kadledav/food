@@ -54,7 +54,7 @@ await test('two taps from the day write a usual meal, with undo', async () => {
 });
 
 await test('Znovu: search without accents', async () => {
-  await go('/znovu/' + day());
+  await go('/again/' + day());
   await settled();
   await page.locator('#again-search').fill('kureci');
   await settled();
@@ -67,14 +67,14 @@ await test('Znovu: search without accents', async () => {
 await test('entry: keep as own, rename, delete', async () => {
   const d = await today();
   const e = d.entries.find((x) => x.title.startsWith('Ovesná'));
-  await go(`/zaznam/${day()}/${e.id}`);
+  await go(`/entry/${day()}/${e.id}`);
   await button('Mezi moje jídla').click();
   await settled();
   await page.locator('#own-title').fill('Ranní kaše');
   await dialogButton('Uložit').click();
   await settled();
   assert.equal((await api('GET', '/meals'))[0].title, 'Ranní kaše');
-  await go('/znovu');
+  await go('/again');
   await settled();
   await link('Upravit moje jídlo Ranní kaše').click();
   await settled();
@@ -82,7 +82,7 @@ await test('entry: keep as own, rename, delete', async () => {
   await button('Uložit').click();
   await sleep(500);
   assert.equal((await api('GET', '/meals'))[0].title, 'Kaše do ruky');
-  assert.match(page.url(), /znovu$/);
+  assert.match(page.url(), /again$/);
   await link('Upravit moje jídlo Kaše do ruky').click();
   await settled();
   await button('Smazat z mých jídel').click();
@@ -93,7 +93,7 @@ await test('entry: keep as own, rename, delete', async () => {
 
 await test('entry: leftovers for tomorrow, more days, undo', async () => {
   const e = (await today()).entries.find((x) => x.title.startsWith('Zeleninová'));
-  await go(`/zaznam/${day()}/${e.id}`);
+  await go(`/entry/${day()}/${e.id}`);
   await settled();
   await button('Zbylo na zítra').click();
   await settled();
@@ -110,7 +110,7 @@ await test('entry: leftovers for tomorrow, more days, undo', async () => {
   await go('/');
   await settled();
   await page.locator('.strip').getByRole('link', { name: /Zítra/ }).waitFor();
-  await go(`/zaznam/${day()}/${e.id}`);
+  await go(`/entry/${day()}/${e.id}`);
   await settled();
   await button('Na jiné dny').click();
   await settled();
@@ -127,7 +127,7 @@ await test('entry: leftovers for tomorrow, more days, undo', async () => {
 await test('write again today from an old day', async () => {
   const old = (await api('GET', '/days/' + day(-3))).entries[1];
   const n = (await today()).entries.length;
-  await go(`/zaznam/${day(-3)}/${old.id}`);
+  await go(`/entry/${day(-3)}/${old.id}`);
   await settled();
   await button('Zapsat znovu teď').click();
   await settled();
@@ -178,14 +178,14 @@ await test('Znovu says the portion without asking for the entries', async () => 
     items: items.map((i) => ({ ...i, grams: 150, kcal: 250, protein: 10, carbs: 30, fat: 5, fat_high: 6 })),
   });
   network.seen = [];
-  await goAnew('/znovu/' + day());
+  await goAnew('/again/' + day());
   await button(/Rizoto/).waitFor();
   await settled();
   const x = await text('.again-list');
   assert.match(x, /Rizoto \| půlka porce, 6 g tuku, 250 kcal/);
   assert.match(x, /Polévka \| 6 g tuku/);
   assert.equal(network.seen.filter((s) => /entries\/\d+$/.test(JSON.stringify(s))).length, 0);
-  await go('/co-si-dat');
+  await go('/suggestions');
   await settled();
   assert.ok(!/NaN|undefined/.test(await text('.plain-page')));
 });

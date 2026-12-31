@@ -71,7 +71,7 @@ await test('a remembered answer says nothing about the day until it is checked',
     .waitFor({ timeout: 2000 })
     .catch(() => {});
   const id = (await questions())[0].id;
-  await page.goto(network.url + '/#/dotaz/' + id);
+  await page.goto(network.url + '/#/question/' + id);
   await page.locator('.advice').waitFor();
   await settled();
   assert.match(await text('.impact'), /se zjišťuje/);
@@ -81,7 +81,7 @@ await test('a remembered answer says nothing about the day until it is checked',
   network.clear();
   network.down = true;
   await fresh().catch(() => {});
-  await page.goto(network.url + '/#/dotaz/' + id);
+  await page.goto(network.url + '/#/question/' + id);
   await reads(/Posouzení přijde se signálem|Naposledy posouzeno/);
   assert.match(await text('.impact'), /zjistit nejde/);
 });
@@ -121,7 +121,7 @@ await test('what the same meal already has', async () => {
   await addMeal('Dřív', 14, meal, { time: now() });
   await fresh();
   const id = q.id;
-  await page.goto(network.url + '/#/dotaz/' + id);
+  await page.goto(network.url + '/#/question/' + id);
   await settled();
   const s = await text();
   // The verdict has the sum already, so under it is only what is left.
@@ -136,7 +136,7 @@ await test('a dish without fat after a full meal: only that nothing is left', as
   await addMeal('Dřív', 22, diet.meal_so_far.meal, { time: now() });
   const [dish] = (await api('GET', `/queries/${id}`)).dishes;
   assert.equal(dish.verdict.level, 'ok');
-  await go(`/dotaz/${id}`);
+  await go(`/question/${id}`);
   await reads(/Na [a-zěíč]+ už nezbývá nic/);
 });
 
@@ -169,7 +169,7 @@ await test('history keeps its length and place', async () => {
   for (let i = 0; i < 30; i++) {
     await addQuestion('dotaz ' + 'x'.repeat(i % 16));
   }
-  await page.goto(network.url + '/#/dotazy');
+  await page.goto(network.url + '/#/questions');
   await button('Starší dotazy').click();
   await page.locator('.past').nth(25).waitFor();
   await page.locator('.past').nth(25).scrollIntoViewIfNeeded();
@@ -200,7 +200,7 @@ await test('later it is a deletion that asks', async () => {
   await button('Vrátit').waitFor();
   await backToDay();
   const id = (await questions())[0].id;
-  await page.goto(network.url + '/#/dotaz/' + id);
+  await page.goto(network.url + '/#/question/' + id);
   await page.getByText('Zapsáno dnes').waitFor();
   assert.equal(await button('Vrátit').count(), 0);
   await page.locator('.written').getByRole('button', { name: 'Smazat' }).click();
@@ -238,7 +238,7 @@ await test('midnight on the way back to the day', async () => {
   await q.clock.install();
   await fresh(q);
   await q.locator('.meal').waitFor();
-  await q.goto(network.url + '/#/dotazy');
+  await q.goto(network.url + '/#/questions');
   await q.locator('.history').waitFor();
   const n = new Date(Date.now() + 864e5);
   n.setHours(0, 1, 0, 0);
@@ -264,7 +264,7 @@ await test('who leaves a question just when it gets to the server is not brought
   await page.waitForFunction(() => window.left !== undefined);
   network.delay = 0;
   assert.ok(await page.evaluate(() => window.left), 'it was left from the screen of the question');
-  await page.locator('.meals a[href^="#/dotaz/"]').waitFor({ timeout: 5000 });
+  await page.locator('.meals a[href^="#/question/"]').waitFor({ timeout: 5000 });
   assert.equal(await page.evaluate(() => location.hash), '#/');
 });
 

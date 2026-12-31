@@ -68,7 +68,7 @@ const WRITING = [
     say: ['Jídlo poskládáš z potravin a gramů. Běžné potraviny, jako rohlík nebo jablko, aplikace zná sama. Žádný odhad se nedělá a nic to nestojí.',
       'U věcí, které se jedí po kusech, třeba rohlík, vejce nebo jablko, jde místo gramů napsat počet kusů, i 1,5. Gramy se dopočítají a platí ty, které jsou vidět.',
       (at) => at.diet && 'Když je v jídle víc tuku než limit na jídlo, nebo víc, než ten den ještě zbývá, je to dole napsané už před uložením. Když tam nic není, neznamená to, že je jídlo v pořádku.'],
-    to: [(at) => `#/novy/${at.today}`, 'Zapsat ručně'],
+    to: [(at) => `#/new/${at.today}`, 'Zapsat ručně'],
   },
 ];
 
@@ -97,7 +97,7 @@ const ASKING = [
   {
     name: 'Minulé dotazy', only: hasAi, also: 'historie otazky drive',
     say: ['Tvoje dotazy za posledních 30 dní. Pak se smažou i s fotkou, zapsaná jídla zůstanou.'],
-    to: ['#/dotazy', 'Otevřít minulé dotazy'],
+    to: ['#/questions', 'Otevřít minulé dotazy'],
   },
 ];
 
@@ -107,7 +107,7 @@ const AGAIN = [
     say: ['Tvoje uložená jídla a k nim až 30 různých jídel, která byla v deníku za poslední tři měsíce nejčastěji. Když začneš psát, hledá se ve všem za poslední rok (nejvýš 2000 různých jídel a 2000 potravin). Ještě starší otevři v\u00a0jeho dni a\u00a0zvol *Zapsat znovu teď*.',
       'Klepnutím se jídlo zapíše stejně jako minule, bez focení a bez nového odhadu.',
       'U receptu jsou navíc tři tečky na jiné množství, u vlastního jídla tužka na úpravu. Jídla, která jsou jen v deníku, nic z toho nemají. U nich po zapsání změníš *Kolik z toho bylo*.'],
-    to: ['#/znovu', 'Otevřít Znovu'],
+    to: ['#/again', 'Otevřít Znovu'],
   },
   {
     name: 'Jako obvykle', also: 'snidane navrh radek obvykle jidlo',
@@ -117,20 +117,20 @@ const AGAIN = [
     name: 'Co si dát', also: 'navrh napad co jist doporuceni',
     say: [(at) => (at.diet ? 'Vybere z tvých častých jídel ta, která se dnes ještě celá vejdou. U ostatních řekne, proč ne.' : 'Nabídne jídla, která jíš často. Klepnutím se zapíšou.'),
       'Potřebuje signál.'],
-    to: ['#/co-si-dat', 'Otevřít Co si dát'],
+    to: ['#/suggestions', 'Otevřít Co si dát'],
   },
   {
     name: 'Nový recept', only: hasAi, also: 'hrnec vareni porce recepty uvarit',
     say: ['Když vaříš na víckrát. Napiš suroviny nebo recept vyfoť, klepni na *Přečíst* a zkontroluj výsledek. Příště už jen řekneš, kolik porcí nebo gramů to bylo.',
       (at) => at.diet && 'U hrnce je i *Příště lehčí*: která surovina přidává nejvíc tuku a co udělá, když jí dáš míň.'],
-    to: ['#/recept/novy', 'Otevřít nový recept'],
+    to: ['#/recipe/new', 'Otevřít nový recept'],
   },
   {
     name: 'Vlastní potraviny', also: 'vyrobky zapamatovane opravy zapomenout hodnoty na 100 g',
     say: ['Výrobky a potraviny s hodnotami, které jsou od tebe nebo z obalu. Nabídnou se, když jídlo skládáš ručně, a podle čárového kódu mají přednost.',
       'Jsou tu i *Zapamatované opravy*. Když jednou opravíš hodnoty nějaké potraviny, aplikace je u stejné věci příště nabídne.',
       'Když je toho víc, než se vejde na obrazovku, je nahoře hledání. Hledá v potravinách i v opravách.'],
-    to: ['#/potraviny', 'Otevřít vlastní potraviny'],
+    to: ['#/foods', 'Otevřít vlastní potraviny'],
   },
 ];
 
@@ -259,7 +259,7 @@ const BODY = [
   {
     name: 'Zapsat váhu', also: 'kila vazeni',
     say: [(at) => `Je pod ${menu(at)} i v Přehledu. Jeden den nic neznamená, důležitá je vyhlazená čára za delší dobu.`],
-    to: ['#/prehled/vaha', 'Otevřít váhu'],
+    to: ['#/overview/weight', 'Otevřít váhu'],
   },
   {
     name: 'Potíže', also: 'bolest nevolnost spatne po jidle feeling zlucnik',
@@ -269,7 +269,7 @@ const BODY = [
   {
     name: 'Zapsat pas', also: 'obvod pasu metr miry',
     say: ['Nepovinné. Obvod pasu v centimetrech, v Přehledu pod váhou.'],
-    to: ['#/prehled', 'Otevřít přehled'],
+    to: ['#/overview', 'Otevřít přehled'],
   },
 ];
 
@@ -278,7 +278,7 @@ const OVERVIEW = [
     name: 'Přehled', also: 'graf tyden mesic ctvrtleti ctvrt roku tri mesice statistika prumer',
     say: ['Ikona sloupců nahoře na dnešku. Týden, měsíc nebo čtvrt roku na jednom místě: tuk, energie, váha a odkud tuk byl. Klepnutím do grafu se ukáže jeden den.',
       'Průměr je jen z dnů zapsaných celých a je u něj, kolik jich je. Dny s dírou by ho dělaly lepší, než byl. Ve *Čtvrt roku* je každý sloupec jeden týden.'],
-    to: ['#/prehled', 'Otevřít přehled'],
+    to: ['#/overview', 'Otevřít přehled'],
   },
   {
     name: 'Sedí cíl energie?', also: 'navrh jiny cil kalorie',
@@ -291,7 +291,7 @@ const OVERVIEW = [
   {
     name: 'Zpráva pro lékaře', also: 'tisk pdf doktor vytisknout',
     say: ['Tuk, váha a potíže za zvolené období na bílém papíře. Jde vytisknout nebo uložit do PDF. Sama se nikam neposílá.'],
-    to: ['#/pro-lekare', 'Otevřít zprávu'],
+    to: ['#/report', 'Otevřít zprávu'],
   },
 ];
 
@@ -303,12 +303,12 @@ const SETTINGS = [
   {
     name: 'Hlídat tuk', also: 'dieta limit zlucnik na den na jidlo vypnout',
     say: ['Zapne a vypne dietu. Limit na jedno jídlo a na celý den nastav podle toho, co ti řekl lékař.'],
-    to: ['#/nastaveni', 'Otevřít nastavení'],
+    to: ['#/settings', 'Otevřít nastavení'],
   },
   {
     name: 'Můj cíl', also: 'zhubnout pribrat drzet vaha kalorie energie zmenit cil',
     say: ['Zhubnout, držet váhu, nebo přibrat. Aplikace z toho spočítá energii na den. Tempo hubnutí je schválně pomalé.'],
-    to: ['#/cil', 'Otevřít cíl'],
+    to: ['#/goal', 'Otevřít cíl'],
   },
   {
     name: 'Délka ruky (cm)', only: hasAi, also: 'meritko velikost porce',
@@ -319,7 +319,7 @@ const SETTINGS = [
     say: ['Jídlo zapíšeš z fotoaparátu nebo ze Sdílet, aniž aplikaci otevřeš. Nastavuje se jednou v aplikaci Zkratky v iPhonu, postup je pod *Klíč a návod*.',
       'V návodu je i připomínka: večer nebo po obědě se telefon ozve, když oběd nebo večeře v deníku chybí. V den, kdy není zapsané nic, se neozve.',
       'Klíč umí zapsat jídlo nebo váhu, zeptat se a říct dnešní součet. Jednotlivá jídla s ním nikdo nepřečte.'],
-    to: ['#/zkratky', 'Otevřít klíč a návod'],
+    to: ['#/shortcuts', 'Otevřít klíč a návod'],
   },
   {
     name: 'Moje data', also: 'export csv json excel stahnout tabulka',
@@ -330,12 +330,12 @@ const SETTINGS = [
     say: ['Klíč pro program na tvém počítači, který si má přečíst tvůj jídelníček: jídla, fotky, poznámky a co odhadla AI. Heslo mu dávat nemusíš.',
       'Váhu, pas, potíže ani profil s ním nepřečte a nic nezapíše. Kdo klíč má, přečte ale všechno ostatní, tak ho nikomu neposílej.',
       'Platí nejvýš 90 dní a zrušit ho jde kdykoli. Zruší ho i změna hesla.'],
-    to: ['#/cteni', 'Otevřít klíč ke čtení'],
+    to: ['#/reading', 'Otevřít klíč ke čtení'],
   },
   {
     name: 'Změnit heslo', only: (at) => at.google !== 'only', also: 'nove heslo',
     say: ['Je k tomu potřeba současné heslo. Změna odhlásí ostatní zařízení a zruší klíče pro Zkratky v iPhonu i ke čtení.'],
-    to: ['#/nastaveni/heslo', 'Otevřít změnu hesla'],
+    to: ['#/settings/password', 'Otevřít změnu hesla'],
   },
   {
     name: 'Přihlášení přes Google', only: (at) => Boolean(at.google), also: 'ucet googlu',
@@ -345,7 +345,7 @@ const SETTINGS = [
   {
     name: 'Druhý krok přihlášení', only: (at) => at.google !== 'only' || at.admin, also: 'kod zabezpeceni dvoufazove',
     say: ['Po hesle se aplikace zeptá ještě na kód z telefonu. Nepovinné, hodí se, když je aplikace dostupná z internetu.'],
-    to: ['#/druhy-krok', 'Otevřít druhý krok'],
+    to: ['#/second-step', 'Otevřít druhý krok'],
   },
   {
     name: 'Odhlásit', also: 'ostatni zarizeni ztraceny telefon',
@@ -354,7 +354,7 @@ const SETTINGS = [
   {
     name: 'Spravovat účty', only: (at) => at.admin, also: 'pridat ucet spravce zablokovat nove heslo',
     say: [(at) => `Jen pro správce. *Přidat účet* založí účet dalšímu člověku, *Zablokovat* ho hned odhlásí a zápisy nechá.${at.google === 'only' ? '' : ' *Nové heslo* pomůže tomu, kdo svoje zapomněl.'}`],
-    to: ['#/ucty', 'Otevřít účty'],
+    to: ['#/accounts', 'Otevřít účty'],
   },
 ];
 

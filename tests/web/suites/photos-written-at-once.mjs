@@ -198,7 +198,7 @@ await test('the gallery and another day keep the form, so does a file that is no
   await reads(/nedá otevřít/, 'dialog');
   await button('Zrušit').click();
   await noDialog();
-  await go('/den/' + day(-1));
+  await go('/day/' + day(-1));
   await shoot();
   await page.locator('.capture-photo img').waitFor();
   assert.equal((await entries()).length, 0);

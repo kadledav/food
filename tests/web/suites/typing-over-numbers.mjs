@@ -132,7 +132,7 @@ await test('grams and values of an entry', async () => {
     title: 'Kaše',
     items: [item('kaše', 150, 195, 4, 42, 0.5)],
   });
-  await go(`/zaznam/${day()}/${e.id}/upravit`);
+  await go(`/entry/${day()}/${e.id}/edit`);
   const g = page.getByLabel('Gramy');
   await g.waitFor();
   await ways(g, '150');
@@ -150,14 +150,14 @@ await test('grams and values of an entry', async () => {
 await test('weight, goal, limits, hand', async () => {
   await settled();
   await page.goto('about:blank');
-  await go('/cil');
+  await go('/goal');
   await page.getByText('Zhubnout').first().click();
   await page.locator('#height').waitFor();
   await ways(page.locator('#height'), '180');
   await page.locator('#born').fill('1985');
   await ways(page.locator('#born'), '1985');
   await page.goto('about:blank');
-  await go('/nastaveni');
+  await go('/settings');
   await page.locator('#limit-day').waitFor();
   assert.equal(await page.locator('#limit-day').inputValue(), '50');
   await ways(page.locator('#limit-day'), '50');
@@ -166,7 +166,7 @@ await test('weight, goal, limits, hand', async () => {
 
 await test('a field that the page has entered itself: the first tap rewrites', async () => {
   await page.goto('about:blank');
-  await go('/prehled');
+  await go('/overview');
   {
     await button('Zapsat váhu').click();
     await page.locator('#weight').fill('65,4');

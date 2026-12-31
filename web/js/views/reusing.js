@@ -136,7 +136,7 @@ export function reusing(shown, title, signal) {
         const id = await saveMeal(name.value.trim(), count);
         close();
         notice('Uloženo. Příště ho zapíšeš přes Jinak.');
-        if (count > 1) location.hash = `#/moje/${id}/kolik/novy`;
+        if (count > 1) location.hash = `#/meal/${id}/helping/new`;
       } },
       field('Název', name, 'S hodnotami, jaké tu teď jsou.'),
       field('Na kolik porcí to je', portions, 'Když je tenhle záznam celý hrnec, napiš, na kolik porcí. Pak si půjde dát jen část.')),

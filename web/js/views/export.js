@@ -68,5 +68,5 @@ export function exportForm() {
     said, ready,
     h('div', { class: 'actions' }, way('csv', 'Tabulka (CSV)'), way('json', 'JSON')),
     h('p', { class: 'hint' }, 'V souborech nejsou fotky, dotazy, profil s cíli, vlastní potraviny ani zapamatované hodnoty. V tabulce chybí i\u00a0vlastní jídla, váha a\u00a0poznámky k\u00a0jídlům. Není to záloha.'),
-    h('p', {}, h('a', { class: 'button', href: '#/pro-lekare' }, 'Zpráva pro lékaře')));
+    h('p', {}, h('a', { class: 'button', href: '#/report' }, 'Zpráva pro lékaře')));
 }

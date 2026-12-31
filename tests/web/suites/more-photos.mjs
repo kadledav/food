@@ -68,14 +68,14 @@ await test('four photos in one go, each with its own time, one by one to the ser
   });
   await choose([await shot('18:40'), await shot('07:50'), await shot('12:10'), await shot('15:30')]);
   await isReady(4);
-  assert.match(page.url(), /#\/fotky$/);
+  assert.match(page.url(), /#\/photos$/);
   assert.equal(await page.evaluate(() => window.__most), 1, 'made small one at a time');
   assert.match(await text('.photos'), /Snídaně \| včera 7:50 .*Oběd \| včera 12:10 .*Odpolední svačina \| včera 15:30 .*Večeře \| včera 18:40/);
   assert.doesNotMatch(await text('.photos'), /Rozbor vezme/, 'nobody has to count when many are left');
   assert.deepEqual([...await entries(-1), ...await entries(0)], [], 'nothing before it is confirmed');
   await writeAll();
   assert.deepEqual(await written(4), ['07:50 breakfast', '12:10 lunch', '15:30 afternoon_snack', '18:40 dinner']);
-  await page.waitForURL(new RegExp(`den/${day(-1)}$`));
+  await page.waitForURL(new RegExp(`day/${day(-1)}$`));
 });
 
 await test('one photo goes the old way', async () => {
@@ -96,7 +96,7 @@ await test('taken within 20 minutes: one meal with all of its photos and one ana
   assert.equal((await api('GET', '/session')).analyses.spent, before + 2);
   // The entry shows both, and each can be seen whole.
   const [{ id }] = await entries(-1);
-  await page.goto(`${network.url}/#/zaznam/${day(-1)}/${id}`);
+  await page.goto(`${network.url}/#/entry/${day(-1)}/${id}`);
   await until(async () => assert.equal(await page.locator('.entry-photo img').evaluateAll((images) => images.filter((image) => image.naturalWidth > 500).length), 2));
   await button('Ukázat celou fotku 2 z 2').click();
   await page.locator('dialog .whole-photo img').waitFor();
@@ -232,7 +232,7 @@ await test('the time can be changed; a file that is no photo is said', async () 
   await reads(/Snídaně \| dnes 7:50/, '.photos');
   await writeAll();
   assert.deepEqual(await written(2), ['12:10 lunch', '07:50 breakfast']);
-  await page.waitForURL(/#\/(den\/.*)?$/);
+  await page.waitForURL(/#\/(day\/.*)?$/);
 });
 
 await test('more than ten: the first ten, and it is said', async () => {
@@ -272,7 +272,7 @@ await test('the app is closed before it is confirmed: all is there again, also w
   await reads(/Nezapíše se/, '.photos');
   await page.goto('about:blank');
   await page.goto(`${network.url}/#/`);
-  await page.waitForURL(/#\/fotky$/);
+  await page.waitForURL(/#\/photos$/);
   await isReady(3);
   await reads(/Nezapíše se/, '.photos');
   await writeAll();
@@ -322,7 +322,7 @@ await test('the app is closed in the middle of writing: what went is a meal, the
   network.down = false;
   await page.goto('about:blank');
   await page.goto(`${network.url}/#/`);
-  await page.waitForURL(/#\/fotky$/);
+  await page.waitForURL(/#\/photos$/);
   await isReady(2);
   await until(async () => assert.equal((await entries(-1)).length, 2));
   await writeAll();
@@ -382,7 +382,7 @@ await test('the app is closed just when two photos become one meal: both are sti
     else assert.deepEqual(await kept(), ['photo draft', 'photo draft']);
     network.down = false;
     if (!isStored) {
-      await page.waitForURL(/#\/fotky$/);
+      await page.waitForURL(/#\/photos$/);
       await isReady(2);
       await writeAll();
     }
@@ -396,7 +396,7 @@ await test('two windows with the same photos write them once', async () => {
   await choose([await shot('12:10'), await shot('12:14')]);
   await isReady(2);
   const other = await page.context().newPage();
-  await other.goto(`${network.url}/#/fotky`);
+  await other.goto(`${network.url}/#/photos`);
   await other.locator('.photo-meal img').nth(1).waitFor();
   await writeAll();
   await written(1);
@@ -410,7 +410,7 @@ await test('two windows with the same photos write them once', async () => {
   await startOver();
   await choose([await shot('12:10'), await shot('12:14')]);
   await isReady(2);
-  await other.goto(`${network.url}/#/fotky`);
+  await other.goto(`${network.url}/#/photos`);
   await other.reload();
   await other.locator('.photo-meal img').nth(1).waitFor();
   await Promise.all([other, page].map((one) => one.getByRole('button', { name: 'Zapsat vše' }).evaluate((element) => { setTimeout(() => element.click(), 1000 - (Date.now() % 1000)); })));
@@ -514,7 +514,7 @@ await test('what 0.7.0 has left in the phone: photos not confirmed and meals not
     await make(4, { kind: 'meal', state: 'waiting', moment: { date, time: '07:50', meal: 'breakfast' } });
     await make(5, { kind: 'meal', state: 'waiting', tried: true, moment: { date, time: '07:55', meal: 'breakfast' } });
   }, [pictures, day(-1)]);
-  await page.goto(`${network.url}/#/fotky`);
+  await page.goto(`${network.url}/#/photos`);
   await isReady(4);
   await reads(/Kdy to bylo\?/, '.photos');
   const chosen = await page.locator('.one-or-each [aria-pressed="true"]').allTextContents();

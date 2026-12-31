@@ -22,15 +22,15 @@ const PAUSE_MS = 500;
 /** The server takes no more of one food. */
 const MOST_GRAMS = 5000;
 
-/** `from` is where it was opened from: `novy` for a recipe that was just saved, `co-si-dat`, `dnes` for the usual one of today, else a day or null. */
+/** `from` is where it was opened from: `new` for a recipe that was just saved, `suggestions`, `today` for the usual one of today, else a day or null. */
 export async function helping({ id, from, session, signal }) {
-  const isNew = from === 'novy';
-  const isSuggested = from === 'co-si-dat';
-  const isUsual = from === 'dnes';
+  const isNew = from === 'new';
+  const isSuggested = from === 'suggestions';
+  const isUsual = from === 'today';
   const today = () => session().today;
   const date = from && !isNew && !isSuggested && !isUsual ? from : null;
   const isToday = () => date === null || date === today();
-  const back = isNew || isUsual ? '#/' : isSuggested ? '#/co-si-dat' : `#/znovu${date ? `/${date}` : ''}`;
+  const back = isNew || isUsual ? '#/' : isSuggested ? '#/suggestions' : `#/again${date ? `/${date}` : ''}`;
   if (!ownMeal(id)) await loadRepertoire();
   let meal = ownMeal(id);
   if (!meal) throw new api.ApiError('Tohle jídlo už mezi tvými není.', 404);
@@ -117,7 +117,7 @@ export async function helping({ id, from, session, signal }) {
       h('button', { type: 'button', class: 'link', 'data-focus': 'most', onclick: () => { own.value = typed(most); want(most / weight()); } }, 'Vzít tolik')));
   };
   const drawTop = () => {
-    fill(top, h('div', { class: 'heading' }, h('h1', {}, tied(meal.title)), h('a', { class: 'button link', href: `#/moje/${id}` }, isRecipe(meal) ? 'Upravit recept' : 'Upravit')),
+    fill(top, h('div', { class: 'heading' }, h('h1', {}, tied(meal.title)), h('a', { class: 'button link', href: `#/meal/${id}` }, isRecipe(meal) ? 'Upravit recept' : 'Upravit')),
       h('p', { class: 'hint' }, [isNew && 'Uloženo.', isRecipe(meal) && `Hrnec na ${plural(meal.portions, 'porci', 'porce', 'porcí')}${weight() === null ? '' : `, jedna váží ${grams(weight())}`}.`].filter(Boolean).join(' ')));
     fill(quantity, h('h2', {}, 'Kolik'), choices,
       weight() !== null && h('div', { class: 'own-amount' }, h('label', { for: own.id }, 'Podle váhy'), h('span', { class: 'item-grams' }, own, h('span', { 'aria-hidden': 'true' }, 'g'))),
@@ -192,7 +192,7 @@ export async function helping({ id, from, session, signal }) {
       answers.set(asked, { answer, at });
     } catch (problem) {
       if (problem.status === 404) {
-        location.replace('#/znovu');
+        location.replace('#/again');
         notice('Tohle jídlo už mezi tvými není.');
         return 'settled';
       }

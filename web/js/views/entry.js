@@ -46,7 +46,7 @@ export async function entry({ date, id, session, signal }) {
   }
   let offline = false;
   const told = standing();
-  const here = `#/zaznam/${date}/${id}`;
+  const here = `#/entry/${date}/${id}`;
 
   const photo = h('div', { class: 'entry-photo' });
   const top = h('div', {});
@@ -92,7 +92,7 @@ export async function entry({ date, id, session, signal }) {
       element.removeAttribute('aria-busy');
     }
     if (fresh.date !== date) {
-      location.replace(`#/zaznam/${fresh.date}/${id}`);
+      location.replace(`#/entry/${fresh.date}/${id}`);
       return;
     }
     shown = fresh;
@@ -156,7 +156,7 @@ export async function entry({ date, id, session, signal }) {
       corrected(shown, day.diet?.limits, () => change(() => takeCorrectionBack(shown))),
       shown.before_correction?.fat_twice && entry.added_fat && !diary.isWaiting(shown) && h('p', { class: 'day-line fat-twice' }, `Tuk navíc ${grams(entry.added_fat.grams)} zůstal.`,
         h('button', { type: 'button', class: 'link', 'data-focus': 'fat-twice', 'aria-label': 'Odebrat tuk navíc', onclick: () => setFat(shown, null) }, 'Odebrat?')),
-      analysis?.state === 'failed' && !known && h('a', { class: 'button', href: `${here}/upravit` }, 'Zapsat hodnoty ručně'),
+      analysis?.state === 'failed' && !known && h('a', { class: 'button', href: `${here}/edit` }, 'Zapsat hodnoty ručně'),
       noted,
       // With the fat that is only in this phone yet it may be another one.
       entry !== shown && day.diet && status('waiting', noJudgement({ date, offline })),
@@ -228,7 +228,7 @@ export async function entry({ date, id, session, signal }) {
 
   const drawContents = () => fill(consists, shown.items.length > 0 && contents(asLeft(shown), day.diet?.limits,
     [isMeasured(shown) ? 'Hodnoty jsou podle obalu.' : shown.confidence === 'low' ? 'Tenhle odhad je hodně nejistý.' : 'Hodnoty jsou odhad.', day.diet && 'Do limitu se počítá vyšší číslo.'].filter(Boolean).join(' '),
-    diary.isWaiting(shown) || isFatStuck() ? null : `${here}/upravit`,
+    diary.isWaiting(shown) || isFatStuck() ? null : `${here}/edit`,
     // The server takes no answer while the model works.
     (position) => !diary.isWaiting(shown) && remembered(shown, position, day.diet?.limits, (apply) => change(() => api.settleProposal(id, { revision: shown.revision, position, apply })))));
 
@@ -295,7 +295,7 @@ export async function entry({ date, id, session, signal }) {
       return [
         isAside && noteWay(shown, leaveFor),
         sentence?.element,
-        h('a', { class: 'button', href: `${here}/upravit` }, 'Upravit složení'),
+        h('a', { class: 'button', href: `${here}/edit` }, 'Upravit složení'),
         opener,
         cancel(leave),
       ].filter(Boolean);
@@ -305,7 +305,7 @@ export async function entry({ date, id, session, signal }) {
     const possible = shown.items.length > 0 && !diary.isWaiting(shown) && !isTextOnWay() && !isFatStuck();
     fill(bar, told.element, h('a', { class: 'button', href: dayAddress(date), 'data-focus': 'back' }, 'Zpět'),
       possible && (analyses.available ? h('button', { type: 'button', class: 'primary', 'data-focus': 'mend', onclick: mend }, 'Opravit')
-        : h('a', { class: 'button primary', href: `${here}/upravit`, 'data-focus': 'mend' }, 'Opravit')));
+        : h('a', { class: 'button primary', href: `${here}/edit`, 'data-focus': 'mend' }, 'Opravit')));
   };
 
   /** Stays the same one, so that what it says about a copy does not vanish. */

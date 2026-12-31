@@ -44,7 +44,7 @@ export const about = ({ portion = 1, helping = null, unknown = false, totals: { 
   .filter(Boolean).flatMap((part, index) => (index > 0 ? [', ', part].flat() : [part].flat()));
 
 /** The screen where one says how much of a recipe; `from` as there. */
-export const helpingAddress = (id, from) => `#/moje/${id}/kolik${from ? `/${from}` : ''}`;
+export const helpingAddress = (id, from) => `#/meal/${id}/helping${from ? `/${from}` : ''}`;
 
 /** Is there something to warn about before it is written? `date` null is now. */
 export const isDoubtful = ({ unknown, totals }, date) => unknown || isTooFat(totals, date ?? now().date);
@@ -78,7 +78,7 @@ function asOfWords(old) {
 /** Single foods for the typed text, which nobody has to have eaten before. */
 const singleFoods = (foods, date) => h('section', {}, h('h2', {}, 'Jednotlivé potraviny'),
   h('ul', { class: 'again-list' }, foods.map((food) => h('li', {},
-    h('a', { class: 'again', href: `#/novy/${date}/${food.from}/${encodeURIComponent(food.name)}` }, h('span', {}, h('strong', {}, food.name), h('small', {}, food.about)))))));
+    h('a', { class: 'again', href: `#/new/${date}/${food.from}/${encodeURIComponent(food.name)}` }, h('span', {}, h('strong', {}, food.name), h('small', {}, food.about)))))));
 
 /** Without an answer for so long, what is shown says from when it is: sooner it would only flicker. */
 const SOON_MS = 400;
@@ -96,11 +96,11 @@ export async function again({ date, wanted = null, rename, signal }) {
   const isSearching = () => wanted !== null || search.value.trim() !== '';
   const products = productSearch({ signal, changed: () => draw(), choose: async ({ code, name }) => {
     // The way back leads to what was found.
-    const back = `#/znovu/${date}/hledat/${encodeURIComponent(search.value.trim())}`;
+    const back = `#/again/${date}/search/${encodeURIComponent(search.value.trim())}`;
     rename(back);
     const { key } = await startScan({ barcode: code, moment: date === now().date ? now() : { date }, called: name });
     openedFrom(key, back);
-    location.hash = `#/kod/${key}`;
+    location.hash = `#/scan/${key}`;
   } });
   const list = h('div', {});
   /** `others` is what became of the products. */
@@ -139,7 +139,7 @@ export async function again({ date, wanted = null, rename, signal }) {
       found.length > 0 && h('ul', { class: 'again-list' }, found.map((meal) => h('li', {},
         againRow(meal, date),
         meal.helping ? h('a', { class: 'icon-only button', href: helpingAddress(meal.own, date === now().date ? null : date), 'aria-label': `Jiné množství: ${meal.title}` }, icon('more'))
-          : meal.own !== null && h('a', { class: 'icon-only button', href: `#/moje/${meal.own}`, 'aria-label': `Upravit moje jídlo ${meal.title}` }, icon('write'))))),
+          : meal.own !== null && h('a', { class: 'icon-only button', href: `#/meal/${meal.own}`, 'aria-label': `Upravit moje jídlo ${meal.title}` }, icon('write'))))),
       foods.length > 0 && singleFoods(foods, date),
       found.length + foods.length === 0 && others !== 'searching' && nothing !== '' && h('p', { class: 'empty' }, nothing));
   };
@@ -188,12 +188,12 @@ export async function again({ date, wanted = null, rename, signal }) {
   if (wanted === '') setTimeout(() => search.focus());
   return h('section', { class: 'plain-page' },
     // Under the list nobody would find it.
-    h('div', { class: 'heading' }, h('h1', {}, wanted === null ? 'Znovu' : 'Hledat jídlo'), h('a', { class: 'button link', href: '#/recept/novy' }, 'Nový recept')),
+    h('div', { class: 'heading' }, h('h1', {}, wanted === null ? 'Znovu' : 'Hledat jídlo'), h('a', { class: 'button link', href: '#/recipe/new' }, 'Nový recept')),
     search,
     products.element,
     list,
     h('p', { class: 'links' },
-      h('a', { class: 'button', href: `#/novy/${date}` }, 'Zapsat ručně'),
-      h('a', { class: 'button link', href: '#/potraviny' }, 'Vlastní potraviny')),
+      h('a', { class: 'button', href: `#/new/${date}` }, 'Zapsat ručně'),
+      h('a', { class: 'button link', href: '#/foods' }, 'Vlastní potraviny')),
     h('nav', { class: 'bar', 'aria-label': 'Zpět' }, told.element, h('a', { class: 'button', href: dayAddress(date) }, 'Zpět')));
 }

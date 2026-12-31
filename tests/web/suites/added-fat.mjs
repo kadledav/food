@@ -14,7 +14,7 @@ const row = () => button(/^Tuk navíc/).first();
 const back = () => button('Odebrat: Tuk navíc');
 const contents = () => page.getByRole('heading', { name: 'Z čeho se to skládá' }).locator('xpath=ancestor::section[1]');
 const open = async ({ id }) => {
-  await go(`/zaznam/${day()}/${id}`);
+  await go(`/entry/${day()}/${id}`);
   await row().waitFor();
 };
 /** What the server says about the meal, not a state on the way there. */
@@ -192,7 +192,7 @@ await test('a part of the portion takes a part of it, and the whole brings it ba
 
 await test('in the editor it stays what it is until it is changed itself', async () => {
   const save = async (position, grams) => {
-    await go(`/zaznam/${day()}/${salad.id}/upravit`);
+    await go(`/entry/${day()}/${salad.id}/edit`);
     await page.getByLabel('Gramy', { exact: true }).nth(position).fill(String(grams));
     await button('Uložit').click();
     await page.waitForURL(new RegExp(`/${salad.id}$`));

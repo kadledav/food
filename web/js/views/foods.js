@@ -55,7 +55,7 @@ export async function foods() {
     list.hidden = shown.length === 0;
     none.hidden = all.length > 0 || text !== '';
     fill(list, shown.map(({ id, name, per_100: values, unit }) => h('li', {},
-      h('a', { class: 'again', href: `#/potraviny/${id}` }, h('strong', {}, name), h('small', {}, `${grams(values.fat_high)} tuku, ${kcal(values.kcal)}${unit === 'ml' ? ` ${inHundred(unit)}` : ''}`)))));
+      h('a', { class: 'again', href: `#/foods/${id}` }, h('strong', {}, name), h('small', {}, `${grams(values.fat_high)} tuku, ${kcal(values.kcal)}${unit === 'ml' ? ` ${inHundred(unit)}` : ''}`)))));
     const found = shown.length + remembered.follow(text);
     count.textContent = text === '' ? '' : found > 0 ? `Nalezeno: ${found}` : 'Nic takového tu není.';
   };
@@ -67,9 +67,9 @@ export async function foods() {
     all.length + corrections.length > AT_A_GLANCE && [search, count],
     list,
     none,
-    h('a', { class: 'button', href: '#/potraviny/nova' }, 'Přidat potravinu'),
+    h('a', { class: 'button', href: '#/foods/new' }, 'Přidat potravinu'),
     remembered.element,
-    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/znovu' }, 'Zpět')));
+    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/again' }, 'Zpět')));
 }
 
 const MISSING = 'Tahle potravina už neexistuje.';
@@ -79,12 +79,12 @@ export async function food({ id, guard }) {
   await meetPerson();
   const stored = id === null ? null : pick(await readFoods(), id, MISSING);
   const { element, leave } = foodForm({
-    heading: stored ? 'Upravit potravinu' : 'Nová potravina', stored, guard, back: '#/potraviny', saved: (go) => go('#/potraviny', 'Uloženo.'),
+    heading: stored ? 'Upravit potravinu' : 'Nová potravina', stored, guard, back: '#/foods', saved: (go) => go('#/foods', 'Uloženo.'),
   });
   const remove = async () => {
     if (!await confirmed('Smazat potravinu?', 'Co je zapsané v jídelníčku, zůstane.', 'Smazat', 'Nechat')) return;
     await removeFood(id);
-    leave('#/potraviny', 'Potravina je smazaná.');
+    leave('#/foods', 'Potravina je smazaná.');
   };
   if (stored) element.append(h('p', { class: 'entry-remove' }, h('button', { type: 'button', class: 'link danger', onclick: remove }, 'Smazat potravinu')));
   return element;

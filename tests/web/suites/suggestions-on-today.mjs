@@ -43,7 +43,7 @@ await test('today offers the next meal, quietly, the link opens that meal', asyn
 });
 
 await test('another day has no offer; a failing one breaks nothing', async () => {
-  await go('/den/' + day(-1));
+  await go('/day/' + day(-1));
   await settled();
   assert.equal(await page.locator('.quiet-link').count(), 0);
   network.rule('GET', /suggestions/, 'cut', 99);
@@ -55,7 +55,7 @@ await test('another day has no offer; a failing one breaks nothing', async () =>
 
 await test('fits, only careful: one thought', async () => {
   for (const m of ['lunch', 'dinner']) {
-    await go('/co-si-dat/' + m);
+    await go('/suggestions/' + m);
     await page.locator('.again-list').waitFor();
     const x = await text('main');
     assert.ok(!/Opatrně/.test(x));
@@ -79,7 +79,7 @@ await test('fits, but near the limit: said in one sentence', async () => {
         })
       ).id,
     );
-  await go('/co-si-dat/breakfast');
+  await go('/suggestions/breakfast');
   await page.locator('.again-list').waitFor();
   const x = await text('main');
   assert.match(x, /Vejde se, jen pozor: dost tuku/);

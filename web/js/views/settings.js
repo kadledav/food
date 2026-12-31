@@ -17,7 +17,7 @@ const STEP_BY_GOOGLE = 'Kód z\u00a0telefonu ke správě účtů. Ochrání ji i
 const STEP_ON = 'Po hesle se aplikace zeptá na kód z\u00a0telefonu.';
 const STEP_ON_BY_GOOGLE = 'Při přihlášení přes Google se na kód aplikace neptá, jen ke správě účtů.';
 
-/** `guard` takes what to ask before this screen is left, `part` is "heslo" when that is what to show at once. */
+/** `guard` takes what to ask before this screen is left, `part` is "password" when that is what to show at once. */
 export async function settings({ user, leave, guard, part, session, signal }) {
   let stored = await loadPerson();
   const { google } = session();
@@ -25,7 +25,7 @@ export async function settings({ user, leave, guard, part, session, signal }) {
   const passwordPart = h('section', {}, h('h2', {}, 'Heslo'));
   // How it stands is asked without holding up the rest.
   const step = h('p', {}, google === 'only' ? STEP_BY_GOOGLE : STEP);
-  const stepLink = h('a', { class: 'button', href: '#/druhy-krok' }, 'Nastavit druhý krok');
+  const stepLink = h('a', { class: 'button', href: '#/second-step' }, 'Nastavit druhý krok');
   const stepPart = h('section', { hidden: google === 'only' && user.role !== 'admin' },
     h('h2', {}, 'Druhý krok přihlášení'),
     step,
@@ -81,35 +81,35 @@ export async function settings({ user, leave, guard, part, session, signal }) {
       h('section', {},
         h('h2', {}, 'Nápověda'),
         h('p', {}, 'Co dělá které tlačítko, odkud se berou čísla a kam se co posílá.'),
-        h('a', { class: 'button', href: '#/napoveda' }, 'Otevřít nápovědu')),
+        h('a', { class: 'button', href: '#/help' }, 'Otevřít nápovědu')),
       h('section', {},
         h('h2', {}, 'Dieta'),
         diet.element),
       h('section', {},
         h('h2', {}, 'Cíl'),
         h('p', {}, goalWords(stored)),
-        h('a', { class: 'button', href: '#/cil' }, stored.profile.goal ? 'Změnit cíl' : 'Nastavit cíl')),
+        h('a', { class: 'button', href: '#/goal' }, stored.profile.goal ? 'Změnit cíl' : 'Nastavit cíl')),
       h('section', {}, h('h2', {}, 'Měřítko na fotkách'), handForm()),
       h('section', {},
         h('h2', {}, 'Rychlý zápis z\u00a0iPhonu'),
         h('p', {}, 'Zapiš jídlo z\u00a0foťáku nebo ze Sdílet, aniž otevřeš aplikaci.'),
-        h('a', { class: 'button', href: '#/zkratky' }, 'Klíč a\u00a0návod')),
+        h('a', { class: 'button', href: '#/shortcuts' }, 'Klíč a\u00a0návod')),
       h('section', {}, h('h2', {}, 'Moje data'), exportForm()),
       h('section', {},
         h('h2', {}, 'Přístup ke čtení'),
         h('p', {}, 'Klíč, se kterým si program na tvém počítači přečte tvoje jídla a\u00a0fotky. Bez hesla a\u00a0jen na čas.'),
-        h('a', { class: 'button', href: '#/cteni' }, 'Klíč ke čtení')),
+        h('a', { class: 'button', href: '#/reading' }, 'Klíč ke čtení')),
       h('section', {},
         h('h2', {}, 'Spotřeba AI'),
         h('p', {}, 'Kolik rozborů a za kolik, a co z toho vidí správce.'),
-        h('a', { class: 'button', href: '#/spotreba' }, 'Zobrazit spotřebu')),
+        h('a', { class: 'button', href: '#/spending' }, 'Zobrazit spotřebu')),
       google !== 'only' && passwordPart,
       googlePart,
       stepPart,
       h('section', {},
         h('h2', {}, 'Účet'),
         h('p', {}, `Přihlášený účet: ${user.name}`),
-        user.role === 'admin' && h('a', { class: 'button', href: '#/ucty' }, 'Spravovat účty'),
+        user.role === 'admin' && h('a', { class: 'button', href: '#/accounts' }, 'Spravovat účty'),
         h('button', { type: 'button', onclick: logOutOthers }, 'Odhlásit ostatní zařízení'),
         h('button', { type: 'button', onclick: logOut }, 'Odhlásit')),
       h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/' }, 'Zpět na den')));
@@ -192,7 +192,7 @@ export async function settings({ user, leave, guard, part, session, signal }) {
     fill(step, h('strong', {}, `Zapnutý ${sinceWords(since)}. `), google === 'only' ? STEP_ON_BY_GOOGLE : STEP_ON, ' Zapnul ho někdo jiný? Otevři Kódy a\u00a0vypnutí.');
     stepLink.textContent = 'Kódy a\u00a0vypnutí';
   }).catch((problem) => { if (!(problem instanceof api.ApiError)) throw problem; });
-  if (part === 'heslo' && google !== 'only') requestAnimationFrame(() => {
+  if (part === 'password' && google !== 'only') requestAnimationFrame(() => {
     if (signal.aborted) return;
     passwordPart.scrollIntoView({ block: 'start' });
     passwordPart.querySelector('#old-password').focus({ preventScroll: true });

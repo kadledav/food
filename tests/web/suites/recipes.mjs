@@ -17,16 +17,16 @@ const count = (many) => until(async () => {
   assert.equal(all.length, many);
   return all;
 });
-const isSaved = () => page.waitForURL(/kolik\/novy/);
+const isSaved = () => page.waitForURL(/helping\/new/);
 const readText = async (words) => {
-  await go('/recept/novy');
+  await go('/recipe/new');
   await page.locator('#recipe-text').fill(words);
   await button('Přečíst').click();
   await reads(/Sedí recept/);
 };
 
 await test('a text: read, looked at once, saved and eaten; next time by one tap', async () => {
-  await go('/znovu');
+  await go('/again');
   await link('Nový recept').click();
   await page.locator('#recipe-text').fill('Kuřecí rizoto pro 4: 400 g kuřecích prsou, 250 g rýže, 2 lžíce oleje, 100 g cibule');
   await button('Přečíst').click();
@@ -47,7 +47,7 @@ await test('a text: read, looked at once, saved and eaten; next time by one tap'
   await untilTrue(async () => (await entries())[0].portion === 0.5);
   assert.deepEqual(await drafts(), []);
 
-  await go('/znovu');
+  await go('/again');
   await button(/rizoto/).click();
   assert.deepEqual((await count(2)).map(({ portion }) => portion), [0.5, 0.5]);
 });
@@ -64,9 +64,9 @@ await test('with an ingredient that nobody knows nothing looks complete', async 
   await reads(/nejméně [^|]*g tuku/);
   await link('Teď ne').click();
   // One tap would write something that has to be looked at first.
-  await go('/znovu');
+  await go('/again');
   await page.locator('.again-list a.again').click();
-  await page.waitForURL(/kolik$/);
+  await page.waitForURL(/helping$/);
   await button('Zapsat', { exact: true }).click();
   const [entry] = await count(1);
   assert.deepEqual(entry.unknown, ['chilli pasty']);
@@ -88,7 +88,7 @@ await test('losing weight: the energy of something incomplete is only a bound', 
   await api('PUT', `/weights/${weight.date}`, { kg: weight.kg });
   await api('PUT', '/profile', { revision, profile: { ...profile, goal: 'lose', pace: 0.25, height_cm: 170, birth_year: 1985, sex: 'female', activity: 'light', target_weight_kg: 70 } });
   const { id } = await api('POST', '/meals', { key: newKey(), title: 'Rizoto', items: [item('rýže', 200, 700, 14, 150, 2)], flags: [], unknown: ['pasta'], portions: 2 });
-  await go(`/moje/${id}/kolik`);
+  await go(`/meal/${id}/helping`);
   await page.reload();
   await reads(/nejméně 350 kcal, pak dnes zbude nejvýš/);
   await api('PUT', '/profile', { revision: (await api('GET', '/profile')).revision, profile });
@@ -96,7 +96,7 @@ await test('losing weight: the energy of something incomplete is only a bound', 
 
 await test('a filled in ingredient was in the pot when it was weighed', async () => {
   const { id } = await api('POST', '/meals', { key: newKey(), title: 'Omáčka', items: [item('rajčata', 1000, 200, 10, 40, 2)], flags: [], unknown: ['tajná směs'], portions: 4, cooked_grams: 1400 });
-  await go(`/moje/${id}`);
+  await go(`/meal/${id}`);
   await button(/Doplnit „tajná směs“/).click();
   const grams = page.getByLabel('Hotové jídlo váží (g)');
   assert.equal(await grams.inputValue(), '1400');
@@ -108,7 +108,7 @@ await test('a filled in ingredient was in the pot when it was weighed', async ()
 });
 
 await test('a pasted recipe that is too long is not cut', async () => {
-  await go('/recept/novy');
+  await go('/recipe/new');
   const long = `${'mouka 100 g, '.repeat(250)}200 g másla`;
   await page.locator('#recipe-text').fill(long);
   await reads(/Text je moc dlouhý, o 26\d znaků/);
@@ -123,7 +123,7 @@ await test('a pasted recipe that is too long is not cut', async () => {
 await test('a weighed pot is eaten by grams, and never more is offered than there is', async () => {
   const pot = { title: 'Guláš', items: [item('hovězí', 800, 1440, 160, 0, 80, 110), item('olej', 40, 360, 0, 0, 40), item('cibule', 400, 160, 4, 36, 0)], flags: [], portions: 6, cooked_grams: 1800 };
   await api('POST', '/meals', { key: newKey(), ...pot });
-  await go('/znovu');
+  await go('/again');
   await link(/Guláš/).first().click();
   await reads(/Vejde se nejvýš asi 180 g/);
   await page.getByLabel('Podle váhy').fill('150');
@@ -132,18 +132,18 @@ await test('a weighed pot is eaten by grams, and never more is offered than ther
   await leaveBy(button('Zapsat', { exact: true }));
   assert.equal((await count(1))[0].portion, 0.5);
   await reads(/Zapsáno Guláš, půlka porce, 150 g/, '.just-written');
-  await go(`/moje/${(await meals())[0].id}/kolik`);
+  await go(`/meal/${(await meals())[0].id}/helping`);
   await page.getByLabel('Podle váhy').fill('200');
   await button('Zapsat', { exact: true }).click();
   await count(2);
   await reads(/Zapsáno Guláš, 200 g/, '.just-written');
-  await go('/znovu');
+  await go('/again');
   await reads(/Guláš \| 200 g, /, '.again-list');
   await api('DELETE', `/meals/${(await meals())[0].id}`);
 
   const light = { title: 'Polévka', items: [item('zelenina', 400, 200, 8, 40, 2)], flags: [], portions: 2, cooked_grams: 500 };
   const soup = await api('POST', '/meals', { key: newKey(), ...light });
-  await go(`/moje/${soup.id}/kolik`);
+  await go(`/meal/${soup.id}/helping`);
   // More than the pot: the server would allow it, but there is no more.
   await page.getByLabel('Podle váhy').fill('4900');
   await page.locator('.advice').waitFor();
@@ -178,23 +178,23 @@ await test('a begun pot is among the quick meals and leaves the usual one there'
 
 await test('too much only with what was eaten before: it is shown first, not written by one tap', async () => {
   await api('POST', '/meals', { key: newKey(), title: 'Čočka', items: [item('čočka', 400, 1320, 96, 220, 32)], flags: [], portions: 4 });
-  await go('/znovu');
+  await go('/again');
   await page.locator('.again-list button.again').waitFor();
   const now = new Date();
   const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   await api('POST', '/entries', { key: newKey(), time, title: 'Vajíčka', flags: [], items: [item('vajíčka', 150, 220, 18, 1, 12)] });
   await go('/');
-  await go('/znovu');
+  await go('/again');
   await page.locator('.again-list a.again', { hasText: 'Čočka' }).click();
-  await page.waitForURL(/kolik$/);
+  await page.waitForURL(/helping$/);
   await reads(/Radši ne/);
 });
 
 await test('a photo waits for the signal; what was changed survives a reload', async () => {
-  await go('/recept/novy');
+  await go('/recipe/new');
   await page.locator('#recipe-text').fill('pro 2');
   await page.waitForTimeout(400);
-  await go('/recept/novy');
+  await go('/recipe/new');
   assert.equal(await page.locator('#recipe-text').inputValue(), 'pro 2');
   network.down = true;
   await choosePhoto(await photo({ hue: 100 }), 'Vyfotit recept');
@@ -235,7 +235,7 @@ await test('better values from an own food, another reading, throwing it away', 
   await page.locator('[data-focus^=recipe-]').click();
   await button('Zahodit recept').click();
   await dialogButton('Zahodit').click();
-  await page.waitForURL(/znovu/);
+  await page.waitForURL(/again/);
   await until(async () => assert.deepEqual([(await drafts()).length, (await meals()).length], [0, 0]));
   await go('/');
   assert.doesNotMatch(await text(), /Nové recepty/);

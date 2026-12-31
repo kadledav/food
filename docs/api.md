@@ -146,7 +146,7 @@ shows it next to `GET /users` saves with the lower of the two, as somebody may h
 
 ### The video of the help
 
-`/video/napoveda.mp4` with its picture `/video/napoveda.jpg` and what it says in words `/video/napoveda.vtt` (WebVTT; `404` when
+`/video/help.mp4` with its picture `/video/help.jpg` and what it says in words `/video/help.vtt` (WebVTT; `404` when
 this version has none), files of the app like its pages (`web/video/`), so
 no login is needed for them: nothing private may be in them. `GET` with `Range` for one piece answers `206` with `Content-Range`, `416` with
 `Content-Range: bytes */SIZE` when nothing of it is in the file; more pieces at once or a range that makes no

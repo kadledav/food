@@ -176,7 +176,7 @@ export async function editEntry({ date, id, session, guard, signal }) {
   await prepare();
   // What the person sees here, whatever another window makes of it until it is saved.
   const seen = shown.added_fat && { added_fat: { grams: shown.added_fat.grams } };
-  const address = `#/zaznam/${date}/${id}`;
+  const address = `#/entry/${date}/${id}`;
   return editor({
     heading: shown.items.length > 0 ? 'Upravit jídlo' : 'Zapsat hodnoty ručně',
     food: { ...shown, title: shown.title || shown.analysis?.note?.slice(0, 100) || '' },
@@ -266,7 +266,7 @@ export async function newEntry({ date, first, guard, signal, restart }) {
     draft = await keepDraft({ kind: 'hand', content }, draft);
   }, signal);
   // Loading the page again must not put it in once more.
-  if (first) history.replaceState(null, '', `#/novy/${date}`);
+  if (first) history.replaceState(null, '', `#/new/${date}`);
   if (first && !begun) notice(`${named(first.name)} už tu není.`);
   // There is nothing to look at before the first food.
   if (begun) setTimeout(() => { screen.put(begun); written.now(); });
@@ -309,10 +309,10 @@ export async function editMeal({ id, guard }) {
     if (!await confirmed('Smazat z mých jídel?', 'Co je zapsané v jídelníčku, zůstane.', 'Smazat', 'Nechat')) return;
     await removeMeal(id);
     guard(null);
-    location.replace('#/znovu');
+    location.replace('#/again');
     notice('Jídlo je smazané.');
   };
-  const home = isRecipe(meal) ? `#/moje/${id}/kolik` : '#/znovu';
+  const home = isRecipe(meal) ? `#/meal/${id}/helping` : '#/again';
   return editor({
     heading: isRecipe(meal) ? 'Recept' : 'Moje jídlo',
     food: meal,
@@ -333,7 +333,7 @@ export async function editMeal({ id, guard }) {
         if (problem instanceof Changed) meal = problem.stored;
         throw problem;
       }
-      return food.portions > 1 ? `#/moje/${id}/kolik` : '#/znovu';
+      return food.portions > 1 ? `#/meal/${id}/helping` : '#/again';
     },
   }).element;
 }

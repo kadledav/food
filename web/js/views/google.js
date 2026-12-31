@@ -57,5 +57,5 @@ export async function google({ session }) {
   return h('section', { class: 'plain-page second-step' },
     h('h1', {}, 'Přihlášení přes Google'),
     box,
-    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/nastaveni' }, 'Zpět')));
+    h('nav', { class: 'bar', 'aria-label': 'Zpět' }, h('a', { class: 'button', href: '#/settings' }, 'Zpět')));
 }

@@ -57,7 +57,7 @@ await test('it is offered, and a stranger is told calmly', async () => {
 });
 
 await test('it is added in the settings with the password', async () => {
-  await go('/nastaveni');
+  await go('/settings');
   await link('Nastavit Google').click();
   await reads(/Nepřipojený\./);
   await page.getByLabel('Heslo', { exact: true }).fill('neni to ono');
@@ -141,7 +141,7 @@ await test('when Google does not answer it is said, and the password works', asy
 });
 
 await test('an administrator writes to an account whose Google opens it', async () => {
-  await go('/ucty');
+  await go('/accounts');
   const row = page.locator('.accounts > li', { hasText: 'petr' });
   await row.getByRole('button', { name: 'Google' }).click();
   await page.getByLabel('E-mail účtu Googlu').fill('Petr@Example.com');
@@ -206,7 +206,7 @@ await test('another person on a phone whose login has ended sees nothing of the 
 });
 
 await test('a new password shows whose Google opens the account', async () => {
-  await go('/nastaveni');
+  await go('/settings');
   await reads(/Připojený: eva@example\.com, od \d/);
   await reads(/Účet otevře i Google eva@example\.com, od .* Nové heslo na tom nic nezmění/);
   const change = async (from, to) => {
@@ -226,7 +226,7 @@ await test('a new password shows whose Google opens the account', async () => {
   // Without a signal the settings open as before.
   network.rule('GET', /\/google$/, 'cut', 9);
   await go('/');
-  await go('/nastaveni');
+  await go('/settings');
   await reads(/Teď se nedá zjistit/);
   // Google may be linked for all anybody knows, so the form of the password says so.
   await reads(/Nepodařilo se zjistit, jestli je připojený Google/);
@@ -242,7 +242,7 @@ await test('a new password shows whose Google opens the account', async () => {
   await reads(/Připojený\./);
   // Found out at the second try: the address and the switch are there again.
   network.rule('GET', /\/google$/, 'cut', 9);
-  await go('/nastaveni');
+  await go('/settings');
   await reads(/Nepodařilo se zjistit, jestli je připojený Google/);
   network.clear();
   await button('Zjistit znovu').click();
@@ -256,7 +256,7 @@ await test('with the second step a new password takes Google away only with a co
   await api('POST', '/second-step/confirm', { code: await codes.next() });
   try {
     await go('/');
-    await go('/nastaveni');
+    await go('/settings');
     await reads(/Zapnutý od \d+\. \d+\. \d{4}\. Po hesle/);
     const code = page.getByLabel('Kód', { exact: true });
     await page.getByLabel('Odpojit tenhle Google').waitFor();
@@ -315,7 +315,7 @@ await test('other devices are logged out from the settings', async () => {
   await other.goto(network.url);
   await logIn(NAME, other);
   await isIn(other);
-  await go('/nastaveni');
+  await go('/settings');
   await button('Odhlásit ostatní zařízení').click();
   await dialogButton('Odhlásit ostatní').click();
   await reads(/Ostatní zařízení jsou odhlášená/, '#notice');
@@ -329,7 +329,7 @@ await test('other devices are logged out from the settings', async () => {
 
 await test('keys for shortcuts end with the other devices only when asked', async () => {
   const keys = async () => (await api('GET', '/shortcut-keys')).length;
-  await go('/nastaveni');
+  await go('/settings');
   await button('Odhlásit ostatní zařízení').click();
   await dialogButton('Nechat').waitFor();
   assert.equal(await page.locator('#end-keys').count(), 0, 'there is no key');
@@ -357,7 +357,7 @@ await test('with Google off on the server a link is still seen and taken away', 
   await servers.restart({ FOOD_GOOGLE_CLIENT_ID: '', FOOD_GOOGLE_CLIENT_SECRET: '' });
   await page.reload();
   await go('/');
-  await go('/nastaveni');
+  await go('/settings');
   await reads(/Připojený: eva@example\.com, od .* Teď tu přihlášení přes Google nefunguje/);
   await reads(/Účet otevře i Google eva@example\.com, .*až tu zase bude fungovat/);
   await link('Nastavit Google').click();
@@ -367,7 +367,7 @@ await test('with Google off on the server a link is still seen and taken away', 
   await button('Odpojit', { exact: true }).click();
   await reads(/tu není zapnuté/);
   assert.equal(await page.locator('form').count(), 0);
-  await go('/nastaveni');
+  await go('/settings');
   await settled();
   assert.doesNotMatch(await text(), /Google/);
 });
