@@ -21,9 +21,11 @@ Jsou to webové stránky pro telefon (navržené pro iPhone 16 Pro a 18 Pro),
 fungují i na počítači. Na iPhonu je jde ze Safari přidat na plochu: Sdílet,
 Přidat na plochu. Pak se otevírají na celou obrazovku.
 
-- **Den:** nahoře kolik tuku dnes zbývá, pod tím energie, posledních 28 dní
-  a jídla od nejnovějšího. Pod nimi je sbalená tabulka výživových hodnot dne. Bez diety je nahoře energie. S cílem zhubnout je hned
-  pod tukem, kolik energie ještě zbývá.
+- **Den:** nahoře kolik tuku dnes zbývá a pod tím přehled snědeného: energie v kcal i kJ,
+  tuky, bílkoviny, sacharidy a vláknina proti cíli. Klepnutím se rozbalí celá tabulka
+  výživových hodnot dne. Dál posledních 28 dní a jídla od nejnovějšího, u každého tuk,
+  energie, bílkoviny a sacharidy. Bez diety je nahoře energie. S cílem zhubnout je
+  v přehledu snědeného, kolik energie ještě zbývá.
 - **Zápis:** Vyfotit a je zapsáno. Poznámku jde přidat hned u jídla a zápis chvíli vrátit.
   Fotka z galerie nebo jen text jsou pod tlačítkem Jinak. Fotka se zmenší už v telefonu.
   Víc fotek jednoho jídla (nejvýš 4, dohromady do 1,2 MB) je jeden záznam a jeden rozbor.

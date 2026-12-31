@@ -24,7 +24,7 @@ await test('a photo is written at once, nothing moves, then the values', async (
   await shoot();
   await reads(/Zapsáno, počítá se \| Přidat poznámku \| Vrátit/);
   assert.equal(await page.locator('dialog').count(), 0);
-  await reads(/jedno jídlo se ještě počítá/, '.left-eaten');
+  await reads(/jedno jídlo se ještě počítá/, '.left-counting');
   assert.equal(await top(), before);
   assert.doesNotMatch(await text(), /Čeká na odeslání/);
   assert.ok(heights.every(([h, sections]) => h === before && sections === 1), JSON.stringify(heights));

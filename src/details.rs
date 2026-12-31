@@ -87,6 +87,11 @@ impl Part {
         self.whole.then_some(self.grams)
     }
 
+    /// Does somebody know anything about it? "At least 0" says nothing.
+    pub fn is_said(self) -> bool {
+        self.at_least().is_some()
+    }
+
     /// `None` when that would say nothing.
     fn at_least(self) -> Option<f64> {
         Some(self.grams).filter(|grams| self.whole || *grams > 0.0)

@@ -137,3 +137,32 @@ async fn what_most_food_does_not_say_makes_no_low_average() {
     assert_eq!(details["days"]["sugars"], 3);
     assert_eq!(shown["days"][5]["untold"], json!([]));
 }
+
+/// Days without any fat have nothing that the saturated fat could be most of.
+#[tokio::test]
+async fn food_without_fat_that_says_no_saturated_fat_is_not_known() {
+    let (world, admin) = World::new().await;
+    let eva = world.user(&admin, "eva").await;
+    for (user, saturated_fat) in [(&admin, Value::Null), (&eva, json!(0.0))] {
+        for day in 0..3 {
+            let mut rice = half([saturated_fat.clone(), json!(1.0), json!(0.5)]);
+            (rice["fat"], rice["fat_high"]) = (json!(0.0), json!(0.0));
+            for time in ["12:00", "18:30"] {
+                eat(user, day, time, json!([rice.clone()])).await;
+            }
+        }
+    }
+    let silent = week(&admin).await;
+    assert_eq!(silent["all"]["complete"], 3);
+    let details = &silent["all"]["details"];
+    assert_eq!(details["saturated_fat"], Value::Null);
+    assert_eq!(
+        details["days"],
+        json!({ "saturated_fat": 0, "sugars": 3, "salt": 3 })
+    );
+    assert_eq!(silent["days"][0]["untold"], json!(["saturated_fat"]));
+    let stated = week(&eva).await;
+    assert_eq!(stated["all"]["details"]["saturated_fat"], 0.0);
+    assert_eq!(stated["all"]["details"]["days"]["saturated_fat"], 3);
+    assert_eq!(stated["days"][0]["untold"], json!([]));
+}

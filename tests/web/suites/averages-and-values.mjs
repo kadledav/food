@@ -231,6 +231,21 @@ await test('a week of the quarter with the salt of two days says so', async () =
   }
 });
 
+await test('an average of a detail in the quarter says that it is of fewer days', async () => {
+  network.rewrite = (path, body) => {
+    if (!path.startsWith('/api/quarters')) return null;
+    const quarter = JSON.parse(body);
+    quarter.weeks[12].details = { saturated_fat: 10, sugars: 20, salt: 2, days: { saturated_fat: 5, sugars: 5, salt: 4 } };
+    return JSON.stringify(quarter);
+  };
+  await show('Čtvrt roku');
+  network.rewrite = null;
+  await picker().selectOption('Sůl');
+  assert.match(await course(), /průměr 2 g soli na den \(jen ze 4 celých dnů\) a 1 604 kcal, 5 celých dní ze 6/);
+  await picker().selectOption('Cukry');
+  assert.match(await course(), /průměr 20 g cukrů na den a 1 604 kcal, 5 celých dní ze 6/);
+});
+
 /** What the phone has kept, changed as an older version of the app would have kept it, and then shown without a signal. */
 const keptByOlder = async (change) => {
   for (const length of ['Měsíc', 'Čtvrt roku', 'Týden']) await show(length);

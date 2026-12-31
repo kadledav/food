@@ -29,27 +29,48 @@ pub struct Told {
 /// One of them.
 struct Detail {
     name: &'static str,
-    is_told: fn(&Told, &Values) -> bool,
+    part: fn(&Details) -> Part,
+    /// What it hides in, all of it and what is in the food that says it.
+    all: fn(&Values) -> f64,
+    told: fn(&Told) -> f64,
 }
 
 const SATURATED_FAT: Detail = Detail {
     name: "saturated_fat",
-    is_told: |told, values| told.fat >= values.fat * MOST,
+    part: |details| details.saturated_fat,
+    all: |values| values.fat,
+    told: |told| told.fat,
 };
 const SUGARS: Detail = Detail {
     name: "sugars",
-    is_told: |told, values| told.carbs >= values.carbs * MOST,
+    part: |details| details.sugars,
+    all: |values| values.carbs,
+    told: |told| told.carbs,
 };
 const SALT: Detail = Detail {
     name: "salt",
-    is_told: |told, values| told.kcal >= values.kcal * MOST,
+    part: |details| details.salt,
+    all: |values| values.kcal,
+    told: |told| told.kcal,
 };
+
+impl Detail {
+    fn is_told(&self, day: &DayValues) -> bool {
+        let all = (self.all)(&day.values);
+        if all > 0.0 {
+            (self.told)(&day.told) >= all * MOST
+        } else {
+            // Nothing is most of nothing, so all of the food has to say it.
+            (self.part)(&day.values.details).exactly().is_some()
+        }
+    }
+}
 
 /// Those that most of the food of the day says nothing about.
 pub fn untold(day: &DayValues) -> Vec<&'static str> {
     [SATURATED_FAT, SUGARS, SALT]
         .iter()
-        .filter(|detail| !(detail.is_told)(&day.told, &day.values))
+        .filter(|detail| !detail.is_told(day))
         .map(|detail| detail.name)
         .collect()
 }
@@ -73,23 +94,21 @@ struct Days {
 
 impl Averages {
     pub fn of(days: &[&DayValues]) -> Self {
-        let average = |detail: &Detail, of: fn(Details) -> Part| {
-            let told = days
-                .iter()
-                .filter(|day| (detail.is_told)(&day.told, &day.values));
+        let average = |detail: &Detail| {
+            let told = days.iter().filter(|day| detail.is_told(day));
             let (count, sum) = told.fold((0_usize, Details::default()), |(count, sum), day| {
                 (count + 1, sum + day.values.details)
             });
-            let average = if count >= ENOUGH {
-                of(sum.times(1.0 / count as f64).rounded())
-            } else {
-                Part::UNKNOWN
-            };
-            (average, count)
+            if count < ENOUGH {
+                return (Part::UNKNOWN, count);
+            }
+            let average = (detail.part)(&sum.times(1.0 / count as f64).rounded());
+            // "At least 0" says nothing, so it stands on no days either.
+            (average, if average.is_said() { count } else { 0 })
         };
-        let (saturated_fat, of_fat) = average(&SATURATED_FAT, |details| details.saturated_fat);
-        let (sugars, of_sugars) = average(&SUGARS, |details| details.sugars);
-        let (salt, of_salt) = average(&SALT, |details| details.salt);
+        let (saturated_fat, of_fat) = average(&SATURATED_FAT);
+        let (sugars, of_sugars) = average(&SUGARS);
+        let (salt, of_salt) = average(&SALT);
         Self {
             average: Details {
                 saturated_fat,
@@ -175,5 +194,57 @@ mod tests {
         let shown = averages(&[1.0, 1.0, 0.5]);
         assert_eq!(shown["salt"], json!(null));
         assert_eq!(shown["days"]["salt"], 2);
+    }
+
+    /// Without fat and carbohydrates, in food that says its details or not.
+    fn lean_day(said: bool) -> DayValues {
+        let mut lean = day(if said { 1.0 } else { 0.0 });
+        (lean.values.fat, lean.values.fat_high, lean.values.carbs) = (0.0, 0.0, 0.0);
+        (lean.told.fat, lean.told.carbs) = (0.0, 0.0);
+        let part = |grams| Part::of_sum(grams, said);
+        lean.values.details = Details {
+            saturated_fat: part(0.0),
+            sugars: part(0.0),
+            salt: part(if said { 4.0 } else { 0.0 }),
+        };
+        lean
+    }
+
+    #[test]
+    fn without_any_fat_it_is_known_only_when_the_food_says_it() {
+        let of = |said| {
+            let days = [lean_day(said), lean_day(said), lean_day(said)];
+            json!(Averages::of(&days.iter().collect::<Vec<_>>()))
+        };
+        let silent = of(false);
+        assert_eq!(silent["saturated_fat"], json!(null));
+        assert_eq!(silent["sugars"], json!(null));
+        assert_eq!(
+            silent["days"],
+            json!({ "saturated_fat": 0, "sugars": 0, "salt": 0 })
+        );
+        assert_eq!(
+            untold(&lean_day(false)),
+            ["saturated_fat", "sugars", "salt"]
+        );
+        let stated = of(true);
+        assert_eq!(stated["saturated_fat"], 0.0);
+        assert_eq!(stated["sugars"], 0.0);
+        assert_eq!(
+            stated["days"],
+            json!({ "saturated_fat": 3, "sugars": 3, "salt": 3 })
+        );
+        assert!(untold(&lean_day(true)).is_empty());
+    }
+
+    #[test]
+    fn at_least_nothing_stands_on_no_days() {
+        // Nearly all of the food says it has no sugars, something does not say.
+        let mut bread = day(0.9);
+        bread.values.details.sugars = Part::of_sum(0.0, false);
+        let shown = json!(Averages::of(&[&bread, &bread, &bread]));
+        assert_eq!(shown["sugars"], json!(null));
+        assert_eq!(shown["days"]["sugars"], 0);
+        assert_eq!(shown["days"]["salt"], 3);
     }
 }
