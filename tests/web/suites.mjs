@@ -100,7 +100,7 @@ export const SUITES = {
   'when-to-call': { subjects: ['troubles', 'days'], seconds: 32 },
   'troubles-after-a-meal': { subjects: ['troubles'], seconds: 12 },
   'the-other-ways': { subjects: ['meals', 'repeating', 'layout'], seconds: 8 },
-  'another-amount': { subjects: ['amounts', 'meals', 'corrections', 'added-fat'], seconds: 60 },
+  'another-amount': { subjects: ['amounts', 'meals', 'corrections', 'added-fat'], seconds: 90 },
   'averages-first': { subjects: ['overview'], seconds: 4 },
   'one-way-of-fat': { subjects: ['days', 'overview'], seconds: 3 },
   'correcting-in-one-sheet': { subjects: ['corrections', 'meals'], seconds: 8 },

@@ -2,9 +2,10 @@
 // server does not have yet, the weights and the added fat, counts at once.
 
 import { fatOnWay, fatWords, isFatUnsent, withFat } from './added-fat.js';
+import { ApiError } from './api.js';
 import * as queued from './queue.js';
 import { withChanged } from './reckoning.js';
-import { isWeightUnsent, weightsOnWay, weightWords, withWeights } from './weighed.js';
+import { isWeightComing, isWeightUnsent, weightsOnWay, weightWords, withWeights } from './weighed.js';
 
 /** The kinds of jobs that this is about. */
 const KINDS = ['fat', 'amount'];
@@ -42,3 +43,11 @@ export const changesAtRest = ({ id }) => new Promise((resolve) => {
   queued.queue.addEventListener('change', look);
   look();
 });
+
+/**
+ * To be asked before another part of the portion is chosen: a weight says how much was eaten, so one that came
+ * after the part would undo it.
+ */
+export function expectWeights(entry) {
+  if (isWeightComing(entry)) throw new ApiError('Nejdřív se musí odeslat změna množství, porci změň potom.', 409);
+}

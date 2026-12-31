@@ -2,6 +2,7 @@
 // taken back, or the portion of a meal changed, where it was tapped. Only the
 // last one: a way back must never lead to something older than what was done since.
 
+import { changesAtRest, expectWeights } from './as-left.js';
 import * as diary from './diary.js';
 import { resize } from './eating.js';
 import * as queued from './queue.js';
@@ -92,6 +93,8 @@ export async function takeBack() {
 export async function setPortion(factor) {
   const { key, entry } = last;
   if (entry) {
+    await changesAtRest(entry);
+    expectWeights(entry);
     const resized = await diary.change(() => resize(entry, factor)).catch((problem) => {
       if (problem instanceof Changed) last = { ...last, entry: problem.stored };
       throw problem;

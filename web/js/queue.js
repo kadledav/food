@@ -11,8 +11,8 @@
 // `dish` {question, dish, factor, moment}, `again` {source, title,
 // totals, factor, food, flags, unknown, moment, others}, `trouble` {title, about, moment}, `mark`
 // {entry, changes, marking, undone, moved}, `correct` {entry, sentence}, `fat` {entry,
-// grams}: what the person adds to it, `amount` {entry, position, name, unit, from, sent, grams}: another weight
-// of the food at that place, `from` what it was and `sent` what may have come through already, `note`
+// grams}: what the person adds to it, `amount` {entry, position, food, from, grams, portion}: so many
+// `grams` were eaten of the food at that place, `from` [{grams, portion}] is what it may weigh until then, `note`
 // {entry, note} for a meal that the server has already, `weight`
 // {date, kg, sure, known, own}, `waist` {date, cm, known, own}, `food` {barcode, title, stored, former,
 // content, typed}: the values of a product from its package, `table` {barcode,

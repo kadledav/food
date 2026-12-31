@@ -44,6 +44,8 @@ const back = async () => {
 const SCHNITZEL = { ...item('smažený řízek', 200, 480, 38, 24, 22, 27, 2), saturated_fat: 4.4, sugars: null, salt: 2.4 };
 const SALAD = item('bramborový salát', 187, 260, 5, 30, 12, 15, 3);
 const lunch = () => addEntry(0, '00:02', 'lunch', 'Řízek se salátem', [SCHNITZEL, SALAD], ['fried']);
+/** A quarter more of the same food. */
+const heavier = (one) => Object.fromEntries(Object.entries(one).map(([name, value]) => [name, typeof value === 'number' ? value * 1.25 : value]));
 /** As the model has found it. */
 const found = async () => {
   const { id } = await addPhotoEntry({ hue: 90, time: '00:02', meal: 'lunch' });
@@ -325,7 +327,7 @@ await test('somebody else has weighed it since: it is said, and nobody writes ov
   network.down = true;
   await change('smažený řízek', 150);
   const [schnitzel, salad] = before.items;
-  await api('PUT', `/entries/${id}`, { ...before, items: [{ ...schnitzel, grams: 250 }, salad] });
+  await api('PUT', `/entries/${id}`, { ...before, items: [heavier(schnitzel), salad] });
   await back();
   await page.getByText('Jídlo se mezitím změnilo').waitFor({ timeout: 40_000 });
   assert.deepEqual(await gramsOf(id), [250, 187]);
@@ -353,6 +355,199 @@ await test('another change elsewhere in the meal does not stop it, and a deleted
   await api('DELETE', `/entries/${id}`);
   await back();
   await isSent();
+});
+
+const PUT = (id) => new RegExp(`/entries/${id}$`);
+const type = (grams) => exact().fill(String(grams));
+const CHANGED = /Jídlo se mezitím změnilo\. Podívej se na něj a\s+uprav množství znovu\./;
+
+await test('a sheet opened before the last change got through: what is confirmed last holds', async () => {
+  for (const [wanted, isTypedFirst] of [[200, false], [300, false], [200, true], [300, true]]) {
+    const { id } = await lunch();
+    await openEntry(id);
+    network.rule('PUT', PUT(id), 'slow', 1, 800);
+    await change('smažený řízek', 100);
+    await open('smažený řízek');
+    assert.equal(await spoken(), '100 g');
+    if (isTypedFirst) await type(wanted);
+    await isSent();
+    await settled();
+    assert.equal(await spoken(), isTypedFirst ? `${wanted} g` : '100 g');
+    if (!isTypedFirst) await type(wanted);
+    await save();
+    await weighs(id, [wanted, 187]);
+    await isSent();
+    assert.equal(await page.getByText('Jídlo se mezitím změnilo').count(), 0);
+  }
+  // The same when the signal comes back under the sheet.
+  const { id } = await lunch();
+  await openEntry(id);
+  network.down = true;
+  await change('smažený řízek', 100);
+  await open('smažený řízek');
+  await back();
+  await isSent();
+  await type(200);
+  await save();
+  await weighs(id, [200, 187]);
+  await isSent();
+});
+
+await test('a part of the portion on its way under the sheet: so much was eaten as the sheet said', async () => {
+  for (const [how, isWaitedFor] of [['slow', true], ['slow', false], ['lose', false]]) {
+    const { id } = await lunch();
+    await openEntry(id);
+    network.rule('PUT', PUT(id), how, 1, 1000);
+    await button('půlka porce').click();
+    await open('smažený řízek');
+    if (isWaitedFor) {
+      // Nobody has said another weight yet, so it is the present one.
+      await until(async () => assert.equal(await spoken(), '100 g'));
+      assert.equal(await slider().getAttribute('max'), '250');
+    }
+    await type(150);
+    assert.equal(await text('.amount-item'), '360 kcal, až 20 g tuku');
+    await save();
+    await until(async () => {
+      const { portion, items: [schnitzel] } = await entry(id);
+      assert.deepEqual([portion, schnitzel.grams, schnitzel.kcal, schnitzel.fat_high], [0.5, 150, 360, 20.3]);
+    }, 40_000);
+    await isSent();
+    await settled();
+    assert.match(await contents(), /150 g, 360 kcal/);
+  }
+});
+
+await test('another part of the portion waits until the weight is there', async () => {
+  const { id } = await lunch();
+  await openEntry(id);
+  network.down = true;
+  await change('smažený řízek', 150);
+  await button('půlka porce').click();
+  await page.getByText('Nejdřív se musí odeslat změna množství, porci změň potom.').waitFor();
+  await back();
+  await isSent();
+  await settled();
+  await button('půlka porce').click();
+  await weighs(id, [75, 93.5]);
+});
+
+await test('the sheet follows the meal, and says when the food is not there any more', async () => {
+  const { id, ...before } = await lunch();
+  const [schnitzel, salad] = before.items;
+  await openEntry(id);
+  await open('smažený řízek');
+  const { revision } = await api('PUT', `/entries/${id}`, { ...before, items: [heavier(schnitzel), salad] });
+  await online();
+  await until(async () => assert.equal(await spoken(), '250 g'));
+  await type(150);
+  const wrong = item('jiný řízek', 200, 300, 40, 10, 9, 11);
+  await api('PUT', `/entries/${id}`, { ...before, revision, items: [wrong, salad] });
+  await online();
+  await until(async () => assert.match(await text('.amount-item'), /Jídlo se mezitím změnilo\. Zavři to a\s+podívej se na něj\./));
+  assert.equal(await slider().isDisabled(), true);
+  await dialogButton('Uložit').click();
+  await page.locator('dialog [role=alert]').getByText('Jídlo se mezitím změnilo').waitFor();
+  await dialogButton('Zrušit').click();
+  await noDialog();
+  assert.deepEqual(await gramsOf(id), [200, 187]);
+  // And a deleted one closes it.
+  await open('jiný řízek');
+  await api('DELETE', `/entries/${id}`);
+  await online();
+  await noDialog();
+  await page.getByText('Tenhle záznam už neexistuje.').waitFor();
+});
+
+await test('the same name is not the same food', async () => {
+  const [lean, fat] = [item('rohlík', 50, 140, 4, 28, 1, 1), item('rohlík', 50, 260, 4, 20, 18, 20)];
+  const rolls = await addEntry(0, '00:02', 'lunch', 'Rohlíky', [lean, fat]);
+  await openEntry(rolls.id);
+  network.down = true;
+  await food('rohlík').first().click();
+  await type(25);
+  await save();
+  await api('PUT', `/entries/${rolls.id}`, { ...rolls, items: [rolls.items[1]] });
+  await back();
+  await page.getByText(CHANGED).waitFor({ timeout: 40_000 });
+  const [left] = (await entry(rolls.id)).items;
+  assert.deepEqual([left.grams, left.fat_high], [50, 20]);
+  await button('Zahodit', { exact: true }).click();
+  await isSent();
+
+  // And neither is another name with the same values.
+  const { id, ...before } = await lunch();
+  await openEntry(id);
+  network.down = true;
+  await change('smažený řízek', 150);
+  await api('PUT', `/entries/${id}`, { ...before, items: [{ ...before.items[0], name: 'smažený sýr' }, before.items[1]] });
+  await back();
+  await page.getByText(CHANGED).waitFor({ timeout: 40_000 });
+  assert.deepEqual(await gramsOf(id), [200, 187]);
+});
+
+await test('an own food with other values counts by these', async () => {
+  const granola = (fat) => ({ name: 'Granola', per_100: { kcal: 450, protein: 10, carbs: 60, fat, fiber: 7 }, unit: 'g', flags: [] });
+  const former = await api('POST', '/foods', granola(10));
+  const { id } = await api('POST', '/entries', { key: newKey(), date: day(), time: '00:04', meal: 'breakfast', title: 'Miska', items: [{ food_id: former.id, grams: 50 }] });
+  await openEntry(id);
+  await change('Granola', 80);
+  await isSent();
+  await api('DELETE', `/foods/${former.id}`);
+  const right = await api('POST', '/foods', granola(30));
+  await api('PUT', `/entries/${id}`, { ...await entry(id), items: [{ food_id: right.id, grams: 50 }] });
+  await fresh();
+  await openEntry(id);
+  assert.doesNotMatch(await contents(), /Původně/);
+  await open('Granola');
+  await type(100);
+  assert.equal(await text('.amount-item'), '450 kcal, 30 g tuku');
+  await save();
+  await weighs(id, [100]);
+  const [{ fat_high, source }] = (await entry(id)).items;
+  assert.deepEqual([fat_high, source], [30, 'own_food']);
+});
+
+await test('a refused change does not count on the screen', async () => {
+  const { id } = await lunch();
+  await openEntry(id);
+  const before = await text('.impact');
+  network.rule('PUT', PUT(id), 'refuse', 1);
+  await change('smažený řízek', 50);
+  await button('Zahodit', { exact: true }).waitFor();
+  assert.match(await contents(), /200 g, 480 kcal/);
+  assert.doesNotMatch(await contents(), /Původně/);
+  assert.equal(await text('.impact'), before);
+  await go('/');
+  await reads(/Množství se nezměnilo, otevři jídlo/, '.meals');
+  assert.match(await text('.meals'), /42 g/);
+});
+
+await test('at a half: no more than the whole can weigh, and the way back stays after another change', async () => {
+  const { id } = await lunch();
+  await openEntry(id);
+  await button('půlka porce').click();
+  await weighs(id, [100, 93.5]);
+  await settled();
+  await open('smažený řízek');
+  await type(4000);
+  await dialogButton('Uložit').click();
+  await page.getByText(/Napiš číslo větší než nula, nejvýš 2\s?500\sg\./).waitFor();
+  await type(37);
+  await save();
+  await weighs(id, [37, 93.5]);
+  await isSent();
+  await api('PUT', `/entries/${id}`, { ...await entry(id), title: 'Nedělní oběd' });
+  await fresh();
+  await openEntry(id);
+  assert.match(await contents(), /Původně 100 g/);
+  // The button goes away, the focus stays at the food.
+  await wayBack('smažený řízek').focus();
+  await page.keyboard.press('Enter');
+  await weighs(id, [100, 93.5]);
+  await isSent();
+  await settled();
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.focus), 'weigh-0');
 });
 
 await test('food from a package and an own one', async () => {

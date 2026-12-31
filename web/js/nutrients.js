@@ -33,6 +33,18 @@ export const asKept = (food) => ({
   ...Object.fromEntries([...COUNTED, ...DETAILS].filter((name) => food[name] != null).map((name) => [name, rounded(name, food[name])])),
 });
 
+/** Between which numbers what is rounded may lie. */
+const around = (name, value) => { const half = 0.5 / (PARTS[name] ?? 10) + 1e-9; return [value - half, value + half]; };
+/** Can `one` and `other`, two weights as the server keeps them, be of a food with the same values? */
+export const isAsRich = (one, other) => [...COUNTED, ...DETAILS].every((name) => {
+  if (one[name] == null || other[name] == null) return (one[name] ?? null) === (other[name] ?? null);
+  const [[least, most], [otherLeast, otherMost]] = [one, other].map((food) => {
+    const [[low, high], [light, heavy]] = [around(name, food[name]), around('grams', food.grams)];
+    return [low / heavy, light > 0 ? high / light : Infinity];
+  });
+  return least <= otherMost && otherLeast <= most;
+});
+
 /** All of `foods` together. "At least nothing" says nothing, so that is unknown too. */
 export function sumOf(foods) {
   const sums = [...COUNTED, ...DETAILS].map((name) => ({

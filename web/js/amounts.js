@@ -1,18 +1,32 @@
-// Another weight of one food in a meal: its values follow it in proportion. All
-// weights here are of the whole portion of the entry, whatever part was eaten.
+// Another weight of one food in a meal: its values follow it in proportion. A
+// change says how much of the food was eaten, as the person has seen it.
 
 import { remember, remembered } from './device.js';
+import { isAsRich } from './nutrients.js';
 import { portionOf, scaled } from './portion.js';
-import { holds } from './saved.js';
 
 /** The server takes no more of one food. */
-export const MOST_GRAMS = 5000;
+const MOST_GRAMS = 5000;
 
-/** The food at `position` in the whole portion. */
-export const wholeItem = (entry, position) => portionOf(entry).items[position];
+const tenths = (value) => Math.floor(value * 10 + 1e-6) / 10;
+/** So much of one food may have been eaten: the whole of a part has to be possible too. */
+export const mostGrams = ({ portion }) => tenths(MOST_GRAMS * Math.min(1, portion));
 
-/** Two weights in the whole portion of an entry: what was eaten of it the server rounds to tenths. */
-export const isSoMuch = ({ portion }, one, other) => Math.abs(one - other) * portion < 0.06;
+/** Two weights, when the server rounds to tenths. */
+export const isSoMuch = (one, other) => Math.abs(one - other) < 0.06;
+
+/** Is it the same food, maybe another amount of it? Two may have the same name, and one name may get other values. */
+export const isSameFood = (one, other) => ['name', 'unit', 'source', 'code'].every((name) => (one[name] ?? null) === (other[name] ?? null)) && isAsRich(one, other);
+
+/** Is it the weight {grams, portion}, or the same one of the whole when another part of it was chosen since? */
+const weighs = (grams, portion, one) => isSoMuch(grams, one.grams)
+  || Math.abs(grams - one.grams * portion / one.portion) < 0.06 * Math.max(1, portion / one.portion);
+
+/** Does the entry have still what a change {position, food, from} was about: that food, with one of the weights `from`? */
+export function isAbout({ position, food, from }, { portion, items }) {
+  const item = items[position];
+  return item !== undefined && isSameFood(food, item) && from.some((one) => weighs(item.grams, portion, one));
+}
 
 // The phone that changed a weight remembers the food as it was before the first
 // change, so that the way back gives exactly that, and so do more changes one
@@ -21,26 +35,23 @@ const MOST_REMEMBERED = 60;
 const all = () => remembered('amounts') ?? [];
 const isAt = ({ id }, position) => (one) => one.id === id && one.position === position;
 
-/** Is `item` still only another amount of `first`? What comes from a package the server counts by itself. */
-const isSameFood = (first, item) => ['name', 'unit', 'source', 'code'].every((name) => (first[name] ?? null) === (item[name] ?? null))
-  && (item.source != null || holds(item, scaled([first], item.grams / first.grams)[0]));
+/** {item, seen}: the whole portion of the food before the first change of its weight, and what was eaten of it; undefined when this phone knows none. */
+const knownAt = (entry, position) => (entry.before_correction ? undefined // The model has said since how much it is.
+  : all().find((one) => isAt(entry, position)(one) && isSameFood(one.seen, entry.items[position])));
 
-/** The food as it was before the first change of its weight, itself when there was none that this phone knows. */
-export function formerItem(entry, position) {
-  const item = wholeItem(entry, position);
-  // After a correction or a new estimate the model has said how much it is.
-  const known = entry.before_correction ? undefined : all().find(isAt(entry, position));
-  return known && isSameFood(known.item, item) ? known.item : item;
-}
+/** The whole portion of the food as it was before the first change of its weight, as it is now when this phone knows of none. */
+export const formerItem = (entry, position) => (knownAt(entry, position) ?? { item: portionOf(entry).items[position] }).item;
 
 /** To be said before a change. */
 export function rememberFormer(entry, position) {
+  const { item, seen } = knownAt(entry, position) ?? { item: formerItem(entry, position), seen: entry.items[position] };
   const others = all().filter((one) => !isAt(entry, position)(one));
-  remember('amounts', [{ id: entry.id, position, item: formerItem(entry, position) }, ...others].slice(0, MOST_REMEMBERED));
+  remember('amounts', [{ id: entry.id, position, item, seen }, ...others].slice(0, MOST_REMEMBERED));
 }
 
-/** The items of the whole portion when the one at `position` weighs `grams`. */
+/** The items of the whole portion when `grams` were eaten of the one at `position`. */
 export function reweighed(entry, position, grams) {
   const former = formerItem(entry, position);
-  return portionOf(entry).items.map((item, index) => (index === position ? { ...scaled([former], grams / former.grams)[0], grams } : item));
+  const whole = grams / entry.portion;
+  return portionOf(entry).items.map((item, index) => (index === position ? { ...scaled([former], whole / former.grams)[0], grams: whole } : item));
 }

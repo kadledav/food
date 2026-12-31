@@ -4,7 +4,7 @@ import { setFat } from '../added-fat.js';
 import { dayAddress } from '../address.js';
 import { takeCorrectionBack } from '../amending.js';
 import * as api from '../api.js';
-import { asLeft, changesAtRest, dayAsLeft, isChangeStuck, isChangeUnsent } from '../as-left.js';
+import { asLeft, changesAtRest, dayAsLeft, expectWeights, isChangeStuck, isChangeUnsent } from '../as-left.js';
 import * as diary from '../diary.js';
 import { announce, cancel, confirmed, fill, h, notice, sheet } from '../dom.js';
 import { resize, rewrite } from '../eating.js';
@@ -106,7 +106,10 @@ export async function entry({ date, id, session, signal }) {
     await refresh();
   };
 
-  const pick = (factor) => change(() => resize(shown, factor));
+  const pick = (factor) => change(async () => {
+    expectWeights(shown);
+    return resize(shown, factor);
+  });
 
   /** A change that leaves the food as it is. */
   const keepingFood = (work) => change(async () => {
@@ -170,6 +173,8 @@ export async function entry({ date, id, session, signal }) {
       before && h('p', { class: 'hint' }, before),
       withoutWords(shown.unknown) && h('p', { class: 'fitting' }, withoutWords(shown.unknown)));
     fill(effect, known && effectOf(entry, dayAsLeft(day)));
+    // A sheet that is open is about the same.
+    weights.follow();
   };
 
   /** What `entry` does to its day, `all` is that day with it. */
