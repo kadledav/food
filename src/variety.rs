@@ -1,7 +1,8 @@
 //! How varied the food of whole days was: which groups of food were there, how
 //! many plants, what was eaten again and again. Groups by the names of items,
-//! see `food_groups`. A word about it only when the diary is sure enough; the
-//! thresholds are our own choice, not those of any authority (requirements, L16).
+//! see `food_groups`. It describes the records and never advises nor says what is
+//! missing: words of a table cannot carry that. The thresholds are our own
+//! choice, not those of any authority (requirements, L16).
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,16 +10,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use jiff::civil::Date;
 use serde::Serialize;
 
-use crate::food_groups::{Food, Group, foods, mentioned};
+use crate::food_groups::{Food, Group, foods};
 use crate::meal::Meal;
 use crate::store::EatenItem;
 
 /// With fewer whole days nothing is said at all.
 const ENOUGH: usize = 5;
-/// From so many days on something may be said to be missing or repeated.
+/// From so many days on something may be said to repeat.
 const SURE: usize = 10;
-/// The same for what people do not eat every week.
-const SURE_OF_RARE: usize = 14;
 /// Less of a group in a day, in grams, is only a trace of it.
 const SERVED: f64 = 15.0;
 /// When the names do not tell of more of the energy, nothing follows from them.
@@ -26,15 +25,6 @@ const UNKNOWN: f64 = 0.25;
 /// Of nine groups.
 const MANY_GROUPS: usize = 7;
 const GROUPS_A_DAY: usize = 5;
-/// The groups that may be said to be missing, the most important first, and
-/// from how many days on. Never any other: fat comes with nuts, and nobody has
-/// to eat meat, eggs or milk.
-const WANTED: [(Group, usize); 4] = [
-    (Group::Vegetables, SURE),
-    (Group::Fruit, SURE),
-    (Group::Fish, SURE_OF_RARE),
-    (Group::Legumes, SURE_OF_RARE),
-];
 /// Bread is eaten every day by nearly everybody.
 const BREAD: &str = "pečivo";
 
@@ -52,14 +42,7 @@ pub struct Variety {
     /// Is that so much that nothing is to be said?
     unclear: Option<bool>,
     says: Option<Says>,
-    /// The one that is `without`.
-    group: Option<Group>,
     repeated: Option<Repeated>,
-    #[serde(skip)]
-    is_varied: bool,
-    /// The groups there is no trace of, see `WANTED`.
-    #[serde(skip)]
-    absent: Vec<Group>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -73,7 +56,6 @@ struct GroupDays {
 #[serde(rename_all = "snake_case")]
 enum Says {
     Varied,
-    Without,
     Repeated,
 }
 
@@ -89,38 +71,36 @@ struct Repeated {
 pub struct Tally {
     /// Grams of each group, as in `Group::ALL`.
     days: BTreeMap<Date, [f64; Group::ALL.len()]>,
-    /// Those that a name of any day as much as mentions, however little it was.
-    traces: BTreeSet<Group>,
     plants: BTreeSet<&'static str>,
     /// The days with it for lunch or dinner.
     mains: BTreeMap<(Group, &'static str), BTreeSet<Date>>,
     kcal: f64,
     unknown_kcal: f64,
+    /// The last name with its foods: the same one often comes again.
+    last: (String, Vec<&'static Food>),
 }
 
 impl Tally {
-    /// Items of other days than the whole ones do not count, they are only a
-    /// trace of their groups.
+    /// Items of other days than the whole ones do not count.
     pub fn new(whole: impl Iterator<Item = Date>) -> Self {
         Self {
             days: whole.map(|date| (date, Default::default())).collect(),
-            traces: BTreeSet::new(),
             plants: BTreeSet::new(),
             mains: BTreeMap::new(),
             kcal: 0.0,
             unknown_kcal: 0.0,
+            last: Default::default(),
         }
     }
 
     pub fn add(&mut self, item: &EatenItem) {
-        if WANTED.iter().any(|(group, _)| !self.traces.contains(group)) {
-            let foods = mentioned(&item.name).unwrap_or_default();
-            self.traces.extend(foods.iter().map(|food| food.group));
-        }
         let Some(day) = self.days.get_mut(&item.date) else {
             return;
         };
-        let foods = foods(&item.name);
+        if self.last.0 != item.name {
+            self.last = (item.name.clone(), foods(&item.name));
+        }
+        let foods = &self.last.1;
         self.kcal += item.kcal;
         if foods.is_empty() {
             self.unknown_kcal += item.kcal;
@@ -131,7 +111,7 @@ impl Tally {
             }
         }
         let is_main = matches!(item.meal, Meal::Lunch | Meal::Dinner) && item.grams >= SERVED;
-        for food in foods.into_iter().filter(|food| !food.is_general) {
+        for food in foods.iter().filter(|food| !food.is_general) {
             if is_plant(food.group) {
                 self.plants.insert(food.name);
             }
@@ -142,7 +122,8 @@ impl Tally {
         }
     }
 
-    pub fn finish(self) -> Variety {
+    /// After `too_little` food it only counts, and nothing is said.
+    pub fn finish(self, too_little: bool) -> Variety {
         let days = self.days.len();
         if days < ENOUGH {
             return Variety {
@@ -179,10 +160,13 @@ impl Tally {
             && groups.iter().map(|one| one.days).sum::<usize>() >= GROUPS_A_DAY * days
             // Five days of seven.
             && green_days * 7 >= days * 5;
-        let absent = WANTED
-            .into_iter()
-            .filter(|(group, sure)| days >= *sure && !self.traces.contains(group))
-            .map(|(group, _)| group);
+        let says = if too_little {
+            None
+        } else if is_varied {
+            Some(Says::Varied)
+        } else {
+            repeated.as_ref().map(|_| Says::Repeated)
+        };
         Variety {
             days,
             enough: true,
@@ -190,38 +174,9 @@ impl Tally {
             plants: Some(self.plants.len()),
             unknown_share: Some((share * 100.0).round() / 100.0),
             unclear: Some(unclear),
+            says,
             repeated,
-            is_varied,
-            absent: absent.collect(),
-            ..Variety::default()
         }
-    }
-}
-
-impl Variety {
-    /// The groups that may be said to be missing, the most important first;
-    /// none when there is something else to say. Legumes bloat, so nothing
-    /// about them with the `diet`.
-    pub fn missing(&self, diet: bool) -> Vec<Group> {
-        if self.is_varied || self.unclear != Some(false) {
-            return Vec::new();
-        }
-        let mut absent = self.absent.clone();
-        absent.retain(|group| !(diet && *group == Group::Legumes));
-        absent
-    }
-
-    /// Chooses the one thing to say, with the group of `missing` that nothing
-    /// speaks against. Without this it says nothing.
-    pub fn conclude(&mut self, without: Option<Group>) {
-        self.group = without;
-        self.says = if self.is_varied {
-            Some(Says::Varied)
-        } else if without.is_some() {
-            Some(Says::Without)
-        } else {
-            self.repeated.as_ref().map(|_| Says::Repeated)
-        };
     }
 }
 
@@ -249,12 +204,6 @@ fn most_repeated(
     let counts = mains.into_iter().map(|(food, on)| (on.len(), food));
     let (count, (_, food)) = counts.min_by_key(|(count, food)| (Reverse(*count), *food))?;
     (count * 2 > days).then_some(Repeated { food, days: count })
-}
-
-/// Do items of these names and grams bring enough of the group?
-pub fn serves<'a>(items: impl Iterator<Item = (&'a str, f64)>, group: Group) -> bool {
-    let of_group = items.filter(|(name, _)| foods(name).iter().any(|food| food.group == group));
-    of_group.map(|(_, grams)| grams).sum::<f64>() >= SERVED
 }
 
 #[cfg(test)]
@@ -325,18 +274,11 @@ Rohlík 86 / Jídlo z krabičky 450 / / Směs 300";
         for item in items {
             tally.add(item);
         }
-        tally.finish()
+        tally.finish(false)
     }
 
     fn of(menu: &str, days: usize) -> Variety {
         of_items(&eaten(menu, days), days)
-    }
-
-    /// What it says when nothing speaks against any group.
-    fn said(mut variety: Variety) -> (Option<Says>, Option<Group>) {
-        let missing = variety.missing(false);
-        variety.conclude(missing.first().copied());
-        (variety.says, variety.group)
     }
 
     fn counts(variety: &Variety) -> Vec<usize> {
@@ -349,14 +291,13 @@ Rohlík 86 / Jídlo z krabičky 450 / / Směs 300";
         let few = of(VARIED, 4);
         assert_eq!((few.days, few.enough), (4, false));
         assert!(few.groups.is_none() && few.plants.is_none() && few.unknown_share.is_none());
-        assert_eq!(said(few), (None, None));
+        assert_eq!((few.says, few.repeated), (None, None));
 
         let same = of(CHICKEN_AND_RICE, 5);
         assert_eq!((same.days, same.enough), (5, true));
         assert_eq!(counts(&same), [0, 0, 0, 0, 2, 0, 0, 5, 5]);
         assert_eq!((same.plants, same.unknown_share), (Some(0), Some(0.03)));
-        assert_eq!(same.repeated, None);
-        assert_eq!(said(same), (None, None), "too early for any word");
+        assert_eq!((same.says, same.repeated), (None, None), "too early");
     }
 
     #[test]
@@ -364,8 +305,8 @@ Rohlík 86 / Jídlo z krabičky 450 / / Směs 300";
         let week = of(VARIED, 7);
         assert_eq!(counts(&week), [7, 6, 2, 1, 4, 2, 2, 6, 7]);
         assert_eq!(week.plants, Some(17));
-        assert_eq!(said(week), (Some(Says::Varied), None));
-        assert_eq!(said(of(VARIED, 14)), (Some(Says::Varied), None));
+        assert_eq!(week.says, Some(Says::Varied));
+        assert_eq!(of(VARIED, 14).says, Some(Says::Varied));
         // Not with vegetables or fruit on four days of seven only.
         let mut items = eaten(VARIED, 7);
         items.retain(|item| {
@@ -373,7 +314,7 @@ Rohlík 86 / Jídlo z krabičky 450 / / Směs 300";
             let is_green = |food: &&Food| matches!(food.group, Group::Vegetables | Group::Fruit);
             item.date < date(4) || !foods.iter().any(is_green)
         });
-        assert_eq!(said(of_items(&items, 7)), (None, None));
+        assert_eq!(of_items(&items, 7).says, None);
     }
 
     /// Days with these groups each, by a letter, all of them only as a snack.
@@ -400,7 +341,7 @@ Rohlík 86 / Jídlo z krabičky 450 / / Směs 300";
     /// Each time only one of the conditions is missing, and by one.
     #[test]
     fn varied_is_only_what_meets_every_threshold() {
-        let is_varied = |days: [&str; 7]| said(of_groups(&days)).0 == Some(Says::Varied);
+        let is_varied = |days: [&str; 7]| of_groups(&days).says == Some(Says::Varied);
         // Seven groups, 35 in seven days, vegetables or fruit on five of them.
         let just = [
             "vdems", "fdems", "vdems", "vdems", "vdems", "ldems", "ldems",
@@ -425,23 +366,6 @@ Rohlík 86 / Jídlo z krabičky 450 / / Směs 300";
         assert!(!is_varied(no_vegetables), "no vegetables");
     }
 
-    #[test]
-    fn a_trace_is_enough_not_to_be_missing() {
-        let with = |day, name, grams| {
-            let mut items = eaten(CHICKEN_WITH_GREENS, 14);
-            items.push(item(day, Meal::Dinner, name, grams));
-            of_items(&items, 14).missing(false)
-        };
-        assert_eq!(with(3, "Okurka", 14.0), [Group::Fish, Group::Legumes]);
-        for name in ["Tuňák", "Rybí omáčka", "Kuře nebo losos"] {
-            assert_eq!(with(3, name, 1.0), [Group::Legumes], "{name}");
-        }
-        // Also on a day that is not whole, but not what was left out.
-        assert_eq!(with(20, "Losos", 150.0), [Group::Legumes]);
-        let without = with(3, "Salát bez tuňáka", 200.0);
-        assert_eq!(without, [Group::Fish, Group::Legumes]);
-    }
-
     /// The names of the review, for lunch in turns.
     #[test]
     fn words_of_a_shape_do_not_repeat() {
@@ -451,6 +375,9 @@ Rohlík 86 / Jídlo z krabičky 450 / / Směs 300";
             ["Tofu steak", "Květákový steak", "Lososový steak"],
             ["Uzené tofu", "Uzený sýr", "Uzený losos"],
             ["Kuřecí nudličky", "Vepřové nudličky", "Krůtí nudličky"],
+            ["Celerové hranolky", "Mrkvové hranolky", "Batátové hranolky"],
+            ["Cuketové špagety", "Květáková rýže", "Žralok steak"],
+            ["Vepřové kolínko", "Jehněčí kolínko", "Krůtí burger"],
         ] {
             let lunch = |day: usize| item(day, Meal::Lunch, lunches[day % 3], 200.0);
             let items: Vec<_> = (0..12).map(lunch).collect();
@@ -459,36 +386,19 @@ Rohlík 86 / Jídlo z krabičky 450 / / Směs 300";
     }
 
     #[test]
-    fn what_is_missing_is_told_only_after_enough_days() {
-        let without = |menu, days| said(of(menu, days));
-        assert_eq!(without(CHICKEN_AND_RICE, 9), (None, None));
-        for days in [10, 15] {
-            let vegetables = (Some(Says::Without), Some(Group::Vegetables));
-            assert_eq!(without(CHICKEN_AND_RICE, days), vegetables);
-        }
-        // Fish are not eaten every week.
-        let repeated = (Some(Says::Repeated), None);
-        assert_eq!(without(CHICKEN_WITH_GREENS, 13), repeated);
-        let fish = (Some(Says::Without), Some(Group::Fish));
-        assert_eq!(without(CHICKEN_WITH_GREENS, 14), fish);
-        // Never about any other group, nor about legumes with the diet.
-        let variety = of(CHICKEN_WITH_GREENS, 14);
-        assert_eq!(counts(&variety)[Group::Eggs as usize], 0);
-        assert_eq!(variety.missing(false), [Group::Fish, Group::Legumes]);
-        assert_eq!(variety.missing(true), [Group::Fish]);
-    }
-
-    #[test]
-    fn what_repeats_is_told_when_nothing_may_be_missing() {
-        let mut variety = of(CHICKEN_WITH_GREENS, 14);
-        variety.conclude(None);
-        assert_eq!((variety.says, variety.group), (Some(Says::Repeated), None));
+    fn what_repeats_is_told_from_ten_days_on() {
+        let early = of(CHICKEN_WITH_GREENS, 9);
+        assert_eq!((early.says, early.repeated), (None, None));
+        let variety = of(CHICKEN_WITH_GREENS, 10);
+        assert_eq!(variety.says, Some(Says::Repeated));
         let chicken = |days| {
             Some(Repeated {
                 food: "kuře", days
             })
         };
-        assert_eq!(variety.repeated, chicken(14));
+        assert_eq!(variety.repeated, chicken(10));
+        // There is neither fish nor legumes, but that is not said.
+        assert_eq!(counts(&variety)[Group::Fish as usize], 0);
         // On a half of the days it is not enough, and a snack is no main meal.
         let days = |chicken: usize, meal| {
             let mut items = eaten("Rohlík 86 / Zeleninová polévka 300 / / Chléb 60", 10);
@@ -514,14 +424,14 @@ Rohlík 86 / Jídlo z krabičky 450 / / Směs 300";
         assert_eq!(nameless.unclear, Some(true));
         assert_eq!(counts(&nameless)[Group::Vegetables as usize], 0);
         assert!(nameless.repeated.is_none());
-        assert_eq!(said(nameless), (None, None));
+        assert_eq!(nameless.says, None);
         // Exactly a quarter is still all right.
         let quarter = "Chléb 100 / Kuře 200 / / Menu 100";
         let quarter = of(quarter, 10);
         assert_eq!(quarter.unknown_share, Some(0.25));
         assert_eq!(quarter.unclear, Some(false));
-        let more = of("Chléb 100 / Kuře 190 / / Menu 110", 10);
-        assert_eq!((more.unknown_share, more.unclear), (Some(0.28), Some(true)));
+        let more = of("Chléb 100 / Kuře 196 / / Menu 104", 10);
+        assert_eq!((more.unknown_share, more.unclear), (Some(0.26), Some(true)));
         let water = of("Voda 300 / Voda 300 / / ", 10).unknown_share;
         assert_eq!(water, Some(1.0));
         assert_eq!(of("", 10).unknown_share, Some(0.0));
@@ -547,10 +457,26 @@ Rohlík 86 / Jídlo z krabičky 450 / / Směs 300";
     }
 
     #[test]
-    fn a_portion_serves_a_group_from_all_its_items() {
-        let salad = [("Okurka", 8.0), ("Rajče", 7.0), ("Vejce vařené", 10.0)];
-        assert!(serves(salad.into_iter(), Group::Vegetables));
-        assert!(!serves(salad.into_iter(), Group::Eggs));
-        assert!(!serves(salad.into_iter(), Group::Fish));
+    fn after_too_little_food_it_only_counts() {
+        for menu in [VARIED, CHICKEN_WITH_GREENS] {
+            let mut tally = Tally::new((0..14).map(date));
+            for item in eaten(menu, 14) {
+                tally.add(&item);
+            }
+            let variety = tally.finish(true);
+            assert_eq!((variety.days, variety.says), (14, None));
+        }
+    }
+
+    /// The foods of the last name are kept for the next item of it only.
+    #[test]
+    fn the_order_of_items_does_not_matter() {
+        let mut items = eaten(VARIED, 14);
+        let as_eaten = of_items(&items, 14);
+        items.sort_by(|a, b| a.name.cmp(&b.name));
+        let by_name = of_items(&items, 14);
+        assert_eq!(by_name.groups, as_eaten.groups);
+        assert_eq!(by_name.plants, as_eaten.plants);
+        assert_eq!(by_name.says, as_eaten.says);
     }
 }

@@ -1254,7 +1254,8 @@ impl Store {
         Ok(())
     }
 
-    /// Goes through the items of the entries day by day, keeping none of them.
+    /// Goes through the items of the entries, those of the same name after each
+    /// other, keeping none of them.
     /// Without the added fat, which is no food of its own.
     pub fn each_item(
         &self,
@@ -1267,7 +1268,7 @@ impl Store {
             "SELECT entry.date, meal, name, grams, kcal
              FROM entry JOIN item ON item.entry_id = entry.id
              WHERE entry.user_id = ?1 AND entry.date BETWEEN ?2 AND ?3 AND NOT added
-             ORDER BY entry.date",
+             ORDER BY name",
         )?;
         let items = items.query_map(params![user, Word(from), Word(to)], |row| {
             Ok(EatenItem {

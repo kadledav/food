@@ -1,7 +1,7 @@
 //! Which foods the name of an item is of, and the groups they belong to: by the
-//! words of a table, without the model. A name is read in two ways: `foods`
-//! are those that surely are what was eaten, `mentioned` all that may have been
-//! in it, for whoever has to be careful.
+//! words of a table, without the model. An estimate that is good enough to
+//! describe what is in the diary, not to advise anything: there will always be
+//! a fish that the table does not know.
 
 use std::sync::LazyLock;
 
@@ -13,10 +13,19 @@ use crate::text::letters_and_digits;
 const TABLE: &str = include_str!("food_groups.txt");
 /// "Čočka nebo kroupy": nobody knows whether the other one was there.
 const OR: [&str; 5] = ["nebo", "anebo", "či", "případně", "popřípadě"];
-/// What follows is not there, up to the next linking word.
+/// The next word is not there, nor those joined to it.
 const WITHOUT: &str = "bez";
+/// How the beginnings of adjectives after "bez" end; then what they belong to
+/// is not there either: "bez kuřecího masa".
+const ADJECTIVES: [&str; 11] = [
+    "ého", "ího", "ých", "ích", "é", "cí", "čí", "bí", "tí", "zí", "sí",
+];
+/// No food, so what is joined to it is there: "Kuře bez kosti a rýže".
+const NO_FOOD: [&str; 10] = [
+    "kost", "kůž", "lep", "laktóz", "cukr", "sol", "peck", "slup", "tuk", "koře",
+];
 /// Words that join what is in a food.
-const AND: [&str; 3] = ["a", "i", "plus"];
+const AND: [&str; 4] = ["a", "i", "ani", "plus"];
 const OF: [&str; 2] = ["z", "ze"];
 const IN: [&str; 2] = ["v", "ve"];
 const OTHER_LINKS: [&str; 9] = ["s", "se", "na", "k", "ke", "do", "od", "po", "pod"];
@@ -73,6 +82,15 @@ pub struct Food {
     shapes: Vec<Phrase>,
 }
 
+/// What ends a part of a name.
+const MARKS: [char; 7] = [',', ';', '/', '+', ':', '(', ')'];
+
+/// Words of a name up to a mark.
+struct Part<'a> {
+    words: Vec<&'a str>,
+    mark: Option<char>,
+}
+
 /// How words that follow each other begin.
 #[derive(Debug)]
 struct Phrase(Vec<Beginning>);
@@ -89,8 +107,6 @@ struct Exception {
     phrase: Phrase,
     /// What to read instead of them.
     instead: Vec<String>,
-    /// Is it still made of what it looks like?
-    is_made: bool,
 }
 
 #[derive(Default)]
@@ -104,8 +120,6 @@ struct Table {
     coats: Vec<Phrase>,
     /// Words for something that only looks like meat, fish, milk or eggs.
     substitutes: Vec<Phrase>,
-    /// Foods of no group.
-    others: Vec<Phrase>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -123,14 +137,6 @@ enum Link {
 struct Chunk {
     link: Link,
     words: Vec<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Reading {
-    /// Only what is sure.
-    Sure,
-    /// All that it may be.
-    Careful,
 }
 
 impl Phrase {
@@ -179,15 +185,13 @@ impl Table {
         for line in lines.filter(|line| !line.is_empty() && !line.starts_with('#')) {
             let cells: Vec<_> = line.split('|').map(str::trim).collect();
             match cells[..] {
-                [kind @ ("not" | "made"), exceptions] => {
-                    let exceptions = exceptions.split(',');
-                    let exceptions = exceptions.map(|one| Exception::read(one, kind == "made"));
+                ["not", exceptions] => {
+                    let exceptions = exceptions.split(',').map(Exception::read);
                     table.exceptions.extend(exceptions);
                 }
                 ["product", words] => table.products.extend(phrases(words)),
                 ["coat", words] => table.coats.extend(phrases(words)),
                 ["substitute", words] => table.substitutes.extend(phrases(words)),
-                ["other", words] => table.others.extend(phrases(words)),
                 [group, name, words] => {
                     let words = words.split_whitespace();
                     let (shapes, words): (Vec<_>, Vec<_>) =
@@ -210,15 +214,12 @@ impl Table {
     }
 
     /// The words of a name with what they mean instead of what they look like.
-    fn meaning(&self, words: &[String], reading: Reading) -> Vec<String> {
+    fn meaning(&self, words: &[String]) -> Vec<String> {
         let mut meaning = Vec::with_capacity(words.len());
         let mut left = words;
         while let [first, rest @ ..] = left {
             let mut exceptions = self.exceptions.iter();
-            let exception = exceptions.find(|one| {
-                !(one.is_made && reading == Reading::Careful) && one.phrase.starts(left)
-            });
-            if let Some(exception) = exception {
+            if let Some(exception) = exceptions.find(|one| one.phrase.starts(left)) {
                 meaning.extend_from_slice(&exception.instead);
                 left = &left[exception.phrase.0.len()..];
             } else {
@@ -254,7 +255,7 @@ impl Table {
     }
 
     /// The foods of each chunk, with what it is made of right behind it.
-    fn foods(&'static self, chunks: &[Chunk], reading: Reading) -> Vec<&'static Food> {
+    fn foods(&'static self, chunks: &[Chunk]) -> Vec<&'static Food> {
         let mut found = Vec::new();
         for (at, chunk) in chunks.iter().enumerate() {
             let material = chunks.get(at + 1).filter(|next| next.link == Link::Of);
@@ -267,9 +268,12 @@ impl Table {
                     return true;
                 }
                 place(&food.shapes, &chunk.words).is_some_and(|shape| {
-                    reading == Reading::Careful
-                        || !(self.is_exact(&chunk.words, shape)
-                            || material.is_some_and(|of| self.is_exact(&of.words, usize::MAX)))
+                    let is_replaced = match food.group {
+                        Group::Sides => self.is_of_a_plant(&chunk.words[..shape]),
+                        _ => self.is_exact(&chunk.words, shape),
+                    };
+                    let is_of = |of: &Chunk| self.is_exact(&of.words, usize::MAX);
+                    !is_replaced && !material.is_some_and(is_of)
                 })
             });
             found.extend(foods);
@@ -290,51 +294,57 @@ impl Table {
         })
     }
 
-    /// Is there a word of something that is known, but in no group?
-    fn knows(&self, chunks: &[Chunk]) -> bool {
-        let known = [&self.products, &self.others];
-        let mut words = chunks.iter().map(|chunk| &chunk.words);
-        words.any(|words| known.iter().any(|phrases| is_any_in(phrases, words)))
+    /// Does the last word before that of a side dish make another one of it?
+    /// "Celerové hranolky" are no potatoes, but "Kuře rýže" and "Kuřecí nudle"
+    /// are both.
+    fn is_of_a_plant(&self, before: &[String]) -> bool {
+        let Some(last) = before
+            .last_chunk::<1>()
+            .filter(|[word]| word.contains("ov"))
+        else {
+            return false;
+        };
+        self.foods.iter().any(|food| {
+            matches!(
+                food.group,
+                Group::Vegetables | Group::Legumes | Group::Sides
+            ) && !food.is_general
+                && is_any_in(&food.words, last)
+        })
     }
 
     /// Reads the parts of a name between its commas and brackets.
-    fn read_name(&'static self, name: &str, reading: Reading) -> (Vec<&'static Food>, bool) {
+    fn read_name(&'static self, name: &str) -> Vec<&'static Food> {
+        let name = name.to_lowercase();
+        let mut parts: Vec<_> = name.split_inclusive(MARKS).map(Part::new).collect();
+        leave_out_missing(&mut parts);
         let mut foods = Vec::new();
-        let mut is_known = false;
         // What a bracket after "Zmrzlina" says is about it.
         let mut is_about_product = false;
-        let name = name.to_lowercase();
-        for part in name.split_inclusive([',', ';', '/', '+', '(', ')']) {
-            let words = self.meaning(&words(part, reading), reading);
-            let mut chunks = chunks(words);
-            is_known |= self.knows(&chunks);
-            if reading == Reading::Sure {
-                let is_something = !chunks.is_empty();
-                chunks = self.without_products(chunks);
-                if is_about_product {
-                    chunks.clear();
-                    is_about_product = !part.ends_with(')');
-                } else {
-                    is_about_product = part.ends_with('(') && is_something && chunks.is_empty();
-                }
+        for part in &parts {
+            let chunks = chunks(self.meaning(&part.telling()));
+            let is_something = !chunks.is_empty();
+            let chunks = self.without_products(chunks);
+            if is_about_product {
+                is_about_product = part.mark != Some(')');
+                continue;
             }
-            foods.extend(self.foods(&chunks, reading));
+            is_about_product = part.mark == Some('(') && is_something && chunks.is_empty();
+            foods.extend(self.foods(&chunks));
         }
         // In the order of the table, each of them once.
         foods.sort_unstable_by_key(|food| std::ptr::from_ref::<Food>(food));
         foods.dedup_by(|a, b| std::ptr::eq(*a, *b));
-        is_known |= !foods.is_empty();
-        (foods, is_known)
+        foods
     }
 }
 
 impl Exception {
-    fn read(text: &str, is_made: bool) -> Self {
+    fn read(text: &str) -> Self {
         let (words, instead) = text.split_once('=').unwrap_or((text, ""));
         Self {
             phrase: Phrase::new(words.split_whitespace()),
             instead: instead.split_whitespace().map(str::to_owned).collect(),
-            is_made,
         }
     }
 }
@@ -363,27 +373,61 @@ fn link(word: &str) -> Option<Link> {
     kinds.find_map(|(words, link)| words.contains(&word).then_some(link))
 }
 
-/// The words of a part of a name that say what is in it, plain.
-fn words(part: &str, reading: Reading) -> Vec<String> {
-    let mut words = Vec::new();
-    let mut is_missing = false;
-    for word in part.split(|letter: char| !letter.is_alphanumeric()) {
-        if OR.contains(&word) {
-            if reading == Reading::Sure {
-                break;
-            }
-            // As good as "a".
-            words.push(AND[0].to_owned());
-            is_missing = false;
-            continue;
-        }
-        is_missing = word == WITHOUT || (is_missing && link(word).is_none());
-        let is_raw = word.starts_with(RAW) && !word.starts_with(WHEY);
-        if !word.is_empty() && !is_missing && !is_raw {
-            words.push(letters_and_digits(word));
+impl<'a> Part<'a> {
+    fn new(text: &'a str) -> Self {
+        let words = text.split(|letter: char| !letter.is_alphanumeric());
+        Self {
+            words: words.filter(|word| !word.is_empty()).collect(),
+            mark: text.chars().last().filter(|last| MARKS.contains(last)),
         }
     }
-    words
+
+    /// The words that say what is in it, plain.
+    fn telling(&self) -> Vec<String> {
+        let sure = self.words.iter().take_while(|word| !OR.contains(word));
+        let is_raw = |word: &str| word.starts_with(RAW) && !word.starts_with(WHEY);
+        let telling = sure.filter(|word| !is_raw(word));
+        telling.map(|word| letters_and_digits(word)).collect()
+    }
+}
+
+/// Takes away the word after "bez" and those joined to it, also over a comma:
+/// "Pizza bez rajčat, oliv a tuňáka".
+fn leave_out_missing(parts: &mut [Part]) {
+    // Is the next word not there? And was the last one not?
+    let (mut is_next, mut was_last) = (false, false);
+    for part in parts {
+        // "Kuře bez másla, salát bez oleje": the salad is there.
+        if part.words.iter().skip(1).any(|word| *word == WITHOUT) {
+            (is_next, was_last) = (false, false);
+        }
+        part.words.retain(|word| {
+            if *word == WITHOUT {
+                (is_next, was_last) = (true, false);
+                return false;
+            }
+            let joins = AND.contains(word) || OR.contains(word);
+            if was_last {
+                (is_next, was_last) = (joins, false);
+                return !joins;
+            }
+            if !is_next || (!joins && link(word).is_some()) {
+                is_next = false;
+                return true;
+            }
+            let is_no_food = NO_FOOD.iter().any(|begin| word.starts_with(begin));
+            let goes_on = joins || ADJECTIVES.iter().any(|end| word.ends_with(end));
+            is_next = goes_on && !is_no_food;
+            was_last = !goes_on && !is_no_food;
+            false
+        });
+        is_next = match part.mark {
+            Some(',' | '/') => is_next || was_last,
+            Some('(') => is_next,
+            _ => false,
+        };
+        was_last = false;
+    }
 }
 
 fn chunks(words: Vec<String>) -> Vec<Chunk> {
@@ -406,14 +450,7 @@ fn chunks(words: Vec<String>) -> Vec<Chunk> {
 /// The foods that an item of this name surely is of, in the order of the table;
 /// none when the name does not tell. A mixed one is of all of them.
 pub fn foods(name: &str) -> Vec<&'static Food> {
-    WORDS.read_name(name, Reading::Sure).0
-}
-
-/// All that there may have been of the table, also what a cake or a juice is
-/// made of and what comes after "nebo"; `None` when the name does not tell.
-pub fn mentioned(name: &str) -> Option<Vec<&'static Food>> {
-    let (foods, is_known) = WORDS.read_name(name, Reading::Careful);
-    is_known.then_some(foods)
+    WORDS.read_name(name)
 }
 
 #[cfg(test)]
@@ -433,16 +470,15 @@ Margarín 80 % tuku; Margarín roztíratelný 60 % tuku; Margarín roztírateln�
 Majonéza; Majonéza light; Dresink caesar; Dresink tisíc ostrovů; Dresink francouzský;
 Zálivka s olejem a octem; Müsli tyčinka mléčná; Pšeničné otruby; Pšeničné klíčky;
 Česnek; Petrželka; Pažitka; Kopr čerstvý; Bazalka čerstvá; Koriandr čerstvý; Zázvor;
-Chilli paprička; Kapary; Miso pasta; Citron; Limetka; Kompot broskvový; Kompot hruškový;
-Kompot ananasový ve šťávě; Kompot mandarinkový; Kompot višňový; Kaštany pečené;
-Kokos strouhaný; Kokos čerstvý; Kaviár; Cukr krystal; Cukr moučka; Cukr třtinový hnědý;
-Med; Džem; Džem meruňkový; Marmeláda pomerančová; Mléčná čokoláda;
-Hořká čokoláda (70 % a víc); Hořká čokoláda (45 až 59 %); Bílá čokoláda;
-Čokoláda s mandlemi; Čokoládová tyčinka s karamelem a oříšky; Lískooříškový krém;
-Kakao (prášek); Arašídy v čokoládě; Rozinky v čokoládě; Bonbony tvrdé; Želé bonbony;
-Karamely; Marshmallow; Chalva; Zmrzlina vanilková; Zmrzlina čokoládová;
-Zmrzlina jahodová; Zmrzlina jogurtová; Nanuk vodový; Nanuk v čokoládě; Ovocné želé;
-Čokoládová pěna; Javorový sirup; Agávový sirup; Máslové sušenky; Ovesné sušenky;
+Chilli paprička; Kapary; Miso pasta; Citron; Limetka; Kaštany pečené; Kokos strouhaný;
+Kokos čerstvý; Kaviár; Cukr krystal; Cukr moučka; Cukr třtinový hnědý; Med; Džem;
+Džem meruňkový; Marmeláda pomerančová; Mléčná čokoláda; Hořká čokoláda (70 % a víc);
+Hořká čokoláda (45 až 59 %); Bílá čokoláda; Čokoláda s mandlemi;
+Čokoládová tyčinka s karamelem a oříšky; Lískooříškový krém; Kakao (prášek);
+Arašídy v čokoládě; Rozinky v čokoládě; Bonbony tvrdé; Želé bonbony; Karamely;
+Marshmallow; Chalva; Zmrzlina vanilková; Zmrzlina čokoládová; Zmrzlina jahodová;
+Zmrzlina jogurtová; Nanuk vodový; Nanuk v čokoládě; Ovocné želé; Čokoládová pěna;
+Javorový sirup; Agávový sirup; Máslové sušenky; Ovesné sušenky;
 Sušenky s kousky čokolády; Kakaové sušenky s krémem; Oplatky plněné; Zázvorky; Brownies;
 Muffin borůvkový; Kobliha s marmeládou; Donut s polevou; Jablečný závin; Cheesecake;
 Čokoládový dort s polevou; Piškotový korpus; Věneček nebo větrník s krémem;
@@ -459,11 +495,12 @@ Sriracha; Omáčka teriyaki; Rybí omáčka; Pesto bazalkové; Bešamel; Křen n
 Ocet; Hladká mouka; Celozrnná pšeničná mouka; Žitná mouka; Rýžová mouka;
 Kukuřičný škrob; Droždí čerstvé; Droždí sušené; Želatina; Paprika mletá;
 Pepř černý mletý; Kmín; Skořice mletá; Kari koření; Majoránka sušená; Sůl;
-Zeleninový vývar; Bujón z kostky; Zakysaná smetana 15 %; Vídeňská káva;
+Zeleninový vývar; Bujón z kostky; Zakysaná smetana 15 %; Kapučíno s polotučným mlékem;
+Latte s polotučným mlékem; Káva s polotučným mlékem; Vídeňská káva;
 Horká čokoláda z plnotučného mléka; Čaj s medem; Čaj s citronem a cukrem;
 Buchta s povidly; Buchta s tvarohem; Koláč s ovocem; Koláč s tvarohem; Bábovka třená;
 Perník na plech; Linecké cukroví; Vanilkové rohlíčky; Piškoty dětské; Kulajda;
-Koprová omáčka; Tatarská omáčka; Svařené víno";
+Svíčková omáčka bez masa a knedlíku; Koprová omáčka; Tatarská omáčka; Svařené víno";
 
     fn groups(name: &str) -> Vec<Group> {
         let mut groups: Vec<_> = foods(name).iter().map(|food| food.group).collect();
@@ -481,12 +518,7 @@ Koprová omáčka; Tatarská omáčka; Svařené víno";
         let foods = table.foods.iter();
         let foods = foods.flat_map(|food| food.words.iter().chain(&food.shapes));
         let exceptions = table.exceptions.iter().map(|one| &one.phrase);
-        let lists = [
-            &table.products,
-            &table.coats,
-            &table.substitutes,
-            &table.others,
-        ];
+        let lists = [&table.products, &table.coats, &table.substitutes];
         for phrase in foods.chain(exceptions).chain(lists.into_iter().flatten()) {
             assert!(!phrase.0.is_empty(), "{phrase:?}");
             assert!(phrase.0.iter().all(|word| !word.letters.is_empty()));
@@ -529,6 +561,11 @@ Koprová omáčka; Tatarská omáčka; Svařené víno";
             ("Meruňkovice", &[]),
             ("Lískooříškový krém", &[]),
             ("Bramborové lupínky", &[]),
+            ("Káva s mlékem", &[]),
+            ("Cappuccino", &[]),
+            ("Latte macchiato", &[]),
+            ("Kompot broskvový", &[Fruit]),
+            ("Přesnídávka", &[Fruit]),
             // But what they are in or next to is still food.
             ("Mušle na víně", &[Fish]),
             ("Tuňák ve vlastní šťávě", &[Fish]),
@@ -543,6 +580,20 @@ Koprová omáčka; Tatarská omáčka; Svařené víno";
             ("Salát bez tuňáka", &[Vegetables]),
             ("Pizza bez šunky", &[Sides]),
             ("Kuře bez kosti a kůže, rýže", &[Meat, Sides]),
+            ("Kuře bez kosti a rýže", &[Meat, Sides]),
+            ("Kuře bez zeleniny a rýže", &[Meat]),
+            ("Salát bez vajec a tuňáka", &[Vegetables]),
+            ("Salát bez vajec, tuňáka ani sýra", &[Vegetables]),
+            ("Salát bez vajec/tuňáka", &[Vegetables]),
+            ("Salát (bez vajec, sýra nebo ryby)", &[Vegetables]),
+            ("Salát bez okurky i tuňáka s kuřetem", &[Vegetables, Meat]),
+            ("Salát bez kuřecího masa", &[Vegetables]),
+            ("Těstoviny bez lepku lososové", &[Fish, Sides]),
+            ("Jogurt bez cukru jahodový", &[Fruit, Dairy]),
+            ("Bez laktózy jogurt", &[Dairy]),
+            ("Bez masa: čočka", &[Legumes]),
+            ("Kaše bez cukru a bez mléka s jablkem", &[Fruit, Sides]),
+            ("Kuře bez másla, salát bez oleje", &[Vegetables, Meat]),
             ("Těstoviny bez masa se sýrem", &[Dairy, Sides]),
             ("Bezlaktózové mléko", &[Dairy]),
             ("Bezinky", &[Fruit]),
@@ -568,6 +619,17 @@ Koprová omáčka; Tatarská omáčka; Svařené víno";
             ("Pařížský salát", &[Meat]),
             ("Guláš s knedlíkem", &[Meat, Sides]),
             ("Guláš knedlík", &[Meat, Sides]),
+            ("Celerové hranolky", &[Vegetables]),
+            ("Hranolky z batátů", &[Vegetables, Sides]),
+            ("Hranolky", &[Sides]),
+            ("Cuketové špagety", &[Vegetables]),
+            ("Špagety s cuketou", &[Vegetables, Sides]),
+            ("Květáková rýže", &[Vegetables]),
+            ("Kuře rýže", &[Meat, Sides]),
+            ("Kuřecí nudle", &[Meat, Sides]),
+            ("Vepřové kolínko", &[Meat]),
+            ("Kolínka", &[Sides]),
+            ("Žralok steak", &[Fish]),
             // What only looks like it.
             ("Veganský sýr", &[]),
             ("Vege řízek", &[]),
@@ -617,39 +679,6 @@ Koprová omáčka; Tatarská omáčka; Svařené víno";
             ("", &[]),
         ] {
             assert_eq!(groups(name), expected, "{name}");
-        }
-    }
-
-    /// What was before a trouble is read with more care.
-    #[test]
-    fn what_a_name_mentions_is_more_than_what_it_is_of() {
-        let mentions = |name| {
-            let foods = mentioned(name)?;
-            let mut groups: Vec<_> = foods.iter().map(|food| food.group).collect();
-            groups.sort_unstable();
-            groups.dedup();
-            Some(groups)
-        };
-        for (name, expected) in [
-            ("Jahodový koláč", &[Group::Fruit][..]),
-            ("Rybízová šťáva", &[Group::Fruit]),
-            ("Arašídy v čokoládě", &[Group::Nuts]),
-            ("Rybí omáčka", &[Group::Fish]),
-            ("Kaviár", &[Group::Fish]),
-            ("Čočka nebo losos", &[Group::Legumes, Group::Fish]),
-            // Another thing is still another thing, and nothing is nothing.
-            ("Rybíz", &[Group::Fruit]),
-            ("Salát bez tuňáka", &[Group::Vegetables]),
-            ("Veganský sýr s okurkou", &[Group::Vegetables]),
-            // Known, but in no group.
-            ("Máslo", &[]),
-            ("Káva", &[]),
-            ("Bílé víno", &[]),
-        ] {
-            assert_eq!(mentions(name).as_deref(), Some(expected), "{name}");
-        }
-        for name in ["Omáčka", "Polévka", "Paella", "Náplň", ""] {
-            assert_eq!(mentions(name), None, "{name}");
         }
     }
 
