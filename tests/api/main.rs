@@ -35,4 +35,5 @@ mod slim;
 mod troubles;
 mod upgrade;
 mod uploads;
+mod variety;
 mod world;

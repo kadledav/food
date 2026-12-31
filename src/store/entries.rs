@@ -280,6 +280,16 @@ pub struct Eaten {
     pub doubted: bool,
 }
 
+/// One item of an entry, for whoever asks what the food was.
+#[derive(Debug)]
+pub struct EatenItem {
+    pub date: Date,
+    pub meal: Meal,
+    pub name: String,
+    pub grams: f64,
+    pub kcal: f64,
+}
+
 /// What one day contained.
 #[derive(Debug, Serialize)]
 pub struct DayValues {
@@ -1244,6 +1254,36 @@ impl Store {
         Ok(())
     }
 
+    /// Goes through the items of the entries day by day, keeping none of them.
+    /// Without the added fat, which is no food of its own.
+    pub fn each_item(
+        &self,
+        user: i64,
+        from: Date,
+        to: Date,
+        mut with: impl FnMut(EatenItem),
+    ) -> Result<(), AppError> {
+        let mut items = self.db.prepare_cached(
+            "SELECT entry.date, meal, name, grams, kcal
+             FROM entry JOIN item ON item.entry_id = entry.id
+             WHERE entry.user_id = ?1 AND entry.date BETWEEN ?2 AND ?3 AND NOT added
+             ORDER BY entry.date",
+        )?;
+        let items = items.query_map(params![user, Word(from), Word(to)], |row| {
+            Ok(EatenItem {
+                date: row.get::<_, Word<_>>(0)?.0,
+                meal: row.get::<_, Word<_>>(1)?.0,
+                name: row.get(2)?,
+                grams: row.get(3)?,
+                kcal: row.get(4)?,
+            })
+        })?;
+        for item in items {
+            with(item?);
+        }
+        Ok(())
+    }
+
     // ── sums ───────────────────────────────────────────────────────────────
 
     /// How many entries there are of each day that has some.
@@ -1473,5 +1513,15 @@ mod tests {
             (eaten[0].values.kcal, eaten[0].values.fat_high),
             (110.0, 10.0)
         );
+        let mut items = Vec::new();
+        store
+            .each_item(user, day, day, |item| items.push(item))
+            .expect("the items");
+        assert_eq!(items.len(), 1);
+        assert_eq!(
+            (items[0].date, items[0].meal, items[0].name.as_str()),
+            (day, Meal::Lunch, "salát")
+        );
+        assert_eq!((items[0].grams, items[0].kcal), (100.0, 20.0));
     }
 }

@@ -48,7 +48,7 @@ pub use claim::Claim;
 pub use corrections::{Correction, ProposalView};
 pub use drafts::Draft;
 pub use entries::{
-    Content, DayValues, Days, Eaten, Entry, EntryPlace, FatSource, LabelDecision,
+    Content, DayValues, Days, Eaten, EatenItem, Entry, EntryPlace, FatSource, LabelDecision,
     MAX_ENTRIES_A_DAY, RecentItem, When,
 };
 pub use fiber::SilentFood;

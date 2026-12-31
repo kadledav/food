@@ -1,8 +1,8 @@
-//! What there should be enough of: fiber, protein and meals at regular times.
+//! What there should be enough of: fiber, protein and meals at regular times,
+//! and how varied the food was.
 //! Only numbers of whole written days. What is not written is not known, so no
 //! gap in the diary may look like a time without food.
 
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::ToSpan;
@@ -12,6 +12,7 @@ use serde::Serialize;
 use crate::allowance::Allowance;
 use crate::days::{ENOUGH, complete, last_finished};
 use crate::error::AppError;
+use crate::food_groups::{Group, foods};
 use crate::habits::{key, unadvisable};
 use crate::meal::{Clock, Meal};
 use crate::nutrition::{Flag, tenths};
@@ -19,6 +20,8 @@ use crate::room::Room;
 use crate::store::{DayValues, Eaten, SilentFood, Store, When};
 use crate::suggestions::{Candidate, candidates};
 use crate::summary::says_too_little;
+use crate::trouble::Troubles;
+use crate::variety::{Tally, Variety, serves};
 use crate::week::{is_low_now, was_low};
 
 /// Dinner and late snacks before this hour belong to the evening before.
@@ -69,6 +72,15 @@ pub struct Advised {
     /// Does any notice about too little food hold? Then only that is to be
     /// said.
     too_little: bool,
+    idea: Option<FiberIdea>,
+    variety: AdvisedVariety,
+}
+
+/// Its `idea` and that about fiber are never both there.
+#[derive(Debug, Serialize)]
+struct AdvisedVariety {
+    #[serde(flatten)]
+    numbers: Variety,
     idea: Option<Idea>,
 }
 
@@ -129,14 +141,32 @@ struct Pause {
     to: Clock,
 }
 
+/// Something of the user's own to eat.
 #[derive(Debug, PartialEq, Serialize)]
 struct Idea {
     meal_id: Option<i64>,
     /// The last time it was eaten.
     entry_id: Option<i64>,
     title: String,
-    fiber: f64,
     fat_high: f64,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+struct FiberIdea {
+    #[serde(flatten)]
+    food: Idea,
+    fiber: f64,
+}
+
+impl From<Candidate> for Idea {
+    fn from(food: Candidate) -> Self {
+        Self {
+            meal_id: food.own,
+            entry_id: food.habit.map(|habit| habit.entry),
+            title: food.title,
+            fat_high: food.values.fat_high,
+        }
+    }
 }
 
 /// When something was eaten on the complete days, by the days it belongs to.
@@ -386,13 +416,13 @@ pub fn nourishment(
     today: Date,
 ) -> Result<Advised, AppError> {
     let numbers = numbers(store, user, from, to, today)?;
-    let little = Allowance::new(store, user, to)?.low_energy();
+    let allowance = Allowance::new(store, user, to)?;
     // A row of low days may have begun before.
     let earlier = from.saturating_sub(7.days());
     let finished = store.days(user, earlier, to.min(last_finished(today)))?;
     let too_little = is_low_now(store, user, today)?
         || says_too_little(store, user, today)?
-        || was_low(&finished, from, little);
+        || was_low(&finished, from, allowance.low_energy());
     let Fiber {
         average, target, ..
     } = numbers.fiber;
@@ -402,25 +432,113 @@ pub fn nourishment(
     // Nothing is advised only because a package is silent.
     let is_sure = numbers.fiber.maybe_missing == 0;
     let idea = if !too_little && is_little && is_sure {
-        idea(store, user, (from, to), today)?
+        fiber_idea(store, user, (from, to), today)?
     } else {
         None
     };
+
+    let whole = complete(&finished, today).into_iter().map(|day| day.date);
+    let mut tally = Tally::new(whole.filter(|date| *date >= from));
+    store.each_item(user, from, to, |item| tally.add(&item))?;
+    let mut variety = AdvisedVariety {
+        numbers: tally.finish(),
+        idea: None,
+    };
+    if !too_little {
+        let missing = variety.numbers.missing(allowance.limits.is_some());
+        let without = first_harmless(store, user, today, &missing)?;
+        variety.numbers.conclude(without);
+        if let (Some(group), None) = (without, &idea) {
+            variety.idea = idea_with(store, user, (from, to), today, group)?;
+        }
+    }
     Ok(Advised {
         numbers,
         too_little,
         idea,
+        variety,
     })
 }
 
-/// The meal of the user with the most fiber that nothing speaks against. The
-/// same diary always gives the same one.
-fn idea(
+/// The first of the groups that was never before a trouble, in the whole diary.
+fn first_harmless(
+    store: &Store,
+    user: i64,
+    today: Date,
+    groups: &[Group],
+) -> Result<Option<Group>, AppError> {
+    if groups.is_empty() {
+        return Ok(None);
+    }
+    let troubles = Troubles::after_meals(store, user, Date::ZERO, today)?;
+    let mut harmful = BTreeSet::new();
+    store.each_eaten(user, Date::ZERO, today, |eaten| {
+        if troubles.of(&eaten).is_some() {
+            let foods = eaten.names.iter().flat_map(|name| foods(name));
+            harmful.extend(foods.map(|food| food.group));
+        }
+    })?;
+    let mut groups = groups.iter().copied();
+    Ok(groups.find(|group| !harmful.contains(group)))
+}
+
+/// The meal of the user with the most fiber that nothing speaks against.
+fn fiber_idea(
+    store: &Store,
+    user: i64,
+    period: (Date, Date),
+    today: Date,
+) -> Result<Option<FiberIdea>, AppError> {
+    let mut good = harmless(store, user, period, today)?;
+    good.retain(|food| food.values.fiber >= RICH);
+    // Stable: of the same fiber the one with less fat.
+    good.sort_by(|a, b| b.values.fiber.total_cmp(&a.values.fiber));
+    let best = good.into_iter().next();
+    Ok(best.map(|food| FiberIdea {
+        fiber: food.values.fiber,
+        food: food.into(),
+    }))
+}
+
+/// The leanest one with enough of the group in a portion.
+fn idea_with(
+    store: &Store,
+    user: i64,
+    period: (Date, Date),
+    today: Date,
+    group: Group,
+) -> Result<Option<Idea>, AppError> {
+    for food in harmless(store, user, period, today)? {
+        if has(store, user, &food, group)? {
+            return Ok(Some(food.into()));
+        }
+    }
+    Ok(None)
+}
+
+/// By its items, as the groups of the diary are.
+fn has(store: &Store, user: i64, food: &Candidate, group: Group) -> Result<bool, AppError> {
+    let (items, portions) = match (food.own, &food.habit) {
+        (Some(meal), _) => {
+            let meal = store.meal(user, meal)?;
+            (meal.items, meal.food.portions)
+        }
+        (None, Some(habit)) => (store.entry(user, habit.entry)?.items, 1),
+        (None, None) => return Ok(false),
+    };
+    let items = items.iter().filter(|item| !item.added);
+    let items = items.map(|item| (item.name.as_str(), item.grams / f64::from(portions)));
+    Ok(serves(items, group))
+}
+
+/// Meals of the user that nothing speaks against, the leanest first. The same
+/// diary always gives the same ones.
+fn harmless(
     store: &Store,
     user: i64,
     (from, to): (Date, Date),
     today: Date,
-) -> Result<Option<Idea>, AppError> {
+) -> Result<Vec<Candidate>, AppError> {
     let limit = Allowance::new(store, user, today)?
         .limits
         .map(|limits| limits.meal * LEAN_SHARE);
@@ -431,33 +549,22 @@ fn idea(
     let keys = good.iter().map(|food| key(&food.title)).collect();
     let not_these = unadvisable(store, user, today, &keys)?;
     good.retain(|food| !not_these.contains(&key(&food.title)));
-    let best = good.into_iter().min_by(|a, b| {
-        let of = |a: f64, b: f64| -> Ordering { a.total_cmp(&b) };
-        of(b.values.fiber, a.values.fiber)
-            .then(of(a.values.fat_high, b.values.fat_high))
-            .then_with(|| a.title.cmp(&b.title))
+    good.sort_by(|a, b| {
+        let fat = a.values.fat_high.total_cmp(&b.values.fat_high);
+        fat.then_with(|| a.title.cmp(&b.title))
     });
-    Ok(best.map(|food| Idea {
-        meal_id: food.own,
-        entry_id: food.habit.map(|habit| habit.entry),
-        title: food.title,
-        fiber: food.values.fiber,
-        fat_high: food.values.fat_high,
-    }))
+    Ok(good)
 }
 
-/// Rich in fiber, never bloating nor with something unknown; with the diet also
-/// lean, by the upper estimate, and without anything it warns of.
+/// Never bloating nor with something unknown; with the diet also lean, by the
+/// upper estimate, and without anything it warns of.
 fn is_good(food: &Candidate, limit: Option<f64>) -> bool {
     let flags = food.flags.as_ref();
     let is_harmless = flags.is_some_and(|flags| match limit {
         Some(_) => flags.is_empty(),
         None => !flags.contains(&Flag::Bloating),
     });
-    is_harmless
-        && !food.incomplete
-        && food.values.fiber >= RICH
-        && limit.is_none_or(|limit| food.values.fat_high <= limit)
+    is_harmless && !food.incomplete && limit.is_none_or(|limit| food.values.fat_high <= limit)
 }
 
 #[cfg(test)]

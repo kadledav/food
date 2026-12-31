@@ -1,0 +1,192 @@
+# Which foods the name of an item is of: `src/food_groups.rs` reads it.
+#
+# group | food | how its words begin, without accents
+#   A dot at the end stands for the end of the word, a plus joins words that
+#   follow each other. A food with a star is only a general word: it belongs to
+#   the group, but it is no food of its own that could be counted or repeated.
+#
+# not | words, more by a comma | what they are instead, by "="; nothing without it
+#   Looked for first, those of more words before the others: "olivový olej" is
+#   no olive and "houskový knedlík" no roll. The words after "=" are looked for
+#   in the table like those of the name.
+#
+# sweet | how its words begin
+#   In the name of something sweet fruit and nuts do not count.
+#
+# Only general names of foods belong here: the repository is public.
+
+not | hroznov vin=hrozn, hroznoveho vin=hrozn, listov test=, psenicn klick=, kukuricn skrob=
+not | salotk=cibul, kokosov mlek, kokosov olej, kokosovy napoj, sojov omack, sojova omack
+not | olivov olej, olej, rostlinn, ovesny napoj, bramborov skrob, jablecny ocet, vinny ocet
+not | ocet, octe, ovocny caj, bylinkov, mata, citronova stav, s citronem, kakaov masl, masl
+not | maslov, vajecne nudle=nudl, vajecnych nudli=nudl, vajecny liker, majonez, tatarsk
+not | houskov knedl=knedl, hruskovic, slivovic, rybi omack, krabicka, cesnekov, cesnek, pepr
+not | pazitk, petrzelk, kopr, bazalk, sadlo, paprika mleta, mleta paprika, bez masa, bez zelenin
+not | bez salat, bez mlek, bez vejc, bez syr, bez orech, bez ovoce, muskatov, kari
+not | masove kulicky z tofu, masita chut, protein, ledovy caj, salatov okurk=okurk
+not | hlavkov salat=salatlist, listov salat=salatlist, ledov salat=salatlist
+not | zelen salat=salatlist, rimsk salat=salatlist, rukolov salat=rukola, spenatov salat=spenat
+not | okurkov salat=okurk, rajcatov salat=rajce, zeln salat=zeli, mrkvov salat=mrkev
+not | zeleninov salat=zelenina, sopsk salat=zelenina balkan, coleslaw=zeli, ovocn salat=ovoce
+not | bramborov salat=brambor, rusk salat=brambor, salat olivier=brambor, olivier=brambor
+not | vlassk salat=brambor salam, majonezov salat=, testovinov salat=testovin, rybi salat=ryba
+not | treskov salat=ryba, tunakov salat=tunak, vajeckov salat=vejce, kurec salat=kure
+not | fazolov salat=fazole, cockov salat=cocka, cizrnov salat=cizrna, salat s=salatlist
+not | zeleny hrasek=hrasek, zelene fazol=lusk, fazolov lusk=lusk, fazolk=lusk
+not | sterilovana kukurice=kukurice, sladk brambor=batat, sladke zem=batat, jatrov knedlic=jatra
+not | jatr=jatra, rajcatov omack=rajce, rajsk=rajce, jablecny zavin=zavin, hrozen=hrozn
+not | vlassk orech=orech, lisk orech=orech, para orech=orech, burak=arasid, arasidov=arasid
+not | mandlov=mandle, kokosov mouk=, svickov omack=omacka, dynov seminek=seminka
+not | dynov semink=seminka, slunecnicov=seminka, lnen semin=seminka, tvarohov knedl=tvaroh
+not | sladkokysel=, syrovatkov protein, bezinkov, budapestsk pomazank=tvaroh
+
+sweet | dort piskot dezert dortik susenk cookie kolac buchta buchty zmrzlin dzem marmelad bonbon
+sweet | cokolad donut koblih muffin babovk cukrovi oplat pralink dzus limonad sirup nektar.
+sweet | nektaru. zavin strudl kompot pivo vino vina liker linec rohlick pernik makronk tycink
+sweet | kremes vetrnik venecek
+
+vegetables | rajče | rajc
+vegetables | okurka | okurk
+vegetables | paprika | paprik
+vegetables | mrkev | mrkev mrkv karotk
+vegetables | cibule | cibul
+vegetables | pórek | porek porkov
+vegetables | zelí | zeli zelnack zelnac
+vegetables | kapusta | kapust
+vegetables | kadeřávek | kaderav
+vegetables | květák | kvetak karfiol
+vegetables | brokolice | brokol
+vegetables | kedlubna | kedlub
+vegetables | ředkvičky | redkv
+vegetables | celer | celer
+vegetables | řepa | repa repy repou
+vegetables | špenát | spenat
+vegetables | mangold | mangold
+vegetables | rukola | rukol
+vegetables | polníček | polnic
+vegetables | cuketa | cuket
+vegetables | lilek | lilek lilk
+vegetables | dýně | dyn dynov
+vegetables | kukuřice | kukuric
+vegetables | hrášek | hrasek hrask
+vegetables | fazolky | lusk
+vegetables | chřest | chrest
+vegetables | artyčok | artycok
+vegetables | fenykl | fenykl
+vegetables | houby | zampion houb hliv shiitak lisk hrib smazenic
+vegetables | kimči | kimchi kimci
+vegetables | pak choi | pak choi+pak cho+pak coj
+vegetables | klíčky | klick
+vegetables | olivy | oliv
+vegetables | tuřín a topinambury | turin topinambur
+vegetables | čekanka a endivie | cekank endiv
+vegetables | pastinák | pastinak petrzel
+vegetables | edamame | edamam
+vegetables | batát | batat
+vegetables | salát | salatlist salat listov
+vegetables | *zelenina | zelenin leco ratatouille minestron borsc cherry
+
+fruit | jablko | jablk jablec jablek
+fruit | banán | banan
+fruit | hruška | hrusk
+fruit | pomeranč | pomeranc
+fruit | mandarinka | mandarink klementin
+fruit | grapefruit | grapefr pomelo
+fruit | jahody | jahod
+fruit | maliny | malin
+fruit | borůvky | boruvk
+fruit | ostružiny | ostruzin
+fruit | brusinky | brusink
+fruit | rybíz | rybiz
+fruit | angrešt | angrest
+fruit | třešně | tresn
+fruit | višně | visn
+fruit | meruňky | merunk merunek
+fruit | broskev | broskv broskev nektarin
+fruit | švestky | svestk svestek
+fruit | hrozny | hrozn rozink korintk
+fruit | meloun | meloun cantaloup
+fruit | ananas | ananas
+fruit | kiwi | kiwi
+fruit | mango | mango. manga. mangov
+fruit | papája | papaj
+fruit | granátové jablko | granatov+jablk
+fruit | avokádo | avokad
+fruit | fíky | fik
+fruit | kaki | kaki.
+fruit | liči | lici
+fruit | datle | datl
+fruit | limetka | limetk
+fruit | kdoule | kdoul
+fruit | rebarbora | rebarbor
+fruit | bezinky | bezink
+fruit | goji | goji
+fruit | *ovoce | ovoc bobul smoothie lesni+plod
+
+legumes | čočka | cock dal. dál.
+legumes | cizrna | cizrn hummus falafel
+legumes | fazole | fazol boby
+legumes | hrách | hrach
+legumes | sója | soj tofu tempeh edamam
+legumes | mungo | mungo
+legumes | *luštěniny | lusten
+
+nuts | mandle | mandl
+nuts | kešu | kesu
+nuts | pistácie | pistac
+nuts | arašídy | arasid
+nuts | semínka | seminek semink tahini chia sezam slunecnic
+nuts | mák | mak. makem. maku. makov
+nuts | *ořechy | orech orisk pekan makadam pinio
+
+dairy | mléko | mlek mlec syrovatk latte kapucin cappuc puding
+dairy | jogurt | jogurt skyr
+dairy | kefír | kefir podmasli acidofil
+dairy | tvaroh | tvaroh
+dairy | sýr | syr eidam gouda emental gruy cedar cheddar mozzarel hermelin camembert brie niva. nivou. parmez parmaz pecorin feta. fetou. balkan halloumi ricott cottage mascarpon lucin zerve tvaruzk burrat
+
+eggs | vejce | vejc vajic vajec omelet volsk+ok zloutk bilek. bilk lecem shakshuk
+
+fish | losos | losos
+fish | treska | tresk
+fish | tuňák | tunak
+fish | makrela | makrel
+fish | sardinky | sardin
+fish | sleď | sled. sled zavinac rolmops
+fish | kapr | kapr
+fish | pstruh | pstruh
+fish | mořské plody | krevet slavk kalamar olihen chobotnic humr surimi morsk+plod
+fish | *ryba | ryb. ryba. ryby. rybu. rybou. rybi rybí candat stika morsk+vlk tilap pangas platys halibut ancovick uhor. sushi mecoun okoun sumec
+
+meat | kuře | kure kurec kurat slepic
+meat | krůta | krut
+meat | kachna | kachn
+meat | husa | husa. husi. husou.
+meat | hovězí | hovez steak svickov
+meat | vepřové | vepr rizek rizk krkovic bucek buck panenk kotlet
+meat | telecí | telec
+meat | jehněčí | jehn
+meat | králík | kralik
+meat | zvěřina | zverin srnc divoc bazant krepel zajic
+meat | játra | jatr
+meat | uzeniny | sunk salam slanin spek. spekac parek. parky. parku. park klobas jitrn jelit tlacenk uzen pastik bekon prosciut chorizo pepperoni mortadel lancmit minivurt vurt
+meat | *maso | maso. masa. mase. masem. masov masit karbanat sekan. sekana gulas burger hamburger cheeseburger zebr bologn bolon carbonar tatarak kebab gyros stehno drstk ragu hot+dog knedlick
+
+sides | rýže | ryz rizot sushi
+sides | těstoviny | testovin spaget penne nudl lasagn tortellin
+sides | knedlíky | knedl
+sides | brambory | brambor hranolk noky gnocc rosti hash+brown
+sides | kaše a vločky | kase vlock musli krupic polent
+sides | kuskus a bulgur | kuskus bulgur
+sides | pohanka | pohank
+sides | jáhly | jahl
+sides | quinoa | quinoa
+sides | kroupy | kroup
+sides | špalda | spalda. spaldy. spaldu. spaldou.
+sides | pečivo | chleb chlebic rohlik housk zeml kaiserk baget bagel bajgl toust toast topink veka. veky. peciv dalamanek dalamank pita. naan croissant sendvic knackebrot suchar krekr bulka. bulky. focacc strouhank kruton grissin
+sides | tortilla | tortill wrap burrito placka. placky.
+sides | pizza | pizz
+sides | cereálie | lupink cereal burizon pufovan
+sides | specle | specl halusk
+sides | batát | batat
+sides | *moučné | palacink livan vanock
