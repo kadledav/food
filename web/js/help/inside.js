@@ -117,7 +117,7 @@ export const ANSWERS = [
   },
   {
     title: 'Co funguje bez signálu', also: 'offline internet letadlo chata sklep',
-    say: [(at) => `Zapsat jídlo${at.analyses ? ', položit dotaz' : ''}, načíst kód, zapsat váhu a potíže${at.analyses ? ', opravit jídlo větou' : ''} a přidat tuk navíc. Všechno počká v telefonu a odešle se, až aplikaci otevřeš se signálem.`,
+    say: [(at) => `Zapsat jídlo${at.analyses ? ', položit dotaz' : ''}, načíst kód, zapsat váhu a potíže${at.analyses ? ', opravit jídlo větou' : ''}, změnit množství jedné věci v jídle a přidat tuk navíc. Všechno počká v telefonu a odešle se, až aplikaci otevřeš se signálem.`,
       'Je vidět i poslední známý dnešek a přehled. Změna porce nebo složení na signál počkat musí, to aplikace řekne.'],
   },
   {

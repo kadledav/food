@@ -32,6 +32,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - Z12 Záznam nese vlastní kopii hodnot, pozdější změna potraviny historii nemění.
 - Z13 Základní potraviny: vestavěný seznam běžných potravin s hodnotami z USDA FoodData Central ([zakladni-potraviny.md](zakladni-potraviny.md)). Hledá se v něm bez diakritiky a s jakoukoli koncovkou, i bez signálu. Vlastní potraviny a výrobky jsou první, vlastní potravina stejného názvu má přednost. U jídla je vidět, odkud hodnoty jsou. Seznam u většiny z nich ví i to, jestli jsou smažené, tučné nebo smetanové, takže se na to nikdo neptá.
 - Z14 Na kusy: u základních potravin, jejichž obvyklá porce je jeden celý kus se známou váhou (rohlík, vejce, jablko), jde při skládání jídla napsat počet kusů místo gramů, i půlky. Gramy jsou vidět pořád, ukládají se jen ony, a kdo napíše gramy, tomu platí gramy. Mléko, rýže, maso ani krajíc chleba se na kusy nenabízejí.
+- Z15 Jiné množství: klepnutím na položku jídla se otevře posuvník s její váhou, od čtvrtiny do dvaapůlnásobku odhadu, s krokem podle velikosti; jde i napsat přesné číslo. Energie a tuk položky i dopad celého jídla na limit jsou vidět hned, uloží se jedním klepnutím, i bez signálu. Všechny hodnoty se mění v poměru k váze, neznámá zůstane neznámá. Původní váhu jde jedním klepnutím vrátit (pamatuje si ji telefon, ve kterém se měnila). Jídlo se pak bere jako upravené člověkem, takže ho pozdější poznámka jen opraví a váhu nepřepíše, dokud si nikdo neřekne o nové rozpoznání. Když se jídlo mezitím změnilo jinak, změna se nepoužije a aplikace to řekne. Bez známé váhy a během rozboru se posuvník nenabízí.
 
 ## Dotaz před jídlem (Q)
 
@@ -234,3 +235,4 @@ Návrh:
 - 0.13.0: poznámka k rozpoznanému jídlu ho rozpozná znovu a nahradí, co bylo špatně, místo aby se k tomu jen přidala, na dnešku i na obrazovce jídla a s cestou zpátky; co sis upravil sám, se jen opraví, dokud nechceš nové rozpoznání.
 - 0.13.1: napsaná váha těstovin, rýže a luštěnin je za sucha, hodnoty suché potraviny se nenabízejí k uvařené, vyjmenované suroviny nahradí omáčku nebo pomazánku, místo aby se přičetly, a popis potíží má u jídla vlastní tlačítko.
 - 0.13.2: malé věci (chlebíček, jednohubka, plátek, sušenka) se neodhadují jako celé jídlo, u společného stolu se počítá jen talíř před tebou, ruka na fotce je měřítko i bez zadané délky.
+- 0.15.0: váha jedné věci v jídle jde opravit posuvníkem (Z15).
