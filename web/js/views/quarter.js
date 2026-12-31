@@ -29,6 +29,11 @@ export function valueByWeeks(quarter, { name, picked, pick, open, note, isInWord
   const { over: overWords } = periodWords(quarter);
   const shown = weeks.map(averageOf);
   const isShown = (average) => average !== null && measure.of(average) !== null;
+  /** Of fewer days than the others in the line, when some do not say it. */
+  const partly = ({ complete, details }) => {
+    const count = main.isDetail ? details.days[name] : complete;
+    return count < complete ? ` (jen ${outOf(count)}\u00a0celých dnů)` : '';
+  };
   /** One week in a line. */
   const values = (week, average) => {
     const { days: count, written, complete, enough, over, total } = week;
@@ -36,7 +41,7 @@ export function valueByWeeks(quarter, { name, picked, pick, open, note, isInWord
     const aim = main.aim && { value: main.aim.value };
     const isKnown = average !== null && main.of(average) !== null;
     const told = !average ? [`žádný celý den, zapsané ${written} ${outOf(count)}`]
-      : enough ? [isKnown ? `průměr ${main.words(average, aim)} na den${main.isOver(average) ? ' (přes limit)' : ''} a\u00a0${kcal(average.kcal)}` : `${main.words(average)}, průměr ${kcal(average.kcal)} na den`, `${wholeDays(complete)} ${outOf(count)}`]
+      : enough ? [isKnown ? `průměr ${main.words(average, aim)} na den${main.isOver(average) ? ' (přes limit)' : ''}${partly(week)} a\u00a0${kcal(average.kcal)}` : `${main.words(average)}, průměr ${kcal(average.kcal)} na den`, `${wholeDays(complete)} ${outOf(count)}`]
         // One or two days are no average: what they had, and nothing about the others.
         : [`jen ${wholeDays(complete)} ${outOf(count)}`, `${complete === 1 ? 'měl' : 'dohromady měly'} ${main.isDetail ? '' : `${main.words(total, aim && { value: aim.value * complete })} a\u00a0`}${kcal(total.kcal)}`];
     return [...told, isOfFat && over > 0 && overDays(week)].filter(Boolean).join(', ');
