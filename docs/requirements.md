@@ -234,3 +234,4 @@ Návrh:
 - 0.13.0: poznámka k rozpoznanému jídlu ho rozpozná znovu a nahradí, co bylo špatně, místo aby se k tomu jen přidala, na dnešku i na obrazovce jídla a s cestou zpátky; co sis upravil sám, se jen opraví, dokud nechceš nové rozpoznání.
 - 0.13.1: napsaná váha těstovin, rýže a luštěnin je za sucha, hodnoty suché potraviny se nenabízejí k uvařené, vyjmenované suroviny nahradí omáčku nebo pomazánku, místo aby se přičetly, a popis potíží má u jídla vlastní tlačítko.
 - 0.13.2: malé věci (chlebíček, jednohubka, plátek, sušenka) se neodhadují jako celé jídlo, u společného stolu se počítá jen talíř před tebou, ruka na fotce je měřítko i bez zadané délky.
+- 0.14.0: přehled snědeného nahoře na dnešku (energie v kcal i kJ, tuky, bílkoviny, sacharidy, vláknina proti cíli) s celou tabulkou dne po klepnutí, energie a hlavní hodnoty u každého jídla a energie u oběda, večeře a ostatních (P1).
