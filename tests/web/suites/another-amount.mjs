@@ -393,6 +393,19 @@ await test('a sheet opened before the last change got through: what is confirmed
   await isSent();
 });
 
+await test('what the person was shown is a weight to start from, though the phone knows an older one', async () => {
+  for (const wanted of [200, 300]) {
+    const before = await lunch();
+    const { id, items: [schnitzel, salad] } = before;
+    await openEntry(id);
+    const half = Object.fromEntries(Object.entries(schnitzel).map(([name, value]) => [name, typeof value === 'number' ? value / 2 : value]));
+    await api('PUT', `/entries/${id}`, { ...before, items: [half, salad] });
+    await page.evaluate(async ([old, grams]) => { await (await import('/js/weighed.js')).setGrams(old, 0, grams, [{ grams: 100, portion: 1 }]); }, [before, wanted]);
+    await weighs(id, [wanted, 187]);
+    await isSent();
+  }
+});
+
 await test('a part of the portion on its way under the sheet: so much was eaten as the sheet said', async () => {
   for (const [how, isWaitedFor] of [['slow', true], ['slow', false], ['lose', false]]) {
     const { id } = await lunch();
