@@ -110,7 +110,7 @@ Zdroje k L10 až L14 (čteno 24. 12. 2026), aplikace z nich neodvozuje, co člov
 ## Méně práce (M)
 
 - M1 „Moje jídlo“: jídlo z deníku si jde uložit a příště zapsat jedním klepnutím, i po částech („zbylo na zítra“). Kopie i na víc dní najednou.
-- M2 Pamatuje si opravy: opravené hodnoty stejného jídla nabídne příště server. Model nic navíc nedostává, každý rozbor zůstává samostatný. Hodnoty suché potraviny (těstoviny podle obalu) se nenabízejí k uvařené a naopak, i když se jmenují stejně: byly by vedle o vodu z vaření.
+- M2 Pamatuje si opravy: opravené hodnoty stejného jídla nabídne příště server. Model nic navíc nedostává, každý rozbor zůstává samostatný. Hodnoty suché potraviny (těstoviny podle obalu) se nenabízejí k uvařené a naopak, i když se jmenují stejně: byly by vedle o vodu z vaření. Pozná se to podle energie bez tuku: jedna má na 100 g aspoň 230 kcal a druhá aspoň 1,5krát méně. Tučnější nebo libovější druh se proto nabídne dál, obyčejný džem k light džemu ne; chybějící nabídka nevadí, dvojnásobek ano.
 - M3 Oprava jednou větou („bylo to na másle, snědl jsem půl“) u zapsaného jídla, nepovinná. Je na malé změny a zbytek nechá být. Když věta říká, co něco doopravdy je, správné jídlo nahradí to špatné, nezůstanou obě. Když věta vyjmenuje, co bylo v omáčce, pomazánce nebo salátu, nahradí to tu položku a nepřičte se k ní, jen „ještě“ a „navíc“ přidává. Váha ve větě je u těstovin, rýže a luštěnin za sucha jako v Z1.
 - M4 Podezřelá jídla k potížím (L9): co se opakuje, s počtem případů a bez tvrzení o diagnóze.
 - M5 Tisknutelná zpráva pro lékaře: tuk, váha a potíže za zvolené období.

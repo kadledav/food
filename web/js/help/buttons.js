@@ -40,7 +40,7 @@ const WRITING = [
     name: 'Přidat poznámku', only: hasAi, also: 'popis popisek doplnit zmenit rozpoznat znovu spatne jidlo',
     say: ['Je u jídla hned po vyfocení a kdykoli potom na jeho obrazovce nahoře, i ve starších dnech. Napiš, co to je nebo co z fotky není vidět, třeba „kuřecí, smažené na oleji“. Když už u jídla hodnoty jsou, rozpozná se znovu z fotky a poznámky a výsledek nahradí to, co tam bylo. Vrátit to jde po otevření jídla.',
       'Hodnoty, které už jsou upravené, poznámka jen opraví. *Rozpoznat znovu* je udělá celé od začátku. Na obrazovce takového jídla je místo poznámky *Opravit*.',
-      'Váhu těstovin, rýže a luštěnin piš za sucha, jak se váží před vařením: „100 g špaget“ je 100 g suchých. U jídla pak bude váha po uvaření, asi dvakrát až třikrát větší. Když je vážíš uvařené, připiš to.'],
+      'Váhu těstovin, rýže, luštěnin, krup a kuskusu piš za sucha, jak se váží před vařením: „100 g špaget“ je 100 g suchých. U jídla pak bude váha po uvaření, asi dvakrát až třikrát větší. Když je vážíš uvařené, připiš to.'],
   },
   {
     name: 'Vrátit', also: 'zpet omyl smazat',
@@ -61,7 +61,7 @@ const WRITING = [
   },
   {
     name: 'Napsat', only: hasAi, also: 'text slovy bez fotky popsat',
-    say: ['Místo fotky stačí věta, třeba „dva rohlíky s máslem“. Čím přesněji napíšeš množství, tím lepší odhad. Váha těstovin, rýže a luštěnin je za sucha, pokud nepřipíšeš, že jsou uvařené.'],
+    say: ['Místo fotky stačí věta, třeba „dva rohlíky s máslem“. Čím přesněji napíšeš množství, tím lepší odhad. Váha těstovin, rýže, luštěnin, krup a kuskusu je za sucha, pokud nepřipíšeš, že jsou uvařené.'],
   },
   {
     name: 'Zapsat ručně', also: 'rucne potraviny slozit gramy hodnoty kusy kus ks limit varovani',
@@ -79,7 +79,7 @@ const ASKING = [
       'Zeptá se ještě před jídlem. Vyfoť talíř, obal nebo jídelní lístek, fotka se pošle hned.',
       (at) => (at.diet ? 'Odpověď je *V pohodě*, *Opatrně*, nebo *Radši ne*, k tomu kolik je v tom tuku a jaká část se ještě vejde. Jídla z lístku seřadí od nejvhodnějšího.'
         : 'Dozvíš se, co v tom nejspíš je a kolik to má energie.'),
-      'Do deníku se nic nezapíše, dokud neklepneš na *Dám si tohle*. Zeptat se jde i větou nebo fotkou z telefonu, obojí je pod *Jinak*. I tady je váha těstovin, rýže a luštěnin za sucha, pokud nepřipíšeš, že jsou uvařené.',
+      'Do deníku se nic nezapíše, dokud neklepneš na *Dám si tohle*. Zeptat se jde i větou nebo fotkou z telefonu, obojí je pod *Jinak*. I tady je váha těstovin, rýže, luštěnin, krup a kuskusu za sucha, pokud nepřipíšeš, že jsou uvařené.',
     ],
     to: ['#/', 'Otevřít dnešek'],
   },
@@ -183,7 +183,7 @@ const MEAL = [
   {
     name: 'Opravit větou', only: hasAi, also: 'bylo to na masle veta oprava',
     say: ['Pro drobnou změnu. Napiš, co je jinak, třeba „bez omáčky“ nebo „rýže byla jen polovina“. Změní se jen to, co věta říká, a *Vrátit* opravu zruší. Když je to úplně jiné jídlo, použij radši *Přidat poznámku*.',
-      'Váha těstovin, rýže a luštěnin je i tady za sucha, pokud nepřipíšeš, že jsou uvařené.'],
+      'Váha těstovin, rýže, luštěnin, krup a kuskusu je i tady za sucha, pokud nepřipíšeš, že jsou uvařené.'],
   },
   {
     name: 'Upravit složení', only: hasAi, also: 'polozky gramy rucne odebrat pridat',

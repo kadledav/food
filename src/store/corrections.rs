@@ -14,11 +14,14 @@ use crate::text::food_key;
 
 /// Of one user. The oldest make room for new ones.
 const MAX_CORRECTIONS: i64 = 500;
-/// So much protein, carbs and fiber is in 100 g of a food only when it is dry:
-/// pasta, rice, legumes and flour have 75 to 90 g, bread and jam about 60 g.
-const DRY_GRAMS: f64 = 65.0;
-/// How many times less of it is there in one with water. Cooked pasta, rice and
-/// legumes have 2 to 3 times less, two kinds of a dry food differ by a fifth.
+/// Of a gram.
+const KCAL_OF_FAT: f64 = 9.0;
+/// So much energy besides that of fat is in 100 g of a food only when it has hardly
+/// any water: dry pasta, rice and legumes, and most bread and sweets.
+const DRY_KCAL: f64 = 230.0;
+/// How many times less of it is there in the same food with water. Cooked pasta,
+/// rice and legumes have 2 to 3 times less, fresh pasta 1.7 times. Two kinds of bread
+/// or of a dry food are mostly closer.
 const WATERED_TIMES: f64 = 1.5;
 
 #[derive(Debug, Serialize)]
@@ -146,14 +149,13 @@ pub(super) fn still_valid(
 
 /// Is one of the two, in 100 g, the dry food and the other one the same with the
 /// water that it was cooked in? A weight of one with values of the other is wrong
-/// by that water. The energy does not tell: a fat yogurt has twice as much of it
-/// as one without fat, as dry pasta has against cooked. So the fat is left out.
+/// by that water. The energy without fat tells: with the fat a yogurt has twice as
+/// much of it as one without fat, as dry pasta has against cooked. What a package
+/// may leave out, such as fiber, is stored as none and so tells nothing.
 fn is_only_one_dry(one: &Values, other: &Values) -> bool {
-    let [less, more] = {
-        let rest = [one, other].map(|of| of.protein + of.carbs + of.fiber);
-        [rest[0].min(rest[1]), rest[0].max(rest[1])]
-    };
-    more >= DRY_GRAMS && more >= less * WATERED_TIMES
+    let [one, other] = [one, other].map(|of| of.kcal - KCAL_OF_FAT * of.fat);
+    let (less, more) = (one.min(other), one.max(other));
+    more >= DRY_KCAL && more >= less * WATERED_TIMES
 }
 
 impl Store {
@@ -358,11 +360,13 @@ mod tests {
         assert_eq!((valid(&ml, &ml), valid(&g, &ml)), (1, 0));
     }
 
-    /// Grams of protein, carbs, fat and fiber in 100 g.
-    type Grams = [f64; 4];
+    /// Energy, protein, carbs, fat and fiber in 100 g.
+    type Per100 = [u32; 5];
 
-    fn of([protein, carbs, fat, fiber]: Grams) -> Values {
+    fn of(grams: Per100) -> Values {
+        let [kcal, protein, carbs, fat, fiber] = grams.map(f64::from);
         Values {
+            kcal,
             protein,
             carbs,
             fat,
@@ -371,39 +375,78 @@ mod tests {
         }
     }
 
-    #[test]
-    fn only_one_of_the_dry_and_the_cooked_food_has_its_water() {
-        const PAIRS: [(&str, Grams, Grams); 6] = [
-            ("pasta", [13.0, 74.7, 1.5, 3.2], [5.8, 30.9, 0.9, 1.8]),
-            ("firm pasta", [13.0, 74.7, 1.5, 3.2], [6.6, 36.0, 1.0, 2.0]),
-            ("rice", [7.1, 80.0, 0.7, 1.3], [2.7, 28.2, 0.3, 0.4]),
-            ("lentils", [24.6, 52.7, 1.1, 10.7], [9.0, 12.2, 0.4, 7.9]),
-            ("beans", [21.0, 40.0, 1.5, 15.0], [8.7, 15.0, 0.5, 7.0]),
-            ("soup powder", [9.0, 58.0, 12.0, 4.0], [0.7, 4.6, 1.0, 0.3]),
-        ];
-        for (name, dry, cooked) in PAIRS {
-            let (dry, cooked) = (of(dry), of(cooked));
-            assert!(is_only_one_dry(&dry, &cooked), "{name}");
-            assert!(is_only_one_dry(&cooked, &dry), "{name}");
+    /// Both ways, and also when nobody wrote the fiber or the carbs.
+    fn assert_only_one_dry(pairs: &[(&str, Per100, Per100)], expected: bool) {
+        for (name, one, other) in pairs {
+            for unknown in [[].as_slice(), &[4], &[2, 4]] {
+                let [mut one, mut other] = [*one, *other];
+                for place in unknown {
+                    (one[*place], other[*place]) = (0, 0);
+                }
+                let (one, other) = (of(one), of(other));
+                assert_eq!(is_only_one_dry(&one, &other), expected, "{name}");
+                assert_eq!(is_only_one_dry(&other, &one), expected, "{name}");
+            }
         }
     }
 
     #[test]
-    fn a_fatter_or_a_leaner_one_is_the_same_food() {
-        const PAIRS: [(&str, Grams, Grams); 8] = [
-            ("yogurt", [4.3, 5.6, 0.0, 0.0], [5.0, 4.0, 10.0, 0.0]),
-            ("cream", [3.0, 4.0, 12.0, 0.0], [2.2, 3.1, 33.0, 0.0]),
-            ("butter", [0.7, 0.7, 82.0, 0.0], [2.0, 1.5, 39.0, 0.0]),
-            ("mayonnaise", [1.0, 1.5, 78.0, 0.0], [0.7, 9.0, 27.0, 0.0]),
-            ("lemonade", [0.0, 10.0, 0.0, 0.0], [0.0, 0.1, 0.0, 0.0]),
-            ("jam", [0.4, 60.0, 0.1, 1.0], [0.5, 30.0, 0.1, 1.5]),
-            ("bread", [8.0, 49.0, 1.5, 4.0], [10.0, 65.0, 2.0, 15.0]),
-            ("dry pasta", [13.0, 74.7, 1.5, 3.2], [14.0, 64.0, 2.5, 9.0]),
-        ];
-        for (name, one, other) in PAIRS {
-            let (one, other) = (of(one), of(other));
-            assert!(!is_only_one_dry(&one, &other), "{name}");
-            assert!(!is_only_one_dry(&other, &one), "{name}");
-        }
+    fn only_one_of_the_dry_and_the_cooked_food_has_its_water() {
+        assert_only_one_dry(
+            &[
+                ("pasta", [371, 13, 75, 2, 3], [158, 6, 31, 1, 2]),
+                ("firm pasta", [371, 13, 75, 2, 3], [180, 7, 36, 1, 2]),
+                ("fresh pasta", [288, 11, 53, 3, 2], [158, 6, 31, 1, 2]),
+                ("tortellini", [300, 13, 48, 7, 3], [175, 7, 28, 4, 2]),
+                ("rice", [360, 7, 80, 1, 1], [130, 3, 28, 0, 0]),
+                ("couscous", [370, 13, 72, 1, 5], [112, 4, 22, 0, 1]),
+                ("groats", [346, 12, 68, 3, 10], [92, 3, 17, 1, 3]),
+                ("lentils", [325, 25, 47, 1, 11], [116, 9, 12, 0, 8]),
+                ("chickpeas", [336, 20, 44, 5, 17], [150, 9, 18, 3, 8]),
+                ("beans", [290, 21, 40, 2, 15], [110, 8, 15, 1, 7]),
+                ("soya", [416, 36, 20, 19, 15], [160, 14, 8, 8, 6]),
+                ("whole milk powder", [496, 26, 38, 27, 0], [64, 3, 5, 4, 0]),
+                ("soup powder", [380, 9, 58, 12, 4], [30, 1, 5, 1, 0]),
+            ],
+            true,
+        );
+    }
+
+    #[test]
+    fn another_kind_of_the_same_food_is_still_offered() {
+        assert_only_one_dry(
+            &[
+                ("yogurt", [40, 4, 6, 0, 0], [126, 5, 4, 10, 0]),
+                ("cream", [136, 3, 4, 12, 0], [318, 2, 3, 33, 0]),
+                ("butter", [744, 1, 1, 82, 0], [365, 2, 2, 39, 0]),
+                ("mayonnaise", [712, 1, 2, 78, 0], [282, 1, 9, 27, 0]),
+                ("lemonade", [40, 0, 10, 0, 0], [1, 0, 0, 0, 0]),
+                (
+                    "crispbread for bread",
+                    [350, 10, 65, 2, 15],
+                    [250, 8, 49, 2, 4],
+                ),
+                (
+                    "protein roll for a roll",
+                    [265, 20, 27, 7, 8],
+                    [280, 9, 55, 3, 3],
+                ),
+                ("pita for bread", [275, 9, 56, 1, 2], [250, 8, 49, 2, 4]),
+                (
+                    "dark chocolate for a milk one",
+                    [580, 8, 34, 43, 11],
+                    [535, 8, 57, 30, 3],
+                ),
+                ("wholemeal pasta", [371, 13, 75, 2, 3], [350, 14, 64, 3, 9]),
+            ],
+            false,
+        );
+    }
+
+    /// The price of the bound. An offer that is missing does no harm, one that is
+    /// twice as much would.
+    #[test]
+    fn ordinary_and_light_jam_are_taken_for_a_dry_and_a_cooked_one() {
+        assert_only_one_dry(&[("jam", [245, 0, 60, 0, 1], [125, 1, 30, 0, 2])], true);
     }
 }

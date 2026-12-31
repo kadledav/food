@@ -247,12 +247,12 @@ async fn a_fat_that_nobody_corrected_is_not_offered() {
     first["items"][0]["kcal"] = json!(900);
     change(&admin, &first).await;
     // Only the energy is known better. The rest is of the new estimate, to a tenth.
-    let next = estimate(&world, &admin, "rich-00002", grams(45.1)).await;
+    let next = estimate(&world, &admin, "rich-00002", grams(18.1)).await;
     let mut better = next["items"][0].clone();
     better["kcal"] = json!(900.0);
     assert_eq!(next["proposals"][0]["item"], better);
     let same = estimate(&world, &admin, "rich-00003", {
-        let mut meal = grams(45.1);
+        let mut meal = grams(18.1);
         meal["items"][0]["kcal"] = json!(900);
         meal
     });
@@ -323,7 +323,7 @@ async fn a_proposed_fat_waits_while_the_rest_is_put_right() {
 async fn a_proposal_lives_as_long_as_its_item() {
     let (world, admin) = World::new().await;
     let mut first = estimate(&world, &admin, "bread-0001", bread("chléb", 100.0)).await;
-    first["items"][0]["kcal"] = json!(400);
+    first["items"][0]["kcal"] = json!(300);
     change(&admin, &first).await;
     let mut next = estimate(&world, &admin, "bread-0002", bread("chléb", 60.0)).await;
     // Another item and another time change nothing about it.
@@ -331,7 +331,7 @@ async fn a_proposal_lives_as_long_as_its_item() {
     let butter = item("máslo", 10.0, 75.0, 8.0);
     next["items"].as_array_mut().expect("items").push(butter);
     let kept = change(&admin, &next).await;
-    assert_eq!(kept["proposals"][0]["item"]["kcal"], 240.0);
+    assert_eq!(kept["proposals"][0]["item"]["kcal"], 180.0);
     let mut renamed = kept.clone();
     renamed["items"][0]["name"] = json!("houska");
     let renamed = change(&admin, &renamed).await;
@@ -488,6 +488,15 @@ async fn values_of_the_dry_food_are_not_offered_for_the_cooked_one() {
         (&json!("Těstovina"), &json!(460.0))
     );
 
+    // A package may say nothing about fiber, and that is stored as none.
+    let own_chickpeas = json!({ "kcal": 336, "protein": 20, "carbs": 44, "fat": 5, "fiber": 0 });
+    own("Cizrna", own_chickpeas).await.ok();
+    let mut chickpeas = cooked();
+    chickpeas["items"][0] = json!({ "name": "cizrna", "grams": 240, "kcal": 360, "protein": 20,
+        "carbs": 43, "fat": 6, "fat_high": 6, "fiber": 18 });
+    let entry = estimate(&world, &admin, "pasta-0005", chickpeas).await;
+    assert_eq!(entry["proposals"], json!([]));
+
     // The same with what was corrected before, when it was of the dry food.
     let mut dry = cooked();
     dry["items"][0]["name"] = json!("kuskus");
@@ -499,6 +508,15 @@ async fn values_of_the_dry_food_are_not_offered_for_the_cooked_one() {
     let mut now = cooked();
     now["items"][0]["name"] = json!("kuskus");
     let entry = estimate(&world, &admin, "pasta-0004", now).await;
+    assert_eq!(entry["proposals"], json!([]));
+
+    // Also when only the energy was corrected to that of the dry food.
+    let mut taken_for_cooked = cooked();
+    taken_for_cooked["items"][0]["name"] = json!("bulgur");
+    let mut entry = estimate(&world, &admin, "pasta-0006", taken_for_cooked.clone()).await;
+    entry["items"][0]["kcal"] = json!(805);
+    change(&admin, &entry).await;
+    let entry = estimate(&world, &admin, "pasta-0007", taken_for_cooked).await;
     assert_eq!(entry["proposals"], json!([]));
 }
 
