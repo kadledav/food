@@ -215,6 +215,12 @@ const DAY = [
     to: ['#/', 'Otevřít dnešek'],
   },
   {
+    title: 'Přehled snědeného', also: 'kalorie kcal kj kilojoule energie bilkoviny sacharidy tuky vlaknina cil snedeno vic hodnoty zatim aspon',
+    say: ['Nahoře na dnešku: energie v kcal i kJ, tuky, bílkoviny, sacharidy a vláknina. S nastaveným cílem je u každé hodnoty i cíl a proužek, kolik z něj už je. Klepnutím se rozbalí celá tabulka dne, *Míň* ji zase schová.',
+      (at) => (at.diet ? 'U jídla je velkým číslem tuk, pod ním zbytek hodnot. Vedle názvu, třeba Oběd, je energie a tuk proti limitu na jedno jídlo.' : 'U jídla je velkým číslem energie, pod ním zbytek hodnot. Vedle názvu, třeba Oběd, je jeho energie dohromady.'),
+      '„Aspoň“ a „zatím“ znamenají, že něco ještě nemá hodnoty nebo se nezapsalo a ve skutečnosti je to víc. „Neví se“ není nula.'],
+  },
+  {
     title: 'Slova u jídel v deníku', only: onDiet, also: 'barvy verdikt moc tuku na hrane nesetrne nejiste cervena',
     say: ['Po jídle už aplikace neradí, jen řekne, jaké bylo.',
       '*V pohodě*: tuk se vešel a nic proti jídlu nemluví.',

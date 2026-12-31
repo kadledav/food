@@ -4,7 +4,7 @@
 import { h } from './dom.js';
 import { finely, grams, kcal, kilojoules } from './format.js';
 
-const UNKNOWN = 'neví se';
+export const UNKNOWN = 'neví se';
 /** Of fewer values than there is food nothing may look as if it were all. */
 const atLeast = (text) => (isTiny(text) ? UNKNOWN : `aspoň\u00a0${text}`);
 /** "do 0,1 g": what it is about or at most is said by that already, and as the least it says nothing. */
@@ -38,11 +38,13 @@ function wholeFat({ fat, fat_high: high }, isPartly, limit) {
   return isFromNothing ? `do\u00a0${most}` : range(likely, most);
 }
 
-const plain = (name, digits) => ({ [name]: value, at_least: partly = [] }, isPartly) => {
-  if (value == null || (value === 0 && isPartly)) return UNKNOWN;
-  const text = finely(value, digits);
-  return isPartly || partly.includes(name) ? atLeast(text) : text;
-};
+/** One value as `write` says it; with `isLeast` something in it is not known, so it is "at least" that, and a zero says nothing. */
+export function knownOf(value, write, isLeast) {
+  if (value == null || (value === 0 && isLeast)) return UNKNOWN;
+  return isLeast ? atLeast(write(value)) : write(value);
+}
+
+const plain = (name, digits) => ({ [name]: value, at_least: partly = [] }, isPartly) => knownOf(value, (known) => finely(known, digits), isPartly || partly.includes(name));
 
 function wholeEnergy({ kcal: energy }, isPartly) {
   if (energy === 0 && isPartly) return UNKNOWN;

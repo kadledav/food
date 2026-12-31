@@ -19,9 +19,9 @@ await test('deleted at once, brought back whole', async () => {
   await fresh();
   await del(fish);
   await reads(/Smazáno \| Pečená treska \| Vrátit/, '.meals');
-  assert.match(await text('.left-eaten'), /Snědeno 5 z 50 g/);
+  assert.match(await text('.eaten'), /Tuky \| 5 g \| z 50 g/);
   await button(/Vrátit: Pečená/).click();
-  await until(async () => assert.match(await text('.left-eaten'), /Snědeno 16 z 50 g/));
+  await until(async () => assert.match(await text('.eaten'), /Tuky \| 16 g \| z 50 g/));
   await reads(/Pečená treska \| .*Nesedlo mi to/, '.meals');
   await sleep(8000);
   const e = (await entries()).find(({ id }) => id === fish.id);

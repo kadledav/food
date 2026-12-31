@@ -41,7 +41,8 @@ await test('a meal that is being computed moves nothing', async () => {
   const before = await height();
   await addPhotoEntry({ note: 'polévka', date: day(), time: now() });
   await fresh();
-  assert.match(await text('.left-eaten'), /^Snědeno 17 z 50 g, jedno jídlo se ještě počítá$/);
+  assert.match(await text('.left-eaten'), /^Snědeno aspoň, jedno jídlo se ještě počítá$/);
+  assert.match(await text('.eaten'), /Tuky \| aspoň(?: \| )?17 g \| z 50 g/);
   assert.equal(await right().count(), 0);
   assert.equal(await height(), before);
   await reads(/teď nejvýš/, '.left', 9000);

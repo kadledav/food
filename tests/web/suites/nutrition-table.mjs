@@ -25,7 +25,7 @@ const open = async ({ id }, date = day()) => {
   await table().waitFor();
 };
 const unfold = async (where = page) => {
-  await where.getByText('Výživové hodnoty dne').click();
+  await button(/^Víc/, {}, where).click();
   await table(where).waitFor({ state: 'visible' });
 };
 const known = (values, saturated_fat, sugars, salt) => ({ ...values, saturated_fat, sugars, salt });
@@ -78,16 +78,15 @@ await test('another portion changes all of it, the hundred stays', async () => {
   assert.ok(Math.abs(totals.sugars - 1.25) < 0.06 && Math.abs(totals.salt - 1.08) < 0.02, JSON.stringify(totals));
 });
 
-await test('the day has the same table, folded under the meals', async () => {
+await test('the day has the same table, folded under the overview', async () => {
   await fresh();
-  assert.equal(await page.getByText('Výživové hodnoty dne').count(), 0, 'nothing was eaten yet');
+  assert.equal(await button(/^Víc/).count(), 0, 'nothing was eaten yet');
   await addEntry(0, '08:00', 'breakfast', 'Chléb', [BREAD]);
   await addEntry(0, '09:00', 'morning_snack', 'Eidam', [CHEESE]);
   await fresh();
   assert.equal(await table().isVisible(), false);
-  const places = await page.evaluate(() => ['.day-nutrition', '.meal'].map((one) => Math.max(...[...document.querySelectorAll(one)].map((element) => element.getBoundingClientRect().top))));
-  assert.ok(places[0] > places[1], 'under the meals');
   await unfold();
+  assert.equal(await page.getByRole('table', { name: 'Výživové hodnoty dne' }).count(), 1);
   assert.deepEqual(Object.keys(await rows()), LABEL);
   await says({ Energie: ['1 757 kJ / 420 kcal'], 'z toho nasycené': ['8,3 g'], Sůl: ['2,2 g'] });
   // One more meal says what is not known, and the table stays open.
@@ -105,7 +104,7 @@ await test('exactly at the limit the table says the same as the head of the day'
   // Added up one by one in the browser they are 50.00000000000001.
   for (const [index, fat] of [12.8, 19.6, 17.6].entries()) await addEntry(0, `0${index}:10`, 'breakfast', `Jídlo ${index}`, [item('jídlo', 300, 400, 20, 30, fat)]);
   await fresh();
-  assert.match(await text('.left'), /Snědeno 50 z 50 g/);
+  assert.match(await text('.eaten'), /Tuky \| 50 g \| z 50 g/);
   await unfold();
   await says({ Tuky: ['50 g'] });
 });
@@ -132,7 +131,7 @@ await test('a range and something nobody knows: never less than the head of the 
   await open({ id });
   await says({ Tuky: ['aspoň 45 až 60 g'] });
   await fresh();
-  assert.match(await text('.left'), /Snědeno 60 z 50 g/);
+  assert.match(await text('.eaten'), /Tuky \| aspoň(?: \| )?60 g \| z 50 g/);
   await unfold();
   await says({ Tuky: ['aspoň 45 až 60 g'] });
 
@@ -153,21 +152,22 @@ await test('a range and something nobody knows: never less than the head of the 
     const food = { title: 'Kaše s něčím', flags: [], unknown: ['něco'], items: [{ name: 'kaše', grams: 100, ...values }] };
     await send({ kind: 'again', source: {}, title: food.title, totals: values, unknown: food.unknown, food, factor: 1, flags: [], moment: { date, time: '09:00', meal: 'morning_snack' } });
   }, day());
-  assert.match(await text('.left'), /Snědeno 3 z 50 g/);
+  assert.match(await text('.eaten'), /Tuky \| aspoň(?: \| )?3 g \| z 50 g/);
   await unfold();
   await says({ Tuky: ['aspoň 0 až 3 g'] });
   network.down = false;
   await online();
   await until(async () => assert.equal((await entries()).length, 1));
   await settled();
-  assert.match(await text('.left'), /Snědeno 3 z 50 g/);
+  assert.match(await text('.eaten'), /Tuky \| aspoň(?: \| )?3 g \| z 50 g/);
   await says({ Tuky: ['aspoň 0 až 3 g'] });
 });
 
 await test('a tap is not lost when the day is drawn again under the finger', async () => {
   const { id, revision, items } = await addEntry(0, '08:00', 'breakfast', 'Chléb', [BREAD]);
   await fresh();
-  const place = await page.getByText('Výživové hodnoty dne').boundingBox();
+  // Anywhere on it, not only on the word.
+  const place = await page.locator('.eaten .values').boundingBox();
   await page.mouse.move(place.x + place.width / 2, place.y + place.height / 2);
   await page.mouse.down();
   // The same height, so the finger is still over it.
