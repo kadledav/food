@@ -31,10 +31,16 @@ const SERVED: &str = "\
 and `fiber` are in grams for that weight, not per 100 g.
 ";
 
+/// Ends its line in `UNSEEN`, or in a recipe with a plain new line.
 const FAT: &str = "\
 - `fat` is the most likely amount. `fat_high` is a cautious upper estimate: count the oil used for \
 frying, butter, dressings and sauces that may be hidden. The less you can see, the higher it is. \
-It is never lower than `fat`.
+It is never lower than `fat`.";
+
+/// Not for a recipe, whose fat is weighed.
+const UNSEEN: &str = " \
+A clearer weight does not make the fat any clearer: `fat_high` of a cooked meal, of meat, cheese \
+and anything with a sauce or a dressing is usually 40 to 50 % above `fat`.
 ";
 
 const DETAILS: &str = "\
@@ -42,13 +48,22 @@ const DETAILS: &str = "\
 grams for the same amount. null when you cannot tell, never a 0 for that.
 ";
 
-/// Not for a recipe either: all of it counts.
+/// Not for a recipe either: all of it counts. The weights of single pieces are there because small
+/// things came out a third too heavy without them.
 const SIZES: &str = "\
-- Judge the size of portions from plates, cutlery and packages. A dinner plate is 26 to 28 cm \
-wide and a cooked main course on it usually weighs 400 to 700 g altogether, with 150 to 250 g of \
-meat; do not underestimate.
-- If the photo shows food for several people, such as a whole cake or a serving dish, count one \
-usual portion, not all of it.
+- Judge the size of portions from plates, cutlery and packages, never from how much of the picture \
+they fill. A small dessert plate is 14 to 19 cm wide.
+- A cooked main course that fills a dinner plate (26 to 28 cm wide) usually weighs 400 to 700 g \
+altogether, with 150 to 250 g of meat; do not underestimate it. This holds only for such a plate: \
+a snack or a few pieces weigh what they weigh, never raise them to a usual portion.
+- The usual weight of one piece: a canapé 20 to 30 g, an open sandwich (chlebíček) 90 to 120 g \
+with everything on it, a slice of white bread 30 g and of dark bread 50 g, a roll 45 g, a thin \
+slice of ham, salami or cheese 5 to 20 g, an egg 55 g, a small biscuit 8 to 12 g. Count the pieces \
+and start from these weights; go away from them only when a scale in the photo shows a larger or a \
+smaller piece.
+- If the photo shows food for several people, such as a whole cake, a serving dish or a laid \
+table, do not count all of it. When a plate or a bowl with food stands in front of the user, count \
+only what is on it. Otherwise count one usual portion.
 ";
 
 const LEAN: &str = "\
@@ -88,7 +103,9 @@ nothing that is there only because of your first impression. `title` names the f
 \"kuřecí\") does not mean that the other parts are not there.";
 
 const HAND: &str = "\
-- If a hand is in the photo and `hand_length_cm` is given, use the hand as the scale.
+- A hand in the photo is the scale, people lay it there on purpose. From the wrist to the tip of \
+the middle finger it is `hand_length_cm` long, or about 19 cm when that is not given, and a finger \
+is about 1.8 cm wide. Compare the length and the width of the food with it.
 ";
 
 const SOURCES: &str = "\
@@ -228,8 +245,10 @@ pub fn system(request: &Request) -> String {
     let noted = if is_noted { NOTED } else { "" };
     let flags = if request.diet { FLAGS } else { "" };
     let rules: &[&str] = match request.task {
-        Task::Recipe => &[FAT, DETAILS, LEAN, SOURCES],
-        _ => &[SERVED, FAT, DETAILS, SIZES, LEAN, HAND, SOURCES, DRY],
+        Task::Recipe => &[FAT, "\n", DETAILS, LEAN, SOURCES],
+        _ => &[
+            SERVED, FAT, UNSEEN, DETAILS, SIZES, LEAN, HAND, SOURCES, DRY,
+        ],
     };
     let rules = rules.concat();
     [
@@ -564,14 +583,19 @@ mod tests {
         };
         let told = system(&recipe);
         // Rules about what is on a plate would contradict it.
+        let meal = system(&request("300 g rýže"));
         for rule in [
             "count one usual",
             "as served",
             "dinner plate",
-            "hand is in the photo",
+            "usual weight of one piece",
+            "hand in the photo is the scale",
+            "does not make the fat any clearer",
         ] {
             assert!(!told.contains(rule), "{rule}");
+            assert!(meal.contains(rule), "{rule}");
         }
+        assert!(told.contains("It is never lower than `fat`.\n- `saturated_fat`"));
         assert!(told.contains("not for one portion"));
         let schema = schema(&recipe).to_string();
         assert!(schema.contains("cooked_grams") && !schema.contains("question"));

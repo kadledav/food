@@ -26,7 +26,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - Z6 „Zkusit přesněji“ pošle stejný vstup modelu, který je pro to účtu nastavený (U9), obvykle silnějšímu. Důkladnější rozbor slibuje, jen když je to silnější model, nebo stejný s větším úsilím; jinak řekne, že přesnější být nemusí. Stránka se dozví jen to, ne který model to je.
 - Z7 Fotka obalu s tabulkou hodnot: hodnoty se přečtou a výrobek se nabídne k uložení mezi vlastní potraviny. U načteného čárového kódu se po vyfocení tabulky přečtené hodnoty jen jednou zkontrolují a jedním klepnutím se výrobek uloží i zapíše. Tuk je v tabulce největší a telefon hned řekne, co proti jídlu mluví; na smažené, smetanové a podobné se neptá jen u pár druhů, kde je to jasné (džem, med, limonáda, solené brambůrky). Hodnoty z obalu jde uložit i bez signálu, odešlou se samy před jídlem, které na nich závisí.
 - Z8 Každý rozbor je samostatný dotaz s čistým kontextem. Neposílá se jméno, profil ani historie, jen fotka, poznámka, případná délka ruky a to, zda se hodnotí dieta. S odpovědí na doplňující otázku jde i ta otázka, s opravou větou místo fotky a poznámky název a složení jídla.
-- Z9 Ruka jako měřítko: v profilu nepovinná délka ruky v cm. Je-li zadaná a ruka na fotce, slouží k odhadu velikosti porce.
+- Z9 Ruka jako měřítko: ruka na fotce slouží k odhadu velikosti porce vždy. V profilu je nepovinná délka ruky v cm, bez ní se počítá s průměrnou, asi 19 cm.
 - Z10 Ručně: vlastní potraviny (hodnoty na 100 g), naposledy použité, kopie dřívějšího jídla.
 - Z11 Záznam má den, čas a druh jídla. Ten se předvyplní podle hodiny, čas u fotky podle okamžiku odeslání.
 - Z12 Záznam nese vlastní kopii hodnot, pozdější změna potraviny historii nemění.
@@ -233,3 +233,4 @@ Návrh:
 - 0.12.0: klíč, se kterým si program na vlastním počítači přečte jídla a fotky svého účtu, a nástroj na jejich stažení (C), první a poslední odpověď modelu zůstává uložená tak, jak přišla.
 - 0.13.0: poznámka k rozpoznanému jídlu ho rozpozná znovu a nahradí, co bylo špatně, místo aby se k tomu jen přidala, na dnešku i na obrazovce jídla a s cestou zpátky; co sis upravil sám, se jen opraví, dokud nechceš nové rozpoznání.
 - 0.13.1: napsaná váha těstovin, rýže a luštěnin je za sucha, hodnoty suché potraviny se nenabízejí k uvařené, vyjmenované suroviny nahradí omáčku nebo pomazánku, místo aby se přičetly, a popis potíží má u jídla vlastní tlačítko.
+- 0.13.2: malé věci (chlebíček, jednohubka, plátek, sušenka) se neodhadují jako celé jídlo, u společného stolu se počítá jen talíř před tebou, ruka na fotce je měřítko i bez zadané délky.
