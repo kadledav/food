@@ -691,9 +691,11 @@ p.chosen > span { flex: 1 1 9rem; }
 p.chosen { font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; min-height: max(44px, 2.75rem); }
 .weight-now strong { font-family: var(--round); font-size: 1.6rem; }
 .weight-now span { color: var(--muted); }
-.nourishment > summary > :is(h2, p) { display: inline; }
-.nourishment > summary > p { display: block; font-weight: 400; color: var(--muted); }
-.nourishment > :not(summary) { margin-top: .6rem; }
+:is(.nourishment, .variety) > summary > :is(h2, p) { display: inline; }
+:is(.nourishment, .variety) > summary > p { display: block; font-weight: 400; color: var(--muted); }
+:is(.nourishment, .variety) > :not(summary) { margin-top: .6rem; }
+.groups > li { padding: .45rem 0; border-top: 1px solid var(--line); }
+.groups small { display: block; color: var(--muted); font-size: .9rem; }
 summary { display: list-item; padding: .65rem 0; min-height: max(44px, 2.75rem); font-weight: 600; cursor: pointer; }
 .sources > li { border-top: 1px solid var(--line); }
 .sources > li > * { display: grid; gap: .1rem; align-content: center; min-height: 3.4rem; padding: .5rem 0; text-decoration: none; }

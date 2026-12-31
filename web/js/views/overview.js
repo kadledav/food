@@ -22,6 +22,7 @@ import { patternWords, strongest } from './patterns.js';
 import { nourishmentCard, silentWords } from './nourishment.js';
 import { fewWords, periodWords } from './period-words.js';
 import { NOTHING_FINISHED, QUARTER, quarterCard } from './quarter.js';
+import { varietyCard } from './variety.js';
 import { waistPart } from './waist.js';
 import { missingWords, strongerAdvice, weekSummary } from './week.js';
 
@@ -126,6 +127,7 @@ export async function overview({ session, signal, part }) {
   /** Are all meals with the most fat shown? */
   let isWhole = false;
   let isNourishmentOpen = false;
+  let isVarietyOpen = false;
   /** Are all values of the averages shown? */
   let isAll = false;
   /** Are the days, or the weeks, listed in words? */
@@ -299,7 +301,8 @@ export async function overview({ session, signal, part }) {
       shown && !shown.week && all.written > 0 && h('section', { class: 'averages' }, h('h2', {}, 'Průměr na den'), averages, h('p', { class: 'hint' }, periodWords(eaten).stands)),
       shown && (isWritten ? (quarter ? byWeeks : byDays)(shown, measure) : h('p', { class: 'empty' }, quarter && to === today ? NOTHING_FINISHED : 'V tomhle období není nic zapsané.')));
     fill(lower, eaten?.fat_sources.length > 0 && sources(eaten.fat_sources),
-      shown?.nourishment && nourishmentCard(shown.nourishment, isNourishmentOpen, (isOpen) => { isNourishmentOpen = isOpen; }));
+      shown?.nourishment && nourishmentCard(shown.nourishment, isNourishmentOpen, (isOpen) => { isNourishmentOpen = isOpen; }),
+      varietyCard(shown?.nourishment?.variety, isVarietyOpen, (isOpen) => { isVarietyOpen = isOpen; }));
   };
 
   const write = async (stored, isRefused) => {
