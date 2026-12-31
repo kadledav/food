@@ -1,9 +1,9 @@
 // The home screen: what is left of the day, the last days, the meals.
 
-import { dayAsLeft, fatWords } from '../added-fat.js';
 import { dayAddress } from '../address.js';
 import { tellRefused } from '../allowed.js';
 import { ApiError } from '../api.js';
+import { changeWords, dayAsLeft } from '../as-left.js';
 import * as diary from '../diary.js';
 import { energyLine, watched } from '../energy.js';
 import { holds, uncountedWords, watchHolding, withUncounted } from '../holding.js';
@@ -122,7 +122,7 @@ export function day({ date, session, signal }) {
     const uncounted = uncountedWords(date);
     // What each row says about its entry, also when it is only on its way.
     const entries = [...present?.entries ?? []].reverse().map((entry) => ({
-      entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), fat: fatWords(entry), note: noteOnWay(entry), isJust: isJustCaptured(entry.id), isNoted: isNotedSince(entry.id), product: productIn(entry), isPartial: uncounted !== null, isOff: analyses.isOff,
+      entry, limits: present.diet?.limits ?? null, upset: troubleOf(entry) !== null, unmarked: troubleOnWay(entry)?.state === 'refused', correction: correctionOnWay(entry), fat: changeWords(entry), note: noteOnWay(entry), isJust: isJustCaptured(entry.id), isNoted: isNotedSince(entry.id), product: productIn(entry), isPartial: uncounted !== null, isOff: analyses.isOff,
     }));
     for (const { entry } of entries) tellRefused('entry', entry);
     calling = callOnDay(date, present, today);

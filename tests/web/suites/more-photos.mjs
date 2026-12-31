@@ -197,6 +197,26 @@ await test('photos without a time are no meal of one until the person says so', 
   assert.deepEqual(await written(2), ['18:30 dinner', '18:30 dinner']);
 });
 
+await test('a photo that gets ready while a button is being tapped does not take the tap', async () => {
+  await choose([await shot(null), await shot(null)]);
+  await isReady(2);
+  const { buffer } = await shot(null);
+  await choice('Jedno jídlo').hover();
+  await page.mouse.down();
+  await page.evaluate(async ([data, date]) => {
+    const { addPhotos, batch, isPreparing } = await import('/js/batch.js');
+    const next = new File([Uint8Array.from(atob(data), (one) => one.charCodeAt(0))], 'photo.jpg', { type: 'image/jpeg' });
+    addPhotos([next], date);
+    while (isPreparing()) await new Promise((resolve) => { batch.addEventListener('change', resolve, { once: true }); });
+  }, [buffer.toString('base64'), day(0)]);
+  // Long enough to be drawn, if it were not for the finger.
+  await sleep(300);
+  await page.mouse.up();
+  await isReady(3);
+  await isChosen('Jedno jídlo');
+  await reads(/3 fotky neříkají, kdy vznikly/, '.photos');
+});
+
 await test('what was said about the photos holds also for one that is made ready only then', async () => {
   // The third one waits until the page is told to go on.
   await page.evaluate(() => {

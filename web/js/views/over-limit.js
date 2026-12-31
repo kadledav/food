@@ -41,6 +41,11 @@ function followDay(date, came, signal) {
   }, signal)();
 }
 
+/** What `overLimits` has found, with the numbers; null when nothing. */
+export const overSaid = (over, limits, isMore, flags) => over && (over.level
+  ? h('p', { class: `verdict ${over.level}` }, icon(over.level), h('span', {}, overWords(over, limits, isMore)))
+  : blamelessVerdict(over, limits, flags));
+
 /**
  * `moment()` says when the meal was eaten, `isOwn(entry)` whether an entry of the diary is this very meal, `signal` ends
  * with the screen. Returns {element, short, judge}: `element` says it with the numbers, `short` stands by the button, so that
@@ -95,8 +100,7 @@ export function overLimit({ moment, isOwn, signal }) {
     const isMore = isPartly || known.length < parts.length;
     const over = known.length > 0 ? overLimits(known, moment(), { limits, isOwn, isPartly: isMore }) : null;
     const isBlamed = Boolean(over?.level);
-    fill(element, over && (isBlamed ? h('p', { class: `verdict ${over.level}` }, icon(over.level), h('span', {}, overWords(over, limits, isMore)))
-      : blamelessVerdict(over, limits, flags)));
+    fill(element, overSaid(over, limits, isMore, flags));
     short.hidden = !isBlamed;
     if (isBlamed) mark(over.level);
     // Once there it keeps its place: a page that gets shorter would jump when it is scrolled to its end.

@@ -165,6 +165,11 @@ const MEAL = [
     say: ['Když z talíře něco zbylo nebo bylo přidáno. Vyber ½, 1, 1½ nebo 2 a všechno se hned přepočítá.'],
   },
   {
+    title: 'Nesedí váha jedné věci', also: 'mnozstvi gramy vic min vetsi mensi posuvnik rizek priloha odhad',
+    say: ['Klepni na ni v části *Z čeho se to skládá* a posuň posuvník, nebo napiš přesné číslo. Hned vidíš, co to udělá s jídlem i s limitem. Platí to po *Uložit*, i bez signálu.',
+      'Energie, tuky a ostatní hodnoty se změní ve stejném poměru. Co se neví, zůstane neznámé. *Vrátit* pod tou věcí přinese původní váhu zpátky, ale jen v telefonu, ve kterém se měnila.'],
+  },
+  {
     name: 'Tuk navíc', also: 'olej maslo zalivka lzicka lzice pridat',
     say: ['Přidá olej, máslo nebo zálivku, o kterých odhad neví. *Lžička* je 5 g, *Lžíce* 10 g. Zbytek jídla se nezmění a tuk jde kdykoli odebrat.'],
   },

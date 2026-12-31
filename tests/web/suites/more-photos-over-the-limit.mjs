@@ -34,6 +34,8 @@ await test('photos without a time are counted one by one before anybody says whe
   const files = await Promise.all([10, 130, 250].map((hue) => photo({ hue })));
   await choosePhoto(files, page.getByRole('group', { name: 'Nové jídlo' }).getByRole('button', { name: 'Galerie' }));
   await reads(/k zapsání jsou 3 jídla|\(2 na den\)\. Všechna se zapíšou bez hodnot/, '.photos');
+  // Said also for those that are still being made ready.
+  await reads(/3 fotky neříkají, kdy vznikly/, '.photos');
   await button('Jedno jídlo').click();
   await reads(/\(2 na den\)\. Jídlo se zapíše bez hodnot/, '.photos');
   await link('Zahodit').click();

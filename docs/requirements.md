@@ -32,6 +32,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - Z12 Záznam nese vlastní kopii hodnot, pozdější změna potraviny historii nemění.
 - Z13 Základní potraviny: vestavěný seznam běžných potravin s hodnotami z USDA FoodData Central ([zakladni-potraviny.md](zakladni-potraviny.md)). Hledá se v něm bez diakritiky a s jakoukoli koncovkou, i bez signálu. Vlastní potraviny a výrobky jsou první, vlastní potravina stejného názvu má přednost. U jídla je vidět, odkud hodnoty jsou. Seznam u většiny z nich ví i to, jestli jsou smažené, tučné nebo smetanové, takže se na to nikdo neptá.
 - Z14 Na kusy: u základních potravin, jejichž obvyklá porce je jeden celý kus se známou váhou (rohlík, vejce, jablko), jde při skládání jídla napsat počet kusů místo gramů, i půlky. Gramy jsou vidět pořád, ukládají se jen ony, a kdo napíše gramy, tomu platí gramy. Mléko, rýže, maso ani krajíc chleba se na kusy nenabízejí.
+- Z15 Jiné množství: klepnutím na položku jídla se otevře posuvník s její váhou, od čtvrtiny do dvaapůlnásobku odhadu, s krokem podle velikosti; jde i napsat přesné číslo. Energie a tuk položky i dopad celého jídla na limit jsou vidět hned, uloží se jedním klepnutím, i bez signálu. Všechny hodnoty se mění v poměru k váze, neznámá zůstane neznámá. Původní váhu jde jedním klepnutím vrátit (pamatuje si ji telefon, ve kterém se měnila). Jídlo se pak bere jako upravené člověkem, takže ho pozdější poznámka jen opraví a váhu nepřepíše, dokud si nikdo neřekne o nové rozpoznání. Uloží se to, co posuvník ukazoval: kolik se té věci snědlo, i když se mezitím odeslala jiná změna nebo se změnila porce. Když na tom místě mezitím je jiná potravina (jiný název nebo jiné hodnoty na 100 g) nebo ji jiný telefon převážil, změna se nepoužije a aplikace to řekne. Bez známé váhy a během rozboru se posuvník nenabízí.
 
 ## Dotaz před jídlem (Q)
 
@@ -243,3 +244,4 @@ Návrh:
 - 0.13.2: malé věci (chlebíček, jednohubka, plátek, sušenka) se neodhadují jako celé jídlo, u společného stolu se počítá jen talíř před tebou, ruka na fotce je měřítko i bez zadané délky.
 - 0.14.0: přehled snědeného nahoře na dnešku (energie v kcal i kJ, tuky, bílkoviny, sacharidy, vláknina proti cíli) s celou tabulkou dne po klepnutí, energie a hlavní hodnoty u každého jídla a energie u oběda, večeře a ostatních (P1).
 - 0.15.0: průměry všech hodnot na den za týden, měsíc a čtvrt roku, graf kterékoli z nich (P4) a z čeho byla energie (L15).
+- 0.16.0: váha jedné věci v jídle jde opravit posuvníkem (Z15).

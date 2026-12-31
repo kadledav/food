@@ -186,6 +186,96 @@ await test('an added fat that the server refused was eaten too', async () => {
   await fresh();
 });
 
+/** Here `wanted` grams of the only food are said without a signal, another phone says `other` meanwhile, and then the signal is back. */
+const clash = async ({ id, wanted, other, address = '/' }) => {
+  await go(address);
+  await page.locator('.left, .eaten').first().waitFor();
+  await settled();
+  network.down = true;
+  await page.evaluate(async ([entry, grams]) => {
+    const { knownEntry } = await import('/js/diary.js');
+    await (await import('/js/weighed.js')).setGrams(knownEntry(entry), 0, grams);
+  }, [id, wanted]);
+  const before = await api('GET', `/entries/${id}`);
+  const [{ grams, ...food }] = before.items;
+  await api('PUT', `/entries/${id}`, { ...before, items: [Object.fromEntries(Object.entries({ grams, ...food }).map(([name, value]) => [name, typeof value === 'number' ? value * other / grams : value]))] });
+  network.down = false;
+  await online();
+  await page.getByText('Množství se nezměnilo, otevři jídlo').waitFor();
+  await until(async () => assert.match(await page.evaluate(async () => (await import('/js/queue.js')).unsent('amount')[0]?.problem), /^Jídlo se mezitím změnilo/));
+};
+const POTATOES = item('brambory s máslem', 200, 230, 4, 34, 9, 12, 3);
+const forget = async (id, kind) => {
+  await api('DELETE', `/entries/${id}`);
+  await page.evaluate(async ([entry, kind]) => { const queue = await import('/js/queue.js'); for (const job of queue.unsent(kind)) if (job.entry.id === entry) await queue.discard(job.key); }, [id, kind]);
+  await fresh();
+};
+const isRow = (name, pattern) => until(async () => assert.match(await row(name), pattern));
+
+await test('a larger weight that somebody else got in the way of was eaten too', async () => {
+  const { id } = await addEntry(0, '12:30', 'lunch', 'Brambory', [POTATOES]);
+  await clash({ id, wanted: 400, other: 250 });
+  await isRow('Brambory', /aspoň 15 g/);
+  assert.equal(await text('.left-eaten'), 'Snědeno aspoň');
+  assert.match(await text('.left-label'), /nejvýš/);
+  assert.match(await sitting('Oběd'), /aspoň [\d ]+ kcal, aspoň/);
+  // The meal itself says the same.
+  await page.locator('a.meal', { hasText: 'Brambory' }).click();
+  await reads(/Tímhle nejméně 11 až 15 g tuku, pak dnes zbývá nejvýš/, '.impact');
+  await reads(/Tuky[\s|]+aspoň 11 až 15 g/, '.nutrition');
+  await reads(/brambory s máslem: 400 g/);
+  assert.doesNotMatch(await text('.verdict'), /15 g/);
+  await forget(id, 'amount');
+});
+
+await test('a smaller weight that somebody else got in the way of says nothing about the sum', async () => {
+  const { id } = await addEntry(0, '12:30', 'lunch', 'Brambory', [POTATOES]);
+  await clash({ id, wanted: 100, other: 250 });
+  await isRow('Brambory', /15 g/);
+  assert.equal(await text('.left-eaten'), 'Snědeno');
+  assert.doesNotMatch(await row('Brambory'), /aspoň/);
+  await forget(id, 'amount');
+});
+
+await test('the same on a day in the past', async () => {
+  const { id } = await addEntry(-2, '12:30', 'lunch', 'Brambory', [POTATOES]);
+  await clash({ id, wanted: 400, other: 250, address: `/day/${day(-2)}` });
+  await isRow('Brambory', /aspoň 15 g/);
+  assert.equal(await text('.left-eaten'), 'Snědeno aspoň');
+  await forget(id, 'amount');
+});
+
+await test('the screen of a meal has what somebody else has made of it as soon as a weight is refused', async () => {
+  const { id } = await addEntry(0, '12:30', 'lunch', 'Brambory', [POTATOES]);
+  await clash({ id, wanted: 400, other: 250 });
+  await page.locator('a.meal', { hasText: 'Brambory' }).click();
+  await reads(/250 g/, '.items');
+  await page.evaluate(async (entry) => { const queue = await import('/js/queue.js'); for (const job of queue.unsent('amount')) if (job.entry.id === entry) await queue.discard(job.key); }, id);
+  await settled();
+  await page.evaluate(async (entry) => {
+    const { knownEntry } = await import('/js/diary.js');
+    window.known = knownEntry(entry);
+  }, id);
+  const before = await api('GET', `/entries/${id}`);
+  await api('PUT', `/entries/${id}`, { ...before, items: [Object.fromEntries(Object.entries(before.items[0]).map(([name, value]) => [name, typeof value === 'number' ? value * 300 / 250 : value]))] });
+  await page.evaluate(async () => (await import('/js/weighed.js')).setGrams(window.known, 0, 400));
+  await page.getByText(/Jídlo se mezitím změnilo\. Podívej se/).waitFor();
+  await until(async () => assert.match(await text('.items'), /300 g/), 5000);
+  await forget(id, 'amount');
+});
+
+await test('the screen of a meal with a refused fat says at least, too', async () => {
+  const { id } = await addEntry(0, '12:30', 'lunch', 'Brambory', [POTATOES]);
+  await go(`/entries/${day()}/${id}`);
+  await reads(/Tímhle až 12 g tuku/, '.impact');
+  network.rule('POST', /\/added-fat$/, 'refuse', 1);
+  await page.evaluate(async (entry) => { await (await import('/js/queue.js')).send({ kind: 'fat', entry: { id: entry }, grams: 10 }); }, id);
+  await reads(/Tímhle nejméně 9 až 12 g tuku, pak dnes zbývá nejvýš/, '.impact');
+  await reads(/Tuky[\s|]+aspoň 9 až 12 g/, '.nutrition');
+  assert.doesNotMatch(await text('.verdict'), /12 g/);
+  await forget(id, 'fat');
+});
+
 await test('a meal that waits in the phone and one that the server refused are in no sum, and it is said', async () => {
   await fresh();
   network.down = true;

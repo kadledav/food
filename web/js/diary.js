@@ -6,7 +6,7 @@ import * as api from './api.js';
 import { remember, remembered } from './device.js';
 import { addDays } from './format.js';
 import { lastTime } from './last.js';
-import { MEAL_JOBS, queue } from './queue.js';
+import { CHANGE_JOBS, MEAL_JOBS, queue } from './queue.js';
 import { withChanged, withEntry, withoutEntry } from './reckoning.js';
 import { STRONGEST } from './troubles.js';
 
@@ -163,14 +163,16 @@ function markEntry(entry, trouble) {
   if (trouble) addStrong(trouble);
 }
 
+/** The sums of the day are counted here until the server says them. */
+const recount = (_, fresh) => { if (fresh && days.has(fresh.date)) know(withChanged(days.get(fresh.date), fresh)); };
 /** Where to put what a job of the queue made, when it was no meal. */
 const MADE = {
   trouble: (_, trouble) => addTrouble(trouble),
   // Its values are the same until the model is ready.
   correct: ({ entry }, fresh) => { if (fresh) replace(entry.id, () => fresh); },
   note: ({ entry }, fresh) => { if (fresh) replace(entry.id, () => fresh); },
-  // The sums of the day are counted here until the server says them.
-  fat: (_, fresh) => { if (fresh && days.has(fresh.date)) know(withChanged(days.get(fresh.date), fresh)); },
+  fat: recount,
+  amount: recount,
   mark: ({ entry, moved = [] }, trouble) => {
     markEntry(entry, trouble);
     if (trouble) moved.forEach(dropTrouble);
@@ -179,7 +181,7 @@ const MADE = {
 queue.addEventListener('sent', ({ detail: { job, result } }) => {
   if (MEAL_JOBS.includes(job.kind)) add(result);
   else {
-    if (['correct', 'fat', 'note'].includes(job.kind)) noteChange();
+    if (CHANGE_JOBS.includes(job.kind)) noteChange();
     else changes += 1;
     MADE[job.kind]?.(job, result);
   }

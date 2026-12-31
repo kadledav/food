@@ -1,9 +1,11 @@
 // Changes what the diary already has. All of it is safe to repeat: the result
 // of an earlier try is recognised, never made twice.
 
+import { isAbout, isSameFood, isSoMuch, reweighed } from './amounts.js';
 import * as api from './api.js';
+import { rewrite } from './eating.js';
 import { fatItem } from './fat-item.js';
-import { portionOf, rememberPortion } from './portion.js';
+import { portionOf, rememberPortion, scaled } from './portion.js';
 import { holds, orGone } from './saved.js';
 
 /** Between two looks whether the model is ready with a meal, and for how long to look. */
@@ -74,6 +76,33 @@ export async function addFat({ entry: { id }, grams }, sending) {
     }
   }
   throw new api.ApiError('Jídlo se ještě počítá, tuk se přidá potom.', 503);
+}
+
+/**
+ * So many `grams` of the `food` at `position` were eaten, whatever part of the portion that is. `from` are the
+ * weights that it may have: what the person saw, and what an earlier try may have made of it. With another food
+ * there, or another weight, it is refused: somebody has changed it since. Resolves to the entry, undefined when it
+ * is not there any more.
+ */
+export async function changeAmount({ entry: { id }, position, food, from, grams }, sending) {
+  for (let tries = 0; tries < TRIES; tries += 1) {
+    const present = await api.entry(id, sending).catch(orGone);
+    if (!present) return present;
+    // To write over it would throw the estimate away.
+    if (['pending', 'running'].includes(present.analysis?.state)) break;
+    const item = present.items[position];
+    if (item && isSameFood(food, item) && isSoMuch(item.grams, grams)) return present;
+    if (!isAbout({ position, food, from }, present)) throw new api.ApiError('Jídlo se mezitím změnilo. Podívej se na něj a\u00a0uprav množství znovu.', 422);
+    const { date, time, meal, title, flags, portion } = present;
+    const items = reweighed(present, position, grams);
+    const fresh = await rewrite(present, { date, time, meal, title, flags, items: scaled(items, portion) }, sending)
+      .catch((problem) => { if (!(problem instanceof api.Conflict)) throw problem; });
+    if (fresh) {
+      rememberPortion(fresh, { items });
+      return fresh;
+    }
+  }
+  throw new api.ApiError('Jídlo se ještě počítá, množství se změní potom.', 503);
 }
 
 /**

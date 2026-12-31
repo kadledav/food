@@ -3,7 +3,7 @@
 // Unknown is never a zero, and of a part only "at least" is said: which of them
 // it is says `knownOf`, for all of these.
 
-import { lacksFat } from '../added-fat.js';
+import { isPartlyKnown } from '../as-left.js';
 import { h, icon } from '../dom.js';
 import { energyLine } from '../energy.js';
 import { grams, gramsOf, kcal, kilojoules, number, outOf } from '../format.js';
@@ -11,8 +11,6 @@ import { COUNTED, sumOf } from '../nutrients.js';
 import { knownOf, nutritionTable, UNKNOWN } from '../nutrition-table.js';
 
 const isKnown = ({ items }) => items.length > 0;
-/** Is something that was eaten with it in no value of it? */
-const isPartlyKnown = (entry) => entry.unknown?.length > 0 || lacksFat(entry);
 const isLeast = ({ at_least: partly = [] }, name, isPartly) => isPartly || partly.includes(name);
 
 /** The same as `knownOf`, only "aspoň" is an element of its own, to be smaller or only heard. */
@@ -112,7 +110,7 @@ export function dayValues() {
 export function sittingWords(entries, { fat, limit, isWhole }) {
   const known = entries.filter(isKnown);
   if (known.length === 0) return null;
-  const isPartly = known.some(isPartlyKnown);
+  const isPartly = known.some((entry) => isPartlyKnown(entry));
   const say = (name, value, write, of = '') => {
     const text = knownOf(value, write, isPartly || !isWhole);
     return text === UNKNOWN ? { text: `${name} ${UNKNOWN}` } : { text: `${isPartly ? text : write(value)}${of}`, isKnown: true };
