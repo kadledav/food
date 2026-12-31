@@ -31,7 +31,10 @@ export const isChangeUnsent = (entry) => isFatUnsent(entry) || isWeightUnsent(en
 export const isChangeStuck = (entry) => [fatOnWay(entry), ...weightsOnWay(entry)].some((way) => ['waiting', 'sending'].includes(way?.state));
 
 /** Did the server refuse more of something in it than the entry has, so that at least that much is in no sum? */
-export const lacksMore = (entry) => lacksFat(entry) || lacksWeight(entry);
+export const lacksMore = (entry, but = null) => lacksFat(entry) || lacksWeight(entry, but);
+
+/** Is something that was eaten with it in no value of it? Then they are "at least" that. `but` is the position of a food whose weight is just being said. */
+export const isPartlyKnown = (entry, but = null) => entry.unknown?.length > 0 || lacksMore(entry, but);
 
 /** One line for the day about them, or null. */
 export const changeWords = (entry) => weightWords(entry) ?? fatWords(entry);

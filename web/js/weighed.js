@@ -1,7 +1,7 @@
 // What the person says about the weight of a food in a meal, over the estimate.
 // It waits in the queue and counts at once; the verdict only the server says.
 
-import { isAbout, isSoMuch, rememberFormer, reweighed } from './amounts.js';
+import { isAbout, isSameFood, isSoMuch, rememberFormer, reweighed } from './amounts.js';
 import { asKept } from './nutrients.js';
 import { scaled } from './portion.js';
 import * as queued from './queue.js';
@@ -37,8 +37,14 @@ export const isWeightComing = (entry) => jobsOf(entry).some((job) => !isRefused(
 export const weightsOnWay = (entry) => jobsOf(entry).filter(({ problem, slow }) => problem || slow)
   .map(({ key, food: { name, unit }, grams, state, problem }) => ({ key, name, grams, unit, state, problem }));
 
-/** Did the server refuse a larger weight of a food than the entry has? */
-export const lacksWeight = (entry) => jobsOf(entry).some((job) => isRefused(job) && isAbout(job, entry) && job.grams > entry.items[job.position].grams);
+/**
+ * Was a larger weight of a food refused than the entry has? Mostly because somebody else has weighed it since, so
+ * what it weighed before does not matter. Of the food at `but` it is just being said anew.
+ */
+export const lacksWeight = (entry, but = null) => jobsOf(entry).some((job) => {
+  const item = entry.items[job.position];
+  return isRefused(job) && job.position !== but && item !== undefined && isSameFood(job.food, item) && job.grams > item.grams && !isSoMuch(job.grams, item.grams);
+});
 
 /** One line for the day about them, or null. */
 export function weightWords(entry) {

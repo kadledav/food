@@ -132,8 +132,8 @@ async function askGrams({ food, look, opened, save }) {
 
 /**
  * The ways to another weight of the foods of a meal. `shown()` gives the entry as the
- * server has it, `effect(entry)` the elements that say what the whole meal comes
- * to, `mayChange()` whether it can be changed now. Returns {open, back, news, follow}.
+ * server has it, `effect(entry, position)` the elements that say what the whole meal comes
+ * to when the food at `position` weighs that, `mayChange()` whether it can be changed now. Returns {open, back, news, follow}.
  */
 export function amounts({ shown, effect, mayChange }) {
   let follow = null;
@@ -161,7 +161,7 @@ export function amounts({ shown, effect, mayChange }) {
         told: (wanted) => {
           const now = wanted === item.grams ? left : withGrams(left, position, wanted);
           const eaten = now.items[position];
-          return { item: `${kcal(eaten.kcal)}, ${mostFat(eaten)} tuku`, meal: effect(now) };
+          return { item: `${kcal(eaten.kcal)}, ${mostFat(eaten)} tuku`, meal: effect(now, position) };
         },
       };
     };

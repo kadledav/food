@@ -111,7 +111,7 @@ const isBehind = (job) => isHeld(job) || isLeavingWith(job) || isBehindFood(job)
 
 /**
  * Tells `change`, `handed` (detail: {job}, a new one), `sent` (detail: {job, result}), `gone` (detail: {job}, what
- * was taken back), `spared` (detail: {job}, an entry that was changed before it was deleted) and `logout`.
+ * was taken back), `spared` (detail: {job}, an entry that was changed before it was deleted), `refused` (detail: {job}) and `logout`.
  */
 export const queue = new EventTarget();
 const tell = (type, detail) => queue.dispatchEvent(new CustomEvent(type, { detail }));
@@ -658,6 +658,7 @@ async function deliver(job) {
     }
     if (cause && !cause.passing) {
       settle('refused', cause.message, cause.code ?? (cause.status === 404 ? 'gone' : null), cause.stored);
+      tell('refused', { job });
       await storeAgain(job);
       return 'done';
     }

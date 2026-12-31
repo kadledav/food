@@ -90,10 +90,11 @@ function overBefore({ alone, meal_so_far: { meal, fat_high: high } }, limits) {
   return `${NAMES[meal]}${but} už předtím ${meal === 'lunch' ? 'byl' : 'byla'} přes limit: ${gramsOf(high, limits.meal)}.`;
 }
 
-/** The word and the whole reason. */
-export function fullVerdict(entry, limits, isPartial = false) {
+/** The word and the whole reason. With `isMore` more of the food was eaten than the server knows, so its numbers are too low. */
+export function fullVerdict(entry, limits, { isPartial = false, isMore = false } = {}) {
   const { verdict } = entry;
-  if (isUnsure(entry, isPartial)) return h('p', { class: 'verdict careful' }, icon('careful'), h('span', {}, h('strong', {}, `${UNSURE}.`)));
+  if (isMore && own(verdict).level === 'avoid') return h('p', { class: 'verdict avoid' }, icon('avoid'), h('span', {}, h('strong', {}, `${diaryWord(entry)}.`)));
+  if (isMore || isUnsure(entry, isPartial)) return h('p', { class: 'verdict careful' }, icon('careful'), h('span', {}, h('strong', {}, `${UNSURE}.`)));
   const { level, reason } = own(verdict);
   const mark = isOnlyAsking(own(verdict)) ? 'ask' : level;
   const said = whole(reason);

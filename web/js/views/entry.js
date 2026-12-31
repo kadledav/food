@@ -4,7 +4,7 @@ import { setFat } from '../added-fat.js';
 import { dayAddress } from '../address.js';
 import { takeCorrectionBack } from '../amending.js';
 import * as api from '../api.js';
-import { asLeft, changesAtRest, dayAsLeft, expectWeights, isChangeStuck, isChangeUnsent } from '../as-left.js';
+import { asLeft, changesAtRest, dayAsLeft, expectWeights, isChangeStuck, isChangeUnsent, isPartlyKnown, lacksMore } from '../as-left.js';
 import * as diary from '../diary.js';
 import { announce, cancel, confirmed, fill, h, notice, sheet } from '../dom.js';
 import { resize, rewrite } from '../eating.js';
@@ -169,34 +169,34 @@ export async function entry({ date, id, session, signal }) {
       noted,
       // With the fat that is only in this phone yet it may be another one.
       entry !== shown && day.diet && status('waiting', noJudgement({ date, offline })),
-      entry.verdict && day.diet && [fullVerdict(entry, day.diet.limits, uncountedWords(date) !== null), uncounted(date)],
+      entry.verdict && day.diet && [fullVerdict(entry, day.diet.limits, { isPartial: uncountedWords(date) !== null, isMore: lacksMore(entry) }), uncounted(date)],
       before && h('p', { class: 'hint' }, before),
       withoutWords(shown.unknown) && h('p', { class: 'fitting' }, withoutWords(shown.unknown)));
-    fill(effect, known && effectOf(entry, dayAsLeft(day)));
+    fill(effect, known && effectOf(entry, dayAsLeft(day), isPartlyKnown(entry)));
     // A sheet that is open is about the same.
     weights.follow();
   };
 
-  /** What `entry` does to its day, `all` is that day with it. */
-  const effectOf = (entry, all) => {
+  /** What `entry` does to its day, `all` is that day with it. With `isPartly` more of it was eaten than its values say. */
+  const effectOf = (entry, all, isPartly) => {
     const whole = withUncounted(all, date);
-    return [whole.diet && effectOnDay(entry, whole.diet), energyOnDay(entry, whole)];
+    return [whole.diet && effectOnDay(entry, whole.diet, isPartly), energyOnDay(entry, whole, isPartly)];
   };
 
-  const effectOnDay = ({ totals, unknown }, diet) => {
+  const effectOnDay = ({ totals }, diet, isPartly) => {
     const { over, amount, text, bound } = balance(diet);
-    const fat = eatenFat(totals, unknown?.length > 0, diet.limits.meal);
+    const fat = eatenFat(totals, isPartly, diet.limits.meal);
     const beyond = `${isToday() ? 'nes jsi' : 'en den je to'} ${bound}${text} přes limit`;
     // It is a part of what is over, not all of it and more.
-    if (over && totals.fat_high < amount) return impact(diet, totals.fat_high, `${isToday() ? 'D' : 'T'}${beyond}, z\u00a0toho tímhle ${unknown.length > 0 ? fat : mostFat(totals, diet.limits.meal)}.`);
+    if (over && totals.fat_high < amount) return impact(diet, totals.fat_high, `${isToday() ? 'D' : 'T'}${beyond}, z\u00a0toho tímhle ${isPartly ? fat : mostFat(totals, diet.limits.meal)}.`);
     const rest = over
       ? `${isToday() ? 'd' : 't'}${beyond}`
       : `${isToday() ? 'pak dnes zbývá' : date > session().today ? 'pak ten den zbývá' : 'pak ten den zbývalo'} ${bound}${text}`;
     return impact(diet, totals.fat_high, `Tímhle ${fat} tuku, ${rest}.`);
   };
-  const energyOnDay = ({ totals, unknown }, whole) => {
+  const energyOnDay = ({ totals }, whole, isPartly) => {
     const energy = watched(whole);
-    return energy && energyEffect(totals, energy, { eaten: true, today: isToday(), isPartly: unknown?.length > 0 });
+    return energy && energyEffect(totals, energy, { eaten: true, today: isToday(), isPartly });
   };
 
   let unit = 'g';
@@ -246,16 +246,16 @@ export async function entry({ date, id, session, signal }) {
   const weights = amounts({
     shown: () => shown,
     mayChange: mayAdjust,
-    effect: (entry) => {
+    effect: (entry, position) => {
       const limits = day.diet?.limits;
-      const isPartly = entry.unknown?.length > 0;
+      const isPartly = isPartlyKnown(entry, position);
       const over = limits && overLimits(entry.items, entry, { limits, isOwn: (one) => one.id === id, isPartly });
       const all = withChanged(dayAsLeft(day), entry);
       const { kcal: energy } = entry.totals;
       const isMore = entry.items.length > 1 || isPartly;
       return [
         isMore && !watched(all) && h('p', {}, `Celé jídlo ${kcal(energy)}${limits ? '' : `, ${eatenFat(entry.totals, isPartly)} tuku`}`),
-        effectOf(entry, all), overSaid(over, limits, isPartly, entry.flags),
+        effectOf(entry, all, isPartly), overSaid(over, limits, isPartly, entry.flags),
       ];
     },
   });
@@ -424,6 +424,9 @@ export async function entry({ date, id, session, signal }) {
     draw();
     refresh();
   }, { signal });
+
+  // Mostly because somebody has changed it, so what is shown is old.
+  queue.addEventListener('refused', ({ detail: { job } }) => { if (job.entry?.id === id) refresh(); }, { signal });
 
   draw();
   refresh();

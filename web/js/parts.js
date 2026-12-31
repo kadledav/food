@@ -1,6 +1,7 @@
 // Pieces that more screens show: the butter, a state, a picture, the contents.
 
 import { ApiError, photoAddress } from './api.js';
+import { isPartlyKnown } from './as-left.js';
 import { basicSource } from './basic-foods.js';
 import { cancel, h, icon, sheet } from './dom.js';
 import { amount as amountInput, field, form, numberOf } from './form.js';
@@ -165,9 +166,10 @@ function weightOf(items) {
  * What a meal consists of and its values; `change` leads to where they are
  * changed, `under(position)` may add something to an item, `weigh(position)` is what a tap on it does, if anything.
  */
-export function contents({ items, totals, unknown = [] }, limits, hint, change = null, under = () => null, weigh = () => null) {
+export function contents(meal, limits, hint, change = null, under = () => null, weigh = () => null) {
+  const { items, totals, unknown = [] } = meal;
   // Nothing may look as if it were all.
-  const isPartly = unknown.length > 0;
+  const isPartly = isPartlyKnown(meal);
   const weighed = isPartly ? null : weightOf(items);
   const taps = items.map((_, position) => weigh(position));
   return h('section', {},
