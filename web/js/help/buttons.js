@@ -39,7 +39,8 @@ const WRITING = [
   {
     name: 'Přidat poznámku', only: hasAi, also: 'popis popisek doplnit zmenit rozpoznat znovu spatne jidlo',
     say: ['Je u jídla hned po vyfocení a kdykoli potom na jeho obrazovce nahoře, i ve starších dnech. Napiš, co to je nebo co z fotky není vidět, třeba „kuřecí, smažené na oleji“. Když už u jídla hodnoty jsou, rozpozná se znovu z fotky a poznámky a výsledek nahradí to, co tam bylo. Vrátit to jde po otevření jídla.',
-      'Hodnoty, které už jsou upravené, poznámka jen opraví. *Rozpoznat znovu* je udělá celé od začátku. Na obrazovce takového jídla je místo poznámky *Opravit*.'],
+      'Hodnoty, které už jsou upravené, poznámka jen opraví. *Rozpoznat znovu* je udělá celé od začátku. Na obrazovce takového jídla je místo poznámky *Opravit*.',
+      'Váhu těstovin, rýže a luštěnin piš za sucha, jak se váží před vařením: „100 g špaget“ je 100 g suchých. U jídla pak bude váha po uvaření, asi dvakrát až třikrát větší. Když je vážíš uvařené, připiš to.'],
   },
   {
     name: 'Vrátit', also: 'zpet omyl smazat',
@@ -181,7 +182,8 @@ const MEAL = [
   },
   {
     name: 'Opravit větou', only: hasAi, also: 'bylo to na masle veta oprava',
-    say: ['Pro drobnou změnu. Napiš, co je jinak, třeba „bez omáčky“ nebo „rýže byla jen polovina“. Změní se jen to, co věta říká, a *Vrátit* opravu zruší. Když je to úplně jiné jídlo, použij radši *Přidat poznámku*.'],
+    say: ['Pro drobnou změnu. Napiš, co je jinak, třeba „bez omáčky“ nebo „rýže byla jen polovina“. Změní se jen to, co věta říká, a *Vrátit* opravu zruší. Když je to úplně jiné jídlo, použij radši *Přidat poznámku*.',
+      'Váha těstovin, rýže a luštěnin je i tady za sucha, pokud nepřipíšeš, že jsou uvařené.'],
   },
   {
     name: 'Upravit složení', only: hasAi, also: 'polozky gramy rucne odebrat pridat',

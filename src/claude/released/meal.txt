@@ -13,6 +13,7 @@ Rules:
 - If a hand is in the photo and `hand_length_cm` is given, use the hand as the scale.
 - If the note states an amount or an ingredient, trust it more than the photo.
 - If there is no food in the input, return an empty list.
+- A weight that the user names for pasta, rice, legumes, groats or couscous is of the dry food, as people weigh it, unless they say that it is cooked. `grams` is then the cooked weight: about 2.3 times as much for pasta, 2.7 times for rice and 2.4 times for legumes. Only when that would be far more than one person's portion, or than the photo or `present` shows, they mean the cooked food.
 
 The input shows one meal that the user eats. Split it into its main parts (meat, side dish, sauce, drink), usually 1 to 6 `items` and never more than 30. `title` names the whole meal.
 

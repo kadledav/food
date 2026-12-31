@@ -95,6 +95,13 @@ const SOURCES: &str = "\
 - If the note states an amount or an ingredient, trust it more than the photo.
 - If there is no food in the input, return an empty list.";
 
+/// Not for a recipe, its ingredients are weighed before they are cooked anyway.
+const DRY: &str = "
+- A weight that the user names for pasta, rice, legumes, groats or couscous is of the dry food, as \
+people weigh it, unless they say that it is cooked. `grams` is then the cooked weight: about 2.3 \
+times as much for pasta, 2.7 times for rice and 2.4 times for legumes. Only when that would be far \
+more than one person's portion, or than the photo or `present` shows, they mean the cooked food.";
+
 const MEAL: &str = "
 
 The input shows one meal that the user eats. Split it into its main parts (meat, side dish, sauce, \
@@ -187,6 +194,10 @@ the item it belongs to or as a new item.
 \"je to kuřecí s rýží\"), the right food takes the place of the wrong one: leave the wrong item out \
 and estimate the right one as that food, for about the same amount unless the sentence says another. \
 Never keep both. What is right already is not added a second time.
+- If `correction` names what is in a sauce, a spread, a salad or another item that `present` has \
+only in general or guessed otherwise, the named ingredients take the place of that item: leave it \
+out, never keep both. Together they weigh about as much as it did, unless the sentence says \
+another. Only what was added to it (\"ještě\", \"navíc\") comes on top.
 - Copy every other item exactly: the same name, grams and values. Do not estimate them again, even \
 if you would have estimated them otherwise.
 - If the user ate only a part or more than one portion, multiply `grams` and all values of the \
@@ -218,7 +229,7 @@ pub fn system(request: &Request) -> String {
     let flags = if request.diet { FLAGS } else { "" };
     let rules: &[&str] = match request.task {
         Task::Recipe => &[FAT, DETAILS, LEAN, SOURCES],
-        _ => &[SERVED, FAT, DETAILS, SIZES, LEAN, HAND, SOURCES],
+        _ => &[SERVED, FAT, DETAILS, SIZES, LEAN, HAND, SOURCES, DRY],
     };
     let rules = rules.concat();
     [
@@ -519,6 +530,33 @@ mod tests {
     }
 
     #[test]
+    fn a_weight_of_pasta_is_of_the_dry_one() {
+        let amendment = Amendment {
+            sentence: "80 g těstovin".to_owned(),
+            title: "Těstoviny".to_owned(),
+            items: Vec::new(),
+            flags: None,
+        };
+        let told = |task, amendment| {
+            system(&Request {
+                task,
+                amendment,
+                ..request("80 g těstovin")
+            })
+        };
+        for (task, amendment, is_told) in [
+            (Task::Meal, None, true),
+            (Task::Meal, Some(amendment), true),
+            (Task::Dishes, None, true),
+            // It asks for the cooked weight in a way of its own.
+            (Task::Recipe, None, false),
+        ] {
+            let told = told(task, amendment);
+            assert_eq!(told.contains("is of the dry food"), is_told, "{told}");
+        }
+    }
+
+    #[test]
     fn a_recipe_is_about_the_whole_pot() {
         let recipe = Request {
             task: Task::Recipe,
@@ -591,6 +629,7 @@ mod tests {
         assert!(!schema.contains("question") && !schema.contains("label"));
         let told = system(&correction);
         assert!(told.contains("the right food takes the place of the wrong one"));
+        assert!(told.contains("the named ingredients take the place of that item"));
         assert!(!told.contains("`note` is right"), "{told}");
     }
 }
