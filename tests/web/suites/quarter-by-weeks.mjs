@@ -21,8 +21,11 @@ const cardText = async (name) => (await card(name).innerText()).replace(/\u00a0/
 const [DAYS, WEEKS] = ['Po dnech', 'Po týdnech'];
 /** Until the card says it. */
 const says = (name, pattern) => until(async () => assert.match(await cardText(name), pattern));
-/** "14. 12." of a day so many days ago. */
-const short = (ago) => { const [, month, date] = day(-ago).split('-').map(Number); return `${date}. ${month}.`; };
+/** "14. 12." of a day so many days ago, with the year when it is another one. */
+const short = (ago) => {
+  const [year, month, date] = day(-ago).split('-').map(Number);
+  return `${date}. ${month}.${year === Number(day().slice(0, 4)) ? '' : ` ${year}`}`;
+};
 const earlier = () => page.getByRole('button', { name: 'Dřívější období' });
 
 await changeProfile({ manual: { kcal: 1800 } });
@@ -228,7 +231,7 @@ await test('the last seven days and the last week of the calendar are told apart
   await settled();
   const heading = async (where) => (await page.locator(`${where} .heading`).innerText()).replace(/\u00a0/g, ' ').replace(/\s*\n\s*/g, ' | ');
   assert.match(await heading('.balance'), new RegExp(`^Posledních 7 dní \\| \\p{L}{2} ${short(7)} až \\p{L}{2} ${short(1)}$`.replaceAll('. ', '\\. '), 'u'));
-  assert.match(await heading('.week'), /^Ohlédnutí za minulým týdnem \| po \d+\. \d+\. až ne \d+\. \d+\.$/);
+  assert.match(await heading('.week'), /^Ohlédnutí za minulým týdnem \| po \d+\. \d+\.(?: \d{4})? až ne \d+\. \d+\.(?: \d{4})?$/);
 });
 
 await test('nothing repeats before troubles: that stays at the end', async () => {
