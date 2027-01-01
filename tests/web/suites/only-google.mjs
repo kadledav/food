@@ -146,7 +146,8 @@ await test('a key for reading is made after Google proves who it is', async () =
   await reads(/Potvrzeno/, '#notice');
   assert.equal(new URL(page.url()).hash, '#/reading-keys');
   assert.equal(await page.locator('input[type=password]').count(), 0);
-  // It ends while the screen is open.
+  // It ends while the screen is open, not while it is still being read.
+  await button('Vytvořit klíč').waitFor();
   await only();
   await button('Vytvořit klíč').click();
   await reads(/už vypršelo/, '#notice');
