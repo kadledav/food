@@ -292,7 +292,9 @@ await test('what comes to another meal meanwhile is drawn at once, without a los
   await change.focus();
   await repeat(porridge);
   await until(async () => assert.deepEqual((await rows()).Tuky, ['až 12 g', '36 z 50 g']));
-  assert.ok(await change.evaluate((one) => one === document.activeElement));
+  await until(async () => assert.equal(await waiting(), ''));
+  // Asked in one step: each draw makes a new button, so one that was found a moment ago may be the former one.
+  assert.equal(await page.evaluate(() => document.activeElement.closest('.entry') && document.activeElement.textContent), 'Změnit');
   network.clear();
 });
 
