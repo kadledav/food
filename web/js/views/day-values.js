@@ -121,9 +121,10 @@ function fatOfMeal({ totals }, limits, isPartly) {
 }
 
 /**
- * What a meal had next to its whole `day` with it: the main values, each of the day against its goal. Null when
- * nobody knows any value of the meal. With `isPartly` more of the meal was eaten than its values say, `waiting` and
- * `uncounted` are as for the day itself, `isToday` whether it is the present day.
+ * What a meal had next to its whole `day` with it: the main values, each of the day against its goal. One that is
+ * not on the day any more, as it is just being deleted, stands there alone. Null when nobody knows any value of the
+ * meal. With `isPartly` more of it was eaten than its values say, `waiting` and `uncounted` are as for the day
+ * itself, `isToday` whether it is the present day.
  */
 export function mealInDay(entry, day, { waiting, isPartly, uncounted, isToday }) {
   const { totals } = entry;
@@ -132,7 +133,8 @@ export function mealInDay(entry, day, { waiting, isPartly, uncounted, isToday })
   const { name: fat, ...ofFat } = comparedFat(day);
   /** The name of a column with the "aspoň" that holds for all of it. */
   const column = (name, values, isLess) => `${name}${isSaidOnce(values, isLess) ? ' aspoň' : ''}`;
-  const heads = [column('Tohle jídlo', totals, isPartly), column(isToday ? 'Dnes' : 'Ten den', sums.values, sums.isPartly)];
+  const isOnDay = day.entries.some(({ id }) => id === entry.id);
+  const heads = [column('Tohle jídlo', totals, isPartly), isOnDay && column(isToday ? 'Dnes' : 'Ten den', sums.values, sums.isPartly)].filter(Boolean);
   const inGrams = (key) => h('strong', {}, valueOf(totals, key, grams, isPartly));
   const joules = ({ kcal: energy }, isLess) => isSaid({ kcal: energy }, 'kcal', kcal, isLess) && h('small', { class: 'eaten-joules' }, kilojoules(energy));
   const rows = [
@@ -145,12 +147,12 @@ export function mealInDay(entry, day, { waiting, isPartly, uncounted, isToday })
   ];
   if (!rows.some(([key]) => isSaid(totals, key, grams, isPartly))) return null;
   return h('div', { class: 'in-day' }, h('table', { role: 'table' },
-    h('caption', { class: 'visually-hidden' }, 'Hlavní hodnoty jídla a dne'),
+    h('caption', { class: 'visually-hidden' }, isOnDay ? 'Hlavní hodnoty jídla a dne' : 'Hlavní hodnoty jídla'),
     h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' },
       h('th', { scope: 'col', role: 'columnheader' }, h('span', { class: 'visually-hidden' }, 'Hodnota')),
       heads.map((name) => h('th', { scope: 'col', role: 'columnheader' }, name)))),
-    h('tbody', { role: 'rowgroup' }, rows.map(([key, name, ofMeal, ofDay]) => h('tr', { role: 'row', class: key === 'sugars' && 'within' },
-      h('th', { scope: 'row', role: 'rowheader' }, name), [ofMeal, ofDay].map((cell, index) => h('td', { role: 'cell', 'data-column': heads[index] }, cell)))))));
+    h('tbody', { role: 'rowgroup' }, rows.map(([key, name, ...cells]) => h('tr', { role: 'row', class: key === 'sugars' && 'within' },
+      h('th', { scope: 'row', role: 'rowheader' }, name), heads.map((head, index) => h('td', { role: 'cell', 'data-column': head }, cells[index])))))));
 }
 
 /** The values of a whole meal in one row, for the time when they are just changing; `limits` are null without the diet. */

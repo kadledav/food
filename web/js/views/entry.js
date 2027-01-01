@@ -105,6 +105,7 @@ export async function entry({ date, id, session, signal }) {
       return;
     }
     shown = fresh;
+    day = withChanged(day, fresh);
     draw();
     await refresh();
   };
@@ -204,6 +205,8 @@ export async function entry({ date, id, session, signal }) {
 
   /** What `entry` does to its day, `all` is that day with it. With `isPartly` more of it was eaten than its values say. */
   const effectOf = (entry, all, isPartly) => {
+    // It is just being deleted.
+    if (!find(all)) return null;
     const whole = withUncounted(all, date);
     return [whole.diet && effectOnDay(entry, whole.diet, isPartly), energyOnDay(entry, whole, isPartly)];
   };
@@ -460,7 +463,12 @@ export async function entry({ date, id, session, signal }) {
     const known = diary.knownDay(date);
     if (find(known)) day = known;
   };
-  queue.addEventListener('gone', followDay, { signal });
+  for (const type of ['gone', 'spared']) {
+    queue.addEventListener(type, () => {
+      followDay();
+      refresh();
+    }, { signal });
+  }
   queue.addEventListener('sent', ({ detail: { job } }) => {
     if (job.entry?.id !== id) {
       followDay();

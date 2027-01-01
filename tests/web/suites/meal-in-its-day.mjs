@@ -239,6 +239,39 @@ await test('another meal deleted without a signal is not in the day here either,
   network.clear();
 });
 
+await test('a meal that is just being deleted stands there alone, without a word about the day it is no more in', async () => {
+  const { lentils } = await withTwo();
+  network.down = true;
+  await openEntry(lentils.id);
+  await button('Smazat záznam').click();
+  await page.locator('.eaten').waitFor();
+  await openEntry(lentils.id);
+  const alone = page.getByRole('table', { name: 'Hlavní hodnoty jídla', exact: true });
+  await alone.waitFor();
+  assert.deepEqual((await alone.locator('thead th').allTextContents()).map(plain).slice(1), ['Tohle jídlo']);
+  assert.deepEqual((await alone.locator('tbody tr').evaluateAll((all) => all.map((row) => row.cells.length))), [2, 2, 2, 2, 2]);
+  assert.equal(await page.locator('.entry .impact').count(), 0);
+  assert.doesNotMatch(await page.locator('.entry').innerText(), /dnes zbývá/);
+  await button(/^čočka /).click();
+  await page.getByRole('slider', { name: 'Množství' }).waitFor();
+  assert.match(await text('.whole-meal'), /420/);
+  assert.equal(await page.locator('dialog .impact').count(), 0);
+  await dialogButton('Zrušit').click();
+  await noDialog();
+  network.clear();
+});
+
+await test('a portion that was saved counts in the day at once, before the day is read again', async () => {
+  const { lentils } = await withTwo();
+  await openEntry(lentils.id);
+  await settled();
+  network.rule('GET', /^\/api\/days/, 'hold', 99);
+  await button('půlka porce').click();
+  await until(async () => assert.deepEqual((await rows()).Tuky, ['až 6 g', '14 z 50 g']));
+  assert.equal((await here()).left, '36 g');
+  network.clear();
+});
+
 await test('what comes to another meal meanwhile is drawn at once, without a lost tap or focus', async () => {
   const { porridge, lentils } = await withTwo();
   await openEntry(lentils.id);
