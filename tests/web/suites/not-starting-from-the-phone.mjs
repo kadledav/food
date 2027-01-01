@@ -2,8 +2,8 @@
 
 import assert from 'node:assert/strict';
 
-import { MODULE, startStarting } from '../lib/starting.mjs';
-import { until } from '../lib/time.mjs';
+import { lose, MODULE, startStarting } from '../lib/starting.mjs';
+import { sleep, until } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
 const world = await start({ serviceWorkers: 'allow' });
@@ -12,16 +12,13 @@ const { testNew, testKept } = await startStarting(world);
 
 /** Every file but not the data. */
 const FILES = /^\/(?!api\/)/;
-const HANDLER = 'event.respondWith((async () => {';
+const HANDLER = 'async function answer(path) {';
 
-/** The files in the storage of the worker, which it has under its version. */
-const change = (page, how) => page.evaluate(async ([path, how]) => {
+/** A file in the storage of the worker is wrong. */
+const spoil = (page) => page.evaluate(async (path) => {
   const [version] = await caches.keys();
-  const cache = await caches.open(version);
-  if (how === 'without all') await caches.delete(version);
-  else if (how === 'without one') await cache.delete(path);
-  else await cache.put(path, new Response('', { status: 500 }));
-}, [MODULE, how]);
+  await (await caches.open(version)).put(path, new Response('', { status: 500 }));
+}, MODULE);
 
 /** Writes a meal that waits to be sent. */
 const writeMeal = (page) => page.evaluate(async () => {
@@ -41,7 +38,7 @@ for (const [name, how] of [['refuses', "return new Response('', { status: 500 })
     network.rewrite = (path, text) => {
       if (path !== '/sw.js') return null;
       assert.ok(text.includes(HANDLER));
-      return text.replace(HANDLER, `${HANDLER} if (pathname === '${MODULE}' && !self.once) { self.once = true; ${how}; }`);
+      return text.replace(HANDLER, `${HANDLER} if (path === '${MODULE}' && !self.once) { self.once = true; ${how}; }`);
     };
     await open();
     await runs();
@@ -61,7 +58,7 @@ await testKept('all files kept, the network silent: starts at once', async ({ op
 });
 
 await testKept('one file lost and no answer: said, then the app starts and has the file again', async ({ page, open, runs, fails, retry }) => {
-  await change(page, 'without one');
+  await lose(page, [MODULE]);
   network.rule('GET', new RegExp(MODULE), 'hold', 1);
   await open();
   await fails();
@@ -73,7 +70,7 @@ await testKept('one file lost and no answer: said, then the app starts and has t
 });
 
 await testKept('all files lost: they are put back, and the app starts without a signal', async ({ page, open, runs }) => {
-  await change(page, 'without all');
+  await lose(page);
   await open();
   await runs();
   network.rule('GET', FILES, 'cut', 999);
@@ -82,7 +79,7 @@ await testKept('all files lost: they are put back, and the app starts without a 
 });
 
 await testNew('the storage refuses: the files come from the server', async ({ open, runs, kept }) => {
-  network.rewrite = (path, text) => (path === '/sw.js' ? text.replace(HANDLER, `caches.open = () => Promise.reject(new Error('no storage')); ${HANDLER}`) : null);
+  network.rewrite = (path, text) => (path === '/sw.js' ? text.replace(HANDLER, `${HANDLER} caches.open = () => Promise.reject(new Error('no storage'));`) : null);
   await open();
   await runs();
   await kept();
@@ -90,36 +87,60 @@ await testNew('the storage refuses: the files come from the server', async ({ op
   await runs();
 });
 
-await testKept('a spoilt file: the second Zkusit znovu gets by the worker, and nothing written is lost', async ({ page, open, runs, kept, fails, retry }) => {
-  await change(page, 'spoilt');
+/** The worker is there, and the app starts without a signal. */
+const startsAlone = async ({ page, open, runs }) => {
+  const rule = network.rule('GET', FILES, 'cut', 999);
+  await open();
+  await runs();
+  rule.times = 0;
+  assert.equal(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length), 1);
+};
+
+await testKept('a spoilt file, also with another tab open: Zkusit znovu mends it, and nothing written is lost', async (phone) => {
+  const { page, open, runs, fails, retry } = phone;
+  const other = await page.context().newPage();
+  await other.goto(network.url);
+  await other.locator('.left').waitFor();
+  await spoil(page);
   await open();
   await fails();
+  await other.evaluate(() => { document.title = 'untouched'; });
   await writeMeal(page);
-  await retry();
-  await fails();
-  assert.equal((await entries()).length, 0);
   await retry();
   await runs();
   await until(async () => assert.equal((await entries()).length, 1));
   assert.equal(await page.evaluate(() => localStorage.getItem('zkouska')), 'rozepsané');
-  // The worker is back with good files.
-  await kept();
-  network.rule('GET', FILES, 'cut', 999);
-  await open();
-  await runs();
+  assert.equal(await other.title(), 'untouched');
+  await startsAlone(phone);
 });
 
-await testKept('a spoilt file without a signal: the worker stays however many times it is tried', async ({ page, open, fails, retry }) => {
-  await change(page, 'spoilt');
+await testKept('a spoilt file without a signal: tried again and again, the worker and its files stay', async (phone) => {
+  const { page, open, fails, retry, runs } = phone;
+  await spoil(page);
   network.rule('GET', FILES, 'cut', 999);
-  network.rule('HEAD', FILES, 'cut', 999);
   await open();
   for (let times = 0; times < 2; times++) {
     await fails();
     await retry();
+    await sleep(1000);
   }
   await fails();
-  assert.equal(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length), 1);
+  network.clear();
+  await retry();
+  await runs();
+  await startsAlone(phone);
+});
+
+await testKept('the app runs and waits for the data: the watch says nothing', async (phone) => {
+  const { page, open } = phone;
+  await page.evaluate(() => localStorage.clear());
+  network.rule('GET', /^\/api\//, 'hold', 999);
+  await open();
+  await sleep(9000);
+  assert.ok(await page.evaluate(() => 'runs' in document.documentElement.dataset));
+  assert.equal(await page.getByText('Nejde to načíst').count(), 0);
+  network.clear();
+  await startsAlone(phone);
 });
 
 await testKept('the worker dropped and registered again keeps all files', async ({ page, open, runs, kept }) => {

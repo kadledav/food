@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 
 import { MODULE, startStarting } from '../lib/starting.mjs';
-import { sleep, until } from '../lib/time.mjs';
+import { sleep } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
 const world = await start({ serviceWorkers: 'allow' });
@@ -31,7 +31,6 @@ for (const [name, action] of [['has no answer', 'hold'], ['breaks', 'cut']]) {
     network.clear();
     await retry();
     await runs();
-    await until(async () => assert.equal(await page.evaluate(() => sessionStorage.length), 0));
   });
 }
 
@@ -47,28 +46,46 @@ await testNew('the same words and look as when the server does not answer', asyn
   assert.deepEqual(early, await look(page));
 });
 
-await testNew('a late start: the message goes and nothing of it stays', async ({ page, loads, open, fails, runs }) => {
-  network.rule('GET', new RegExp(MODULE), 'slow', 1, 9000);
+await testNew('a late start: the message goes as soon as the modules run, also when the data are late', async ({ page, loads, open, fails, runs }) => {
+  network.rule('GET', new RegExp(MODULE), 'slow', 1, 13_000);
+  network.rule('GET', /\/api\/session/, 'slow', 1, 4000);
   await open();
   await fails();
+  await page.waitForFunction(() => 'runs' in document.documentElement.dataset);
+  await page.getByText('Nejde to načíst').waitFor({ state: 'detached', timeout: 2000 });
   await runs();
   assert.equal(await page.getByText('Nejde to načíst').count(), 0);
-  await sleep(1500);
-  assert.equal(await page.getByText('Nejde to načíst').count(), 0);
-  assert.equal(await page.evaluate(() => sessionStorage.length), 0);
   assert.ok(loads() <= 1);
 });
+
+for (const [name, action] of [['breaks', 'cut'], ['is silent', 'hold']]) {
+  await testNew(`the network ${name} for good: Zkusit znovu leaves the message there and can be pressed again`, async ({ page, open, fails, retry, runs }) => {
+    network.rule('GET', new RegExp(MODULE), 'hold', 99);
+    await open();
+    await fails();
+    network.clear();
+    network.rule('GET', /./, action, 999);
+    for (let times = 0; times < 2; times++) {
+      await retry();
+      await page.locator('#screen button:not([aria-busy])').waitFor({ timeout: 5000 });
+      await fails();
+    }
+    network.clear();
+    await retry();
+    await runs();
+  });
+}
 
 await testNew('a slow network is no trouble: files come all the time', async ({ page, open }) => {
   await page.addInitScript(() => {
     globalThis.said = false;
     new MutationObserver(() => { globalThis.said ||= document.body?.innerText.includes('Nejde to načíst') ?? false; }).observe(document, { childList: true, subtree: true });
   });
-  network.rule('GET', /./, 'slow', 9999, 400);
+  network.rule('GET', /./, 'slow', 9999, 500);
   const from = Date.now();
   await open();
   await page.locator('.left').waitFor({ timeout: 40_000 });
-  assert.ok(Date.now() - from > 7000, 'the start was not slow');
+  assert.ok(Date.now() - from > 11_000, 'the start was not slow');
   assert.equal(await page.evaluate(() => globalThis.said), false);
 });
 
@@ -76,7 +93,7 @@ await testNew('the styles have no answer: asked for once more, and the app is se
   network.rule('GET', /\/css\/app\.css/, 'hold', 1);
   await open();
   await runs();
-  await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0 && getComputedStyle(document.body).fontFamily.includes('system-ui'), null, { timeout: 9000 });
+  await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0 && getComputedStyle(document.body).fontFamily.includes('system-ui'), null, { timeout: 13_000 });
   assert.equal(await page.getByText('Nejde to načíst').count(), 0);
 });
 

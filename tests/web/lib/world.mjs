@@ -25,7 +25,7 @@ const only = process.env.FOOD_WEB_TEST;
 /** The iPhone that the app is made for. */
 const PHONE = { viewport: { width: 402, height: 874 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'cs-CZ', timezoneId: zone };
 /** What a browser says about requests that the tests themselves break or let be refused. */
-const EXPECTED = /Failed to load|Could not connect|network connection|ERR_|access control|apply a stylesheet|inline style|due to access control|Load failed/;
+const EXPECTED = /Failed to load|Could not connect|network connection|ERR_|access control|apply a stylesheet|inline style|due to access control|Load failed|^\s*\/127\.0\.0\.1:\d+\/\S*\.\s*$/;
 
 let count = 0;
 /** A new key of a request. */

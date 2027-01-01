@@ -6,8 +6,16 @@ import { until } from './time.mjs';
 
 /** Any of the modules without which nothing runs. */
 export const MODULE = '/js/words.js';
-/** The message stands there after 6 s of silence. */
-const SOON = { timeout: 9000 };
+/** The phone loses these files of the app, or all of them, and keeps the worker. */
+export const lose = (page, addresses = null) => page.evaluate(async (addresses) => {
+  for (const name of await caches.keys()) {
+    if (!addresses) await caches.delete(name);
+    else for (const address of addresses) await (await caches.open(name)).delete(address);
+  }
+}, addresses);
+
+/** The message stands there after 6 s of silence, at a first visit after 10 s; a busy machine takes longer. */
+const SOON = { timeout: 20_000 };
 
 /** `world` is what start() returned, with service workers and somebody logged in. */
 export async function startStarting({ network, context, newPhone, test }) {

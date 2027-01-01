@@ -1,45 +1,29 @@
 // Says that the app did not start. A classic script of its own: when one module
 // does not come, none of them runs, and the page would stay blank without a word.
+// Once they run, the app speaks for itself, see main.js.
 
 (() => {
   /**
-   * For so many seconds nothing may come before it is said. A first visit over
-   * a slow network takes a minute, but something comes all the time: the
-   * longest silence measured was under 3 s. So the silence is counted, not the start.
+   * For so many seconds nothing may come before it is said. The silence is
+   * counted, not the start: over a slow network that takes a minute, but
+   * something comes all the time. The worker tells of every piece. Without it
+   * only whole files are seen, and at 15 kB/s none came for 5.7 s.
    */
-  const SILENCE_S = 6;
-  /** For how long "Zkusit znovu" waits to hear whether there is a signal. */
-  const SIGNAL_MS = 5000;
-  /** Written by "Zkusit znovu" until the app starts. */
-  const RETRIED = 'start-retried';
+  const SILENCE_S = navigator.serviceWorker?.controller ? 6 : 10;
+  /** For how long "Zkusit znovu" waits for the page and for the worker. */
+  const PATIENCE_MS = 4000;
 
+  const root = document.documentElement;
   const screen = document.getElementById('screen');
   let styles = document.querySelector('link[rel="stylesheet"]');
   let message = null;
 
-  const isStarted = () => [...screen.children].some((child) => child !== message);
-
-  function markRetried(isRetried) {
-    try {
-      if (isRetried) sessionStorage.setItem(RETRIED, 'yes');
-      else sessionStorage.removeItem(RETRIED);
-    } catch { /* Then every time is the first one. */ }
-  }
-
-  function wasRetried() {
-    try {
-      return sessionStorage.getItem(RETRIED) !== null;
-    } catch {
-      return false;
-    }
-  }
-
-  /** The worker does not answer for its own file, so this really asks the server. */
-  async function hasSignal() {
+  /** Would the page come? Else the browser would show its own error instead of the message. */
+  async function canLoad() {
     const ending = new AbortController();
-    const limit = setTimeout(() => ending.abort(), SIGNAL_MS);
+    const limit = setTimeout(() => ending.abort(), PATIENCE_MS);
     try {
-      return (await fetch('/sw.js', { method: 'HEAD', cache: 'no-store', signal: ending.signal })).ok;
+      return (await fetch(location.pathname, { signal: ending.signal })).ok;
     } catch {
       return false;
     } finally {
@@ -47,25 +31,23 @@
     }
   }
 
-  /**
-   * The next page comes without the worker. The started app registers it again,
-   * and it downloads all its files anew.
-   */
-  async function dropWorker() {
-    const workers = await navigator.serviceWorker?.getRegistrations() ?? [];
-    await Promise.all(workers.map((worker) => worker.unregister()));
-  }
+  /** The worker looks for what is wrong with its files, else the same would come again. */
+  const mend = () => new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = resolve;
+    setTimeout(resolve, PATIENCE_MS);
+    if (navigator.serviceWorker?.controller) navigator.serviceWorker.controller.postMessage({ mendUntil: Date.now() + PATIENCE_MS }, [port2]);
+    else resolve();
+  });
 
-  /**
-   * When loading again has not helped once, what the worker gives is wrong.
-   * Without a signal it stays: then there is nothing else to start from.
-   */
   async function tryAgain({ currentTarget: button }) {
-    button.disabled = true;
-    button.setAttribute('aria-busy', 'true');
-    if (wasRetried() && await hasSignal()) await dropWorker().catch(() => {});
-    markRetried(true);
-    location.reload();
+    if (button.ariaBusy) return;
+    button.ariaBusy = 'true';
+    if (await canLoad()) {
+      await mend();
+      location.reload();
+    }
+    button.ariaBusy = null;
   }
 
   const make = (name, properties, ...inside) => {
@@ -74,10 +56,7 @@
     return made;
   };
 
-  /**
-   * The same words and look as when the started app does not reach the server,
-   * see failed() in main.js. The first screen of the app takes its place.
-   */
+  /** The same words and look as when the running app does not reach the server, see failed() in main.js. */
   function tell() {
     message = make('section', { className: 'account' },
       make('h1', {}, 'Nejde to načíst'),
@@ -100,19 +79,23 @@
   }
 
   let silent = 0;
-  const coming = new PerformanceObserver(() => { silent = 0; });
+  const heard = () => { silent = 0; };
+  const coming = new PerformanceObserver(heard);
   coming.observe({ type: 'resource', buffered: true });
+  navigator.serviceWorker?.addEventListener('message', heard);
   // Only seconds in which the page runs: a phone put away meanwhile does not count.
   const watch = setInterval(() => {
-    if (isStarted() && (styles === null || styles.sheet)) {
+    const runs = 'runs' in root.dataset;
+    if (runs) message?.remove();
+    if (runs && (styles === null || styles.sheet)) {
       clearInterval(watch);
       coming.disconnect();
-      markRetried(false);
+      navigator.serviceWorker?.removeEventListener('message', heard);
       return;
     }
     silent += 1;
     if (silent < SILENCE_S) return;
     if (styles && !styles.sheet) askForStyles();
-    if (!isStarted() && !message) tell();
+    if (!runs && !message) tell();
   }, 1000);
 })();

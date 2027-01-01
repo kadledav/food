@@ -30,6 +30,8 @@ export async function startNetwork(appPort) {
     down: false,
     /** Every answer of the API takes so much longer. */
     delay: 0,
+    /** So many bytes a second for all answers together, 0 for as many as can be. */
+    speed: 0,
     /** Requests that the app itself did not answer: nothing that a test has asked for. */
     unanswered: [],
     /** Changes a body on its way to the browser: (path, text) => text, null leaves it. */
@@ -48,12 +50,24 @@ export async function startNetwork(appPort) {
     network.rules = [];
     network.down = false;
     network.delay = 0;
+    network.speed = 0;
   };
   /** Until the page has asked for nothing for a moment. What a rule holds or slows down is not waited for. */
   network.quiet = async (limit = 5000) => {
     const end = Date.now() + limit;
     const from = Date.now();
     while (Date.now() < end && (running > 0 || Date.now() - Math.max(lastChange, from) < QUIET_MS)) await sleep(15);
+  };
+
+  /** The line on which the pieces of all slow answers take turns. */
+  let line = Promise.resolve();
+  const trickle = async (response, content) => {
+    const PIECE = 2500;
+    for (let from = 0; from < content.length; from += PIECE) {
+      line = line.then(() => sleep(1000 * PIECE / (network.speed || Infinity)));
+      await line;
+      response.write(content.subarray(from, from + PIECE));
+    }
   };
 
   const pass = async (request, response, body) => {
@@ -95,7 +109,9 @@ export async function startNetwork(appPort) {
       if (hasLength) headers['content-length'] = content.length;
       else delete headers['content-length'];
       response.writeHead(answer.status, headers);
-      return response.end(content);
+      if (!network.speed) return response.end(content);
+      await trickle(response, content);
+      return response.end();
     } catch (error) {
       network.unanswered.push(`${request.method} ${request.url}: ${error.code ?? error.message}`);
       return cut();

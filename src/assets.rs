@@ -4,6 +4,8 @@ use std::sync::LazyLock;
 
 use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use include_dir::{Dir, File, include_dir};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -52,31 +54,34 @@ pub fn help_video() -> Option<HelpVideo> {
 }
 
 /// The service worker keeps the other files in the phone. It has to change
-/// with any of them, so their list and their hash are written into it. The
-/// video is not among them: only who wants to see it downloads it.
+/// with any of them, so their list with their hashes and the hash of all are
+/// written into it. The video is not among them: only who wants to see it
+/// downloads it.
 static FILLED_WORKER: LazyLock<String> = LazyLock::new(|| {
     let mut files = files(&WEB);
     files.sort_by_key(|file| file.path());
     let mut hash = Sha256::new();
-    let mut paths = Vec::new();
+    let mut hashes = serde_json::Map::new();
     for file in files {
         if is_video(file) {
             continue;
         }
         hash.update(file.contents());
-        match file.path().to_str() {
-            Some(WORKER) | None => {}
-            Some(PAGE) => paths.push("/".to_owned()),
-            Some(path) => paths.push(format!("/{path}")),
-        }
+        let path = match file.path().to_str() {
+            Some(WORKER) | None => continue,
+            Some(PAGE) => "/".to_owned(),
+            Some(path) => format!("/{path}"),
+        };
+        let own = STANDARD.encode(Sha256::digest(file.contents()));
+        hashes.insert(path, own.into());
     }
     let version = hex::encode(&hash.finalize()[..8]);
-    let paths = serde_json::Value::from(paths).to_string();
+    let hashes = serde_json::Value::from(hashes).to_string();
     WEB.get_file(WORKER)
         .and_then(File::contents_utf8)
         .unwrap_or_default()
         .replace("{{version}}", &version)
-        .replace("['{{files}}']", &paths)
+        .replace("{{files}}", &hashes)
 });
 
 fn files<'a>(dir: &'a Dir<'a>) -> Vec<&'a File<'a>> {
@@ -132,10 +137,10 @@ mod tests {
     fn the_worker_knows_every_file_and_the_version() {
         let worker = FILLED_WORKER.as_str();
         assert!(!worker.contains("{{"), "{worker}");
-        assert!(worker.contains(r#""/","#));
+        assert!(worker.contains(r#""/":""#));
         for file in files(&WEB) {
             let path = file.path().to_str().expect("a path");
-            let listed = worker.contains(&format!("\"/{path}\""));
+            let listed = worker.contains(&format!("\"/{path}\":\""));
             let is_kept = path != WORKER && path != PAGE && !is_video(file);
             assert_eq!(listed, is_kept, "{path}");
         }

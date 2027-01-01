@@ -43,6 +43,9 @@ import { watchVersions } from './version.js';
 import { watchBar } from './viewport.js';
 import { forgetWritten } from './written.js';
 
+// All modules are here, so from now on it is this one that says what does not go, not start-watch.js.
+document.documentElement.dataset.runs = '';
+
 const ROUTES = [
   [/^den\/(\d{4}-\d\d-\d\d)$/, ([date], context) => day({ date, ...context })],
   [/^zaznam\/(\d{4}-\d\d-\d\d)\/(\d+)$/, ([date, id], context) => entry({ date, id: Number(id), ...context })],
