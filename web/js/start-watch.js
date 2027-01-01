@@ -13,10 +13,12 @@
   /** For how long "Zkusit znovu" waits for the page and for the worker. */
   const PATIENCE_MS = 4000;
 
-  const root = document.documentElement;
   const screen = document.getElementById('screen');
   let styles = document.querySelector('link[rel="stylesheet"]');
   let message = null;
+
+  /** The app says that it runs. Modules of a version that did not say it yet are known by what they draw. */
+  const isRunning = () => 'runs' in document.documentElement.dataset || [...screen.children].some((child) => child !== message);
 
   /** Would the page come? Else the browser would show its own error instead of the message. */
   async function canLoad() {
@@ -85,7 +87,7 @@
   navigator.serviceWorker?.addEventListener('message', heard);
   // Only seconds in which the page runs: a phone put away meanwhile does not count.
   const watch = setInterval(() => {
-    const runs = 'runs' in root.dataset;
+    const runs = isRunning();
     if (runs) message?.remove();
     if (runs && (styles === null || styles.sheet)) {
       clearInterval(watch);

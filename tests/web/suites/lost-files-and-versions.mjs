@@ -3,9 +3,9 @@
 
 import assert from 'node:assert/strict';
 
-import { meddler, otherVersion, running, stored } from '../lib/other-version.mjs';
+import { meddler, moduleMeddler, otherVersion, otherWithTheSamePage, running, stored } from '../lib/other-version.mjs';
 import { lose, MODULE, startStarting } from '../lib/starting.mjs';
-import { until } from '../lib/time.mjs';
+import { sleep, until } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
 const world = await start({ serviceWorkers: 'allow' });
@@ -76,6 +76,59 @@ for (const [mine, server] of [['usual', 'other'], ['other', 'usual']]) {
     });
   }
 }
+
+for (const [name, addresses] of [['one module', [MODULE]], ['everything', null]]) {
+  await testNew(`${name} is lost and the next version has the same page: one Zkusit znovu, and the way back is open`, async (phone) => {
+    const { page, open, runs, fails, retry } = phone;
+    await opened(phone, 'usual');
+    await lose(page, addresses);
+    network.rewrite = otherWithTheSamePage;
+    // The next version does not get installed.
+    network.rule('GET', /^\/sw\.js/, 'cut', 999);
+    await open();
+    await fails();
+    await retry();
+    for (let times = 0; times < 3; times++) {
+      await runs();
+      assert.deepEqual(await running(page), { page: 'usual', main: 'other' });
+      await open();
+    }
+    await runs();
+    network.rewrite = null;
+    for (let times = 0; times < 3; times++) {
+      await open();
+      await runs();
+      await sleep(500);
+    }
+    assert.deepEqual(await running(page), whole('usual'));
+    network.rule('GET', FILES, 'cut', 999);
+    await open();
+    await runs();
+  });
+}
+
+await testNew('something before the app changes one module, and it is lost: one Zkusit znovu, then it always starts', async ({ page, open, runs, kept, fails, retry }) => {
+  let version = '00001';
+  network.rewrite = (address, text) => (address === '/sw.js' ? text.replace(/VERSION = '...../, `VERSION = '${version}`) : moduleMeddler(address, text));
+  await open();
+  await runs();
+  await kept();
+  await lose(page, [MODULE]);
+  await open();
+  await fails();
+  await retry();
+  for (let times = 0; times < 3; times++) {
+    await runs();
+    await open();
+  }
+  await runs();
+  version = '00002';
+  await open();
+  await until(async () => assert.ok((await page.evaluate(() => caches.keys())).every((name) => name.startsWith(version))));
+  network.rule('GET', FILES, 'cut', 999);
+  await open();
+  await runs();
+});
 
 await testNew('the page is lost and the server is just starting: the other files stay', async (phone) => {
   const { page, open, runs } = phone;

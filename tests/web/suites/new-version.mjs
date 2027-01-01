@@ -85,8 +85,7 @@ await testVersion('a picker given up does not hold Načíst', async ({ page, nam
   await page.evaluate(() => document.querySelector('#picked-photo').dispatchEvent(new Event('cancel')));
   await page.getByRole('button', { name: 'Načíst' }).click();
   await until(async () => assert.equal(await name(), versions.title()));
-  // The app is seen a moment sooner than the page has loaded.
-  await until(async () => assert.equal(loads(), 2));
+  assert.equal(loads(), 2);
 });
 
 await testVersion('a meal that waits survives the loading and is written once', async ({ page }) => {

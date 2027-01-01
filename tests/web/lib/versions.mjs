@@ -43,7 +43,8 @@ export async function startVersions({ network, context, newPhone, test, settled 
       const page = await phone.newPage();
       const name = async () => (await page.locator('h1').first().innerText()).split('\n')[0];
       let loads = 0;
-      page.on('load', () => { loads++; });
+      // The app may be seen a moment before the load event.
+      page.on('domcontentloaded', () => { loads++; });
       versions.number++;
       await page.goto(network.url);
       await page.locator('.left').waitFor();

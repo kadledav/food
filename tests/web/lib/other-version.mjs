@@ -15,20 +15,26 @@ const CHANGES = {
   '/js/main.js': (text) => `import { mark } from './words.js';\n${text}\ndocument.documentElement.dataset.main = mark;\n`,
 };
 
-const changed = (address, text) => CHANGES[address]?.(text) ?? null;
-
 /** For `network.rewrite`: the server has the other version, with a worker that knows its hashes. */
-export function otherVersion(address, text) {
-  if (address !== '/sw.js') return changed(address, text);
+export const otherVersion = (address, text) => versionWith(Object.keys(CHANGES), address, text);
+
+/** The same with a page that did not change, as between most versions. */
+export const otherWithTheSamePage = (address, text) => versionWith(['/js/words.js', '/js/main.js'], address, text);
+
+function versionWith(addresses, address, text) {
+  if (address !== '/sw.js') return addresses.includes(address) ? CHANGES[address](text) : null;
   let worker = text.replace(/VERSION = '...../, "VERSION = 'other");
-  for (const one of Object.keys(CHANGES)) {
+  for (const one of addresses) {
     const usual = fs.readFileSync(path.join(WEB, one === '/' ? 'index.html' : one), 'utf8');
-    worker = worker.replace(hash(usual), hash(changed(one, usual)));
+    worker = worker.replace(hash(usual), hash(CHANGES[one](usual)));
   }
   return worker;
 }
 
-/** For `network.rewrite`: something before the app changes what it sends, and the worker knows nothing of it. */
+/** For `network.rewrite`: something before the app changes one module, and the worker knows nothing of it. */
+export const moduleMeddler = (address, text) => (address === '/js/words.js' ? CHANGES[address](text) : null);
+
+/** For `network.rewrite`: something before the app changes also the page, and the worker knows nothing of it. */
 export const meddler = (address, text) => (address in CHANGES && address !== '/js/main.js' ? CHANGES[address](text) : null);
 
 const hash = (text) => createHash('sha256').update(text).digest('base64');

@@ -6,8 +6,12 @@ const VERSION = '{{version}}';
 /** The SHA-256 of each file as this version has it; by it a lost one is put back. */
 const FILES = JSON.parse('{{files}}');
 const PAGE = '/';
+/** Kept beside the files when this version cannot start any more; says which file it was for. */
+const GIVEN_UP = '/given-up';
 /** So long nothing at all may come before what is waited for is given up. */
 const SILENCE_MS = 20_000;
+/** So many files are mended at once. */
+const AT_ONCE = 6;
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -88,50 +92,78 @@ async function load(path) {
 /**
  * The browser may throw the kept files away and leave the worker, so a lost one
  * is put back. The server may already have another version, and files of two
- * versions do not work together.
+ * versions do not work together: without a kept page, or with this version given
+ * up, the page is the one from the server, and so is all of it.
  */
 async function answer(path) {
-  const there = await kept(path);
-  if (there) return there;
   const isPage = path === PAGE;
-  // Without a kept page the open one came from the server, and so does all of it.
-  const isOfOurs = isPage || await kept(PAGE) !== null;
+  const [there, page, givenUp] = await Promise.all([path, PAGE, GIVEN_UP].map(kept));
+  if (givenUp || (!isPage && !page)) return (await load(path)).file;
+  if (there) return there;
   const { file, hash } = await load(path);
-  if (!isOfOurs) return file;
   if (hash === FILES[path]) await keep(path, file.clone());
-  // The page itself is never refused, but then no kept file may get into it.
+  // Only the page itself is never refused.
   else if (!isPage) return new Response('', { status: 409 });
-  else if (file.ok) await caches.delete(VERSION).catch(() => {});
   return file;
+}
+
+/**
+ * The same answer made anew from all its content. Chromium sometimes gives up
+ * the kept answer itself when it is busy, a few modules at once, and the page
+ * then stays blank.
+ */
+async function whole(file) {
+  const { status, statusText, headers } = file;
+  return new Response(await file.blob(), { status, statusText, headers });
 }
 
 self.addEventListener('fetch', (event) => {
   const { origin, pathname } = new URL(event.request.url);
   if (event.request.method !== 'GET' || origin !== location.origin || !Object.hasOwn(FILES, pathname)) return;
-  event.respondWith(answer(pathname));
+  event.respondWith(answer(pathname).then(whole));
+  if (pathname === PAGE) event.waitUntil(reconsider().catch(() => {}));
 });
 
 /**
  * The app has not started from the kept files. A spoilt or lost one is replaced
  * after the good one has come. Where the server has only another one, this
- * version cannot start any more, and the next page comes whole from the server;
- * not after `until`, for then that page may be on its way already.
+ * version is given up, and the app comes whole from the server until a new one
+ * is installed. Not after `until`: a page with files of this one may be on its
+ * way already.
  */
 async function mend(until) {
+  if (await kept(GIVEN_UP)) return;
   const found = await Promise.all(Object.keys(FILES).map(async (path) => {
     const there = await kept(path);
     return { path, mine: there && await hashOf([await there.blob()]) };
   }));
-  for (const { path, mine } of found.filter(({ path, mine }) => mine !== FILES[path])) {
-    const { file, hash } = await load(path);
-    if (hash === FILES[path]) await keep(path, file);
-    if (Date.now() > until) return;
-    // The same as the kept one: something before the server changes it, and that is how it came.
-    if (file.ok && hash !== FILES[path] && hash !== mine) {
-      await caches.delete(VERSION);
-      return;
+  const wrong = found.filter(({ path, mine }) => mine !== FILES[path]);
+  const mendNext = async () => {
+    while (wrong.length > 0) {
+      const { path, mine } = wrong.shift();
+      const { file, hash } = await load(path);
+      if (hash === FILES[path]) await keep(path, file);
+      if (Date.now() > until) return;
+      // The same as the kept one: something before the server changes it, and that is how it came.
+      if (file.ok && hash !== FILES[path] && hash !== mine) {
+        await keep(GIVEN_UP, new Response(path));
+        return;
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: AT_ONCE }, mendNext));
+}
+
+/**
+ * The server may have gone back to this version. Then the files are good again,
+ * from the next page on: the open one is from the server, so the kept one goes.
+ */
+async function reconsider() {
+  const path = await (await kept(GIVEN_UP))?.text();
+  if (!path || (await load(path)).hash !== FILES[path]) return;
+  const cache = await caches.open(VERSION);
+  await cache.delete(PAGE);
+  await cache.delete(GIVEN_UP);
 }
 
 self.addEventListener('message', (event) => {

@@ -143,6 +143,23 @@ await testKept('the app runs and waits for the data: the watch says nothing', as
   await startsAlone(phone);
 });
 
+await testNew('the page has older modules, which do not say that they run: nothing is drawn over the app', async ({ page, open, runs, kept }) => {
+  const sign = "document.documentElement.dataset.runs = '';";
+  network.rewrite = (path, text) => {
+    if (path !== '/js/main.js') return null;
+    assert.ok(text.includes(sign));
+    return text.replace(sign, '');
+  };
+  await open();
+  await runs();
+  await kept();
+  await open();
+  await runs();
+  await sleep(8000);
+  await runs();
+  assert.equal(await page.getByText('Nejde to načíst').count(), 0);
+});
+
 await testKept('the worker dropped and registered again keeps all files', async ({ page, open, runs, kept }) => {
   await page.evaluate(async () => {
     for (const worker of await navigator.serviceWorker.getRegistrations()) await worker.unregister();
