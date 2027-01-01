@@ -20,11 +20,22 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
+/**
+ * The same answer made anew from all its content. Chromium sometimes gives up
+ * the kept answer itself when it is busy, a few modules at once, and the page
+ * then stays blank.
+ */
+async function whole(file) {
+  const { status, statusText, headers } = file;
+  return new Response(await file.blob(), { status, statusText, headers });
+}
+
 self.addEventListener('fetch', (event) => {
   const { origin, pathname } = new URL(event.request.url);
   if (event.request.method !== 'GET' || origin !== location.origin || !FILES.includes(pathname)) return;
   event.respondWith((async () => {
     const cache = await caches.open(VERSION);
-    return (await cache.match(pathname)) ?? fetch(event.request);
+    const file = await cache.match(pathname);
+    return file ? whole(file) : fetch(event.request);
   })());
 });
