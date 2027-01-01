@@ -14,12 +14,18 @@
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/img/icon-180.png">
 <link rel="stylesheet" href="/css/app.css">
-<script type="module" src="/js/main.js"></script>
 </head>
 <body>
 <main id="screen" tabindex="-1"></main>
 <p id="notice" role="status"></p>
 <p id="announced" class="visually-hidden" role="status"></p>
 <noscript>Jídelníček potřebuje zapnutý JavaScript.</noscript>
+<!-- For start-watch.js; the same words as failed() in main.js has for a server that does not answer. -->
+<template id="not-started">
+<section class="account"><h1>Nejde to načíst</h1><p>Server neodpovídá. Zkontroluj připojení.</p><button type="button" class="primary">Zkusit znovu</button></section>
+</template>
+<!-- Both async and after what they use: neither may wait for the other one, and WebKit holds an async script while any other is awaited. -->
+<script async src="/js/start-watch.js"></script>
+<script async type="module" src="/js/main.js"></script>
 </body>
 </html>
