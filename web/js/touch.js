@@ -59,8 +59,8 @@ export const untouched = () => press?.over ?? Promise.resolve();
  * `draw` of something that is drawn also by itself, not only by what the person does. While a tap is under way it
  * waits, and then draws once, however many times it was wanted. What the tap itself does is drawn at once, and so is
  * what was made only after the finger came down: it is not under it. `signal` ends with the screen.
- * Only the drawing waits, never what the screen knows: a handler that reads it asks `seen` first whether it is still the
- * thing that was drawn.
+ * Only the drawing waits, never what the screen knows: a handler that means one of more things, by its place or as the
+ * last one, keeps the one that was drawn and finds out where it is now.
  */
 export function steady(draw, signal) {
   const made = turn;

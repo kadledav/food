@@ -23,8 +23,8 @@ const WEEKDAYS = ['po', 'út', 'st', 'čt', 'pá', 'so', 'ne'];
 /** What a copy is doing, and the words for it. */
 const STATES = [['written', 'Zapsáno'], ['waiting', 'Zapíše se'], ['refused', 'Nezapsalo se']];
 
-/** `shown` returns the present state of the entry, `title` what to call it, `tapped` as of `seen`: what is copied is what was drawn. */
-export function reusing(shown, title, signal, tapped) {
+/** `shown` returns the present state of the entry, `title` what to call it. */
+export function reusing(shown, title, signal) {
   const done = h('div', { role: 'status' });
 
   let drawn = '';
@@ -58,27 +58,22 @@ export function reusing(shown, title, signal, tapped) {
   };
 
   const today = async () => {
-    tapped();
     const { id, totals, unknown } = shown();
     await writeAgain({ source: { entry: id }, title: title(), totals, unknown: unknown.length > 0, moment: now() });
     location.hash = '#/';
   };
 
   const tomorrow = async () => {
-    const check = tapped();
     const date = addDays(now().date, 1);
     if (copiesOf(shown().id).some((one) => one.date === date)) {
       notice('Na zítřek už to zapsané je.');
       return;
     }
     const factor = await askPortion('Kolik na zítra zbylo?', { about: ['Tenhle záznam zůstane, jak je. Zítřejší porci pak jde ještě změnit.'] });
-    if (factor === null) return;
-    check();
-    await copy([date], factor);
+    if (factor !== null) await copy([date], factor);
   };
 
   const days = () => {
-    const check = tapped();
     const last = addDays(now().date, 1);
     const own = shown().date;
     const chosen = new Set();
@@ -107,7 +102,6 @@ export function reusing(shown, title, signal, tapped) {
         count,
         form({ button: 'Zapsat', onsubmit: async () => {
           if (chosen.size === 0) throw new api.ApiError('Vyber aspoň jeden den.', 422);
-          check();
           await copy([...chosen].sort());
           close();
         } }),
@@ -133,27 +127,23 @@ export function reusing(shown, title, signal, tapped) {
     mealKey = newKey();
     return made.id;
   };
-  const keep = () => {
-    const check = tapped();
-    return sheet('Uložit mezi moje jídla', (close) => {
-      const name = h('input', { id: 'own-title', maxlength: 100, required: true, autocomplete: 'off', value: title() });
-      const portions = amount('own-portions', 1, { unit: 'portions', maxlength: 3, inputmode: 'numeric' });
-      return [
-        form({ button: 'Uložit', onsubmit: async () => {
-          const count = numberOf(portions);
-          if (!Number.isInteger(count) || count < 1) throw new api.ApiError('Počet porcí zadej jako celé číslo.', 422);
-          check();
-          const id = await saveMeal(name.value.trim(), count);
-          close();
-          notice('Uloženo. Příště ho zapíšeš přes Jinak.');
-          if (count > 1) location.hash = `#/moje/${id}/kolik/novy`;
-        } },
-        field('Název', name, 'S hodnotami, jaké tu teď jsou.'),
-        field('Na kolik porcí to je', portions, 'Když je tenhle záznam celý hrnec, napiš, na kolik porcí. Pak si půjde dát jen část.')),
-        cancel(close),
-      ];
-    });
-  };
+  const keep = () => sheet('Uložit mezi moje jídla', (close) => {
+    const name = h('input', { id: 'own-title', maxlength: 100, required: true, autocomplete: 'off', value: title() });
+    const portions = amount('own-portions', 1, { unit: 'portions', maxlength: 3, inputmode: 'numeric' });
+    return [
+      form({ button: 'Uložit', onsubmit: async () => {
+        const count = numberOf(portions);
+        if (!Number.isInteger(count) || count < 1) throw new api.ApiError('Počet porcí zadej jako celé číslo.', 422);
+        const id = await saveMeal(name.value.trim(), count);
+        close();
+        notice('Uloženo. Příště ho zapíšeš přes Jinak.');
+        if (count > 1) location.hash = `#/moje/${id}/kolik/novy`;
+      } },
+      field('Název', name, 'S hodnotami, jaké tu teď jsou.'),
+      field('Na kolik porcí to je', portions, 'Když je tenhle záznam celý hrnec, napiš, na kolik porcí. Pak si půjde dát jen část.')),
+      cancel(close),
+    ];
+  });
 
   const buttons = h('div', { class: 'reuse' },
     h('button', { type: 'button', onclick: today }, 'Zapsat znovu teď'),

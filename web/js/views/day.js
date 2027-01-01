@@ -9,7 +9,6 @@ import { energyLine, watched } from '../energy.js';
 import { holds, uncountedWords, watchHolding, withUncounted } from '../holding.js';
 import { answerOf, scanName, scans } from '../scans.js';
 import { followRecipes } from '../recipes.js';
-import { seen } from '../seen.js';
 import { standing } from '../standing.js';
 import { followTables, tableState } from '../tables.js';
 import { announce, cancel, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
@@ -32,7 +31,7 @@ import { isWaiting as isNewVersion, loadNew } from '../version.js';
 import { forMeal, onMeal, saidAdvice, shortAdvice, shortVerdict } from '../verdict.js';
 import { doubtfulWeights } from '../weight.js';
 import { kindAt } from '../when.js';
-import { forgetCaptured, forgetWritten, isJustCaptured, isNotedSince, lastWritten, productIn, setPortion, takeBack, wayBackTo } from '../written.js';
+import { forgetCaptured, forgetWritten, isJustCaptured, isNotedSince, lastWritten, productIn, setPortion, takeBack } from '../written.js';
 import { capturing, continueDraft } from './capturing.js';
 import { productInstead } from './instead.js';
 import { askNote, beforeDeleting, deleteMeal, noteButton, noteOnWay, noteStatus, undoEntry, wordsAbout } from './noting.js';
@@ -185,28 +184,22 @@ export function day({ date, session, signal }) {
   /** Without the model there is no form for its photo. */
   const canMend = ({ kind }) => kind !== 'takeback' && (kind !== 'meal' || analyses.available);
 
-  /** The meal in the line under the day: a finger holds the drawing, and another one may have been written since. */
-  const inLine = seen(wayBackTo, 'Mezitím se zapsalo něco jiného.');
-  const isInLine = (one, other) => JSON.stringify(one) === JSON.stringify(other);
-  const undo = async () => {
-    inLine.tapped(isInLine);
-    await takeBack();
+  const undo = async (written) => {
+    await takeBack(written);
     drawWritten();
     // A photo that was behind it is half written again.
     continueDraft(analyses.available);
   };
-  const resize = async ({ title: what, weighs = null }) => {
-    const check = inLine.tapped(isInLine);
+  const resize = async (written) => {
+    const { title: what, weighs = null } = written;
     const factor = await askPortion('Kolik toho bylo?', { about: [h('strong', {}, what)], weighs });
     if (factor === null) return;
-    check();
-    if (!await setPortion(factor)) notice('Zrovna se to zapisuje, zkus to za chvilku.');
+    if (!await setPortion(written, factor)) notice('Zrovna se to zapisuje, zkus to za chvilku.');
     else refresh();
     drawWritten();
   };
   let drawnWritten = '';
   const drawWritten = steady(() => {
-    inLine.draw();
     const last = lastWritten();
     const here = last?.date === date ? last : null;
     const text = JSON.stringify(here);
@@ -218,7 +211,7 @@ export function day({ date, session, signal }) {
       h('p', {}, icon(here.thrown ? 'remove' : here.waits ? 'sending' : 'ok'), h('span', {}, h('strong', {}, here.thrown ? 'Zahozeno' : here.waits ? 'Zapíše se později' : 'Zapsáno'), ` ${[here.title, amountOf(here)].filter(Boolean).join(', ')}`)),
       h('span', { class: 'written-actions' },
         here.isMeal && h('button', { type: 'button', class: 'link', 'data-focus': 'written-portion', onclick: () => resize(here) }, isFromPot ? 'Jiné množství' : 'Změnit porci'),
-        h('button', { type: 'button', class: 'link', 'data-focus': 'written-undo', 'aria-label': `Vrátit: ${here.title}`, onclick: undo }, 'Vrátit'))));
+        h('button', { type: 'button', class: 'link', 'data-focus': 'written-undo', 'aria-label': `Vrátit: ${here.title}`, onclick: () => undo(here) }, 'Vrátit'))));
   }, signal);
 
   /** Has the person moved the page since the last meal was written? Then it stays where it is. */

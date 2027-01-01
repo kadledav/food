@@ -1,13 +1,14 @@
 // Another phone changes the thing that is just being tapped: the tap is about
 // what was drawn under it, so it never does the same to what has taken its place.
+// What is about the whole meal is done whatever is in it by now.
 
 import assert from 'node:assert/strict';
 
 import { day, sleep, until } from '../lib/time.mjs';
-import { item, newKey, start } from '../lib/world.mjs';
+import { item, start } from '../lib/world.mjs';
 
 const w = await start({ analysisDelay: 0.3, beforeEach: 'startOver' });
-const { page, network, test, end, api, entries, addEntry, answered, go, openEntry, button, dialogButton, reads, settled, ask, online, onAnotherPhone } = w;
+const { page, network, test, end, api, entries, addEntry, addPhotoEntry, analysed, go, openEntry, button, dialogButton, reads, settled, online, onAnotherPhone } = w;
 
 const SCHNITZEL = item('smažený řízek', 200, 480, 38, 24, 22, 27, 2);
 const SALAD = item('bramborový salát', 187, 260, 5, 30, 12, 15, 3);
@@ -68,6 +69,8 @@ await onAnotherPhone({ serviceWorkers: 'block' }, async (other) => {
     await page.mouse.up();
   };
 
+  /** What is left when nothing was done to it. */
+  const ALONE = ['smažený řízek 150', 'okurka 120'];
   for (const [name, prepare, target, check] of [
     ['"Uložit" of an amount', () => type('bramborový salát', 90), save, async () => {
       await page.locator('dialog .error').getByText('Jídlo se mezitím změnilo.').waitFor();
@@ -82,30 +85,7 @@ await onAnotherPhone({ serviceWorkers: 'block' }, async (other) => {
       await isSaid(CHANGED);
       await noSheet();
     }],
-    ['a portion', null, () => button('půlka porce'), async (id) => {
-      await isSaid(CHANGED);
-      assert.equal((await entry(id)).portion, 1);
-    }],
-    ['a sentence', async () => {
-      await button('Opravit', { exact: true }).click();
-      await page.getByLabel('Napiš, co je jinak').fill('jen půl');
-    }, () => dialogButton('Opravit větou'), async (id) => {
-      await page.locator('dialog .error').getByText('Záznam se mezitím změnil.').waitFor();
-      assert.equal((await entry(id)).analysis, null);
-    }],
-    ['"Smazat záznam"', null, () => button('Smazat záznam'), async (id) => {
-      await isSaid(CHANGED);
-      assert.match(page.url(), new RegExp(`/${id}$`));
-    }],
-    ['"Zapsat znovu teď"', null, () => button('Zapsat znovu teď'), async () => {
-      await isSaid(CHANGED);
-      assert.equal((await entries()).length, 1);
-    }],
-    ['"Zbylo na zítra"', null, () => button('Zbylo na zítra'), async () => {
-      await isSaid(CHANGED);
-      await noSheet();
-    }],
-  ]) await test(`${name} is about the meal that was drawn, not about another one`, async () => {
+  ]) await test(`${name} is about the food that was drawn, not about what is in its place`, async () => {
     const id = await lunch();
     await prepare?.(id);
     const removes = await withoutSalad(id);
@@ -114,7 +94,7 @@ await onAnotherPhone({ serviceWorkers: 'block' }, async (other) => {
     // The other food is as it was, also after all that could be sent.
     await sleep(500);
     await isThrough();
-    assert.deepEqual(await weights(id), ['smažený řízek 150', 'okurka 120']);
+    assert.deepEqual(await weights(id), ALONE);
     // And what is there now can be seen.
     await until(async () => assert.doesNotMatch(await page.locator('.items').first().innerText(), /salát/));
   });
@@ -138,55 +118,35 @@ await onAnotherPhone({ serviceWorkers: 'block' }, async (other) => {
     assert.deepEqual(await weights(id), ['smažený řízek 150', 'rohlík 100']);
   });
 
-  await test('a portion that waited for an own change is not chosen for another meal', async () => {
+  for (const [name, prepare, target, check, after = ALONE] of [
+    ['a portion', null, () => button('půlka porce'), async (id) => {
+      await until(async () => assert.equal((await entry(id)).portion, 0.5));
+    }, ['smažený řízek 75', 'okurka 60']],
+    ['a sentence', async () => {
+      await button('Opravit', { exact: true }).click();
+      await page.getByLabel('Napiš, co je jinak').fill('jen půl');
+    }, () => dialogButton('Opravit větou'), async (id) => {
+      await until(async () => assert.equal((await entry(id)).analysis?.correction, 'jen půl'));
+      await until(async () => assert.equal((await entry(id)).analysis.state, 'done'));
+    }, ['smažený řízek 75', 'okurka 60']],
+    ['"Smazat záznam"', null, () => button('Smazat záznam'), async () => {
+      await until(async () => assert.equal((await entries()).length, 0), 20_000);
+    }, null],
+    ['"Zapsat znovu teď"', null, () => button('Zapsat znovu teď'), async () => {
+      await until(async () => assert.equal((await entries()).length, 2));
+    }],
+    ['"Zbylo na zítra"', null, () => button('Zbylo na zítra'), async () => {
+      await dialogButton('celá porce').click();
+      await until(async () => assert.equal((await entries(1)).length, 1));
+    }],
+  ]) await test(`${name} is done also to a meal that another phone has changed`, async () => {
     const id = await lunch();
+    await prepare?.();
     const removes = await withoutSalad(id);
-    await change(id, { fat: 10 });
-    await removes();
-    // Without any finger: the change is just being sent, so the portion waits for it.
-    await button('půlka porce').click();
-    await isThrough();
-    await isSaid(CHANGED);
-    assert.equal((await entry(id)).portion, 1);
-  });
-
-  await test('a dish of an answer that is another one now', async () => {
-    await ask('abc');
-    const [{ id }] = await api('GET', '/queries');
-    await go(`/dotaz/${id}`, other);
-    await other.getByLabel('Poznámka pro rozbor').fill('dlouhy listek');
-    const [before] = (await api('GET', `/queries/${id}`)).dishes;
-    await button('Zkusit přesněji', {}, other).click();
-    await until(async () => assert.equal((await answered(id)).analysis.note, 'dlouhy listek'));
-    assert.notEqual((await answered(id)).dishes[0].title, before.title);
-    await press(button('Dám si tohle'));
-    await online();
-    await settled();
-    await page.mouse.up();
-    await isSaid(/^Dotaz se mezitím změnil\. Tady je, jak vypadá teď\.$/);
-    await noSheet();
-    await page.locator('.dishes').waitFor();
-    assert.equal((await entries()).length, 0);
-  });
-
-  await test('a recipe that is another one now', async () => {
-    const pot = { title: 'Polévka', portions: 4, flags: [], cooked_grams: null, unknown: [], items: [item('zelenina', 400, 200, 8, 40, 4)] };
-    const made = await api('POST', '/meals', { key: newKey(), ...pot });
-    await go(`/moje/${made.id}/kolik`);
-    await go(`/moje/${made.id}`, other);
-    await button('Odebrat zelenina', {}, other).waitFor();
-    await other.getByLabel('Gramy').first().fill('800');
-    await button('Uložit', { exact: true }, other).click();
-    await until(async () => assert.equal((await api('GET', '/meals')).find(({ id }) => id === made.id).items[0].grams, 800));
-    await press(button('Zapsat', { exact: true }));
-    await online();
-    await settled();
-    await page.mouse.up();
-    await isSaid(/^Tohle jídlo se mezitím změnilo\. Tady je, jak vypadá teď\.$/);
-    assert.equal((await entries()).length, 0);
-    // The next tap is about what is there now.
-    await button('Zapsat', { exact: true }).click();
-    await until(async () => assert.equal((await entries())[0]?.items[0].grams, 200));
+    await tapMeanwhile(id, target(), removes);
+    await check(id);
+    if (after) assert.deepEqual(await weights(id), after);
+    assert.doesNotMatch(await page.locator('#notice').innerText(), /mezitím/);
   });
 });
 
@@ -209,6 +169,32 @@ await test('only an own change got through: every tap does its work', async () =
   }
 });
 
+await test('what is known about a food is used although an own change of its weight got through', async () => {
+  const photo = () => addPhotoEntry({ note: 'x', date: day(), time: '00:02' }).then(({ id }) => analysed(id));
+  const { id: first, revision, date, time, meal, title, flags, items } = await photo();
+  await api('PUT', `/entries/${first}`, { revision, date, time, meal, title, flags, items: items.map((one) => ({ ...one, fat: 0.2, fat_high: 0.2, saturated_fat: null })) });
+  const { id, proposals: [{ position }] } = await photo();
+  await openEntry(id);
+  await change(id, { grams: items[0].grams + 10, ms: 600 });
+  await press(page.locator(`[data-focus="use-${position}"]`));
+  await isThrough();
+  await page.mouse.up();
+  await until(async () => assert.equal((await entry(id)).items[position].fat_high, 0.2));
+});
+
+await test('of two same foods the second one, although an own portion gets through while its sheet is open', async () => {
+  const roll = item('rohlík', 50, 140, 4, 28, 1, 1);
+  const id = await lunch([roll, roll]);
+  network.rule('PUT', new RegExp(`/entries/${id}$`), 'slow', 1, 1500);
+  await button('půlka porce').click();
+  await food('rohlík').nth(1).click();
+  await page.getByLabel('Gramy', { exact: true }).fill('20');
+  await until(async () => assert.equal((await entry(id)).portion, 0.5));
+  await settled();
+  await save().click();
+  await until(async () => assert.deepEqual(await weights(id), ['rohlík 25', 'rohlík 20']));
+});
+
 await test('the amount in an open sheet holds although an own change of another food got through', async () => {
   const id = await lunch();
   await type('bramborový salát', 90);
@@ -219,7 +205,7 @@ await test('the amount in an open sheet holds although an own change of another 
   await until(async () => assert.deepEqual(await weights(id), ['smažený řízek 150', 'bramborový salát 90', 'okurka 120']));
 });
 
-await test('"Vrátit" of what was written is not for what was written since', async () => {
+await test('"Vrátit" takes back what stood in its line, not what was written since', async () => {
   const { id: soup } = await addEntry(-1, '12:00', 'lunch', 'Polévka', [CUCUMBER]);
   const { id: roll } = await addEntry(-1, '08:00', 'breakfast', 'Rohlík', [SALAD]);
   const again = (id, title) => page.evaluate(async ([source, name]) => {
@@ -236,10 +222,8 @@ await test('"Vrátit" of what was written is not for what was written since', as
   await again(roll, 'Rohlík');
   await until(async () => assert.equal((await entries()).length, 2));
   await page.mouse.up();
-  await isSaid(/^Mezitím se zapsalo něco jiného\.$/);
+  await until(async () => assert.deepEqual((await entries()).map(({ title }) => title), ['Rohlík']), 20_000);
   await button('Vrátit: Rohlík').waitFor();
-  await sleep(500);
-  assert.equal((await entries()).length, 2);
 });
 
 await test('"Vrátit" of what the server refuses under the finger', async () => {

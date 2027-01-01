@@ -28,8 +28,6 @@ export function lastWritten() {
   if (!sent && (!job || job.state === 'refused')) return null;
   return { ...last, factor: last.factor ?? last.entry?.portion ?? null, waits: !sent && job.problem !== null };
 }
-/** {key, title, date} of what `takeBack` takes back now, also when the server has refused it; null when nothing. */
-export const wayBackTo = () => last && { key: last.key, title: last.title, date: last.date };
 export const forgetWritten = () => { last = null; };
 /** `restore` puts back what was thrown away. */
 export const noteThrown = ({ title, date, restore }) => {
@@ -79,9 +77,15 @@ queued.queue.addEventListener('sent', ({ detail: { job, result } }) => {
   if (job.key === last?.key) last = { ...last, [job.kind === 'trouble' ? 'trouble' : 'entry']: result };
 });
 
-export async function takeBack() {
-  const { key, title, date, time, isMeal, entry, trouble, restore, thrown } = last;
-  last = null;
+/** Is `which`, as from `lastWritten`, still the last one? What was thrown away has no key. */
+const isLast = ({ key, restore }) => last !== null && last.key === key && (key !== null || last.restore === restore);
+/** What is known now about `which`: a tap is about the one that was drawn, though something else may have been written since. */
+const known = (which) => (isLast(which) ? last : { ...which, entry: which.entry ?? diary.knownEntry(queued.entryOf(which.key)) });
+
+/** `which` is as from `lastWritten`. */
+export async function takeBack(which) {
+  const { key, title, date, time, isMeal, entry, trouble, restore, thrown } = known(which);
+  if (isLast(which)) last = null;
   // First, so that the phone cannot lose it in between.
   await restore?.();
   if (thrown) return;
@@ -90,16 +94,17 @@ export async function takeBack() {
   else await queued.unmake(key, { kind: isMeal ? 'again' : 'trouble', title, moment: { date, time } });
 }
 
-/** Resolves to false when it is just being sent. */
-export async function setPortion(factor) {
-  const { key, entry } = last;
+/** `which` is as from `lastWritten`. Resolves to false when it is just being sent. */
+export async function setPortion(which, factor) {
+  const note = (changes) => { if (isLast(which)) last = { ...last, ...changes }; };
+  const { key, entry } = known(which);
   if (entry) {
     const resized = await diary.change(() => resize(entry, factor)).catch((problem) => {
-      if (problem instanceof Changed) last = { ...last, entry: problem.stored };
+      if (problem instanceof Changed) note({ entry: problem.stored });
       throw problem;
     });
-    last = { ...last, entry: resized };
+    note({ entry: resized });
   } else if (!await queued.amend(key, { factor })) return false;
-  last = { ...last, factor };
+  note({ factor });
   return true;
 }

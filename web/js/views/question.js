@@ -14,7 +14,6 @@ import { discard, MEAL_JOBS, queue, ready, send, takeBack, tryAgain, unmake, uns
 import { withFood, withJobs } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
-import { seen } from '../seen.js';
 import { standing } from '../standing.js';
 import { steady, untouched } from '../touch.js';
 import { unsentThumbnail } from '../unsent.js';
@@ -29,8 +28,6 @@ const PATIENCE_MS = 1000;
 /** For how long the menu keeps its shape while a dish is being written. */
 const KEPT_MS = 10_000;
 
-const CHANGED = 'Dotaz se mezitím změnil. Tady je, jak vypadá teď.';
-
 /** `name` is the number of the question, or its key until the server gives it one. */
 export async function question({ name, session, signal }) {
   const { analyses } = session();
@@ -42,14 +39,6 @@ export async function question({ name, session, signal }) {
   const settleAddress = () => { if (location.hash === `#/dotaz/${name}`) history.replaceState(null, '', `#/dotaz/${id}`); };
   if (id !== null && String(id) !== name) settleAddress();
   let shown = id === null ? null : questions.known(id) ?? await questions.load(id);
-  /** What a tap is about: a finger holds the drawing, never what is known. */
-  const drawn = seen(() => shown, CHANGED);
-  const foodOf = (dish) => dish && [dish.title, dish.items];
-  /** For a tap about all the dishes, or about the one at `position`; as `tapped` of `seen`. */
-  const tapped = (position = null) => drawn.tapped((one, other) => {
-    const [before, now] = [one, other].map((asked) => JSON.stringify((asked?.dishes ?? []).filter((dish) => position === null || dish.position === position).map(foodOf)));
-    return before === now;
-  });
   let offline = false;
   const told = standing();
   let late = false;
@@ -65,11 +54,10 @@ export async function question({ name, session, signal }) {
   const top = h('header', { class: 'answer-top' });
   const answer = h('div', { class: 'answer-body' });
   const again = repeating(async (request) => {
-    tapped();
     await questions.again(id, { revision: shown.revision, ...request }).catch(async (problem) => {
       if (!(problem instanceof api.Conflict)) throw problem;
       await refresh();
-      throw new api.ApiError(CHANGED, problem.status);
+      throw new api.ApiError('Dotaz se mezitím změnil. Tady je, jak vypadá teď.', problem.status);
     });
     changed();
     scrollTo({ top: 0, behavior: 'instant' });
@@ -131,16 +119,10 @@ export async function question({ name, session, signal }) {
   /** The verdict that says how much of the dish fits, null when nobody knows: also when something of the day is not counted. */
   const judgedRoom = (dish) => (isConfirmed() && !isPartial(dish) ? dish.verdict : null);
 
-  /** The dish as it is known now. */
-  const dishNow = ({ position }) => shown.dishes.find((one) => one.position === position);
-  const eat = async (drawnDish) => {
-    const check = tapped(drawnDish.position);
-    const dish = dishNow(drawnDish);
+  const eat = async (dish) => {
     const room = judgedRoom(dish);
     const factor = await askPortion('Kolik si dáš?', { about: [h('strong', {}, tied(dish.title)), !spent && room && fitting(room)], fits: room?.portion });
-    if (factor === null) return;
-    check();
-    if (isEaten(dishNow(dish)) || eating(dish)) return;
+    if (factor === null || isEaten(dish) || eating(dish)) return;
     recent.add(dish.position);
     const { position, title, flags, items, totals, verdict } = dish;
     const { safe } = await send({
@@ -150,9 +132,9 @@ export async function question({ name, session, signal }) {
   };
 
   const undo = async (drawnDish) => {
-    const check = tapped(drawnDish.position);
-    // It may have been written while the button was being tapped.
-    const dish = dishNow(drawnDish);
+    /** It may have been written while the button was being tapped. */
+    const dishNow = () => shown.dishes.find(({ position, title }) => position === drawnDish.position && title === drawnDish.title) ?? drawnDish;
+    const dish = dishNow();
     const waiting = eating(dish);
     if (waiting) {
       await discard(waiting.key);
@@ -160,8 +142,7 @@ export async function question({ name, session, signal }) {
     }
     if (!recent.has(dish.position)
       && !await asks('Smazat z jídelníčku?', `Jídlo ${named(dish.title)} zmizí ze zapsaných. Dotaz zůstane.`, 'Smazat', 'Nechat')) return;
-    check();
-    if (!isEaten(dishNow(dish))) return;
+    if (!isEaten(dishNow())) return;
     await takeBack({ id: dish.entry_id }, { kind: 'dish', question: { id }, dish: { position: dish.position, title: dish.title, verdict: dish.whole ?? null } });
   };
 
@@ -430,17 +411,16 @@ export async function question({ name, session, signal }) {
     return order.positions.map((position) => shown.dishes.find((dish) => dish.position === position)).filter(Boolean);
   };
 
-  let shape = '';
+  let drawn = '';
   const draw = steady(() => {
-    drawn.draw();
     if (shown) tellRefused('question', shown);
     const waiting = job();
     if (!waiting && !shown) return;
     if (shown) lookWhatIsLeft();
     const states = unsent('question', ...MEAL_JOBS, 'takeback').map(({ key, kind, state, problem, slow }) => [key, kind, state, problem, slow]);
-    const look = JSON.stringify([shown, offline, isConfirmed(), uncountedWords(session().today), spent, shown?.dishes.map((dish) => [unjudged(dish), isPartial(dish)]), late, states, diary.knownDay(session().today), [...elsewhere], [...recent]]);
-    if (look === shape) return;
-    shape = look;
+    const shape = JSON.stringify([shown, offline, isConfirmed(), uncountedWords(session().today), spent, shown?.dishes.map((dish) => [unjudged(dish), isPartial(dish)]), late, states, diary.knownDay(session().today), [...elsewhere], [...recent]]);
+    if (shape === drawn) return;
+    drawn = shape;
     drawTop();
     if (waiting) {
       drawUnsent(waiting);

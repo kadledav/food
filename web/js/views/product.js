@@ -20,7 +20,6 @@ import { queue, ready, tryAgain } from '../queue.js';
 import { withFood } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { answerOf, forgetScan, isKept, judge, keepAnswer, keepWish, leaveScan, lookAgain, moveScan, reopen, scanName, scanOf, throwScan, toCapture, wayBack, writeScan } from '../scans.js';
-import { seen } from '../seen.js';
 import { followTables, readAgain, readTable, tableState } from '../tables.js';
 import { steady } from '../touch.js';
 import { unsentThumbnail } from '../unsent.js';
@@ -76,13 +75,6 @@ export async function product({ key, session, signal }) {
   if (!job()) return gone();
   // For the energy; without a signal the last known one stays.
   meetPerson().catch((problem) => { if (!(problem instanceof api.ApiError)) throw problem; });
-
-  /** What a tap is about: a finger holds the drawing, never what is known. Its values may come anew from the server. */
-  const drawnProduct = seen(() => {
-    const { name, unit, per_100: values } = (job() && answer()?.product) || {};
-    return JSON.stringify([name, unit, ...['kcal', 'protein', 'carbs', 'fat'].map((one) => values?.[one] ?? null)]);
-  }, 'Výrobek má teď jiné hodnoty. Podívej se na ně.');
-  const tapped = () => drawnProduct.tapped((one, other) => one === other);
 
   /** What the person wants: {amount, flags}, `flags` undefined until they say something. */
   let wish = null;
@@ -157,12 +149,10 @@ export async function product({ key, session, signal }) {
   };
   /** Only remembers it, and then says whether it is all right. */
   const judgeIt = async () => {
-    tapped();
     if (await remember() && job()) await lookAgain(key);
   };
 
   const write = async () => {
-    const check = tapped();
     if (!isEatable() || refusal) {
       // What is wrong with an amount is said at its field.
       own.focus();
@@ -175,7 +165,6 @@ export async function product({ key, session, signal }) {
       await changeWhen({ date: job().moment.date }, (chosen) => { moment = chosen; });
     }
     if (!moment || !job()) return;
-    check();
     const { amount, flags: chosen } = wish;
     // They go with the item, so that nobody takes them for what the person said.
     const { flags: evident, flags_from: from } = answer().unchecked && !chosen ? answer().product : {};
@@ -517,7 +506,6 @@ export async function product({ key, session, signal }) {
   const draw = steady(() => {
     const shown = job();
     if (!shown || signal.aborted) return;
-    drawnProduct.draw();
     const known = answer();
     const complete = isComplete(known);
     if (complete && (!wish || (isGuess && !known.own))) {

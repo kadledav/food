@@ -67,7 +67,7 @@ export function corrected(entry, limits, undo) {
  * on its way, `update` takes the entry, or null when it cannot be corrected now,
  * `writing` makes the form. `stopped` is called when a sentence was cancelled,
  * `refused` when the server did not take it: the entry may be another one now,
- * and `again` when it is to be written anew. `present()` returns the entry of now and throws when another one is drawn.
+ * and `again` when it is to be written anew. `present()` returns the entry of now.
  */
 export function correcting({ present, stopped, refused, again }) {
   const element = h('div', {});

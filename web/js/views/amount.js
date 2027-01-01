@@ -1,7 +1,7 @@
 // How much of one food there was: a slider over the estimate, for the thumb
 // right after the photo. What it comes to is counted here at once.
 
-import { formerItem, isSameFood, isSoMuch, isTwin, mostGrams } from '../amounts.js';
+import { formerItem, isSameFood, isSoMuch, mostGrams, placeOf } from '../amounts.js';
 import { ApiError } from '../api.js';
 import { asLeft } from '../as-left.js';
 import { announce, cancel, confirmed, fill, h, notice, sheet } from '../dom.js';
@@ -136,10 +136,10 @@ async function askGrams({ food, look, opened, save }) {
 /**
  * The ways to another weight of the foods of a meal. `shown()` gives the entry as the
  * server has it, `effect(entry, position)` the elements that say what the whole meal comes
- * to when the food at `position` weighs that, `mayChange()` whether it can be changed now, `tapped()` throws when the
- * meal is not the one that was drawn under the tap. Returns {open, back, news, follow}.
+ * to when the food at `position` weighs that, `mayChange()` whether it can be changed now, `moved()` the
+ * error when the food that was tapped is not there any more. Returns {open, back, news, follow}.
  */
-export function amounts({ shown, effect, mayChange, tapped }) {
+export function amounts({ shown, effect, mayChange, moved }) {
   let follow = null;
   const weightAt = (position) => ({ grams: asLeft(shown()).items[position].grams, portion: shown().portion });
   const save = async (position, grams, seen) => {
@@ -150,19 +150,23 @@ export function amounts({ shown, effect, mayChange, tapped }) {
   };
   const formerGrams = (entry, position) => formerItem(entry, position).grams * entry.portion;
 
+  /** Where the food is now that was drawn at `position` of the meal `drawn`: that is what a tap is about. */
+  const placeNow = (drawn, position) => {
+    const place = placeOf(drawn, position, asLeft(shown()));
+    if (place === null) throw moved();
+    return place;
+  };
+
   const ask = async (position) => {
-    tapped();
-    const food = asLeft(shown()).items[position];
-    /** Of two same foods only the weight tells which one it is. */
-    const hadTwin = isTwin(asLeft(shown()), position);
+    const before = asLeft(shown());
+    const food = before.items[position];
     // All that it weighed while the person was looking.
     const seen = [];
     const look = () => {
       const left = asLeft(shown());
       const item = left.items[position];
-      if (!item || !hasWeight(left, position) || !isSameFood(food, item)) return null;
+      if (!item || placeOf(before, position, left) !== position || !hasWeight(left, position) || !isSameFood(food, item)) return null;
       const weight = weightAt(position);
-      if (hadTwin && seen.length > 0 && !seen.some(({ grams, portion }) => portion === weight.portion && isSoMuch(grams, weight.grams))) return null;
       if (!seen.some(({ grams, portion }) => grams === weight.grams && portion === weight.portion)) seen.push(weight);
       return {
         grams: item.grams, former: formerGrams(shown(), position), limit: mostGrams(left),
@@ -181,19 +185,23 @@ export function amounts({ shown, effect, mayChange, tapped }) {
 
   return {
     /** What a tap on the food at `position` does, null where its weight is not known or cannot be changed now. */
-    open: (position) => (mayChange() && hasWeight(asLeft(shown()), position) ? () => ask(position) : null),
+    open: (position) => {
+      const drawn = asLeft(shown());
+      return mayChange() && hasWeight(drawn, position) ? () => ask(placeNow(drawn, position)) : null;
+    },
     /** To be called whenever the meal or its day has changed. */
     follow: () => follow?.(),
     /** The way back to what it was at first, null when it is so. */
     back: (position) => {
-      const now = asLeft(shown()).items[position];
-      if (!mayChange() || !hasWeight(asLeft(shown()), position)) return null;
+      const drawn = asLeft(shown());
+      const now = drawn.items[position];
+      if (!mayChange() || !hasWeight(drawn, position)) return null;
       const grams = formerGrams(shown(), position);
       const takeBack = ({ currentTarget }) => {
-        tapped();
+        const place = placeNow(drawn, position);
         // This button goes away, and the focus would be lost with it.
         currentTarget.closest('li').querySelector(`[data-focus="weigh-${position}"]`).focus({ preventScroll: true });
-        return save(position, grams, [weightAt(position)]);
+        return save(place, grams, [weightAt(place)]);
       };
       return !isSoMuch(grams, now.grams) && h('div', { class: 'remembered' },
         h('p', {}, `Původně ${measure({ grams, unit: now.unit })}`),

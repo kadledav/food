@@ -217,24 +217,6 @@ await test('a photo that gets ready while a button is being tapped does not take
   await reads(/3 fotky neříkají, kdy vznikly/, '.photos');
 });
 
-await test('a photo is joined to the meal that was drawn before it, not to one that got ready meanwhile', async () => {
-  await choose([await shot('12:00'), await shot('13:20')]);
-  await isReady(2);
-  const { buffer } = await shot('12:40');
-  await button('Patří k předchozímu jídlu').hover();
-  await page.mouse.down();
-  await page.evaluate(async ([data, date]) => {
-    const { addPhotos, batch, isPreparing } = await import('/js/batch.js');
-    addPhotos([new File([Uint8Array.from(atob(data), (one) => one.charCodeAt(0))], 'photo.jpg', { type: 'image/jpeg' })], date);
-    while (isPreparing()) await new Promise((resolve) => { batch.addEventListener('change', resolve, { once: true }); });
-  }, [buffer.toString('base64'), day(-1)]);
-  await sleep(300);
-  await page.mouse.up();
-  await reads(/^Mezitím přibyla další fotka\. Podívej se, k.čemu tahle patří\.$/, '#notice');
-  await isReady(3);
-  await groups(3);
-});
-
 await test('what was said about the photos holds also for one that is made ready only then', async () => {
   // The third one waits until the page is told to go on.
   await page.evaluate(() => {

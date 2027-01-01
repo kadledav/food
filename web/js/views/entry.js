@@ -3,7 +3,6 @@
 import { setFat } from '../added-fat.js';
 import { dayAddress } from '../address.js';
 import { takeCorrectionBack } from '../amending.js';
-import { isSameMeal } from '../amounts.js';
 import * as api from '../api.js';
 import { asLeft, changesAtRest, dayAsLeft, expectWeights, isChangeStuck, isChangeUnsent, isPartlyKnown, lacksMore } from '../as-left.js';
 import * as diary from '../diary.js';
@@ -19,7 +18,6 @@ import { deleteEntry, queue } from '../queue.js';
 import { withChanged } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
-import { seen } from '../seen.js';
 import { standing } from '../standing.js';
 import { steady, untouched } from '../touch.js';
 import { withoutWords } from '../unknowns.js';
@@ -54,11 +52,6 @@ export async function entry({ date, id, session, signal }) {
     gone();
     return h('div', {});
   }
-  /** What a tap is about: a finger holds the drawing, never what is known. */
-  const drawn = seen(() => ({ entry: shown, left: asLeft(shown) }), CHANGED);
-  /** For a tap about the meal as it was drawn, and about that `part` of it; as `tapped` of `seen`. */
-  const tapped = (part = () => null) => drawn.tapped((one, other) => isSameMeal(one.left, other.left)
-    && JSON.stringify(part(one.entry) ?? null) === JSON.stringify(part(other.entry) ?? null));
   let offline = false;
   const told = standing();
   const here = `#/zaznam/${date}/${id}`;
@@ -74,7 +67,7 @@ export async function entry({ date, id, session, signal }) {
   const consists = h('div', {});
   const reuse = h('div', {});
   const felt = feeling();
-  const correction = correcting({ present: () => { tapped(); return shown; }, stopped: () => refresh(), refused: () => refresh(), again: () => mend() });
+  const correction = correcting({ present: () => shown, stopped: () => refresh(), refused: () => refresh(), again: () => mend() });
   /** On the screen itself only for a meal without values, else it is behind "Opravit". */
   const isThorough = () => Boolean(session().analyses.thorough?.meal);
   const again = repeating((request) => analyse(request), { isThorough });
@@ -86,8 +79,8 @@ export async function entry({ date, id, session, signal }) {
   /** Was it analysed anew from this screen? Then the reason of a failure is a new one too. */
   let isTried = false;
   let busy = false;
-  /** Runs a change that answers with the new entry, then shows its day. `check` is from `tapped`. */
-  const change = async (work, check = () => {}) => {
+  /** Runs a change that answers with the new entry, then shows its day. */
+  const change = async (work) => {
     // Two changes at once would only refuse each other.
     if (busy) return;
     busy = true;
@@ -95,7 +88,6 @@ export async function entry({ date, id, session, signal }) {
     let fresh;
     try {
       await changesAtRest(shown);
-      check();
       fresh = await diary.change(work);
     } catch (problem) {
       // Only the entry itself knows whether it was done.
@@ -119,15 +111,15 @@ export async function entry({ date, id, session, signal }) {
   const pick = (factor) => change(async () => {
     expectWeights(shown);
     return resize(shown, factor);
-  }, tapped());
+  });
 
   /** A change that leaves the food as it is. */
-  const keepingFood = (work, check) => change(async () => {
+  const keepingFood = (work) => change(async () => {
     const portion = portionOf(shown);
     const fresh = await work();
     rememberPortion(fresh, portion);
     return fresh;
-  }, check);
+  });
 
   const move = () => changeWhen(shown, async (moment) => {
     const save = () => keepingFood(() => {
@@ -143,10 +135,9 @@ export async function entry({ date, id, session, signal }) {
   });
 
   const remove = async () => {
-    tapped();
     const { revision, time, meal } = shown;
     // What still changes by itself is not a change of somebody else.
-    const isStill = !diary.isWaiting(shown) && correctionOnWay(shown) === null && noteOnWay(shown) === null && !isChangeUnsent(shown);
+    const isStill = !busy && !diary.isWaiting(shown) && correctionOnWay(shown) === null && noteOnWay(shown) === null && !isChangeUnsent(shown);
     const isSafe = await deleteEntry({ id, revision: isStill ? revision : null }, { kind: 'meal', title: title(shown), moment: { date, time, meal } });
     // The way back does not lead to what is gone, on the day it can be undone.
     location.replace(dayAddress(date));
@@ -154,9 +145,8 @@ export async function entry({ date, id, session, signal }) {
   };
 
   const analyse = (request) => {
-    const check = tapped(({ analysis }) => [analysis?.state, analysis?.note, analysis?.correction, analysis?.question]);
     isTried = true;
-    return change(() => api.analyseAgain(id, { revision: shown.revision, ...request }), check);
+    return change(() => api.analyseAgain(id, { revision: shown.revision, ...request }));
   };
 
   const drawTop = () => {
@@ -174,9 +164,9 @@ export async function entry({ date, id, session, signal }) {
         : known ? 'Počítá se znovu, zatím platí původní hodnoty.' : 'Čeká se na hodnoty. Můžeš to zavřít, doplní se samy.'),
       analysis?.state === 'failed' && status('missing', correctionState(shown) ? analysis.failure.message
         : `${known ? 'Nový rozbor se nepovedl, platí původní hodnoty.' : 'Bez hodnot.'} ${failureWords(shown, { isNew: isTried, isOff: session().analyses.isOff })}`.trim()),
-      corrected(shown, day.diet?.limits, () => change(() => takeCorrectionBack(shown), tapped((one) => one.before_correction))),
+      corrected(shown, day.diet?.limits, () => change(() => takeCorrectionBack(shown))),
       shown.before_correction?.fat_twice && entry.added_fat && !diary.isWaiting(shown) && h('p', { class: 'day-line fat-twice' }, `Tuk navíc ${grams(entry.added_fat.grams)} zůstal.`,
-        h('button', { type: 'button', class: 'link', 'data-focus': 'fat-twice', 'aria-label': 'Odebrat tuk navíc', onclick: () => { tapped(); return setFat(shown, null); } }, 'Odebrat?')),
+        h('button', { type: 'button', class: 'link', 'data-focus': 'fat-twice', 'aria-label': 'Odebrat tuk navíc', onclick: () => setFat(shown, null) }, 'Odebrat?')),
       analysis?.state === 'failed' && !known && h('a', { class: 'button', href: `${here}/upravit` }, 'Zapsat hodnoty ručně'),
       noted,
       // With the fat that is only in this phone yet it may be another one.
@@ -213,7 +203,7 @@ export async function entry({ date, id, session, signal }) {
 
   let unit = 'g';
   const settleLabel = async (save) => {
-    await keepingFood(async () => (await api.settleLabel(id, { revision: shown.revision, save, ...(save && { unit }) })).entry, tapped((one) => one.label));
+    await keepingFood(async () => (await api.settleLabel(id, { revision: shown.revision, save, ...(save && { unit }) })).entry);
     if (save) notice('Uloženo mezi vlastní potraviny.');
   };
   /** A product whose package the server has read. */
@@ -232,7 +222,7 @@ export async function entry({ date, id, session, signal }) {
       h('h2', {}, asked.text),
       h('div', { class: 'choices' },
         asked.options.map((answer) => h('button', { type: 'button', onclick: () => analyse({ answer }) }, answer)),
-        h('button', { type: 'button', class: 'link', onclick: () => keepingFood(() => api.skipQuestion(id, shown.revision), tapped(({ analysis }) => analysis?.question)) }, 'Přeskočit'))));
+        h('button', { type: 'button', class: 'link', onclick: () => keepingFood(() => api.skipQuestion(id, shown.revision)) }, 'Přeskočit'))));
   };
 
   const drawPortions = () => {
@@ -258,7 +248,7 @@ export async function entry({ date, id, session, signal }) {
   const weights = amounts({
     shown: () => shown,
     mayChange: mayAdjust,
-    tapped: () => tapped(),
+    moved: () => new api.ApiError(CHANGED, 409),
     effect: (entry, position) => {
       const limits = day.diet?.limits;
       const isPartly = isPartlyKnown(entry, position);
@@ -273,15 +263,12 @@ export async function entry({ date, id, session, signal }) {
     },
   });
 
-  const drawContents = () => {
-    drawn.draw();
-    fill(consists, weights.news(), shown.items.length > 0 && contents(asLeft(shown), day.diet?.limits,
-      [isMeasured(shown) ? 'Hodnoty jsou podle obalu.' : shown.confidence === 'low' ? 'Tenhle odhad je hodně nejistý.' : 'Hodnoty jsou odhad.', day.diet && 'Do limitu se počítá vyšší číslo.'].filter(Boolean).join(' '),
-      diary.isWaiting(shown) || isChangeStuck(shown) ? null : `${here}/upravit`,
-      // The server takes no answer while the model works.
-      (position) => [weights.back(position), !diary.isWaiting(shown) && remembered(shown, position, day.diet?.limits, (apply) => change(() => api.settleProposal(id, { revision: shown.revision, position, apply }), tapped(({ proposals }) => proposals?.find((one) => one.position === position))))],
-      weights.open));
-  };
+  const drawContents = () => fill(consists, weights.news(), shown.items.length > 0 && contents(asLeft(shown), day.diet?.limits,
+    [isMeasured(shown) ? 'Hodnoty jsou podle obalu.' : shown.confidence === 'low' ? 'Tenhle odhad je hodně nejistý.' : 'Hodnoty jsou odhad.', day.diet && 'Do limitu se počítá vyšší číslo.'].filter(Boolean).join(' '),
+    diary.isWaiting(shown) || isChangeStuck(shown) ? null : `${here}/upravit`,
+    // The server takes no answer while the model works.
+    (position) => [weights.back(position), !diary.isWaiting(shown) && remembered(shown, position, day.diet?.limits, (apply) => change(() => api.settleProposal(id, { revision: shown.revision, position, apply })))],
+    weights.open));
 
   const drawAdded = () => {
     added.update(mayAdjust() ? shown : null, asLeft(shown));
@@ -378,7 +365,7 @@ export async function entry({ date, id, session, signal }) {
     felt.update(shown);
     drawContents();
     drawCorrection();
-    fill(reuse, shown.items.length > 0 && (reuseSection ??= reusing(() => asLeft(shown), () => title(shown), signal, () => tapped())));
+    fill(reuse, shown.items.length > 0 && (reuseSection ??= reusing(() => asLeft(shown), () => title(shown), signal)));
     drawAgain();
     drawBar();
   }, signal);
