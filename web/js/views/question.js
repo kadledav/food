@@ -28,6 +28,8 @@ const PATIENCE_MS = 1000;
 /** For how long the menu keeps its shape while a dish is being written. */
 const KEPT_MS = 10_000;
 
+const CHANGED = 'Dotaz se mezitím změnil. Tady je, jak vypadá teď.';
+
 /** `name` is the number of the question, or its key until the server gives it one. */
 export async function question({ name, session, signal }) {
   const { analyses } = session();
@@ -57,7 +59,7 @@ export async function question({ name, session, signal }) {
     await questions.again(id, { revision: shown.revision, ...request }).catch(async (problem) => {
       if (!(problem instanceof api.Conflict)) throw problem;
       await refresh();
-      throw new api.ApiError('Dotaz se mezitím změnil. Tady je, jak vypadá teď.', problem.status);
+      throw new api.ApiError(CHANGED, problem.status);
     });
     changed();
     scrollTo({ top: 0, behavior: 'instant' });
@@ -119,10 +121,13 @@ export async function question({ name, session, signal }) {
   /** The verdict that says how much of the dish fits, null when nobody knows: also when something of the day is not counted. */
   const judgedRoom = (dish) => (isConfirmed() && !isPartial(dish) ? dish.verdict : null);
 
+  /** The `dish` that was drawn as it is now, undefined when another one has taken its place. */
+  const dishNow = (dish) => shown.dishes.find(({ position, title }) => position === dish.position && title === dish.title);
   const eat = async (dish) => {
     const room = judgedRoom(dish);
     const factor = await askPortion('Kolik si dáš?', { about: [h('strong', {}, tied(dish.title)), !spent && room && fitting(room)], fits: room?.portion });
     if (factor === null || isEaten(dish) || eating(dish)) return;
+    if (!dishNow(dish)) throw new api.ApiError(CHANGED, 409);
     recent.add(dish.position);
     const { position, title, flags, items, totals, verdict } = dish;
     const { safe } = await send({
@@ -132,9 +137,8 @@ export async function question({ name, session, signal }) {
   };
 
   const undo = async (drawnDish) => {
-    /** It may have been written while the button was being tapped. */
-    const dishNow = () => shown.dishes.find(({ position, title }) => position === drawnDish.position && title === drawnDish.title) ?? drawnDish;
-    const dish = dishNow();
+    // It may have been written while the button was being tapped.
+    const dish = dishNow(drawnDish) ?? drawnDish;
     const waiting = eating(dish);
     if (waiting) {
       await discard(waiting.key);
@@ -142,7 +146,7 @@ export async function question({ name, session, signal }) {
     }
     if (!recent.has(dish.position)
       && !await asks('Smazat z jídelníčku?', `Jídlo ${named(dish.title)} zmizí ze zapsaných. Dotaz zůstane.`, 'Smazat', 'Nechat')) return;
-    if (!isEaten(dishNow())) return;
+    if (!isEaten(dishNow(dish) ?? dish)) return;
     await takeBack({ id: dish.entry_id }, { kind: 'dish', question: { id }, dish: { position: dish.position, title: dish.title, verdict: dish.whole ?? null } });
   };
 

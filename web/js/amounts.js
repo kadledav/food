@@ -44,10 +44,10 @@ const isTwin = ({ items }, position) => items.some((one, index) => index !== pos
  */
 export function placeOf(before, position, now) {
   const names = ({ items }) => items.filter(({ added }) => !added).map(({ name }) => name);
-  if (JSON.stringify(names(before)) === JSON.stringify(names(now))) return position;
-  const offer = before.proposals?.find((one) => one.position === position);
-  const called = [before.items[position].name, offer?.item.name];
-  const places = ({ items }) => items.flatMap(({ name }, index) => (called.includes(name) ? [index] : []));
+  const called = (index) => [before.items[index].name, before.proposals?.find((one) => one.position === index)?.item.name];
+  const [then, present] = [names(before), names(now)];
+  if (then.length === present.length && present.every((name, index) => called(index).includes(name))) return position;
+  const places = ({ items }) => items.flatMap(({ name }, index) => (called(position).includes(name) ? [index] : []));
   return places(before).length === 1 && places(now).length === 1 ? places(now)[0] : null;
 }
 

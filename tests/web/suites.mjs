@@ -113,7 +113,7 @@ export const SUITES = {
   'nutrition-table': { subjects: ['meals', 'days', 'added-fat', 'repeating', 'layout'], seconds: 25 },
   'writing-by-hand': { subjects: ['meals', 'days'], seconds: 15 },
   'taps-while-something-comes': { subjects: ['layout', 'meals', 'days', 'questions', 'corrections'], seconds: 40 },
-  'changed-under-the-finger': { subjects: ['meals', 'days', 'questions', 'corrections', 'amounts', 'recipes', 'repeating'], seconds: 85 },
+  'changed-under-the-finger': { subjects: ['meals', 'days', 'questions', 'corrections', 'amounts', 'recipes', 'repeating'], seconds: 125 },
   'own-taps-in-a-row': { subjects: ['meals', 'corrections', 'amounts', 'added-fat', 'repeating'], seconds: 130 },
   'small-things': { subjects: ['layout', 'meals', 'days'], seconds: 7 },
 };

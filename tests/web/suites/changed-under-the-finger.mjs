@@ -8,7 +8,7 @@ import { day, sleep, until } from '../lib/time.mjs';
 import { item, start } from '../lib/world.mjs';
 
 const w = await start({ analysisDelay: 0.3, beforeEach: 'startOver' });
-const { page, network, test, end, api, entries, addEntry, addPhotoEntry, analysed, go, openEntry, button, dialogButton, reads, settled, online, onAnotherPhone } = w;
+const { page, network, test, end, api, entries, addEntry, addPhotoEntry, analysed, answered, go, openEntry, button, dialogButton, reads, settled, ask, online, onAnotherPhone } = w;
 
 const SCHNITZEL = item('smažený řízek', 200, 480, 38, 24, 22, 27, 2);
 const SALAD = item('bramborový salát', 187, 260, 5, 30, 12, 15, 3);
@@ -169,17 +169,119 @@ await test('only an own change got through: every tap does its work', async () =
   }
 });
 
-await test('what is known about a food is used although an own change of its weight got through', async () => {
-  const photo = () => addPhotoEntry({ note: 'x', date: day(), time: '00:02' }).then(({ id }) => analysed(id));
-  const { id: first, revision, date, time, meal, title, flags, items } = await photo();
-  await api('PUT', `/entries/${first}`, { revision, date, time, meal, title, flags, items: items.map((one) => ({ ...one, fat: 0.2, fat_high: 0.2, saturated_fat: null })) });
-  const { id, proposals: [{ position }] } = await photo();
-  await openEntry(id);
-  await change(id, { grams: items[0].grams + 10, ms: 600 });
-  await press(page.locator(`[data-focus="use-${position}"]`));
+const photo = async (note) => analysed((await addPhotoEntry({ note, date: day(), time: '00:02' })).id);
+const rewrite = ({ id, revision, date, time, meal, title, flags }, items) => api('PUT', `/entries/${id}`, { revision, date, time, meal, title, flags, items });
+/** From now on something better is known about what the model says of this note. */
+const teach = async (note, fat) => {
+  const one = await photo(note);
+  await rewrite(one, one.items.map((food) => ({ ...food, fat, fat_high: fat, saturated_fat: null })));
+  await api('DELETE', `/entries/${one.id}`);
+};
+const use = ({ proposals: [{ position }] }) => page.locator(`[data-focus="use-${position}"]`);
+/** The own change gets through while the finger is on `target`, with all that `meanwhile` has done elsewhere. */
+const tapAsItGetsThrough = async (id, own, target, meanwhile) => {
+  await change(id, { ms: 900, ...own });
+  await meanwhile?.();
+  await press(target);
   await isThrough();
   await page.mouse.up();
-  await until(async () => assert.equal((await entry(id)).items[position].fat_high, 0.2));
+};
+const analysedElsewhere = async (id, note) => {
+  await api('POST', `/entries/${id}/analyse`, { revision: (await entry(id)).revision, note });
+  await analysed(id);
+};
+
+await test('an offer, an answer and a product are about what was drawn, not about what another phone has brought', async () => {
+  await teach('x', 0.2);
+  await teach('xxx', 0.3);
+  for (const [note, other, target] of [
+    ['x', 'xxx', use],
+    ['otazka', 'xxx', () => button('ano', { exact: true })],
+    ['otazka', 'xxx', () => button('Přeskočit')],
+    ['obal', 'xxx', () => button('Uložit', { exact: true })],
+  ]) {
+    const meal = await photo(note);
+    await openEntry(meal.id);
+    await tapAsItGetsThrough(meal.id, { fat: 10 }, target(meal), () => analysedElsewhere(meal.id, other));
+    await isSaid(CHANGED);
+    await settled();
+    const { items, analysis } = await entry(meal.id);
+    assert.deepEqual([items[0].name, items[0].fat_high, analysis.note, analysis.state], ['polévka', 5, other, 'done'], note);
+    await go('/');
+  }
+  assert.equal((await api('GET', '/foods')).length, 0);
+});
+
+await test('an own weight or fat that gets through is no other offer, answer, product or dish', async () => {
+  await teach('x', 0.2);
+  for (const own of [{ fat: 10 }, { grams: 160 }]) for (const [note, target, check] of [
+    ['x', use, async ({ items }) => assert.equal(items[0].fat_high, 0.2)],
+    ['otazka', () => button('ano', { exact: true }), async ({ analysis }) => assert.equal(analysis.question, null)],
+    ['obal', () => button('Uložit', { exact: true }), async () => assert.deepEqual((await api('GET', '/foods')).map(({ name }) => name), ['Ovesné sušenky'])],
+  ]) {
+    // With another weight the server takes the question back itself.
+    if (note === 'otazka' && own.grams) continue;
+    for (const { id } of await api('GET', '/foods')) await api('DELETE', `/foods/${id}`);
+    const meal = await photo(note);
+    await openEntry(meal.id);
+    await tapAsItGetsThrough(meal.id, own, target(meal));
+    await until(async () => check(await entry(meal.id)));
+    assert.doesNotMatch(await page.locator('#notice').innerText(), /mezitím/, note);
+    await go('/');
+  }
+  const { id } = await photo('x');
+  const before = (await entries()).length;
+  await go('/');
+  await ask('abc');
+  await tapAsItGetsThrough(id, { fat: 10 }, button('Dám si tohle'));
+  await dialogButton('celá porce').click();
+  await until(async () => assert.equal((await entries()).length, before + 1));
+});
+
+await test('a dish is the one that the sheet says, or none', async () => {
+  const asked = async () => {
+    await ask('abc');
+    return (await api('GET', '/queries'))[0].id;
+  };
+  const askedElsewhere = async (id) => {
+    await api('POST', `/queries/${id}/analyse`, { revision: (await answered(id)).revision, note: 'x' });
+    await answered(id);
+    await online();
+  };
+  const refuses = async () => {
+    await settled();
+    await dialogButton('celá porce').click();
+    await isSaid(/^Dotaz se mezitím změnil\. Tady je, jak vypadá teď\.$/);
+    await page.locator('.answer').getByText('Kuřecí prsa s\u00a0rýží').first().waitFor();
+    assert.equal((await entries()).length, 0);
+  };
+  const first = await asked();
+  await button('Dám si tohle').click();
+  await askedElsewhere(first);
+  await refuses();
+  await go('/');
+  const second = await asked();
+  await press(button('Dám si tohle'));
+  await askedElsewhere(second);
+  await page.mouse.up();
+  await refuses();
+});
+
+await test('an own food that renames another one of the meal leaves the sheet of an amount open', async () => {
+  await api('POST', '/foods', { name: 'Kuřecí prsa', unit: 'g', per_100: { kcal: 110, protein: 23, carbs: 0, fat: 1.2, fiber: 0 }, codes: [], flags: null });
+  const roll = item('rohlík', 50, 140, 4, 28, 1, 1);
+  const chicken = await photo('x');
+  const { id, proposals } = await rewrite(chicken, [chicken.items[0], roll, roll]);
+  assert.deepEqual(proposals.map(({ position, item: { name } }) => [position, name]), [[0, 'Kuřecí prsa']]);
+  await openEntry(id);
+  network.rule('POST', /proposal/, 'slow', 1, 1200);
+  await use({ proposals }).click();
+  await food('rohlík').nth(1).click();
+  await page.getByLabel('Gramy', { exact: true }).fill('20');
+  // Its answer is here, behind the sheet.
+  await until(async () => assert.equal(await use({ proposals }).count(), 0));
+  await save().click();
+  await until(async () => assert.deepEqual(await weights(id), ['Kuřecí prsa 150', 'rohlík 50', 'rohlík 20']));
 });
 
 await test('of two same foods the second one, although an own portion gets through while its sheet is open', async () => {
