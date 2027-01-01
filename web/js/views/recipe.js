@@ -10,6 +10,7 @@ import { dropDraft, keepDraft, leftDraft, queue, ready, tryAgain } from '../queu
 import { followRecipes, keepChanges, readAgain, readRecipe, recipeName, recipeOf, recipeState, recipes, saveRecipe, throwRecipe } from '../recipes.js';
 import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
+import { steady } from '../touch.js';
 import { unsentThumbnail } from '../unsent.js';
 import { editor, keepWritten, prepare } from './editor.js';
 
@@ -125,7 +126,7 @@ export async function readingRecipe({ key, session, signal, restart }) {
   if (recipeState(job()).state === 'read') return checkRecipe({ job, end, again, signal });
 
   const body = h('div', { class: 'plain-page-part', role: 'status' });
-  const draw = () => {
+  const draw = steady(() => {
     if (!job()) return;
     const { state, message, slow } = recipeState(job());
     // The screen of what was read is another one.
@@ -138,7 +139,7 @@ export async function readingRecipe({ key, session, signal, restart }) {
       state !== 'failed' && h('p', { class: 'hint' }, 'Bývá to do deseti vteřin. Můžeš to zavřít, recept najdeš na dnešku.'),
       (state === 'waiting' || slow || job().state === 'refused') && h('button', { type: 'button', onclick: () => tryAgain(key) }, 'Zkusit teď'));
     again.update(state === 'failed' && job().answer ? job().answer.analysis : null);
-  };
+  }, signal);
   const load = refreshing(async () => {
     let isReading;
     try {

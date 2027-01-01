@@ -19,7 +19,7 @@ import { withChanged } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { repeating } from '../repeating.js';
 import { standing } from '../standing.js';
-import { untouched } from '../touch.js';
+import { steady, untouched } from '../touch.js';
 import { withoutWords } from '../unknowns.js';
 import { fitting, fullVerdict, mealSoFar } from '../verdict.js';
 import { weightsOnWay } from '../weighed.js';
@@ -33,6 +33,8 @@ import { overSaid } from './over-limit.js';
 import { remembered } from './remembered.js';
 import { reusing } from './reusing.js';
 import { uncounted } from './uncounted.js';
+
+const CHANGED = 'Záznam se mezitím změnil. Tady je, jak vypadá teď.';
 
 export async function entry({ date, id, session, signal }) {
   const { analyses } = session();
@@ -60,12 +62,12 @@ export async function entry({ date, id, session, signal }) {
   const noted = h('div', { class: 'entry-note' });
   const question = h('div', {});
   const portions = h('div', {});
-  const added = addedFat();
+  const added = addedFat(() => shown);
   const effect = h('div', {});
   const consists = h('div', {});
   const reuse = h('div', {});
   const felt = feeling();
-  const correction = correcting({ stopped: () => refresh(), refused: () => refresh(), again: () => mend() });
+  const correction = correcting({ present: () => shown, stopped: () => refresh(), refused: () => refresh(), again: () => mend() });
   /** On the screen itself only for a meal without values, else it is behind "Opravit". */
   const isThorough = () => Boolean(session().analyses.thorough?.meal);
   const again = repeating((request) => analyse(request), { isThorough });
@@ -92,7 +94,7 @@ export async function entry({ date, id, session, signal }) {
       if (problem.unreachable) refresh();
       if (!(problem instanceof api.Conflict)) throw problem;
       await refresh();
-      throw new api.ApiError('Záznam se mezitím změnil. Tady je, jak vypadá teď.', problem.status);
+      throw new api.ApiError(CHANGED, problem.status);
     } finally {
       busy = false;
       element.removeAttribute('aria-busy');
@@ -135,16 +137,28 @@ export async function entry({ date, id, session, signal }) {
   const remove = async () => {
     const { revision, time, meal } = shown;
     // What still changes by itself is not a change of somebody else.
-    const isStill = !diary.isWaiting(shown) && correctionOnWay(shown) === null && noteOnWay(shown) === null && !isChangeUnsent(shown);
+    const isStill = !busy && !diary.isWaiting(shown) && correctionOnWay(shown) === null && noteOnWay(shown) === null && !isChangeUnsent(shown);
     const isSafe = await deleteEntry({ id, revision: isStill ? revision : null }, { kind: 'meal', title: title(shown), moment: { date, time, meal } });
     // The way back does not lead to what is gone, on the day it can be undone.
     location.replace(dayAddress(date));
     if (!isSafe) notice('Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se jídlo smaže.');
   };
 
-  const analyse = (request) => {
+  /**
+   * To be called with the drawing of one thing of the meal: what it returns throws when another one has taken its place.
+   * `look` gives its names and texts, nothing that another weight or an added fat changes.
+   */
+  const asDrawn = (look) => {
+    const drawn = JSON.stringify(look());
+    return () => { if (JSON.stringify(look()) !== drawn) throw new api.ApiError(CHANGED, 409); };
+  };
+
+  const analyse = (request, check = () => {}) => {
     isTried = true;
-    return change(() => api.analyseAgain(id, { revision: shown.revision, ...request }));
+    return change(() => {
+      check();
+      return api.analyseAgain(id, { revision: shown.revision, ...request });
+    });
   };
 
   const drawTop = () => {
@@ -200,27 +214,34 @@ export async function entry({ date, id, session, signal }) {
   };
 
   let unit = 'g';
-  const settleLabel = async (save) => {
-    await keepingFood(async () => (await api.settleLabel(id, { revision: shown.revision, save, ...(save && { unit }) })).entry);
+  const settleLabel = async (save, check) => {
+    await keepingFood(async () => {
+      check();
+      return (await api.settleLabel(id, { revision: shown.revision, save, ...(save && { unit }) })).entry;
+    });
     if (save) notice('Uloženo mezi vlastní potraviny.');
   };
-  /** A product whose package the server has read. */
-  const label = ({ name, per_100: values }) => h('section', { class: 'question' },
+  /** A product whose package the server has read; `check` is from `asDrawn`. */
+  const label = ({ name, per_100: values }, check) => h('section', { class: 'question' },
     h('h2', {}, `Uložit výrobek ${named(name)} mezi vlastní potraviny?`),
     h('p', {}, `Podle obalu má ${inHundred(unit)} ${grams(values.fat_high ?? values.fat)} tuku a ${kcal(values.kcal)}.`),
     h('div', { class: 'choices' },
       h('button', { type: 'button', class: 'chip', 'aria-pressed': String(unit === 'ml'), 'data-focus': 'label-unit', onclick: () => { unit = unit === 'ml' ? 'g' : 'ml'; drawQuestion(); } }, 'tabulka je na 100\u00a0ml')),
     h('div', { class: 'choices' },
-      h('button', { type: 'button', onclick: () => settleLabel(true) }, 'Uložit'),
-      h('button', { type: 'button', class: 'link', onclick: () => settleLabel(false) }, 'Neukládat')));
+      h('button', { type: 'button', onclick: () => settleLabel(true, check) }, 'Uložit'),
+      h('button', { type: 'button', class: 'link', onclick: () => settleLabel(false, check) }, 'Neukládat')));
 
   const drawQuestion = () => {
     const asked = !diary.isWaiting(shown) && analyses.available && shown.analysis?.question;
-    fill(question, shown.label && !diary.isWaiting(shown) && label(shown.label), asked && h('section', { class: 'question' },
+    const check = asDrawn(() => [shown.analysis?.question?.text, shown.analysis?.question?.options]);
+    fill(question, shown.label && !diary.isWaiting(shown) && label(shown.label, asDrawn(() => [shown.label?.name, shown.label?.per_100])), asked && h('section', { class: 'question' },
       h('h2', {}, asked.text),
       h('div', { class: 'choices' },
-        asked.options.map((answer) => h('button', { type: 'button', onclick: () => analyse({ answer }) }, answer)),
-        h('button', { type: 'button', class: 'link', onclick: () => keepingFood(() => api.skipQuestion(id, shown.revision)) }, 'Přeskočit'))));
+        asked.options.map((answer) => h('button', { type: 'button', onclick: () => analyse({ answer }, check) }, answer)),
+        h('button', { type: 'button', class: 'link', onclick: () => keepingFood(() => {
+          check();
+          return api.skipQuestion(id, shown.revision);
+        }) }, 'Přeskočit'))));
   };
 
   const drawPortions = () => {
@@ -246,6 +267,7 @@ export async function entry({ date, id, session, signal }) {
   const weights = amounts({
     shown: () => shown,
     mayChange: mayAdjust,
+    moved: () => new api.ApiError(CHANGED, 409),
     effect: (entry, position) => {
       const limits = day.diet?.limits;
       const isPartly = isPartlyKnown(entry, position);
@@ -260,11 +282,19 @@ export async function entry({ date, id, session, signal }) {
     },
   });
 
+  const proposal = (position) => {
+    const check = asDrawn(() => [shown.items[position]?.name, shown.proposals?.find((one) => one.position === position)?.item.name]);
+    return remembered(shown, position, day.diet?.limits, (apply) => change(() => {
+      check();
+      return api.settleProposal(id, { revision: shown.revision, position, apply });
+    }));
+  };
+
   const drawContents = () => fill(consists, weights.news(), shown.items.length > 0 && contents(asLeft(shown), day.diet?.limits,
     [isMeasured(shown) ? 'Hodnoty jsou podle obalu.' : shown.confidence === 'low' ? 'Tenhle odhad je hodně nejistý.' : 'Hodnoty jsou odhad.', day.diet && 'Do limitu se počítá vyšší číslo.'].filter(Boolean).join(' '),
     diary.isWaiting(shown) || isChangeStuck(shown) ? null : `${here}/edit`,
     // The server takes no answer while the model works.
-    (position) => [weights.back(position), !diary.isWaiting(shown) && remembered(shown, position, day.diet?.limits, (apply) => change(() => api.settleProposal(id, { revision: shown.revision, position, apply })))],
+    (position) => [weights.back(position), !diary.isWaiting(shown) && proposal(position)],
     weights.open));
 
   const drawAdded = () => {
@@ -342,7 +372,7 @@ export async function entry({ date, id, session, signal }) {
 
   /** Stays the same one, so that what it says about a copy does not vanish. */
   let reuseSection = null;
-  const draw = () => {
+  const draw = steady(() => {
     drawnChanges = waitingChanges();
     const { photo: first, more_photos: more = [] } = shown.analysis ?? {};
     const addresses = (first ? [first, ...more] : []).map((one) => api.photoAddress(one, one.large ? 'large' : 'small'));
@@ -365,7 +395,7 @@ export async function entry({ date, id, session, signal }) {
     fill(reuse, shown.items.length > 0 && (reuseSection ??= reusing(() => asLeft(shown), () => title(shown), signal)));
     drawAgain();
     drawBar();
-  };
+  }, signal);
 
   const refresh = refreshing(async () => {
     try {
@@ -403,7 +433,7 @@ export async function entry({ date, id, session, signal }) {
     return diary.isWaiting(shown) || mayCome(shown) ? 'waiting' : 'settled';
   }, signal);
 
-  queue.addEventListener('change', () => {
+  queue.addEventListener('change', steady(() => {
     if (waitingChanges() !== drawnChanges) {
       drawnChanges = waitingChanges();
       drawTop();
@@ -415,7 +445,7 @@ export async function entry({ date, id, session, signal }) {
     drawCorrection();
     drawNote();
     drawBar();
-  }, { signal });
+  }, signal), { signal });
   queue.addEventListener('sent', ({ detail: { job } }) => {
     if (job.entry?.id !== id) return;
     // The queue has told the diary first.

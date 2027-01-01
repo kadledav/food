@@ -12,7 +12,7 @@ import { clock, listed, mealName, now, onDay, plural, said } from '../format.js'
 import { status } from '../parts.js';
 import { onItsWay } from '../queue.js';
 import { telling } from '../refresh.js';
-import { untouched } from '../touch.js';
+import { steady, untouched } from '../touch.js';
 import { changeWhen } from '../when.js';
 
 const photosOf = (count) => plural(count, 'fotka', 'fotky', 'fotek');
@@ -151,7 +151,7 @@ export async function photos({ session, guard, signal }) {
   };
 
   let drawn = '';
-  const draw = () => {
+  const draw = steady(() => {
     if (signal.aborted) return;
     drawLead();
     // Without the pictures, which never change.
@@ -159,7 +159,7 @@ export async function photos({ session, guard, signal }) {
     if (shape === drawn) return;
     drawn = shape;
     fill(list, shown.map(meal), shown.length === 0 && !isPreparing() && h('p', { class: 'empty' }, 'Žádná fotka tu nečeká.'));
-  };
+  }, signal);
   let reads = 0;
   const read = async () => {
     reads += 1;

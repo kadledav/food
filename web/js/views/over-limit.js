@@ -8,6 +8,7 @@ import { overLimits } from '../fitting.js';
 import { now } from '../format.js';
 import { fatLimits, learntAt } from '../person.js';
 import { refreshing } from '../refresh.js';
+import { steady } from '../touch.js';
 import { blamelessVerdict, OVER, overWords } from '../verdict.js';
 
 /** So long after the last change it is read aloud: not at every key. */
@@ -107,9 +108,10 @@ export function overLimit({ moment, isOwn, signal }) {
     if (over) element.style.minHeight = `${element.getBoundingClientRect().height}px`;
     say(element.textContent);
   };
+  const drawLearnt = steady(draw, signal);
   const learn = ({ diet }) => {
     limits = diet?.limits ?? null;
-    draw();
+    drawLearnt();
   };
   mark('careful');
   follow(0);

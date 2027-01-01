@@ -35,9 +35,10 @@ async function askGrams(before) {
 
 /**
  * Returns {element, update}; `update` takes the entry as the server has it and
- * as the person left it, or null when nothing can be added now.
+ * as the person left it, or null when nothing can be added now. `present()` returns the entry of now: so much of it is
+ * wanted, whatever there was.
  */
-export function addedFat() {
+export function addedFat(present) {
   const element = h('div', {});
   let shown = null;
   let isOpen = false;
@@ -45,7 +46,7 @@ export function addedFat() {
 
   const set = async (grams) => {
     isOpen = false;
-    const isSafe = await setFat(shown.stored, grams);
+    const isSafe = await setFat(present(), grams);
     draw();
     announce(grams === null ? 'Odebráno.' : `Přidáno ${gramsText(grams)} tuku.`);
     if (!isSafe) notice('Telefon nemá místo na uložení. Nech aplikaci otevřenou, než se to zapíše.');

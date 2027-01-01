@@ -11,7 +11,7 @@ import { isWholeYear, likely, loadRepertoire, loadYear, named, offers, photoOf }
 import { refreshing } from '../refresh.js';
 import { openedFrom, startScan } from '../scans.js';
 import { standing } from '../standing.js';
-import { untouched } from '../touch.js';
+import { steady, untouched } from '../touch.js';
 import { changeWhen } from '../when.js';
 import { writeAgain } from '../written.js';
 import { productSearch } from './products.js';
@@ -124,7 +124,7 @@ export async function again({ date, wanted = null, rename, signal }) {
       : told.say(`Starší jídla se teď nepodařilo načíst, zkouší se to dál. Zatím se hledá v\u00a0tom, ${known}${end}`);
   };
   let drawn = '';
-  const draw = () => {
+  const draw = steady(() => {
     const text = search.value.trim();
     products.follow(text);
     const found = text ? named(text, now().time) : likely(now().time);
@@ -142,7 +142,7 @@ export async function again({ date, wanted = null, rename, signal }) {
           : meal.own !== null && h('a', { class: 'icon-only button', href: `#/meals/${meal.own}`, 'aria-label': `Upravit moje jídlo ${meal.title}` }, icon('write'))))),
       foods.length > 0 && singleFoods(foods, date),
       found.length + foods.length === 0 && others !== 'searching' && nothing !== '' && h('p', { class: 'empty' }, nothing));
-  };
+  }, signal);
   // The key of the keyboard does what the button does.
   search.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.isComposing) products.ask(); });
   /** Resolves to whether the server answered. */

@@ -20,11 +20,11 @@ import { isLosing, meetPerson, person } from '../person.js';
 import { helpingName, portionName } from '../portion.js';
 import { nextOffer } from '../offering.js';
 import * as questions from '../questions.js';
-import { discard, isHeld, keepEntry, MEAL_JOBS, onItsWay, queue, tryAgain, unsent, unsettled } from '../queue.js';
+import { discard, isHeld, keepEntry, MEAL_JOBS, onItsWay, queue, tryAgain, unmake, unsent, unsettled } from '../queue.js';
 import { withJobs } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { loadRepertoire } from '../repertoire.js';
-import { untouched } from '../touch.js';
+import { steady, untouched } from '../touch.js';
 import { TROUBLE, troubleOf, troubleOnWay, troublesOf } from '../troubles.js';
 import { unsentThumbnail } from '../unsent.js';
 import { isWaiting as isNewVersion, loadNew } from '../version.js';
@@ -34,7 +34,7 @@ import { kindAt } from '../when.js';
 import { forgetCaptured, forgetWritten, isJustCaptured, isNotedSince, lastWritten, productIn, setPortion, takeBack } from '../written.js';
 import { capturing, continueDraft } from './capturing.js';
 import { productInstead } from './instead.js';
-import { askNote, noteButton, noteOnWay, noteStatus, undoEntry, undoJob, wordsAbout } from './noting.js';
+import { askNote, beforeDeleting, deleteMeal, noteButton, noteOnWay, noteStatus, undoEntry, wordsAbout } from './noting.js';
 import { correctionOnWay, correctionState } from './correcting.js';
 import { dayValues, mealNumber, mealValues, sittingWords } from './day-values.js';
 import { askTrouble, callOnDay, troubleRow, troubleWords } from './feeling.js';
@@ -80,7 +80,7 @@ export function day({ date, session, signal }) {
   const asked = () => (date === today ? [...unsent('question'), ...questions.unseen().map((one) => ({ ...one, isJudged: holds(questions.readAt(one.id), today), isOff: analyses.isOff }))] : []);
   /** Barcodes that were read and are not written yet: all of them today, and on the day they are meant for. */
   const scanned = () => scans().filter(({ moment }) => date === today || moment.date === date);
-  const queuedRows = keeper((meal) => meal.key, (meal) => queuedRow(meal, today, meal.state === 'refused' && canMend(meal) ? mend : null));
+  const queuedRows = keeper((meal) => meal.key, (meal) => queuedRow(meal, { date, today }, meal.state === 'refused' && canMend(meal) ? mend : null));
   const entryRows = keeper(({ entry }) => entry.id, entryRow);
   /** Meals that wait in this phone, among the others where they are going to be. */
   const countedRows = keeper(({ key }) => key, countedRow);
@@ -111,7 +111,7 @@ export function day({ date, session, signal }) {
 
   let drawn = '';
   /** Leaves the screen alone when nothing changed: a tap may be just happening. */
-  const draw = () => {
+  const draw = steady(() => {
     const jobs = unsent(...MEAL_JOBS, 'takeback');
     // What waits in this phone belongs to the day too.
     const { day: present, left, partly = 0, totals = [] } = shown ? withJobs(dayAsLeft(shown), jobs) : { day: null, left: jobs };
@@ -169,7 +169,7 @@ export function day({ date, session, signal }) {
       alone.length > 0 && h('section', {}, h('h2', {}, TROUBLE), h('ul', {}, alone.map((trouble) => troubleRow(trouble, changed)))),
       present && present.entries.length === 0 && rows.length + placed.length + deleted.length === 0 && h('p', { class: 'empty' }, date === today ? 'Dnes ještě nic zapsaného.' : 'Ten den není nic zapsané.'),
       isFirst() && h('a', { class: 'button', href: '#/goal' }, 'Nastavit cíl'));
-  };
+  }, signal);
 
   /** What the server did not take goes back to where it came from. */
   const mend = async (job) => {
@@ -184,21 +184,22 @@ export function day({ date, session, signal }) {
   /** Without the model there is no form for its photo. */
   const canMend = ({ kind }) => kind !== 'takeback' && (kind !== 'meal' || analyses.available);
 
-  const undo = async () => {
-    await takeBack();
+  const undo = async (written) => {
+    await takeBack(written);
     drawWritten();
     // A photo that was behind it is half written again.
     continueDraft(analyses.available);
   };
-  const resize = async ({ title: what, weighs = null }) => {
+  const resize = async (written) => {
+    const { title: what, weighs = null } = written;
     const factor = await askPortion('Kolik toho bylo?', { about: [h('strong', {}, what)], weighs });
     if (factor === null) return;
-    if (!await setPortion(factor)) notice('Zrovna se to zapisuje, zkus to za chvilku.');
+    if (!await setPortion(written, factor)) notice('Zrovna se to zapisuje, zkus to za chvilku.');
     else refresh();
     drawWritten();
   };
   let drawnWritten = '';
-  const drawWritten = () => {
+  const drawWritten = steady(() => {
     const last = lastWritten();
     const here = last?.date === date ? last : null;
     const text = JSON.stringify(here);
@@ -210,8 +211,8 @@ export function day({ date, session, signal }) {
       h('p', {}, icon(here.thrown ? 'remove' : here.waits ? 'sending' : 'ok'), h('span', {}, h('strong', {}, here.thrown ? 'Zahozeno' : here.waits ? 'Zapíše se později' : 'Zapsáno'), ` ${[here.title, amountOf(here)].filter(Boolean).join(', ')}`)),
       h('span', { class: 'written-actions' },
         here.isMeal && h('button', { type: 'button', class: 'link', 'data-focus': 'written-portion', onclick: () => resize(here) }, isFromPot ? 'Jiné množství' : 'Změnit porci'),
-        h('button', { type: 'button', class: 'link', 'data-focus': 'written-undo', 'aria-label': `Vrátit: ${here.title}`, onclick: undo }, 'Vrátit'))));
-  };
+        h('button', { type: 'button', class: 'link', 'data-focus': 'written-undo', 'aria-label': `Vrátit: ${here.title}`, onclick: () => undo(here) }, 'Vrátit'))));
+  }, signal);
 
   /** Has the person moved the page since the last meal was written? Then it stays where it is. */
   let moved = null;
@@ -250,12 +251,13 @@ export function day({ date, session, signal }) {
   /** Nobody can be about to tap a meal yet: the screen has just come. Later the row comes under the meals, so that they do not move. */
   let isFirstLook = true;
   /** One of them only. */
-  const drawOffer = ({ meal } = offered) => {
+  const drawOffer = steady(() => {
+    const { meal } = offered;
     const element = asUsual(shown, problem !== null);
     const isAbove = element && (isFirstLook || usual.childElementCount > 0 || !list.querySelector('a, button'));
     fill(usual, isAbove && element);
     fill(offer, element ? !isAbove && element : isOffering() && h('p', { class: 'quiet-link' }, h('a', { class: 'button link', href: `#/suggestions/${meal}`, 'data-focus': 'offer' }, `Co si dát ${forMeal(meal)}`)));
-  };
+  }, signal);
   /** Looks after all else is shown, nothing waits for it. */
   const lookForOffer = async (at) => {
     // What is only in this phone the server cannot count.
@@ -342,18 +344,18 @@ export function day({ date, session, signal }) {
   queue.addEventListener('sent', changed, { signal });
   for (const type of ['gone', 'spared']) queue.addEventListener(type, changed, { signal });
 
-  const drawVersion = () => fill(version, isNewVersion() && h('p', { class: 'day-line new-version', role: 'status' }, 'Je tu nová verze',
-    h('button', { type: 'button', class: 'link', onclick: () => { if (!loadNew()) notice('Teď to nejde, něco je ještě rozdělané. Zkus to za chvilku.'); } }, 'Načíst')));
+  const drawVersion = steady(() => fill(version, isNewVersion() && h('p', { class: 'day-line new-version', role: 'status' }, 'Je tu nová verze',
+    h('button', { type: 'button', class: 'link', onclick: () => { if (!loadNew()) notice('Teď to nejde, něco je ještě rozdělané. Zkus to za chvilku.'); } }, 'Načíst'))), signal);
   document.addEventListener('newversion', drawVersion, { signal });
   /** A weight that waited in the phone and needs a word of the person. */
-  const drawWeights = () => {
+  const drawWeights = steady(() => {
     const asks = date === today ? doubtfulWeights() : [];
     const text = JSON.stringify(asks);
     if (text === weights.dataset.shape) return;
     weights.dataset.shape = text;
     fill(weights, asks.length > 0 && h('p', { class: 'day-line' }, asks.length === 1 && asks[0].kg !== null ? `Váha ${kilograms(asks[0].kg)} čeká na tvoje rozhodnutí` : 'Váha čeká na tvoje rozhodnutí',
       h('a', { class: 'button link', href: '#/overview/weight', 'data-focus': 'doubtful' }, 'Rozhodnout')));
-  };
+  }, signal);
 
   draw();
   drawVersion();
@@ -529,7 +531,7 @@ function countedRow({ key, note, moment, problem, slow, product }) {
     instead: product && productInstead(product, { title: 'Jídlo z\u00a0fotky', moment }),
     retry: trouble && (() => tryAgain(key)),
     // One that never left the phone comes back whole, also with a note.
-    undo: (!job.isNoted || !job.tried) && (() => undoJob(key, { title: brief(note) || 'Jídlo z\u00a0fotky', date: moment.date })),
+    undo: (!job.isNoted || !job.tried) && (() => deleteMeal(key, { title: brief(note) || 'Jídlo z\u00a0fotky', moment }, { isUndo: true })),
   });
 }
 
@@ -580,11 +582,21 @@ function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJus
 const isShown = (barcode, jobs) => scans().some((scan) => scan.barcode === barcode) || jobs.some(({ source }) => source?.item?.code === barcode);
 
 /** A meal that the server does not have yet, or the values of a product. */
-function queuedRow({ key, kind, source, barcode, state, slow, tried, name, said, problem, code, moment }, today, mend) {
+function queuedRow({ key, kind, source, barcode, state, slow, tried, name, said, problem, code, moment }, { date, today }, mend) {
   const remove = async () => {
-    // What never left the phone can be brought back whole.
-    if (!tried && MEAL_JOBS.includes(kind)) await undoJob(key, { title: brief(name ?? '') || 'Jídlo z\u00a0fotky', date: moment.date });
-    else if (await confirmed(kind === 'trouble' ? 'Smazat potíže?' : kind === 'food' ? 'Smazat hodnoty z\u00a0obalu?' : 'Smazat jídlo?', tried && state !== 'refused' ? 'Možná už na server dorazilo, pak se smaže i tam.' : 'Ještě není na serveru, takže se nedá vrátit.', 'Smazat', 'Nechat')) await discard(key);
+    if (MEAL_JOBS.includes(kind)) {
+      await deleteMeal(key, { title: brief(name ?? '') || 'Jídlo z\u00a0fotky', moment, on: date });
+      return;
+    }
+    // It may have been sent since this row was drawn, and also while the person is asked.
+    const jobNow = () => unsent(kind).find((one) => one.key === key);
+    if (kind === 'trouble') {
+      if (await confirmed('Smazat potíže?', beforeDeleting(jobNow()), 'Smazat', 'Nechat')) await unmake(key, { kind, title: name, moment });
+      return;
+    }
+    if (jobNow() && !await confirmed('Smazat hodnoty z\u00a0obalu?', beforeDeleting(jobNow()), 'Smazat', 'Nechat')) return;
+    if (jobNow()) await discard(key);
+    else notice('Hodnoty z\u00a0obalu se mezitím uložily. Smazat je můžeš ve vlastních potravinách.');
   };
   const back = kind === 'takeback';
   const present = state !== 'sending' ? (problem ?? 'Čeká na odeslání') : slow ? 'Odesílá se dlouho, asi je slabý signál' : 'Odesílá se';

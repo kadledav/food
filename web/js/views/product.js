@@ -22,6 +22,7 @@ import { refreshing } from '../refresh.js';
 import { ROUTES } from '../routes.js';
 import { answerOf, forgetScan, isKept, judge, keepAnswer, keepWish, leaveScan, lookAgain, moveScan, reopen, scanName, scanOf, throwScan, toCapture, wayBack, writeScan } from '../scans.js';
 import { followTables, readAgain, readTable, tableState } from '../tables.js';
+import { steady } from '../touch.js';
 import { unsentThumbnail } from '../unsent.js';
 import { advice, adviceAtOnce, againstAtOnce, askingAdvice, isOnlyAsking, leftNow } from '../verdict.js';
 import { changeWhen, takenOffer } from '../when.js';
@@ -503,7 +504,7 @@ export async function product({ key, session, signal }) {
   /** Was today loaded for the values from the photo? */
   let isDayAsked = false;
   let drawn = '';
-  const draw = () => {
+  const draw = steady(() => {
     const shown = job();
     if (!shown || signal.aborted) return;
     const known = answer();
@@ -558,7 +559,7 @@ export async function product({ key, session, signal }) {
       else drawWaiting(shown);
     }
     fill(end, isKept(shown) && h('button', { type: 'button', class: 'link danger', onclick: throwAway }, 'Zahodit'));
-  };
+  }, signal);
 
   /** What is wanted now is judged again, also from time to time: the day may have changed. */
   let isNew = isFresh(job().answer);

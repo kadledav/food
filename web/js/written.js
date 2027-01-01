@@ -57,14 +57,14 @@ export async function writeAgain({ source, title, totals, flags, factor = null, 
     // What was tried before was only looking it up.
     tried: false, others: diary.knownEntries(moment.date),
   }, job);
-  last = { key, title, date: moment.date, isMeal: true, weighs, factor, entry: null, restore };
+  last = { key, title, date: moment.date, time: moment.time, isMeal: true, weighs, factor, entry: null, restore };
   return safe;
 }
 
 /** A trouble without a meal; `about` is {strength, note}, `job` as in `writeAgain`. Resolves as that. */
 export async function writeTrouble(about, moment, job = null) {
   const { key, safe } = await queued.send({ kind: 'trouble', title: TROUBLE, about, moment, problem: null, code: null, tried: false }, job);
-  last = { key, title: TROUBLE, date: moment.date, isMeal: false, factor: null, entry: null };
+  last = { key, title: TROUBLE, date: moment.date, time: moment.time, isMeal: false, factor: null, entry: null };
   return safe;
 }
 
@@ -77,27 +77,34 @@ queued.queue.addEventListener('sent', ({ detail: { job, result } }) => {
   if (job.key === last?.key) last = { ...last, [job.kind === 'trouble' ? 'trouble' : 'entry']: result };
 });
 
-export async function takeBack() {
-  const { key, title, date, entry, trouble, restore, thrown } = last;
-  last = null;
+/** Is `which`, as from `lastWritten`, still the last one? What was thrown away has no key. */
+const isLast = ({ key, restore }) => last !== null && last.key === key && (key !== null || last.restore === restore);
+/** What is known now about `which`: a tap is about the one that was drawn, though something else may have been written since. */
+const known = (which) => (isLast(which) ? last : { ...which, entry: which.entry ?? diary.knownEntry(queued.entryOf(which.key)) });
+
+/** `which` is as from `lastWritten`. */
+export async function takeBack(which) {
+  const { key, title, date, time, isMeal, entry, trouble, restore, thrown } = known(which);
+  if (isLast(which)) last = null;
   // First, so that the phone cannot lose it in between.
   await restore?.();
   if (thrown) return;
   if (entry) await queued.takeBack({ id: entry.id }, { kind: 'again', title, moment: { date, time: entry.time } });
   else if (trouble) await removeTrouble(trouble);
-  else await queued.discard(key);
+  else await queued.unmake(key, { kind: isMeal ? 'again' : 'trouble', title, moment: { date, time } });
 }
 
-/** Resolves to false when it is just being sent. */
-export async function setPortion(factor) {
-  const { key, entry } = last;
+/** `which` is as from `lastWritten`. Resolves to false when it is just being sent. */
+export async function setPortion(which, factor) {
+  const note = (changes) => { if (isLast(which)) last = { ...last, ...changes }; };
+  const { key, entry } = known(which);
   if (entry) {
     const resized = await diary.change(() => resize(entry, factor)).catch((problem) => {
-      if (problem instanceof Changed) last = { ...last, entry: problem.stored };
+      if (problem instanceof Changed) note({ entry: problem.stored });
       throw problem;
     });
-    last = { ...last, entry: resized };
+    note({ entry: resized });
   } else if (!await queued.amend(key, { factor })) return false;
-  last = { ...last, factor };
+  note({ factor });
   return true;
 }

@@ -39,6 +39,19 @@ const isAt = ({ id }, position) => (one) => one.id === id && one.position === po
 const isTwin = ({ items }, position) => items.some((one, index) => index !== position && isSameFood(one, items[position]));
 
 /**
+ * Where the food that stood at `position` of the meal `before` is in the meal `now`, null when it is not there or nobody
+ * can tell. Its weight, its values and the added fat may be other ones, and it may be called as it was offered.
+ */
+export function placeOf(before, position, now) {
+  const names = ({ items }) => items.filter(({ added }) => !added).map(({ name }) => name);
+  const called = (index) => [before.items[index].name, before.proposals?.find((one) => one.position === index)?.item.name];
+  const [then, present] = [names(before), names(now)];
+  if (then.length === present.length && present.every((name, index) => called(index).includes(name))) return position;
+  const places = ({ items }) => items.flatMap(({ name }, index) => (called(position).includes(name) ? [index] : []));
+  return places(before).length === 1 && places(now).length === 1 ? places(now)[0] : null;
+}
+
+/**
  * {item, seen, weights}: the whole portion of the food before the first change of its weight, what was eaten of it,
  * and that weight with all that this phone has made of it, [{grams, portion}]. Undefined when this phone knows none,
  * or when somebody else has weighed it since.

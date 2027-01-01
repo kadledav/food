@@ -13,6 +13,7 @@ import { isSame, MOST_PORTIONS, ofPortion, portionChoices, portionName } from '.
 import { withFood } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { helpingOf, isRecipe, lastPortion, loadRepertoire, mealPart, ownMeal, portionGrams } from '../repertoire.js';
+import { steady } from '../touch.js';
 import { withoutWords } from '../unknowns.js';
 import { advice, askingAdvice, fitting, isOnlyAsking, leftNow } from '../verdict.js';
 import { write } from './again.js';
@@ -116,13 +117,13 @@ export async function helping({ id, from, session, signal }) {
     else fill(room, most > 0 && most < portion * weight() && h('p', { class: 'fitting' }, `Vejde se nejvýš asi ${grams(most)}.`,
       h('button', { type: 'button', class: 'link', 'data-focus': 'most', onclick: () => { own.value = typed(most); want(most / weight()); } }, 'Vzít tolik')));
   };
-  const drawTop = () => {
+  const drawTop = steady(() => {
     fill(top, h('div', { class: 'heading' }, h('h1', {}, tied(meal.title)), h('a', { class: 'button link', href: `#/meals/${id}` }, isRecipe(meal) ? 'Upravit recept' : 'Upravit')),
       h('p', { class: 'hint' }, [isNew && 'Uloženo.', isRecipe(meal) && `Hrnec na ${plural(meal.portions, 'porci', 'porce', 'porcí')}${weight() === null ? '' : `, jedna váží ${grams(weight())}`}.`].filter(Boolean).join(' ')));
     fill(quantity, h('h2', {}, 'Kolik'), choices,
       weight() !== null && h('div', { class: 'own-amount' }, h('label', { for: own.id }, 'Podle váhy'), h('span', { class: 'item-grams' }, own, h('span', { 'aria-hidden': 'true' }, 'g'))),
       room);
-  };
+  }, signal);
 
   // ── is it all right ───────────────────────────────────────────────────
 
@@ -155,7 +156,7 @@ export async function helping({ id, from, session, signal }) {
         + `S\u00a0polovinou by to bylo ${grams(less.half.totals.fat_high)}, bez\u00a0toho úplně ${grams(less.without.totals.fat_high)}.`)));
   };
 
-  const draw = () => {
+  const draw = steady(() => {
     drawQuantity();
     if (!isEatable()) {
       for (const part of [verdict, effect, lighter]) fill(part);
@@ -174,7 +175,7 @@ export async function helping({ id, from, session, signal }) {
       left && h('p', { class: 'fitting' }, left));
     drawEffect(answer?.totals ?? ofPortion(meal.per_portion, portion), answer);
     drawLighter(answer);
-  };
+  }, signal);
 
   const refresh = refreshing(async () => {
     const asked = portion;
