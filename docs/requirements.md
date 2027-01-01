@@ -258,3 +258,4 @@ Návrh:
 - 0.16.0: váha jedné věci v jídle jde opravit posuvníkem (Z15).
 - 0.17.0: pestrost podle skupin potravin (L16) a anglické adresy stránek, české fungují dál (N10).
 - 0.18.0: klepnutí se neztratí, když se obrazovka mezitím mění, a aplikace, která se nespustí, to řekne.
+- 0.19.0: energie, bílkoviny, sacharidy, cukry a tuky jídla i celého dne hned nahoře u jídla (P8), na dnešku velkým písmem i energie a bílkoviny, k tomu cukry (P1), a místo velké kostky másla tenký proužek (O1, O2).
