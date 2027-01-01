@@ -411,12 +411,19 @@ export async function deleteEntry(entry, what) {
   return safe;
 }
 
+/** Deletes what the job `key` makes, wherever it is by now; `what` is the job, for when only the server has it. */
+export async function unmake(key, what) {
+  const job = jobs.get(key);
+  // It is being deleted already.
+  if (job?.kind === 'takeback') return;
+  if (job) await discard(key);
+  else await send({ key, kind: 'takeback', what: { ...what, key, tried: true }, entry: null });
+}
+
 /** Something else was written instead of the meal of the job `key`, `id` is of its entry when the server has it. */
 export async function replaceMeal({ key, id, title, moment }) {
   if (id !== null) await deleteEntry({ id, revision: null }, { kind: 'meal', title, moment });
-  else if (jobs.has(key)) await discard(key);
-  // It has got there meanwhile, and only its key is known.
-  else await send({ key, kind: 'takeback', what: { kind: 'meal', title, moment, tried: true }, entry: null });
+  else await unmake(key, { kind: 'meal', title, moment });
 }
 
 /** Resolves to false when it is too late. */

@@ -81,6 +81,8 @@ const ROUTES = [
 ];
 
 const DAY_CHECK_MS = 5000;
+/** How often to look whether a sheet over the day is closed. */
+const SHEET_MS = 1000;
 
 const screen = document.getElementById('screen');
 /** The answer of the server about who is logged in, or the last known one. */
@@ -386,9 +388,13 @@ async function onceUntouched(work) {
 }
 
 function checkDay() {
-  if (!session || !turnDay()) return;
+  if (session && turnDay()) drawDayAnew();
+}
+/** Not over a sheet: the tap that has just ended may have opened it. */
+function drawDayAnew() {
   // Other screens may have something half written, and do not need it.
-  if (shownAddress !== null && /^(den\/.*)?$/.test(shownAddress)) onceUntouched(route);
+  if (shownAddress === null || !/^(den\/.*)?$/.test(shownAddress)) return;
+  onceUntouched(() => { if (document.querySelector('dialog')) setTimeout(drawDayAnew, SHEET_MS); else route(); });
 }
 
 addEventListener('hashchange', moved);

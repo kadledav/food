@@ -13,6 +13,7 @@ import { isSame, MOST_PORTIONS, ofPortion, portionChoices, portionName } from '.
 import { withFood } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { helpingOf, isRecipe, lastPortion, loadRepertoire, mealPart, ownMeal, portionGrams } from '../repertoire.js';
+import { seen } from '../seen.js';
 import { steady } from '../touch.js';
 import { withoutWords } from '../unknowns.js';
 import { advice, askingAdvice, fitting, isOnlyAsking, leftNow } from '../verdict.js';
@@ -38,6 +39,9 @@ export async function helping({ id, from, session, signal }) {
   // For the limits; without a signal the last known ones stay.
   meetPerson().catch((problem) => { if (!(problem instanceof api.ApiError)) throw problem; });
 
+  /** What a tap is about: a finger holds the drawing, and another phone may have changed the recipe. */
+  const drawnMeal = seen(() => JSON.stringify([meal.title, meal.portions, portionGrams(meal), meal.per_portion]), 'Tohle jídlo se mezitím změnilo. Tady je, jak vypadá teď.');
+
   /** How many portions, NaN for a weight that makes no sense. */
   let portion = isNew ? 1 : lastPortion(meal);
   /** What the server said about each amount: {answer, at} by the portion. */
@@ -61,6 +65,7 @@ export async function helping({ id, from, session, signal }) {
   const element = h('article', { class: 'answer product helping' }, top, quantity, verdict, effect, lighter, bar);
 
   const eat = async () => {
+    drawnMeal.tapped((one, other) => one === other);
     if (!isEatable()) {
       own.focus();
       return;
@@ -157,6 +162,7 @@ export async function helping({ id, from, session, signal }) {
   };
 
   const draw = steady(() => {
+    drawnMeal.draw();
     drawQuantity();
     if (!isEatable()) {
       for (const part of [verdict, effect, lighter]) fill(part);

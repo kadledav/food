@@ -124,6 +124,14 @@ export async function photos({ session, guard, signal }) {
   };
   /** One meal with the one before it; its button is gone then, so the focus goes to what it has become. */
   const joinTo = async (before, one) => {
+    // It joins what stands before it then: another photo may have got ready meanwhile.
+    const all = await meals();
+    const has = ({ photos: some }, { key }) => some.some((other) => other.key === key);
+    const place = all.findIndex((other) => has(other, one.photos[0]));
+    if (place < 1 || !has(all[place - 1], before.photos.at(-1))) {
+      await read();
+      throw new api.ApiError('Mezitím přibyla další fotka. Podívej se, k\u00a0čemu tahle patří.', 409);
+    }
     await change([one.photos[0]], { joined: true });
     await read();
     list.querySelector(`[data-focus="${CSS.escape(wayPlace(before.group, false))}"]`)?.focus();

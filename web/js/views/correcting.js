@@ -67,9 +67,9 @@ export function corrected(entry, limits, undo) {
  * on its way, `update` takes the entry, or null when it cannot be corrected now,
  * `writing` makes the form. `stopped` is called when a sentence was cancelled,
  * `refused` when the server did not take it: the entry may be another one now,
- * and `again` when it is to be written anew.
+ * and `again` when it is to be written anew. `present()` returns the entry of now and throws when another one is drawn.
  */
-export function correcting({ stopped, refused, again }) {
+export function correcting({ present, stopped, refused, again }) {
   const element = h('div', {});
   let drawn = null;
   /** The entry as it is shown now: the sentence is about this one. */
@@ -100,7 +100,7 @@ export function correcting({ stopped, refused, again }) {
         text.focus();
         return;
       }
-      const { id, revision, analysis } = shown;
+      const { id, revision, analysis } = present();
       cancelled.delete(id);
       // In the place of the refused one, so that there is always just one sentence.
       const { safe } = await send({ kind: 'correct', entry: { id, revision, correction: analysis?.correction ?? null }, sentence: words }, last && { key: last.key });

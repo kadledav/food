@@ -7,8 +7,8 @@ import { isWaiting, knownEntry } from '../diary.js';
 import { cancel, confirmed, h, notice, sheet } from '../dom.js';
 import { form } from '../form.js';
 import { status } from '../parts.js';
-import { bringBack, deleteEntry, discard, entryOf, MEAL_JOBS, noteMeal, send, unsent } from '../queue.js';
-import { forgetCaptured, noteAdded, noteThrown } from '../written.js';
+import { bringBack, deleteEntry, discard, entryOf, MEAL_JOBS, noteMeal, send, unmake, unsent } from '../queue.js';
+import { forgetCaptured, forgetWritten, noteAdded, noteThrown } from '../written.js';
 
 const NOTE_CHARS = 500;
 /** One that only corrects the values is a sentence. */
@@ -116,19 +116,39 @@ export function noteLine(entry, { isOffered, retry }) {
   ];
 }
 
-/** Takes back the meal of a job. One that has never left the phone can still be brought back. */
-export async function undoJob(key, { title, date }) {
-  const job = unsent(...MEAL_JOBS).find((one) => one.key === key);
-  if (!job) {
-    // It has got to the server while the button was being tapped.
-    const entry = knownEntry(entryOf(key));
-    if (entry) await undoEntry(entry, title);
+/** What is said before the `job` is deleted; it may be just on its way. */
+export const beforeDeleting = (job) => (!job || (job.tried && job.state !== 'refused') ? 'Možná už na server dorazilo, pak se smaže i\u00a0tam.' : 'Ještě není na serveru, takže se nedá vrátit.');
+
+/**
+ * Deletes the meal of the job `key`, wherever it is when the person says so: it may have been sent since its row was
+ * drawn, and also while they are asked. It either can be brought back, or they are asked first, unless they
+ * only take back what they wrote a moment ago: `isUndo`. `title` and `moment` are what to call it and when it was, `on` is
+ * the day whose screen they say it on: only there can the way back be seen.
+ */
+export async function deleteMeal(key, { title, moment, on = moment.date }, { isUndo = false } = {}) {
+  const jobNow = () => unsent(...MEAL_JOBS).find((one) => one.key === key);
+  const job = jobNow();
+  // It is thrown away already.
+  if (!job && entryOf(key) === null) return;
+  if (job && !job.tried) {
+    forgetCaptured();
+    // The change of the queue shows it.
+    noteThrown({ title, date: on, restore: () => bringBack(job) });
+    await discard(key);
     return;
   }
+  // What the server has confirmed can be brought back for a while, from its place in its day.
+  const isAsked = job ? !isUndo || job.isNoted : on !== moment.date;
+  if (isAsked && !await confirmed('Smazat jídlo?', beforeDeleting(job), 'Smazat', 'Nechat')) return;
   forgetCaptured();
-  // The change of the queue shows it.
-  if (!job.tried) noteThrown({ title, date, restore: () => bringBack(job) });
-  await discard(key);
+  const id = entryOf(key);
+  if (jobNow() || id === null) {
+    await unmake(key, { kind: 'meal', title, moment });
+    return;
+  }
+  // Two ways back to the same meal would not know about each other.
+  forgetWritten();
+  await undoEntry(knownEntry(id) ?? { id, ...moment }, title);
 }
 
 /** Takes back an entry, for a few seconds with a way back where it stood. */

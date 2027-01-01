@@ -28,6 +28,8 @@ export function lastWritten() {
   if (!sent && (!job || job.state === 'refused')) return null;
   return { ...last, factor: last.factor ?? last.entry?.portion ?? null, waits: !sent && job.problem !== null };
 }
+/** {key, title, date} of what `takeBack` takes back now, also when the server has refused it; null when nothing. */
+export const wayBackTo = () => last && { key: last.key, title: last.title, date: last.date };
 export const forgetWritten = () => { last = null; };
 /** `restore` puts back what was thrown away. */
 export const noteThrown = ({ title, date, restore }) => {
@@ -57,14 +59,14 @@ export async function writeAgain({ source, title, totals, flags, factor = null, 
     // What was tried before was only looking it up.
     tried: false, others: diary.knownEntries(moment.date),
   }, job);
-  last = { key, title, date: moment.date, isMeal: true, weighs, factor, entry: null, restore };
+  last = { key, title, date: moment.date, time: moment.time, isMeal: true, weighs, factor, entry: null, restore };
   return safe;
 }
 
 /** A trouble without a meal; `about` is {strength, note}, `job` as in `writeAgain`. Resolves as that. */
 export async function writeTrouble(about, moment, job = null) {
   const { key, safe } = await queued.send({ kind: 'trouble', title: TROUBLE, about, moment, problem: null, code: null, tried: false }, job);
-  last = { key, title: TROUBLE, date: moment.date, isMeal: false, factor: null, entry: null };
+  last = { key, title: TROUBLE, date: moment.date, time: moment.time, isMeal: false, factor: null, entry: null };
   return safe;
 }
 
@@ -78,14 +80,14 @@ queued.queue.addEventListener('sent', ({ detail: { job, result } }) => {
 });
 
 export async function takeBack() {
-  const { key, title, date, entry, trouble, restore, thrown } = last;
+  const { key, title, date, time, isMeal, entry, trouble, restore, thrown } = last;
   last = null;
   // First, so that the phone cannot lose it in between.
   await restore?.();
   if (thrown) return;
   if (entry) await queued.takeBack({ id: entry.id }, { kind: 'again', title, moment: { date, time: entry.time } });
   else if (trouble) await removeTrouble(trouble);
-  else await queued.discard(key);
+  else await queued.unmake(key, { kind: isMeal ? 'again' : 'trouble', title, moment: { date, time } });
 }
 
 /** Resolves to false when it is just being sent. */

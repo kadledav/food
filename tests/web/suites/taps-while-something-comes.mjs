@@ -46,7 +46,7 @@ const countDrawings = (selector) => page.evaluate((where) => {
 }, selector);
 const drawings = () => page.evaluate(() => globalThis.drawings);
 /** A finger that comes, or goes, without a click. */
-const pointer = (type) => page.evaluate((one) => { document.querySelector('h1').dispatchEvent(new PointerEvent(one, { bubbles: true, isPrimary: true })); }, type);
+const pointer = (type, pointerId = 0) => page.evaluate(([one, id]) => { document.querySelector('h1').dispatchEvent(new PointerEvent(one, { bubbles: true, isPrimary: true, pointerId: id })); }, [type, pointerId]);
 
 for (const [name, where, target, opens] of [
   ['the overview from the day', 'day', overview, () => page.waitForURL(/#\/prehled/)],
@@ -102,6 +102,20 @@ await test('a finger whose end nobody tells holds the screen for three seconds a
   }
   const took = Date.now() - from;
   assert(took > 2000 && took < 4500, `${took} ms`);
+});
+
+await test('of two fingers the last one decides', async () => {
+  const id = await lunch('day');
+  await change(id, 150);
+  await pointer('pointerdown', 11);
+  await pointer('pointerdown', 12);
+  await isThrough();
+  await countDrawings('.meals');
+  await pointer('pointerup', 11);
+  await sleep(700);
+  assert.equal(await drawings(), 0);
+  await pointer('pointerup', 12);
+  await until(async () => assert.equal(await drawings(), 1));
 });
 
 await test('who scrolls, taps by the keyboard or by a screen reader waits for nothing', async () => {
@@ -197,6 +211,28 @@ await test('midnight waits for the finger, and does not bring back the day that 
     await q.waitForURL(/#\/prehled/);
     await settled(q);
     assert.match(q.url(), /#\/prehled/);
+  }, (q) => q.clock.install({ time: new Date().setHours(23, 59, 40, 0) }));
+});
+
+await test('midnight does not close the sheet that the tap has opened', async () => {
+  await onAnotherPhone({}, async (q) => {
+    await settled(q);
+    const date = q.locator('.day-title small');
+    const before = await date.innerText();
+    await button('Jinak', {}, q).hover();
+    await q.mouse.down();
+    await q.clock.setFixedTime(new Date(`${day(1)}T00:00:05`));
+    await q.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await sleep(300);
+    await q.mouse.up();
+    await sleep(1500);
+    const sheet = q.locator('dialog[open]');
+    assert.equal(await sheet.count(), 1);
+    await q.keyboard.press('Escape');
+    await until(async () => assert.equal(await sheet.count(), 0));
+    // The new day comes once it is closed.
+    await q.clock.runFor(1500);
+    await until(async () => assert.notEqual(await date.innerText(), before));
   }, (q) => q.clock.install({ time: new Date().setHours(23, 59, 40, 0) }));
 });
 

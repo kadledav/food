@@ -3,7 +3,7 @@
 
 import { remember, remembered } from './device.js';
 import { isAsRich } from './nutrients.js';
-import { portionOf, scaled } from './portion.js';
+import { isSame, portionOf, scaled } from './portion.js';
 
 /** The server takes no more of one food. */
 const MOST_GRAMS = 5000;
@@ -17,6 +17,11 @@ export const isSoMuch = (one, other) => Math.abs(one - other) < 0.06;
 
 /** Is it the same food, maybe another amount of it? Two may have the same name, and one name may get other values. */
 export const isSameFood = (one, other) => ['name', 'unit', 'source', 'code'].every((name) => (one[name] ?? null) === (other[name] ?? null)) && isAsRich(one, other);
+
+/** Is it the same meal with just as much of each food? What the phone has counted and the server then confirmed is. */
+export const isSameMeal = (one, other) => ['title', 'time', 'meal'].every((name) => one[name] === other[name]) && isSame(one.portion, other.portion)
+  && one.items.length === other.items.length && one.items.every((item, index) => isSameFood(item, other.items[index]) && isSoMuch(item.grams, other.items[index].grams))
+  && JSON.stringify(one.unknown ?? []) === JSON.stringify(other.unknown ?? []);
 
 /** Is it the weight {grams, portion}, or the same one of the whole when another part of it was chosen since? */
 const weighs = (grams, portion, one) => isSoMuch(grams, one.grams)
@@ -36,7 +41,7 @@ const all = () => remembered('amounts') ?? [];
 const isAt = ({ id }, position) => (one) => one.id === id && one.position === position;
 
 /** Is there the same food once more? Then nobody can tell which one stays when one of them is deleted. */
-const isTwin = ({ items }, position) => items.some((one, index) => index !== position && isSameFood(one, items[position]));
+export const isTwin = ({ items }, position) => items.some((one, index) => index !== position && isSameFood(one, items[position]));
 
 /**
  * {item, seen, weights}: the whole portion of the food before the first change of its weight, what was eaten of it,

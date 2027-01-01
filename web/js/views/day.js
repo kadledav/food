@@ -9,6 +9,7 @@ import { energyLine, watched } from '../energy.js';
 import { holds, uncountedWords, watchHolding, withUncounted } from '../holding.js';
 import { answerOf, scanName, scans } from '../scans.js';
 import { followRecipes } from '../recipes.js';
+import { seen } from '../seen.js';
 import { standing } from '../standing.js';
 import { followTables, tableState } from '../tables.js';
 import { announce, cancel, confirmed, fill, h, icon, keeper, notice, sheet } from '../dom.js';
@@ -20,7 +21,7 @@ import { isLosing, meetPerson, person } from '../person.js';
 import { helpingName, portionName } from '../portion.js';
 import { nextOffer } from '../offering.js';
 import * as questions from '../questions.js';
-import { discard, isHeld, keepEntry, MEAL_JOBS, onItsWay, queue, tryAgain, unsent, unsettled } from '../queue.js';
+import { discard, isHeld, keepEntry, MEAL_JOBS, onItsWay, queue, tryAgain, unmake, unsent, unsettled } from '../queue.js';
 import { withJobs } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { loadRepertoire } from '../repertoire.js';
@@ -31,10 +32,10 @@ import { isWaiting as isNewVersion, loadNew } from '../version.js';
 import { forMeal, onMeal, saidAdvice, shortAdvice, shortVerdict } from '../verdict.js';
 import { doubtfulWeights } from '../weight.js';
 import { kindAt } from '../when.js';
-import { forgetCaptured, forgetWritten, isJustCaptured, isNotedSince, lastWritten, productIn, setPortion, takeBack } from '../written.js';
+import { forgetCaptured, forgetWritten, isJustCaptured, isNotedSince, lastWritten, productIn, setPortion, takeBack, wayBackTo } from '../written.js';
 import { capturing, continueDraft } from './capturing.js';
 import { productInstead } from './instead.js';
-import { askNote, noteButton, noteOnWay, noteStatus, undoEntry, undoJob, wordsAbout } from './noting.js';
+import { askNote, beforeDeleting, deleteMeal, noteButton, noteOnWay, noteStatus, undoEntry, wordsAbout } from './noting.js';
 import { correctionOnWay, correctionState } from './correcting.js';
 import { dayValues, mealNumber, mealValues, sittingWords } from './day-values.js';
 import { askTrouble, callOnDay, troubleRow, troubleWords } from './feeling.js';
@@ -80,7 +81,7 @@ export function day({ date, session, signal }) {
   const asked = () => (date === today ? [...unsent('question'), ...questions.unseen().map((one) => ({ ...one, isJudged: holds(questions.readAt(one.id), today), isOff: analyses.isOff }))] : []);
   /** Barcodes that were read and are not written yet: all of them today, and on the day they are meant for. */
   const scanned = () => scans().filter(({ moment }) => date === today || moment.date === date);
-  const queuedRows = keeper((meal) => meal.key, (meal) => queuedRow(meal, today, meal.state === 'refused' && canMend(meal) ? mend : null));
+  const queuedRows = keeper((meal) => meal.key, (meal) => queuedRow(meal, { date, today }, meal.state === 'refused' && canMend(meal) ? mend : null));
   const entryRows = keeper(({ entry }) => entry.id, entryRow);
   /** Meals that wait in this phone, among the others where they are going to be. */
   const countedRows = keeper(({ key }) => key, countedRow);
@@ -184,21 +185,28 @@ export function day({ date, session, signal }) {
   /** Without the model there is no form for its photo. */
   const canMend = ({ kind }) => kind !== 'takeback' && (kind !== 'meal' || analyses.available);
 
+  /** The meal in the line under the day: a finger holds the drawing, and another one may have been written since. */
+  const inLine = seen(wayBackTo, 'Mezitím se zapsalo něco jiného.');
+  const isInLine = (one, other) => JSON.stringify(one) === JSON.stringify(other);
   const undo = async () => {
+    inLine.tapped(isInLine);
     await takeBack();
     drawWritten();
     // A photo that was behind it is half written again.
     continueDraft(analyses.available);
   };
   const resize = async ({ title: what, weighs = null }) => {
+    const check = inLine.tapped(isInLine);
     const factor = await askPortion('Kolik toho bylo?', { about: [h('strong', {}, what)], weighs });
     if (factor === null) return;
+    check();
     if (!await setPortion(factor)) notice('Zrovna se to zapisuje, zkus to za chvilku.');
     else refresh();
     drawWritten();
   };
   let drawnWritten = '';
   const drawWritten = steady(() => {
+    inLine.draw();
     const last = lastWritten();
     const here = last?.date === date ? last : null;
     const text = JSON.stringify(here);
@@ -530,7 +538,7 @@ function countedRow({ key, note, moment, problem, slow, product }) {
     instead: product && productInstead(product, { title: 'Jídlo z\u00a0fotky', moment }),
     retry: trouble && (() => tryAgain(key)),
     // One that never left the phone comes back whole, also with a note.
-    undo: (!job.isNoted || !job.tried) && (() => undoJob(key, { title: brief(note) || 'Jídlo z\u00a0fotky', date: moment.date })),
+    undo: (!job.isNoted || !job.tried) && (() => deleteMeal(key, { title: brief(note) || 'Jídlo z\u00a0fotky', moment }, { isUndo: true })),
   });
 }
 
@@ -581,11 +589,21 @@ function entryRow({ entry, limits, upset, unmarked, correction, fat, note, isJus
 const isShown = (barcode, jobs) => scans().some((scan) => scan.barcode === barcode) || jobs.some(({ source }) => source?.item?.code === barcode);
 
 /** A meal that the server does not have yet, or the values of a product. */
-function queuedRow({ key, kind, source, barcode, state, slow, tried, name, said, problem, code, moment }, today, mend) {
+function queuedRow({ key, kind, source, barcode, state, slow, tried, name, said, problem, code, moment }, { date, today }, mend) {
   const remove = async () => {
-    // What never left the phone can be brought back whole.
-    if (!tried && MEAL_JOBS.includes(kind)) await undoJob(key, { title: brief(name ?? '') || 'Jídlo z\u00a0fotky', date: moment.date });
-    else if (await confirmed(kind === 'trouble' ? 'Smazat potíže?' : kind === 'food' ? 'Smazat hodnoty z\u00a0obalu?' : 'Smazat jídlo?', tried && state !== 'refused' ? 'Možná už na server dorazilo, pak se smaže i tam.' : 'Ještě není na serveru, takže se nedá vrátit.', 'Smazat', 'Nechat')) await discard(key);
+    if (MEAL_JOBS.includes(kind)) {
+      await deleteMeal(key, { title: brief(name ?? '') || 'Jídlo z\u00a0fotky', moment, on: date });
+      return;
+    }
+    // It may have been sent since this row was drawn, and also while the person is asked.
+    const jobNow = () => unsent(kind).find((one) => one.key === key);
+    if (kind === 'trouble') {
+      if (await confirmed('Smazat potíže?', beforeDeleting(jobNow()), 'Smazat', 'Nechat')) await unmake(key, { kind, title: name, moment });
+      return;
+    }
+    if (jobNow() && !await confirmed('Smazat hodnoty z\u00a0obalu?', beforeDeleting(jobNow()), 'Smazat', 'Nechat')) return;
+    if (jobNow()) await discard(key);
+    else notice('Hodnoty z\u00a0obalu se mezitím uložily. Smazat je můžeš ve vlastních potravinách.');
   };
   const back = kind === 'takeback';
   const present = state !== 'sending' ? (problem ?? 'Čeká na odeslání') : slow ? 'Odesílá se dlouho, asi je slabý signál' : 'Odesílá se';
