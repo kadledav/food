@@ -24,6 +24,11 @@ const rows = async () => Object.fromEntries((await table().locator('tbody tr').e
 const heads = async () => (await table().locator('thead th').allTextContents()).map(plain).slice(1);
 const says = (wanted) => until(async () => assert.deepEqual(await rows(), wanted));
 const bars = () => table().locator('.eaten-bar').evaluateAll((all) => all.map((one) => [one.closest('tr').cells[0].textContent, one.firstChild.style.width, one.classList.contains('over')]));
+/** The page `q` with the text of the size that the person has chosen in the phone. */
+const withText = (q, size) => q.route('**/css/app.css', async (route) => {
+  const answer = await route.fetch();
+  await route.fulfill({ response: answer, body: (await answer.text()).replace('font-size: 106.25%', `font-size: ${size}`).replace('font: -apple-system-body;', '') });
+});
 const topOf = async (locator) => (await locator.boundingBox()).y;
 
 const { profile: plainProfile } = await api('GET', '/profile');
@@ -151,6 +156,113 @@ await test('on another day it is about that day', async () => {
   await until(async () => assert.deepEqual((await rows()).Tuky, ['až 12 g', '20 z 50 g']));
 });
 
+/** What the screen of today says about the day: as the second column of the table, and how much fat is left. */
+const today = async () => {
+  const said = await page.locator('.eaten .values > div').evaluateAll((all) => all.map((one) => [...one.children].map((cell) => {
+    const copy = cell.cloneNode(true);
+    for (const hidden of copy.querySelectorAll('[aria-hidden]')) hidden.remove();
+    for (const small of copy.querySelectorAll('small')) small.prepend(' ');
+    return copy.textContent;
+  })));
+  const { Energie, Bílkoviny, Sacharidy, Cukry, Tuky } = Object.fromEntries(said.map(([name, ...rest]) => [plain(name), plain(rest.join(' '))]));
+  return { values: [Energie, Bílkoviny, Sacharidy, Cukry, Tuky], left: plain(await page.locator('.left-amount').innerText()).match(/\d+ g/)[0] };
+};
+/** The same of the day, as the meal says it. */
+const here = async () => ({
+  values: Object.values(await rows()).map(([, ofDay]) => ofDay),
+  left: plain(await page.locator('.impact').innerText()).match(/dnes zbývá (?:nejvýš )?(\d+ g)/)[1],
+});
+const waiting = () => page.evaluate(async () => (await import('/js/queue.js')).unsent('meal', 'again', 'takeback').map(({ kind, state, problem }) => `${kind} ${state} ${problem}`).join());
+const withTwo = async () => {
+  const porridge = await addEntry(0, '08:00', 'breakfast', 'Kaše', [PORRIDGE]);
+  const lentils = await addEntry(0, '12:00', 'lunch', 'Čočka', [LENTILS]);
+  await go('/');
+  await page.locator('.meal').nth(1).waitFor();
+  return { porridge, lentils };
+};
+/** Writes the porridge once more, the way a repeated meal is. */
+const repeat = ({ id, title, totals }) => page.evaluate(async ([entry, name, values, date]) => {
+  const { send } = await import('/js/queue.js');
+  await send({ kind: 'again', source: { entry }, title: name, totals: values, factor: null, flags: [], unknown: false, moment: { date, time: '15:00', meal: 'afternoon_snack' } });
+}, [id, title, totals, day()]);
+
+await test('a meal repeated without a signal counts as on the screen of the day, and stays there when it is sent', async () => {
+  const { porridge, lentils } = await withTwo();
+  network.down = true;
+  await repeat(porridge);
+  await until(async () => assert.match((await today()).values[0], /^1 220 /));
+  const ofDay = await today();
+  await openEntry(lentils.id);
+  await until(async () => assert.deepEqual(await here(), ofDay));
+  assert.deepEqual([ofDay.values.at(-1), ofDay.left, (await rows()).Energie[0]], ['28 z 50 g', '22 g', '420 kcal 1 757 kJ']);
+  await button(/^čočka /).click();
+  await page.getByRole('slider', { name: 'Množství' }).waitFor();
+  assert.match(plain(await page.locator('dialog .impact').innerText()), /dnes zbývá 22 g/);
+  await dialogButton('Zrušit').click();
+  await noDialog();
+  // The day is not read again, so only what was sent can say it.
+  network.rule('GET', /^\/api\/days/, 'hold', 99);
+  network.down = false;
+  await online();
+  await until(async () => assert.equal(await waiting(), ''), 40_000);
+  assert.deepEqual(await here(), ofDay);
+  network.clear();
+});
+
+await test('a meal without values that waits in the phone makes the day "aspoň" here too', async () => {
+  const { lentils } = await withTwo();
+  network.down = true;
+  await page.evaluate(async (date) => (await import('/js/queue.js')).send({ kind: 'meal', note: 'něco malého', moment: { date, time: '15:00', meal: 'afternoon_snack' } }), day());
+  await until(async () => assert.match((await today()).values[0], /^aspoň 820 /));
+  const ofDay = await today();
+  await openEntry(lentils.id);
+  await until(async () => assert.deepEqual(await here(), ofDay));
+  assert.deepEqual(await heads(), ['Tohle jídlo', 'Dnes aspoň']);
+  network.clear();
+});
+
+await test('another meal deleted without a signal is not in the day here either, nor when the server has deleted it', async () => {
+  const { porridge, lentils } = await withTwo();
+  network.down = true;
+  await openEntry(porridge.id);
+  await button('Smazat záznam').click();
+  await page.locator('.eaten').waitFor();
+  await until(async () => assert.match((await today()).values[0], /^420 /));
+  const ofDay = await today();
+  await openEntry(lentils.id);
+  await until(async () => assert.deepEqual(await here(), ofDay));
+  network.rule('GET', /^\/api\/days/, 'hold', 99);
+  network.down = false;
+  await online();
+  await until(async () => assert.equal(await waiting(), ''), 40_000);
+  assert.deepEqual(await here(), ofDay);
+  network.clear();
+});
+
+await test('what comes to another meal meanwhile is drawn at once, without a lost tap or focus', async () => {
+  const { porridge, lentils } = await withTwo();
+  await openEntry(lentils.id);
+  await settled();
+  network.rule('GET', /^\/api\/days/, 'hold', 99);
+  const change = page.locator('.entry').getByRole('button', { name: /^Změnit/ }).first();
+  await change.focus();
+  const box = await change.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await repeat(porridge);
+  await until(async () => assert.equal(await waiting(), ''));
+  await page.mouse.up();
+  await page.getByRole('dialog').waitFor();
+  await page.keyboard.press('Escape');
+  await noDialog();
+  await until(async () => assert.deepEqual((await rows()).Tuky, ['až 12 g', '28 z 50 g']));
+  await change.focus();
+  await repeat(porridge);
+  await until(async () => assert.deepEqual((await rows()).Tuky, ['až 12 g', '36 z 50 g']));
+  assert.ok(await change.evaluate((one) => one === document.activeElement));
+  network.clear();
+});
+
 await test('over the limit only the fat is red, more than a goal is not', async () => {
   const { id } = await addEntry(0, '12:00', 'lunch', 'Smažený sýr', [item('smažený sýr', 400, 2400, 130, 60, 50, 64, 1)]);
   await openEntry(id);
@@ -175,10 +287,27 @@ await test('without the diet the fat is the likely one, against the goal and nev
   await changeProfile(plainProfile);
 });
 
+await test('with large text it is still seen that it is "aspoň"', async () => {
+  const { id } = await api('POST', '/entries', { key: newKey(), date: day(), time: '12:20', meal: 'lunch', title: 'Čočka s něčím', items: [LENTILS], unknown: ['něco'], flags: [] });
+  for (const [width, height, size] of [[402, 874, '28px'], [320, 568, '200%']]) {
+    await onAnotherPhone({ viewport: { width, height }, serviceWorkers: 'block' }, async (q) => {
+      await go(`/entries/${day()}/${id}`, q);
+      await table(q).waitFor();
+      const seen = await q.evaluate(() => {
+        const head = document.querySelector('.in-day thead');
+        return getComputedStyle(head).display === 'none'
+          ? [...document.querySelector('.in-day tbody tr').querySelectorAll('td')].map((one) => getComputedStyle(one, '::before').content)
+          : [...head.querySelectorAll('th')].slice(1).map((one) => one.innerText);
+      });
+      assert.deepEqual(seen.map((one) => /aspoň/.test(one)), [true, true], `${width} ${size}: ${seen}`);
+    }, (q) => withText(q, size));
+  }
+});
+
 await test('all of it is on the first screen of the iPhone, and it fits the smallest one with the largest text', async () => {
   await withGoal();
   const { id } = await addPhotoEntry({ hue: 90, time: '12:00', meal: 'lunch', title: 'Smažený sýr', items: [item('smažený sýr', 400, 1940, 130, 160, 50, 64, 1)] });
-  for (const [width, height, size] of [[402, 874, null], [375, 667, null], [320, 568, null], [402, 874, '150%'], [320, 568, '200%']]) {
+  for (const [width, height, size] of [[402, 874, null], [375, 667, null], [320, 568, null], [402, 874, '150%'], [402, 874, '28px'], [320, 568, '200%']]) {
     await onAnotherPhone({ viewport: { width, height }, serviceWorkers: 'block' }, async (q) => {
       await go(`/entries/${day()}/${id}`, q);
       await table(q).waitFor();
@@ -193,12 +322,7 @@ await test('all of it is on the first screen of the iPhone, and it fits the smal
       });
       assert.deepEqual([found.outside, found.width], [[], width], `${width} ${size}`);
       if (height === 874 && !size) assert.ok(found.bottom <= found.edge, `${found.bottom} of ${found.edge}`);
-    }, async (q) => {
-      if (size) await q.route('**/css/app.css', async (route) => {
-        const answer = await route.fetch();
-        await route.fulfill({ response: answer, body: (await answer.text()).replace('font-size: 106.25%', `font-size: ${size}`).replace('font: -apple-system-body;', '') });
-      });
-    });
+    }, (q) => size && withText(q, size));
   }
 });
 

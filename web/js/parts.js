@@ -25,10 +25,10 @@ export function butter({ limits, eaten, left }, slice = 0) {
     !over && [piece('butter-left', left), slice > 0 && piece('butter-slice', Math.min(slice, limits.day - left))]);
 }
 
-/** The state of an entry without a verdict, in the same shape. */
 /** How much of a food it is and what is in it: "100 g, 90 kcal, 5 g tuku". */
 export const amountWords = (item) => `${measure(item)}, ${kcal(item.kcal)}, ${mostFat(item)} tuku`;
 
+/** The state of an entry without a verdict, in the same shape. */
 export const status = (name, text) => h('p', { class: `verdict ${name}` }, icon(name), h('span', {}, text));
 
 /** Why the values of a product may be wrong, as the server says it, and what can be done; null when nothing is. */

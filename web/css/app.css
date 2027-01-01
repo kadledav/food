@@ -372,7 +372,7 @@ li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }
 /* Tall for the finger, although it stands in a sentence: this moves no line. */
 .uncounted a { padding-block: .75rem; }
 /* A meal next to its whole day, to be read at once. */
-.in-day { padding: .35rem 1rem .5rem; border-radius: 1.25rem; background: var(--panel); }
+.in-day { padding: .35rem min(1rem, 4.5vw) .5rem; border-radius: 1.25rem; background: var(--panel); }
 .in-day table { width: 100%; border-collapse: collapse; }
 .in-day :is(th, td) { padding: .3rem 0 .3rem .6rem; text-align: end; vertical-align: baseline; }
 .in-day th:first-child { padding-inline-start: 0; text-align: start; font-weight: 400; }
@@ -394,7 +394,7 @@ li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }
   .in-day tr > th:first-child { grid-column: 1 / -1; }
   .in-day thead th:first-child { line-height: 0; }
 }
-@container (max-width: 12rem) {
+@container (max-width: 10.5rem) {
   .in-day tr { display: block; }
   .in-day tr > :is(th, td) { display: block; }
   .in-day thead { display: none; }

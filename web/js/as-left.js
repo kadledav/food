@@ -4,7 +4,7 @@
 import { fatOnWay, fatWords, isFatUnsent, lacksFat, withFat } from './added-fat.js';
 import { ApiError } from './api.js';
 import * as queued from './queue.js';
-import { withChanged } from './reckoning.js';
+import { withChanged, withJobs } from './reckoning.js';
 import { isWeightComing, isWeightUnsent, lacksWeight, weightsOnWay, weightWords, withWeights } from './weighed.js';
 
 /** The kinds of jobs that this is about. */
@@ -23,6 +23,9 @@ export const dayAsLeft = (day) => day && day.entries.reduce((sums, entry) => {
   const left = asLeft(entry);
   return left === entry ? sums : withChanged(sums, left);
 }, day);
+
+/** The day as this phone knows it, also with the meals that wait here to be written or deleted: as from `withJobs`. */
+export const dayInPhone = (day) => withJobs(dayAsLeft(day), queued.unsent(...queued.MEAL_JOBS, 'takeback'));
 
 /** May the server still get such a change of it from this phone? */
 export const isChangeUnsent = (entry) => isFatUnsent(entry) || isWeightUnsent(entry);

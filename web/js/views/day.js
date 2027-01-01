@@ -3,7 +3,7 @@
 import { dayAddress } from '../address.js';
 import { tellRefused } from '../allowed.js';
 import { ApiError } from '../api.js';
-import { changeWords, dayAsLeft } from '../as-left.js';
+import { changeWords, dayInPhone } from '../as-left.js';
 import * as diary from '../diary.js';
 import { energyLine, watched } from '../energy.js';
 import { holds, uncountedWords, watchHolding, withUncounted } from '../holding.js';
@@ -21,7 +21,6 @@ import { helpingName, portionName } from '../portion.js';
 import { nextOffer } from '../offering.js';
 import * as questions from '../questions.js';
 import { discard, isHeld, keepEntry, MEAL_JOBS, onItsWay, queue, tryAgain, unmake, unsent, unsettled } from '../queue.js';
-import { withJobs } from '../reckoning.js';
 import { refreshing } from '../refresh.js';
 import { loadRepertoire } from '../repertoire.js';
 import { steady, untouched } from '../touch.js';
@@ -114,7 +113,7 @@ export function day({ date, session, signal }) {
   const draw = steady(() => {
     const jobs = unsent(...MEAL_JOBS, 'takeback');
     // What waits in this phone belongs to the day too.
-    const { day: present, left, partly = 0, totals = [] } = shown ? withJobs(dayAsLeft(shown), jobs) : { day: null, left: jobs };
+    const { day: present, left, partly = 0, totals = [] } = shown ? dayInPhone(shown) : { day: null, left: jobs };
     const elsewhere = date === today ? jobs.filter(({ kind, moment }) => kind !== 'takeback' && moment.date !== date) : [];
     const troubles = unsent('trouble').filter((job) => job.moment.date === date && (job.problem || job.slow));
     const foods = date === today ? unsent('food').filter(({ state, barcode, problem: why, slow }) => state === 'refused' || ((why || slow) && !isShown(barcode, jobs))) : [];

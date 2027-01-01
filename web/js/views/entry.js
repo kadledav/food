@@ -4,7 +4,7 @@ import { setFat } from '../added-fat.js';
 import { dayAddress } from '../address.js';
 import { takeCorrectionBack } from '../amending.js';
 import * as api from '../api.js';
-import { asLeft, changesAtRest, dayAsLeft, expectWeights, isChangeStuck, isChangeUnsent, isPartlyKnown, lacksMore } from '../as-left.js';
+import { asLeft, changesAtRest, dayInPhone, expectWeights, isChangeStuck, isChangeUnsent, isPartlyKnown, lacksMore } from '../as-left.js';
 import * as diary from '../diary.js';
 import { announce, cancel, confirmed, fill, h, notice, sheet } from '../dom.js';
 import { resize, rewrite } from '../eating.js';
@@ -162,9 +162,18 @@ export async function entry({ date, id, session, signal }) {
     });
   };
 
+  /** All of the day that the screen counts with, to draw it again when another meal changes it. */
+  const daySums = () => {
+    const { day: { totals, missing, diet, energy, entries }, totals: waiting } = dayInPhone(day);
+    return JSON.stringify([totals, missing, diet, energy, entries.map((one) => one.totals), waiting]);
+  };
+  let drawnSums = '';
+
   const drawTop = () => {
+    drawnSums = daySums();
     const { analysis } = shown;
     const entry = asLeft(shown);
+    const { day: whole, totals: waiting } = dayInPhone(day);
     const known = entry.items.length > 0;
     const before = entry.verdict && mealSoFar(entry.verdict, isUncountedAt(date, shown.meal, { id }));
     told.say(offline && `Bez signálu. Tohle je poslední známý stav. ${known && !diary.isWaiting(shown) ? `Množství, tuk navíc${analyses.available ? ', poznámka, oprava větou' : ''} a\u00a0potíže` : 'Potíže'} se odešlou samy, ostatní úpravy teď uložit nejde.`);
@@ -177,7 +186,7 @@ export async function entry({ date, id, session, signal }) {
         : known ? 'Počítá se znovu, zatím platí původní hodnoty.' : 'Čeká se na hodnoty. Můžeš to zavřít, doplní se samy.'),
       analysis?.state === 'failed' && status('missing', correctionState(shown) ? analysis.failure.message
         : `${known ? 'Nový rozbor se nepovedl, platí původní hodnoty.' : 'Bez hodnot.'} ${failureWords(shown, { isNew: isTried, isOff: session().analyses.isOff })}`.trim()),
-      known && mealInDay(entry, dayAsLeft(day), { isPartly: isPartlyKnown(entry), uncounted: uncountedWords(date), isToday: isToday() }),
+      known && mealInDay(entry, whole, { waiting, isPartly: isPartlyKnown(entry), uncounted: uncountedWords(date), isToday: isToday() }),
       corrected(shown, day.diet?.limits, () => change(() => takeCorrectionBack(shown))),
       shown.before_correction?.fat_twice && entry.added_fat && !diary.isWaiting(shown) && h('p', { class: 'day-line fat-twice' }, `Tuk navíc ${grams(entry.added_fat.grams)} zůstal.`,
         h('button', { type: 'button', class: 'link', 'data-focus': 'fat-twice', 'aria-label': 'Odebrat tuk navíc', onclick: () => setFat(shown, null) }, 'Odebrat?')),
@@ -188,7 +197,7 @@ export async function entry({ date, id, session, signal }) {
       entry.verdict && day.diet && [fullVerdict(entry, day.diet.limits, { isPartial: uncountedWords(date) !== null, isMore: lacksMore(entry) }), uncounted(date)],
       before && h('p', { class: 'hint' }, before),
       withoutWords(shown.unknown) && h('p', { class: 'fitting' }, withoutWords(shown.unknown)));
-    fill(effect, known && effectOf(entry, dayAsLeft(day), isPartlyKnown(entry)));
+    fill(effect, known && effectOf(entry, whole, isPartlyKnown(entry)));
     // A sheet that is open is about the same.
     weights.follow();
   };
@@ -251,7 +260,7 @@ export async function entry({ date, id, session, signal }) {
     const { factor } = portionOf(shown);
     const { verdict } = asLeft(shown);
     // Over the limit of the day it is too late for advice, and with something not counted nobody knows.
-    const hint = possible && verdict && !verdict.alone && day.diet && uncountedWords(date) === null && !balance(day.diet).over && fitting(verdict, factor);
+    const hint = possible && verdict && !verdict.alone && day.diet && uncountedWords(date) === null && !balance(dayInPhone(day).day.diet).over && fitting(verdict, factor);
     fill(portions, possible && h('section', {},
       h('h2', {}, 'Kolik z toho bylo'),
       hint && h('p', { class: 'fitting' }, hint),
@@ -274,7 +283,7 @@ export async function entry({ date, id, session, signal }) {
       const limits = day.diet?.limits;
       const isPartly = isPartlyKnown(entry, position);
       const over = limits && overLimits(entry.items, entry, { limits, isOwn: (one) => one.id === id, isPartly });
-      const all = withChanged(dayAsLeft(day), entry);
+      const all = withChanged(dayInPhone(day).day, entry);
       return [mealInRow(entry, limits, isPartly), effectOf(entry, all, isPartly), overSaid(over, limits, isPartly, entry.flags)];
     },
   });
@@ -300,9 +309,7 @@ export async function entry({ date, id, session, signal }) {
   /** What waits in this phone and changes the screen, also what was refused, to draw it only then. */
   const waitingChanges = () => {
     const left = asLeft(shown);
-    // What was changed in the other meals counts in the day too.
-    const whole = dayAsLeft(day);
-    return JSON.stringify([whole !== day && whole.totals, left.added_fat, left !== shown && left.items, weightsOnWay(shown), isChangeStuck(shown), mayAdjust(), left !== shown && noJudgement({ date, offline }), uncountedWords(date), isUncountedAt(date, shown.meal, { id }), lacksMore(shown)]);
+    return JSON.stringify([left.added_fat, left !== shown && left.items, weightsOnWay(shown), isChangeStuck(shown), mayAdjust(), left !== shown && noJudgement({ date, offline }), uncountedWords(date), isUncountedAt(date, shown.meal, { id }), lacksMore(shown)]);
   };
   let drawnChanges = '';
 
@@ -438,6 +445,9 @@ export async function entry({ date, id, session, signal }) {
       drawTop();
       drawPortions();
       drawContents();
+    } else if (daySums() !== drawnSums) {
+      drawTop();
+      drawPortions();
     }
     drawAdded();
     felt.update(shown);
@@ -445,10 +455,19 @@ export async function entry({ date, id, session, signal }) {
     drawNote();
     drawBar();
   }, signal), { signal });
+  /** Another meal has got to the server or is deleted there: the diary knows, and the `change` that follows draws it. */
+  const followDay = () => {
+    const known = diary.knownDay(date);
+    if (find(known)) day = known;
+  };
+  queue.addEventListener('gone', followDay, { signal });
   queue.addEventListener('sent', ({ detail: { job } }) => {
+    if (job.entry?.id !== id) {
+      followDay();
+      return;
+    }
     // The queue has told the diary first.
     day = diary.knownDay(date) ?? day;
-    if (job.entry?.id !== id) return;
     shown = find(day) ?? shown;
     draw();
     refresh();
