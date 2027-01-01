@@ -3,11 +3,11 @@
 
 (() => {
   /**
-   * For so many seconds nothing has come and nothing is drawn. Over the slowest
-   * networks a file came after 20 s at most, and a running app waits for its
-   * data as long before it speaks for itself.
+   * For so many seconds nothing has come and nothing is drawn. In a slow start
+   * that got there it was 32 s at most, and a running app speaks for itself
+   * after 20 s without its data.
    */
-  const SILENCE_S = 25;
+  const SILENCE_S = 45;
   const PATIENCE_MS = 10_000;
 
   const screen = document.getElementById('screen');

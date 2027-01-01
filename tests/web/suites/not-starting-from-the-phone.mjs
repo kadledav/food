@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 
-import { MODULE, startStarting } from '../lib/starting.mjs';
+import { hurried, MODULE, startStarting } from '../lib/starting.mjs';
 import { until } from '../lib/time.mjs';
 import { start } from '../lib/world.mjs';
 
@@ -17,7 +17,7 @@ const HANDLER = 'async function kept(pathname) {\n  try {';
 /** The worker does this first whenever it looks for a file. */
 const meddle = (what) => {
   network.rewrite = (path, text) => {
-    if (path !== '/sw.js') return null;
+    if (path !== '/sw.js') return hurried(path, text);
     assert.ok(text.includes(HANDLER));
     return text.replace(HANDLER, `${HANDLER} ${what}`);
   };

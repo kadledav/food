@@ -31,7 +31,7 @@ await testNew('one module breaks: said in the same words and look as when the se
   await open();
   await fails();
   assert.deepEqual(early, await look(page));
-});
+}, { patient: true });
 
 await testNew('one module has no answer and then the whole network: nothing loads by itself, and Zkusit znovu works when the network does', async ({ page, loads, open, fails, retry, runs }) => {
   network.rule('GET', new RegExp(MODULE), 'hold', 99);
@@ -51,19 +51,19 @@ await testNew('one module has no answer and then the whole network: nothing load
   await runs();
 });
 
-await testNew('a file comes after 20 s of silence: nothing is said', async ({ page, open, runs }) => {
+await testNew('a file comes after 33 s of silence: nothing is said', async ({ page, open, runs }) => {
   await page.addInitScript(() => {
     globalThis.said = false;
     new MutationObserver(() => { globalThis.said ||= document.body?.innerText.includes('Nejde to načíst') ?? false; }).observe(document, { childList: true, subtree: true });
   });
-  network.rule('GET', new RegExp(MODULE), 'slow', 1, 20_000);
+  network.rule('GET', new RegExp(MODULE), 'slow', 1, 33_000);
   await open();
   await runs();
   assert.equal(await page.evaluate(() => globalThis.said), false);
-});
+}, { patient: true });
 
 await testNew('the app starts after all, also while Zkusit znovu waits: the message goes and the app stays', async ({ page, loads, open, fails, retry, runs }) => {
-  network.rule('GET', new RegExp(MODULE), 'slow', 1, 32_000);
+  network.rule('GET', new RegExp(MODULE), 'slow', 1, 12_000);
   await open();
   await fails();
   network.rule('GET', /^\/$/, 'slow', 1, 9000);

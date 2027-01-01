@@ -7,8 +7,15 @@ import { until } from './time.mjs';
 /** Any of the modules without which nothing runs. */
 export const MODULE = '/js/words.js';
 
-/** The message stands there after 25 s of silence; a busy machine takes longer. */
-const SOON = { timeout: 45_000 };
+/** The message stands there after 45 s of silence; a busy machine takes longer. */
+const SOON = { timeout: 65_000 };
+
+/** For `network.rewrite`: 5 s are enough, so that the suites do not wait for nothing. */
+export const hurried = (path, text) => {
+  if (path !== '/js/start-watch.js') return null;
+  assert.ok(text.includes('SILENCE_S = 45;'));
+  return text.replace('SILENCE_S = 45;', 'SILENCE_S = 5;');
+};
 
 /** `world` is what start() returned, with service workers and somebody logged in. */
 export async function startStarting({ network, context, newPhone, test }) {
@@ -41,8 +48,9 @@ export async function startStarting({ network, context, newPhone, test }) {
     };
   };
 
-  /** A test with a phone of its own, which has never seen the app. */
-  const testNew = (name, body, options = {}) => test(name, async () => {
+  /** A test with a phone of its own, which has never seen the app. With `patient` the silence takes as long as it really does. */
+  const testNew = (name, body, { patient = false, ...options } = {}) => test(name, async () => {
+    network.rewrite = patient ? null : hurried;
     const phone = await newPhone({ storageState, ...options });
     try {
       await body(onPhone(await phone.newPage()));
