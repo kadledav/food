@@ -591,6 +591,16 @@ cargo test --locked --lib comparison::release -- --ignored   # až když je spln
 Do repozitáře nepatří databáze ani cizí fotky. Obrázek projde kontrolou v CI, jen
 když je v [tools/allowed-images.txt](tools/allowed-images.txt) i s původem a licencí.
 
+Vše, co k vývoji patří, ale nesmí být veřejné (poznámky, ukázková data, klíče, další
+pracovní kopie), má místo ve složce `local/`. Git i sestavení image ji vynechávají:
+
+- Nespouštějte `git clean -x` ani `-X`: smaže i ignorované soubory, tedy celý obsah `local/`.
+- Nepřidávejte z ní nic přes `git add -f`, repozitář je veřejný.
+- Další pracovní kopie: `git worktree add local/worktrees/nazev vetev`. Každá má vlastní
+  `target/` o několika GB, po dokončení práce se dá bez obav smazat.
+- `tools/download-diary.py` do repozitáře schválně nezapisuje, ani do `local/`. Deník
+  stahujte do složky mimo něj.
+
 ## Licence
 
 [MIT](LICENSE). Licence knihoven jsou v [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
