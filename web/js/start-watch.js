@@ -25,12 +25,16 @@
     }
   }
 
+  let isLoading = false;
+
   async function tryAgain({ currentTarget: button }) {
     if (button.ariaBusy === 'true') return;
     button.ariaBusy = 'true';
+    // While a reload gets no answer, this page stays, and WebKit lets it ask for nothing.
+    isLoading ||= await canLoad();
     // The app may have started meanwhile, and then it has drawn over the button.
-    if (await canLoad() && button.isConnected) location.reload();
-    else button.ariaBusy = 'false';
+    if (isLoading && button.isConnected) location.reload();
+    button.ariaBusy = 'false';
   }
 
   let silent = 0;

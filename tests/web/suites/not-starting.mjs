@@ -51,6 +51,24 @@ await testNew('one module has no answer and then the whole network: nothing load
   await runs();
 });
 
+await testNew('the reload itself has no answer: Zkusit znovu works again', async ({ page, open, fails, runs }) => {
+  network.rule('GET', new RegExp(MODULE), 'cut', 99);
+  await open();
+  await fails();
+  network.clear();
+  // The first one only asks whether anything would come.
+  network.rule('GET', /^\/$/, 'slow', 1);
+  const reload = network.rule('GET', /^\/$/, 'hold', 1);
+  // Both taps from the page: Playwright waits with its own until the reload ends.
+  await page.evaluate(() => {
+    const button = document.querySelector('#screen button');
+    button.click();
+    setTimeout(() => button.click(), 2000);
+  });
+  await runs();
+  assert.equal(reload.hits, 1);
+});
+
 await testNew('a file comes after 33 s of silence: nothing is said', async ({ page, open, runs }) => {
   await page.addInitScript(() => {
     globalThis.said = false;

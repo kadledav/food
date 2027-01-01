@@ -8,8 +8,8 @@ const FILES = ['{{files}}'];
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     // It may be left by a worker that was unregistered: when it is written over
-    // in WebKit, all the files are gone.
-    await caches.delete(VERSION);
+    // in WebKit, all the files are gone. Mostly there is none, so a refusal stops nothing.
+    await caches.delete(VERSION).catch(() => {});
     const cache = await caches.open(VERSION);
     await cache.addAll(FILES.map((file) => new Request(file, { cache: 'reload' })));
     await self.skipWaiting();
