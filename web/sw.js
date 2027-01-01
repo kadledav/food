@@ -7,6 +7,9 @@ const FILES = ['{{files}}'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
+    // It may be left by a worker that was unregistered: when it is written over
+    // in WebKit, all the files are gone.
+    await caches.delete(VERSION);
     const cache = await caches.open(VERSION);
     await cache.addAll(FILES.map((file) => new Request(file, { cache: 'reload' })));
     await self.skipWaiting();
@@ -30,12 +33,18 @@ async function whole(file) {
   return new Response(await file.blob(), { status, statusText, headers });
 }
 
+/** The kept file, or nothing: a storage that refuses must not stop the app where there is a signal. */
+async function kept(pathname) {
+  try {
+    const file = await (await caches.open(VERSION)).match(pathname);
+    return file && await whole(file);
+  } catch {
+    return undefined;
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const { origin, pathname } = new URL(event.request.url);
   if (event.request.method !== 'GET' || origin !== location.origin || !FILES.includes(pathname)) return;
-  event.respondWith((async () => {
-    const cache = await caches.open(VERSION);
-    const file = await cache.match(pathname);
-    return file ? whole(file) : fetch(event.request);
-  })());
+  event.respondWith(kept(pathname).then((file) => file ?? fetch(event.request)));
 });
