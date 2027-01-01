@@ -27,6 +27,7 @@ import { changeWhen } from '../when.js';
 import { addedFat } from './added-fat.js';
 import { amounts } from './amount.js';
 import { cameLate, corrected, correcting, correctionOnWay, correctionState, forgetCorrection, LATE, mayCome } from './correcting.js';
+import { mealInDay, mealInRow } from './day-values.js';
 import { feeling } from './feeling.js';
 import { isNoteBest, noteLine, noteOnWay, noteWay } from './noting.js';
 import { overSaid } from './over-limit.js';
@@ -176,6 +177,7 @@ export async function entry({ date, id, session, signal }) {
         : known ? 'Počítá se znovu, zatím platí původní hodnoty.' : 'Čeká se na hodnoty. Můžeš to zavřít, doplní se samy.'),
       analysis?.state === 'failed' && status('missing', correctionState(shown) ? analysis.failure.message
         : `${known ? 'Nový rozbor se nepovedl, platí původní hodnoty.' : 'Bez hodnot.'} ${failureWords(shown, { isNew: isTried, isOff: session().analyses.isOff })}`.trim()),
+      known && mealInDay(entry, dayAsLeft(day), { isPartly: isPartlyKnown(entry), uncounted: uncountedWords(date), isToday: isToday() }),
       corrected(shown, day.diet?.limits, () => change(() => takeCorrectionBack(shown))),
       shown.before_correction?.fat_twice && entry.added_fat && !diary.isWaiting(shown) && h('p', { class: 'day-line fat-twice' }, `Tuk navíc ${grams(entry.added_fat.grams)} zůstal.`,
         h('button', { type: 'button', class: 'link', 'data-focus': 'fat-twice', 'aria-label': 'Odebrat tuk navíc', onclick: () => setFat(shown, null) }, 'Odebrat?')),
@@ -273,12 +275,7 @@ export async function entry({ date, id, session, signal }) {
       const isPartly = isPartlyKnown(entry, position);
       const over = limits && overLimits(entry.items, entry, { limits, isOwn: (one) => one.id === id, isPartly });
       const all = withChanged(dayAsLeft(day), entry);
-      const { kcal: energy } = entry.totals;
-      const isMore = entry.items.length > 1 || isPartly;
-      return [
-        isMore && !watched(all) && h('p', {}, `Celé jídlo ${kcal(energy)}${limits ? '' : `, ${eatenFat(entry.totals, isPartly)} tuku`}`),
-        effectOf(entry, all, isPartly), overSaid(over, limits, isPartly, entry.flags),
-      ];
+      return [mealInRow(entry, limits, isPartly), effectOf(entry, all, isPartly), overSaid(over, limits, isPartly, entry.flags)];
     },
   });
 
@@ -303,7 +300,9 @@ export async function entry({ date, id, session, signal }) {
   /** What waits in this phone and changes the screen, also what was refused, to draw it only then. */
   const waitingChanges = () => {
     const left = asLeft(shown);
-    return JSON.stringify([left.added_fat, left !== shown && left.items, weightsOnWay(shown), isChangeStuck(shown), mayAdjust(), left !== shown && noJudgement({ date, offline }), uncountedWords(date), isUncountedAt(date, shown.meal, { id }), lacksMore(shown)]);
+    // What was changed in the other meals counts in the day too.
+    const whole = dayAsLeft(day);
+    return JSON.stringify([whole !== day && whole.totals, left.added_fat, left !== shown && left.items, weightsOnWay(shown), isChangeStuck(shown), mayAdjust(), left !== shown && noJudgement({ date, offline }), uncountedWords(date), isUncountedAt(date, shown.meal, { id }), lacksMore(shown)]);
   };
   let drawnChanges = '';
 
@@ -447,9 +446,9 @@ export async function entry({ date, id, session, signal }) {
     drawBar();
   }, signal), { signal });
   queue.addEventListener('sent', ({ detail: { job } }) => {
-    if (job.entry?.id !== id) return;
     // The queue has told the diary first.
     day = diary.knownDay(date) ?? day;
+    if (job.entry?.id !== id) return;
     shown = find(day) ?? shown;
     draw();
     refresh();

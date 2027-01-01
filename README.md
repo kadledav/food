@@ -26,10 +26,10 @@ nebo `#/again` (Znovu). Všechny jsou ve `web/js/routes.js`. Dřív byly česky 
 adresy v záložkách, na ploše i ve Zkratkách fungují dál a otevřou tutéž stránku.
 
 - **Den:** nahoře kolik tuku dnes zbývá a pod tím přehled snědeného: energie v kcal i kJ,
-  tuky, bílkoviny, sacharidy a vláknina proti cíli. Klepnutím se rozbalí celá tabulka
+  bílkoviny, sacharidy, cukry, tuky a vláknina proti cíli. Klepnutím se rozbalí celá tabulka
   výživových hodnot dne. Dál posledních 28 dní a jídla od nejnovějšího, u každého tuk,
   energie, bílkoviny a sacharidy. Bez diety je nahoře energie. S cílem zhubnout je
-  v přehledu snědeného, kolik energie ještě zbývá.
+  nad přehledem snědeného, kolik energie ještě zbývá.
 - **Zápis:** Vyfotit a je zapsáno. Poznámku jde přidat hned u jídla a zápis chvíli vrátit.
   Fotka z galerie nebo jen text jsou pod tlačítkem Jinak. Fotka se zmenší už v telefonu.
   Víc fotek jednoho jídla (nejvýš 4, dohromady do 1,2 MB) je jeden záznam a jeden rozbor.
@@ -66,7 +66,8 @@ adresy v záložkách, na ploše i ve Zkratkách fungují dál a otevřou tuté�
 - **Bez signálu:** aplikace se otevře a jídlo, dotaz, načtený kód, váha, oprava větou
   i potíže se uloží. Zůstanou v telefonu, dokud je server nepotvrdí, a odešlou se samy, jakmile
   to jde a aplikace je otevřená. Dvakrát se nic nezapíše.
-- **Jídlo:** z čeho se skládá, výživové hodnoty v pořadí jako na obalu (kJ i kcal, nasycené
+- **Jídlo:** nahoře energie, bílkoviny, sacharidy, cukry a tuky jídla a vedle celého dne s ním
+  proti cíli. Dál z čeho se skládá, výživové hodnoty v pořadí jako na obalu (kJ i kcal, nasycené
   a nenasycené tuky, cukry, sůl) celkem i ve 100 g, co udělalo s dneškem, porce ½, 1, 1½ nebo 2,
   doplňující otázka, důkladnější rozbor, úprava položek, změna času a smazání.
   Když odhad nesedí, stačí ho opravit větou („bylo to na másle“), oprava se dá

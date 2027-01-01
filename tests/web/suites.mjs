@@ -119,6 +119,7 @@ export const SUITES = {
   'taps-while-something-comes': { subjects: ['layout', 'meals', 'days', 'questions', 'corrections'], seconds: 40 },
   'changed-under-the-finger': { subjects: ['meals', 'days', 'questions', 'corrections', 'amounts', 'recipes', 'repeating'], seconds: 125 },
   'own-taps-in-a-row': { subjects: ['meals', 'corrections', 'amounts', 'added-fat', 'repeating'], seconds: 130 },
+  'meal-in-its-day': { subjects: ['days', 'meals', 'amounts', 'added-fat', 'goal', 'layout'], seconds: 15 },
   'small-things': { subjects: ['layout', 'meals', 'days'], seconds: 7 },
 };
 

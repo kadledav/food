@@ -1,14 +1,15 @@
-// What a day, a sitting and a meal say about energy and the other values. What
-// is left of the fat stands elsewhere, first and larger; here is what was eaten.
+// What a day, a sitting and a meal say about energy and the other values, also
+// one next to the other. What is left of the fat stands elsewhere; here is what
+// was eaten.
 // Unknown is never a zero, and of a part only "at least" is said: which of them
 // it is says `knownOf`, for all of these.
 
 import { isPartlyKnown } from '../as-left.js';
 import { h, icon } from '../dom.js';
-import { energyLine } from '../energy.js';
 import { grams, gramsOf, kcal, kilojoules, number, outOf } from '../format.js';
 import { COUNTED, sumOf } from '../nutrients.js';
 import { knownOf, nutritionTable, UNKNOWN } from '../nutrition-table.js';
+import { mostFat } from '../parts.js';
 
 const isKnown = ({ items }) => items.length > 0;
 const isLeast = ({ at_least: partly = [] }, name, isPartly) => isPartly || partly.includes(name);
@@ -34,8 +35,34 @@ function bar(value, goal, isLimit = false) {
 }
 
 const withoutUnit = (text) => text.replace(/\D+$/, '');
-/** "17 / 50 g", which is heard as "17 z 50 g". */
-const against = (goal) => [' ', h('small', { class: 'eaten-goal' }, h('span', { 'aria-hidden': 'true' }, `/\u00a0${goal}`), h('span', { class: 'visually-hidden' }, outOf(goal)))];
+/** "17 / 50 g", which is heard as "17 z 50 g"; `seen` is the goal for the eyes. */
+const against = (goal, seen = goal) => [' ', h('small', { class: 'eaten-goal' }, h('span', { 'aria-hidden': 'true' }, `/\u00a0${seen}`), h('span', { class: 'visually-hidden' }, outOf(goal)))];
+
+/** "Aspoň" is said once over all the values when the energy is known, else each would be too long to stand next to the others. */
+const isSaidOnce = (values, isPartly) => isPartly && knownOf(values.kcal, kcal, true) !== UNKNOWN;
+/** One value; who listens hears "aspoň" at each of them. */
+const valueOf = (values, name, write, isPartly) => leastIn(isSaidOnce(values, isPartly) ? 'visually-hidden' : 'eaten-least', values[name], write, isLeast(values, name, isPartly));
+const isSaid = (values, name, write, isPartly) => knownOf(values[name], write, isLeast(values, name, isPartly)) !== UNKNOWN;
+
+/** The fat of `day` and what it is compared with: with the diet its upper estimate and a {limit}, else the likely one and a {goal}. */
+const comparedFat = ({ diet, target }) => (diet ? { name: 'fat_high', limit: diet.limits.day } : { name: 'fat', goal: target?.fat });
+
+/**
+ * One value of a day {values, isPartly} against its goal or limit, when it has one, with a bar. The unit is said by
+ * the goal; without a value the goal alone would say nothing. `under` is what stands between it and the bar,
+ * with `isBare` the unit is only heard, as it stands right next to it.
+ */
+function measured({ values, isPartly }, name, { goal = null, limit = null, write = grams, under = null, isBare = false } = {}) {
+  const most = limit ?? goal;
+  const wanted = most && (limit === null ? write(goal) : `${number(limit)}\u00a0g`);
+  const isCompared = most && isSaid(values, name, write, isPartly);
+  return [
+    h('strong', {}, valueOf(values, name, (value) => (isCompared ? withoutUnit(write(value, limit)) : write(value, limit)), isPartly)),
+    isCompared && against(wanted, isBare ? withoutUnit(wanted) : wanted),
+    under,
+    most && bar(values[name], most, limit !== null),
+  ];
+}
 
 /**
  * The classic overview of what was eaten on the day, against the goal when there
@@ -44,9 +71,9 @@ const against = (goal) => [' ', h('small', { class: 'eaten-goal' }, h('span', { 
  * table is lost when the day is drawn again.
  *
  * `draw` takes the day, `waiting` and `uncounted` as above, `counting`, the words
- * about meals that are just being counted when nothing above says them, `energy`,
- * what is watched, and `when`, both as for `energyLine`. Without the diet and
- * without `energy` the energy is the first thing of the day, so it is large.
+ * about meals that are just being counted when nothing above says them, and
+ * `isLeftSaid`, whether what is left of the energy stands over it. Without that
+ * and without the diet the energy here is the number of the day.
  */
 export function dayValues() {
   const table = h('div', { id: 'day-table', class: 'day-nutrition', hidden: true });
@@ -56,50 +83,86 @@ export function dayValues() {
     more.setAttribute('aria-expanded', String(!table.hidden));
     word.textContent = table.hidden ? 'Víc' : 'Míň';
   } }, word, h('span', { class: 'visually-hidden' }, ' hodnot dne'), icon('open'));
+  const label = h('p', { class: 'left-eaten' });
   const values = h('dl', { class: 'values' });
-  const element = h('div', { class: 'eaten' }, h('div', { class: 'eaten-head' }, more, values), table);
+  const element = h('div', { class: 'eaten' }, h('div', { class: 'eaten-head' }, label, more, values), table);
 
-  const draw = (day, { waiting, uncounted, counting, energy, when }) => {
+  const draw = (day, { waiting, uncounted, counting, isLeftSaid }) => {
     const { diet, target } = day;
-    const { values: eaten, isPartly, isAny } = eatenOf(day, waiting, uncounted);
-    const isFirst = !diet && !energy;
-    const isEnergyKnown = knownOf(eaten.kcal, kcal, isPartly) !== UNKNOWN;
-    /** "Aspoň" once over all of them, else each would be too long to stand next to the others. */
-    const isAtLeast = isPartly && isEnergyKnown;
-    const say = (name, write) => (isAtLeast ? leastIn('visually-hidden', eaten[name], write, true) : knownOf(eaten[name], write, isLeast(eaten, name, isPartly)));
-    /** The unit is said by the goal; without a value the goal alone would say nothing. */
-    const one = (label, name, goal, limit = null) => {
-      const isCompared = goal && knownOf(eaten[name], grams, isPartly) !== UNKNOWN;
-      const write = (value) => grams(value, limit);
-      return h('div', {},
-        h('dt', {}, label),
-        h('dd', {}, say(name, isCompared ? (value) => withoutUnit(write(value)) : write), isCompared && against(limit === null ? grams(goal) : `${number(limit)}\u00a0g`),
-          goal && bar(eaten[name], goal, limit !== null)));
-    };
-    const goalOfEnergy = target && !energy ? kcal(target.kcal) : null;
-    const amount = [say('kcal', (value) => withoutUnit(kcal(value)))];
-    const energyDetails = isFirst
-      ? [h('dd', { class: 'left-amount' }, h('strong', {}, isEnergyKnown ? [amount, ' ', h('span', {}, 'kcal')] : h('span', {}, UNKNOWN))),
-        h('dd', { class: 'eaten-rest' }, isEnergyKnown && h('span', {}, kilojoules(eaten.kcal)), goalOfEnergy && h('span', {}, outOf(goalOfEnergy)))]
-      : [h('dd', { class: 'eaten-amount' }, h('strong', {}, isEnergyKnown ? amount : UNKNOWN), isEnergyKnown && [' ', h('small', {}, 'kcal'), ' ', h('small', { class: 'eaten-joules' }, `(${kilojoules(eaten.kcal)})`)],
-        isEnergyKnown && goalOfEnergy && against(goalOfEnergy))];
+    const sums = eatenOf(day, waiting, uncounted);
+    const { values: eaten, isPartly, isAny } = sums;
+    const isEnergyKnown = isSaid(eaten, 'kcal', kcal, isPartly);
+    const one = (name, key, goal, kind = '') => h('div', { class: kind }, h('dt', {}, name), h('dd', {}, measured(sums, key, goal)));
+    const { name: fat, ...ofFat } = comparedFat(day);
 
     more.hidden = !isAny;
+    label.textContent = [`Snědeno${isSaidOnce(eaten, isPartly) ? ' aspoň' : ''}`, counting].filter(Boolean).join(', ');
     values.replaceChildren(
-      h('div', { class: `eaten-energy ${isFirst ? 'left' : ''}` },
-        h('dt', { class: 'left-eaten' }, [`Snědeno${isAtLeast ? ' aspoň' : ''}`, counting].filter(Boolean).join(', ')),
-        energyDetails,
-        diet && energy && h('dd', { class: 'eaten-line' }, energyLine(energy, when)),
-        target && h('dd', { class: 'eaten-line', 'aria-hidden': 'true' }, bar(eaten.kcal, target.kcal))),
-      diet ? one('Tuky', 'fat_high', diet.limits.day, diet.limits.day) : one('Tuky', 'fat', target?.fat),
-      one('Bílkoviny', 'protein', target?.protein),
-      one('Sacharidy', 'carbs', target?.carbs),
-      one('Vláknina', 'fiber', target?.fiber));
+      h('div', { class: `eaten-main ${diet || isLeftSaid ? '' : 'left'}` },
+        h('dt', {}, 'Energie'),
+        h('dd', {}, measured(sums, 'kcal', { goal: target?.kcal, write: kcal })),
+        isEnergyKnown && h('dd', { class: 'eaten-joules' }, kilojoules(eaten.kcal))),
+      one('Bílkoviny', 'protein', { goal: target?.protein }, 'eaten-main'),
+      one('Sacharidy', 'carbs', { goal: target?.carbs }),
+      one('Cukry', 'sugars'),
+      one('Tuky', fat, ofFat),
+      one('Vláknina', 'fiber', { goal: target?.fiber }));
     table.replaceChildren(...(isAny ? [
       nutritionTable([{ name: 'Celkem', values: eaten, limit: diet?.limits.day }], { caption: 'Výživové hodnoty dne', isPartly }),
       h('p', { class: 'hint' }, 'Hodnoty jsou odhad.')] : []));
   };
   return { element, draw };
+}
+
+/** The fat of a meal in one number, with the diet the upper estimate: "až 19 g". */
+function fatOfMeal({ totals }, limits, isPartly) {
+  if (!limits) return valueOf(totals, 'fat', grams, isPartly);
+  return isPartly ? valueOf(totals, 'fat_high', (value) => grams(value, limits.meal), true) : mostFat(totals, limits.meal);
+}
+
+/**
+ * What a meal had next to its whole `day` with it: the main values, each of the day against its goal. Null when
+ * nobody knows any value of the meal. With `isPartly` more of the meal was eaten than its values say, `uncounted`
+ * is as from `uncountedWords`, `isToday` whether it is the present day.
+ */
+export function mealInDay(entry, day, { isPartly, uncounted, isToday }) {
+  const { totals } = entry;
+  const { diet, target } = day;
+  const sums = eatenOf(day, [], uncounted);
+  const { name: fat, ...ofFat } = comparedFat(day);
+  const whole = isToday ? 'Dnes' : 'Ten den';
+  const inGrams = (key) => h('strong', {}, valueOf(totals, key, grams, isPartly));
+  const joules = ({ kcal: energy }, isLess) => isSaid({ kcal: energy }, 'kcal', kcal, isLess) && h('small', { class: 'eaten-joules' }, kilojoules(energy));
+  const rows = [
+    ['kcal', 'Energie', [h('strong', {}, valueOf(totals, 'kcal', kcal, isPartly)), joules(totals, isPartly)],
+      measured(sums, 'kcal', { goal: target?.kcal, write: kcal, under: joules(sums.values, sums.isPartly), isBare: true })],
+    ['protein', 'Bílkoviny', inGrams('protein'), measured(sums, 'protein', { goal: target?.protein })],
+    ['carbs', 'Sacharidy', inGrams('carbs'), measured(sums, 'carbs', { goal: target?.carbs })],
+    ['sugars', 'z toho cukry', inGrams('sugars'), measured(sums, 'sugars')],
+    [fat, 'Tuky', h('strong', {}, fatOfMeal(entry, diet?.limits, isPartly)), measured(sums, fat, ofFat)],
+  ];
+  if (!rows.some(([key]) => isSaid(totals, key, grams, isPartly))) return null;
+  const head = (name, values, isLess) => h('th', { scope: 'col', role: 'columnheader' }, name, isSaidOnce(values, isLess) && ' aspoň');
+  return h('div', { class: 'in-day' }, h('table', { role: 'table' },
+    h('caption', { class: 'visually-hidden' }, 'Hlavní hodnoty jídla a dne'),
+    h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' },
+      h('th', { scope: 'col', role: 'columnheader' }, h('span', { class: 'visually-hidden' }, 'Hodnota')),
+      head('Tohle jídlo', totals, isPartly), head(whole, sums.values, sums.isPartly))),
+    h('tbody', { role: 'rowgroup' }, rows.map(([key, name, ofMeal, ofDay]) => h('tr', { role: 'row', class: key === 'sugars' && 'within' },
+      h('th', { scope: 'row', role: 'rowheader' }, name), h('td', { role: 'cell', 'data-column': 'Tohle jídlo' }, ofMeal), h('td', { role: 'cell', 'data-column': whole }, ofDay))))));
+}
+
+/** The values of a whole meal in one row, for the time when they are just changing; `limits` are null without the diet. */
+export function mealInRow(entry, limits, isPartly) {
+  const { totals } = entry;
+  return h('div', { class: 'whole-meal' },
+    h('p', {}, `Celé jídlo${isSaidOnce(totals, isPartly) ? ' aspoň' : ''}`),
+    h('dl', { class: 'values' }, [
+      ['Energie', valueOf(totals, 'kcal', kcal, isPartly)],
+      ['Bílkoviny', valueOf(totals, 'protein', grams, isPartly)],
+      ['Cukry', valueOf(totals, 'sugars', grams, isPartly)],
+      ['Tuky', fatOfMeal(entry, limits, isPartly)],
+    ].map(([name, value]) => h('div', {}, h('dt', {}, name), h('dd', {}, value)))));
 }
 
 /**

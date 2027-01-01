@@ -45,7 +45,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 
 ## Přehled (P)
 
-- P1 Den: nahoře přehled snědeného, energie v kcal a vedle v kJ, tuky, bílkoviny, sacharidy a vláknina, s cílem i proti cíli s proužkem; klepnutím kamkoli na něj se pod ním rozbalí celá tabulka dne (M8). Jídla v pořadí času, od nejnovějšího: u každého velkým číslem tuk (bez diety energie) a v druhém řádku energie, bílkoviny a sacharidy (bez diety tuky, bílkoviny a sacharidy), v hlavičce oběda, večeře a ostatních i jejich energie. Hlavní jednotka je kcal, přepínač není. Neznámé není nula (O6): „neví se“ nebo „aspoň“, a to i u velkého čísla jídla a v hlavičce, v ní „zatím“, když jídlo čeká v telefonu nebo ho server odmítl. Odmítnutý tuk navíc je taky „aspoň“.
+- P1 Den: nahoře přehled snědeného, velkým písmem energie v kcal a pod ní v kJ a bílkoviny, pod nimi sacharidy, cukry, tuky a vláknina, s cílem i proti cíli s proužkem (cukry cíl nemají, M8); klepnutím kamkoli na něj se pod ním rozbalí celá tabulka dne (M8). Jídla v pořadí času, od nejnovějšího: u každého velkým číslem tuk (bez diety energie) a v druhém řádku energie, bílkoviny a sacharidy (bez diety tuky, bílkoviny a sacharidy), v hlavičce oběda, večeře a ostatních i jejich energie. Hlavní jednotka je kcal, přepínač není. Neznámé není nula (O6): „neví se“ nebo „aspoň“, a to i u velkého čísla jídla a v hlavičce, v ní „zatím“, když jídlo čeká v telefonu nebo ho server odmítl. Odmítnutý tuk navíc je taky „aspoň“.
 - P2 Cíl z výšky, váhy, roku narození, pohlaví, aktivity a záměru, ručně přepsatelný.
 - P3 Zápis váhy a graf.
 - P4 Týden, měsíc a čtvrt roku: nahoře tabulka průměrů na den jako na obalu, u hodnot s cílem nebo limitem stojí vedle. Hned je vidět energie (kJ i kcal), tuky, sacharidy, vláknina a bílkoviny, po klepnutí i nasycené tuky, cukry a sůl. Pod ní jeden graf po dnech, čtvrt roku po týdnech (13 sloupců po sedmi dnech), a člověk si vybere, kterou z osmi hodnot ukazuje. Začíná tukem, bez hlídání tuku energií. Barvu má jen tuk přes limit, cíl není limit. Váha je za stejné dny.
@@ -61,6 +61,7 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 - P5 Export vlastních dat za období: CSV pro Excel (den, čas, jídlo, položky, hodnoty) a JSON. Nové sloupce přibývají jen na konci.
 - P6 „Posledních 7 dní“ a „Ohlédnutí za minulým týdnem“ mají u sebe data se dny v týdnu, aby se nepletly: první končí včerejškem, druhé je vždycky od pondělí do neděle.
 - P7 Co se opakuje před potížemi, je pod váhou, když něco vyčnívá, a vede tam řádek nahoře. Jinak je to až dole.
+- P8 Jídlo: hned pod názvem a časem, bez klepnutí a nad hodnocením, poznámkou a porcemi, malá tabulka: energie (kcal a pod tím kJ), bílkoviny, sacharidy, z toho cukry a tuky. Vlevo, co mělo tohle jídlo ve snědené porci (tuk s dietou horním odhadem, „až 28 g“), vpravo celý den s ním („Dnes“, jindy „Ten den“) proti cíli s tenkým proužkem, u tuku s dietou proti dennímu limitu. Červený je jen tuk přes limit, cukry nemají cíl ani barvu (M8). Nad ní smí být jen to, co je naléhavé, třeba že se na hodnoty čeká nebo že platí původní. Neznámé není nula (O6), a jídlo bez hodnot tabulku nemá. Co čeká v telefonu (jiná váha, tuk navíc), se počítá hned. Při posouvání váhy jedné věci (Z15) jsou v listu vidět energie, bílkoviny, cukry a tuky celého jídla, jak se mění.
 
 ## Šetřící (nízkotučná) dieta (D)
 
@@ -77,8 +78,8 @@ Repozitář je veřejný: žádná osobní data, adresy ani hesla, ukázky jen v
 
 ## Obrazovky (O)
 
-- O1 Tuk první: nahoře velké „zbývá X g tuku“ v gramech, energie a ostatní až pod tím. Jídla dne mají v hlavičce součet tuku proti limitu na jídlo, před ním energii. První jídlo dne má být na iPhonu 16 Pro vidět bez posunutí, i s přehledem nad ním a s okraji, které na ploše zabere telefon (62 a 34 bodů); když v něm něco chybí, aspoň jeho fotka, název a tuk.
-- O2 Dopad jídla: u „Můžu tohle?“ i u výsledku rozboru „tímhle X g tuku, pak dnes zbývá Y g“.
+- O1 Tuk první: nahoře velké „zbývá X g tuku“ v gramech s tenkým proužkem, pod tím energie a bílkoviny tak, aby byly na první pohled vidět stejně snadno, a pak ostatní. Jídla dne mají v hlavičce součet tuku proti limitu na jídlo, před ním energii. První jídlo dne má být na iPhonu 16 Pro vidět bez posunutí, i s přehledem nad ním a s okraji, které na ploše zabere telefon (62 a 34 bodů); když v něm něco chybí, aspoň jeho fotka, název a tuk.
+- O2 Dopad jídla: u „Můžu tohle?“ i u výsledku rozboru „tímhle X g tuku, pak dnes zbývá Y g“. Pod tím všude stejný tenký proužek: žlutě, co zbývá, a šrafovaně, co vzalo tohle jídlo.
 - O3 Z otevření aplikace k foťáku jedno klepnutí. Po vyfocení je jídlo hned v deníku, i když rozbor ještě běží.
 - O4 Rychlá změna porce: ½, 1, 1½, 2 a gramy, hodnoty se hned přepočtou.
 - O5 Opakované jídlo nejvýš na dvě klepnutí bez volání modelu: nedávná a často zapisovaná jídla, kopie na jiný den.

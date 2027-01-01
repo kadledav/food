@@ -17,12 +17,12 @@ const SOUP = item('polévka', 250, 120, 5, 12, 4, 6, 2);
 const row = async (name) => (await page.locator('a.meal', { hasText: name }).innerText()).replace(/\u00a0/g, ' ').replace(/\s*\n\s*/g, ' | ');
 const sitting = async (name) => (await page.locator('.meals h2', { hasText: name }).innerText()).replace(/\u00a0/g, ' ').replace(/\s*\n\s*/g, ' | ');
 /** {name: [value, goal]} of the overview, as it is heard */
-const overview = async () => Object.fromEntries(await page.locator('.eaten .values > div').evaluateAll((all) => all.map((one, index) => {
+const overview = async () => Object.fromEntries(await page.locator('.eaten .values > div').evaluateAll((all) => all.map((one) => {
   const plain = (elements) => elements.map((element) => element.textContent).join(' ').replace(/\u00a0/g, ' ').replace(/ +/g, ' ').trim();
   const copy = one.cloneNode(true);
   const goal = copy.querySelector('.eaten-goal');
   goal?.remove();
-  return [index === 0 ? 'Energie' : plain([copy.querySelector('dt')]), [plain([...copy.querySelectorAll('dd')]), goal && plain([goal.querySelector('.visually-hidden')])]];
+  return [plain([copy.querySelector('dt')]), [plain([...copy.querySelectorAll('dd')]), goal && plain([goal.querySelector('.visually-hidden')])]];
 })));
 const table = async () => Object.fromEntries(await page.locator('.day-nutrition tbody tr').evaluateAll((all) => all.map((one) => [...one.children].map((cell) => cell.textContent.replace(/\u00a0/g, ' ').trim()))));
 const partly = () => api('POST', '/entries', { key: newKey(), date: day(), time: '12:20', meal: 'lunch', title: 'Polévka s něčím', items: [SOUP], unknown: ['něco'], flags: [] });
@@ -42,7 +42,7 @@ const { profile: plain } = await api('GET', '/profile');
 await test('without a goal: what was eaten, and only the limit of fat', async () => {
   await eat();
   await fresh();
-  assert.deepEqual(await overview(), { Energie: ['900 kcal (3 766 kJ)', null], Tuky: ['17', 'z 50 g'], Bílkoviny: ['60 g', null], Sacharidy: ['115 g', null], Vláknina: ['9 g', null] });
+  assert.deepEqual(await overview(), { Energie: ['900 kcal 3 766 kJ', null], Tuky: ['17', 'z 50 g'], Bílkoviny: ['60 g', null], Sacharidy: ['115 g', null], Cukry: ['neví se', null], Vláknina: ['9 g', null] });
   assert.equal(await page.locator('.eaten .eaten-bar').count(), 1);
 });
 
@@ -52,10 +52,10 @@ await api('PUT', `/weights/${day()}`, { kg: 78, sure: true });
 await test('with a goal: each value against it, energy in both units', async () => {
   await fresh();
   assert.deepEqual(await overview(), {
-    Energie: ['900 kcal (3 766 kJ)', 'ze 2 000 kcal'], Tuky: ['17', 'z 50 g'], Bílkoviny: ['60', 'ze 120 g'], Sacharidy: ['115', 'ze 230 g'], Vláknina: ['9', 'ze 30 g'],
+    Energie: ['900 3 766 kJ', 'ze 2 000 kcal'], Tuky: ['17', 'z 50 g'], Bílkoviny: ['60', 'ze 120 g'], Sacharidy: ['115', 'ze 230 g'], Cukry: ['neví se', null], Vláknina: ['9', 'ze 30 g'],
   });
   const shares = await page.locator('.eaten .eaten-bar > i').evaluateAll((all) => all.map((one) => one.style.width));
-  assert.deepEqual(shares, ['45%', '34%', '50%', '50%', '30%']);
+  assert.deepEqual(shares, ['45%', '50%', '50%', '34%', '30%']);
   assert.equal(await text('.left-eaten'), 'Snědeno');
 });
 
@@ -124,7 +124,7 @@ await test('something in a meal is not known: at least so much, there and in the
   assert.equal(await text('.left-eaten'), 'Snědeno aspoň');
   // Said once for the eyes, with each value for who listens.
   assert.deepEqual((await overview()).Bílkoviny, ['aspoň 65', 'ze 120 g']);
-  assert.deepEqual((await overview()).Energie, ['aspoň 1 020 kcal (4 268 kJ)', 'ze 2 000 kcal']);
+  assert.deepEqual((await overview()).Energie, ['aspoň 1 020 4 268 kJ', 'ze 2 000 kcal']);
   await api('DELETE', `/entries/${id}`);
 });
 
@@ -148,8 +148,8 @@ await test('a fat over the limit of the day is marked, more than a goal is not',
   assert.deepEqual((await overview()).Tuky, ['62', 'z 50 g']);
   assert.deepEqual((await overview()).Bílkoviny, ['140', 'ze 120 g']);
   const marked = await page.locator('.eaten .eaten-bar').evaluateAll((all) => all.map((one) => one.classList.contains('over')));
-  assert.deepEqual(marked, [false, true, false, false, false]);
-  const [over, plainBar] = await page.locator('.eaten .eaten-bar > i').evaluateAll((all) => [all[1], all[2]].map((one) => getComputedStyle(one).backgroundColor));
+  assert.deepEqual(marked, [false, false, false, true, false]);
+  const [over, plainBar] = await page.locator('.eaten .eaten-bar > i').evaluateAll((all) => [all[3], all[2]].map((one) => getComputedStyle(one).backgroundColor));
   assert.notEqual(over, plainBar);
   await api('DELETE', `/entries/${id}`);
 });
@@ -310,12 +310,12 @@ await test('a meal that waits in the phone and one that the server refused are i
 
 await test('when nothing is known yet no value is a zero, and when nothing was eaten all are', async () => {
   await startOver();
-  assert.deepEqual((await overview()).Energie, ['0 kcal (0 kJ)', 'ze 2 000 kcal']);
+  assert.deepEqual((await overview()).Energie, ['0 0 kJ', 'ze 2 000 kcal']);
   assert.equal(await button(/^Víc/).count(), 0, 'no table of nothing');
   network.down = true;
   await writeHere();
   await reads(/jedno jídlo se ještě počítá/, '.left-counting');
-  assert.deepEqual(await overview(), Object.fromEntries(['Energie', 'Tuky', 'Bílkoviny', 'Sacharidy', 'Vláknina'].map((name) => [name, ['neví se', null]])));
+  assert.deepEqual(await overview(), Object.fromEntries(['Energie', 'Tuky', 'Bílkoviny', 'Sacharidy', 'Cukry', 'Vláknina'].map((name) => [name, ['neví se', null]])));
   assert.equal(await text('.left-eaten'), 'Snědeno');
   network.down = false;
   await startOver();
@@ -328,7 +328,7 @@ await test('without the diet the same is there and nothing about limits', async 
   await go('/');
   await page.reload();
   await settled();
-  assert.match(await text('.left'), /aspoň(?: \| )?\s?1 020 kcal/);
+  assert.match(await text('.left'), /aspoň(?: \| )?\s?1 020 \/ 2 000 kcal/);
   assert.deepEqual((await overview()).Tuky, ['aspoň 17', 'z 50 g']);
   assert.match(await row('Kuře s rýží'), /500 kcal \| 12:05 \| tuky 7 g, bílkoviny 45 g, sacharidy 55 g$/);
   assert.match(await row('Polévka s něčím'), /aspoň(?: \| )?\s?120 kcal \| 12:20 \| tuky aspoň 4 g, bílkoviny aspoň 5 g, sacharidy aspoň 12 g$/);

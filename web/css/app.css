@@ -13,9 +13,6 @@
   --careful: #864800;
   --avoid: #b0231b;
   --butter: #f8cf45;
-  --butter-top: #fce38c;
-  --butter-cut: #d9a41e;
-  --butter-mark: #7a5a08;
   --shade: rgb(13 36 29 / 45%);
   --round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
   --side: max(1.125rem, env(safe-area-inset-left), env(safe-area-inset-right));
@@ -40,8 +37,6 @@
     --careful: #ffc27a;
     --avoid: #ff9f93;
     --butter: #f2c638;
-    --butter-top: #f9dc7c;
-    --butter-cut: #c4921a;
     --shade: rgb(3 10 8 / 65%);
   }
 }
@@ -155,22 +150,12 @@ form > button { justify-self: stretch; }
 
 /* ── the butter ───────────────────────────────────────────────────────── */
 
-.butter { --depth: .7rem; padding: var(--depth) var(--depth) 0 0; }
-.butter-stick { position: relative; height: 2.9rem; border: 1.5px dashed var(--control); border-radius: .2rem; }
-.butter-left, .butter-slice { position: absolute; inset: -1.5px auto -1.5px 0; background: var(--butter); transition: width .45s ease-out; }
-.butter-left::before, .butter-left::after { content: ""; position: absolute; }
-/* The top and the cut of the block, seen a little from the right. */
-.butter-left::before { left: 0; right: calc(var(--depth) * -1); bottom: 100%; height: var(--depth); background: var(--butter-top); clip-path: polygon(var(--depth) 0, 100% 0, calc(100% - var(--depth)) 100%, 0 100%); }
-.butter-left::after { left: 100%; top: calc(var(--depth) * -1); bottom: 0; width: var(--depth); background: var(--butter-cut); clip-path: polygon(0 var(--depth), 100% 0, 100% calc(100% - var(--depth)), 0 100%); }
-.butter-slice { background: repeating-linear-gradient(135deg, var(--muted) 0 2px, transparent 2px 8px); border-inline-end: 2px solid var(--muted); }
-.butter-stick i { position: absolute; bottom: 0; width: 1.5px; height: 40%; background: var(--control); }
-.butter-stick i.on { width: 2px; background: var(--butter-mark); }
-.butter-scale { position: relative; height: 1.4rem; margin-top: .2rem; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.butter-scale span { position: absolute; transform: translateX(-50%); }
-/* With large text only every other number has room. */
-@container (max-width: 11rem) { .butter-scale span:nth-last-child(even) { display: none; } }
-.butter-scale span:first-child { transform: none; }
-.butter-scale span:last-child { transform: translateX(-100%); }
+.butter { display: flex; height: .7rem; overflow: hidden; border: 1px solid var(--control); border-radius: .35rem; background: var(--page); }
+.butter > i { flex: none; transition: width .45s ease-out; }
+.butter-left { background: var(--butter); }
+/* What the meal took, right behind what is left. */
+.butter-slice { border-inline: 1.5px solid var(--muted); background: repeating-linear-gradient(135deg, var(--muted) 0 1.5px, transparent 1.5px 5px); }
+.butter.over { border-color: var(--avoid); background: repeating-linear-gradient(135deg, var(--avoid) 0 2.5px, transparent 2.5px 7px); }
 
 /* ── a day ────────────────────────────────────────────────────────────── */
 
@@ -192,14 +177,14 @@ a.incomplete strong { text-decoration: underline; text-underline-offset: .2em; }
 
 .left { display: grid; gap: .15rem; }
 .left-label { display: flex; align-items: center; gap: .4rem; font-weight: 600; }
-.left-amount > strong { display: block; font-family: var(--round); font-size: clamp(3.4rem, 21vw, 5.2rem); font-weight: 800; line-height: .95; letter-spacing: -.03em; }
-.left-amount > strong > span { font-size: 1.6rem; font-weight: 700; letter-spacing: 0; }
+.left-amount > strong { display: block; font-family: var(--round); font-size: clamp(2.7rem, 14vw, 3.4rem); font-weight: 800; line-height: .95; letter-spacing: -.03em; }
+.left-amount > strong > span { font-size: 1.3rem; font-weight: 700; letter-spacing: 0; }
 .left-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .2rem .8rem; }
 .left-now { color: var(--muted); font-size: .95rem; line-height: 1.25; text-align: right; }
 .left-side { display: grid; gap: .2rem; justify-items: end; }
 .left-counting { max-width: 5.8rem; color: var(--muted); font-size: .85rem; line-height: 1.25; text-align: right; }
 .left-now strong { display: block; font-family: var(--round); font-size: 1.7rem; font-weight: 800; line-height: 1.1; color: var(--ink); }
-.left .butter { margin-top: .4rem; }
+.left .butter { margin-top: .3rem; }
 .left-eaten { color: var(--muted); font-size: .95rem; }
 .day-line, .resumed { display: flex; align-items: center; justify-content: space-between; gap: 0 .8rem; color: var(--muted); }
 .day > div > .quiet-link { padding: 1rem var(--side) 0; }
@@ -219,12 +204,10 @@ a.incomplete strong { text-decoration: underline; text-underline-offset: .2em; }
 .left-energy strong { font-family: var(--round); font-size: 1.2rem; }
 .left-amount > .left-energy strong { display: block; font-size: clamp(2.6rem, 15vw, 4rem); font-weight: 800; line-height: 1; }
 .left.over .left-amount { color: var(--avoid); }
-.butter.over .butter-stick { border: 1.5px solid var(--avoid); background: repeating-linear-gradient(135deg, var(--avoid) 0 3px, transparent 3px 10px); }
-.butter.over .butter-stick i { display: none; }
 
 /* Two columns, or all in one line when they fit with the same gaps. */
 /* The containers measure in the text size of the phone, so large text counts as narrow. */
-.day-top, .meals, .entry section, .answer section, .dish-detail section, .dishes, .history-list, .butter { container-type: inline-size; }
+.day-top, .meals, .entry section, .answer section, .dish-detail section, .dishes, .history-list, .in-day, .whole-meal { container-type: inline-size; }
 .values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem 1rem; }
 @container (min-width: 19rem) { .values { grid-template-columns: repeat(4, auto); justify-content: space-between; } }
 /* The day has a line of its own when its name would not fit next to the buttons. */
@@ -239,37 +222,32 @@ a.incomplete strong { text-decoration: underline; text-underline-offset: .2em; }
 .values dd { font-weight: 650; }
 .values dd small { display: block; font-weight: 400; color: var(--muted); }
 
-/* What was eaten, against the goal: energy over the others. */
-.eaten-head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
-.eaten-head > * { grid-area: 1 / 1; }
+/* What was eaten, against the goal: energy and protein over the others. */
+.eaten-head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .1rem .5rem; }
+.eaten-head > .values { grid-column: 1 / -1; }
 /* All of it is the button, so the button itself must not be positioned. While it is pressed it must not get smaller: that would take the area from under the finger. */
-.eaten-more { place-self: start end; min-height: 0; padding: 0; gap: 0; border: 0; background: none; font-size: .9rem; line-height: 1.6rem; font-weight: 600; }
+.eaten-more { place-self: start end; min-height: 0; padding: 0; gap: 0; border: 0; background: none; font-size: .9rem; line-height: 1.3rem; font-weight: 600; }
 .eaten-more:active { transform: none; }
 .eaten-more::after { content: ""; position: absolute; inset: -.4rem -.5rem; border-radius: .8rem; }
 .eaten-more .icon { width: 1.2rem; height: 1.2rem; }
 .eaten-more[aria-expanded="true"] .icon { transform: rotate(180deg); }
-.eaten .values { gap: .45rem .5rem; }
-.eaten .values dt { line-height: 1.3; }
-.eaten .values dd { line-height: 1.3; }
-.eaten .values dd small { display: inline; font-size: .8rem; }
-.eaten-goal, .eaten-joules, .eaten-rest > span { white-space: nowrap; }
-.eaten-energy { grid-column: 1 / -1; }
-.eaten-energy:not(.left) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .4rem; }
-.eaten .values .left-eaten { font-size: .9rem; }
-/* The first line leaves room for the button, the rest does not. */
-.eaten-energy.left > .left-eaten, .eaten-amount { margin-inline-end: 3rem; }
-.eaten-amount > strong { font-family: var(--round); font-size: 1.3rem; line-height: 1.6rem; font-weight: 800; }
-.eaten-line { flex: 1 0 100%; }
-.eaten-line .left-energy { font-size: .95rem; font-weight: 400; }
-.eaten-line .left-energy strong { font-size: 1rem; }
-.eaten-rest { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .5rem; }
-.eaten .values .eaten-rest { color: var(--muted); font-weight: 400; }
-/* Four digits of large text on a small phone. */
-.eaten-energy > .left-amount > strong { font-size: min(clamp(3.4rem, 21vw, 5.2rem), 30cqi); line-height: .95; }
+.eaten .left-eaten { font-size: .9rem; line-height: 1.3rem; }
+.eaten .values { gap: .5rem .6rem; }
+.eaten .values :is(dt, dd) { line-height: 1.3; }
+.eaten .values :is(dd small, .eaten-least) { display: inline; font-size: .8rem; font-weight: 400; }
+.eaten .values strong { font-weight: inherit; font-variant-numeric: tabular-nums; }
+.eaten-goal, .eaten-joules { white-space: nowrap; }
+.eaten-main { display: block; grid-column: 1 / -1; }
+.eaten .eaten-main strong { font-family: var(--round); font-size: 1.9rem; font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
+.eaten .values .eaten-joules { margin-top: .15rem; color: var(--muted); font-size: .9rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 .eaten-bar { display: block; height: .3rem; margin-top: .2rem; overflow: hidden; border-radius: .15rem; background: var(--line); }
 .eaten-bar i { display: block; height: 100%; border-radius: inherit; background: var(--action); opacity: .7; }
 .eaten-bar.over i { background: var(--avoid); opacity: 1; }
-@container (min-width: 16.5rem) { .eaten .values { grid-template-columns: repeat(4, minmax(min-content, 1fr)); } }
+@container (min-width: 14rem) { .eaten-main { grid-column: span 1; } }
+@container (min-width: 16.5rem) {
+  .eaten .values { grid-template-columns: repeat(4, minmax(min-content, 1fr)); }
+  .eaten-main { grid-column: span 2; }
+}
 
 .strip { display: flex; overflow-x: auto; scrollbar-width: none; padding: .8rem var(--side); scroll-snap-type: x proximity; scroll-padding: var(--side); position: relative; }
 .strip::-webkit-scrollbar { display: none; }
@@ -393,10 +371,46 @@ li > .meal-actions { margin: -.6rem 0 .3rem calc(min(4.25rem, 19vw) + .65rem); }
 .note-way > button { margin-top: .4rem; }
 /* Tall for the finger, although it stands in a sentence: this moves no line. */
 .uncounted a { padding-block: .75rem; }
+/* A meal next to its whole day, to be read at once. */
+.in-day { padding: .35rem 1rem .5rem; border-radius: 1.25rem; background: var(--panel); }
+.in-day table { width: 100%; border-collapse: collapse; }
+.in-day :is(th, td) { padding: .3rem 0 .3rem .6rem; text-align: end; vertical-align: baseline; }
+.in-day th:first-child { padding-inline-start: 0; text-align: start; font-weight: 400; }
+.in-day thead th { color: var(--muted); font-size: .85rem; font-weight: 500; }
+.in-day tbody tr { border-top: 1px solid var(--line); }
+.in-day td { line-height: 1.25; font-variant-numeric: tabular-nums; }
+.in-day td > strong { font-size: 1.1rem; font-weight: 700; white-space: nowrap; }
+.in-day td > .eaten-goal { color: var(--muted); font-size: .85rem; }
+.in-day td > .eaten-joules { display: block; color: var(--muted); font-size: .85rem; }
+.in-day .eaten-least { font-size: .8rem; font-weight: 400; }
+.in-day .within th { padding-inline-start: .6rem; color: var(--muted); }
+/* Where there is room, rather the name goes on two lines than a number. */
+@container (min-width: 17rem) { .in-day td { white-space: nowrap; } }
+@container (max-width: 17rem) { .in-day :is(th, td) { padding-inline-start: .4rem; } .in-day td > strong { font-size: 1rem; } }
+/* With large text both numbers stand under the name, with very large one each on its line and says what it is. */
+@container (max-width: 14rem) {
+  .in-day tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .6rem; padding-block: .3rem; }
+  .in-day tr > :is(th, td) { padding: 0; }
+  .in-day tr > th:first-child { grid-column: 1 / -1; }
+  .in-day thead th:first-child { line-height: 0; }
+}
+@container (max-width: 12rem) {
+  .in-day tr { display: block; }
+  .in-day tr > :is(th, td) { display: block; }
+  .in-day thead { display: none; }
+  .in-day tbody tr:first-child { border-top: 0; }
+  .in-day td::before { content: attr(data-column); display: block; color: var(--muted); font-size: .85rem; }
+}
+.whole-meal { display: grid; grid-template-columns: minmax(0, 1fr); gap: .1rem; }
+.whole-meal > p { color: var(--muted); font-size: .9rem; }
+.whole-meal .values { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3rem .6rem; }
+.whole-meal dd { font-size: 1rem; line-height: 1.25; font-weight: 700; font-variant-numeric: tabular-nums; }
+.whole-meal .eaten-least { font-size: .8rem; font-weight: 400; }
+@container (min-width: 16rem) { .whole-meal .values { grid-template-columns: repeat(4, minmax(min-content, 1fr)); gap: 0 .4rem; } }
+@container (min-width: 19rem) { .whole-meal dd { font-size: 1.1rem; } }
 .impact { display: grid; gap: .5rem; padding: 1rem; border-radius: 1.25rem; background: var(--panel); }
 .impact p { font-weight: 600; text-wrap: balance; }
 .energy-effect { padding-inline: 1rem; color: var(--muted); }
-.impact .butter-stick { height: 1.8rem; }
 .question { padding: 1rem; border: 2px solid var(--action); border-radius: 1.25rem; background: var(--panel); }
 .question .link { padding-inline: .8rem; }
 .items li { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--line); }

@@ -9,37 +9,20 @@ import { brief, fullDay, grams, gramsLeft, inHundred, kcal, measure, number, plu
 import { nutritionTable } from './nutrition-table.js';
 import { MOST_PORTIONS, ofPortion, portionChoices } from './portion.js';
 
-/** A round step that cuts the limit into three to six parts. */
-const step = (limit) => [1, 2, 5, 10, 20, 25, 50, 100].find((size) => limit / size <= 6) ?? 100;
-
 /**
- * The day's fat as a stick of butter with a scale in grams, like the one on
- * its wrapper: what is left of it is what may still be eaten. `slice` marks
- * the piece that one meal took. Over the limit it is always full of red.
- * Decorative, the same is always said in words.
+ * The day's fat as a thin stick of butter: what is left of it is what may still
+ * be eaten. `slice` marks the piece that one meal took. Over the limit it is
+ * always full of red. Decorative, the same is always said in words.
  */
 export function butter({ limits, eaten, left }, slice = 0) {
   const over = eaten > limits.day;
-  const share = (value) => `${Math.min(100, (value / limits.day) * 100)}%`;
-  const size = step(limits.day);
-  const marks = Array.from({ length: Math.floor(limits.day / size) + 1 }, (_, index) => index * size)
-    // The last one belongs to the end of the stick.
-    .filter((mark) => mark === 0 || limits.day - mark >= size / 2);
-  const place = (element, start) => {
-    element.style.left = share(start);
+  const piece = (name, size) => {
+    const element = h('i', { class: name });
+    element.style.width = `${Math.min(100, (size / limits.day) * 100)}%`;
     return element;
   };
-  const block = h('div', { class: 'butter-left', hidden: left <= 0 });
-  block.style.width = share(left);
-  const cut = !over && slice > 0 && left < limits.day && place(h('div', { class: 'butter-slice' }), left);
-  if (cut) cut.style.width = share(Math.min(slice, limits.day - left));
   return h('div', { class: `butter ${over ? 'over' : ''}`, 'aria-hidden': 'true' },
-    h('div', { class: 'butter-stick' },
-      cut,
-      block,
-      marks.slice(1).map((mark) => place(h('i', { class: mark < left ? 'on' : '' }), mark))),
-    h('div', { class: 'butter-scale' },
-      [...marks, limits.day].map((mark) => place(h('span', {}, number(mark)), mark))));
+    !over && [piece('butter-left', left), slice > 0 && piece('butter-slice', Math.min(slice, limits.day - left))]);
 }
 
 /** The state of an entry without a verdict, in the same shape. */

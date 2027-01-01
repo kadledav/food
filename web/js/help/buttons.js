@@ -213,15 +213,15 @@ const MEAL = [
 
 const DAY = [
   {
-    title: 'Velké číslo nahoře', also: 'zbyva tuku zbytek dne limit kostka masla snedeno',
-    say: [(at) => (at.diet ? 'Kolik gramů tuku dnes ještě zbývá. Pod ním je totéž nakreslené jako kostka másla, ze které ubývá.' : 'Kolik energie dnes už je v deníku, nebo kolik jí ještě zbývá, když je cílem zhubnout.'),
+    title: 'Velké číslo nahoře', also: 'zbyva tuku zbytek dne limit prouzek zluty snedeno',
+    say: [(at) => (at.diet ? 'Kolik gramů tuku dnes ještě zbývá. Žlutý proužek pod ním je totéž nakreslené, jak ubývá.' : 'Kolik energie dnes už je v deníku, nebo kolik jí ještě zbývá, když je cílem zhubnout.'),
       (at) => at.diet && 'Počítá se s tím vyšším, opatrným odhadem. Když u některého jídla hodnoty chybí, nebo ho server nepřijal, stojí u čísla „nejvýš“.',
       (at) => at.diet && 'Vedle bývá „teď nejvýš“: kolik se ještě vejde do jídla, které je teď na řadě.'],
     to: ['#/', 'Otevřít dnešek'],
   },
   {
-    title: 'Přehled snědeného', also: 'kalorie kcal kj kilojoule energie bilkoviny sacharidy tuky vlaknina cil snedeno vic hodnoty zatim aspon',
-    say: ['Nahoře na dnešku: energie v kcal i kJ, tuky, bílkoviny, sacharidy a vláknina. S nastaveným cílem je u každé hodnoty i cíl a proužek, kolik z něj už je. Klepnutím se rozbalí celá tabulka dne, *Míň* ji zase schová.',
+    title: 'Přehled snědeného', also: 'kalorie kcal kj kilojoule energie bilkoviny sacharidy cukry tuky vlaknina cil snedeno vic hodnoty zatim aspon',
+    say: ['Nahoře na dnešku: velkým písmem energie v kcal i kJ a bílkoviny, pod nimi sacharidy, cukry, tuky a vláknina. S nastaveným cílem je u každé hodnoty kromě cukrů i cíl a proužek, kolik z něj už je. Klepnutím se rozbalí celá tabulka dne, *Míň* ji zase schová.',
       (at) => (at.diet ? 'U jídla je velkým číslem tuk, pod ním zbytek hodnot. Vedle názvu, třeba Oběd, je energie a tuk proti limitu na jedno jídlo.' : 'U jídla je velkým číslem energie, pod ním zbytek hodnot. Vedle názvu, třeba Oběd, je jeho energie dohromady.'),
       '„Aspoň“ a „zatím“ znamenají, že něco ještě nemá hodnoty nebo se nezapsalo a ve skutečnosti je to víc. „Neví se“ není nula.'],
   },

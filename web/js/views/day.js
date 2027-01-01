@@ -397,9 +397,9 @@ function summary(day, when, values, beside) {
   const partly = day.entries.filter((entry) => entry.items.length > 0 && entry.unknown?.length > 0).length + when.partly;
   const energy = watched(known);
   const counting = countingWords(missing - failed.length - partly);
-  values.draw(day, { ...beside, energy, when, counting: day.diet ? '' : counting });
+  values.draw(day, { ...beside, isLeftSaid: Boolean(energy), counting: day.diet ? '' : counting });
   return [
-    day.diet ? fatLeft(known.diet, when, counting) : energy && energyLeft(energy, when),
+    day.diet ? [fatLeft(known.diet, when, counting), energy && energyLine(energy, when)] : energy && energyLeft(energy, when),
     failed.map(emptyMeal),
     partly > 0 && h('p', { class: 'incomplete' }, icon('missing'), h('span', {}, partlyWords(partly))),
   ];

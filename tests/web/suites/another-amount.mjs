@@ -69,7 +69,7 @@ await test('less and more at once on the screen, all values in proportion, the u
   assert.equal(await spoken(), '150 g');
   assert.equal(await exact().inputValue(), '150');
   assert.match(await text('.amount-item'), /^360 kcal, až 20 g tuku$/);
-  assert.match(await text('.amount-meal'), /Celé jídlo 620 kcal.*Tímhle až 35 g tuku, pak dnes zbývá 15 g.*limit na jídlo je 15 g/);
+  assert.match(await text('.amount-meal'), /Celé jídlo \| Energie \| 620 kcal \| Bílkoviny \| 34 g \| Cukry \| neví se \| Tuky \| až 35 g.*Tímhle až 35 g tuku, pak dnes zbývá 15 g.*limit na jídlo je 15 g/);
   assert.deepEqual(await gramsOf(id), [200, 187], 'nothing is saved while it moves');
   await save();
   await weighs(id, [150, 187]);
