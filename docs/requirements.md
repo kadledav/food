@@ -256,3 +256,4 @@ Návrh:
 - 0.15.0: průměry všech hodnot na den za týden, měsíc a čtvrt roku, graf kterékoli z nich (P4) a z čeho byla energie (L15).
 - 0.16.0: váha jedné věci v jídle jde opravit posuvníkem (Z15).
 - 0.17.0: pestrost podle skupin potravin (L16) a anglické adresy stránek, české fungují dál (N10).
+- 0.18.0: klepnutí se neztratí, když se obrazovka mezitím mění, a aplikace, která se nespustí, to řekne.
